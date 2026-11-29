@@ -82,6 +82,7 @@ const AUDIT_ACTION_REGISTRY = [
       'provider_unlink',
       'nickname_change',
       'profile_edit',
+      'avatar_delete',
     ],
   },
   {
@@ -89,6 +90,7 @@ const AUDIT_ACTION_REGISTRY = [
     actions: [
       'post_edit',
       'post_delete',
+      'user_posts_deleted',
       'topic_delete',
       'topic_title_edit',
       'topic_description_edit',
