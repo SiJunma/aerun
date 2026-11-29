@@ -12,6 +12,7 @@ import ForumRoleBadge from '../components/common/ForumRoleBadge';
 import ForumCharacterBadge from '../components/common/ForumCharacterBadge';
 import { subscribeToCharacters, addCharacter, updateCharacter, deleteCharacter, uploadCharacterAvatar } from '../api/character';
 import { checkNicknameExists, fetchUserPosts } from '../api/forum';
+import { deleteUserPosts, fetchUsersContentCounts } from '../api/admin';
 import { subscribeToUser } from '../api/auth-resources';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { resolveField } from '../utils/text';
@@ -20,7 +21,10 @@ import AvatarUploader from '../components/common/AvatarUploader';
 import { voteOnProfile, fetchReputationLogs, getProfileVote, deleteReputation, updateReputationComment } from '../api/reputation';
 import { subscribeToDesigns, subscribeToDefaultDesigns } from '../api/designs';
 import { builtinThemeLabel as cardBuiltinThemeLabel, visibleBuiltinThemeKeys } from '../utils/defaultDesignPicker';
-import { resolveAvatarUrl, uploadMyAvatar } from '../api/avatars';
+import { resolveAvatarUrl, uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar } from '../api/avatars';
+import { identityAvatar } from '../utils/identity';
+import { useDesign } from '../contexts/DesignProvider';
+import { invalidateAvatarCache } from '../components/common/ForumAuthorAvatar';
 import ErrorCard from '../components/common/ErrorCard';
 import Timestamp from '../components/common/Timestamp';
 import BBCode from '../components/common/BBCode';
@@ -81,7 +85,7 @@ const maskAvatarPath = (ownerUid, slot) =>
 const ProfilePage = () => {
   const { uid } = useParams();
   const { t, lang, setLang } = useI18n();
-  const { profile, hasPermission, PERMISSIONS, settings, updateProfile, recordActivity, categories, scheduleForumStateRefresh } = useAuth();
+  const { profile, hasPermission, PERMISSIONS, settings, updateProfile, applyOwnAvatarUrl, recordActivity, categories, scheduleForumStateRefresh } = useAuth();
   const { showToast } = useToast();
   const { setPageTitle } = usePageTitle();
   const {
@@ -95,6 +99,9 @@ const ProfilePage = () => {
   // Live theme for seeding the form when the account holds no stored theme
   // (see buildAccountForm): never a hardcoded 'dark'.
   const { theme: liveTheme } = useTheme() || {};
+  // Active design for the sidebar avatar fallback: a member without a photo
+  // draws resolvedDesign.placeholderNoAvatar, or shapes when unset.
+  const { resolvedDesign } = useDesign();
 
   const [characters, setCharacters] = useState([]);
   const [showModal, setShowModal] = useState(false);
@@ -130,6 +137,7 @@ const ProfilePage = () => {
   const canEditStatus = isOwn ? hasPermission(PERMISSIONS.EDIT_SELF_STATUS) : hasPermission(PERMISSIONS.EDIT_OTHERS_STATUSES);
   const canEditSignature = isOwn ? hasPermission(PERMISSIONS.EDIT_SELF_SIGNATURE) : hasPermission(PERMISSIONS.EDIT_OTHERS_SIGNATURES);
   const canEditAnyAccount = isOwn || canEditNickname || canEditAvatar || canEditStatus || canEditSignature;
+  const canDeleteUsers = !isOwn && hasPermission(PERMISSIONS.DELETE_USERS);
 
   // RES-01: profile-load failure state (see subscribeToUser's errorCallback
   // above). A network failure answers with `data: null` from the subscribe
@@ -139,13 +147,20 @@ const ProfilePage = () => {
   const [profileError, setProfileError] = useState(null);
   const [profileRetryNonce, setProfileRetryNonce] = useState(0);
 
-  const hasTabs = !isLimitedProfile || isOwn || canEditAnyAccount;
+  // A deleted profile shows no tab at all to a viewer without edit rights —
+  // which would strand the "Delete all posts" button: its holder needs the
+  // posts tab to reach it. The extension is scoped to deleted profiles
+  // only, so banned and spectator profiles keep their old behaviour.
+  const hasTabs = !isLimitedProfile || isOwn || canEditAnyAccount || (isDeletedProfile && canDeleteUsers);
   // A pending member lands on their OWN account tab: it is the one place where
   // they can do something (fill in the profile they are waiting to be
   // approved for). Everyone else sees the same default as for any profile.
-  const activeTab = searchParams.get('tab')
+  // A deleted profile renders only the posts tab (about/characters/
+  // reputation need a non-limited profile, account is hidden for deleted),
+  // so any other tab would point at nothing — force 'posts' for staff.
+  const activeTab = isDeletedProfile && hasTabs ? 'posts' : (searchParams.get('tab')
     || (isOwn && isPendingProfile ? 'account'
-      : (!isLimitedProfile ? 'characters' : (isOwn || canEditAnyAccount ? 'account' : '')));
+      : (!isLimitedProfile ? 'characters' : (isOwn || canEditAnyAccount ? 'account' : ''))));
 
   const [savingAccount, setSavingAccount] = useState(false);
 
@@ -384,10 +399,13 @@ const ProfilePage = () => {
   }, [activeTab, loadingRepLogs, repLogs, searchParams]);
 
   // Fetch user posts when on 'posts' tab, page changes, or filter changes.
-  // A deleted account has no posts tab — its baked posts_count still shows in
-  // the sidebar, but nothing is fetched.
+  // A deleted account still HAS posts (the server lists them), and staff
+  // needs to see them to decide about the purge — so the early return
+  // below applies only to viewers without staff rights on this profile.
+  // The sidebar count stays hidden for deleted profiles either way.
   useEffect(() => {
-    if (!uid || activeTab !== 'posts' || isDeletedProfile) return;
+    if (!uid || activeTab !== 'posts') return;
+    if (isDeletedProfile && !canEditAnyAccount && !canDeleteUsers) return;
     
     let isMounted = true;
     const fetchPosts = async () => {
@@ -404,7 +422,7 @@ const ProfilePage = () => {
     
     fetchPosts();
     return () => { isMounted = false; };
-  }, [uid, activeTab, currentPagePosts, postFilter, isDeletedProfile]);
+  }, [uid, activeTab, currentPagePosts, postFilter, isDeletedProfile, canEditAnyAccount, canDeleteUsers]);
 
 
 
@@ -597,6 +615,138 @@ const ProfilePage = () => {
       showToast(t('profile.avatar_upload_error'), 'danger');
       throw err;
     }
+  };
+
+  // applyAvatarUrl converges every place that renders the caller's avatar
+  // after the server CONFIRMED a change (upload PUT or delete DELETE).
+  //
+  // The upload used to land only in the form: `profile` (AuthProvider),
+  // `viewedProfile` (this page) and the auth store snapshot kept the old
+  // URL, so the sidebar, the header and every post kept painting the old
+  // picture while Save — which never accepts avatar_url — answered
+  // 'Nothing to save'. The avatar is already saved by the upload/delete
+  // itself, so this only re-points the local state at the value the server
+  // returned (the /api/files path, never a resolved URL — see
+  // applyOwnAvatarUrl).
+  //
+  // The form and its seed move together, so the diff Save reads stays
+  // exactly what it was before the upload: an avatar change alone must not
+  // manufacture a phantom diff. `lastInitRef` is advanced to the seeded
+  // values the server now holds, so the sync effect does not re-seed the
+  // form from the profile and wipe edits typed into other fields first.
+  const applyAvatarUrl = useCallback((nextUrl) => {
+    const next = nextUrl || '';
+    if (isOwn) applyOwnAvatarUrl(next);
+    setViewedProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
+    invalidateAvatarCache(uid);
+    const nextForm = { ...accountFormData, avatar_url: next };
+    setAccountFormData(nextForm);
+    seedSnapshotRef.current = nextForm;
+    const source = isOwn ? profile : viewedProfile;
+    if (source) {
+      lastInitRef.current = { uid: source.uid, key: JSON.stringify(buildAccountForm({ ...source, avatar_url: next })) };
+    }
+  }, [isOwn, applyOwnAvatarUrl, uid, accountFormData, profile, viewedProfile, buildAccountForm]);
+
+  // The upload wrapper: AvatarUploader calls onUpload for the file picker
+  // only, so this runs solely for a real server upload — never for the
+  // by-URL mode, whose value is an unconfirmed string that must never be
+  // written into profile state. The toast is the confirmation the upload
+  // used to lack: silent success plus a stale picture read as a failed
+  // upload. The uploader used to render on the OWN profile only: on
+  // somebody else's profile it called this /me upload and silently
+  // repainted the VIEWER's avatar while showing the viewed profile. Staff
+  // avatar work on a foreign profile goes through the per-user route
+  // instead (see handleUserAvatarUpload below).
+  const handleMyAvatarUpload = async (blob, filename) => {
+    const url = await uploadMyAvatar(blob, filename);
+    applyAvatarUrl(url);
+    showToast(t('profile.avatar_updated'));
+    return url;
+  };
+
+  // Same wrapper for a FOREIGN profile, for a viewer holding
+  // `edit_others_avatars` (which is what canEditAvatar means off the own
+  // profile): the bytes go to PUT /api/aerun/users/:id/avatar, and
+  // applyAvatarUrl re-points the VIEWED profile — applyOwnAvatarUrl inside
+  // it only fires for self, so the viewer's own picture is never touched.
+  const handleUserAvatarUpload = async (blob, filename) => {
+    const url = await uploadUserAvatar(uid, blob, filename);
+    applyAvatarUrl(url);
+    showToast(t('profile.avatar_updated'));
+    return url;
+  };
+
+  // Delete goes through the shared ConfirmModal (see handleDelete above);
+  // the button itself only renders while an avatar exists. A deleted avatar
+  // is NOT a deleted-account placeholder: a live member without a photo
+  // draws the forum's no-avatar placeholder, or DiceBear shapes when none
+  // is configured — never initials. `targetUid` picks the subject: omitted
+  // (own profile) deletes via /me/avatar; a foreign uid deletes via the
+  // per-user route and needs `edit_others_avatars`, which the button's
+  // render condition already enforces. applyAvatarUrl re-points the viewed
+  // profile either way; applyOwnAvatarUrl inside it only fires for self.
+  const handleDeleteAvatar = (targetUid = null) => {
+    const isTargetOwn = !targetUid || targetUid === profile?.uid;
+    const targetName = isTargetOwn ? '' : (viewedProfile?.nickname || '');
+    setConfirmState({
+      show: true,
+      title: t('profile.avatar_delete'),
+      message: isTargetOwn
+        ? t('profile.avatar_delete_confirm')
+        : t('profile.avatar_delete_other_confirm', { name: targetName }),
+      onConfirm: async () => {
+        try {
+          const url = isTargetOwn ? await deleteMyAvatar() : await deleteUserAvatar(targetUid);
+          applyAvatarUrl(url);
+          showToast(isTargetOwn
+            ? t('profile.avatar_deleted')
+            : t('profile.avatar_deleted_other', { name: targetName }));
+        } catch (err) {
+          console.error(err);
+          showToast(t('profile.avatar_delete_error'), 'danger');
+        }
+      }
+    });
+  };
+
+  // Delete-all-posts goes through the shared ConfirmModal, like the avatar
+  // delete above. The counts come from the content-counts endpoint (the
+  // same one the admin user-delete dialog uses), so the confirmation names
+  // the real number of posts and topics; if that lookup fails, the dialog
+  // falls back to the posts total the tab already loaded. After the
+  // delete, the tab clears in place — no page reload.
+  const handleDeleteAllPosts = async () => {
+    let counts = null;
+    try {
+      const res = await fetchUsersContentCounts([uid]);
+      counts = res?.items?.[0] || null;
+    } catch (err) {
+      console.error('[delete all posts count err]', err);
+    }
+    const posts = counts?.posts ?? totalUserPosts;
+    const topics = counts?.topics;
+    const name = viewedProfile?.nickname || '';
+    setConfirmState({
+      show: true,
+      title: t('profile.delete_all_posts'),
+      message: topics === undefined || topics === null
+        ? t('profile.delete_all_posts_confirm_posts', { name, posts })
+        : t('profile.delete_all_posts_confirm', { name, posts, topics }),
+      confirmText: t('profile.delete_all_posts'),
+      onConfirm: async () => {
+        try {
+          const result = await deleteUserPosts(uid, profile?.uid);
+          showToast(t('profile.delete_all_posts_success', { count: result?.deleted_posts ?? 0 }));
+          setUserPosts([]);
+          setTotalUserPosts(0);
+          setCurrentPagePosts(1);
+        } catch (err) {
+          console.error(err);
+          showToast(t('profile.delete_all_posts_error'), 'danger');
+        }
+      }
+    });
   };
 
   const handleSaveCharacter = async () => {
@@ -848,6 +998,23 @@ const ProfilePage = () => {
     );
   }
 
+  // Sidebar avatar and its load-error fallback: the viewed member's own
+  // photo, else the forum's no-avatar placeholder, else DiceBear shapes
+  // seeded by nickname. Never initials, never the (removed) deleted-user
+  // placeholder — a member without a photo is not a removed account.
+  const sidebarAvatarSrc = identityAvatar({
+    name: viewedProfile?.nickname || '',
+    avatar: viewedProfile?.avatar_url,
+    customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+    size: 72,
+  });
+  const sidebarAvatarFallback = identityAvatar({
+    name: viewedProfile?.nickname || '',
+    avatar: '',
+    customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+    size: 72,
+  });
+
   return (
     <Container className="py-5">
       <ForumBreadcrumbs 
@@ -880,14 +1047,14 @@ const ProfilePage = () => {
                   {/* Avatar */}
                   <div className="flex-shrink-0 text-center profile-sidebar-avatar">
                     <Image
-                      src={resolveAvatarUrl(viewedProfile?.avatar_url) || `https://ui-avatars.com/api/?name=${encodeURIComponent(viewedProfile?.nickname || 'User')}&background=random`}
+                      src={sidebarAvatarSrc}
                       roundedCircle
                       className="border border-3 border-light shadow-sm"
                       style={{ width: '72px', height: '72px', objectFit: 'cover' }}
                       referrerPolicy="no-referrer"
                       onError={(e) => {
                         e.target.onerror = null;
-                        e.target.src = 'https://ui-avatars.com/api/?name=User&background=666&color=fff';
+                        e.target.src = sidebarAvatarFallback;
                       }}
                     />
                   </div>
@@ -1579,6 +1746,17 @@ const ProfilePage = () => {
                         )}
                       </Dropdown.Menu>
                     </Dropdown>
+                    {isDeletedProfile && canDeleteUsers && totalUserPosts > 0 && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="text-danger text-decoration-none d-flex align-items-center gap-2 flex-shrink-0"
+                        onClick={handleDeleteAllPosts}
+                      >
+                        <Trash2 size={14} />
+                        {t('profile.delete_all_posts')}
+                      </Button>
+                    )}
                   </Card.Header>
                   <Card.Body className="p-0">
                     {(() => {
@@ -1756,7 +1934,13 @@ const ProfilePage = () => {
                           />
                         </Form.Group>
                       )}
-                      {canEditAvatar && (
+                      {/* Avatar controls. The uploader renders on the OWN
+                          profile via /me/avatar, and on a FOREIGN profile
+                          via the per-user route — but only for a viewer
+                          with edit_others_avatars (which is what
+                          canEditAvatar means off the own profile). Without
+                          either avatar right, nothing renders here. */}
+                      {isOwn && canEditAvatar && (
                         <Form.Group className="mb-3">
                           <AvatarUploader
                             label={
@@ -1765,14 +1949,55 @@ const ProfilePage = () => {
                               </div>
                             }
                             value={accountFormData.avatar_url}
+                            name={accountFormData.nickname}
                             onChange={(url) => setAccountFormData({ ...accountFormData, avatar_url: url })}
-                            onUpload={uploadMyAvatar}
+                            onUpload={handleMyAvatarUpload}
                             allowGifs={settings?.allowGifAvatars !== false}
                             storagePath={`users/${uid}/avatar`}
                             size={100}
                             canUpload={profile?.role !== 'pending'}
                             disabled={false}
                           />
+                          {accountFormData.avatar_url ? (
+                            <Button
+                              variant="link"
+                              size="sm"
+                              className="text-decoration-none p-0 text-danger small"
+                              onClick={() => handleDeleteAvatar()}
+                            >
+                              {t('profile.avatar_delete')}
+                            </Button>
+                          ) : null}
+                        </Form.Group>
+                      )}
+                      {!isOwn && canEditAvatar && (
+                        <Form.Group className="mb-3">
+                          <AvatarUploader
+                            label={
+                              <div className="d-flex align-items-center mb-2">
+                                <span className="fw-bold m-0 p-0" style={{ fontSize: '0.875rem' }}>{t('profile.avatar')}</span>
+                              </div>
+                            }
+                            value={accountFormData.avatar_url}
+                            name={accountFormData.nickname}
+                            onChange={(url) => setAccountFormData({ ...accountFormData, avatar_url: url })}
+                            onUpload={handleUserAvatarUpload}
+                            allowGifs={settings?.allowGifAvatars !== false}
+                            storagePath={`users/${uid}/avatar`}
+                            size={100}
+                            canUpload={profile?.role !== 'pending'}
+                            disabled={false}
+                          />
+                          {accountFormData.avatar_url ? (
+                            <Button
+                              variant="link"
+                              size="sm"
+                              className="text-decoration-none p-0 text-danger small"
+                              onClick={() => handleDeleteAvatar(uid)}
+                            >
+                              {t('profile.avatar_delete')}
+                            </Button>
+                          ) : null}
                         </Form.Group>
                       )}
 
@@ -2287,6 +2512,7 @@ const ProfilePage = () => {
           <AvatarUploader
             label={<div className="fw-bold mb-2">{t('profile.character_avatar')}</div>}
             value={charAvatarPreview || formData.avatar_url}
+            name={formData.name}
             allowGifs={settings?.allowGifAvatars !== false}
             // until Save creates it, so the file is held here and flushed in
             // handleSaveCharacter — otherwise picking an image while adding a
@@ -2332,6 +2558,7 @@ const ProfilePage = () => {
         onConfirm={confirmState.onConfirm}
         title={confirmState.title}
         message={confirmState.message}
+        confirmText={confirmState.confirmText}
       />
 
 

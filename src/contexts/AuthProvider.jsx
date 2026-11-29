@@ -11,6 +11,7 @@ import {
   recordTopicVisit as apiRecordTopicVisit,
   normalizeUserProfile,
   fetchUserProfile,
+  invalidateUserProfileCache,
   migrateLegacyReadMap
 } from '../api/auth-resources';
 import {
@@ -883,6 +884,31 @@ export const AuthProvider = ({ children }) => {
     logout(true);
   }, [user, profile, loading, logout]);
 
+  // applyOwnAvatarUrl writes a CONFIRMED avatar change into the caller's own
+  // state — the same write-back updateProfile does for the other fields.
+  //
+  // The value must come from the upload/delete response (the /api/files path
+  // the server stored), never from the form: the form carries the RESOLVED
+  // absolute URL, and writing that over the stored file path is exactly what
+  // confirmedProfilePatch refuses to do for avatar_url. The avatar never
+  // travels through PATCH /me/profile — the upload/delete IS the save.
+  //
+  // The profile cache is invalidated FIRST: authStore.save fires onChange,
+  // syncUserFromAuthStore re-reads the row through refreshOwnProfile, and a
+  // 30-second-old cached read would hand the stale avatar_url straight back
+  // into profile, undoing this write a moment later.
+  const applyOwnAvatarUrl = useCallback((avatarUrl) => {
+    if (!user) return;
+    const next = avatarUrl || '';
+    invalidateUserProfileCache(user.uid);
+    const record = pb.authStore.record;
+    if (record) {
+      pb.authStore.save(pb.authStore.token, { ...record, avatar_url: next });
+    }
+    setUser(prev => (prev ? { ...prev, photoURL: next } : prev));
+    setProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
+  }, [user]);
+
   // updateProfile saves the profile form.
   //
   // It used to merge everything into local state and call nothing for your own
@@ -1578,6 +1604,7 @@ export const AuthProvider = ({ children }) => {
     logout,
     updateSettings,
     updateProfile,
+    applyOwnAvatarUrl,
     setLastSelectedMask,
     recordActivity,
     refreshForumState,
@@ -1599,7 +1626,7 @@ export const AuthProvider = ({ children }) => {
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, isPendingApproval, canPostGlobally, logout,
-    updateSettings, updateProfile, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
+    updateSettings, updateProfile, applyOwnAvatarUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
     dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,
     activeUserIds, isUserOnline
   ]);

@@ -22,32 +22,32 @@ var overwriteFieldNames = []string{
 	"overwrite_favicon",
 	"overwrite_css",
 	"overwrite_js",
-	"overwrite_placeholder_deleted",
+	"overwrite_placeholder_no_avatar",
 	"overwrite_placeholder_guest",
 }
 
 func designRecordPayload(r *core.Record) map[string]any {
 	payload := map[string]any{
-		"id":                      r.Id,
-		"name":                    r.GetString("name"),
-		"description":             r.GetString("description"),
-		"css":                     r.GetString("css"),
-		"js":                      r.GetString("js"),
-		"forum_title":             r.GetString("forum_title"),
-		"favicon_url":             r.GetString("favicon_url"),
-		"base_theme":              r.GetString("base_theme"),
-		"is_active":               r.GetBool("is_active"),
-		"show_in_list":            r.GetBool("show_in_list"),
-		"header_html":             r.Get("header_html"),
-		"custom_footer_html":      r.Get("custom_footer_html"),
-		"bg_default_url":          r.GetString("bg_default_url"),
-		"bg_tablet_url":           r.GetString("bg_tablet_url"),
-		"bg_mobile_url":           r.GetString("bg_mobile_url"),
-		"bg_opacity":              r.GetFloat("bg_opacity"),
-		"placeholder_deleted_url": r.GetString("placeholder_deleted_url"),
-		"placeholder_guest_url":   r.GetString("placeholder_guest_url"),
-		"created_at":              r.GetDateTime("created_at").String(),
-		"updated_at":              r.GetDateTime("updated_at").String(),
+		"id":                        r.Id,
+		"name":                      r.GetString("name"),
+		"description":               r.GetString("description"),
+		"css":                       r.GetString("css"),
+		"js":                        r.GetString("js"),
+		"forum_title":               r.GetString("forum_title"),
+		"favicon_url":               r.GetString("favicon_url"),
+		"base_theme":                r.GetString("base_theme"),
+		"is_active":                 r.GetBool("is_active"),
+		"show_in_list":              r.GetBool("show_in_list"),
+		"header_html":               r.Get("header_html"),
+		"custom_footer_html":        r.Get("custom_footer_html"),
+		"bg_default_url":            r.GetString("bg_default_url"),
+		"bg_tablet_url":             r.GetString("bg_tablet_url"),
+		"bg_mobile_url":             r.GetString("bg_mobile_url"),
+		"bg_opacity":                r.GetFloat("bg_opacity"),
+		"placeholder_no_avatar_url": r.GetString("placeholder_no_avatar_url"),
+		"placeholder_guest_url":     r.GetString("placeholder_guest_url"),
+		"created_at":                r.GetDateTime("created_at").String(),
+		"updated_at":                r.GetDateTime("updated_at").String(),
 	}
 	for _, name := range overwriteFieldNames {
 		payload[name] = r.GetBool(name)
@@ -113,28 +113,28 @@ func getDesignHandler(e *core.RequestEvent) error {
 }
 
 type designMutationForm struct {
-	Name                        string   `json:"name"`
-	Description                 string   `json:"description"`
-	CSS                         string   `json:"css"`
-	JS                          string   `json:"js"`
-	ForumTitle                  string   `json:"forum_title"`
-	FaviconURL                  string   `json:"favicon_url"`
-	BaseTheme                   string   `json:"base_theme"`
-	IsActive                    *bool    `json:"is_active"`
-	ShowInList                  *bool    `json:"show_in_list"`
-	HeaderHtml                  any      `json:"header_html"`
-	CustomFooterHtml            any      `json:"custom_footer_html"`
-	OverwriteHeader             *bool    `json:"overwrite_header"`
-	OverwriteFooter             *bool    `json:"overwrite_footer"`
-	OverwriteTitle              *bool    `json:"overwrite_title"`
-	OverwriteFavicon            *bool    `json:"overwrite_favicon"`
-	OverwriteCSS                *bool    `json:"overwrite_css"`
-	OverwriteJS                 *bool    `json:"overwrite_js"`
-	OverwritePlaceholderDeleted *bool    `json:"overwrite_placeholder_deleted"`
-	OverwritePlaceholderGuest   *bool    `json:"overwrite_placeholder_guest"`
-	BgOpacity                   *float64 `json:"bg_opacity"`
-	PlaceholderDeletedURL       *string  `json:"placeholder_deleted_url"`
-	PlaceholderGuestURL         *string  `json:"placeholder_guest_url"`
+	Name                         string   `json:"name"`
+	Description                  string   `json:"description"`
+	CSS                          string   `json:"css"`
+	JS                           string   `json:"js"`
+	ForumTitle                   string   `json:"forum_title"`
+	FaviconURL                   string   `json:"favicon_url"`
+	BaseTheme                    string   `json:"base_theme"`
+	IsActive                     *bool    `json:"is_active"`
+	ShowInList                   *bool    `json:"show_in_list"`
+	HeaderHtml                   any      `json:"header_html"`
+	CustomFooterHtml             any      `json:"custom_footer_html"`
+	OverwriteHeader              *bool    `json:"overwrite_header"`
+	OverwriteFooter              *bool    `json:"overwrite_footer"`
+	OverwriteTitle               *bool    `json:"overwrite_title"`
+	OverwriteFavicon             *bool    `json:"overwrite_favicon"`
+	OverwriteCSS                 *bool    `json:"overwrite_css"`
+	OverwriteJS                  *bool    `json:"overwrite_js"`
+	OverwritePlaceholderNoAvatar *bool    `json:"overwrite_placeholder_no_avatar"`
+	OverwritePlaceholderGuest    *bool    `json:"overwrite_placeholder_guest"`
+	BgOpacity                    *float64 `json:"bg_opacity"`
+	PlaceholderNoAvatarURL       *string  `json:"placeholder_no_avatar_url"`
+	PlaceholderGuestURL          *string  `json:"placeholder_guest_url"`
 }
 
 // setOverwriteToggles applies the eight overwrite_* toggles from a parsed
@@ -151,14 +151,14 @@ func setOverwriteToggles(rec *core.Record, toggles map[string]*bool) {
 // the map setOverwriteToggles reads.
 func (f designMutationForm) toggles() map[string]*bool {
 	return map[string]*bool{
-		"overwrite_header":              f.OverwriteHeader,
-		"overwrite_footer":              f.OverwriteFooter,
-		"overwrite_title":               f.OverwriteTitle,
-		"overwrite_favicon":             f.OverwriteFavicon,
-		"overwrite_css":                 f.OverwriteCSS,
-		"overwrite_js":                  f.OverwriteJS,
-		"overwrite_placeholder_deleted": f.OverwritePlaceholderDeleted,
-		"overwrite_placeholder_guest":   f.OverwritePlaceholderGuest,
+		"overwrite_header":                f.OverwriteHeader,
+		"overwrite_footer":                f.OverwriteFooter,
+		"overwrite_title":                 f.OverwriteTitle,
+		"overwrite_favicon":               f.OverwriteFavicon,
+		"overwrite_css":                   f.OverwriteCSS,
+		"overwrite_js":                    f.OverwriteJS,
+		"overwrite_placeholder_no_avatar": f.OverwritePlaceholderNoAvatar,
+		"overwrite_placeholder_guest":     f.OverwritePlaceholderGuest,
 	}
 }
 
@@ -247,8 +247,8 @@ func createDesignHandler(e *core.RequestEvent) error {
 		if form.BgOpacity != nil {
 			rec.Set("bg_opacity", *form.BgOpacity)
 		}
-		if form.PlaceholderDeletedURL != nil {
-			rec.Set("placeholder_deleted_url", *form.PlaceholderDeletedURL)
+		if form.PlaceholderNoAvatarURL != nil {
+			rec.Set("placeholder_no_avatar_url", *form.PlaceholderNoAvatarURL)
 		}
 		if form.PlaceholderGuestURL != nil {
 			rec.Set("placeholder_guest_url", *form.PlaceholderGuestURL)
@@ -360,8 +360,8 @@ func updateDesignHandler(e *core.RequestEvent) error {
 				rec.Set("bg_opacity", v)
 			}
 		}
-		if deletedRaw, ok := form["placeholder_deleted_url"]; ok {
-			rec.Set("placeholder_deleted_url", deletedRaw)
+		if noAvatarRaw, ok := form["placeholder_no_avatar_url"]; ok {
+			rec.Set("placeholder_no_avatar_url", noAvatarRaw)
 		}
 		if guestRaw, ok := form["placeholder_guest_url"]; ok {
 			rec.Set("placeholder_guest_url", guestRaw)

@@ -525,6 +525,17 @@ export const fetchUserProfile = async (uid) => {
   return flight;
 };
 
+// invalidateUserProfileCache drops the short-TTL snapshot for one account, so
+// the next read goes to the server instead of replaying the pre-mutation row.
+// A caller that WRITES and then needs the row re-read — the auth store's
+// own-profile refresh after an avatar write-back — must call this first:
+// without it the refresh answers with the avatar the server held 30 seconds
+// ago and the fresh value is undone a moment later.
+export const invalidateUserProfileCache = (uid) => {
+  if (!uid) return;
+  _profileCache.delete(uid);
+};
+
 // A single read of one account, delivered once.
 //
 // THE REALTIME HOOK THAT WAS HERE IS GONE, and it was not a working refresh:

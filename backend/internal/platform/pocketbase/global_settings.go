@@ -158,7 +158,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"allowUserCustomDesign": settings.AllowUserCustomDesign,
 		"defaultDesignId":       settings.DefaultDesignID,
 		"faviconUrl":            settings.FaviconURL,
-		"deletedAvatar":         settings.DeletedAvatarURL,
+		"noAvatarAvatar":        settings.NoAvatarAvatarURL,
 		"guestAvatar":           settings.GuestAvatarURL,
 		// Web Push / PWA (migration 1780100001). The stored values, not the
 		// effective ones: empty means "use the built-in default", and the
@@ -236,7 +236,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			AllowUserCustomDesign *bool   `json:"allowUserCustomDesign"`
 			DefaultDesignID       *string `json:"defaultDesignId"`
 			FaviconURL            *string `json:"faviconUrl"`
-			DeletedAvatarURL      *string `json:"deletedAvatar"`
+			NoAvatarAvatarURL     *string `json:"noAvatarAvatar"`
 			GuestAvatarURL        *string `json:"guestAvatar"`
 			PushEnabled           *bool   `json:"pushEnabled"`
 			PWAName               *string `json:"pwaName"`
@@ -402,9 +402,9 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			// panel needing a second write path. Empty clears it (fall back to
 			// the default); a non-empty string is trusted as an admin-supplied
 			// reference, exactly like faviconUrl.
-			if body.DeletedAvatarURL != nil {
-				v := strings.TrimSpace(*body.DeletedAvatarURL)
-				set("deletedAvatar", func() { record.Set("deleted_avatar_url", v) })
+			if body.NoAvatarAvatarURL != nil {
+				v := strings.TrimSpace(*body.NoAvatarAvatarURL)
+				set("noAvatarAvatar", func() { record.Set("no_avatar_url", v) })
 			}
 			if body.GuestAvatarURL != nil {
 				v := strings.TrimSpace(*body.GuestAvatarURL)

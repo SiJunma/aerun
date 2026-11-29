@@ -73,7 +73,7 @@ const singleRecords = {
     overwrite_title: false,
     overwrite_favicon: false,
     overwrite_js: false,
-    overwrite_placeholder_deleted: false,
+    overwrite_placeholder_no_avatar: false,
     overwrite_placeholder_guest: false,
   },
   '/api/aerun/default-designs/light': {
@@ -90,7 +90,7 @@ const singleRecords = {
     overwrite_favicon: false,
     overwrite_css: true,
     overwrite_js: false,
-    overwrite_placeholder_deleted: false,
+    overwrite_placeholder_no_avatar: false,
     overwrite_placeholder_guest: false,
   },
   // The dark "Space" default design, addressed by RECORD id — this is what
@@ -110,7 +110,7 @@ const singleRecords = {
     overwrite_favicon: false,
     overwrite_css: true,
     overwrite_js: false,
-    overwrite_placeholder_deleted: false,
+    overwrite_placeholder_no_avatar: false,
     overwrite_placeholder_guest: false,
   },
 };
@@ -196,7 +196,7 @@ const lightCardRaw = () => ({
   overwrite_favicon: false,
   overwrite_css: false,
   overwrite_js: false,
-  overwrite_placeholder_deleted: false,
+  overwrite_placeholder_no_avatar: false,
   overwrite_placeholder_guest: false,
 });
 
@@ -216,7 +216,7 @@ const darkCardRaw = () => ({
   overwrite_favicon: false,
   overwrite_css: false,
   overwrite_js: false,
-  overwrite_placeholder_deleted: false,
+  overwrite_placeholder_no_avatar: false,
   overwrite_placeholder_guest: false,
 });
 
@@ -296,13 +296,13 @@ describe('default-design background resolution', () => {
     const raw = lightCardRaw();
     raw.favicon_url = '/api/files/default_designs/default-light-id/icon.svg';
     raw.overwrite_favicon = true;
-    raw.placeholder_deleted_url = '/api/files/default_designs/default-light-id/deleted.png';
-    raw.overwrite_placeholder_deleted = true;
+    raw.placeholder_no_avatar_url = '/api/files/default_designs/default-light-id/no-avatar.png';
+    raw.overwrite_placeholder_no_avatar = true;
     const card = toDefaultDesign(raw);
     const resolved = resolveActiveDesign({}, card);
 
     assert.equal(resolved.faviconUrl, 'http://127.0.0.1:8090/api/files/default_designs/default-light-id/icon.svg');
-    assert.equal(resolved.placeholderDeleted, 'http://127.0.0.1:8090/api/files/default_designs/default-light-id/deleted.png');
+    assert.equal(resolved.placeholderNoAvatar, 'http://127.0.0.1:8090/api/files/default_designs/default-light-id/no-avatar.png');
   });
 
   it('the render path consumes resolvedDesign.background, not the theme name', () => {

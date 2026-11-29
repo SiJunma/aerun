@@ -295,11 +295,11 @@ func TestGlobalSettingsEmbedsActiveDesign(t *testing.T) {
 	for _, field := range []string{
 		"bg_default_url", "bg_tablet_url", "bg_mobile_url",
 		"header_html", "custom_footer_html", "forum_title", "favicon_url",
-		"placeholder_deleted_url", "placeholder_guest_url",
+		"placeholder_no_avatar_url", "placeholder_guest_url",
 		"css", "js",
 		"overwrite_header", "overwrite_footer", "overwrite_title",
 		"overwrite_favicon", "overwrite_css", "overwrite_js",
-		"overwrite_placeholder_deleted", "overwrite_placeholder_guest",
+		"overwrite_placeholder_no_avatar", "overwrite_placeholder_guest",
 	} {
 		if _, ok := card[field]; !ok {
 			t.Errorf("activeDesign is missing %q", field)

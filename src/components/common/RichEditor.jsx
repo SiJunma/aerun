@@ -11,6 +11,8 @@ import { useI18n } from '../../contexts/I18nProvider';
 import SmilesPicker from './SmilesPicker';
 import { sendApi } from '../../api/pocketbase';
 import { resolveAvatarUrl } from '../../api/avatars';
+import { identityAvatar } from '../../utils/identity';
+import { useDesign } from '../../contexts/DesignProvider';
 import Button from './Button';
 
 const RichEditor = forwardRef(({
@@ -20,6 +22,9 @@ const RichEditor = forwardRef(({
   _hideHotkeysButton = false, hideFooter = false, autoResize = false
 }, ref) => {
   const { t } = useI18n();
+  // Active design for the user-search dropdown: a member without a photo
+  // draws the no-avatar placeholder or shapes, never their initial.
+  const { resolvedDesign } = useDesign();
 
   const textareaRef = useRef(null);
   const containerRef = useRef(null);
@@ -1338,7 +1343,15 @@ const RichEditor = forwardRef(({
                         {u.avatar_url ? (
                           <img src={resolveAvatarUrl(u.avatar_url)} alt="avatar" />
                         ) : (
-                          <span>{u.nickname?.charAt(0).toUpperCase()}</span>
+                          <img
+                            src={identityAvatar({
+                              name: u.nickname || '',
+                              avatar: '',
+                              customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                              size: 24,
+                            })}
+                            alt="avatar"
+                          />
                         )}
                       </div>
                       <span>{u.nickname}</span>

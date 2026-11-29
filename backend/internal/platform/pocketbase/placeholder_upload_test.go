@@ -1,8 +1,8 @@
 package pocketbase
 
 // Tests for PUT /api/aerun/admin/settings/placeholder/{kind} — the admin upload
-// for the two identity placeholder images (plan I5/D2): "deleted" (shown for a
-// removed account) and "guest" (shown for an anonymous visitor).
+// for the two identity placeholder images (plan I5/D2): "no-avatar" (shown for
+// an account without an avatar) and "guest" (shown for an anonymous visitor).
 //
 // The properties that matter mirror the user-avatar command this endpoint
 // reuses (readAvatarUpload -> avatarFileName -> FileField + *_avatar_url):
@@ -58,9 +58,9 @@ func uploadPlaceholderOnce(t testing.TB, serverURL, token, kind string, payload 
 func TestUploadIdentityPlaceholderStoresAFile(t *testing.T) {
 	var scenario tests.ApiScenario
 	scenario = tests.ApiScenario{
-		Name:           "root uploads the deleted placeholder and gets a file path back",
+		Name:           "root uploads the no-avatar placeholder and gets a file path back",
 		Method:         http.MethodPut,
-		URL:            "/api/aerun/admin/settings/placeholder/deleted",
+		URL:            "/api/aerun/admin/settings/placeholder/no-avatar",
 		TestAppFactory: newAerunTestApp,
 		ExpectedStatus: http.StatusOK,
 		ExpectedContent: []string{
@@ -72,7 +72,7 @@ func TestUploadIdentityPlaceholderStoresAFile(t *testing.T) {
 			`base64,`,
 		},
 		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
-			body, contentType := multipartBody(t, avatarFormField, "deleted.png", uploadPNGBytes)
+			body, contentType := multipartBody(t, avatarFormField, "no-avatar.png", uploadPNGBytes)
 			scenario.Body = body
 			scenario.Headers = map[string]string{
 				"Content-Type":  contentType,
@@ -84,15 +84,15 @@ func TestUploadIdentityPlaceholderStoresAFile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := record.GetString("deleted_avatar"); got == "" {
-				t.Error("forum_settings.deleted_avatar must hold a stored file after an upload")
+			if got := record.GetString("no_avatar"); got == "" {
+				t.Error("forum_settings.no_avatar must hold a stored file after an upload")
 			}
-			url := record.GetString("deleted_avatar_url")
+			url := record.GetString("no_avatar_url")
 			if !strings.HasPrefix(url, "/api/files/") {
-				t.Errorf("deleted_avatar_url = %q, want a host-agnostic /api/files path", url)
+				t.Errorf("no_avatar_url = %q, want a host-agnostic /api/files path", url)
 			}
 			if len(url) > 512 {
-				t.Errorf("deleted_avatar_url is %d characters; the column caps at 512", len(url))
+				t.Errorf("no_avatar_url is %d characters; the column caps at 512", len(url))
 			}
 		},
 	}
@@ -147,12 +147,12 @@ func TestUploadIdentityPlaceholderAccessMatrix(t *testing.T) {
 			scenario = tests.ApiScenario{
 				Name:            tc.name,
 				Method:          http.MethodPut,
-				URL:             "/api/aerun/admin/settings/placeholder/deleted",
+				URL:             "/api/aerun/admin/settings/placeholder/no-avatar",
 				TestAppFactory:  newAerunTestApp,
 				ExpectedStatus:  tc.wantStatus,
 				ExpectedContent: tc.wantContent,
 				BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
-					body, contentType := multipartBody(t, avatarFormField, "deleted.png", uploadPNGBytes)
+					body, contentType := multipartBody(t, avatarFormField, "no-avatar.png", uploadPNGBytes)
 					scenario.Body = body
 					scenario.Headers = map[string]string{
 						"Content-Type":  contentType,
@@ -173,14 +173,14 @@ func TestUploadIdentityPlaceholderRejectsNonImage(t *testing.T) {
 	scenario = tests.ApiScenario{
 		Name:           "a non-image payload is refused",
 		Method:         http.MethodPut,
-		URL:            "/api/aerun/admin/settings/placeholder/deleted",
+		URL:            "/api/aerun/admin/settings/placeholder/no-avatar",
 		TestAppFactory: newAerunTestApp,
 		ExpectedStatus: http.StatusBadRequest,
 		ExpectedContent: []string{
 			"PNG, JPEG, WebP or GIF",
 		},
 		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
-			body, contentType := multipartBody(t, avatarFormField, "deleted.png", []byte("not an image at all"))
+			body, contentType := multipartBody(t, avatarFormField, "no-avatar.png", []byte("not an image at all"))
 			scenario.Body = body
 			scenario.Headers = map[string]string{
 				"Content-Type":  contentType,
@@ -229,20 +229,20 @@ func TestResetIdentityPlaceholderClearsReference(t *testing.T) {
 	server := newTestServer(t, app)
 	defer server.Close()
 
-	uploadPlaceholderOnce(t, server.URL, tokens["root"], "deleted", uploadPNGBytes)
+	uploadPlaceholderOnce(t, server.URL, tokens["root"], "no-avatar", uploadPNGBytes)
 
 	// The reference is present before the reset.
 	status, body := getAerunAuthed(t, server.URL+"/api/aerun/settings", tokens["root"])
 	if status != http.StatusOK {
 		t.Fatalf("settings read: %d %s", status, body)
 	}
-	if !bytes.Contains(body, []byte(`"deletedAvatar":"/api/files/`)) {
-		t.Fatalf("deletedAvatar must carry the uploaded reference before reset, got %s", body)
+	if !bytes.Contains(body, []byte(`"noAvatarAvatar":"/api/files/`)) {
+		t.Fatalf("noAvatarAvatar must carry the uploaded reference before reset, got %s", body)
 	}
 
 	// Clear it the same way the admin panel resets a placeholder: an empty string.
 	status, body, _ = categoryCall(t, http.MethodPatch,
-		server.URL+"/api/aerun/admin/settings", `{"deletedAvatar":""}`,
+		server.URL+"/api/aerun/admin/settings", `{"noAvatarAvatar":""}`,
 		tokens["root"], "test-idem-placeholder-reset")
 	if status != http.StatusOK {
 		t.Fatalf("reset PATCH must succeed, got %d: %s", status, body)
@@ -252,7 +252,7 @@ func TestResetIdentityPlaceholderClearsReference(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("settings read after reset: %d %s", status, body)
 	}
-	if !bytes.Contains(body, []byte(`"deletedAvatar":""`)) {
-		t.Errorf("deletedAvatar must be empty after reset, got %s", body)
+	if !bytes.Contains(body, []byte(`"noAvatarAvatar":""`)) {
+		t.Errorf("noAvatarAvatar must be empty after reset, got %s", body)
 	}
 }

@@ -101,7 +101,7 @@ func TestCategoryIndexNamesTheMaskOfTheLastPost(t *testing.T) {
 // TestCategoryIndexLastPostRefGuest: a guest's last post in a category must
 // expose a guest AuthorRef (kind, display_name) rather than an empty account id,
 // so the index renders the guest's chosen name instead of falling through to
-// the deleted-account placeholder.
+// the no-avatar placeholder.
 func TestCategoryIndexLastPostRefGuest(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()

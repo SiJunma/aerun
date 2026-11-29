@@ -652,7 +652,7 @@ func decorateLastPostAuthor(app core.App, payload map[string]any, displays map[s
 	display, ok := displays[id]
 	if !ok {
 		// Deleted account: leave the nested DTO's display_name/avatar_url null
-		// so the reader renders the deleted-account placeholder.
+		// so the reader renders the no-avatar placeholder.
 		if dto == nil {
 			dto = map[string]any{
 				"kind":         authorKindAccount,

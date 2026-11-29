@@ -270,6 +270,56 @@ func TestAdminDeleteWithDeletePostsPurgesContent(t *testing.T) {
 	}
 }
 
+// TestAdminDeleteWithDeletePostsRemovesDrafts pins the other half of the
+// draft rule: the ACCOUNT delete with delete_posts=true removes the
+// member's own drafts everywhere — the draft in their own topic and the
+// draft in somebody else's topic — while the standalone delete-posts
+// endpoint leaves both in place. The drafts never moved the post counter,
+// so it must stay at zero.
+func TestAdminDeleteWithDeletePostsRemovesDrafts(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	// Topic 1 by the player, with the pending account's reply and the
+	// player's own draft inside it.
+	topic1ID, _, _ := seedResidueFixture(t, app, fixPlayerID, fixPendingID)
+	draftInOwnTopic := seedDraftPost(t, app, fixPlayerID, topic1ID, "Unsent draft in my own topic")
+	// Topic 2 by the pending account, with the player's published reply and
+	// the player's draft inside it.
+	topic2ID, topic2OpenerID, _ := seedResidueFixture(t, app, fixPendingID, fixPlayerID)
+	draftInOtherTopic := seedDraftPost(t, app, fixPlayerID, topic2ID, "Unsent draft in someone else's topic")
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	status, payload := doJSON(t, ts.URL, http.MethodDelete,
+		"/api/aerun/admin/users/"+fixPlayerID, tokens["root"], "adm-del-posts-drafts-1",
+		`{"delete_posts":true}`)
+	if status != http.StatusOK {
+		t.Fatalf("admin delete with delete_posts = %d: %v", status, payload)
+	}
+
+	if _, err := app.FindRecordById(postsCollectionName, draftInOwnTopic); err == nil {
+		t.Error("the account delete must remove the draft in the member's own topic")
+	}
+	if _, err := app.FindRecordById(postsCollectionName, draftInOtherTopic); err == nil {
+		t.Error("the account delete must remove the draft in someone else's topic")
+	}
+	if n := countRows(t, app, postsCollectionName, "topic_id = {:t}", map[string]any{"t": topic1ID}); n != 0 {
+		t.Errorf("posts inside the purged topic must be gone, %d remain", n)
+	}
+	if _, err := app.FindRecordById(postsCollectionName, topic2OpenerID); err != nil {
+		t.Errorf("the surviving topic's opener must stay: %v", err)
+	}
+	if n := countRows(t, app, postsCollectionName, "topic_id = {:t}", map[string]any{"t": topic2ID}); n != 1 {
+		t.Errorf("the surviving topic must keep only its opener, %d posts remain", n)
+	}
+	if got := userCounter(t, app, fixPlayerID, "posts_count"); got != 0 {
+		t.Errorf("posts_count = %d, want 0: the drafts never moved the counter", got)
+	}
+}
+
 // setUserCounterForTest writes one users counter directly, so a fixture can
 // start from a KNOWN non-zero baseline — the fixtures never set counters, and
 // a delta check against zero clamps at zero and proves nothing.
@@ -616,7 +666,7 @@ func TestPurgeSettlesThePostReputationOfSurvivingPosts(t *testing.T) {
 		t.Fatalf("fixture: post reputation = %d, want 5", got)
 	}
 
-	if err := purgeUserContent(app, fixPlayerID, fixAdminID); err != nil {
+	if err := purgeUserContent(app, fixPlayerID, fixAdminID, true); err != nil {
 		t.Fatalf("purge: %v", err)
 	}
 

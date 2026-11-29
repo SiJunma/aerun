@@ -6,7 +6,8 @@ import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { fetchMembers, toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { subscribeToRtdbStatuses } from '../api/rtdb-presence';
-import { resolveAvatarUrl } from '../api/avatars';
+import { identityAvatar } from '../utils/identity';
+import { useDesign } from '../contexts/DesignProvider';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumRoleBadge from '../components/common/ForumRoleBadge';
 import ForumPagination from '../components/common/ForumPagination';
@@ -43,6 +44,7 @@ import { useToast } from '../contexts/ToastProvider';
 const MembersPage = () => {
   const { t, lang } = useI18n();
   const { profile, updateSettings, settings } = useAuth();
+  const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
   const { showToast } = useToast();
   const [users, setUsers] = useState([]);
@@ -446,12 +448,22 @@ const MembersPage = () => {
                   <td className="ps-4 py-3 border-0" data-label={t('forum.member')}>
                     <div className="d-flex align-items-center gap-3">
                       <Image
-                        src={resolveAvatarUrl(u.avatar_url) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.nickname || 'U')}&background=random`}
+                        src={identityAvatar({
+                          name: u.nickname || '',
+                          avatar: u.avatar_url,
+                          customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                          size: 40,
+                        })}
                         roundedCircle
                         style={{ width: '40px', height: '40px', objectFit: 'cover' }}
                         onError={(e) => {
                           e.target.onerror = null;
-                          e.target.src = 'https://ui-avatars.com/api/?name=User&background=666&color=fff';
+                          e.target.src = identityAvatar({
+                            name: u.nickname || '',
+                            avatar: '',
+                            customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                            size: 40,
+                          });
                         }}
                       />
                       <div className="text-truncate">

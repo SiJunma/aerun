@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
-import { resolveAvatarUrl } from '../../api/avatars';
+import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
 import { resolveField } from '../../utils/text';
 import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen } from 'lucide-react';
@@ -232,11 +232,25 @@ const Navigation = () => {
               title={
                 <div className="d-flex align-items-center gap-2 py-0">
                   <Image
-                    src={resolveAvatarUrl(profile?.avatar_url) || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.nickname || user.displayName || 'User')}&background=random`}
+                    src={identityAvatar({
+                      name: profile?.nickname || user.displayName || '',
+                      avatar: profile?.avatar_url,
+                      customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                      size: 32,
+                    })}
                     roundedCircle
                     style={{ width: '32px', height: '32px', objectFit: 'cover', display: 'block' }}
                     alt="Avatar"
                     referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = identityAvatar({
+                        name: profile?.nickname || user.displayName || '',
+                        avatar: '',
+                        customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                        size: 32,
+                      });
+                    }}
                   />
                   <span className="fw-semibold lh-1 d-none d-sm-inline-block text-light">{profile?.nickname || user.displayName || 'User'}</span>
                 </div>

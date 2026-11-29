@@ -72,15 +72,16 @@ type forumSettings struct {
 	DefaultDesignID       string
 	FaviconURL            string
 
-	// DeletedAvatarURL and GuestAvatarURL are the host-agnostic /api/files
+	// NoAvatarAvatarURL and GuestAvatarURL are the host-agnostic /api/files
 	// references to the admin-uploaded placeholder images (migration
-	// 1769400000): the avatar shown for a removed account and the one shown for
-	// a guest. Empty means "no custom image uploaded", and the frontend falls
+	// 1769400000, renamed from deleted_avatar by 1781000013): the avatar
+	// shown for an account without an avatar and the one shown for a guest.
+	// Empty means "no custom image uploaded", and the frontend falls
 	// back to its neutral default (identity.js). They live here rather than in a
 	// second struct so the public settings snapshot and the admin panel read the
 	// same row the rest of the settings come from.
-	DeletedAvatarURL string
-	GuestAvatarURL   string
+	NoAvatarAvatarURL string
+	GuestAvatarURL    string
 
 	// EmailTemplates is the raw JSON of forum_settings.email_templates
 	// (migration 1769300000): a map of mail type -> {subject, body}. The
@@ -235,7 +236,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")
 	settings.DefaultDesignID = record.GetString("default_design_id")
 	settings.FaviconURL = record.GetString("favicon_url")
-	settings.DeletedAvatarURL = record.GetString("deleted_avatar_url")
+	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")
 	settings.VAPIDPublicKey = record.GetString("vapid_public_key")
 	settings.VAPIDPrivateKey = record.GetString("vapid_private_key")

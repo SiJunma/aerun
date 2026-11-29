@@ -48,12 +48,12 @@ const DEFAULT_FORM = {
   overwriteFavicon: false,
   overwriteCss: false,
   overwriteJs: false,
-  overwritePlaceholderDeleted: false,
+  overwritePlaceholderNoAvatar: false,
   overwritePlaceholderGuest: false,
   bgDefaultUrl: '',
   bgTabletUrl: '',
   bgMobileUrl: '',
-  placeholderDeletedUrl: '',
+  placeholderNoAvatarUrl: '',
   placeholderGuestUrl: '',
 };
 
@@ -258,12 +258,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     overwriteFavicon: Boolean(card.overwriteFavicon),
     overwriteCss: Boolean(card.overwriteCss),
     overwriteJs: Boolean(card.overwriteJs),
-    overwritePlaceholderDeleted: Boolean(card.overwritePlaceholderDeleted),
+    overwritePlaceholderNoAvatar: Boolean(card.overwritePlaceholderNoAvatar),
     overwritePlaceholderGuest: Boolean(card.overwritePlaceholderGuest),
     bgDefaultUrl: card.bgDefaultUrl || '',
     bgTabletUrl: card.bgTabletUrl || '',
     bgMobileUrl: card.bgMobileUrl || '',
-    placeholderDeletedUrl: card.placeholderDeletedUrl || '',
+    placeholderNoAvatarUrl: card.placeholderNoAvatarUrl || '',
     placeholderGuestUrl: card.placeholderGuestUrl || '',
   });
 
@@ -375,7 +375,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // tab uses for the surface-1 placeholders). For a card that does not exist
   // yet the file is staged until the card is created.
   const handlePlaceholderUpload = async (kind, blob, filename) => {
-    const field = kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderDeletedUrl';
+    const field = kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl';
     if (!editingTarget) {
       const objectUrl = URL.createObjectURL(blob);
       setPendingPlaceholders((prev) => {
@@ -394,7 +394,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   };
 
   const handlePlaceholderClear = (kind) => {
-    const field = kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderDeletedUrl';
+    const field = kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl';
     setPendingPlaceholders((prev) => {
       const old = prev[kind];
       if (old?.url?.startsWith('blob:')) URL.revokeObjectURL(old.url);
@@ -446,7 +446,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           payload[BG_FIELD_BY_KIND[kind]] = '';
         });
         Object.entries(pendingPlaceholders).forEach(([kind, _entry]) => {
-          payload[kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderDeletedUrl'] = '';
+          payload[kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl'] = '';
         });
         const newId = await createDesign(payload);
         const uploaded = {};
@@ -468,7 +468,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         }
         for (const [kind, entry] of Object.entries(pendingPlaceholders)) {
           try {
-            uploaded[kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderDeletedUrl'] = await uploadDesignPlaceholder(newId, kind, entry.blob, entry.filename);
+            uploaded[kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl'] = await uploadDesignPlaceholder(newId, kind, entry.blob, entry.filename);
           } catch (uploadErr) {
             console.error(uploadErr);
             showToast(t('profile.error_upload_failed'), 'danger');
@@ -680,13 +680,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const handleUploadSettingsPlaceholder = async (kind, blob, filename) => {
     const url = await uploadIdentityPlaceholder(kind, blob, filename);
     if (url) {
-      setSettings((prev) => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'deletedAvatar']: url }));
+      setSettings((prev) => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: url }));
     }
     return url;
   };
 
   const handleResetSettingsPlaceholder = async (kind) => {
-    const key = kind === 'guest' ? 'guestAvatar' : 'deletedAvatar';
+    const key = kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar';
     setS1Saving(true);
     try {
       await updateSettings({ [key]: '' });
@@ -785,23 +785,23 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
         <div className="designs-form__row">
           <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="defaults-placeholder-deleted">
-              {t('admin.settings.placeholder_deleted')}
+            <label className="admin-form__label" htmlFor="defaults-placeholder-no-avatar">
+              {t('admin.settings.placeholder_no_avatar')}
             </label>
             <AvatarUploader
-              value={settings?.deletedAvatar || ''}
-              onChange={(url) => setSettings((prev) => ({ ...prev, deletedAvatar: url }))}
-              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('deleted', blob, filename)}
+              value={settings?.noAvatarAvatar || ''}
+              onChange={(url) => setSettings((prev) => ({ ...prev, noAvatarAvatar: url }))}
+              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('no-avatar', blob, filename)}
               allowGifs={settings?.allowGifAvatars !== false}
               size={80}
               canUpload
               disabled={s1Saving}
             />
-            {settings?.deletedAvatar && (
+            {settings?.noAvatarAvatar && (
               <button
                 type="button"
                 className="admin-btn admin-btn--secondary admin-btn--sm"
-                onClick={() => handleResetSettingsPlaceholder('deleted')}
+                onClick={() => handleResetSettingsPlaceholder('no-avatar')}
                 disabled={s1Saving}
               >
                 {t('admin.settings.placeholder_reset')}
@@ -1316,27 +1316,27 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
-            label={t('admin.designs.overwrite_placeholder_deleted')}
-            overwrite={form.overwritePlaceholderDeleted}
-            onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderDeleted: val }))}
+            label={t('admin.designs.overwrite_placeholder_no_avatar')}
+            overwrite={form.overwritePlaceholderNoAvatar}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderNoAvatar: val }))}
           >
             <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-placeholder-deleted">
-                {t('admin.settings.placeholder_deleted')}
+              <label className="admin-form__label" htmlFor="design-placeholder-no-avatar">
+                {t('admin.settings.placeholder_no_avatar')}
               </label>
               <AvatarUploader
-                value={form.placeholderDeletedUrl}
-                onChange={(url) => setForm((prev) => ({ ...prev, placeholderDeletedUrl: url }))}
-                onUpload={(blob, filename) => handlePlaceholderUpload('deleted', blob, filename)}
+                value={form.placeholderNoAvatarUrl}
+                onChange={(url) => setForm((prev) => ({ ...prev, placeholderNoAvatarUrl: url }))}
+                onUpload={(blob, filename) => handlePlaceholderUpload('no-avatar', blob, filename)}
                 allowGifs
                 size={80}
                 canUpload
               />
-              {form.placeholderDeletedUrl && !form.placeholderDeletedUrl.startsWith('blob:') && (
+              {form.placeholderNoAvatarUrl && !form.placeholderNoAvatarUrl.startsWith('blob:') && (
                 <button
                   type="button"
                   className="admin-btn admin-btn--secondary admin-btn--sm"
-                  onClick={() => handlePlaceholderClear('deleted')}
+                  onClick={() => handlePlaceholderClear('no-avatar')}
                 >
                   {t('admin.settings.placeholder_reset')}
                 </button>

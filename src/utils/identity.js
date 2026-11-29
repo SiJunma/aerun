@@ -3,30 +3,26 @@ import { translations } from '../i18n/dictionary.js';
 
 // identity.js — the single source for a MISSING identity's placeholder display.
 //
-// When an account is removed, its content outlives it: forum_authors.go leaves a
-// deleted author's post/topic payload UNDECORATED (no display_name/avatar_url
-// in the author DTO), and the DM inbox resolves a removed peer to an empty
-// participantNames entry. Every surface that renders such an identity — posts,
-// last-post thumbnails, the DM inbox — must draw it the SAME way, so that a
-// removed account reads as one consistent "deleted" placeholder rather than as
-// whatever each render site happened to fall back to.
+// Deletion is SOFT: a removed account keeps its nickname and its avatar, so
+// there is no "deleted" identity to draw and no separate deleted placeholder
+// anymore. What can still be missing is only the AVATAR itself — a live
+// member who never uploaded one, or an author payload with no name at all —
+// and both draw the SAME thing: the forum's no-avatar placeholder
+// (`customPlaceholder`, resolved from `resolvedDesign.placeholderNoAvatar`)
+// or, when no placeholder is configured, a DiceBear shapes avatar seeded by
+// the name. Initials are never drawn for a live member: after an avatar is
+// deleted, profile and everywhere show the placeholder or the shapes.
 //
 // That fallback is this module. It is deliberately a plain function, not a
 // second component: ForumAuthorName / ForumAuthorAvatar (posts) and
-// DirectMessages (inbox) already own their markup, and the only thing that has
-// to be shared is the NAME and the AVATAR URL for the missing case.
+// DirectMessages (inbox) already own their markup, and the only thing that
+// has to be shared is the NAME and the AVATAR URL for the missing case.
 //
-// The SOURCE of the placeholder image is a forum setting (plan I5/D2): the admin
-// uploads a custom image for "deleted" and one for "guest" in the settings
-// panel, stored on the forum_settings singleton and read from the public
-// settings snapshot. Until an image is uploaded the reference is empty and the
-// neutral gray "U" below is the default. Swapping the source means changing this
-// one file, not every render site.
-//
-// The distinguishing signal is the NAME, not the id: a live member who simply
-// never uploaded a photo still HAS a name in the payload, so they keep the
-// initials-from-their-name avatar. Only an identity with no name at all — a
-// removed account — falls through to the placeholder here.
+// The distinguishing signal is the NAME, not the id: it only seeds the
+// shapes fallback, so two members never share one picture by accident. A
+// guest keeps its own placeholder (`resolvedDesign.placeholderGuest`,
+// resolved by the caller), which is the one case that does NOT go through
+// here.
 
 /**
  * deletedDisplayName returns the localized placeholder name for a removed
@@ -43,49 +39,43 @@ export function deletedDisplayName(lang, name) {
 }
 
 /**
- * placeholderAvatarUrl returns the DEFAULT placeholder avatar for a name that
- * resolved to nothing, so the caller can still draw a face.
+ * placeholderAvatarUrl returns the DEFAULT placeholder avatar for an identity
+ * with no photo: a DiceBear shapes image seeded by the name, so it is stable
+ * per member and never an initial. A name that is EMPTY is an account with
+ * neither avatar nor name, and it collapses to the same shapes image seeded
+ * with the fixed 'no-avatar' seed in every surface and every language.
  *
- * The rule that keeps ONE default everywhere (plan D1): pass the RAW resolved
- * name, never a display fallback. A name that is present — a live member who
- * simply never uploaded a photo — keeps their initials (ui-avatars derives
- * them, Cyrillic included, exactly as MembersPage already does). A name that is
- * EMPTY is a removed account (forum_authors.go leaves it undecorated; the DM
- * listing resolves a removed peer to an empty entry), and it collapses to the
- * same neutral gray "U" in every surface and every language.
+ * That is why the DM inbox passes the raw participantNames entry rather than
+ * the localized "Удалённый пользователь" label: the label would seed the
+ * avatar with a language-dependent value, which is the very drift this helper
+ * exists to remove.
  *
- * That is why the DM inbox passes the raw participantNames entry rather than the
- * localized "Удалённый пользователь" label: the label would seed the avatar with
- * a language-dependent initial ("D" in English, "U" in Russian), which is the
- * very drift this helper exists to remove.
- *
- * `size` is doubled because ui-avatars treats it as device pixels.
+ * `size` is the DiceBear image size in pixels.
  */
 export function placeholderAvatarUrl(name, size = 40) {
-  const seed = typeof name === 'string' && name.trim() ? name.trim() : 'U';
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(seed)}&background=666&color=fff&size=${size * 2}`;
+  const seed = typeof name === 'string' && name.trim() ? name.trim() : 'no-avatar';
+  return `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(seed)}&size=${size}`;
 }
 
 /**
- * identityAvatar resolves the avatar to draw for a possibly-missing identity,
+ * identityAvatar resolves the avatar to draw for a possibly-photoless identity,
  * in priority order:
  *
- *   1. the identity's OWN resolved avatar (a live member with a photo);
- *   2. the admin-uploaded custom placeholder for this kind, if one is set
- *      (`customPlaceholder` — the resolved placeholder from
- *      resolveActiveDesign: the active card's own image when its overwrite
- *      toggle is on, otherwise the surface-1 settings.deletedAvatar /
- *      settings.guestAvatar reference, resolved through resolveAvatarUrl
- *      like any other avatar);
- *   3. the neutral gray "U" default, seeded by `name` only when the identity is
- *      live-but-photoless (empty name → "U").
+ *   1. the identity's OWN resolved avatar (a live member with a photo — a
+ *      soft-deleted member keeps theirs too);
+ *   2. the admin-uploaded custom placeholder for members without an avatar, if
+ *      one is set (`customPlaceholder` — the resolved placeholder from
+ *      resolveActiveDesign: `resolvedDesign.placeholderNoAvatar`, resolved
+ *      through resolveAvatarUrl like any other avatar);
+ *   3. the DiceBear shapes default, seeded by `name` (empty name → the
+ *      fixed 'no-avatar' seed).
  *
  * This is the ONE place a render site should ask "what picture do I show for
  * this identity?", so the custom placeholder and the default can never drift
  * between posts, thumbnails and the DM inbox.
  *
- * `size` only matters for the default (ui-avatars treats it as device pixels);
- * a custom or resolved image carries its own dimensions.
+ * `size` only matters for the default (DiceBear size in pixels); a custom or
+ * resolved image carries its own dimensions.
  */
 export function identityAvatar({ name, avatar, customPlaceholder, size = 40 }) {
   const own = resolveAvatarUrl(avatar);

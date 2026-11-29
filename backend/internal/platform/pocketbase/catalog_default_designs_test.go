@@ -79,12 +79,12 @@ func TestDefaultDesignsPublicListAndGet(t *testing.T) {
 		for _, absent := range []string{
 			"is_active", "base_theme",
 			"css", "js", "header_html", "custom_footer_html", "forum_title",
-			"favicon_url", "placeholder_deleted_url", "placeholder_guest_url",
+			"favicon_url", "placeholder_no_avatar_url", "placeholder_guest_url",
 			"description", "bg_tablet_url", "bg_mobile_url", "bg_opacity",
 			"created_at", "updated_at",
 			"overwrite_header", "overwrite_footer", "overwrite_title",
 			"overwrite_favicon", "overwrite_css", "overwrite_js",
-			"overwrite_placeholder_deleted", "overwrite_placeholder_guest",
+			"overwrite_placeholder_no_avatar", "overwrite_placeholder_guest",
 		} {
 			if _, ok := got[absent]; ok {
 				t.Errorf("item %d must not carry %q", i, absent)
@@ -107,7 +107,7 @@ func TestDefaultDesignsPublicListAndGet(t *testing.T) {
 	// fields the list summaries drop.
 	for _, present := range []string{
 		"css", "js", "header_html", "custom_footer_html", "forum_title",
-		"favicon_url", "placeholder_deleted_url", "placeholder_guest_url",
+		"favicon_url", "placeholder_no_avatar_url", "placeholder_guest_url",
 		"description", "bg_default_url", "bg_tablet_url", "bg_mobile_url",
 		"bg_opacity", "overwrite_header", "created_at", "updated_at",
 	} {
@@ -172,7 +172,7 @@ func TestDefaultDesignGetByID(t *testing.T) {
 	// list summaries drop.
 	for _, present := range []string{
 		"css", "js", "header_html", "custom_footer_html", "forum_title",
-		"favicon_url", "placeholder_deleted_url", "placeholder_guest_url",
+		"favicon_url", "placeholder_no_avatar_url", "placeholder_guest_url",
 		"description", "bg_default_url", "bg_tablet_url", "bg_mobile_url",
 		"bg_opacity", "overwrite_header", "created_at", "updated_at",
 	} {
@@ -202,7 +202,7 @@ func TestDesignsListReturnsSummaries(t *testing.T) {
 
 	id := createTestDesign(t, server.URL, tokens["root"], "ListSummary")
 	status, body, _ := categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/designs/"+id,
-		`{"description":"A heavy design","css":".x{color:red}","js":"window.__x=1;","forum_title":"Heavy","favicon_url":"/api/files/fav.png","header_html":"<p>Head</p>","custom_footer_html":"<p>Foot</p>","placeholder_deleted_url":"/api/files/del.png","placeholder_guest_url":"/api/files/guest.png","overwrite_header":true,"overwrite_footer":true,"overwrite_title":true,"overwrite_favicon":true,"overwrite_css":true,"overwrite_js":true,"overwrite_placeholder_deleted":true,"overwrite_placeholder_guest":true,"bg_opacity":0.5,"is_active":true,"base_theme":"light","show_in_list":true}`,
+		`{"description":"A heavy design","css":".x{color:red}","js":"window.__x=1;","forum_title":"Heavy","favicon_url":"/api/files/fav.png","header_html":"<p>Head</p>","custom_footer_html":"<p>Foot</p>","placeholder_no_avatar_url":"/api/files/del.png","placeholder_guest_url":"/api/files/guest.png","overwrite_header":true,"overwrite_footer":true,"overwrite_title":true,"overwrite_favicon":true,"overwrite_css":true,"overwrite_js":true,"overwrite_placeholder_no_avatar":true,"overwrite_placeholder_guest":true,"bg_opacity":0.5,"is_active":true,"base_theme":"light","show_in_list":true}`,
 		tokens["root"], "test-idem-design-list-summary-patch")
 	if status != http.StatusOK {
 		t.Fatalf("PATCH heavy fields = %d: %s", status, body)
@@ -238,12 +238,12 @@ func TestDesignsListReturnsSummaries(t *testing.T) {
 	}
 	for _, absent := range []string{
 		"css", "js", "header_html", "custom_footer_html", "forum_title",
-		"favicon_url", "placeholder_deleted_url", "placeholder_guest_url",
+		"favicon_url", "placeholder_no_avatar_url", "placeholder_guest_url",
 		"description", "bg_tablet_url", "bg_mobile_url", "bg_opacity",
 		"created_at", "updated_at",
 		"overwrite_header", "overwrite_footer", "overwrite_title",
 		"overwrite_favicon", "overwrite_css", "overwrite_js",
-		"overwrite_placeholder_deleted", "overwrite_placeholder_guest",
+		"overwrite_placeholder_no_avatar", "overwrite_placeholder_guest",
 	} {
 		if _, ok := item[absent]; ok {
 			t.Errorf("list item must not carry %q", absent)
@@ -263,10 +263,10 @@ func TestDesignsListReturnsSummaries(t *testing.T) {
 		"description": "A heavy design", "css": ".x{color:red}",
 		"js": "window.__x=1;", "forum_title": "Heavy",
 		"favicon_url": "/api/files/fav.png", "header_html": "<p>Head</p>",
-		"custom_footer_html":      "<p>Foot</p>",
-		"placeholder_deleted_url": "/api/files/del.png",
-		"placeholder_guest_url":   "/api/files/guest.png",
-		"overwrite_header":        true, "overwrite_css": true,
+		"custom_footer_html":        "<p>Foot</p>",
+		"placeholder_no_avatar_url": "/api/files/del.png",
+		"placeholder_guest_url":     "/api/files/guest.png",
+		"overwrite_header":          true, "overwrite_css": true,
 		"bg_opacity": float64(0.5),
 	} {
 		if one[key] != want {
@@ -396,7 +396,7 @@ func TestDesignHeaderRenameAndSurfaceFields(t *testing.T) {
 	// The new fields are accepted on PATCH; bg_default_url is upload-only
 	// and must be ignored.
 	status, body, _ := categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/designs/"+id,
-		`{"header_html":"<p>Хедер</p>","custom_footer_html":"<p>Футер</p>","overwrite_header":true,"overwrite_footer":true,"placeholder_deleted_url":"/api/files/x","bg_opacity":0.25,"bg_default_url":"https://example.invalid/bg.jpg"}`,
+		`{"header_html":"<p>Хедер</p>","custom_footer_html":"<p>Футер</p>","overwrite_header":true,"overwrite_footer":true,"placeholder_no_avatar_url":"/api/files/x","bg_opacity":0.25,"bg_default_url":"https://example.invalid/bg.jpg"}`,
 		tokens["root"], "test-idem-design-surface-patch")
 	if status != http.StatusOK {
 		t.Fatalf("PATCH surface fields = %d: %s", status, body)
@@ -411,8 +411,8 @@ func TestDesignHeaderRenameAndSurfaceFields(t *testing.T) {
 	if patched["header_html"] != "<p>Хедер</p>" || patched["custom_footer_html"] != "<p>Футер</p>" {
 		t.Fatalf("header/footer = %v / %v", patched["header_html"], patched["custom_footer_html"])
 	}
-	if patched["placeholder_deleted_url"] != "/api/files/x" {
-		t.Fatalf("placeholder_deleted_url = %v", patched["placeholder_deleted_url"])
+	if patched["placeholder_no_avatar_url"] != "/api/files/x" {
+		t.Fatalf("placeholder_no_avatar_url = %v", patched["placeholder_no_avatar_url"])
 	}
 	if patched["bg_opacity"] != float64(0.25) {
 		t.Fatalf("bg_opacity = %v, want 0.25", patched["bg_opacity"])
@@ -520,18 +520,18 @@ func TestDefaultDesignUploads(t *testing.T) {
 	}
 
 	// Placeholder on the default card.
-	st, raw = putFaviconMultipart(t, base+"/placeholder/deleted", tokens["root"], "ph.png", uploadPNGBytes)
+	st, raw = putFaviconMultipart(t, base+"/placeholder/no-avatar", tokens["root"], "ph.png", uploadPNGBytes)
 	if st != http.StatusOK {
 		t.Fatalf("default placeholder upload = %d: %s", st, raw)
 	}
 	var ph struct {
-		URL string `json:"placeholder_deleted_url"`
+		URL string `json:"placeholder_no_avatar_url"`
 	}
 	if err := json.Unmarshal(raw, &ph); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(ph.URL, "/api/files/") {
-		t.Fatalf("placeholder_deleted_url = %q, want /api/files/...", ph.URL)
+		t.Fatalf("placeholder_no_avatar_url = %q, want /api/files/...", ph.URL)
 	}
 	if st, _ := putFaviconMultipart(t, base+"/placeholder/other", tokens["root"], "ph.png", uploadPNGBytes); st != http.StatusBadRequest {
 		t.Fatalf("bad default placeholder kind = %d, want 400", st)
@@ -752,7 +752,7 @@ func TestActiveDesignEmbedsFullCard(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("upload light background = %d: %s", st, raw)
 	}
-	st, raw = putFaviconMultipart(t, base+"/placeholder/deleted", tokens["root"], "ph.png", uploadPNGBytes)
+	st, raw = putFaviconMultipart(t, base+"/placeholder/no-avatar", tokens["root"], "ph.png", uploadPNGBytes)
 	if st != http.StatusOK {
 		t.Fatalf("upload light placeholder = %d: %s", st, raw)
 	}
@@ -785,7 +785,7 @@ func TestActiveDesignEmbedsFullCard(t *testing.T) {
 	}
 	// Uploaded file URLs arrive as stored: relative /api/files/... paths,
 	// never absolutised server-side.
-	for _, field := range []string{"bg_default_url", "placeholder_deleted_url"} {
+	for _, field := range []string{"bg_default_url", "placeholder_no_avatar_url"} {
 		url, _ := card[field].(string)
 		if !strings.HasPrefix(url, "/api/files/") || !strings.HasSuffix(url, ".png") {
 			t.Errorf("activeDesign[%q] = %q, want a stored relative /api/files/....png URL", field, url)

@@ -902,7 +902,7 @@ const AdminPage = () => {
     whitelistMode: true,
     requireApproval: true,
     faviconUrl: '',
-    deletedAvatar: '',
+    noAvatarAvatar: '',
     guestAvatar: '',
   });
 
@@ -956,7 +956,7 @@ const AdminPage = () => {
           allowUserCustomDesign: data.allowUserCustomDesign ?? true,
           defaultDesignId: data.defaultDesignId || '',
           faviconUrl: data.faviconUrl || '',
-          deletedAvatar: data.deletedAvatar || '',
+          noAvatarAvatar: data.noAvatarAvatar || '',
           guestAvatar: data.guestAvatar || '',
         };
         setSettings(migrated);
@@ -1197,7 +1197,7 @@ const AdminPage = () => {
   const handleUploadPlaceholder = async (kind, blob, filename) => {
     const url = await uploadIdentityPlaceholder(kind, blob, filename);
     if (url) {
-      setSettings(prev => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'deletedAvatar']: url }));
+      setSettings(prev => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: url }));
     }
     return url;
   };
@@ -1207,7 +1207,7 @@ const AdminPage = () => {
   // like faviconUrl). This only clears the reference — the stored file is left for
   // the schema, harmless and never served once the reference is empty.
   const handleResetPlaceholder = async (kind) => {
-    const key = kind === 'guest' ? 'guestAvatar' : 'deletedAvatar';
+    const key = kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar';
     setSaving(true);
     try {
       await updateGlobalSettings({ [key]: '' }, user.uid);
@@ -2093,23 +2093,23 @@ const AdminPage = () => {
           <p className="small text-muted mb-3">{t('admin.settings.identity_placeholders_help')}</p>
           <Row>
             <Col md={6}>
-              <Form.Group className="mb-3" controlId="deletedAvatar">
-                <Form.Label className="fw-bold">{t('admin.settings.placeholder_deleted')}</Form.Label>
+              <Form.Group className="mb-3" controlId="noAvatarAvatar">
+                <Form.Label className="fw-bold">{t('admin.settings.placeholder_no_avatar')}</Form.Label>
                 <AvatarUploader
-                  value={settings.deletedAvatar || ''}
-                  onChange={(url) => setSettings({ ...settings, deletedAvatar: url })}
-                  onUpload={(blob, filename) => handleUploadPlaceholder('deleted', blob, filename)}
+                  value={settings.noAvatarAvatar || ''}
+                  onChange={(url) => setSettings({ ...settings, noAvatarAvatar: url })}
+                  onUpload={(blob, filename) => handleUploadPlaceholder('no-avatar', blob, filename)}
                   allowGifs={settings.allowGifAvatars !== false}
                   size={80}
                   canUpload={true}
                   disabled={saving}
                 />
-                {settings.deletedAvatar && (
+                {settings.noAvatarAvatar && (
                   <Button
                     variant="outline-secondary"
                     size="sm"
                     className="mt-2"
-                    onClick={() => handleResetPlaceholder('deleted')}
+                    onClick={() => handleResetPlaceholder('no-avatar')}
                     disabled={saving}
                   >
                     {t('admin.settings.placeholder_reset')}

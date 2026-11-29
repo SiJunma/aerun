@@ -1,11 +1,17 @@
 package pocketbase
 
-// Avatar upload (PUT /api/aerun/me/avatar).
+// Avatar upload (PUT /api/aerun/me/avatar and PUT /api/aerun/users/{id}/avatar).
 //
 // The browser cannot do this itself: the `users` collection has a nil UpdateRule
 // (deny-by-default, plan invariant 2), so `pb.collection('users').update(...)`
 // is refused by PocketBase before it reaches any field. The only writer of
 // `users.avatar` is this command, exactly as the legacy Storage write was.
+//
+// The per-user path mirrors the self path: same multipart contract (a `file`
+// part, sniffed from the bytes), same two-save writer, same response shape.
+// It is gated on `edit_others_avatars` plus the shared staff rank matrix
+// (staff_authority.go), like the per-user delete in avatar_delete.go, and
+// refuses self-targets — your own avatar belongs on /me/avatar.
 //
 // Why this replaces the data-URL path: `avatar_url` is a TextField capped at
 // 512 characters, and an inline `data:image/...;base64,...` avatar is tens of
@@ -71,6 +77,66 @@ func uploadMyAvatarHandler(e *core.RequestEvent) error {
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
+		"avatar_url": avatarURL,
+		"request_id": requestIDFrom(e),
+	})
+}
+
+// uploadUserAvatarHandler stores a new avatar for ANOTHER account and
+// rewrites avatar_url to point at it.
+//
+// The shape follows the neighbouring staff-on-another-account commands
+// (changeUserNicknameHandler, updateUserProfileHandler, and the per-user
+// delete in avatar_delete.go): the target travels in the path as {id}, the
+// permission is checked in the handler, and the staff rank matrix decides
+// WHOM the permission may be aimed at. Guests get 401. The target's STATUS
+// is never checked here: a soft-deleted, pending or banned target is edited
+// by the same permission and rank checks as an active one — only the rights
+// govern, never the status. A missing record answers 404; that is the only
+// 404 on this path.
+//
+// Like the self upload, this writes no audit row: the upload never has, and
+// the audit contract for staff avatar writes is the delete's. If staff
+// overwrites ever need a trail, that is a separate decision, not a silent
+// new action type.
+func uploadUserAvatarHandler(e *core.RequestEvent) error {
+	record := e.Auth
+	if record == nil {
+		return router.NewUnauthorizedError("authentication is required for this action", nil)
+	}
+	if record.Collection().Name != usersCollectionName {
+		return router.NewForbiddenError("this endpoint serves forum accounts only", nil)
+	}
+	acc := AccessFrom(e)
+	if !auth.Has(acc.Permissions, auth.PermEditOthersAvatars) {
+		return forbiddenError("you are not allowed to change other members' avatars")
+	}
+
+	targetID := e.Request.PathValue("id")
+	target, err := e.App.FindRecordById(usersCollectionName, targetID)
+	if err != nil || target == nil {
+		return notFoundError("user not found")
+	}
+	// One's own avatar is never a staff-path target: it belongs on
+	// /me/avatar, next to the upload the caller already owns.
+	if targetID == record.Id {
+		return forbiddenError("you cannot change your own avatar here; use /me/avatar")
+	}
+	if err := checkStaffRank(e.App, acc.Role, auth.Role(target.GetString("role")), staffRankMessages{
+		targetAbove: "you cannot change the avatar of a higher-ranked account",
+		notLower:    "you can only change the avatar of a strictly lower-ranked account",
+		notStaff:    "you are not allowed to change other members' avatars",
+	}); err != nil {
+		return err
+	}
+
+	avatarURL, err := storeOwnedAvatar(e, target, avatarFieldName)
+	if err != nil {
+		return err
+	}
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"id":         target.Id,
 		"avatar_url": avatarURL,
 		"request_id": requestIDFrom(e),
 	})

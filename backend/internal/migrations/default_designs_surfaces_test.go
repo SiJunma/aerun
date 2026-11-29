@@ -7,7 +7,7 @@ import (
 	"github.com/pocketbase/pocketbase/tests"
 )
 
-// TestDefaultDesignsSurfacesSchema verifies the 1781000010–1781000012
+// TestDefaultDesignsSurfacesSchema verifies the 1781000010–1781000013
 // contract on a fresh database: default_designs exists server-only with the
 // three seeded cards, designs carries the surface fields and no longer has
 // welcome_message, and forum_settings carries header_html /
@@ -30,9 +30,9 @@ func TestDefaultDesignsSurfacesSchema(t *testing.T) {
 		"key", "name", "description", "css", "js", "forum_title", "favicon", "favicon_url",
 		"show_in_list", "header_html", "custom_footer_html",
 		"bg_default", "bg_tablet", "bg_mobile", "bg_default_url", "bg_tablet_url", "bg_mobile_url", "bg_opacity",
-		"placeholder_deleted", "placeholder_guest", "placeholder_deleted_url", "placeholder_guest_url",
+		"placeholder_no_avatar", "placeholder_guest", "placeholder_no_avatar_url", "placeholder_guest_url",
 		"overwrite_header", "overwrite_footer", "overwrite_title", "overwrite_favicon",
-		"overwrite_css", "overwrite_js", "overwrite_placeholder_deleted", "overwrite_placeholder_guest",
+		"overwrite_css", "overwrite_js", "overwrite_placeholder_no_avatar", "overwrite_placeholder_guest",
 		"created_at", "updated_at",
 	} {
 		if defaults.Fields.GetByName(name) == nil {
@@ -42,6 +42,11 @@ func TestDefaultDesignsSurfacesSchema(t *testing.T) {
 	for _, name := range []string{"is_active", "base_theme"} {
 		if defaults.Fields.GetByName(name) != nil {
 			t.Errorf("default_designs.%s must not exist: a default design is the base and has no activation", name)
+		}
+	}
+	for _, name := range []string{"placeholder_deleted", "placeholder_deleted_url", "overwrite_placeholder_deleted"} {
+		if defaults.Fields.GetByName(name) != nil {
+			t.Errorf("default_designs.%s must be gone (renamed to placeholder_no_avatar by 1781000013)", name)
 		}
 	}
 	for _, rule := range []*string{defaults.ListRule, defaults.ViewRule, defaults.CreateRule, defaults.UpdateRule, defaults.DeleteRule} {
@@ -73,7 +78,7 @@ func TestDefaultDesignsSurfacesSchema(t *testing.T) {
 		}
 		for _, toggle := range []string{
 			"overwrite_header", "overwrite_footer", "overwrite_title", "overwrite_favicon",
-			"overwrite_css", "overwrite_js", "overwrite_placeholder_deleted", "overwrite_placeholder_guest",
+			"overwrite_css", "overwrite_js", "overwrite_placeholder_no_avatar", "overwrite_placeholder_guest",
 		} {
 			if rec.GetBool(toggle) {
 				t.Errorf("default design %q: %s must start off (inherit surface 1)", key, toggle)
@@ -91,6 +96,11 @@ func TestDefaultDesignsSurfacesSchema(t *testing.T) {
 	if designs.Fields.GetByName("header_html") == nil {
 		t.Error("designs.header_html is missing")
 	}
+	for _, name := range []string{"placeholder_deleted", "placeholder_deleted_url", "overwrite_placeholder_deleted"} {
+		if designs.Fields.GetByName(name) != nil {
+			t.Errorf("designs.%s must be gone (renamed to placeholder_no_avatar by 1781000013)", name)
+		}
+	}
 
 	settings, err := app.FindCollectionByNameOrId(forumSettingsCollectionName)
 	if err != nil {
@@ -107,6 +117,11 @@ func TestDefaultDesignsSurfacesSchema(t *testing.T) {
 	} {
 		if settings.Fields.GetByName(name) != nil {
 			t.Errorf("forum_settings.%s must be gone", name)
+		}
+	}
+	for _, name := range []string{"deleted_avatar", "deleted_avatar_url"} {
+		if settings.Fields.GetByName(name) != nil {
+			t.Errorf("forum_settings.%s must be gone (renamed to no_avatar by 1781000013)", name)
 		}
 	}
 	if field := settings.Fields.GetByName("forum_name"); field == nil {

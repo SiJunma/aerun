@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Image as BSImage, Button, Form, Spinner, InputGroup } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
+import { placeholderAvatarUrl } from '../../utils/identity';
 
 const isStorageEnabled = true;
 
@@ -20,8 +21,12 @@ const isStorageEnabled = true;
  *   storagePath  – Storage path / identifier
  *   size         – preview circle size in px (default 80)
  *   label        – optional label text
+ *   name         – optional display name: seeds the shapes placeholder
+ *                  shown while there is no avatar (same mechanism as
+ *                  identityAvatar/placeholderAvatarUrl — DiceBear shapes,
+ *                  never initials, no third-party avatar service).
  */
-const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, size = 80, label, disabled = false, canUpload = true, allowGifs = true }) => {
+const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, size = 80, label, name = '', disabled = false, canUpload = true, allowGifs = true }) => {
   const fileInputRef = useRef(null);
   const { t } = useI18n();
   const [mode, setMode] = useState('preview'); // 'preview' | 'url'
@@ -30,7 +35,7 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, si
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
 
-  const placeholderSrc = `https://ui-avatars.com/api/?name=?&background=666&color=fff&size=${size * 2}`;
+  const placeholderSrc = placeholderAvatarUrl(name, size * 2);
   // The stored value may be a host-agnostic PocketBase file path (what the
   // avatar importer writes), so the preview resolves it; the value itself is
   // left untouched, because it is what gets saved.

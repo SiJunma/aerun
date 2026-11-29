@@ -21,7 +21,7 @@ const OVERWRITE_FIELDS = [
   'overwriteFavicon',
   'overwriteCss',
   'overwriteJs',
-  'overwritePlaceholderDeleted',
+  'overwritePlaceholderNoAvatar',
   'overwritePlaceholderGuest',
 ];
 
@@ -32,7 +32,7 @@ const OVERWRITE_SNAKE = {
   overwriteFavicon: 'overwrite_favicon',
   overwriteCss: 'overwrite_css',
   overwriteJs: 'overwrite_js',
-  overwritePlaceholderDeleted: 'overwrite_placeholder_deleted',
+  overwritePlaceholderNoAvatar: 'overwrite_placeholder_no_avatar',
   overwritePlaceholderGuest: 'overwrite_placeholder_guest',
 };
 
@@ -65,7 +65,7 @@ export function toDesign(raw) {
     bgDefaultUrl: readString(raw, 'bg_default_url', 'bgDefaultUrl'),
     bgTabletUrl: readString(raw, 'bg_tablet_url', 'bgTabletUrl'),
     bgMobileUrl: readString(raw, 'bg_mobile_url', 'bgMobileUrl'),
-    placeholderDeletedUrl: readString(raw, 'placeholder_deleted_url', 'placeholderDeletedUrl'),
+    placeholderNoAvatarUrl: readString(raw, 'placeholder_no_avatar_url', 'placeholderNoAvatarUrl'),
     placeholderGuestUrl: readString(raw, 'placeholder_guest_url', 'placeholderGuestUrl'),
     createdAt: raw.created_at || raw.createdAt || '',
     updatedAt: raw.updated_at || raw.updatedAt || '',
@@ -103,8 +103,8 @@ export function toDesignPayload(data) {
   else if (data.bg_tablet_url !== undefined) payload.bg_tablet_url = data.bg_tablet_url;
   if (data.bgMobileUrl !== undefined) payload.bg_mobile_url = data.bgMobileUrl;
   else if (data.bg_mobile_url !== undefined) payload.bg_mobile_url = data.bg_mobile_url;
-  if (data.placeholderDeletedUrl !== undefined) payload.placeholder_deleted_url = data.placeholderDeletedUrl;
-  else if (data.placeholder_deleted_url !== undefined) payload.placeholder_deleted_url = data.placeholder_deleted_url;
+  if (data.placeholderNoAvatarUrl !== undefined) payload.placeholder_no_avatar_url = data.placeholderNoAvatarUrl;
+  else if (data.placeholder_no_avatar_url !== undefined) payload.placeholder_no_avatar_url = data.placeholder_no_avatar_url;
   if (data.placeholderGuestUrl !== undefined) payload.placeholder_guest_url = data.placeholderGuestUrl;
   else if (data.placeholder_guest_url !== undefined) payload.placeholder_guest_url = data.placeholder_guest_url;
   for (const field of OVERWRITE_FIELDS) {
@@ -183,7 +183,7 @@ export function resolveActiveDesign(settings, activeCard) {
     footerHtml: pick(activeCard?.customFooterHtml, activeCard?.overwriteFooter, settings?.customFooterHtml || ''),
     forumTitle: pick(activeCard?.forumTitle, activeCard?.overwriteTitle, settingsTitle, 'Aerun Forum'),
     faviconUrl: resolveAvatarUrl(pick(activeCard?.faviconUrl, activeCard?.overwriteFavicon, settings?.faviconUrl || '')),
-    placeholderDeleted: resolveAvatarUrl(pick(activeCard?.placeholderDeletedUrl, activeCard?.overwritePlaceholderDeleted, settings?.deletedAvatar || '')),
+    placeholderNoAvatar: resolveAvatarUrl(pick(activeCard?.placeholderNoAvatarUrl, activeCard?.overwritePlaceholderNoAvatar, settings?.noAvatarAvatar || '')),
     placeholderGuest: resolveAvatarUrl(pick(activeCard?.placeholderGuestUrl, activeCard?.overwritePlaceholderGuest, settings?.guestAvatar || '')),
   };
 }
@@ -343,8 +343,10 @@ export const deleteDesign = async (id) => {
 
 // --- Card image uploads (background / placeholders) -----------------------
 // kind for background: 'default' | 'tablet' | 'mobile' — the server answers
-// { bg_{kind}_url, design }. kind for placeholder: 'deleted' | 'guest' —
-// the server answers { placeholder_{kind}_url, design }.
+// { bg_{kind}_url, design }. kind for placeholder: 'no-avatar' | 'guest' —
+// the server answers { placeholder_no_avatar_url | placeholder_guest_url,
+// design } (the field name is not the kind with _url appended: the kind
+// carries a hyphen, the field an underscore).
 const BACKGROUND_URL_FIELD = {
   default: 'bg_default_url',
   tablet: 'bg_tablet_url',
@@ -352,7 +354,7 @@ const BACKGROUND_URL_FIELD = {
 };
 
 const PLACEHOLDER_URL_FIELD = {
-  deleted: 'placeholder_deleted_url',
+  'no-avatar': 'placeholder_no_avatar_url',
   guest: 'placeholder_guest_url',
 };
 

@@ -8,7 +8,7 @@ package pocketbase
 //     bg_{kind} FileField (public, like the favicon and the placeholders),
 //     with bg_{kind}_url rewritten to the /api/files/... path.
 //   - PUT /api/aerun/designs/{id}/placeholder/{kind} and the default-design
-//     twin, kind = deleted | guest: the same REPLACE path the settings
+//     twin, kind = no-avatar | guest: the same REPLACE path the settings
 //     placeholder endpoint uses, but onto the card.
 //   - PUT /api/aerun/default-designs/{key}/favicon: the design favicon
 //     upload, onto the default card.
@@ -59,8 +59,8 @@ var cardPlaceholderKinds = map[string]struct {
 	fileField string
 	urlField  string
 }{
-	"deleted": {fileField: "placeholder_deleted", urlField: "placeholder_deleted_url"},
-	"guest":   {fileField: "placeholder_guest", urlField: "placeholder_guest_url"},
+	"no-avatar": {fileField: "placeholder_no_avatar", urlField: "placeholder_no_avatar_url"},
+	"guest":     {fileField: "placeholder_guest", urlField: "placeholder_guest_url"},
 }
 
 func requireManageDesigns(e *core.RequestEvent) error {
@@ -222,7 +222,7 @@ func uploadDesignPlaceholderHandler(e *core.RequestEvent) error {
 	kind := strings.TrimSpace(e.Request.PathValue("kind"))
 	fields, ok := cardPlaceholderKinds[kind]
 	if !ok {
-		return validationError("placeholder kind must be \"deleted\" or \"guest\"")
+		return validationError("placeholder kind must be \"no-avatar\" or \"guest\"")
 	}
 	id := strings.TrimSpace(e.Request.PathValue("id"))
 	if id == "" {
@@ -258,7 +258,7 @@ func uploadDefaultDesignPlaceholderHandler(e *core.RequestEvent) error {
 	kind := strings.TrimSpace(e.Request.PathValue("kind"))
 	fields, ok := cardPlaceholderKinds[kind]
 	if !ok {
-		return validationError("placeholder kind must be \"deleted\" or \"guest\"")
+		return validationError("placeholder kind must be \"no-avatar\" or \"guest\"")
 	}
 	key := strings.TrimSpace(e.Request.PathValue("key"))
 	if key == "" {

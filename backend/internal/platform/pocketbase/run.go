@@ -362,6 +362,9 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// No enforceIdempotency: that middleware buffers the body and caps it at
 	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
 	group.PUT("/me/avatar", uploadMyAvatarHandler)
+	// No enforceIdempotency: the delete is a convergent clear — a retried
+	// request returns the same 200 with an empty avatar_url (see avatar_delete.go).
+	group.DELETE("/me/avatar", deleteMyAvatarHandler)
 	// Nicknames. Self-service needs no route-level permission: the handler
 	// checks `edit_self_nickname` so a role that has it revoked by the status
 	// narrowing is refused, and the rank matrix lives in the handler because
@@ -373,6 +376,15 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// profile_commands.go for the two ways that failed.
 	group.PATCH("/me/profile", updateMyProfileHandler)
 	group.PATCH("/users/{id}/profile", updateUserProfileHandler).BindFunc(enforceIdempotency)
+	// Avatars of other members. No enforceIdempotency: the delete is a
+	// convergent clear — a retried request returns the same 200 with an empty
+	// avatar_url (see avatar_delete.go). The handler checks
+	// `edit_others_avatars` and the staff rank matrix, like the nickname and
+	// profile commands above it.
+	group.DELETE("/users/{id}/avatar", deleteUserAvatarHandler)
+	// No enforceIdempotency: that middleware buffers the body and caps it at
+	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
+	group.PUT("/users/{id}/avatar", uploadUserAvatarHandler)
 
 	// Sign-in credentials. The legacy Security tab called
 	// pb.collection('users').update(), which this backend refuses by design
@@ -392,6 +404,15 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/admin/users", adminListUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/{id}", adminDeleteUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	// DELETE /admin/users/{id}/posts is the standalone "delete all posts"
+	// half of the user delete (see adminDeleteUserPostsHandler). It carries
+	// neither RequirePermission nor enforceIdempotency: the gate is
+	// `delete_users`, checked in the handler — a moderator holds
+	// `delete_others_posts` but not `delete_users`, so the moderator key
+	// does not open it — and a repeat call converges to 200 with zeros,
+	// like the avatar delete, so there is nothing for an idempotency
+	// envelope to protect.
+	group.DELETE("/admin/users/{id}/posts", adminDeleteUserPostsHandler)
 	group.PATCH("/admin/users/bulk", adminBulkUpdateUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/bulk", adminBulkDeleteUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.POST("/admin/users/content-counts", adminUsersContentCountsHandler).BindFunc(RequirePermission(auth.PermAdminAccess))

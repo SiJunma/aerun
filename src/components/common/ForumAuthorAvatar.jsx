@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import React from 'react';
 import { Image } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -7,6 +8,16 @@ import { identityAvatar } from '../../utils/identity';
 
 // In-memory cache for avatar URLs
 const avatarCache = new Map();
+
+// invalidateAvatarCache drops the in-memory avatar for one account, so the
+// next render re-reads the DTO instead of replaying the pre-change picture.
+// Called after the caller's own avatar is uploaded or deleted: the DTO leads
+// whenever it carries an avatar_url, but a deleted avatar leaves the DTO
+// empty and the stale cache entry would resurrect the old picture.
+export const invalidateAvatarCache = (userId) => {
+  if (!userId) return;
+  avatarCache.delete(`user_${userId}`);
+};
 
 /**
  * Shared component to display an author's avatar.
@@ -40,14 +51,19 @@ const ForumAuthorAvatar = ({
   }
 
   const cachedAvatar = cacheKey ? avatarCache.get(cacheKey) : null;
-  // A live member who simply never uploaded a photo keeps the initials-from-
-  // their-name avatar. An author with NO name at all is a REMOVED account and
-  // must draw the SAME placeholder the DM inbox draws — the single
-  // identity.js helper — so a deleted author reads identically everywhere.
+  // A live member without a photo — and an author with no name at all —
+  // draw the forum's no-avatar placeholder, or DiceBear shapes seeded by
+  // their name when no placeholder is configured. There is no separate
+  // "deleted" placeholder anymore: deletion is soft, nickname and avatar
+  // survive it, so a nameless author is simply an account without an avatar
+  // and without a name. Initials are never drawn here.
   const placeholderName = fallbackName ?? author?.display_name;
-  const placeholder = placeholderName
-    ? `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(placeholderName)}&size=${size}`
-    : identityAvatar({ name: '', avatar: '', customPlaceholder: resolvedDesign?.placeholderDeleted, size });
+  const placeholder = identityAvatar({
+    name: placeholderName || '',
+    avatar: '',
+    customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+    size,
+  });
   // The DTO's avatar_url (resolved server-side) leads. For guests without a
   // custom avatar, fall back to the admin-uploaded guest placeholder, then
   // the explicit initialAvatar, then the cache; anything unresolved degrades

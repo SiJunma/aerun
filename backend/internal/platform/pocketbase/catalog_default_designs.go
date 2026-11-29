@@ -20,25 +20,25 @@ const defaultDesignsCollectionName = "default_designs"
 // base and has no activation.
 func defaultDesignRecordPayload(r *core.Record) map[string]any {
 	payload := map[string]any{
-		"id":                      r.Id,
-		"key":                     r.GetString("key"),
-		"name":                    r.GetString("name"),
-		"description":             r.GetString("description"),
-		"css":                     r.GetString("css"),
-		"js":                      r.GetString("js"),
-		"forum_title":             r.GetString("forum_title"),
-		"favicon_url":             r.GetString("favicon_url"),
-		"show_in_list":            r.GetBool("show_in_list"),
-		"header_html":             r.Get("header_html"),
-		"custom_footer_html":      r.Get("custom_footer_html"),
-		"bg_default_url":          r.GetString("bg_default_url"),
-		"bg_tablet_url":           r.GetString("bg_tablet_url"),
-		"bg_mobile_url":           r.GetString("bg_mobile_url"),
-		"bg_opacity":              r.GetFloat("bg_opacity"),
-		"placeholder_deleted_url": r.GetString("placeholder_deleted_url"),
-		"placeholder_guest_url":   r.GetString("placeholder_guest_url"),
-		"created_at":              r.GetDateTime("created_at").String(),
-		"updated_at":              r.GetDateTime("updated_at").String(),
+		"id":                        r.Id,
+		"key":                       r.GetString("key"),
+		"name":                      r.GetString("name"),
+		"description":               r.GetString("description"),
+		"css":                       r.GetString("css"),
+		"js":                        r.GetString("js"),
+		"forum_title":               r.GetString("forum_title"),
+		"favicon_url":               r.GetString("favicon_url"),
+		"show_in_list":              r.GetBool("show_in_list"),
+		"header_html":               r.Get("header_html"),
+		"custom_footer_html":        r.Get("custom_footer_html"),
+		"bg_default_url":            r.GetString("bg_default_url"),
+		"bg_tablet_url":             r.GetString("bg_tablet_url"),
+		"bg_mobile_url":             r.GetString("bg_mobile_url"),
+		"bg_opacity":                r.GetFloat("bg_opacity"),
+		"placeholder_no_avatar_url": r.GetString("placeholder_no_avatar_url"),
+		"placeholder_guest_url":     r.GetString("placeholder_guest_url"),
+		"created_at":                r.GetDateTime("created_at").String(),
+		"updated_at":                r.GetDateTime("updated_at").String(),
 	}
 	for _, name := range overwriteFieldNames {
 		payload[name] = r.GetBool(name)
@@ -218,8 +218,8 @@ func updateDefaultDesignHandler(e *core.RequestEvent) error {
 				rec.Set("bg_opacity", v)
 			}
 		}
-		if deletedRaw, ok := form["placeholder_deleted_url"]; ok {
-			rec.Set("placeholder_deleted_url", deletedRaw)
+		if noAvatarRaw, ok := form["placeholder_no_avatar_url"]; ok {
+			rec.Set("placeholder_no_avatar_url", noAvatarRaw)
 		}
 		if guestRaw, ok := form["placeholder_guest_url"]; ok {
 			rec.Set("placeholder_guest_url", guestRaw)
