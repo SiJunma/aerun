@@ -170,13 +170,23 @@ export const useTopicPostAuth = ({
     }
   }, [getLiveAuthorDisplayName, setReplyContent, setReplyPlacement, topicId, stripQuotes]);
 
-  const handleQuoteAuthor = useCallback((authorName) => {
+  const handleQuoteAuthor = useCallback((authorName, postId) => {
     if (!authorName) return;
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';
       return `${prev}${separator}[b]${authorName}[/b], `;
     });
-  }, [setReplyContent]);
+    // Same triggers as quoting: move the form inline under the author's post
+    // (the placement effect scrolls it into view). Without this the mention
+    // lands in a form the reader never sees move.
+    if (postId && setReplyPlacement) {
+      setReplyPlacement({
+        mode: 'inline',
+        targetPostId: postId,
+        isCollapsed: false,
+      });
+    }
+  }, [setReplyContent, setReplyPlacement]);
 
   return {
     getLiveAuthorDisplayName,

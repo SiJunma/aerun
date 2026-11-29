@@ -941,8 +941,8 @@ export default function TopicPage() {
             });
           });
 
-          // Show action toast instead of forced navigation/scroll.
-          // User stays where they are; explicit click navigates.
+          // Cross-page publish only: toast with link to navigate to target page.
+          // Same-page publish shows no toast — the post is already on this page.
           if (targetPage !== currentPage) {
             // Cross-page publish: toast with link to navigate to target page.
             showToast(
@@ -958,22 +958,6 @@ export default function TopicPage() {
               </span>,
               'info',
               7000
-            );
-          } else {
-            // Same-page publish: toast with link to jump to the post.
-            showToast(
-              <span className="action-toast-content">
-                {t('forum.post_published')}{' '}
-                <button
-                  type="button"
-                  className="action-toast-link"
-                  onClick={() => jumpToCreatedPost(newPostId)}
-                >
-                  {t('forum.go_to_post')}
-                </button>
-              </span>,
-              'success',
-              6000
             );
           }
 
@@ -1027,18 +1011,6 @@ export default function TopicPage() {
       }
     }
   };
-
-  // Helper: jump to created post on CURRENT page — only via explicit toast click
-  const jumpToCreatedPost = useCallback((postId) => {
-    pendingCreatedPostIdRef.current = postId;
-    setAlreadyJumped(false);
-    const el = document.getElementById(`post-${postId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.classList.add('highlight-new-post');
-      setTimeout(() => el.classList.remove('highlight-new-post'), 2500);
-    }
-  }, [setAlreadyJumped]);
 
   // Helper: navigate to created post on ANOTHER page — only via explicit toast click.
   // SINGLE source of the literal state object in the codebase (see setSearchParams below).
@@ -1175,8 +1147,8 @@ export default function TopicPage() {
             });
             markTopicRead?.(id, (currentPage - 1) * ITEMS_PER_PAGE + posts.length, newPostId, true);
 
-            // Show action toast instead of forced navigation/scroll.
-            // User stays where they are; explicit click navigates.
+            // Cross-page publish only: toast with link to navigate to target page.
+            // Same-page publish shows no toast — the post is already on this page.
             if (targetPage !== currentPage) {
               // Cross-page publish: toast with link to navigate to target page.
               showToast(
@@ -1192,22 +1164,6 @@ export default function TopicPage() {
                 </span>,
                 'info',
                 7000
-              );
-            } else {
-              // Same-page publish: toast with link to jump to the post.
-              showToast(
-                <span className="action-toast-content">
-                  {t('forum.post_published')}{' '}
-                  <button
-                    type="button"
-                    className="action-toast-link"
-                    onClick={() => jumpToCreatedPost(newPostId)}
-                  >
-                    {t('forum.go_to_post')}
-                  </button>
-                </span>,
-                'success',
-                6000
               );
             }
 
@@ -1829,7 +1785,7 @@ export default function TopicPage() {
             onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
             onShowVoters={handleShowVoters}
             onShowVoteInfo={handleShowVoteInfo}
-            onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(pinnedFirstPost))}
+            onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(pinnedFirstPost), pinnedFirstPost.id)}
             myVotes={myVotes}
             isEditing={modalState.editingPostId === pinnedFirstPost.id}
             editingChildren={
@@ -1901,7 +1857,7 @@ export default function TopicPage() {
               onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
               onShowVoters={handleShowVoters}
               onShowVoteInfo={handleShowVoteInfo}
-              onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post))}
+              onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post), post.id)}
               myVotes={myVotes}
               isEditing={isThisEditing}
               editingChildren={

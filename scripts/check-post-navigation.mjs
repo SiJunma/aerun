@@ -76,18 +76,18 @@ assert.match(jumpSource, /targetId = `post-\$\{pendingCreatedPostIdRef\.current\
 assert.doesNotMatch(source, /post:\s*tempId/, 'Temporary IDs must not be used as URL post targets');
 
 // Navigation check: supports legacy (navigateToCreatedPost x2, pendingPostId x2)
-// and new refactored contract (jumpToCreatedPost / handleNavigateToTargetPage, pendingPostId x1)
+// and new refactored contract (goToCreatedPostOnPage, pendingPostId x1)
 const legacyNavCalls = (source.match(/navigateToCreatedPost\(\w+, newPostId\)/g) || []).length;
 if (legacyNavCalls > 0) {
   assert.equal(legacyNavCalls, 2, 'Legacy reply and draft publication must both call navigateToCreatedPost');
   assert.equal((source.match(/state: \{ pendingPostId: tempId \}/g) || []).length, 2,
     'Legacy code carries state: { pendingPostId: tempId } in both reply and draft publication');
 } else {
-  // Refactored contract: jump is armed explicitly via jumpToCreatedPost and handleNavigateToTargetPage
+  // Refactored contract: jump is armed explicitly via goToCreatedPostOnPage
   assert.match(source, /pendingCreatedPostIdRef\.current\s*=\s*\w+/,
-    'jumpToCreatedPost / handleNavigateToTargetPage must arm pendingCreatedPostIdRef');
+    'goToCreatedPostOnPage must arm pendingCreatedPostIdRef');
   assert.match(source, /setAlreadyJumped\(false\)/,
-    'jumpToCreatedPost / handleNavigateToTargetPage must reset alreadyJumped latch');
+    'goToCreatedPostOnPage must reset alreadyJumped latch');
   assert.equal((source.match(/state: \{ pendingPostId: tempId \}/g) || []).length, 1,
     'Shared cross-page navigation helper must maintain exactly one state: { pendingPostId: tempId }');
 }
