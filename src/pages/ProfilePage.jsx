@@ -49,9 +49,11 @@ import { usePageTitle } from '../contexts/TitleProvider';
  *
  * `signature` is edited on the profile tab but STORED in settings, so it
  * travels inside a settings-only patch; `avatar_url` is in NEITHER list —
- * the avatar uploads instantly via PUT /me/avatar (see src/api/avatars.js),
- * the profile command does not accept the column, and persisting it would
- * write a resolved URL over the stored file path.
+ * the file avatar applies through its own PUT at Save time (see
+ * handleSaveProfileTab), and a staged by-URL avatar is added to `updates`
+ * by that same function, never through the form diff: the form carries the
+ * RESOLVED absolute URL, and persisting it would write a resolved URL over
+ * the stored file path.
  */
 const PROFILE_TAB_KEYS = ['nickname', 'status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts'];
 const PROFILE_TAB_SETTINGS_KEYS = ['signature'];
@@ -597,6 +599,71 @@ const ProfilePage = () => {
   // here instead.
   const [charAvatarPreview, setCharAvatarPreview] = useState('');
 
+  // STAGED account avatar (the Save-gated model). Picking a file or
+  // confirming a URL only parks the choice here and shows it in the
+  // uploader's own preview — nothing is uploaded, no toast fires, and the
+  // sidebar, header and posts keep the saved picture until Save applies
+  // it. `pendingMyAvatar` holds resized file bytes, `pendingAvatarUrl` a
+  // remote URL, `stagedAvatarPreview` is what the uploader paints (a local
+  // blob: URL for a file, the remote URL itself for a link). The two pending
+  // forms are mutually exclusive: staging one discards the other, so a Save
+  // can never apply both.
+  const [pendingMyAvatar, setPendingMyAvatar] = useState(null);
+  const [pendingAvatarUrl, setPendingAvatarUrl] = useState(null);
+  const [stagedAvatarPreview, setStagedAvatarPreview] = useState('');
+
+  // A staged pick belongs to the profile being VIEWED: switching profiles
+  // without unmounting (same route, another uid) must not carry it over to
+  // somebody else's Save.
+  useEffect(() => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setStagedAvatarPreview('');
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+
+  // Drops a staged pick and restores the saved avatar's preview. Called
+  // from the uploader's discard control and from applyAvatarUrl, where the
+  // server state is authoritative again and staging is consumed.
+  const clearStagedAvatar = useCallback(() => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setStagedAvatarPreview('');
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(null);
+  }, [stagedAvatarPreview]);
+
+  // Parks resized file bytes for Save. The preview is a local object URL,
+  // built here so the user sees the pick immediately — it is never written
+  // into accountFormData.avatar_url, a 512-char text column, for the same
+  // reason the mask preview is kept out of formData.avatar_url.
+  const stageMyAvatarFile = (blob, filename) => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setPendingAvatarUrl(null);
+    setPendingMyAvatar({ blob, filename });
+    setStagedAvatarPreview(URL.createObjectURL(blob));
+  };
+
+  // Parks a remote URL for Save. The uploader already checked the
+  // extension; the server re-validates (external link, length, extension)
+  // when the save carries it.
+  const stageAvatarUrl = (rawUrl) => {
+    const url = (rawUrl || '').trim();
+    if (!url) return;
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(url);
+    setStagedAvatarPreview(url);
+  };
+
   const handleCharacterAvatarUpload = async (charId, blob, filename) => {
     try {
       if (!charId) {
@@ -618,7 +685,8 @@ const ProfilePage = () => {
   };
 
   // applyAvatarUrl converges every place that renders the caller's avatar
-  // after the server CONFIRMED a change (upload PUT or delete DELETE).
+  // after the server CONFIRMED a change (upload PUT at Save, by-URL PATCH
+  // at Save, or delete DELETE).
   //
   // The upload used to land only in the form: `profile` (AuthProvider),
   // `viewedProfile` (this page) and the auth store snapshot kept the old
@@ -627,7 +695,8 @@ const ProfilePage = () => {
   // 'Nothing to save'. The avatar is already saved by the upload/delete
   // itself, so this only re-points the local state at the value the server
   // returned (the /api/files path, never a resolved URL — see
-  // applyOwnAvatarUrl).
+  // applyOwnAvatarUrl). A staged pick is consumed here: the server state is
+  // authoritative again, so the local preview and the parked bytes go away.
   //
   // The form and its seed move together, so the diff Save reads stays
   // exactly what it was before the upload: an avatar change alone must not
@@ -639,6 +708,7 @@ const ProfilePage = () => {
     if (isOwn) applyOwnAvatarUrl(next);
     setViewedProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
     invalidateAvatarCache(uid);
+    clearStagedAvatar();
     const nextForm = { ...accountFormData, avatar_url: next };
     setAccountFormData(nextForm);
     seedSnapshotRef.current = nextForm;
@@ -646,34 +716,22 @@ const ProfilePage = () => {
     if (source) {
       lastInitRef.current = { uid: source.uid, key: JSON.stringify(buildAccountForm({ ...source, avatar_url: next })) };
     }
-  }, [isOwn, applyOwnAvatarUrl, uid, accountFormData, profile, viewedProfile, buildAccountForm]);
+  }, [isOwn, applyOwnAvatarUrl, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
 
-  // The upload wrapper: AvatarUploader calls onUpload for the file picker
-  // only, so this runs solely for a real server upload — never for the
-  // by-URL mode, whose value is an unconfirmed string that must never be
-  // written into profile state. The toast is the confirmation the upload
-  // used to lack: silent success plus a stale picture read as a failed
-  // upload. The uploader used to render on the OWN profile only: on
-  // somebody else's profile it called this /me upload and silently
-  // repainted the VIEWER's avatar while showing the viewed profile. Staff
-  // avatar work on a foreign profile goes through the per-user route
-  // instead (see handleUserAvatarUpload below).
-  const handleMyAvatarUpload = async (blob, filename) => {
-    const url = await uploadMyAvatar(blob, filename);
+  // The Save-path avatar apply for a staged FILE: the bytes go to PUT
+  // /me/avatar on the own profile, or PUT /api/aerun/users/:id/avatar on a
+  // foreign one for a viewer holding `edit_others_avatars` (which is what
+  // canEditAvatar means off the own profile) — applyAvatarUrl re-points the
+  // VIEWED profile either way, and applyOwnAvatarUrl inside it only fires
+  // for self, so the viewer's own picture is never touched on a foreign
+  // profile. The picker never calls this: picking a file only stages it
+  // (see stageMyAvatarFile), and the toast lives in handleSaveProfileTab,
+  // after this returns — a failed PUT must abort the save, not toast.
+  const applyStagedAvatarFile = async () => {
+    if (!pendingMyAvatar) return '';
+    const { blob, filename } = pendingMyAvatar;
+    const url = isOwn ? await uploadMyAvatar(blob, filename) : await uploadUserAvatar(uid, blob, filename);
     applyAvatarUrl(url);
-    showToast(t('profile.avatar_updated'));
-    return url;
-  };
-
-  // Same wrapper for a FOREIGN profile, for a viewer holding
-  // `edit_others_avatars` (which is what canEditAvatar means off the own
-  // profile): the bytes go to PUT /api/aerun/users/:id/avatar, and
-  // applyAvatarUrl re-points the VIEWED profile — applyOwnAvatarUrl inside
-  // it only fires for self, so the viewer's own picture is never touched.
-  const handleUserAvatarUpload = async (blob, filename) => {
-    const url = await uploadUserAvatar(uid, blob, filename);
-    applyAvatarUrl(url);
-    showToast(t('profile.avatar_updated'));
     return url;
   };
 
@@ -821,6 +879,14 @@ const ProfilePage = () => {
     recordActivity();
     setSavingAccount(true);
 
+    // The catch below can see these: a file avatar PUT that succeeded and
+    // a profile PATCH that did not is exactly the state the seed rollback
+    // has to recognise. `let` inside the try block would not survive into
+    // the catch.
+    let appliedFileAvatarUrl = '';
+    let preAvatarSeed = null;
+    let profilePatchDone = false;
+
     try {
       const seed = seedSnapshotRef.current || {};
       const diff = diffTabFields(PROFILE_TAB_KEYS);
@@ -849,24 +915,97 @@ const ProfilePage = () => {
           updates.nickname = String(trimmedNickname).trim();
           continue;
         }
-        // avatar_url is NOT a profile column the command accepts (avatar
-        // uploads instantly via PUT /me/avatar); sending it here would write
-        // a resolved URL over the stored file path.
+        // avatar_url never travels through this diff: the staged value is
+        // added to `updates` by this function itself, after this loop —
+        // sending the form's value here would write a resolved URL over the
+        // stored file path.
         if (key === 'avatar_url') continue;
         updates[key] = typeof diff[key] === 'string' ? diff[key].trim() : diff[key];
       }
       const settingsPatch = buildSettingsPatch(settingsDiff);
       if (Object.keys(settingsPatch).length > 0) updates.settings = settingsPatch;
 
-      if (Object.keys(updates).length === 0) {
+      // A staged avatar counts as a change on its own: without it, an
+      // avatar-only Save would fall through to `no_changes` below, exactly
+      // the dead end the staged model exists to close.
+      const hasStagedAvatar = pendingMyAvatar !== null || pendingAvatarUrl !== null;
+      if (Object.keys(updates).length === 0 && !hasStagedAvatar) {
         showToast(t('profile.no_changes'));
         setSavingAccount(false);
         return;
       }
 
-      const savedProfile = await updateProfile(updates, uid);
-      finishAccountSave(savedProfile, null);
+      // A staged FILE applies FIRST, through its own PUT: a failed upload
+      // aborts the whole save, so the profile is never saved under an
+      // avatar the server refused. On success the UI already moves
+      // (applyAvatarUrl) and the toast confirms it — the profile PATCH
+      // that follows is a separate save, and its own failure is reported
+      // by the catch below without taking the avatar toast back.
+      if (pendingMyAvatar) {
+        // applyAvatarUrl advances the diff seed to the edited form, so a
+        // PATCH failure after a successful PUT would leave the retry with
+        // an empty diff and a dead `no_changes`. Park the seed from before
+        // the upload; the catch restores it when the PATCH never landed.
+        // `lastInitRef` is deliberately NOT parked: applyAvatarUrl sets it
+        // to what the server now holds (new avatar, old fields), which is
+        // what keeps the sync effect from re-seeding the form and wiping
+        // the same edits the retry still has to save.
+        preAvatarSeed = { ...(seedSnapshotRef.current || {}) };
+        try {
+          appliedFileAvatarUrl = await applyStagedAvatarFile();
+          showToast(t('profile.avatar_updated'));
+        } catch (avatarErr) {
+          console.error(avatarErr);
+          showToast(t('profile.avatar_upload_error'), 'danger');
+          setSavingAccount(false);
+          return;
+        }
+      }
+
+      // A staged by-URL avatar travels WITH the profile PATCH: the profile
+      // command accepts avatar_url now (validated server-side), so it is
+      // applied to local state only after that PATCH confirms. It is added
+      // here, from the staged value — never from the form diff, whose
+      // avatar_url is the RESOLVED display URL.
+      if (pendingAvatarUrl !== null) {
+        updates.avatar_url = pendingAvatarUrl;
+      }
+
+      // An avatar-only save sends just the URL (or nothing at all, when the
+      // file PUT above already was the save): no profile PATCH, no
+      // `profile_updated` toast — the avatar toast is the confirmation.
+      const avatarOnlySave = pendingAvatarUrl !== null && Object.keys(updates).length === 1;
+      let savedProfile = null;
+      if (Object.keys(updates).length > 0) {
+        savedProfile = await updateProfile(updates, uid);
+        profilePatchDone = true;
+      }
+      if (pendingAvatarUrl !== null) {
+        applyAvatarUrl(pendingAvatarUrl);
+        showToast(t('profile.avatar_updated'));
+      }
+      if (Object.keys(updates).length > 0 && !avatarOnlySave) {
+        finishAccountSave(savedProfile, null);
+      }
+      // The file PUT and the profile PATCH ran in one handler, so the
+      // merged profile finishAccountSave re-seeds from was built from the
+      // pre-upload snapshot and carries the OLD avatar_url. Re-pointing the
+      // form and its seed at the confirmed upload keeps the uploader preview
+      // on the new picture instead of silently reverting it.
+      if (appliedFileAvatarUrl) {
+        applyAvatarUrl(appliedFileAvatarUrl);
+      }
     } catch (err) {
+      // The file avatar PUT already succeeded, but the profile PATCH did
+      // not: the seed applyAvatarUrl advanced covers the still-unsaved
+      // field edits, so roll it back to the pre-upload snapshot. The retry
+      // then diffs those edits again instead of answering `no_changes` —
+      // and the avatar itself is not re-uploaded (the staged bytes were
+      // consumed by the first PUT) and no second `avatar_updated` toast
+      // fires on the retry.
+      if (appliedFileAvatarUrl && !profilePatchDone && preAvatarSeed) {
+        seedSnapshotRef.current = preAvatarSeed;
+      }
       console.error(err);
       showToast(t('profile.profile_update_error'), 'danger');
     } finally {
@@ -1942,6 +2081,13 @@ const ProfilePage = () => {
                           either avatar right, nothing renders here. */}
                       {isOwn && canEditAvatar && (
                         <Form.Group className="mb-3">
+                          {/* Staged avatar: picking a file or confirming a
+                              URL only previews it in this uploader — the
+                              bytes/URL are applied by Save (see
+                              handleSaveProfileTab), never on select. No
+                              onChange here: the form must never receive the
+                              staged value, only the server-confirmed one
+                              applyAvatarUrl writes. */}
                           <AvatarUploader
                             label={
                               <div className="d-flex align-items-center mb-2">
@@ -1950,8 +2096,10 @@ const ProfilePage = () => {
                             }
                             value={accountFormData.avatar_url}
                             name={accountFormData.nickname}
-                            onChange={(url) => setAccountFormData({ ...accountFormData, avatar_url: url })}
-                            onUpload={handleMyAvatarUpload}
+                            onStage={stageMyAvatarFile}
+                            onStageUrl={stageAvatarUrl}
+                            stagedPreview={stagedAvatarPreview}
+                            onClearStaged={clearStagedAvatar}
                             allowGifs={settings?.allowGifAvatars !== false}
                             storagePath={`users/${uid}/avatar`}
                             size={100}
@@ -1972,6 +2120,8 @@ const ProfilePage = () => {
                       )}
                       {!isOwn && canEditAvatar && (
                         <Form.Group className="mb-3">
+                          {/* Same staged model as the own profile above,
+                              applied through the per-user PUT at Save. */}
                           <AvatarUploader
                             label={
                               <div className="d-flex align-items-center mb-2">
@@ -1980,8 +2130,10 @@ const ProfilePage = () => {
                             }
                             value={accountFormData.avatar_url}
                             name={accountFormData.nickname}
-                            onChange={(url) => setAccountFormData({ ...accountFormData, avatar_url: url })}
-                            onUpload={handleUserAvatarUpload}
+                            onStage={stageMyAvatarFile}
+                            onStageUrl={stageAvatarUrl}
+                            stagedPreview={stagedAvatarPreview}
+                            onClearStaged={clearStagedAvatar}
                             allowGifs={settings?.allowGifAvatars !== false}
                             storagePath={`users/${uid}/avatar`}
                             size={100}

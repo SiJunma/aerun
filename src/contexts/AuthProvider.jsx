@@ -44,10 +44,12 @@ const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 // WHY IT IS A FUNCTION AND WHY IT IS NARROW. The snapshot is what a reload
 // replays, so a confirmed field missing here is a field that silently reverts;
 // but a field present here that the server never confirmed is a field persisted
-// as if it were stored state. `avatar_url` is exactly that case: the account form
-// carries it, while the profile command does not accept it — the avatar has its
-// own upload endpoint — so building the patch from the form would write a
-// resolved URL over the stored file path.
+// as if it were stored state. `avatar_url` reaches the patch ONLY through
+// `body` — which handleSaveProfileTab fills from the STAGED remote URL, never
+// from the account form: the form carries the RESOLVED absolute URL, and
+// writing that over the stored file path is what this indirection exists to
+// prevent. The server validates the staged URL before storing it, so the
+// value in `body` is the value the database holds.
 //
 // It is exported so a test can execute it: a regex can tell that a field name is
 // mentioned, but only running it can tell that the confirmed fields are present
@@ -890,8 +892,10 @@ export const AuthProvider = ({ children }) => {
   // The value must come from the upload/delete response (the /api/files path
   // the server stored), never from the form: the form carries the RESOLVED
   // absolute URL, and writing that over the stored file path is exactly what
-  // confirmedProfilePatch refuses to do for avatar_url. The avatar never
-  // travels through PATCH /me/profile — the upload/delete IS the save.
+  // confirmedProfilePatch refuses to do for avatar_url — except for a staged
+  // by-URL avatar, which updateProfile carries in `body` only after the
+  // server validated and stored it. The FILE avatar never travels through
+  // PATCH /me/profile — the upload/delete IS the save.
   //
   // The profile cache is invalidated FIRST: authStore.save fires onChange,
   // syncUserFromAuthStore re-reads the row through refreshOwnProfile, and a
@@ -938,7 +942,12 @@ export const AuthProvider = ({ children }) => {
     // Holds the settings object the server stored, so the optimistic merge below
     // can adopt it instead of the form's partial one.
     let savedSettings = null;
-    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts']) {
+    // `avatar_url` is in this list ONLY for a staged by-URL avatar:
+    // ProfilePage adds it from pendingAvatarUrl (a remote URL the server
+    // validates and stores), never from the account form — the form carries
+    // the RESOLVED absolute URL, and sending that would write it over the
+    // stored file path. A file avatar never arrives here; its PUT is the save.
+    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts', 'avatar_url']) {
       if (rest[key] !== undefined) body[key] = rest[key];
     }
 

@@ -32,10 +32,18 @@ package pocketbase
 // they were always writable — so they follow the account-tab gate: your own
 // profile, or somebody else's if you hold edit_others_statuses, which is the
 // same key the legacy UI already used to decide whether the tab is editable.
+//
+// `avatar_url` is the one non-biographical field here: the by-URL avatar,
+// staged on the profile page and applied on Save (a file avatar has its own
+// PUT and never travels through this command). It is accepted only as an
+// external image URL — validated in applyProfile — and a staff write of it
+// additionally requires `edit_others_avatars`, the key the staff upload
+// endpoint gates the same change on.
 
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -50,6 +58,15 @@ const profileBodyBytes = 32 * 1024
 // not wipe the location, and sending `"bio": ""` must clear it.
 //
 // `nickname` is absent from this struct on purpose — see the file header.
+// `avatar_url` is the one avatar field this command accepts — and ONLY as an
+// EXTERNAL image URL, staged by the profile page's by-URL mode and applied on
+// Save. A file avatar never travels here: its PUT endpoint is the save. The
+// value is validated in applyProfile (http(s) only, image extension, 512
+// characters) and, when accepted, replaces any stored file: the readers
+// prefer the file field over this column, so a leftover file would keep
+// painting the old picture over the new URL. A resolved /api/files/... URL
+// is refused outright — writing it back would point the column at a file
+// this very save deletes from storage.
 type profileForm struct {
 	StatusLine *string `json:"status_line"`
 	Bio        *string `json:"bio"`
@@ -58,6 +75,7 @@ type profileForm struct {
 	Occupation *string `json:"occupation"`
 	Interests  *string `json:"interests"`
 	Contacts   *string `json:"contacts"`
+	AvatarURL  *string `json:"avatar_url"`
 	// LastSelectedCharacterID is which mask the author posts as.
 	//
 	// It is NOT a profile field a member may see or staff may change, so it is
@@ -74,7 +92,7 @@ type profileForm struct {
 // rather than the decoded JSON, so a client cannot reach a column the form does
 // not name by sending an extra key.
 var profileFieldNames = []string{
-	"status_line", "bio", "location", "birthday", "occupation", "interests", "contacts",
+	"status_line", "bio", "location", "birthday", "occupation", "interests", "contacts", "avatar_url",
 }
 
 // profileFieldLengths mirrors the collection's own Max values, so a value that
@@ -88,7 +106,12 @@ var profileFieldLengths = map[string]int{
 	"occupation":  128,
 	"interests":   512,
 	"contacts":    512,
+	"avatar_url":  512,
 }
+
+// avatarURLImageExtensions bounds the by-URL avatar to image files, mirroring
+// the uploader's client-side check — the server is the one that enforces it.
+var avatarURLImageExtensions = []string{".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 func applyProfile(record *core.Record, form profileForm) error {
 	values := map[string]*string{
@@ -99,6 +122,12 @@ func applyProfile(record *core.Record, form profileForm) error {
 		"occupation":  form.Occupation,
 		"interests":   form.Interests,
 		"contacts":    form.Contacts,
+		// avatar_url is deliberately absent here: it is not a trim-and-set
+		// column — see applyAvatarURL below, which validates the value and
+		// clears the stored file field when a remote URL replaces it. The
+		// loop skips it (a missing map entry reads as nil), and it is
+		// handled after the loop so a refused URL fails the whole save
+		// instead of leaving the other fields half-applied.
 	}
 	for _, name := range profileFieldNames {
 		value := values[name]
@@ -111,6 +140,64 @@ func applyProfile(record *core.Record, form profileForm) error {
 		}
 		record.Set(name, trimmed)
 	}
+	if form.AvatarURL != nil {
+		if err := applyAvatarURL(record, *form.AvatarURL); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyAvatarURL validates a staged by-URL avatar and writes it onto the
+// record.
+//
+// ACCEPTED: an http(s) URL of at most 512 characters whose path ends in an
+// image extension. REFUSED: data:/blob: URLs (the old inline-avatar failure
+// — a data URL can never fit the 512-char column), scheme-relative or
+// schemeless values, non-image extensions, and — the trap — a URL pointing
+// at this forum's own /api/files/... path. The client resolves a stored file
+// path against the backend origin for display, and writing that resolved URL
+// back would point the column at a file this very save deletes (see below).
+//
+// A remote URL REPLACES a stored file avatar: the readers prefer the file
+// field over this column (normalizeUserProfile builds avatar_url from
+// recordAvatarUrl first), so a leftover file would keep painting the old
+// picture over the new URL — and the file would be orphaned, referenced by
+// nothing. Clearing the field deletes the stored file on save, the same
+// mechanism the delete endpoint relies on (avatar_delete.go).
+//
+// An empty value only clears the URL column: the delete endpoint — not this
+// one — is the way to remove both, and a stored file left in place falls
+// back into view through the file-first readers.
+func applyAvatarURL(record *core.Record, raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		record.Set(avatarURLFieldName, "")
+		return nil
+	}
+	if len([]rune(trimmed)) > profileFieldLengths["avatar_url"] {
+		return validationError("avatar_url is too long")
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return validationError("avatar_url must be an http(s) URL")
+	}
+	if strings.HasPrefix(parsed.Path, "/api/files/") {
+		return validationError("avatar_url must be an external image URL")
+	}
+	lower := strings.ToLower(parsed.Path)
+	accepted := false
+	for _, ext := range avatarURLImageExtensions {
+		if strings.HasSuffix(lower, ext) {
+			accepted = true
+			break
+		}
+	}
+	if !accepted {
+		return validationError("avatar_url must end in .png, .jpg, .jpeg, .webp or .gif")
+	}
+	record.Set(avatarURLFieldName, trimmed)
+	record.Set(avatarFieldName, "")
 	return nil
 }
 
@@ -156,6 +243,11 @@ func updateMyProfileHandler(e *core.RequestEvent) error {
 	}
 
 	record := e.Auth
+	// No extra avatar key is consulted for an avatar_url in this body: the
+	// self upload endpoint (uploadMyAvatarHandler) likewise lets any
+	// non-banned account change its own avatar, and the UI additionally
+	// gates the uploader on `edit_self_avatar`. The staff path below is
+	// stricter because its upload endpoint is.
 	if err := applyProfile(record, form); err != nil {
 		return err
 	}
@@ -204,6 +296,15 @@ func updateUserProfileHandler(e *core.RequestEvent) error {
 	form, err := decodeProfileForm(raw)
 	if err != nil {
 		return err
+	}
+
+	// An avatar URL is an AVATAR write, not a biographical one: the staff
+	// upload endpoint gates the same change on `edit_others_avatars`, so
+	// this path must too — otherwise a staffer holding only
+	// `edit_others_profile` could repaint somebody else's picture through a
+	// field the upload would refuse them.
+	if form.AvatarURL != nil && !auth.Has(acc.Permissions, auth.PermEditOthersAvatars) {
+		return forbiddenError("you are not allowed to change other members' avatars")
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
