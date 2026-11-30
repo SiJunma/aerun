@@ -245,14 +245,18 @@ func listPushSubscriptionsHandler(e *core.RequestEvent) error {
 		return forbiddenError("authentication required")
 	}
 
-	records, err := e.App.FindRecordsByFilter(
-		pushSubscriptionsCollectionName,
-		"user_id = {:user}",
-		"created DESC",
-		100, 0,
-		dbx.Params{"user": e.Auth.Id},
-	)
-	if err != nil {
+	// NB: RecordQuery + OrderBy, not FindRecordsByFilter: that helper
+	// resolves sort fields only against DECLARED collection fields, and
+	// push_subscriptions has no declared `created` field (only the implicit
+	// system column) — both "created DESC" and "-created" fail the query
+	// with `invalid sort field "created"` and the endpoint answers 500.
+	// Every other list handler in this package queries the same way.
+	records := []*core.Record{}
+	if err := e.App.RecordQuery(pushSubscriptionsCollectionName).
+		AndWhere(dbx.HashExp{"user_id": e.Auth.Id}).
+		OrderBy("created DESC", "id DESC").
+		Limit(100).
+		All(&records); err != nil {
 		return internalError("failed to list push subscriptions", err)
 	}
 
