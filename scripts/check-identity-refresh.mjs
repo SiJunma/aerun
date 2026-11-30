@@ -25,6 +25,7 @@ const authProvider = read('../src/contexts/AuthProvider.jsx');
 const authResources = read('../src/api/auth-resources.js');
 const profilePage = read('../src/pages/ProfilePage.jsx');
 const app = read('../src/App.jsx');
+const protectedRoute = read('../src/components/common/ProtectedRoute.jsx');
 const presence = read('../src/api/rtdb-presence.js');
 const presenceGo = read('../backend/internal/platform/pocketbase/presence.go');
 const realtimeGo = read('../backend/internal/platform/pocketbase/realtime_signals.go');
@@ -136,26 +137,30 @@ check(
     'previous account otherwise stays in the stats panel until the presence TTL expires'
 );
 
-// ── Signing out of a page you may no longer read lands you home ────────────
-// ProtectedRoute only guards the routes it wraps; a topic page keeps rendering
-// as a guest until its post request is refused.
+// ── No forced redirect on login/logout ─────────────────────────────────────
+// Owner ruling 2026-11-29: signing in or out must NOT move the visitor.
+// IdentityRedirect used to send ANY identity change home — including a guest
+// signing in deep in a thread, and a member signing out of a page guests may
+// read. The only gate left is ProtectedRoute, which reads the identity from
+// AuthProvider and so re-renders (and re-checks) on every identity change,
+// bouncing only the routes that identity may not enter. A topic page after
+// logout renders as a guest, and its own restricted read shows the
+// access-denied card instead of a redirect.
 check(
-  /const IdentityRedirect = \(\) =>/.test(app),
-  'App.jsx must define IdentityRedirect — a session ending under a topic page leaves the ' +
-    'member on a page whose content the server now refuses'
+  !/const IdentityRedirect = \(\) =>/.test(stripComments(app)),
+  'App.jsx must not define IdentityRedirect — login/logout must not move the visitor'
 );
 check(
-  /previousIdentityRef\.current = identity/.test(app),
-  'IdentityRedirect must compare against the PREVIOUS identity, not just react to the current ' +
-    'one — otherwise every render looks like a transition and a direct link to a topic is lost'
+  !/<IdentityRedirect \/>/.test(stripComments(app)),
+  'IdentityRedirect must not be mounted'
 );
 check(
-  /navigate\('\/', \{ replace: true \}\)/.test(app),
-  'IdentityRedirect must redirect to "/" with replace, so Back does not return to a closed page'
+  !/navigate\('\/', \{ replace: true \}\)/.test(stripComments(app)),
+  'App.jsx must not redirect to "/" on identity change — only ProtectedRoute bounces, and only routes the new identity may not enter'
 );
 check(
-  /<IdentityRedirect \/>/.test(app),
-  'IdentityRedirect must be mounted, not merely defined'
+  /useAuth\(\)/.test(protectedRoute),
+  'ProtectedRoute must read the identity from AuthProvider — it is the only access gate left, so it has to re-render (and re-check) on every identity change'
 );
 
 // ── The last action is recorded, and the departure is REAL ─────────────────
@@ -710,7 +715,7 @@ if (failures.length > 0) {
 
 console.log('OK  identity refresh: the forum re-reads on uid, role and status change');
 console.log('OK  identity refresh: the online list is cleared on sign-out');
-console.log('OK  identity refresh: a closed page lands on / with replace');
+console.log('OK  identity refresh: no forced redirect — ProtectedRoute re-checks access on identity change');
 console.log('OK  identity refresh: logout records a departure, idling does not');
 console.log('OK  identity refresh: one guest per browser, not one per tab');
 console.log('OK  identity refresh: "Visited today" is a 24h window, not the online list');
