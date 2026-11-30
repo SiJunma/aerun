@@ -76,33 +76,34 @@ func pushEnabled(app core.App) bool {
 	return record.GetBool("push_enabled")
 }
 
-// pushNotificationEnabled reads the recipient's push notification preference
-// from settings.push_notifications.enabled, defaulting to true.
-func pushNotificationEnabled(user *core.Record) bool {
+// pushNotificationsGroup reads the recipient's settings.push_notifications
+// object, or nil when absent or unreadable. Shared by the push prefs below;
+// the shape mirrors emailNotificationsPref's email_notifications group.
+func pushNotificationsGroup(user *core.Record) map[string]any {
 	raw := user.Get("settings")
 	if raw == nil {
-		return true
+		return nil
 	}
 	var settings map[string]any
 	switch v := raw.(type) {
 	case string:
 		if err := json.Unmarshal([]byte(v), &settings); err != nil {
-			return true
+			return nil
 		}
 	case map[string]any:
 		settings = v
 	default:
 		data, err := json.Marshal(v)
 		if err != nil {
-			return true
+			return nil
 		}
 		if err := json.Unmarshal(data, &settings); err != nil {
-			return true
+			return nil
 		}
 	}
 	node, ok := settings["push_notifications"]
 	if !ok || node == nil {
-		return true
+		return nil
 	}
 	group, ok := node.(map[string]any)
 	if !ok {
@@ -110,6 +111,13 @@ func pushNotificationEnabled(user *core.Record) bool {
 			_ = json.Unmarshal(data, &group)
 		}
 	}
+	return group
+}
+
+// pushNotificationEnabled reads the recipient's push notification preference
+// from settings.push_notifications.enabled, defaulting to true.
+func pushNotificationEnabled(user *core.Record) bool {
+	group := pushNotificationsGroup(user)
 	if group == nil {
 		return true
 	}
@@ -119,6 +127,46 @@ func pushNotificationEnabled(user *core.Record) bool {
 	}
 	if b, ok := val.(bool); ok {
 		return b
+	}
+	return true
+}
+
+// pushUnfocusedEnabled reads the recipient's "push when not in focus"
+// preference from settings.push_notifications.unfocused, defaulting to
+// false: without an explicit opt-in, pushes keep waiting until the
+// recipient is offline.
+func pushUnfocusedEnabled(user *core.Record) bool {
+	group := pushNotificationsGroup(user)
+	if group == nil {
+		return false
+	}
+	val, ok := group["unfocused"]
+	if !ok || val == nil {
+		return false
+	}
+	if b, ok := val.(bool); ok {
+		return b
+	}
+	return false
+}
+
+// shouldSuppressNotification reports whether a push notification — or a DM
+// email, which shares this gate — for recipientID must be dropped because
+// the recipient is present on the forum right now.
+//
+// The base rule is the click clock: suppress while the recipient is online
+// (in-memory entry, recent click) or recently active (durable last_seen).
+// With settings.push_notifications.unfocused ON, suppression additionally
+// requires a recently focused tab: a recipient whose forum sits in a
+// background tab is treated as away and gets the notification instead of
+// silence. The members-list "online" definition is untouched — this only
+// decides whether a notification is sent.
+func shouldSuppressNotification(app core.App, user *core.Record, recipientID string, now time.Time) bool {
+	if !isMemberOnline(recipientID, now) && !isMemberRecentlyActive(app, recipientID, now) {
+		return false
+	}
+	if user != nil && pushUnfocusedEnabled(user) {
+		return isMemberRecentlyFocused(recipientID, now)
 	}
 	return true
 }
@@ -474,7 +522,7 @@ func maybeEnqueuePushNotification(txApp core.App, recipientID string, eventType 
 	}
 
 	now := time.Now()
-	if isMemberOnline(recipientID, now) || isMemberRecentlyActive(txApp, recipientID, now) {
+	if shouldSuppressNotification(txApp, user, recipientID, now) {
 		return nil
 	}
 

@@ -308,14 +308,18 @@ func dmEmailSkipReason(app core.App, rec *core.Record) string {
 		return "unparseable dm_unread event"
 	}
 
-	if isMemberOnline(recipientID, now) || isMemberRecentlyActive(app, recipientID, now) {
+	// The user record is loaded first: the suppression check below reads
+	// the recipient's unfocused-push preference from it.
+	var user *core.Record
+	if u, err := app.FindRecordById(usersCollectionName, recipientID); err == nil && u != nil {
+		user = u
+	}
+	if shouldSuppressNotification(app, user, recipientID, now) {
 		return "recipient online or recently active"
 	}
 
-	if user, err := app.FindRecordById(usersCollectionName, recipientID); err == nil && user != nil {
-		if !dmEmailEnabled(user) {
-			return "dm mail disabled"
-		}
+	if user != nil && !dmEmailEnabled(user) {
+		return "dm mail disabled"
 	}
 
 	member, err := app.FindFirstRecordByFilter(

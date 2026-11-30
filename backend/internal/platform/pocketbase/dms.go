@@ -156,7 +156,7 @@ func maybeEnqueueDMEmail(txApp core.App, conversationID string, recipient *core.
 		txApp.Logger().Debug("dm-email skipped: recipient nil or email disabled", "conversation_id", conversationID, "recipient_id", recipientId)
 		return
 	}
-	if isMemberOnline(recipient.Id, time.Now()) || isMemberRecentlyActive(txApp, recipient.Id, time.Now()) {
+	if shouldSuppressNotification(txApp, recipient, recipient.Id, time.Now()) {
 		txApp.Logger().Debug("dm-email skipped: recipient is online or recently active", "conversation_id", conversationID, "recipient_id", recipient.Id)
 		return
 	}

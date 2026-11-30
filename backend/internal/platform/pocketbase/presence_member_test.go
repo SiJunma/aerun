@@ -129,6 +129,58 @@ func TestMemberHeartbeatPersistsLastSeen(t *testing.T) {
 	}
 }
 
+// TestMemberHeartbeatFocusTracking pins the focus clock: a beat reporting a
+// visible tab refreshes LastFocusedAt, a beat reporting a hidden tab leaves
+// it alone, and a beat with no focused flag (old clients) counts as
+// focused.
+func TestMemberHeartbeatFocusTracking(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	defer clearMemberOnlineForTest(fixPlayerID)
+
+	beat := func(body string) {
+		t.Helper()
+		status, payload := postAerun(t, ts.URL+"/api/aerun/presence/heartbeat", body, tokens["player"])
+		if status != http.StatusOK {
+			t.Fatalf("member heartbeat: expected 200, got %d: %s", status, payload)
+		}
+	}
+	focusedAt := func() time.Time {
+		t.Helper()
+		presenceMu.RLock()
+		defer presenceMu.RUnlock()
+		m, ok := onlineMembers[fixPlayerID]
+		if !ok {
+			return time.Time{}
+		}
+		return m.LastFocusedAt
+	}
+
+	// No flag: old client, counts as focused.
+	beat(`{}`)
+	first := focusedAt()
+	if first.IsZero() {
+		t.Fatal("a beat with no focused flag must count as focused")
+	}
+
+	// Hidden beat: must not move it.
+	beat(`{"focused":false}`)
+	if got := focusedAt(); !got.Equal(first) {
+		t.Fatalf("an unfocused beat moved LastFocusedAt from %s to %s", first, got)
+	}
+
+	// Focused beat: refreshes it.
+	time.Sleep(5 * time.Millisecond)
+	beat(`{"focused":true}`)
+	if got := focusedAt(); !got.After(first) {
+		t.Fatalf("a focused beat must refresh LastFocusedAt, still %s", got)
+	}
+}
+
 // TestMemberHeartbeatThrottlesLastSeenWrites guards the write amplification.
 //
 // The browser beats every 30s. Without the throttle this is 120 row updates per

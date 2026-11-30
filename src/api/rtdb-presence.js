@@ -176,7 +176,12 @@ const sendHeartbeat = async (character = null) => {
           // The moment of the last click, not the moment of this tick: the
           // server counts the 15-minute online window from here, so a tick
           // must never refresh it on its own.
-          last_active_at: lastActivityAt || Date.now()
+          last_active_at: lastActivityAt || Date.now(),
+          // Whether the tab was visible when this beat was sent. The
+          // server counts the "push when not in focus" setting from the
+          // last beat that reported a visible tab — a hidden tab's beats
+          // never refresh it, so focus ages out on its own.
+          focused: typeof document !== 'undefined' && document.visibilityState === 'visible'
         }
       });
       if (res?.presence) {
@@ -206,6 +211,19 @@ const sendHeartbeat = async (character = null) => {
  * keep the member "online" — the server ages them out presenceTTL after
  * the last click, exactly like a closed tab (§1 п.1).
  */
+/**
+ * A tab coming back into focus — and a tab going away — are the moments the
+ * server's focus clock matters most: beat at once in both directions
+ * instead of waiting for the next 60s tick. The beat itself is NOT gated
+ * on visibility: a hidden tab keeps beating (its beats carry focused:
+ * false), so the member stays present in the online list while focus
+ * alone ages out. Module-level so a re-init can never stack two
+ * listeners.
+ */
+const onMemberVisibilityChange = () => {
+  sendHeartbeat(currentActiveCharacter);
+};
+
 export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
@@ -221,10 +239,18 @@ export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
     sendHeartbeat(currentActiveCharacter);
   }, MEMBER_HEARTBEAT_MS);
 
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onMemberVisibilityChange);
+    document.addEventListener('visibilitychange', onMemberVisibilityChange);
+  }
+
   return () => {
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onMemberVisibilityChange);
     }
   };
 };

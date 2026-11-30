@@ -339,6 +339,101 @@ func TestPushEnqueueIdleOpenTabStillGetsPush(t *testing.T) {
 	}
 }
 
+// setPushUnfocusedPref stores settings.push_notifications.unfocused for a
+// user, mirroring setDMEmailPref's email_notifications shape.
+func setPushUnfocusedPref(t testing.TB, app *tests.TestApp, userID string, enabled bool) {
+	t.Helper()
+	rec, err := app.FindRecordById(usersCollectionName, userID)
+	if err != nil || rec == nil {
+		t.Fatalf("user missing: %v", err)
+	}
+	raw, _ := json.Marshal(map[string]any{"push_notifications": map[string]any{"unfocused": enabled}})
+	rec.Set("settings", string(raw))
+	if err := app.Save(rec); err != nil {
+		t.Fatalf("failed to set unfocused pref: %v", err)
+	}
+}
+
+// TestPushEnqueueUnfocusedSetting pins the per-user "push when not in
+// focus" setting (settings.push_notifications.unfocused, default OFF):
+// with it ON, a recent click suppresses only while a tab is also focused
+// recently; with it OFF, the click clock alone decides, exactly as before.
+func TestPushEnqueueUnfocusedSetting(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+	setPushUnfocusedPref(t, app, fixPlayerID, true)
+
+	// The durable half must not block: last_seen is the last click too,
+	// so stamp it 20 minutes back.
+	rec, err := app.FindRecordById(usersCollectionName, fixPlayerID)
+	if err != nil || rec == nil {
+		t.Fatalf("player missing: %v", err)
+	}
+	rec.Set(userLastSeenField, time.Now().UTC().Add(-20*time.Minute).Format(time.RFC3339))
+	if err := app.Save(rec); err != nil {
+		t.Fatalf("failed to age last_seen: %v", err)
+	}
+
+	content := PushContent{
+		Title: "New reply in: Test Topic",
+		Body:  "PlayerOne",
+		URL:   "/topic/topic00000001?post=post000000001",
+	}
+
+	setPresence := func(clickAgo, focusAgo time.Duration) {
+		presenceMu.Lock()
+		onlineMembers[fixPlayerID] = userPresence{
+			UserID:        fixPlayerID,
+			Nickname:      "t",
+			LastSeen:      time.Now(),
+			LastActiveAt:  time.Now().Add(-clickAgo),
+			LastFocusedAt: time.Now().Add(-focusAgo),
+		}
+		presenceMu.Unlock()
+	}
+	defer clearMemberOnlineForTest(fixPlayerID)
+
+	enqueue := func(dedupeKey string) int {
+		t.Helper()
+		if err := maybeEnqueuePushNotification(app, fixPlayerID, "push:notification", dedupeKey, content); err != nil {
+			t.Fatalf("enqueue failed: %v", err)
+		}
+		return countOutboxRows(t, app, dedupeKey)
+	}
+
+	// Pref ON, fresh click, stale focus: the forum sits in a background
+	// tab — the push must be enqueued.
+	setPresence(1*time.Minute, 20*time.Minute)
+	if n := enqueue("push:test:unfocused-stale-focus"); n != 1 {
+		t.Fatalf("unfocused tab: expected 1 outbox row, got %d", n)
+	}
+
+	// Pref ON, fresh click, fresh focus: the member is looking at the
+	// forum — still suppressed.
+	setPresence(1*time.Minute, 0)
+	if n := enqueue("push:test:unfocused-fresh-focus"); n != 0 {
+		t.Fatalf("focused tab: expected 0 outbox rows, got %d", n)
+	}
+
+	// Pref ON, stale click, fresh focus: the tab is visible but idle —
+	// the click clock already says offline, so the push goes out.
+	setPresence(20*time.Minute, 0)
+	if n := enqueue("push:test:unfocused-stale-click"); n != 1 {
+		t.Fatalf("idle visible tab: expected 1 outbox row, got %d", n)
+	}
+
+	// Pref OFF: the same fresh click + stale focus suppresses again, like
+	// before the setting existed.
+	setPushUnfocusedPref(t, app, fixPlayerID, false)
+	setPresence(1*time.Minute, 20*time.Minute)
+	if n := enqueue("push:test:unfocused-pref-off"); n != 0 {
+		t.Fatalf("pref off: expected 0 outbox rows, got %d", n)
+	}
+}
+
 // TestPushTestEndpoint covers the debug test-push endpoint: it answers 403
 // without auth, 200 with zero sends when the caller has no subscriptions,
 // and it attempts the send even while the caller counts as online — the

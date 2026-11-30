@@ -58,7 +58,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
  */
 const PROFILE_TAB_KEYS = ['nickname', 'status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts'];
 const PROFILE_TAB_SETTINGS_KEYS = ['signature'];
-const SETTINGS_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments', 'notif_topic_reply', 'notif_post_quoted', 'notif_reputation', 'notif_new_registration', 'email_notif_dms', 'email_notif_topic_replies', 'soundEnabled', 'soundVolume', 'push_notifications_enabled'];
+const SETTINGS_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments', 'notif_topic_reply', 'notif_post_quoted', 'notif_reputation', 'notif_new_registration', 'email_notif_dms', 'email_notif_topic_replies', 'soundEnabled', 'soundVolume', 'push_notifications_enabled', 'push_notifications_unfocused'];
 
 /**
  * Mints a throwaway Storage slot for a mask that has not been saved yet.
@@ -201,7 +201,8 @@ const ProfilePage = () => {
     email_notif_topic_replies: true,
     soundEnabled: false,
     soundVolume: 40,
-    push_notifications_enabled: true
+    push_notifications_enabled: true,
+    push_notifications_unfocused: false
   });
 
   // Reputation Voting State
@@ -471,7 +472,8 @@ const ProfilePage = () => {
     email_notif_topic_replies: source.settings?.email_notifications?.topic_replies !== false,
     soundEnabled: source.settings?.sound?.enabled ?? false,
     soundVolume:  source.settings?.sound?.volume  ?? 40,
-    push_notifications_enabled: source.settings?.push_notifications?.enabled !== false
+    push_notifications_enabled: source.settings?.push_notifications?.enabled !== false,
+    push_notifications_unfocused: source.settings?.push_notifications?.unfocused === true
   }), [liveTheme, settings, lang]);
 
   const seedAccountForm = (source) => setAccountFormData(buildAccountForm(source));
@@ -524,10 +526,15 @@ const ProfilePage = () => {
         volume: diff.soundVolume !== undefined ? diff.soundVolume : accountFormData.soundVolume
       };
     }
-    if (diff.push_notifications_enabled !== undefined) {
+    if (diff.push_notifications_enabled !== undefined || diff.push_notifications_unfocused !== undefined) {
       patch.push_notifications = {
         ...(profile?.settings?.push_notifications || {}),
-        enabled: diff.push_notifications_enabled
+        ...(diff.push_notifications_enabled !== undefined
+          ? { enabled: diff.push_notifications_enabled }
+          : {}),
+        ...(diff.push_notifications_unfocused !== undefined
+          ? { unfocused: diff.push_notifications_unfocused }
+          : {})
       };
     }
     return patch;
@@ -2523,6 +2530,15 @@ const ProfilePage = () => {
                             checked={accountFormData.push_notifications_enabled}
                             onChange={(e) => setAccountFormData({ ...accountFormData, push_notifications_enabled: e.target.checked })}
                           />
+                          <Form.Check
+                            type="switch"
+                            id="push-notifications-unfocused-switch"
+                            label={t('profile.push_notifications_unfocused')}
+                            className="mb-2"
+                            checked={accountFormData.push_notifications_unfocused}
+                            onChange={(e) => setAccountFormData({ ...accountFormData, push_notifications_unfocused: e.target.checked })}
+                          />
+                          <div className="text-muted small">{t('profile.push_notifications_unfocused_help')}</div>
                         </div>
                       )}
 
