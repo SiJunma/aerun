@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthProvider';
+import { useI18n } from '../contexts/I18nProvider';
 import { sendApi } from '../api/pocketbase';
 
 const VAPID_PUBLIC_KEY_URL = '/api/aerun/me/push/vapid-public-key';
@@ -22,16 +23,15 @@ function urlBase64ToUint8Array(base64String) {
 // activate — without a timeout a tap on Subscribe hangs forever with no
 // feedback (reported on mobile: button pressed, nothing happens). The
 // rejection lands in the caller's catch and surfaces as a visible error.
-async function serviceWorkerReady(timeoutMs = 10000) {
+// The message comes from the caller: this helper lives outside the hook
+// and cannot use i18n itself.
+async function serviceWorkerReady(timeoutMessage, timeoutMs = 10000) {
   let timer;
   try {
     return await Promise.race([
       navigator.serviceWorker.ready,
       new Promise((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('Service worker не отвечает — перезагрузите страницу и попробуйте снова')),
-          timeoutMs
-        );
+        timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
       }),
     ]);
   } finally {
@@ -59,6 +59,9 @@ async function serviceWorkerReady(timeoutMs = 10000) {
  */
 export function usePushNotifications() {
   const { user } = useAuth();
+  // Error strings must follow the UI language: they used to be hardcoded
+  // Russian, so an English interface showed a Russian error.
+  const { t } = useI18n();
   const [supported, setSupported] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -116,7 +119,7 @@ export function usePushNotifications() {
 
   const subscribe = useCallback(async () => {
     if (!supported || !user) {
-      setError('Push API не поддерживается браузером');
+      setError(t('profile.push_err_unsupported'));
       return false;
     }
 
@@ -126,7 +129,7 @@ export function usePushNotifications() {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
-        setError('Разрешение на уведомления не предоставлено');
+        setError(t('profile.push_err_permission'));
         return false;
       }
 
@@ -135,15 +138,15 @@ export function usePushNotifications() {
         ({ publicKey } = await sendApi(VAPID_PUBLIC_KEY_URL));
       } catch (err) {
         console.warn('[usePushNotifications] VAPID key fetch failed:', err);
-        setError('Не удалось получить ключ VAPID');
+        setError(t('profile.push_err_vapid_fetch'));
         return false;
       }
       if (!publicKey) {
-        setError('VAPID ключ не настроен на сервере');
+        setError(t('profile.push_err_vapid_missing'));
         return false;
       }
 
-      const registration = await serviceWorkerReady();
+      const registration = await serviceWorkerReady(t('profile.push_err_sw_timeout'));
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKey),
@@ -165,7 +168,7 @@ export function usePushNotifications() {
         });
       } catch (err) {
         console.warn('[usePushNotifications] subscribe failed:', err);
-        setError('Не удалось зарегистрировать подписку на сервере');
+        setError(t('profile.push_err_server_register'));
         return false;
       }
 
@@ -174,12 +177,12 @@ export function usePushNotifications() {
       return true;
     } catch (err) {
       console.error('[usePushNotifications] subscribe failed:', err);
-      setError(err.message || 'Неизвестная ошибка подписки');
+      setError(err.message || t('profile.push_err_unknown_subscribe'));
       return false;
     } finally {
       setSubscribing(false);
     }
-  }, [user, supported, loadDevices, refreshCurrentSubscription]);
+  }, [user, supported, loadDevices, refreshCurrentSubscription, t]);
 
   const unsubscribe = useCallback(async (idOrEndpoint) => {
     if (!user) return false;
@@ -201,11 +204,11 @@ export function usePushNotifications() {
         }
       } catch (err) {
         console.warn('[usePushNotifications] unsubscribe failed:', err);
-        setError('Не удалось отписаться от уведомлений');
+        setError(t('profile.push_err_unsubscribe'));
         return false;
       }
 
-      const registration = await serviceWorkerReady();
+      const registration = await serviceWorkerReady(t('profile.push_err_sw_timeout'));
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
         if (idOrEndpoint && idOrEndpoint.startsWith('http')) {
@@ -222,12 +225,12 @@ export function usePushNotifications() {
       return true;
     } catch (err) {
       console.error('[usePushNotifications] unsubscribe failed:', err);
-      setError(err.message || 'Неизвестная ошибка отписки');
+      setError(err.message || t('profile.push_err_unknown_unsubscribe'));
       return false;
     } finally {
       setSubscribing(false);
     }
-  }, [user, loadDevices, refreshCurrentSubscription]);
+  }, [user, loadDevices, refreshCurrentSubscription, t]);
 
   return {
     supported,
