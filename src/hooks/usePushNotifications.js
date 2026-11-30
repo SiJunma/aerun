@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthProvider';
+import { sendApi } from '../api/pocketbase';
 
 const VAPID_PUBLIC_KEY_URL = '/api/aerun/me/push/vapid-public-key';
 const SUBSCRIBE_URL = '/api/aerun/me/push/subscribe';
@@ -32,7 +33,7 @@ function urlBase64ToUint8Array(base64String) {
  *   error       — last error message, if any
  */
 export function usePushNotifications() {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const [supported, setSupported] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -51,17 +52,13 @@ export function usePushNotifications() {
   const loadDevices = useCallback(async () => {
     if (!user || !supported) return;
     try {
-      const res = await fetch(SUBSCRIPTIONS_URL, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await sendApi(SUBSCRIPTIONS_URL);
       setDevices(data.items || []);
       setSubscribed((data.items || []).length > 0);
     } catch (err) {
       console.warn('[usePushNotifications] loadDevices failed:', err);
     }
-  }, [user, token, supported]);
+  }, [user, supported]);
 
   useEffect(() => {
     loadDevices();
@@ -83,14 +80,14 @@ export function usePushNotifications() {
         return false;
       }
 
-      const keyRes = await fetch(VAPID_PUBLIC_KEY_URL, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!keyRes.ok) {
+      let publicKey;
+      try {
+        ({ publicKey } = await sendApi(VAPID_PUBLIC_KEY_URL));
+      } catch (err) {
+        console.warn('[usePushNotifications] VAPID key fetch failed:', err);
         setError('Не удалось получить ключ VAPID');
         return false;
       }
-      const { publicKey } = await keyRes.json();
       if (!publicKey) {
         setError('VAPID ключ не настроен на сервере');
         return false;
@@ -102,25 +99,22 @@ export function usePushNotifications() {
         applicationServerKey: urlBase64ToUint8Array(publicKey),
       });
 
-      const subRes = await fetch(SUBSCRIBE_URL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          endpoint: subscription.endpoint,
-          p256dhKey: btoa(
-            String.fromCharCode(...new Uint8Array(subscription.getKey('p256dh')))
-          ),
-          authKey: btoa(
-            String.fromCharCode(...new Uint8Array(subscription.getKey('auth')))
-          ),
-          userAgent: navigator.userAgent,
-        }),
-      });
-
-      if (!subRes.ok) {
+      try {
+        await sendApi(SUBSCRIBE_URL, {
+          method: 'POST',
+          body: {
+            endpoint: subscription.endpoint,
+            p256dhKey: btoa(
+              String.fromCharCode(...new Uint8Array(subscription.getKey('p256dh')))
+            ),
+            authKey: btoa(
+              String.fromCharCode(...new Uint8Array(subscription.getKey('auth')))
+            ),
+            userAgent: navigator.userAgent,
+          },
+        });
+      } catch (err) {
+        console.warn('[usePushNotifications] subscribe failed:', err);
         setError('Не удалось зарегистрировать подписку на сервере');
         return false;
       }
@@ -134,7 +128,7 @@ export function usePushNotifications() {
     } finally {
       setSubscribing(false);
     }
-  }, [user, token, supported, loadDevices]);
+  }, [user, supported, loadDevices]);
 
   const unsubscribe = useCallback(async (idOrEndpoint) => {
     if (!user) return false;
@@ -143,24 +137,19 @@ export function usePushNotifications() {
     setError(null);
 
     try {
-      let res;
-      if (idOrEndpoint && idOrEndpoint.startsWith('http')) {
-        res = await fetch(UNSUBSCRIBE_URL, {
-          method: 'DELETE',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ endpoint: idOrEndpoint }),
-        });
-      } else {
-        res = await fetch(`${SUBSCRIPTIONS_URL}/${idOrEndpoint}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      }
-
-      if (!res.ok) {
+      try {
+        if (idOrEndpoint && idOrEndpoint.startsWith('http')) {
+          await sendApi(UNSUBSCRIBE_URL, {
+            method: 'DELETE',
+            body: { endpoint: idOrEndpoint },
+          });
+        } else {
+          await sendApi(`${SUBSCRIPTIONS_URL}/${idOrEndpoint}`, {
+            method: 'DELETE',
+          });
+        }
+      } catch (err) {
+        console.warn('[usePushNotifications] unsubscribe failed:', err);
         setError('Не удалось отписаться от уведомлений');
         return false;
       }
@@ -186,7 +175,7 @@ export function usePushNotifications() {
     } finally {
       setSubscribing(false);
     }
-  }, [user, token, loadDevices]);
+  }, [user, loadDevices]);
 
   return {
     supported,
