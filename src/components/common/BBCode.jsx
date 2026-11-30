@@ -90,12 +90,6 @@ const ColumnsStacker = ({ children, stackAt }) => {
     <div
       ref={containerRef}
       className={`bbcode-columns ${isStacked ? 'stacked-forced' : ''}`}
-      style={{
-        display: 'flex',
-        flexDirection: isStacked ? 'column' : 'row',
-        gap: '1rem',
-        width: '100%'
-      }}
     >
       {children}
     </div>
@@ -786,7 +780,13 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return <span key={index} style={{ fontSize: sizeVal }}>{content}</span>;
       }
       case 'columns': {
-        const stackAtValue = params.stack;
+        // The stack width arrives either as a named param
+        // ([columns stack=768]) or positionally, as the editor writes it:
+        // [columns=<count>,<stackWidth>] lands in params.default as
+        // "2,768". (Before, only params.stack was read, so the editor's
+        // form never stacked at all — stackAt was undefined.)
+        const defaultParts = (params.default || '').split(',');
+        const stackAtValue = params.stack || defaultParts[1] || '768';
         // Filter out whitespace-only nodes between columns to avoid double spacing in flex
         const filtered = content.filter(c => {
           if (typeof c === 'string' && !c.trim()) return false;
@@ -1080,11 +1080,21 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         );
       }
       case 'table': {
-        const layout = params.layout ? String(params.layout).trim() : 'auto';
-        const width = params.width ? String(params.width).trim() : undefined;
-        const border = params.border ? String(params.border).trim() : undefined;
+        // The table attrs arrive either as named params
+        // ([table layout=auto width=100% border=#ccc]) or positionally,
+        // as the editor writes them: [table=<layout>,<width>,<border>]
+        // lands in params.default as one comma-separated string, with an
+        // optional 'noborders' flag as an extra part. (Before, only the
+        // named params were read, so the modal's width, border colour
+        // and no-borders choice were silently ignored in the render.)
+        // (split is paren-aware so an rgb()/rgba() border colour survives it)
+        const defaultParts = (params.default || '').split(/,(?![^()]*\))/).map(s => s.trim()).filter(Boolean);
+        const layout = params.layout ? String(params.layout).trim() : (defaultParts[0] || 'auto');
+        const width = params.width ? String(params.width).trim() : defaultParts[1];
+        const borderRaw = params.border ? String(params.border).trim() : defaultParts[2];
+        const border = borderRaw === 'noborders' ? undefined : borderRaw;
         const cellspacing = params.cellspacing ? String(params.cellspacing).trim() : undefined;
-        const noBorders = border === '0' || border === 'none' || border === 'false';
+        const noBorders = defaultParts.includes('noborders') || border === '0' || border === 'none' || border === 'false';
         const tableStyle = {
           width: width ? width : '100%',
           borderCollapse: 'collapse',

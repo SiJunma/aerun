@@ -1475,17 +1475,18 @@ strike:hover,
   width: 100%;
 }
 
+/* Stacking is decided by ColumnsStacker's ResizeObserver (the breakpoint
+   is per-post, from the [columns] tag) and applied as a class — never as
+   an inline flex-direction, which would override every stylesheet rule,
+   including the media query that used to live here. */
+.bbcode-columns.stacked-forced {
+  flex-direction: column;
+}
+
 .bbcode-col {
   flex: 1;
   min-width: 0;
   /* flexbox fix for word-wrap */
-}
-
-@media (max-width: 768px) {
-  .bbcode-columns:not(.stacked-forced) {
-    flex-direction: column;
-    gap: 1rem;
-  }
 }
 
 .bbcode-columns.stacked-forced .bbcode-col {

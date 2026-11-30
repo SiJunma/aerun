@@ -430,7 +430,8 @@ const RichEditor = forwardRef(({
   const handleDiceSubmit = (e) => {
     e.preventDefault();
     const typePrefix = diceData.type === 'master' ? 'mdice' : 'dice';
-    insertSnippet(`[${typePrefix}=${diceData.sides}][/${typePrefix}]`);
+    // Dice is a single tag — it carries no content, so no closing tag.
+    insertSnippet(`[${typePrefix}=${diceData.sides}]`);
     setShowDiceModal(false);
   };
 
