@@ -285,27 +285,36 @@ const RichEditor = forwardRef(({
     }
   }, [history, historyIndex, onChange]);
 
-  const insertText = useCallback((openTag, closeTag, cursorOffset = null) => {
+  const insertText = useCallback((openTag, closeTag) => {
     if (!textareaRef.current) return;
     const el = textareaRef.current;
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const selectedText = value.substring(start, end);
-    let newText;
-    if (cursorOffset !== null && selectedText) {
-      newText = openTag + selectedText + closeTag;
-    } else {
-      newText = openTag + closeTag;
-    }
+    // Wrap the selection when there is one; otherwise insert an empty tag pair.
+    // (The old condition gated wrapping on `cursorOffset !== null`, which no
+    // caller ever passed — so every toolbar button silently deleted the
+    // selection and left only the empty tags behind.)
+    const newText = selectedText ? openTag + selectedText + closeTag : openTag + closeTag;
     const newValue = value.substring(0, start) + newText + value.substring(end);
     addToHistory(newValue);
     onChange({ target: { value: newValue } });
     el.focus();
-    if (cursorOffset !== null && !selectedText) {
-      setTimeout(() => {
-        el.selectionStart = el.selectionEnd = start + openTag.length + cursorOffset;
-      }, 0);
-    }
+  }, [value, onChange, addToHistory]);
+
+  // Insert a complete snippet (link, image, smile, dice roll) at the caret,
+  // replacing any selection: the snippet carries its own content, so there is
+  // nothing to wrap — routing it through insertText would glue the selection
+  // onto the end of the finished snippet instead.
+  const insertSnippet = useCallback((snippet) => {
+    if (!textareaRef.current) return;
+    const el = textareaRef.current;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const newValue = value.substring(0, start) + snippet + value.substring(end);
+    addToHistory(newValue);
+    onChange({ target: { value: newValue } });
+    el.focus();
   }, [value, onChange, addToHistory]);
 
   const handleTextChange = (e) => {
@@ -393,14 +402,14 @@ const RichEditor = forwardRef(({
   // BBCode modal handlers
   const handleLinkSubmit = (e) => {
     e.preventDefault();
-    insertText(`[url=${linkData.url}]${linkData.text || linkData.url}[/url]`, '');
+    insertSnippet(`[url=${linkData.url}]${linkData.text || linkData.url}[/url]`);
     setShowLinkModal(false);
     setLinkData({ text: '', url: 'https://' });
   };
 
   const handleAbbrSubmit = (e) => {
     e.preventDefault();
-    insertText(`[abbr=${abbrData.title}]${abbrData.text}[/abbr]`, '');
+    insertSnippet(`[abbr=${abbrData.title}]${abbrData.text}[/abbr]`);
     setShowAbbrModal(false);
     setAbbrData({ text: '', title: '' });
   };
@@ -411,7 +420,7 @@ const RichEditor = forwardRef(({
     if (imageData.alt) bbcode = `[img=${imageData.alt}]${imageData.url}[/img]`;
     if (imageData.width) bbcode = `[img=${imageData.width}]${imageData.url}[/img]`;
     if (imageData.alt && imageData.width) bbcode = `[img=${imageData.alt},${imageData.width}]${imageData.url}[/img]`;
-    insertText(bbcode, '');
+    insertSnippet(bbcode);
     setShowImageModal(false);
     setImageData({ alt: '', url: 'https://', width: '' });
   };
@@ -419,7 +428,7 @@ const RichEditor = forwardRef(({
   const handleDiceSubmit = (e) => {
     e.preventDefault();
     const typePrefix = diceData.type === 'master' ? 'mdice' : 'dice';
-    insertText(`[${typePrefix}=${diceData.sides}]`, `[/${typePrefix}]`);
+    insertSnippet(`[${typePrefix}=${diceData.sides}][/${typePrefix}]`);
     setShowDiceModal(false);
   };
 
@@ -1579,7 +1588,7 @@ const RichEditor = forwardRef(({
       >
         <div className="editor-modal-body">
           <SmilesPicker onSelect={(code) => {
-            insertText(code, '');
+            insertSnippet(code);
             setShowSmilesModal(false);
           }} />
         </div>
