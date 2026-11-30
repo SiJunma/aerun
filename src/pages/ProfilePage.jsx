@@ -8,7 +8,6 @@ import { useTheme } from '../contexts/ThemeProvider';
 import { User, Settings, LogOut, MessageSquare, TrendingUp, TrendingDown, Save, Lock, MessageCircle, Filter, MapPin, Cake, Briefcase, Heart, Share2, ClipboardList, Trash2, Bell, Volume2, Mail } from 'lucide-react';
 import { playNotificationSound } from '../utils/notificationSound';
 import { formatDeviceLabel } from '../utils/userAgent';
-import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumRoleBadge from '../components/common/ForumRoleBadge';
 import ForumCharacterBadge from '../components/common/ForumCharacterBadge';
 import { subscribeToCharacters, addCharacter, updateCharacter, deleteCharacter, uploadCharacterAvatar } from '../api/character';
@@ -1170,12 +1169,6 @@ const ProfilePage = () => {
 
   return (
     <Container className="py-5">
-      <ForumBreadcrumbs 
-        items={[
-          { label: t('nav.profile'), active: !viewedProfile?.nickname, to: '/profile' },
-          viewedProfile?.nickname ? { label: viewedProfile.nickname, active: true } : null
-        ].filter(Boolean)} 
-      />
       <Row className="mb-4 align-items-center">
         <Col>
           <h2 className="mb-0">{t('nav.profile')}</h2>

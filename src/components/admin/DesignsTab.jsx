@@ -843,6 +843,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     <section className="designs-surface" aria-label={t('admin.designs.defaults_title')}>
       <p className="admin-form__hint">{t('admin.designs.defaults_desc')}</p>
       <div className="admin-form">
+        {/* Three visually separated blocks (shared .admin-card, the same
+            pattern as PushSettingsTab): the flat list of groups ran together
+            with no visible boundary between them. */}
+        <section className="admin-card">
+          <div className="admin-card__body admin-form">
+            <h3 className="admin-subtitle">{t('admin.designs.section_general')}</h3>
         <div className="admin-form__group">
           <label className="admin-form__label" htmlFor="defaults-forum-title">
             {t('admin.designs.modal_title')}
@@ -897,8 +903,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             disabled={s1Saving}
           />
         </div>
+          </div>
+        </section>
 
-        <div className="designs-form__row">
+        <section className="admin-card">
+          <div className="admin-card__body admin-form">
+            <h3 className="admin-subtitle">{t('admin.settings.identity_placeholders')}</h3>
+            <div className="admin-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
+            <div className="designs-form__row">
           <div className="admin-form__group">
             <label className="admin-form__label" htmlFor="defaults-placeholder-no-avatar">
               {t('admin.settings.placeholder_no_avatar')}
@@ -948,7 +960,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             )}
           </div>
         </div>
+          </div>
+        </section>
 
+        <section className="admin-card">
+          <div className="admin-card__body admin-form">
+            <h3 className="admin-subtitle">{t('admin.designs.default_design')}</h3>
         <div className="admin-form__group">
           <label className="admin-switch" htmlFor="defaults-allow-custom">
             <input
@@ -1001,8 +1018,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             />
             <span>{t('admin.designs.force_toggle_label')}</span>
           </label>
+          <div className="admin-form__hint">{t('admin.designs.force_toggle_help')}</div>
           {forceToggleHint && <div className="admin-form__hint">{forceToggleHint}</div>}
         </div>
+
+          </div>
+        </section>
 
         <div>
           <button

@@ -41,6 +41,26 @@ const themeBaseExtension = EditorView.theme({
     color: 'var(--secondary-color)',
     borderRight: '1px solid var(--border-color)',
   },
+  // Fold gutter: the default markers are bare text glyphs ("⌄" open, "›"
+  // closed) and the gutter sizes itself to the narrow closed marker, so the
+  // wider open chevron overflows its cell and reads as shifted/clipped.
+  // A fixed gutter width with the marker centered in its line keeps both
+  // glyphs in place.
+  '.cm-foldGutter': {
+    width: '18px',
+  },
+  '.cm-foldGutter .cm-gutterElement': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '0',
+  },
+  '.cm-foldGutter span': {
+    padding: '0',
+    fontSize: '12px',
+    lineHeight: '1',
+    cursor: 'pointer',
+  },
   '.cm-activeLineGutter': {
     backgroundColor: 'var(--block-bg)',
     color: 'var(--text-color)',

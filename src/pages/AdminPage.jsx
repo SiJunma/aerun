@@ -32,8 +32,8 @@ import {
   collectVisibleTabPaths,
 } from '../config/adminNavigation';
 import { useAuth } from '../contexts/AuthProvider';
+import { useDesign } from '../contexts/DesignProvider';
 import ConfirmModal from '../components/common/ConfirmModal';
-import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumPagination from '../components/common/ForumPagination';
 import { useToast } from '../contexts/ToastProvider';
 import { pb } from '../api/pocketbase';
@@ -160,6 +160,11 @@ const AdminPage = () => {
   const { t, lang: currentLang } = useI18n();
   const { user, profile, meRole, hasPermission, roles, isRootAdmin, refreshForumState } = useAuth();
   const { showToast } = useToast();
+  // The admin users table shows the same no-avatar placeholder as the
+  // members page (resolvedDesign.placeholderNoAvatar): without it the
+  // table fell back to the generated shapes avatar even when a custom
+  // placeholder was configured.
+  const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
   const [searchParams, setSearchParams] = useSearchParams();
   const visibleNavGroups = useMemo(
@@ -2475,10 +2480,12 @@ const AdminPage = () => {
                     {/* identityAvatar instead of a bare resolveAvatarUrl: the old
                         markup rendered NOTHING for a user without an avatar, which
                         left the admin table with an invisible gap in front of the
-                        nickname. identityAvatar falls back to a generated avatar
+                        nickname. identityAvatar falls back to the configured
+                        no-avatar placeholder (customPlaceholder, the same one the
+                        members page shows) and only then to a generated avatar
                         built from the name, so every row shows the same
                         avatar-plus-nickname pair as the rest of the app. */}
-                    <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
+                    <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
                     <div>
                       <div className="fw-bold">{u.nickname || t('admin.users.unnamed', 'Без имени')}</div>
                     </div>
@@ -3213,13 +3220,6 @@ const AdminPage = () => {
         </div>
 
         <div className="admin-dashboard-body">
-          <ForumBreadcrumbs
-            items={[
-              { label: t('nav.admin'), active: false, link: '/admin' },
-              { label: t(`admin.tabs.${activeTab}`), active: true }
-            ]}
-          />
-
           {/* Per-tab scope for the shared admin classes: the same element
               everywhere is .admin-btn, one element in one place is
               .admin-tab[data-tab="<tab-id>"] ... */}
@@ -3782,7 +3782,7 @@ const AdminPage = () => {
               return (
                 <div key={id} className="d-flex align-items-center gap-2 px-2 py-1 rounded border shadow-sm" style={{ background: 'rgba(var(--bs-gray-rgb), 0.08)' }}>
                   <img
-                    src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, size: 24 })}
+                    src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 24 })}
                     alt=""
                     className="rounded-circle"
                     style={{ width: '24px', height: '24px', objectFit: 'cover' }}
