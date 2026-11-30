@@ -6,7 +6,7 @@ import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
 import Skeleton from '../common/Skeleton';
-import { shareOrCopy } from '../../utils/share';
+import { copyLink } from '../../utils/share';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -316,8 +316,7 @@ export const TopicPostCard = ({
                     onClick={(e) => {
                       e.preventDefault();
                       const url = `${window.location.origin}/topic/${topicId}?post=${post.id}`;
-                      shareOrCopy({
-                        title: topic?.title || 'Post',
+                      copyLink({
                         url,
                         onCopied: () => showToast?.(t('forum.link_copied'), 'success'),
                         onError: () => showToast?.(t('forum.copy_failed'), 'danger')

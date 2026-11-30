@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Copy, Dices, EyeOff, Reply } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -38,12 +38,94 @@ import { ALL_SMILES_MAP } from '../../config/smiles';
 
 const BBCodeSpoiler = ({ title, children, t }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef(null);
+  const headerRef = useRef(null);
+  // Viewport position of the header captured BEFORE the toggle. Opening a
+  // long spoiler grows the page under the reader, and the browser's scroll
+  // anchoring can pin the element BELOW the spoiler instead of the header,
+  // throwing the view to the spoiler's end on the first open. We put the
+  // header back where it was.
+  const pinRef = useRef(null);
+
+  const toggle = () => {
+    const header = headerRef.current;
+    if (header) {
+      pinRef.current = { top: header.getBoundingClientRect().top };
+    }
+    setIsOpen((prev) => !prev);
+  };
+
+  // Layout effect, not a plain effect: the correction must land before the
+  // browser paints the expanded spoiler, or the jump flashes for a frame.
+  useLayoutEffect(() => {
+    const pin = pinRef.current;
+    if (!pin) return;
+    pinRef.current = null;
+    const header = headerRef.current;
+    const container = containerRef.current;
+    if (!header || !container) return;
+
+    let raf = 0;
+    let settleTimer = 0;
+    let stopped = false;
+    let ro = null;
+    const correct = () => {
+      if (stopped) return;
+      const drift = header.getBoundingClientRect().top - pin.top;
+      if (drift !== 0) {
+        window.scrollTo({ top: window.scrollY + drift, behavior: 'instant' });
+      }
+    };
+    const scheduleCorrect = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(correct);
+    };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(settleTimer);
+      clearTimeout(capTimer);
+      ro?.disconnect();
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchmove', stop);
+    };
+    const armSettle = () => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(stop, 1200);
+    };
+    // Correct the synchronous jump right away, before paint, then keep
+    // correcting while the content is still settling (lazy images inside
+    // the spoiler keep growing it for a while after the first open). The
+    // pin ends when the reader scrolls themselves, when the spoiler stops
+    // resizing for a bit, or after 5 s at the latest.
+    correct();
+    ro = new ResizeObserver(() => {
+      scheduleCorrect();
+      armSettle();
+    });
+    ro.observe(container);
+    armSettle();
+    const capTimer = setTimeout(stop, 5000);
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchmove', stop, { passive: true });
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(settleTimer);
+      clearTimeout(capTimer);
+      ro?.disconnect();
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchmove', stop);
+    };
+  }, [isOpen]);
 
   return (
-    <div className={`bbcode-spoiler ${isOpen ? 'is-open' : ''}`}>
+    <div ref={containerRef} className={`bbcode-spoiler ${isOpen ? 'is-open' : ''}`}>
       <div
+        ref={headerRef}
         className="bbcode-spoiler-header"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggle}
         style={{ cursor: 'pointer' }}
       >
         <span className="spoiler-title">
