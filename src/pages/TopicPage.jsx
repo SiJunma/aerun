@@ -57,7 +57,9 @@ import {
   publishDraft,
   deleteDraft,
   subscribeToTopicStats,
+  refreshTopicStats,
 } from '../api/forum';
+import { subscribeToForumMutations } from '../api/cross-tab';
 
 import { toggleSubscription } from '../api/subscriptions';
 import { subscribeToTopicNotifications, markNotificationRead } from '../api/notifications';
@@ -1657,6 +1659,28 @@ export default function TopicPage() {
     loadPostsRef.current(undefined, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, topic, topicNotFound, topicRestricted, currentPage, searchParams, scheduleForumStateRefresh]);
+
+  // 16c. Cross-tab mutations: a post published, edited or deleted in ANOTHER
+  // tab of the same browser is the reader's own mutation — the server's
+  // realtime signal covers it in theory, but this tab must not wait on the
+  // stream to learn what its sibling already knows. The broadcast is a nudge
+  // only: creates/deletes/moves re-read the stats through the normal path
+  // (effect 16b does the reload, the chime and the counters), while an edit
+  // moves no stats key at all, so it re-reads the page directly.
+  useEffect(() => {
+    if (!id) return;
+    const unsub = subscribeToForumMutations((msg) => {
+      const concernsThisTopic = msg.topicId === id
+        || (Array.isArray(msg.topicIds) && msg.topicIds.includes(id));
+      if (!concernsThisTopic) return;
+      if (msg.kind === 'post-updated') {
+        loadPostsRef.current?.(undefined, true);
+        return;
+      }
+      refreshTopicStats(id);
+    });
+    return () => unsub();
+  }, [id]);
 
   // Render Skeleton / ErrorCard
   if (isTopicLoading) return (
