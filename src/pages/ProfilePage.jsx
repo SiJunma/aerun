@@ -2625,11 +2625,33 @@ const ProfilePage = () => {
                             {t('profile.push_test_btn')}
                           </Button>
                           {pushTestResult && (
-                            <div className={pushTestResult.sent > 0 ? 'text-success small mt-2' : 'text-danger small mt-2'}>
-                              {pushTestResult.sent > 0
-                                ? t('profile.push_test_sent', { count: pushTestResult.sent })
-                                : t('profile.push_test_failed', { error: pushTestResult.error || t('profile.push_err_unknown_subscribe') })}
-                            </div>
+                            <>
+                              {pushTestResult.results && pushTestResult.results.length > 0 ? (
+                                <ul className="small mt-2 mb-0">
+                                  {pushTestResult.results.map((r) => {
+                                    const device = pushDevices.find((d) => d.id === r.id);
+                                    const label = device
+                                      ? (formatDeviceLabel(device.user_agent) || t('profile.push_unknown_device'))
+                                      : t('profile.push_unknown_device');
+                                    return (
+                                      <li key={r.id} className={r.sent ? 'text-success' : 'text-danger'}>
+                                        {label}
+                                        {' — '}
+                                        {r.sent
+                                          ? t('profile.push_test_device_sent')
+                                          : (r.code === 'dead'
+                                            ? t('profile.push_test_device_dead')
+                                            : t('profile.push_test_device_failed', { error: r.error || t('profile.push_err_unknown_subscribe') }))}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              ) : (
+                                <div className="text-danger small mt-2">
+                                  {t('profile.push_test_failed', { error: pushTestResult.error || t('profile.push_err_unknown_subscribe') })}
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                       )}

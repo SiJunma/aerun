@@ -252,9 +252,10 @@ export function usePushNotifications() {
         sent: data.sent || 0,
         failed: data.failed || 0,
         error: data.last_error || null,
+        results: Array.isArray(data.results) ? data.results : [],
       };
     } catch (err) {
-      return { sent: 0, failed: 0, error: err.message || t('profile.push_err_unknown_subscribe') };
+      return { sent: 0, failed: 0, error: err.message || t('profile.push_err_unknown_subscribe'), results: [] };
     } finally {
       setTesting(false);
     }

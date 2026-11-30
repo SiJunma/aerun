@@ -354,20 +354,48 @@ func testPushHandler(e *core.RequestEvent) error {
 	sent := 0
 	failed := 0
 	lastErr := ""
+	results := make([]map[string]any, 0, len(subscriptions))
 	for _, sub := range subscriptions {
 		if err := sendPushToSubscription(e.App, sub, title, body, "/notifications", 0); err != nil {
 			failed++
 			lastErr = err.Error()
 			e.App.Logger().Warn("test push failed", "error", err, "subscription_id", sub.Id)
+			results = append(results, map[string]any{
+				"id":    sub.Id,
+				"sent":  false,
+				"error": err.Error(),
+			})
+			continue
+		}
+		// A 410/404 makes sendPushToSubscription delete the subscription
+		// and report success — right for the dispatcher, wrong for a test:
+		// the device got nothing, and the row is gone. A record that
+		// vanished under us was dead, so it counts as failed, with a code
+		// the frontend renders as "subscribe this device again".
+		if _, err := e.App.FindRecordById(pushSubscriptionsCollectionName, sub.Id); err != nil {
+			failed++
+			lastErr = "push subscription expired"
+			e.App.Logger().Warn("test push hit a dead subscription", "subscription_id", sub.Id)
+			results = append(results, map[string]any{
+				"id":    sub.Id,
+				"sent":  false,
+				"code":  "dead",
+				"error": "push subscription expired",
+			})
 			continue
 		}
 		sent++
+		results = append(results, map[string]any{
+			"id":   sub.Id,
+			"sent": true,
+		})
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"sent":       sent,
 		"failed":     failed,
 		"last_error": lastErr,
+		"results":    results,
 		"request_id": requestIDFrom(e),
 	})
 }
@@ -501,6 +529,14 @@ func maybeEnqueuePushNotification(txApp core.App, recipientID string, eventType 
 }
 
 // sendPushToSubscription sends a push notification to a single subscription.
+// pushRecordSize caps the encrypted body webpush-go sends. The library pads
+// every message up to exactly RecordSize bytes, and its default is 4096 —
+// which FCM accepts but Mozilla autopush (Firefox) rejects with 413, since
+// autopush caps the body at 4028 bytes. 4000 fits both with margin; our
+// payloads are a few hundred bytes, so the remaining ~3.9 KB of room is
+// plenty (a payload that does not fit fails in pad() instead of sending).
+const pushRecordSize = 4000
+
 func sendPushToSubscription(app core.App, rec *core.Record, title, body, url string, badgeCount int) error {
 	keys, err := getVAPIDKeys(app)
 	if err != nil {
@@ -537,6 +573,7 @@ func sendPushToSubscription(app core.App, rec *core.Record, title, body, url str
 		VAPIDPublicKey:  keys.PublicKey,
 		VAPIDPrivateKey: keys.PrivateKey,
 		TTL:             86400,
+		RecordSize:      pushRecordSize,
 	}
 
 	resp, err := webpush.SendNotification(payloadBytes, subscription, options)

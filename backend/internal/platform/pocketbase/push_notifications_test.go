@@ -10,13 +10,19 @@ package pocketbase
 // VAPID subject (the first commit built "mailto:https://…/admin").
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
@@ -395,5 +401,181 @@ func TestPushTestEndpoint(t *testing.T) {
 	}
 	if parsed["sent"] != float64(0) || parsed["failed"] != float64(1) {
 		t.Fatalf("test push while online = sent %v failed %v, want 0/1", parsed["sent"], parsed["failed"])
+	}
+	results, _ := parsed["results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("test push results = %v, want 1 entry", parsed["results"])
+	}
+	entry, _ := results[0].(map[string]any)
+	if entry["sent"] != false || entry["error"] == "" {
+		t.Fatalf("test push result entry = %v, want sent false with an error", entry)
+	}
+}
+
+// TestPushTestEndpointReportsDeadSubscription pins the one case the plain
+// counts hide: a 410 from the push service means the subscription is dead,
+// so sendPushToSubscription deletes the row and reports success — right for
+// the dispatcher, but a test push must say the device got nothing and that
+// its subscription is gone. The fake push service answers 410, and the
+// subscription carries a real EC key pair so the send actually reaches it.
+func TestPushTestEndpointReportsDeadSubscription(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+
+	// Real VAPID keys, so the send gets past signing to the push service.
+	privateKey, publicKey, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatalf("failed to generate VAPID keys: %v", err)
+	}
+	settings, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || settings == nil {
+		t.Fatalf("forum settings row missing: %v", err)
+	}
+	settings.Set("vapid_public_key", publicKey)
+	settings.Set("vapid_private_key", privateKey)
+	if err := app.Save(settings); err != nil {
+		t.Fatalf("failed to store VAPID keys: %v", err)
+	}
+
+	pushServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusGone)
+	}))
+	defer pushServer.Close()
+
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate subscription keys: %v", err)
+	}
+	p256dh := base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), priv.PublicKey.X, priv.PublicKey.Y))
+	authBytes := make([]byte, 16)
+	if _, err := rand.Read(authBytes); err != nil {
+		t.Fatalf("failed to generate auth secret: %v", err)
+	}
+	auth := base64.RawURLEncoding.EncodeToString(authBytes)
+
+	col, err := app.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
+	if err != nil {
+		t.Fatalf("push_subscriptions collection missing: %v", err)
+	}
+	sub := core.NewRecord(col)
+	sub.Set("user_id", fixPlayerID)
+	sub.Set("endpoint", pushServer.URL)
+	sub.Set("p256dh", p256dh)
+	sub.Set("auth_key", auth)
+	sub.Set("user_agent", "test")
+	if err := app.Save(sub); err != nil {
+		t.Fatalf("failed to seed a subscription: %v", err)
+	}
+	subID := sub.Id
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/me/push/test", strings.NewReader(`{"title":"T","body":"B"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", tokens["player"])
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	var parsed map[string]any
+	_ = json.Unmarshal(body, &parsed)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("test push to a dead subscription = %d, want 200 (body %s)", res.StatusCode, body)
+	}
+	if parsed["sent"] != float64(0) || parsed["failed"] != float64(1) {
+		t.Fatalf("test push to a dead subscription = sent %v failed %v, want 0/1", parsed["sent"], parsed["failed"])
+	}
+	results, _ := parsed["results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("test push results = %v, want 1 entry", parsed["results"])
+	}
+	entry, _ := results[0].(map[string]any)
+	if entry["sent"] != false || entry["code"] != "dead" {
+		t.Fatalf("test push result entry = %v, want sent false with code dead", entry)
+	}
+	// The dead row is gone from the table: the next press cannot claim it.
+	if _, err := app.FindRecordById(pushSubscriptionsCollectionName, subID); err == nil {
+		t.Fatal("dead subscription must be deleted after a 410")
+	}
+}
+
+// TestPushBodyFitsAutopushLimit pins the 413: webpush-go pads every message
+// up to exactly RecordSize bytes, and its 4096 default is larger than
+// Mozilla autopush's 4028-byte cap, so every Firefox push failed with 413
+// while FCM (4096 cap) accepted the same body — which is why the desktop
+// test push arrived and the phone's Firefox one never did. The body our
+// code sends must stay under 4028.
+func TestPushBodyFitsAutopushLimit(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+
+	// Real VAPID keys, so the send gets past signing to the capture server.
+	privateKey, publicKey, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatalf("failed to generate VAPID keys: %v", err)
+	}
+	settings, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || settings == nil {
+		t.Fatalf("forum settings row missing: %v", err)
+	}
+	settings.Set("vapid_public_key", publicKey)
+	settings.Set("vapid_private_key", privateKey)
+	if err := app.Save(settings); err != nil {
+		t.Fatalf("failed to store VAPID keys: %v", err)
+	}
+
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate subscription keys: %v", err)
+	}
+	p256dh := base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), priv.PublicKey.X, priv.PublicKey.Y))
+	authBytes := make([]byte, 16)
+	if _, err := rand.Read(authBytes); err != nil {
+		t.Fatalf("failed to generate auth secret: %v", err)
+	}
+	auth := base64.RawURLEncoding.EncodeToString(authBytes)
+
+	var gotSize int
+	capture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotSize = len(b)
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer capture.Close()
+
+	col, err := app.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
+	if err != nil {
+		t.Fatalf("push_subscriptions collection missing: %v", err)
+	}
+	sub := core.NewRecord(col)
+	sub.Set("user_id", fixPlayerID)
+	sub.Set("endpoint", capture.URL)
+	sub.Set("p256dh", p256dh)
+	sub.Set("auth_key", auth)
+	sub.Set("user_agent", "test")
+	if err := app.Save(sub); err != nil {
+		t.Fatalf("failed to seed a subscription: %v", err)
+	}
+
+	if err := sendPushToSubscription(app, sub, "Aerun test notification", "If you see this, push works.", "/notifications", 0); err != nil {
+		t.Fatalf("sendPushToSubscription failed: %v", err)
+	}
+	if gotSize == 0 {
+		t.Fatal("capture server saw no request")
+	}
+	if gotSize > 4028 {
+		t.Fatalf("push body = %d bytes, want <= 4028 (autopush cap)", gotSize)
 	}
 }
