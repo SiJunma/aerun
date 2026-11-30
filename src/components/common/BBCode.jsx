@@ -40,21 +40,21 @@ const BBCodeSpoiler = ({ title, children, t }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className={`bbcode-spoiler my-2 ${isOpen ? 'is-open' : ''}`}>
+    <div className={`bbcode-spoiler ${isOpen ? 'is-open' : ''}`}>
       <div
-        className="bbcode-spoiler-header d-flex align-items-center justify-content-between gap-2"
+        className="bbcode-spoiler-header"
         onClick={() => setIsOpen(!isOpen)}
         style={{ cursor: 'pointer' }}
       >
-        <span className="spoiler-title fw-bold small">
+        <span className="spoiler-title">
           {title || t('bbcode.spoiler_default')}
         </span>
-        <span className="spoiler-icon opacity-50">
+        <span className="spoiler-icon">
           {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </span>
       </div>
       {isOpen && (
-        <div className="bbcode-spoiler-content p-2">
+        <div className="bbcode-spoiler-content">
           {children}
         </div>
       )}
@@ -608,7 +608,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         if (match) {
           const videoId = match[1];
           return (
-            <div key={`${index}-${i}`} className="ratio ratio-16x9 my-2 rounded overflow-hidden shadow-sm mx-auto bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={`${index}-${i}`} className="bbcode-media-wrapper bbcode-media-ratio" style={{ maxWidth: '600px', width: '100%' }}>
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}
                 title="YouTube auto-embed"
@@ -691,11 +691,11 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return (
           <blockquote key={index} className="bbcode-quote">
             {(authorName || postId) && (
-              <div className="bbcode-quote-header fw-bold small mb-1 pb-2 border-bottom d-flex align-items-center" style={{ color: 'var(--primary-color)', lineHeight: '1.2' }}>
+              <div className="bbcode-quote-header">
                 {postId ? (
                   <a
                     href={topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`}
-                    className="text-decoration-none d-flex align-items-center gap-1"
+                    className="bbcode-quote-link"
                     style={{ color: 'inherit', userSelect: 'text', cursor: 'pointer' }}
                     draggable="false"
                     title={t('bbcode.goto_message')}
@@ -714,7 +714,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
                     }}
                   >
                     {authorName ? `${authorName} ${t('forum.wrote')}:` : `${t('forum.quote')}:`}
-                    <Reply size={14} className="opacity-50 flex-shrink-0" />
+                    <Reply size={14} className="bbcode-quote-reply-icon" />
                   </a>
                 ) : (
                   <span>
@@ -728,7 +728,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         );
       }
       case 'list': {
-        const listClass = (params.default || params.type) === '1' ? 'ps-4 mb-2 list-decimal' : 'ps-4 mb-2';
+        const listClass = (params.default || params.type) === '1' ? 'bbcode-list bbcode-list-decimal' : 'bbcode-list';
         // Filter out whitespace-only nodes (spans or raw strings) between list items to avoid hydration errors
         const listContent = content.filter(c => {
           if (typeof c === 'string' && !c.trim()) return false;
@@ -754,7 +754,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         const isGif = imgUrl.toLowerCase().split('?')[0].endsWith('.gif');
 
         if (isGif && settings?.allowGifInPosts === false) {
-          return <a key={index} href={imgUrl} target="_blank" rel="noopener noreferrer" className="small text-muted italic">[{t('bbcode.gif_image')}: {imgUrl}]</a>;
+          return <a key={index} href={imgUrl} target="_blank" rel="noopener noreferrer" className="bbcode-gif-link">[{t('bbcode.gif_image')}: {imgUrl}]</a>;
         }
 
         const imgStyle = {};
@@ -767,7 +767,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           key={index}
           src={imgUrl}
           loading="lazy"
-          className="img-fluid rounded my-2 shadow-sm bbcode-img"
+          className="bbcode-img"
           style={imgStyle}
           alt={params.alt || params.default || "user post"}
           onError={(e) => { e.target.onerror = null; e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="%23f8f9fa" /><text x="50" y="50" font-family="Arial" font-size="12" fill="%23dc3545" text-anchor="middle" dominant-baseline="central">Image Not Found</text></svg>'; }}
@@ -805,32 +805,32 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         }
         return <div key={index} className="bbcode-col" style={colStyle}>{content}</div>;
       }
-      case 'left': return <div key={index} className="text-start">{content}</div>;
-      case 'center': return <div key={index} className="text-center">{content}</div>;
-      case 'right': return <div key={index} className="text-end">{content}</div>;
+      case 'left': return <div key={index} className="bbcode-align-left">{content}</div>;
+      case 'center': return <div key={index} className="bbcode-align-center">{content}</div>;
+      case 'right': return <div key={index} className="bbcode-align-right">{content}</div>;
       case 'justify': return <div key={index} style={{ textAlign: 'justify' }}>{content}</div>;
       case 'align': {
         const value = (params.default || 'left').toLowerCase();
-        if (value === 'left') return <div key={index} className="text-start">{content}</div>;
-        if (value === 'center') return <div key={index} className="text-center">{content}</div>;
-        if (value === 'right') return <div key={index} className="text-end">{content}</div>;
+        if (value === 'left') return <div key={index} className="bbcode-align-left">{content}</div>;
+        if (value === 'center') return <div key={index} className="bbcode-align-center">{content}</div>;
+        if (value === 'right') return <div key={index} className="bbcode-align-right">{content}</div>;
         if (value === 'justify') return <div key={index} style={{ textAlign: 'justify' }}>{content}</div>;
-        return <div key={index} className="text-start">{content}</div>;
+        return <div key={index} className="bbcode-align-left">{content}</div>;
       }
       case 'dice': {
         const sides = params.default || '20';
         return (
           <div
             key={index}
-            className="bbcode-dice my-2 d-inline-block p-2 rounded shadow-sm"
+            className="bbcode-dice"
             style={{
               backgroundColor: 'var(--input-bg)',
               border: '1px solid var(--input-border)'
             }}
           >
-            <div className="d-flex align-items-center gap-2">
+            <div className="bbcode-dice-row">
               <Dices size={18} style={{ color: 'var(--secondary-color)' }} />
-              <div className="small fw-bold" style={{ color: 'var(--input-text)' }}>
+              <div className="bbcode-dice-label" style={{ color: 'var(--input-text)' }}>
                 {t('bbcode.dice_roll_pending', { sides })}
               </div>
             </div>
@@ -855,10 +855,10 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
 
         if (!canSee) {
           return (
-            <div key={index} className="bbcode-dice my-2 d-inline-block p-2 rounded shadow-sm" style={{ backgroundColor: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
-              <div className="d-flex align-items-center gap-2">
+            <div key={index} className="bbcode-dice" style={{ backgroundColor: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
+              <div className="bbcode-dice-row">
                 <EyeOff size={18} style={{ color: 'var(--secondary-color)' }} />
-                <div className="small fw-bold" style={{ color: 'var(--input-text)', opacity: 0.8 }}>
+                <div className="bbcode-dice-label" style={{ color: 'var(--input-text)', opacity: 0.8 }}>
                   {t('bbcode.master_roll_hidden')}
                 </div>
               </div>
@@ -869,16 +869,16 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return (
           <div
             key={index}
-            className="bbcode-dice my-2 d-inline-block p-2 rounded shadow-sm"
+            className="bbcode-dice"
             style={{
               backgroundColor: 'var(--input-bg)',
               border: '1px solid var(--input-border)'
             }}
           >
-            <div className="d-flex align-items-center gap-2">
+            <div className="bbcode-dice-row">
               <Dices size={18} style={{ color: isMaster ? 'var(--primary-color)' : 'var(--secondary-color)' }} />
-              <div className="d-flex flex-column" style={{ lineHeight: 1.2 }}>
-                <span className="fw-bold" style={{ color: 'var(--input-text)', fontSize: '1.1rem' }}>
+              <div className="bbcode-dice-values" style={{ lineHeight: 1.2 }}>
+                <span className="bbcode-dice-value" style={{ color: 'var(--input-text)', fontSize: '1.1rem' }}>
                   {roll.value}
                 </span>
                 <span style={{ fontSize: '0.7rem', color: 'var(--secondary-color)' }}>
@@ -903,7 +903,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
 
         if (videoId) {
           return (
-            <div key={index} className="ratio ratio-16x9 my-2 rounded overflow-hidden shadow-sm d-block mx-auto bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={index} className="bbcode-media-wrapper bbcode-media-ratio" style={{ maxWidth: '600px', width: '100%' }}>
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}
                 title="YouTube video player"
@@ -915,8 +915,8 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           );
         } else if (urlRaw.endsWith('.mp4') || urlRaw.endsWith('.webm') || urlRaw.endsWith('.ogg')) {
           return (
-            <div key={index} className="my-2 rounded overflow-hidden shadow-sm d-block mx-auto bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
-              <video controls className="w-100 h-100">
+            <div key={index} className="bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
+              <video controls>
                 <source src={urlRaw} />
               </video>
             </div>
@@ -943,7 +943,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         }
 
         return (
-          <div key={index} className="bbcode-hide-placeholder shadow-sm">
+          <div key={index} className="bbcode-hide-placeholder">
             <div className="bbcode-hide-placeholder-icon">
               <EyeOff size={24} />
             </div>
@@ -988,8 +988,8 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
             <div key={index} className="bbcode-hide-container">
               <div className="bbcode-hide-header">
                 <EyeOff size={14} /> {t('forum.hidden_content')}
-                {isVisible && user && user.uid !== authorId && (hasPermission && hasPermission(PERMISSIONS.BYPASS_HIDE_TAGS)) && <span className="opacity-50 ms-1">(Admin View)</span>}
-                {threshold.startsWith('@') && <span className="opacity-50 ms-1 text-primary">({t('bbcode.addressed', { nick: params.nick ? `: ${params.nick}` : '' })})</span>}
+                {isVisible && user && user.uid !== authorId && (hasPermission && hasPermission(PERMISSIONS.BYPASS_HIDE_TAGS)) && <span className="bbcode-hide-note">(Admin View)</span>}
+                {threshold.startsWith('@') && <span className="bbcode-hide-note bbcode-hide-addressed">({t('bbcode.addressed', { nick: params.nick ? `: ${params.nick}` : '' })})</span>}
               </div>
               <div className="bbcode-hide-content">
                 {node.children.map(renderNode)}
@@ -1011,7 +1011,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           }
 
           return (
-            <div key={index} className="bbcode-hide-placeholder shadow-sm">
+            <div key={index} className="bbcode-hide-placeholder">
               <div className="bbcode-hide-placeholder-icon">
                 <EyeOff size={24} />
               </div>
@@ -1034,7 +1034,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
             src={url}
             alt={code}
             title={code}
-            className="bbcode-smile d-inline-block"
+            className="bbcode-smile"
             style={{
               height: 'auto',
               width: 'auto',

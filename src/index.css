@@ -1073,7 +1073,7 @@ label.fw-bold {
 }
 
 /* Markdown & BBCode Styling in Posts (excluding custom HTML blocks) */
-.post-content img:not(.custom-html-content img):not(.bbcode-smile) {
+.post-content img:not(.custom-html-content img):not(.bbcode-smile):not(.bbcode-img) {
   max-width: 100%;
   height: auto;
   border-radius: 0.75rem;
@@ -1152,6 +1152,83 @@ strike:hover,
 
 .bbcode-quote .bbcode-quote {
   margin-top: 0.5rem;
+}
+
+/* Quote header: was Bootstrap utilities (fw-bold small mb-1 pb-2
+   border-bottom d-flex align-items-center) plus an inline color/line-height.
+   The divider is the per-theme --border-color, not Bootstrap's light
+   --bs-border-color — in the dark theme the Bootstrap one read almost white. */
+.bbcode-quote-header {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.875em;
+  line-height: 1.2;
+  color: var(--primary-color);
+  margin-bottom: 0.25rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.bbcode-content .bbcode-quote-header a {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.bbcode-quote-header .bbcode-quote-reply-icon {
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+/* BBCode list: was `ps-4 mb-2` (+ `list-decimal`). The decimal variant is a
+   hook only — it renders as the standard list on purpose, so [list=1] keeps
+   its current bullets in every theme; numbered rendering is a separate
+   decision, not part of this migration. */
+.bbcode-list {
+  padding-left: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Alignment wrappers: were Bootstrap text-start/center/end. */
+.bbcode-align-left {
+  text-align: left;
+}
+
+.bbcode-align-center {
+  text-align: center;
+}
+
+.bbcode-align-right {
+  text-align: right;
+}
+
+/* GIF placeholder link (shown when GIFs are disabled in posts): was
+   `small text-muted italic` — `italic` was a dead class, the link was never
+   italic. The muted colour is the theme --secondary-color, not Bootstrap's
+   light --bs-secondary-color. */
+.bbcode-content a.bbcode-gif-link {
+  font-size: 0.875em;
+  color: var(--secondary-color);
+}
+
+/* BBCode image: was `img-fluid rounded my-2 shadow-sm`. In posts the generic
+   `.post-content img` rule above also applied (its border is kept, scoped
+   below); in DMs there is no .post-content ancestor, so the base rule alone
+   carries the geometry. */
+.bbcode-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.375rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.post-content .bbcode-content img.bbcode-img {
+  border: 1px solid var(--border-color);
 }
 
 .bbcode-code {
@@ -1469,9 +1546,15 @@ strike:hover,
   overflow: hidden;
   background: var(--card-bg);
   color: var(--text-color);
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 
 .bbcode-spoiler-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 8px 12px;
   background: rgba(var(--primary-rgb), 0.05);
   transition: background 0.2s ease;
@@ -1484,8 +1567,18 @@ strike:hover,
   background: rgba(var(--primary-rgb), 0.1);
 }
 
+.bbcode-spoiler-header .spoiler-title {
+  font-weight: 700;
+  font-size: 0.875em;
+}
+
+.bbcode-spoiler-header .spoiler-icon {
+  opacity: 0.5;
+}
+
 .bbcode-spoiler-content {
   background: var(--card-bg);
+  padding: 0.5rem;
 }
 
 /* Hide Tag Styles */
@@ -1509,6 +1602,18 @@ strike:hover,
   gap: 6px;
 }
 
+/* Parenthetical notes in the hide header: were `opacity-50 ms-1`
+   (+ `text-primary` for the addressed one — Bootstrap's blue, which leaked
+   its light value into the dark theme; the theme --primary-color replaces it). */
+.bbcode-hide-header .bbcode-hide-note {
+  opacity: 0.5;
+  margin-left: 0.25rem;
+}
+
+.bbcode-hide-header .bbcode-hide-addressed {
+  color: var(--primary-color);
+}
+
 .bbcode-hide-content {
   padding: 12px;
 }
@@ -1524,6 +1629,7 @@ strike:hover,
   gap: 12px;
   color: var(--text-color);
   opacity: 0.95;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
 }
 
 .bbcode-hide-placeholder-icon {
@@ -3187,6 +3293,32 @@ a.rep-preview-name:hover {
   background-color: var(--block-bg);
   border: 1px solid var(--border-color);
   color: var(--text-color);
+  display: inline-block;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.bbcode-dice-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bbcode-dice-label {
+  font-size: 0.875em;
+  font-weight: 700;
+}
+
+.bbcode-dice-values {
+  display: flex;
+  flex-direction: column;
+}
+
+.bbcode-dice-value {
+  font-weight: 700;
 }
 
 [data-theme='dark'] .bbcode-dice {
@@ -4240,6 +4372,34 @@ a.rep-preview-name:hover {
   min-width: 400px !important;
   background: #000;
   display: block;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  margin-left: auto;
+  margin-right: auto;
+  border-radius: 0.375rem;
+  overflow: hidden;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+/* 16:9 ratio variant (YouTube embeds): was Bootstrap `ratio ratio-16x9`.
+   The plain-video wrapper has no ratio — its height stays intrinsic. */
+.bbcode-media-ratio {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+
+.bbcode-media-ratio > iframe,
+.bbcode-media-ratio > video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bbcode-media-wrapper > video {
+  width: 100%;
+  height: 100%;
 }
 
 @media (max-width: 768px) {
