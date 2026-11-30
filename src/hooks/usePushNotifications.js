@@ -18,15 +18,40 @@ function urlBase64ToUint8Array(base64String) {
   return output;
 }
 
+// `navigator.serviceWorker.ready` never resolves when the worker fails to
+// activate — without a timeout a tap on Subscribe hangs forever with no
+// feedback (reported on mobile: button pressed, nothing happens). The
+// rejection lands in the caller's catch and surfaces as a visible error.
+async function serviceWorkerReady(timeoutMs = 10000) {
+  let timer;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Service worker не отвечает — перезагрузите страницу и попробуйте снова')),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * usePushNotifications manages Web Push subscription for the current user.
  *
  * Returns:
- *   { supported, subscribing, subscribed, devices, subscribe, unsubscribe, error }
+ *   { supported, subscribing, subscribed, subscribedThisDevice, devices, subscribe, unsubscribe, error }
  *
  *   supported   — boolean, true if the browser supports Push API + PushManager
  *   subscribing — boolean, true while a subscribe/unsubscribe call is in flight
  *   subscribed  — boolean, true if at least one device is registered
+ *   subscribedThisDevice — boolean, true if THIS browser is among the
+ *     registered devices (drives the Subscribe button: it must hide once
+ *     this device is subscribed, but stay for a device that never was,
+ *     even when another device already is)
  *   devices     — array of { id, endpoint, user_agent, created, updated }
  *   subscribe() — requests permission and subscribes the current device
  *   unsubscribe() — removes a device subscription by id or endpoint
@@ -38,6 +63,7 @@ export function usePushNotifications() {
   const [subscribing, setSubscribing] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
   const [devices, setDevices] = useState([]);
+  const [currentEndpoint, setCurrentEndpoint] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -48,6 +74,30 @@ export function usePushNotifications() {
       'Notification' in window
     );
   }, []);
+
+  // The endpoint of THIS browser's push subscription, if any. `subscribed`
+  // only says some device is registered; the Subscribe button must depend on
+  // whether this device is one of them, or it would vanish on a phone that
+  // never subscribed just because the desktop did — and it must vanish here
+  // once this device is subscribed, or the button keeps firing subscribe
+  // calls for a device that is already in the list.
+  const refreshCurrentSubscription = useCallback(async () => {
+    if (!supported) return;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const sub = await registration.pushManager.getSubscription();
+      setCurrentEndpoint(sub ? sub.endpoint : null);
+    } catch {
+      setCurrentEndpoint(null);
+    }
+  }, [supported]);
+
+  useEffect(() => {
+    refreshCurrentSubscription();
+  }, [refreshCurrentSubscription]);
+
+  const subscribedThisDevice =
+    currentEndpoint != null && devices.some((d) => d.endpoint === currentEndpoint);
 
   const loadDevices = useCallback(async () => {
     if (!user || !supported) return;
@@ -93,7 +143,7 @@ export function usePushNotifications() {
         return false;
       }
 
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await serviceWorkerReady();
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKey),
@@ -120,6 +170,7 @@ export function usePushNotifications() {
       }
 
       await loadDevices();
+      refreshCurrentSubscription();
       return true;
     } catch (err) {
       console.error('[usePushNotifications] subscribe failed:', err);
@@ -128,7 +179,7 @@ export function usePushNotifications() {
     } finally {
       setSubscribing(false);
     }
-  }, [user, supported, loadDevices]);
+  }, [user, supported, loadDevices, refreshCurrentSubscription]);
 
   const unsubscribe = useCallback(async (idOrEndpoint) => {
     if (!user) return false;
@@ -154,7 +205,7 @@ export function usePushNotifications() {
         return false;
       }
 
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await serviceWorkerReady();
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
         if (idOrEndpoint && idOrEndpoint.startsWith('http')) {
@@ -167,6 +218,7 @@ export function usePushNotifications() {
       }
 
       await loadDevices();
+      refreshCurrentSubscription();
       return true;
     } catch (err) {
       console.error('[usePushNotifications] unsubscribe failed:', err);
@@ -175,12 +227,13 @@ export function usePushNotifications() {
     } finally {
       setSubscribing(false);
     }
-  }, [user, loadDevices]);
+  }, [user, loadDevices, refreshCurrentSubscription]);
 
   return {
     supported,
     subscribing,
     subscribed,
+    subscribedThisDevice,
     devices,
     subscribe,
     unsubscribe,

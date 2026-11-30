@@ -93,10 +93,11 @@ const ProfilePage = () => {
   const {
     supported: pushSupported,
     subscribing: pushSubscribing,
-    subscribed: pushSubscribed,
+    subscribedThisDevice: pushSubscribedThisDevice,
     devices: pushDevices,
     subscribe: pushSubscribe,
     unsubscribe: pushUnsubscribe,
+    error: pushError,
   } = usePushNotifications();
   // Live theme for seeding the form when the account holds no stored theme
   // (see buildAccountForm): never a hardcoded 'dark'.
@@ -2562,17 +2563,37 @@ const ProfilePage = () => {
                         )}
                       </div>
 
-                      <div className="mb-4">
-                        <Button
-                          variant="outline-secondary"
-                          size="sm"
-                          className="w-auto"
-                          disabled={pushSubscribing || !pushSupported}
-                          onClick={pushSubscribe}
-                        >
-                          {pushSubscribed ? t('profile.push_subscribed') : t('profile.push_subscribe_btn')}
-                        </Button>
-                      </div>
+                      {/* Push failures used to die silently: the hook kept
+                          the error in state nobody rendered, so on mobile a
+                          tap on Subscribe did nothing visible at all. The
+                          error now stays on screen until the next attempt,
+                          and when push is unavailable in this browser the
+                          disabled button gets its reason next to it. */}
+                      {!pushSupported && (
+                        <div className="text-muted small mb-4">{t('profile.push_not_supported')}</div>
+                      )}
+                      {pushError && (
+                        <div className="text-danger small mb-4">{pushError}</div>
+                      )}
+
+                      {/* Once this device is subscribed there is nothing
+                          left to subscribe: the button goes away entirely
+                          (the device stays in the table above, with Remove).
+                          A merely disabled button would still sit there and
+                          invite another subscribe call. */}
+                      {!pushSubscribedThisDevice && (
+                        <div className="mb-4">
+                          <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            className="w-auto"
+                            disabled={pushSubscribing || !pushSupported}
+                            onClick={pushSubscribe}
+                          >
+                            {t('profile.push_subscribe_btn')}
+                          </Button>
+                        </div>
+                      )}
 
                       {/* The form's Save belongs to the whole settings tab
                           (including the push toggle), not to the push block:
