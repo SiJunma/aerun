@@ -2906,50 +2906,11 @@
   margin-bottom: 0.375rem;
 }
 
-.editor-modal-input {
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: var(--text-color);
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0.375rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.editor-modal-input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
-}
-
+/* Width-only modifier for a narrow input (hide threshold) on top of the
+   shared .form-control — the base input styling lives there, not here. */
 .editor-modal-input--small {
   width: auto;
   max-width: 120px;
-}
-
-.editor-modal-select {
-  width: 100%;
-  padding: 0.5rem 2rem 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: var(--text-color);
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0.375rem;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236c757d' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-  background-position: right 0.5rem center;
-  background-size: 1rem;
-  background-repeat: no-repeat;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.editor-modal-select:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
 }
 
 .editor-modal-hint {

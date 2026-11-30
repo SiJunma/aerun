@@ -54,6 +54,8 @@ const RichEditor = forwardRef(({
   const [showSmilesModal, setShowSmilesModal] = useState(false);
   const [showAbbrModal, setShowAbbrModal] = useState(false);
   const [abbrData, setAbbrData] = useState({ text: '', title: '' });
+  const [showSpoilerModal, setShowSpoilerModal] = useState(false);
+  const [spoilerTitle, setSpoilerTitle] = useState('');
   const [showMoreToolsModal, setShowMoreToolsModal] = useState(false);
   const [showDesktopOverflow, setShowDesktopOverflow] = useState(false);
   const desktopOverflowRef = useRef(null);
@@ -363,7 +365,7 @@ const RichEditor = forwardRef(({
         case 'KeyE': e.preventDefault(); insertText('[align=center]', '[/align]'); break;
         case 'KeyJ': e.preventDefault(); insertText('[align=justify]', '[/align]'); break;
         case 'KeyK': e.preventDefault(); setShowLinkModal(true); break;
-        case 'KeyG': e.preventDefault(); insertText('[spoiler]', '[/spoiler]'); break;
+        case 'KeyG': e.preventDefault(); openSpoilerModal(); break;
         case 'KeyH': e.preventDefault(); openHideModal(); break;
         case 'KeyQ': e.preventDefault(); insertText('[quote]', '[/quote]'); break;
         case 'BracketLeft': e.preventDefault(); insertText('[code]', '[/code]'); break;
@@ -450,8 +452,20 @@ const RichEditor = forwardRef(({
 
   const handleColumnsSubmit = (e) => {
     e.preventDefault();
-    insertText(`[columns=${columnsData.count},${columnsData.stack}]`, '[/columns]');
+    // Same shell-only bug as the table: the modal collects a column count,
+    // so the skeleton carries one empty [col] per column.
+    const cols = Array.from({ length: columnsData.count }, () => '[col][/col]').join('\n');
+    insertSnippet(`[columns=${columnsData.count},${columnsData.stack}]\n${cols}\n[/columns]`);
     setShowColumnsModal(false);
+  };
+
+  const handleSpoilerSubmit = (e) => {
+    e.preventDefault();
+    // A `]` or a newline inside the title would break the tag, so strip them.
+    const title = spoilerTitle.replace(/[\]\r\n]/g, '').trim();
+    insertText(title ? `[spoiler=${title}]` : '[spoiler]', '[/spoiler]');
+    setShowSpoilerModal(false);
+    setSpoilerTitle('');
   };
 
   const handleTableSubmit = (e) => {
@@ -462,7 +476,12 @@ const RichEditor = forwardRef(({
     if (tableData.border) attrs.push(tableData.border);
     if (tableData.noBorders) attrs.push('noborders');
     const attrStr = attrs.length ? `=${attrs.join(',')}` : '';
-    insertText(`[table${attrStr}]`, '[/table]');
+    // The modal collects rows/cols, so the skeleton carries them: one [tr]
+    // per row, one empty [td] per column. (Before, only the shell was
+    // inserted and the rows/cols choice was silently ignored.)
+    const row = `[tr]${'[td][/td]'.repeat(tableData.cols)}[/tr]`;
+    const rows = Array.from({ length: tableData.rows }, () => row).join('\n');
+    insertSnippet(`[table${attrStr}]\n${rows}\n[/table]`);
     setShowTableModal(false);
   };
 
@@ -489,6 +508,10 @@ const RichEditor = forwardRef(({
 
   const openAbbrModal = useCallback(() => {
     setShowAbbrModal(true);
+  }, []);
+
+  const openSpoilerModal = useCallback(() => {
+    setShowSpoilerModal(true);
   }, []);
 
   const openTableModal = useCallback(() => {
@@ -804,7 +827,7 @@ const RichEditor = forwardRef(({
               <button type="button" className="editor-overflow-item" onClick={() => insertText('[quote]', '[/quote]')}>
                 <Quote size={16} /> {t('editor.quote')}
               </button>
-              <button type="button" className="editor-overflow-item" onClick={() => insertText('[spoiler]', '[/spoiler]')}>
+              <button type="button" className="editor-overflow-item" onClick={openSpoilerModal}>
                 <Clapperboard size={16} /> {t('editor.spoiler')}
               </button>
               <button type="button" className="editor-overflow-item" onClick={openAbbrModal}>
@@ -824,7 +847,7 @@ const RichEditor = forwardRef(({
             <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[quote]', '[/quote]')} title={t('editor.quote')}>
               <Quote size={16} />
             </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[spoiler]', '[/spoiler]')} title={t('editor.spoiler')}>
+            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openSpoilerModal} title={t('editor.spoiler')}>
               <Clapperboard size={16} />
             </Button>
             <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openAbbrModal} title={t('editor.abbreviation')}>
@@ -916,7 +939,7 @@ const RichEditor = forwardRef(({
       default:
         return null;
     }
-  }, [t, insertText, handleUndo, handleRedo, showHide, showDice, isEdit, openAbbrModal, openTableModal, openHideModal, showSizePicker, showColorPicker]);
+  }, [t, insertText, handleUndo, handleRedo, showHide, showDice, isEdit, openAbbrModal, openSpoilerModal, openTableModal, openHideModal, showSizePicker, showColorPicker]);
   // Hotkey groups for the hotkeys modal (restored from main: the migration
   // renamed the group titles to keys that do not exist in the dictionary,
   // dropped the spaces from the key labels and listed bindings that do not
@@ -1101,7 +1124,7 @@ const RichEditor = forwardRef(({
           <input
             id="linkText"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={linkData.text}
             onChange={e => setLinkData({ ...linkData, text: e.target.value })}
             placeholder={t('editor.link_text_placeholder')}
@@ -1112,12 +1135,45 @@ const RichEditor = forwardRef(({
           <input
             id="linkUrl"
             type="url"
-            className="editor-modal-input"
+            className="form-control"
             value={linkData.url}
             onChange={e => setLinkData({ ...linkData, url: e.target.value })}
             required
             autoFocus
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleLinkSubmit(e); } }}
+          />
+        </div>
+      </ForumModal>
+
+      {/* Spoiler Modal — the title prompt the spoiler button used to offer:
+          empty title inserts a plain [spoiler]. The input is the forum's
+          shared .form-control, like every other input in the theme. */}
+      <ForumModal
+        show={showSpoilerModal}
+        onHide={() => closeModalWithFocus(setShowSpoilerModal)}
+        title={t('editor.spoiler_modal_title')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => closeModalWithFocus(setShowSpoilerModal)}>
+              {t('editor.link_cancel')}
+            </Button>
+            <Button variant="primary" onClick={handleSpoilerSubmit}>
+              {t('editor.link_insert')}
+            </Button>
+          </>
+        }
+      >
+        <div className="editor-modal-field">
+          <label className="editor-modal-label" htmlFor="spoilerTitle">{t('editor.spoiler_title_label')}</label>
+          <input
+            id="spoilerTitle"
+            type="text"
+            className="form-control"
+            value={spoilerTitle}
+            onChange={e => setSpoilerTitle(e.target.value)}
+            placeholder={t('editor.spoiler_title_placeholder')}
+            autoFocus
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleSpoilerSubmit(e); } }}
           />
         </div>
       </ForumModal>
@@ -1143,7 +1199,7 @@ const RichEditor = forwardRef(({
           <input
             id="abbrText"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={abbrData.text}
             onChange={e => setAbbrData({ ...abbrData, text: e.target.value })}
             placeholder={t('editor.abbr_text_placeholder')}
@@ -1155,7 +1211,7 @@ const RichEditor = forwardRef(({
           <input
             id="abbrTitle"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={abbrData.title}
             onChange={e => setAbbrData({ ...abbrData, title: e.target.value })}
             placeholder={t('editor.abbr_title_placeholder')}
@@ -1186,7 +1242,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageAlt"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={imageData.alt}
             onChange={e => setImageData({ ...imageData, alt: e.target.value })}
             placeholder={t('editor.image_alt_placeholder')}
@@ -1197,7 +1253,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageWidth"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={imageData.width || ''}
             onChange={e => setImageData({ ...imageData, width: e.target.value })}
             placeholder={t('editor.image_width_placeholder')}
@@ -1208,7 +1264,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageUrl"
             type="url"
-            className="editor-modal-input"
+            className="form-control"
             value={imageData.url}
             onChange={e => setImageData({ ...imageData, url: e.target.value })}
             required
@@ -1242,7 +1298,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="diceSides">{t('editor.dice_select_label')}</label>
           <select
             id="diceSides"
-            className="editor-modal-select"
+            className="form-select"
             value={diceData.sides}
             onChange={e => setDiceData({ ...diceData, sides: parseInt(e.target.value) })}
           >
@@ -1262,7 +1318,7 @@ const RichEditor = forwardRef(({
             <label className="editor-modal-label" htmlFor="diceType">{t('editor.dice_type_label')}</label>
             <select
               id="diceType"
-              className="editor-modal-select"
+              className="form-select"
               value={diceData.type}
               onChange={e => setDiceData({ ...diceData, type: e.target.value })}
             >
@@ -1306,7 +1362,7 @@ const RichEditor = forwardRef(({
               <input
                 type="number"
                 id="hideThreshold"
-                className="editor-modal-input editor-modal-input--small"
+                className="form-control editor-modal-input--small"
                 value={hideData.threshold}
                 onChange={(e) => setHideData(prev => ({ ...prev, threshold: e.target.value }))}
                 min="1"
@@ -1332,7 +1388,7 @@ const RichEditor = forwardRef(({
               <input
                 type="text"
                 id="hideUsername"
-                className="editor-modal-input"
+                className="form-control"
                 placeholder={t('editor.hide_username_placeholder')}
                 value={hideData.username}
                 onChange={(e) => handleUserSearch(e.target.value)}
@@ -1411,7 +1467,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="columnsCount">{t('editor.columns_count_label')}</label>
           <select
             id="columnsCount"
-            className="editor-modal-select"
+            className="form-select"
             value={columnsData.count}
             onChange={(e) => setColumnsData({ ...columnsData, count: parseInt(e.target.value) })}
           >
@@ -1425,7 +1481,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="columnsStack">{t('editor.columns_stack_label')}</label>
           <select
             id="columnsStack"
-            className="editor-modal-select"
+            className="form-select"
             value={columnsData.stack}
             onChange={(e) => setColumnsData({ ...columnsData, stack: e.target.value })}
           >
@@ -1459,7 +1515,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableRows">{t('editor.table_rows_label')}</label>
           <select
             id="tableRows"
-            className="editor-modal-select"
+            className="form-select"
             value={tableData.rows}
             onChange={(e) => setTableData({ ...tableData, rows: parseInt(e.target.value) })}
           >
@@ -1480,7 +1536,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableCols">{t('editor.table_cols_label')}</label>
           <select
             id="tableCols"
-            className="editor-modal-select"
+            className="form-select"
             value={tableData.cols}
             onChange={(e) => setTableData({ ...tableData, cols: parseInt(e.target.value) })}
           >
@@ -1501,7 +1557,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableLayout">{t('editor.table_layout_label')}</label>
           <select
             id="tableLayout"
-            className="editor-modal-select"
+            className="form-select"
             value={tableData.layout}
             onChange={(e) => setTableData({ ...tableData, layout: e.target.value })}
           >
@@ -1515,7 +1571,7 @@ const RichEditor = forwardRef(({
           <input
             id="tableWidth"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={tableData.width}
             onChange={(e) => setTableData({ ...tableData, width: e.target.value })}
             placeholder="100%"
@@ -1528,7 +1584,7 @@ const RichEditor = forwardRef(({
           <input
             id="tableBorder"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={tableData.border}
             onChange={(e) => setTableData({ ...tableData, border: e.target.value })}
             placeholder="#cccccc"

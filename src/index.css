@@ -441,6 +441,10 @@ label.fw-bold {
 }
 
 
+[data-theme='dark'] .form-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+}
+
 [data-theme='neutral'] .form-select {
   background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23433422' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
 }
@@ -1565,6 +1569,13 @@ strike:hover,
 
 .bbcode-spoiler-header:hover {
   background: rgba(var(--primary-rgb), 0.1);
+}
+
+/* Collapsed, the header IS the whole spoiler, so its bottom border would
+   sit directly on the container's own border — one 2px-looking double
+   line at the bottom edge. The container's edge is enough on its own. */
+.bbcode-spoiler:not(.is-open) .bbcode-spoiler-header {
+  border-bottom: none;
 }
 
 .bbcode-spoiler-header .spoiler-title {
