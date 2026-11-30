@@ -35,6 +35,12 @@ const TEXT_FIELDS = [
   { key: 'pwaDescription', labelKey: 'pwa_description', placeholderKey: 'pwa_description_placeholder', as: 'textarea' },
 ];
 
+// Diagnostics checklist (admin.push.diag_*): the points where push delivery
+// or installing to the home screen can silently block — forum switch,
+// subscription, browser site permission, OS app permission, MIUI quirks,
+// Opera, iOS, and the forum's own online gate. Read top to bottom.
+const DIAG_ITEMS = [1, 2, 3, 4, 5, 6, 7];
+
 export default function PushSettingsTab() {
   const { t } = useI18n();
   const { showToast } = useToast();
@@ -183,6 +189,22 @@ export default function PushSettingsTab() {
           <div className="admin-form__hint">{t(`admin.push.${field.helpKey}`)}</div>
         </div>
       ))}
+        </div>
+      </section>
+
+      <section className="admin-card">
+        <div className="admin-card__body admin-form">
+          <h3 className="admin-subtitle">{t('admin.push.section_diagnostics')}</h3>
+          <div className="admin-form__hint">{t('admin.push.diag_intro')}</div>
+          <div className="admin-stack admin-stack--xs">
+            {DIAG_ITEMS.map((n) => (
+              <div key={n}>
+                <strong>{t(`admin.push.diag_${n}_title`)}</strong>
+                {' — '}
+                {t(`admin.push.diag_${n}_text`)}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 

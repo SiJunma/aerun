@@ -142,7 +142,9 @@ func TestPushEnqueueStoresFlatPayloadAndDedupes(t *testing.T) {
 
 // TestDynamicManifestServesSettings pins the admin-owned manifest
 // (migration 1780100001): the endpoint serves the built-in defaults on an
-// unconfigured forum, and the stored values once the admin sets them.
+// unconfigured forum, and the stored values once the admin sets them. The
+// 192/512 icons fall back to the forum favicon until the admin uploads
+// dedicated PWA icons.
 func TestDynamicManifestServesSettings(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -171,11 +173,12 @@ func TestDynamicManifestServesSettings(t *testing.T) {
 		return m
 	}
 
-	// Unconfigured: the built-in defaults, and no icons (the admin has not
-	// uploaded any yet — the manifest is honest about that instead of
-	// pointing at files that do not exist). The colours and the language
-	// follow the viewer: no query means the forum default theme (dark) and
-	// the forum default language (en).
+	// Unconfigured: the built-in defaults, and the favicon fallback for
+	// icons — the 192 and 512 entries point at the built-in /favicon.jpg
+	// (1024x1024), so an untouched forum is installable instead of
+	// shipping "icons": []. The colours and the language follow the
+	// viewer: no query means the forum default theme (dark) and the forum
+	// default language (en).
 	m := getManifest("")
 	if m["name"] != defaultPWAName {
 		t.Fatalf("manifest name = %v, want %q", m["name"], defaultPWAName)
@@ -189,8 +192,20 @@ func TestDynamicManifestServesSettings(t *testing.T) {
 	if m["lang"] != "en" {
 		t.Fatalf("manifest lang = %v, want %q", m["lang"], "en")
 	}
-	if icons, _ := m["icons"].([]any); len(icons) != 0 {
-		t.Fatalf("manifest icons = %v, want none on an unconfigured forum", icons)
+	icons, _ := m["icons"].([]any)
+	if len(icons) != 2 {
+		t.Fatalf("manifest icons = %v, want the 192 + 512 favicon fallback on an unconfigured forum", icons)
+	}
+	for i, want := range []map[string]any{
+		{"purpose": "any", "sizes": "192x192", "src": "/favicon.jpg", "type": "image/jpeg"},
+		{"purpose": "any", "sizes": "512x512", "src": "/favicon.jpg", "type": "image/jpeg"},
+	} {
+		got, _ := icons[i].(map[string]any)
+		for k, v := range want {
+			if got[k] != v {
+				t.Fatalf("manifest icons[%d][%q] = %v, want %v (icons = %v)", i, k, got[k], v, icons)
+			}
+		}
 	}
 
 	// The viewer's own theme and locale drive the colours and the language:
