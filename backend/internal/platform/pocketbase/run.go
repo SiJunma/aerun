@@ -629,6 +629,9 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.DELETE("/me/push/subscribe", unsubscribePushHandler).BindFunc(enforceIdempotency)
 	group.GET("/me/push/subscriptions", listPushSubscriptionsHandler)
 	group.DELETE("/me/push/subscriptions/{id}", deletePushSubscriptionHandler).BindFunc(enforceIdempotency)
+	// Debug test push: deliberately no idempotency binding — every press is
+	// meant to send again (see testPushHandler).
+	group.POST("/me/push/test", testPushHandler)
 
 	group.GET("/admin/outbox-events", adminListOutboxEventsHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
 	group.POST("/admin/outbox-events/{id}/retry", adminRetryOutboxEventHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))

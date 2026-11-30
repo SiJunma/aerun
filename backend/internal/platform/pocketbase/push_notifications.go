@@ -303,6 +303,75 @@ func deletePushSubscriptionHandler(e *core.RequestEvent) error {
 	})
 }
 
+// testPushHandler sends a test push notification to all of the caller's
+// subscriptions. POST /api/aerun/me/push/test
+//
+// A debug tool, not part of the notification flow: it bypasses the
+// offline-only enqueue gate on purpose — the point of a test is to check the
+// channel while the user is online looking at the result, and the gate would
+// swallow exactly that attempt. It also sends directly instead of queueing
+// into the outbox, so the answer (sent/failed per subscription) is immediate
+// instead of a minute away on the cron tick. Only the caller's own
+// subscriptions are ever touched, so the worst a call can do is spam
+// themselves; no idempotency binding, for the same reason — every press is
+// meant to send again. Title/body come from the caller so the notification
+// shows in their language; both default to English when omitted.
+func testPushHandler(e *core.RequestEvent) error {
+	if e.Auth == nil {
+		return forbiddenError("authentication required")
+	}
+	if !pushEnabled(e.App) {
+		return forbiddenError("push notifications are disabled on this forum")
+	}
+
+	var form struct {
+		Title string `json:"title"`
+		Body  string `json:"body"`
+	}
+	if e.Request.Body != nil {
+		_ = json.NewDecoder(e.Request.Body).Decode(&form)
+	}
+	title := strings.TrimSpace(form.Title)
+	if title == "" {
+		title = "Aerun test notification"
+	}
+	body := strings.TrimSpace(form.Body)
+	if body == "" {
+		body = "If you see this, push works."
+	}
+
+	subscriptions, err := e.App.FindRecordsByFilter(
+		pushSubscriptionsCollectionName,
+		"user_id = {:user}",
+		"created",
+		100, 0,
+		dbx.Params{"user": e.Auth.Id},
+	)
+	if err != nil {
+		return internalError("failed to load push subscriptions", err)
+	}
+
+	sent := 0
+	failed := 0
+	lastErr := ""
+	for _, sub := range subscriptions {
+		if err := sendPushToSubscription(e.App, sub, title, body, "/notifications", 0); err != nil {
+			failed++
+			lastErr = err.Error()
+			e.App.Logger().Warn("test push failed", "error", err, "subscription_id", sub.Id)
+			continue
+		}
+		sent++
+	}
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"sent":       sent,
+		"failed":     failed,
+		"last_error": lastErr,
+		"request_id": requestIDFrom(e),
+	})
+}
+
 // getVAPIDPublicKeyHandler returns the forum's VAPID public key for the client.
 // GET /api/aerun/me/push/vapid-public-key
 func getVAPIDPublicKeyHandler(e *core.RequestEvent) error {

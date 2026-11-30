@@ -72,7 +72,17 @@ func isMemberOnline(userID string, now time.Time) bool {
 	presenceMu.RLock()
 	defer presenceMu.RUnlock()
 	m, ok := onlineMembers[userID]
-	return ok && !m.LastSeen.Before(now.Add(-presenceTTL))
+	if !ok {
+		return false
+	}
+	// "Online" is the last CLICK, not the last heartbeat tick. The heartbeat
+	// handler refreshes LastSeen on every 60s beat while any tab is open, so
+	// reading LastSeen here kept a member "online" forever whenever they left
+	// a tab open — and suppressed every push and DM email for them, even
+	// though the stats panel (activeMembersAt) already reads the click clock
+	// and shows them as gone. presenceActivityTime is that same clock, with
+	// a fallback to LastSeen when a map entry carries no click at all.
+	return !presenceActivityTime(m).Before(now.Add(-presenceTTL))
 }
 
 // dmEmailEnabled mirrors the Firebase check

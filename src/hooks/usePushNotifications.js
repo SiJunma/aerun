@@ -7,6 +7,7 @@ const VAPID_PUBLIC_KEY_URL = '/api/aerun/me/push/vapid-public-key';
 const SUBSCRIBE_URL = '/api/aerun/me/push/subscribe';
 const UNSUBSCRIBE_URL = '/api/aerun/me/push/subscribe';
 const SUBSCRIPTIONS_URL = '/api/aerun/me/push/subscriptions';
+const TEST_PUSH_URL = '/api/aerun/me/push/test';
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -43,7 +44,7 @@ async function serviceWorkerReady(timeoutMessage, timeoutMs = 10000) {
  * usePushNotifications manages Web Push subscription for the current user.
  *
  * Returns:
- *   { supported, subscribing, subscribed, subscribedThisDevice, devices, subscribe, unsubscribe, error }
+ *   { supported, subscribing, subscribed, subscribedThisDevice, devices, currentEndpoint, subscribe, unsubscribe, sendTestPush, testing, error }
  *
  *   supported   — boolean, true if the browser supports Push API + PushManager
  *   subscribing — boolean, true while a subscribe/unsubscribe call is in flight
@@ -57,6 +58,10 @@ async function serviceWorkerReady(timeoutMessage, timeoutMs = 10000) {
  *     any (drives the "This device" chip in the devices table)
  *   subscribe() — requests permission and subscribes the current device
  *   unsubscribe() — removes a device subscription by id or endpoint
+ *   sendTestPush(title, body) — debug: sends a test push to ALL of the
+ *     caller's subscriptions, bypassing the offline-only gate, and returns
+ *     { sent, failed, error } so the caller can show what happened
+ *   testing     — boolean, true while a test push is in flight
  *   error       — last error message, if any
  */
 export function usePushNotifications() {
@@ -69,6 +74,7 @@ export function usePushNotifications() {
   const [subscribed, setSubscribed] = useState(false);
   const [devices, setDevices] = useState([]);
   const [currentEndpoint, setCurrentEndpoint] = useState(null);
+  const [testing, setTesting] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -234,6 +240,26 @@ export function usePushNotifications() {
     }
   }, [user, loadDevices, refreshCurrentSubscription, t]);
 
+  const sendTestPush = useCallback(async (title, body) => {
+    if (!user) return { sent: 0, failed: 0, error: t('profile.push_err_unsupported') };
+    setTesting(true);
+    try {
+      const data = await sendApi(TEST_PUSH_URL, {
+        method: 'POST',
+        body: { title, body },
+      });
+      return {
+        sent: data.sent || 0,
+        failed: data.failed || 0,
+        error: data.last_error || null,
+      };
+    } catch (err) {
+      return { sent: 0, failed: 0, error: err.message || t('profile.push_err_unknown_subscribe') };
+    } finally {
+      setTesting(false);
+    }
+  }, [user, t]);
+
   return {
     supported,
     subscribing,
@@ -243,6 +269,8 @@ export function usePushNotifications() {
     currentEndpoint,
     subscribe,
     unsubscribe,
+    sendTestPush,
+    testing,
     error,
   };
 }

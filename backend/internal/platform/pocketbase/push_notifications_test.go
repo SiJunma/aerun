@@ -13,7 +13,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -243,5 +245,155 @@ func TestDeriveVAPIDSubjectIsWellFormed(t *testing.T) {
 	}
 	if got := deriveVAPIDSubject(app); got != "mailto:admin@aerun-world.com" {
 		t.Fatalf("deriveVAPIDSubject with port = %q, want %q", got, "mailto:admin@aerun-world.com")
+	}
+}
+
+// TestPushEnqueueIdleOpenTabStillGetsPush pins what "online" means for the
+// push (and DM email) gate: the last CLICK, not the last heartbeat tick.
+//
+// A tab left open beats every 60s, so LastSeen is always fresh — but the
+// member behind it may not have touched the forum for hours. The old
+// isMemberOnline read LastSeen and suppressed every push for anyone who ever
+// leaves a tab open, which is also why the DM email never arrived for the
+// same member. The stats panel (activeMembersAt) already reads the click
+// clock; this gate now does too.
+func TestPushEnqueueIdleOpenTabStillGetsPush(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+
+	// The durable half must not block either: last_seen is the last click
+	// too, so stamp it 20 minutes back as well.
+	rec, err := app.FindRecordById(usersCollectionName, fixPlayerID)
+	if err != nil || rec == nil {
+		t.Fatalf("player missing: %v", err)
+	}
+	rec.Set(userLastSeenField, time.Now().UTC().Add(-20*time.Minute).Format(time.RFC3339))
+	if err := app.Save(rec); err != nil {
+		t.Fatalf("failed to age last_seen: %v", err)
+	}
+
+	content := PushContent{
+		Title: "New reply in: Test Topic",
+		Body:  "PlayerOne",
+		URL:   "/topic/topic00000001?post=post000000001",
+	}
+
+	// Fresh beat, stale click: the tab is open but nobody touched the
+	// forum for 20 minutes. The push must be enqueued.
+	presenceMu.Lock()
+	onlineMembers[fixPlayerID] = userPresence{
+		UserID:       fixPlayerID,
+		Nickname:     "t",
+		LastSeen:     time.Now(),
+		LastActiveAt: time.Now().Add(-20 * time.Minute),
+	}
+	presenceMu.Unlock()
+	defer clearMemberOnlineForTest(fixPlayerID)
+
+	if err := maybeEnqueuePushNotification(app, fixPlayerID, "push:notification", "push:test:idle-tab", content); err != nil {
+		t.Fatalf("enqueue failed: %v", err)
+	}
+	if n := countOutboxRows(t, app, "push:test:idle-tab"); n != 1 {
+		t.Fatalf("idle open tab: expected 1 outbox row, got %d", n)
+	}
+
+	// Control: a click a minute ago still suppresses, like before.
+	presenceMu.Lock()
+	onlineMembers[fixPlayerID] = userPresence{
+		UserID:       fixPlayerID,
+		Nickname:     "t",
+		LastSeen:     time.Now(),
+		LastActiveAt: time.Now().Add(-1 * time.Minute),
+	}
+	presenceMu.Unlock()
+
+	if err := maybeEnqueuePushNotification(app, fixPlayerID, "push:notification", "push:test:fresh-click", content); err != nil {
+		t.Fatalf("enqueue failed: %v", err)
+	}
+	if n := countOutboxRows(t, app, "push:test:fresh-click"); n != 0 {
+		t.Fatalf("fresh click: expected 0 outbox rows, got %d", n)
+	}
+}
+
+// TestPushTestEndpoint covers the debug test-push endpoint: it answers 403
+// without auth, 200 with zero sends when the caller has no subscriptions,
+// and it attempts the send even while the caller counts as online — the
+// whole point of a test push is checking the channel while looking at the
+// result, so the offline-only gate must not apply here. The fake endpoint
+// can never deliver (not a URL, and no VAPID keys in the test app), so the
+// attempt lands in `failed` — which is exactly the evidence the send was
+// attempted rather than swallowed by the gate.
+func TestPushTestEndpoint(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	postTest := func(auth string) (int, map[string]any) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/me/push/test", strings.NewReader(`{"title":"T","body":"B"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		var parsed map[string]any
+		_ = json.Unmarshal(body, &parsed)
+		return res.StatusCode, parsed
+	}
+
+	// No auth → 403.
+	if status, _ := postTest(""); status != http.StatusForbidden {
+		t.Fatalf("unauthenticated test push = %d, want 403", status)
+	}
+
+	// Authenticated, no subscriptions → 200, nothing sent, nothing failed.
+	status, parsed := postTest(tokens["player"])
+	if status != http.StatusOK {
+		t.Fatalf("test push with no subscriptions = %d, want 200", status)
+	}
+	if parsed["sent"] != float64(0) || parsed["failed"] != float64(0) {
+		t.Fatalf("test push with no subscriptions = sent %v failed %v, want 0/0", parsed["sent"], parsed["failed"])
+	}
+
+	// One (undeliverable) subscription, and the caller counts as online:
+	// the send must still be attempted — failed 1, not swallowed to 0.
+	col, err := app.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
+	if err != nil {
+		t.Fatalf("push_subscriptions collection missing: %v", err)
+	}
+	sub := core.NewRecord(col)
+	sub.Set("user_id", fixPlayerID)
+	sub.Set("endpoint", "not-a-url")
+	sub.Set("p256dh", "AAAA")
+	sub.Set("auth_key", "BBBB")
+	sub.Set("user_agent", "test")
+	if err := app.Save(sub); err != nil {
+		t.Fatalf("failed to seed a subscription: %v", err)
+	}
+	markMemberOnlineForTest(fixPlayerID)
+	defer clearMemberOnlineForTest(fixPlayerID)
+
+	status, parsed = postTest(tokens["player"])
+	if status != http.StatusOK {
+		t.Fatalf("test push while online = %d, want 200", status)
+	}
+	if parsed["sent"] != float64(0) || parsed["failed"] != float64(1) {
+		t.Fatalf("test push while online = sent %v failed %v, want 0/1", parsed["sent"], parsed["failed"])
 	}
 }

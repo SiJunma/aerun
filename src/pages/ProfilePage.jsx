@@ -99,8 +99,12 @@ const ProfilePage = () => {
     currentEndpoint: pushCurrentEndpoint,
     subscribe: pushSubscribe,
     unsubscribe: pushUnsubscribe,
+    sendTestPush: pushSendTest,
+    testing: pushTesting,
     error: pushError,
   } = usePushNotifications();
+  // Result of the last test-push press: { sent, failed, error } or null.
+  const [pushTestResult, setPushTestResult] = useState(null);
   // Live theme for seeding the form when the account holds no stored theme
   // (see buildAccountForm): never a hardcoded 'dark'.
   const { theme: liveTheme } = useTheme() || {};
@@ -2596,6 +2600,37 @@ const ProfilePage = () => {
                           >
                             {t('profile.push_subscribe_btn')}
                           </Button>
+                        </div>
+                      )}
+
+                      {/* Debug test push: sends a test notification to ALL of
+                          this account's devices right now, bypassing the
+                          offline-only gate — that is the point, the channel
+                          is tested while the user is online looking at the
+                          result. Shown once at least one device is
+                          subscribed; the result stays on screen until the
+                          next press. */}
+                      {pushDevices.length > 0 && (
+                        <div className="mb-4">
+                          <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            className="w-auto"
+                            disabled={pushTesting}
+                            onClick={async () => {
+                              const res = await pushSendTest(t('profile.push_test_title'), t('profile.push_test_body'));
+                              setPushTestResult(res);
+                            }}
+                          >
+                            {t('profile.push_test_btn')}
+                          </Button>
+                          {pushTestResult && (
+                            <div className={pushTestResult.sent > 0 ? 'text-success small mt-2' : 'text-danger small mt-2'}>
+                              {pushTestResult.sent > 0
+                                ? t('profile.push_test_sent', { count: pushTestResult.sent })
+                                : t('profile.push_test_failed', { error: pushTestResult.error || t('profile.push_err_unknown_subscribe') })}
+                            </div>
+                          )}
                         </div>
                       )}
 
