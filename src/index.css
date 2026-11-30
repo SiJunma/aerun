@@ -3268,9 +3268,17 @@ a.rep-preview-name:hover {
 /* Forum Dynamic Background */
 .forum-bg-img {
   width: 100%;
-  height: 100vh;
+  /* Below the top navbar, not underneath it: the navbar is opaque, so with
+     top: 0 it cropped the top of the image. The height shrinks by the same
+     amount, so the bottom of the image is not pushed off-screen instead.
+     The navbar has no fixed height of its own — its height is Bootstrap's
+     0.5rem vertical padding (16px) plus the tallest item in its single row,
+     and that tallest item depends on the state: 40px for a guest (brand /
+     nav-link) = 56px, which is also the value the maintenance banner below
+     the navbar already assumes (layout.css). */
+  height: calc(100vh - 56px);
   position: fixed;
-  top: 0;
+  top: 56px;
   left: 0;
   z-index: -1;
   object-fit: cover;
@@ -3280,6 +3288,28 @@ a.rep-preview-name:hover {
      per-card value dims it anymore. */
   opacity: 1;
   pointer-events: none;
+}
+
+/* Signed-in: the avatar dropdown toggle is the tallest navbar item — the
+   0.5rem nav-link padding around the 32px avatar makes it 48px, so the
+   navbar is 64px, not 56px. :has() is already used in this file (see the
+   .dm-fullscreen-card rules); #user-nav-dropdown exists only for a signed-in
+   member, so this also stays out of the guest's way. Its specificity beats
+   the ≤350px rule below, which is correct: the 48px toggle dominates at
+   every width. */
+body:has(#user-nav-dropdown) .forum-bg-img {
+  top: 64px;
+  height: calc(100vh - 64px);
+}
+
+/* ≤350px the brand shrinks to 1rem (see the .navbar-brand rule above), so
+   for a guest the tallest item in the row becomes the 38px menu toggle and
+   the navbar is 54px. */
+@media (max-width: 350px) {
+  .forum-bg-img {
+    top: 54px;
+    height: calc(100vh - 54px);
+  }
 }
 
 /* Custom Range Slider Styling */
