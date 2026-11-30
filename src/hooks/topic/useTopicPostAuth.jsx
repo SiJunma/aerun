@@ -153,7 +153,11 @@ export const useTopicPostAuth = ({
     }
 
     const cleanContent = stripQuotes(content);
-    const quote = `[quote="#p${post.id},t${topicId},${author}"]\n${cleanContent}\n[/quote]\n`;
+    // The author sits inside the quoted positional value: a `]` would cut
+    // the tag short and an `=` would make the parser read the whole value
+    // as named params, losing the author (and the post link) entirely.
+    const safeAuthor = author.replace(/[\]\r\n=]/g, '');
+    const quote = `[quote="#p${post.id},t${topicId},${safeAuthor}"]\n${cleanContent}\n[/quote]\n`;
 
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';

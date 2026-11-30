@@ -388,8 +388,6 @@ const RichEditor = forwardRef(({
 
     if (isCtrl && isShift) {
       switch (e.code) {
-        case 'KeyD': e.preventDefault(); insertText('[added]', '[/added]'); break;
-        case 'KeyA': e.preventDefault(); insertText('[info]', '[/info]'); break;
         case 'KeyM': e.preventDefault(); insertText('[list]\n[*] ', '\n[/list]'); break;
         default: break;
       }
@@ -411,27 +409,50 @@ const RichEditor = forwardRef(({
 
   const handleAbbrSubmit = (e) => {
     e.preventDefault();
-    insertSnippet(`[abbr=${abbrData.title}]${abbrData.text}[/abbr]`);
+    // The title is the positional value: a `]` or a newline would break the
+    // tag, and an `=` would make the parser read it as a named param and
+    // lose the title entirely (same hole as the spoiler title).
+    const title = abbrData.title.replace(/[\]\r\n=]/g, '').trim();
+    insertSnippet(`[abbr=${title}]${abbrData.text}[/abbr]`);
     setShowAbbrModal(false);
     setAbbrData({ text: '', title: '' });
   };
 
   const handleImageSubmit = (e) => {
     e.preventDefault();
-    let bbcode = `[img]${imageData.url}[/img]`;
-    if (imageData.alt) bbcode = `[img=${imageData.alt}]${imageData.url}[/img]`;
-    if (imageData.width) bbcode = `[img=${imageData.width}]${imageData.url}[/img]`;
-    if (imageData.alt && imageData.width) bbcode = `[img=${imageData.alt},${imageData.width}]${imageData.url}[/img]`;
-    insertSnippet(bbcode);
+    // The parser is the contract for what gets emitted: a single positional
+    // value is the alt ([img=Banner]) and anything else arrives as named
+    // params, quoted ([img width="88px"]) — the parser strips the quotes.
+    // The old combined form [img=Banner,88px] is NOT understood — the whole
+    // string became the alt and the width was silently lost — so the width
+    // goes out as a named param, never inside the positional slot.
+    // A `]` or a newline in the alt would break the tag, so strip them
+    // (same as the spoiler title). An `=` in the alt breaks the positional
+    // form — the parser would read it as a named param and lose the alt —
+    // so such an alt goes out named as well.
+    const alt = imageData.alt.replace(/[\]\r\n]/g, '').trim();
+    // Spaces inside the width would split the named param, and bare digits
+    // are invalid CSS as a max-width, so strip whitespace and add px.
+    let width = imageData.width.replace(/[\]\r\n\s]/g, '');
+    if (/^\d+(?:\.\d+)?$/.test(width)) width = `${width}px`;
+    let openTag = '[img';
+    if (alt && width) openTag += alt.includes('=') ? ` alt="${alt}" width="${width}"` : `=${alt} width="${width}"`;
+    else if (alt) openTag += alt.includes('=') ? ` alt="${alt}"` : `=${alt}`;
+    else if (width) openTag += ` width="${width}"`;
+    openTag += ']';
+    insertSnippet(`${openTag}${imageData.url}[/img]`);
     setShowImageModal(false);
     setImageData({ alt: '', url: 'https://', width: '' });
   };
 
   const handleDiceSubmit = (e) => {
     e.preventDefault();
-    const typePrefix = diceData.type === 'master' ? 'mdice' : 'dice';
     // Dice is a single tag — it carries no content, so no closing tag.
-    insertSnippet(`[${typePrefix}=${diceData.sides}]`);
+    // A master throw is [dice=N type=master]: there is no [mdice] tag —
+    // neither the renderer, nor the dice scanner, nor the server knows it,
+    // so [mdice=N] rendered literally and never rolled.
+    const master = diceData.type === 'master' ? ' type=master' : '';
+    insertSnippet(`[dice=${diceData.sides}${master}]`);
     setShowDiceModal(false);
   };
 
@@ -440,7 +461,12 @@ const RichEditor = forwardRef(({
     let bbcode;
     if (hideData.type === 'user') {
       if (!hideData.uid) return;
-      bbcode = `[hide=${hideData.uid}]`;
+      // Addressed hides need the '@': without it the renderer reads the
+      // bare uid as a post-count threshold, parseInt gives NaN, and the
+      // fallback shows the content to everyone. The nick feeds the
+      // placeholder hint (params.nick).
+      const nick = hideData.username.replace(/[\]\r\n]/g, '').trim();
+      bbcode = `[hide=@${hideData.uid}${nick ? ` nick="${nick}"` : ''}]`;
     } else if (hideData.type === 'posts') {
       bbcode = `[hide=${hideData.threshold}]`;
     } else {
@@ -462,8 +488,11 @@ const RichEditor = forwardRef(({
 
   const handleSpoilerSubmit = (e) => {
     e.preventDefault();
-    // A `]` or a newline inside the title would break the tag, so strip them.
-    const title = spoilerTitle.replace(/[\]\r\n]/g, '').trim();
+    // A `]`, a newline — or an `=` — inside the title would break the tag:
+    // the parser reads the title from the positional value, and an `=`
+    // makes it treat the title as named params instead, so the title is
+    // lost. Strip them all, same as the image alt above.
+    const title = spoilerTitle.replace(/[\]\r\n=]/g, '').trim();
     insertText(title ? `[spoiler=${title}]` : '[spoiler]', '[/spoiler]');
     setShowSpoilerModal(false);
     setSpoilerTitle('');
@@ -471,12 +500,19 @@ const RichEditor = forwardRef(({
 
   const handleTableSubmit = (e) => {
     e.preventDefault();
-    let attrs = [];
-    if (tableData.layout) attrs.push(tableData.layout);
-    if (tableData.width) attrs.push(tableData.width);
-    if (tableData.border) attrs.push(tableData.border);
-    if (tableData.noBorders) attrs.push('noborders');
-    const attrStr = attrs.length ? `=${attrs.join(',')}` : '';
+    // Named, quoted params: the positional form [table=layout,width,border]
+    // cannot express a gap — clear the width and the border slides into
+    // the width slot and is silently lost. The parser reads layout/width/
+    // border as named params too, so emit those; no-borders is border="none".
+    const layout = tableData.layout.trim();
+    let width = tableData.width.replace(/[\]\r\n\s]/g, '');
+    if (/^\d+(?:\.\d+)?$/.test(width)) width = `${width}px`;
+    const border = tableData.noBorders ? 'none' : tableData.border.replace(/[\]\r\n]/g, '').trim();
+    const attrs = [];
+    if (layout) attrs.push(`layout="${layout}"`);
+    if (width) attrs.push(`width="${width}"`);
+    if (border) attrs.push(`border="${border}"`);
+    const attrStr = attrs.length ? ` ${attrs.join(' ')}` : '';
     // The modal collects rows/cols, so the skeleton carries them: one [tr]
     // per row, one empty [td] per column. (Before, only the shell was
     // inserted and the rows/cols choice was silently ignored.)
@@ -989,8 +1025,6 @@ const RichEditor = forwardRef(({
     {
       title: t('editor.special_blocks'),
       items: [
-        { keys: 'Ctrl + Shift + D', desc: t('editor.added_block') },
-        { keys: 'Ctrl + Shift + A', desc: t('editor.info_block') },
         { keys: 'Ctrl + Shift + M', desc: t('editor.bullet_list') },
       ],
     },

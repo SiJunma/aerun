@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { ALL_SMILES_MAP } from '../../config/smiles';
+import { parseTagParams } from '../../utils/bbcodeParams';
 
 /**
  * BBCode Component
@@ -703,36 +704,12 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
     const isInsideUrl = disableAutoEmbed || name === 'url';
     const content = children.map((child, i) => renderNode(child, i, isInsideUrl));
 
-    // Parameter parsing
-    const params = {};
-    if (rawParams) {
-      if (!rawParams.includes('=')) {
-        let val = rawParams;
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.substring(1, val.length - 1);
-        }
-        params.default = val;
-      } else {
-        const parts = rawParams.split(/\s+(?=[a-zA-Z]+\s*=)/);
-        parts.forEach(p => {
-          const trimmed = p.trim();
-          if (trimmed.includes('=')) {
-            const [k, ...v] = trimmed.split('=');
-            let val = v.join('=');
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.substring(1, val.length - 1);
-            }
-            params[k.toLowerCase()] = val;
-          } else if (!params.default) {
-            let val = trimmed;
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.substring(1, val.length - 1);
-            }
-            params.default = val;
-          }
-        });
-      }
-    }
+    // Parameter parsing — see utils/bbcodeParams.js. The split is
+    // quote-aware and a part only counts as key=value when it starts with
+    // a bare param name, so a positional value containing '=' (a link with
+    // a query string) lands in params.default instead of being misread
+    // as a named param.
+    const params = parseTagParams(rawParams);
 
     switch (name) {
       case 'b': return <strong key={index}>{content}</strong>;
