@@ -50,6 +50,12 @@ function executeScripts(container) {
 
 const RawHtml = ({ html, className, id }) => {
   const ref = useRef(null);
+  // The markup already executed in this container, keyed by the container
+  // node itself. A ref, never a DOM attribute: the whole header/footer
+  // markup must not land in `data-executed-for` on the live element.
+  // The node is part of the key so a remounted container (e.g. after the
+  // field was briefly empty) re-executes even for an identical value.
+  const executedRef = useRef({ node: null, html: null });
 
   useEffect(() => {
     const container = ref.current;
@@ -57,10 +63,10 @@ const RawHtml = ({ html, className, id }) => {
     if (!html || !html.trim()) return;
     // StrictMode re-runs effects in dev with the same value: skip the
     // second pass so scripts do not execute twice for one render.
-    if (container.dataset.executedFor === html) return;
+    if (executedRef.current.node === container && executedRef.current.html === html) return;
     container.innerHTML = html;
     executeScripts(container);
-    container.dataset.executedFor = html;
+    executedRef.current = { node: container, html };
   }, [html]);
 
   // Empty value renders nothing: no empty block, no extra spacing.
