@@ -3,6 +3,7 @@ package pocketbase
 import (
 	"encoding/json"
 	"net/http"
+	"path"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -21,7 +22,13 @@ import (
 //   - name, short_name, description — the admin fields on the Web Push
 //     surface. There is no other home for them: no forum name/description
 //     setting exists anywhere else to pull from.
-//   - icons — the admin uploads on the same surface.
+//   - icons — the admin uploads on the same surface. When the admin has
+//     not uploaded a dedicated icon, the 192 and 512 entries fall back to
+//     the forum favicon (see pwaFallbackIconURL) — the same picture the
+//     browser tab shows — so an untouched forum is installable out of the
+//     box instead of shipping "icons": []. Only the maskable icon has no
+//     fallback: a favicon is not a maskable icon, and declaring it as one
+//     would crop it on Android home screens.
 //   - theme_color, background_color, lang — NOT stored. They follow the
 //     viewer: ?theme= takes the base theme (the value ThemeProvider writes
 //     to body[data-theme]) and ?lang= the viewer's locale, both set on the
@@ -29,10 +36,12 @@ import (
 //     of colours would fit exactly one theme; the forum has three, plus
 //     custom designs on top of them.
 //
-// Icons appear only when the admin uploaded them. A manifest without icons
-// is not installable, but that is the honest state of an unconfigured forum —
-// and unlike the old cache.addAll of files that did not exist, it can never
-// fail the service worker install.
+// Icons come from the admin uploads on the same surface, with the forum
+// favicon as the fallback for the 192 and 512 entries (see
+// pwaFallbackIconURL) — so an untouched forum ships installable icons
+// instead of "icons": [], and unlike the old cache.addAll of files that did
+// not exist, the fallback can never fail the service worker install: the
+// favicon URL always resolves, to the built-in /favicon.jpg at worst.
 
 const manifestContentType = "application/manifest+json"
 
@@ -81,17 +90,67 @@ type manifestIcon struct {
 	Purpose string `json:"purpose,omitempty"`
 }
 
+// pwaFallbackIconURL is the icon the manifest uses for the 192 and 512
+// entries when the admin has not uploaded a dedicated PWA icon: the forum's
+// own favicon — the same picture the browser tab shows. A raster favicon
+// (PNG/JPEG/WebP/GIF) is used as-is, its type taken from the extension; an
+// ICO or SVG favicon cannot honestly carry a pixel size, so the built-in
+// /favicon.jpg is used instead. That file is 1024x1024, so it covers both
+// the 192 and the 512 entry, and an untouched forum is installable out of
+// the box. A custom favicon smaller than 512px will not satisfy Chrome on
+// its own — that is what the dedicated PWA icons are for.
+func pwaFallbackIconURL(settings forumSettings) (string, string) {
+	if u := strings.TrimSpace(settings.FaviconURL); u != "" {
+		if typ, ok := pwaIconTypeByExt(u); ok {
+			return u, typ
+		}
+	}
+	return "/favicon.jpg", "image/jpeg"
+}
+
+// pwaIconTypeByExt maps an icon URL to its manifest MIME type by extension.
+// Anything else (ICO, SVG, no extension) has no honest pixel size to
+// declare, so it is not a usable manifest icon.
+func pwaIconTypeByExt(u string) (string, bool) {
+	switch strings.ToLower(path.Ext(strings.Split(u, "?")[0])) {
+	case ".png":
+		return "image/png", true
+	case ".jpg", ".jpeg":
+		return "image/jpeg", true
+	case ".webp":
+		return "image/webp", true
+	case ".gif":
+		return "image/gif", true
+	}
+	return "", false
+}
+
 func pwaManifest(app core.App, theme, lang string) map[string]any {
 	settings := loadForumSettings(app)
 	themeColor, backgroundColor := resolvePWAManifestTheme(theme)
 
-	icons := make([]manifestIcon, 0, 3)
+	// The 192 and 512 entries always exist: a dedicated upload when the
+	// admin provided one, the forum favicon otherwise. The uploaded files
+	// keep the extension they were stored with, so their type comes from
+	// the URL rather than assuming PNG.
+	fallbackURL, fallbackType := pwaFallbackIconURL(settings)
+	icon192URL, icon192Type := fallbackURL, fallbackType
 	if u := strings.TrimSpace(settings.PWAIcon192URL); u != "" {
-		icons = append(icons, manifestIcon{Src: u, Sizes: "192x192", Type: "image/png", Purpose: "any"})
+		icon192URL = u
+		if typ, ok := pwaIconTypeByExt(u); ok {
+			icon192Type = typ
+		}
 	}
+	icon512URL, icon512Type := fallbackURL, fallbackType
 	if u := strings.TrimSpace(settings.PWAIcon512URL); u != "" {
-		icons = append(icons, manifestIcon{Src: u, Sizes: "512x512", Type: "image/png", Purpose: "any"})
+		icon512URL = u
+		if typ, ok := pwaIconTypeByExt(u); ok {
+			icon512Type = typ
+		}
 	}
+	icons := make([]manifestIcon, 0, 3)
+	icons = append(icons, manifestIcon{Src: icon192URL, Sizes: "192x192", Type: icon192Type, Purpose: "any"})
+	icons = append(icons, manifestIcon{Src: icon512URL, Sizes: "512x512", Type: icon512Type, Purpose: "any"})
 	if u := strings.TrimSpace(settings.PWAIconMaskableURL); u != "" {
 		icons = append(icons, manifestIcon{Src: u, Sizes: "512x512", Type: "image/png", Purpose: "maskable"})
 	}
@@ -117,8 +176,8 @@ func pwaManifest(app core.App, theme, lang string) map[string]any {
 		manifest["badge_icon"] = u
 	}
 
-	// Shortcuts reuse the 192 icon when one is configured; without it the
-	// entries carry no icons key rather than a dangling path.
+	// Shortcuts reuse the resolved 192 icon (upload or favicon fallback),
+	// so they always carry an icon instead of a dangling path.
 	shortcuts := []map[string]any{
 		{
 			"name":        "Новые ответы",
@@ -133,9 +192,9 @@ func pwaManifest(app core.App, theme, lang string) map[string]any {
 			"url":         "/messages",
 		},
 	}
-	if u := strings.TrimSpace(settings.PWAIcon192URL); u != "" {
+	if u := icon192URL; u != "" {
 		for _, s := range shortcuts {
-			s["icons"] = []map[string]any{{"src": u, "sizes": "96x96", "type": "image/png"}}
+			s["icons"] = []map[string]any{{"src": u, "sizes": "96x96", "type": icon192Type}}
 		}
 	}
 	manifest["shortcuts"] = shortcuts
