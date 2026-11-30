@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon } from 'lucide-react';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
@@ -19,7 +19,7 @@ import {
   resolveDesignBaseTheme,
   loadDesignForEdit,
 } from '../../api/designs';
-import { uploadSettingsFavicon, uploadIdentityPlaceholder } from '../../api/admin';
+import { uploadSettingsFavicon, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
 import { validateCode } from './codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
@@ -234,6 +234,83 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     message: '',
     onConfirm: () => {},
   });
+
+  // ── Force design for everyone (brief §3) ───────────────────────────────
+  // The toggle reads the SAVED snapshot, never the staged draft: AdminPage's
+  // `settings` prop is the draft (the select below writes straight into it),
+  // so a second subscription to the shared cache is what tells this tab what
+  // the server actually holds — the saved default, whether a force is on,
+  // and which enable it was. The same subscription is what refreshes the
+  // toggle after forceDesign() refetches the snapshot.
+  const [forceSnapshot, setForceSnapshot] = useState({
+    defaultDesignId: '',
+    designForceEnabled: false,
+    designForceVersion: 0,
+  });
+  const [forceBusy, setForceBusy] = useState(false);
+  useEffect(() => getGlobalSettings((data) => {
+    if (!data) return;
+    setForceSnapshot({
+      defaultDesignId: data.defaultDesignId || '',
+      designForceEnabled: Boolean(data.designForceEnabled),
+      designForceVersion: Number(data.designForceVersion) || 0,
+    });
+  }), []);
+
+  // The name of the saved default, for the consent modal: a custom design's
+  // name, or the built-in label for a built-in key. Defined after
+  // builtinThemeLabel (below) — the toggle handler only reads it on click.
+  const applyForceDesign = async (enabled) => {
+    setForceBusy(true);
+    try {
+      const res = await forceDesign({ enabled });
+      if (enabled) {
+        showToast(t('admin.designs.force_toast_enabled', { count: res?.rewrittenCount ?? 0 }), 'success');
+      } else {
+        showToast(t('admin.designs.force_toast_disabled'), 'success');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.designs.force_toast_error'), 'danger');
+    } finally {
+      setForceBusy(false);
+    }
+  };
+
+  // Immediate action, NOT part of the staged defaults form. ON asks for
+  // consent first (the rewrite cannot be undone); OFF applies at once.
+  const handleForceToggle = (checked) => {
+    if (checked) {
+      setConfirmState({
+        show: true,
+        title: t('admin.designs.force_confirm_title'),
+        message: t('admin.designs.force_confirm_message', { name: savedDefaultDesignName }),
+        onConfirm: () => { void applyForceDesign(true); },
+      });
+    } else {
+      void applyForceDesign(false);
+    }
+  };
+
+  // Touching the Default design select while a force is on warns that the
+  // force turns off when the new default is saved (the server clears it on
+  // the save). Nothing is staged until the admin confirms; cancelling leaves
+  // the select on the saved value.
+  const handleDefaultDesignChange = (nextId) => {
+    if (nextId === (settings?.defaultDesignId || '')) return;
+    if (forceSnapshot.designForceEnabled) {
+      setConfirmState({
+        show: true,
+        title: t('admin.designs.force_change_warning_title'),
+        message: t('admin.designs.force_change_warning_message'),
+        onConfirm: () => {
+          setSettings((prev) => ({ ...prev, defaultDesignId: nextId }));
+        },
+      });
+      return;
+    }
+    setSettings((prev) => ({ ...prev, defaultDesignId: nextId }));
+  };
 
   const [deactivateModal, setDeactivateModal] = useState({
     show: false,
@@ -612,7 +689,10 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     }
   };
 
-  const handleSetAsForumDefault = async () => {
+  // Same warning as the Default design select: making another design the
+  // forum default while a force is on turns the force off when the new
+  // default is saved. Nothing is applied until the admin confirms.
+  const applyModalDefault = async () => {
     if (!modalThemeValue) return;
     try {
       const next = { ...settings, defaultDesignId: modalThemeValue };
@@ -623,6 +703,20 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       console.error(err);
       showToast(t('admin.designs.error_save'), 'danger');
     }
+  };
+
+  const handleSetAsForumDefault = async () => {
+    if (!modalThemeValue) return;
+    if (forceSnapshot.designForceEnabled && modalThemeValue !== forceSnapshot.defaultDesignId) {
+      setConfirmState({
+        show: true,
+        title: t('admin.designs.force_change_warning_title'),
+        message: t('admin.designs.force_change_warning_message'),
+        onConfirm: () => { void applyModalDefault(); },
+      });
+      return;
+    }
+    await applyModalDefault();
   };
 
   const showInListDisabled = !isDefaultTarget && (!editingTarget || !form.isActive);
@@ -707,6 +801,27 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // keys — a card hidden from the user list stays usable as a base theme,
   // a forum default and a deactivation replacement.
   const builtinThemeLabel = (key) => cardBuiltinThemeLabel(defaultDesigns, t, key);
+
+  // The name of the saved default, for the consent modal: a custom design's
+  // name, or the built-in label for a built-in key.
+  const savedDefaultDesignName = (() => {
+    const savedId = forceSnapshot.defaultDesignId;
+    if (!savedId) return '';
+    const custom = designs.find((d) => d.id === savedId);
+    if (custom) return custom.name;
+    return builtinThemeLabel(savedId);
+  })();
+
+  // The toggle is disabled while the staged default differs from the saved
+  // one (forcing the staged value would force the wrong design), or while
+  // no default is saved at all.
+  const forceDefaultDirty = (settings?.defaultDesignId || '') !== forceSnapshot.defaultDesignId;
+  const forceToggleDisabled = !forceSnapshot.defaultDesignId || forceDefaultDirty;
+  const forceToggleHint = !forceSnapshot.defaultDesignId
+    ? t('admin.designs.force_hint_choose_default_first')
+    : forceDefaultDirty
+      ? t('admin.designs.force_hint_save_default_first')
+      : '';
 
   // Built-in card badges ("Default design" + "Built-in"). They float over the
   // cover image (absolute, top-right corner) so the title below takes the full
@@ -856,7 +971,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             id="defaults-default-design"
             className="admin-form__select"
             value={settings?.defaultDesignId || 'dark'}
-            onChange={(e) => setSettings((prev) => ({ ...prev, defaultDesignId: e.target.value }))}
+            onChange={(e) => handleDefaultDesignChange(e.target.value)}
           >
             <optgroup label={t('admin.settings.default_design_builtin')}>
               <option value="dark">{builtinThemeLabel('dark')}</option>
@@ -872,6 +987,21 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             )}
           </select>
           <div className="admin-form__hint">{t('admin.settings.default_design_help')}</div>
+        </div>
+
+        <div className="admin-form__group">
+          <label className={`admin-switch ${forceToggleDisabled ? 'admin-switch--disabled' : ''}`} htmlFor="defaults-force-design">
+            <input
+              type="checkbox"
+              id="defaults-force-design"
+              className="admin-switch__input"
+              checked={forceSnapshot.designForceEnabled}
+              disabled={forceBusy || forceToggleDisabled}
+              onChange={(e) => handleForceToggle(e.target.checked)}
+            />
+            <span>{t('admin.designs.force_toggle_label')}</span>
+          </label>
+          {forceToggleHint && <div className="admin-form__hint">{forceToggleHint}</div>}
         </div>
 
         <div>

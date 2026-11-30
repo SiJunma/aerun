@@ -7,6 +7,7 @@ import { resolveField } from '../../utils/text';
 import { checkNicknameExists } from '../../api/forum';
 import { getGlobalSettings } from '../../api/admin';
 import { makeStorageKey } from '../../utils/storageScope';
+import { isEligibleCarriedTheme } from '../../utils/carriedTheme';
 
 const RegisterForm = ({ onSuccess }) => {
   const { loginWithGoogle, registerWithEmail, settings } = useAuth();
@@ -58,10 +59,14 @@ const RegisterForm = ({ onSuccess }) => {
     // Snapshot the guest-side theme/language BEFORE the OAuth redirect, so a
     // brand-new Google account can be seeded once on return (same contract as
     // the email path above). Only read here — never written back elsewhere.
+    // A carried custom theme is snapshotted only while it is eligible
+    // (brief §2): a custom id the forum no longer offers must not seed the
+    // fresh account — the default applies instead.
     try {
       const guestTheme = localStorage.getItem(makeStorageKey('guest_theme', 'guest')) || '';
       const guestLang = lang || localStorage.getItem(makeStorageKey('language', 'guest')) || '';
-      if (guestTheme) sessionStorage.setItem(makeStorageKey('pending_theme', 'guest'), guestTheme);
+      const themeEligible = guestTheme ? await isEligibleCarriedTheme(guestTheme, settings) : false;
+      if (themeEligible) sessionStorage.setItem(makeStorageKey('pending_theme', 'guest'), guestTheme);
       else sessionStorage.removeItem(makeStorageKey('pending_theme', 'guest'));
       if (guestLang) sessionStorage.setItem(makeStorageKey('pending_language', 'guest'), guestLang);
       else sessionStorage.removeItem(makeStorageKey('pending_language', 'guest'));
@@ -126,7 +131,10 @@ const RegisterForm = ({ onSuccess }) => {
       await registerWithEmail(email.trim(), password, nickname.trim(), adminMessage.trim(), {
         // Seed the fresh account with what the forum shows right now, so the
         // first profile save never rewrites theme/language from a default.
-        theme: localStorage.getItem(makeStorageKey('guest_theme', 'guest')) || '',
+        // The theme is the one prepareSession() just vetted into
+        // pending_theme — an ineligible carried custom theme never reaches
+        // the new account (brief §2).
+        theme: sessionStorage.getItem(makeStorageKey('pending_theme', 'guest')) || '',
         language: lang || localStorage.getItem(makeStorageKey('language', 'guest')) || ''
       });
       // Reset before closing: if the exit transition is ever interrupted and the

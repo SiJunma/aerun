@@ -72,6 +72,14 @@ type forumSettings struct {
 	DefaultDesignID       string
 	FaviconURL            string
 
+	// DesignForceEnabled / DesignForceVersion are the force marker
+	// (migration 1796077205): the forced design is the current
+	// DefaultDesignID, and these two fields only say whether a force is
+	// active and which enable it was. Only the force endpoint writes
+	// them; the generic admin settings write has no allowlist entry.
+	DesignForceEnabled bool
+	DesignForceVersion int
+
 	// NoAvatarAvatarURL and GuestAvatarURL are the host-agnostic /api/files
 	// references to the admin-uploaded placeholder images (migration
 	// 1769400000, renamed from deleted_avatar by 1781000013): the avatar
@@ -235,6 +243,8 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")
 	settings.DefaultDesignID = record.GetString("default_design_id")
+	settings.DesignForceEnabled = record.GetBool("design_force_enabled")
+	settings.DesignForceVersion = record.GetInt("design_force_version")
 	settings.FaviconURL = record.GetString("favicon_url")
 	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")

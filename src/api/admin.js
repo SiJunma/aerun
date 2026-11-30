@@ -23,6 +23,12 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   allowGifInPosts: true,
   allowUserCustomDesign: true,
   defaultDesignId: '',
+  // Force marker (brief §2): the forced design IS the current default —
+  // these two fields only say whether a force is active and which enable
+  // it was. Only the force endpoint writes them, never the generic
+  // settings PATCH.
+  designForceEnabled: false,
+  designForceVersion: 0,
   faviconUrl: '',
   // Admin-uploaded identity placeholder images (plan I5/D2). Empty means "no
   // custom image", and the frontend falls back to its neutral default. Read by
@@ -92,6 +98,27 @@ export const updateGlobalSettings = async (settings, _performerId) => {
     return _settingsCache;
   } catch (err) {
     console.warn('[updateGlobalSettings err]', err);
+    throw err;
+  }
+};
+
+// Force the current default design on everyone (brief §2/§3): enable
+// rewrites every member's saved theme to the default and bumps the force
+// version; disable only clears the flag, with no rewrite back. The server
+// answers { designForceEnabled, designForceVersion, rewrittenCount,
+// totalUsers }. The snapshot is refetched afterwards (same pattern as
+// updateGlobalSettings) so AdminPage/DesignsTab see the new
+// designForceEnabled/designForceVersion without a reload.
+export const forceDesign = async ({ enabled }) => {
+  try {
+    const res = await sendApi('/api/aerun/settings/design-force', {
+      method: 'POST',
+      body: { enabled }
+    });
+    await fetchGlobalSettings();
+    return res;
+  } catch (err) {
+    console.warn('[forceDesign err]', err);
     throw err;
   }
 };

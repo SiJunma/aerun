@@ -157,6 +157,8 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"allowGifInPosts":       settings.AllowGifInPosts,
 		"allowUserCustomDesign": settings.AllowUserCustomDesign,
 		"defaultDesignId":       settings.DefaultDesignID,
+		"designForceEnabled":    settings.DesignForceEnabled,
+		"designForceVersion":    settings.DesignForceVersion,
 		"faviconUrl":            settings.FaviconURL,
 		"noAvatarAvatar":        settings.NoAvatarAvatarURL,
 		"guestAvatar":           settings.GuestAvatarURL,
@@ -389,6 +391,19 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			}
 			if body.DefaultDesignID != nil {
 				v := strings.TrimSpace(*body.DefaultDesignID)
+				// A default change clears an active force (brief §4): the
+				// forced design IS the default, so a new default under an
+				// old force would silently re-force a design nobody
+				// chose to force. The version is left untouched — it is
+				// the guests' ordering marker, and a cleared force must
+				// not look like a newer force to them. The force fields
+				// themselves are deliberately NOT in this handler's
+				// allowlist: only the force endpoint may change them, so
+				// an admin write can never switch a force on in bypass
+				// of the bulk rewrite.
+				if v != record.GetString("default_design_id") && record.GetBool("design_force_enabled") {
+					set("designForceEnabled", func() { record.Set("design_force_enabled", false) })
+				}
 				set("defaultDesignId", func() { record.Set("default_design_id", v) })
 			}
 			if body.FaviconURL != nil {

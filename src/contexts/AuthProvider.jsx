@@ -27,6 +27,7 @@ import {
 import { subscribeToUnreadCounts, refreshUnreadCounts } from '../api/dms';
 import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
 import { makeStorageKey, migrateLegacyGuestStorage } from '../utils/storageScope';
+import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
@@ -650,7 +651,14 @@ export const AuthProvider = ({ children }) => {
         const seed = {};
         const pendingTheme = sessionStorage.getItem(makeStorageKey('pending_theme', 'guest')) || '';
         const pendingLang = sessionStorage.getItem(makeStorageKey('pending_language', 'guest')) || '';
-        if (pendingTheme && stored.theme === undefined) seed.theme = pendingTheme;
+        // A carried custom theme seeds the fresh account only while it is
+        // eligible (brief §2): builtin always, custom only while custom
+        // choice is allowed and the design is active and listed. Fail-open
+        // inside the check — an unverifiable theme seeds as-is.
+        if (pendingTheme && stored.theme === undefined) {
+          const eligible = await isEligibleCarriedTheme(pendingTheme, settings);
+          if (eligible) seed.theme = pendingTheme;
+        }
         if (pendingLang && stored.language === undefined) seed.language = pendingLang;
         if (Object.keys(seed).length > 0) {
           try {
@@ -678,7 +686,7 @@ export const AuthProvider = ({ children }) => {
     }
     syncUserFromAuthStore();
     return authData;
-  }, [syncUserFromAuthStore]);
+  }, [syncUserFromAuthStore, settings]);
 
   const registerWithEmail = useCallback(async (email, password, nickname = '', adminMessage = '', initialSettings = {}) => {
     const res = await sendApi('/api/aerun/auth/register', {

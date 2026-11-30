@@ -4,6 +4,7 @@ import { useAuth } from './AuthProvider';
 import { useDesign, GUEST_THEME_CHANGED_EVENT } from './DesignProvider';
 import { resolveDesignBaseTheme } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
+import { isBuiltinThemeId, parseForceVersion } from '../utils/designForce';
 
 const ThemeContext = createContext();
 
@@ -47,6 +48,23 @@ export const ThemeProvider = ({ children }) => {
       }
     }
   }, [profile, serverTheme, updateSettings, readGuestTheme]);
+
+  // Restricted mode (brief §5): a member whose stored theme is a custom id
+  // while custom choice is off gets it rewritten to the forum default on
+  // load. One-shot — after the write the condition is false. The default
+  // custom design itself is admin-set, not a user choice, and stays; a
+  // built-in theme is never rewritten either.
+  useEffect(() => {
+    if (!profile) return;
+    if (settings?.allowUserCustomDesign !== false) return;
+    const memberTheme = profile.settings?.theme;
+    if (!memberTheme || isBuiltinThemeId(memberTheme)) return;
+    const defaultId = settings?.defaultDesignId || 'dark';
+    if (memberTheme === defaultId) return;
+    updateSettings({ theme: defaultId }).catch(() => {
+      // Не критично: сервер недоступен, резолв всё равно покажет дефолт.
+    });
+  }, [profile, settings, updateSettings]);
 
   // Реакция на изменение серверной настройки темы (сохранение в профиле и т.п.).
   const [prevThemeSource, setPrevThemeSource] = useState(serverTheme);
@@ -106,6 +124,13 @@ export const ThemeProvider = ({ children }) => {
     } else {
       try {
         localStorage.setItem(makeStorageKey('guest_theme', 'guest'), newTheme);
+        // A choice made after a force beats the force until the next enable
+        // (brief §2): stamp it with the current force version from the
+        // snapshot, so the next boot's force check sees it as "after".
+        localStorage.setItem(
+          makeStorageKey('guest_theme_force_version', 'guest'),
+          String(parseForceVersion(settings?.designForceVersion))
+        );
       } catch {
         // localStorage может быть недоступен (приватный режим) — деградируем мягко.
       }
@@ -120,7 +145,7 @@ export const ThemeProvider = ({ children }) => {
       // already depends on profile).
       window.dispatchEvent(new CustomEvent(GUEST_THEME_CHANGED_EVENT, { detail: { theme: newTheme } }));
     }
-  }, [profile, updateSettings]);
+  }, [profile, updateSettings, settings]);
 
   const value = {
     theme,

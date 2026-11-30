@@ -333,6 +333,13 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.PUT("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	// Design force (brief «Форс дизайна», §4). Admin-only, same permission
+	// as the settings write. No enforceIdempotency: the frontend calls it
+	// with a plain sendApi POST and no Idempotency-Key, and the operation
+	// is convergent by construction (enable-while-enabled is a no-op, so a
+	// retried request cannot bump the version or rewrite twice).
+	group.POST("/settings/design-force", updateDesignForceHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
 
 	// Admin secrets & integrations (MaxMind license key, Google OAuth2, SMTP, IP salt).
 	// Strictly gated on PermManageForum; values never appear in public GET /settings.

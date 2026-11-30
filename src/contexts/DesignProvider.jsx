@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { fetchSingleDesign, resolveActiveDesign, toDesign, toDefaultDesign } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
+import { isCustomId, parseForceVersion, shouldForceGuest } from '../utils/designForce';
 
 const DesignContext = createContext();
 
@@ -103,6 +104,47 @@ export const DesignProvider = ({ children }) => {
     window.addEventListener(GUEST_THEME_CHANGED_EVENT, onGuestThemeChanged);
     return () => window.removeEventListener(GUEST_THEME_CHANGED_EVENT, onGuestThemeChanged);
   }, []);
+
+  // Guest force + restricted-mode rewrites (brief §2/§5), once the settings
+  // snapshot is in. Both REWRITE localStorage — a real overwrite, not an
+  // in-memory override, so there is no going back — and dispatch the bridge
+  // event so the target re-resolves. Preview (?preview_design=) wins over
+  // both: it never touches storage, and this effect skips while it is on.
+  // New guests (no stored theme) need nothing: the default applies already.
+  useEffect(() => {
+    if (!settingsReady || profile || previewId) return;
+    const defaultId = settings?.defaultDesignId;
+    if (!defaultId || !guestTheme) return;
+    const rewriteGuestTheme = (version) => {
+      try {
+        localStorage.setItem(makeStorageKey('guest_theme', 'guest'), defaultId);
+        if (version !== null) {
+          localStorage.setItem(makeStorageKey('guest_theme_force_version', 'guest'), String(version));
+        }
+      } catch {
+        // localStorage недоступен — нечего переписывать.
+      }
+      window.dispatchEvent(new CustomEvent(GUEST_THEME_CHANGED_EVENT));
+    };
+    // A force enable rewrites a stored theme older than the force version.
+    const storedVersion = (() => {
+      try {
+        return parseForceVersion(localStorage.getItem(makeStorageKey('guest_theme_force_version', 'guest')));
+      } catch {
+        return 0;
+      }
+    })();
+    if (shouldForceGuest(storedVersion, settings.designForceEnabled, settings.designForceVersion)) {
+      rewriteGuestTheme(parseForceVersion(settings.designForceVersion));
+      return;
+    }
+    // Restricted mode: a stored custom id is rewritten to the default. The
+    // default custom design itself (guestTheme === defaultId) is admin-set,
+    // not a user choice, and stays.
+    if (settings.allowUserCustomDesign === false && isCustomId(guestTheme) && guestTheme !== defaultId) {
+      rewriteGuestTheme(null);
+    }
+  }, [settingsReady, profile, previewId, settings?.designForceEnabled, settings?.designForceVersion, settings?.defaultDesignId, settings?.allowUserCustomDesign, guestTheme]);
 
   // Target id, as before: member theme > guest local choice > forum default.
   const targetId = useMemo(() => {

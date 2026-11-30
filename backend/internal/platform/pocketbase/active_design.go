@@ -29,6 +29,15 @@ import (
 //   - the forum default itself stays usable as the fallback even when hidden
 //     from the list — it can no longer be (re-)selected, but it still works
 //     for everyone who already has it,
+//   - restricted mode (brief «Форс дизайна», §5): when custom choice is
+//     forbidden (allow_user_custom_design=false), a member's CUSTOM theme is
+//     ignored as if it were unset, so the member resolves to the forum
+//     default at once. A built-in member theme still applies, and the
+//     forum-default target itself still resolves with allowHidden=true —
+//     an admin-set default custom design keeps applying even when custom
+//     choice is forbidden. The frontend's DesignProvider mirrors this rule
+//     exactly, so server and client cannot disagree about which card is
+//     active.
 //   - when nothing resolves, the built-in dark card is the ultimate fallback.
 //
 // A card that is neither the member's theme nor the forum default is never
@@ -97,6 +106,14 @@ func resolveActiveDesignCard(app core.App, auth *core.Record) map[string]any {
 	settings := loadForumSettings(app)
 
 	target := userDesignTarget(auth)
+	// Restricted mode (brief §5): a member's saved CUSTOM theme does not
+	// apply while custom choice is forbidden — treat it as unset so the
+	// member falls through to the forum default below. Built-in themes are
+	// not a custom choice and keep applying; the default target itself is
+	// untouched by this rule and still resolves with allowHidden=true.
+	if target != "" && !isBuiltinTheme(target) && !settings.AllowUserCustomDesign {
+		target = ""
+	}
 	if target == "" {
 		target = settings.DefaultDesignID
 	}

@@ -901,6 +901,8 @@ const AdminPage = () => {
     allowGifInPosts: true,
     allowUserCustomDesign: true,
     defaultDesignId: '',
+    designForceEnabled: false,
+    designForceVersion: 0,
     whitelistMode: true,
     requireApproval: true,
     faviconUrl: '',
