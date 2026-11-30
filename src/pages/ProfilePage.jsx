@@ -7,6 +7,7 @@ import { SUPPORTED_LANGUAGES } from '../i18n/languages';
 import { useTheme } from '../contexts/ThemeProvider';
 import { User, Settings, LogOut, MessageSquare, TrendingUp, TrendingDown, Save, Lock, MessageCircle, Filter, MapPin, Cake, Briefcase, Heart, Share2, ClipboardList, Trash2, Bell, Volume2, Mail } from 'lucide-react';
 import { playNotificationSound } from '../utils/notificationSound';
+import { formatDeviceLabel } from '../utils/userAgent';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumRoleBadge from '../components/common/ForumRoleBadge';
 import ForumCharacterBadge from '../components/common/ForumCharacterBadge';
@@ -95,6 +96,7 @@ const ProfilePage = () => {
     subscribing: pushSubscribing,
     subscribedThisDevice: pushSubscribedThisDevice,
     devices: pushDevices,
+    currentEndpoint: pushCurrentEndpoint,
     subscribe: pushSubscribe,
     unsubscribe: pushUnsubscribe,
     error: pushError,
@@ -2535,13 +2537,15 @@ const ProfilePage = () => {
                               {pushDevices.map((device) => (
                                 <tr key={device.id} className="align-middle">
                                   <td>
-                                    <span className="badge bg-secondary rounded-pill me-2">
-                                      {device.user_agent?.split(' ')[0] || '—'}
-                                    </span>
-                                    {device.user_agent}
+                                    {formatDeviceLabel(device.user_agent) || t('profile.push_unknown_device')}
+                                    {device.endpoint === pushCurrentEndpoint && (
+                                      <span className="badge bg-primary rounded-pill ms-2">
+                                        {t('profile.push_this_device')}
+                                      </span>
+                                    )}
                                   </td>
                                   <td>
-                                    <span className="badge bg-success">Активно</span>
+                                    <span className="badge bg-success">{t('profile.push_device_active')}</span>
                                   </td>
                                   <td className="text-end">
                                     <Button

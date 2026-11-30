@@ -53,6 +53,8 @@ async function serviceWorkerReady(timeoutMessage, timeoutMs = 10000) {
  *     this device is subscribed, but stay for a device that never was,
  *     even when another device already is)
  *   devices     — array of { id, endpoint, user_agent, created, updated }
+ *   currentEndpoint — endpoint of THIS browser's push subscription, if
+ *     any (drives the "This device" chip in the devices table)
  *   subscribe() — requests permission and subscribes the current device
  *   unsubscribe() — removes a device subscription by id or endpoint
  *   error       — last error message, if any
@@ -238,6 +240,7 @@ export function usePushNotifications() {
     subscribed,
     subscribedThisDevice,
     devices,
+    currentEndpoint,
     subscribe,
     unsubscribe,
     error,
