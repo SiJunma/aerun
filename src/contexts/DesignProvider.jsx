@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { fetchSingleDesign, resolveActiveDesign, toDesign, toDefaultDesign } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
@@ -35,9 +36,23 @@ export const DesignProvider = ({ children }) => {
   // from one would inject empty css/js/header. See fetchSingleDesign.
   const [single, setSingle] = useState({ for: null, card: null });
 
-  // Parse URL params without useLocation so it works early
-  const urlParams = new URLSearchParams(window.location.search);
-  const previewId = urlParams.get('preview_design');
+  // Preview id: read from the URL on mount, then kept in state across
+  // in-app navigation — plain <Link>s and setSearchParams drop the tail,
+  // and re-reading window.location.search on every render would end the
+  // preview mid-walk. Only a full reload without the param clears it
+  // (fresh mount → null), which is also the way out of preview: delete
+  // the tail, reload. The keeper in App.jsx restores the tail itself.
+  const location = useLocation();
+  const [previewId, setPreviewId] = useState(
+    () => new URLSearchParams(window.location.search).get('preview_design')
+  );
+  // Adjusted during render, not in an effect (the same pattern ThemeProvider
+  // uses for its theme sync): a location change that carries the param
+  // updates the state before the commit, with no cascading render.
+  const idInUrl = new URLSearchParams(location.search).get('preview_design');
+  if (idInUrl && idInUrl !== previewId) {
+    setPreviewId(idInUrl);
+  }
 
   // The installed/assigned card the server resolved for this visitor and
   // embedded in the settings snapshot (GET /api/aerun/settings, `activeDesign`).

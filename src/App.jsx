@@ -110,6 +110,40 @@ const ScrollToTop = () => {
   return null;
 };
 
+/**
+ * PreviewDesignKeeper — keeps `?preview_design=<id>` on the URL while the
+ * admin walks the forum in preview mode. Plain <Link>s and setSearchParams
+ * calls build URLs without the param, so the first click out of the landing
+ * page used to erase the tail — and with it the preview itself on the next
+ * DesignProvider re-render or reload. The keeper re-appends the remembered
+ * id on every in-app location change (replace, no history entry). A full
+ * reload without the param ends the preview on purpose: the remembered id
+ * lives only in memory, so deleting the tail and reloading is the way out.
+ */
+const PreviewDesignKeeper = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const previewIdRef = useRef(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const inUrl = params.get('preview_design');
+    if (inUrl) {
+      previewIdRef.current = inUrl;
+      return;
+    }
+    const remembered = previewIdRef.current;
+    if (!remembered) return;
+    params.set('preview_design', remembered);
+    navigate(
+      { pathname: location.pathname, search: `?${params.toString()}`, hash: location.hash },
+      { replace: true }
+    );
+  }, [location, navigate]);
+
+  return null;
+};
+
 const App = () => {
   // Only the id, and only for the banner: the resource it watches is keyed by
   // account, and a null uid is the honest "signed out" answer the banner already
@@ -121,6 +155,7 @@ const App = () => {
       <ActivityTracker />
       <PwaManifestLink />
       <ScrollToTop />
+      <PreviewDesignKeeper />
       <IdentityRedirect />
       <GlobalModals />
       {/* The rescue for a reply the forum never sent. Mounted HERE, outside the
