@@ -1687,7 +1687,7 @@ export default function TopicPage() {
 
   // Render Skeleton / ErrorCard
   if (isTopicLoading) return (
-    <main id="topic-page" data-topic-id={id} className="topic-page-container topic">
+    <main id="topic-page" data-topic-id={id} key="topic-loading" className="topic-page-container topic">
       <TopicHeader skeleton />
       <section id="topic-posts" className="topic-posts-list topic-posts">
         {[...Array(3)].map((_, i) => (
@@ -1748,6 +1748,7 @@ export default function TopicPage() {
     <main
       id="topic-page"
       data-topic-id={id}
+      key="topic-loaded"
       className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
     >
       <TopicHeader
@@ -1770,6 +1771,7 @@ export default function TopicPage() {
 
       <section
         id="topic-posts"
+        key={isPageLoading ? 'posts-loading' : 'posts-loaded'}
         className="topic-posts-list topic-posts list-enter"
       >
         {postsLoadError && posts.length === 0 ? (

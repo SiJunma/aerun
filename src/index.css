@@ -1583,6 +1583,7 @@ strike:hover,
 .bbcode-spoiler-content-wrap {
   display: grid;
   grid-template-rows: 0fr;
+  overflow: hidden;
   visibility: hidden;
   transition:
     grid-template-rows var(--motion-duration-medium) var(--motion-easing),
@@ -1602,12 +1603,19 @@ strike:hover,
   overflow: hidden;
   opacity: 0;
   background: var(--card-bg);
-  padding: 0.5rem;
-  transition: opacity var(--motion-duration-medium) var(--motion-easing);
+  /* Vertical padding is 0 while collapsed: padding on the grid child
+     does not collapse with a 0fr row, so a fixed 0.5rem here leaked an
+     empty strip under the header. It grows back on open, in step with
+     the row, so the reveal stays smooth. Horizontal padding stays. */
+  padding: 0 0.5rem;
+  transition:
+    opacity var(--motion-duration-medium) var(--motion-easing),
+    padding var(--motion-duration-medium) var(--motion-easing);
 }
 
 .bbcode-spoiler.is-open .bbcode-spoiler-content {
   opacity: 1;
+  padding: 0.5rem;
 }
 
 /* Hide Tag Styles */
@@ -2799,7 +2807,7 @@ a.rep-preview-name:hover {
   }
 
   50% {
-    transform: scale(1.02);
+    transform: scale(1.03);
   }
 
   100% {
@@ -2817,10 +2825,12 @@ a.rep-preview-name:hover {
 @keyframes page-enter {
   from {
     opacity: 0;
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -2833,7 +2843,7 @@ a.rep-preview-name:hover {
 @keyframes list-enter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(8px);
   }
 
   to {
@@ -2853,7 +2863,7 @@ a.rep-preview-name:hover {
 @keyframes modal-enter {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(12px) scale(0.98);
   }
 
   to {

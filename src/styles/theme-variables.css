@@ -35,7 +35,7 @@ body {
       reads these instead of hardcoding durations; existing rules are
       left as they are. */
    --motion-duration-fast: 150ms;
-   --motion-duration-medium: 200ms;
+   --motion-duration-medium: 300ms;
    --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
 
    /* ── Semantic status colors (for badges, alerts, etc.) ──────── */

@@ -39,6 +39,11 @@ import { parseTagParams } from '../../utils/bbcodeParams';
 
 const BBCodeSpoiler = ({ title, children, t }) => {
   const [isOpen, setIsOpen] = useState(false);
+  // Mount-once: the content (and the media inside it) renders only after
+  // the first open, so closed spoilers cost nothing in media-heavy topics.
+  // After the first open the content stays mounted, so later toggles can
+  // animate smoothly via the grid-rows transition instead of popping in.
+  const [hasOpened, setHasOpened] = useState(false);
   const containerRef = useRef(null);
   const headerRef = useRef(null);
   // Viewport position of the header captured BEFORE the toggle. Opening a
@@ -53,6 +58,7 @@ const BBCodeSpoiler = ({ title, children, t }) => {
     if (header) {
       pinRef.current = { top: header.getBoundingClientRect().top };
     }
+    if (!isOpen) setHasOpened(true);
     setIsOpen((prev) => !prev);
   };
 
@@ -135,11 +141,13 @@ const BBCodeSpoiler = ({ title, children, t }) => {
           {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </span>
       </div>
-      <div className="bbcode-spoiler-content-wrap" aria-hidden={!isOpen}>
-        <div className="bbcode-spoiler-content">
-          {children}
+      {hasOpened && (
+        <div className="bbcode-spoiler-content-wrap" aria-hidden={!isOpen}>
+          <div className="bbcode-spoiler-content">
+            {children}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
