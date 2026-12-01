@@ -15,13 +15,13 @@ package pocketbase
 //
 // The stats answer is two numbers the tab shows side by side: how much the
 // uploaded assets take (the sum of the stored size_bytes) and how much disk
-// the server has left (statfs on the data dir — the only number that moves
-// with the VPS, not with the forum).
+// the server has left (the filesystem holding the data dir — the only number
+// that moves with the machine, not with the forum; see diskStats, which is
+// statfs on Unix and GetDiskFreeSpaceEx on Windows).
 
 import (
 	"net/http"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -165,9 +165,10 @@ func deleteForumAssetHandler(e *core.RequestEvent) error {
 
 // forumAssetsStatsHandler serves GET /api/aerun/forum-assets/stats: how many
 // assets there are, how much they take together, and how much disk the
-// server has left in total. The disk numbers come from statfs on the data
-// dir, so they track the VPS itself — the answer to "how much space is
-// there" cannot be a forum setting, it has to be read off the machine.
+// server has left in total. The disk numbers come from the filesystem
+// holding the data dir, so they track the machine itself — the answer to
+// "how much space is there" cannot be a forum setting, it has to be read
+// off the machine.
 func forumAssetsStatsHandler(e *core.RequestEvent) error {
 	if err := requireManageDesigns(e); err != nil {
 		return err
@@ -188,10 +189,9 @@ func forumAssetsStatsHandler(e *core.RequestEvent) error {
 	}
 
 	var diskFreeBytes, diskTotalBytes int64
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(e.App.DataDir(), &stat); err == nil {
-		diskFreeBytes = int64(stat.Bavail) * int64(stat.Bsize)
-		diskTotalBytes = int64(stat.Blocks) * int64(stat.Bsize)
+	if free, total, err := diskStats(e.App.DataDir()); err == nil {
+		diskFreeBytes = int64(free)
+		diskTotalBytes = int64(total)
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
