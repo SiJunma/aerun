@@ -109,6 +109,7 @@ const REQUIRED_KEYS = [
   'admin.tabs.designs-defaults',
   'admin.tabs.designs-custom',
   'admin.tabs.designs-builtin',
+  'admin.tabs.designs-assets',
 ];
 for (const key of REQUIRED_KEYS) {
   if (!enKeys.has(key)) failures.push(`EN: no ${key} — required dynamic key (see REQUIRED_KEYS)`);

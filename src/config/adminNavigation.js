@@ -109,6 +109,13 @@ export const ADMIN_NAV_GROUPS = [
         icon: 'Layers',
         anyOf: [PERMISSIONS.MANAGE_DESIGNS],
       },
+      {
+        id: 'designs-assets',
+        path: 'designs-assets',
+        title: 'admin.tabs.designs_assets',
+        icon: 'Image',
+        anyOf: [PERMISSIONS.MANAGE_DESIGNS],
+      },
     ],
   },
   {

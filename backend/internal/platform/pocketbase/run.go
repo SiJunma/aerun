@@ -449,6 +449,14 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/designs/{id}", deleteDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 
+	// Forum assets (Appearance → Forum Assets): admin-uploaded images for
+	// use across the forum. Uploads are multipart and carry no
+	// enforceIdempotency, like the design uploads; delete is idempotent.
+	group.GET("/forum-assets", listForumAssetsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.POST("/forum-assets", uploadForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.GET("/forum-assets/stats", forumAssetsStatsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.DELETE("/forum-assets/{id}", deleteForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+
 	// Default (built-in) design cards: the three seeded themes as their own
 	// surface (PLAN_DESIGNS_TAB_SURFACES.md §3.2). Public list/get, admin
 	// PATCH; create and delete are refused with 405 — the cards are seeded

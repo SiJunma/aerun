@@ -1,0 +1,75 @@
+/* Forum assets tab (Appearance → Forum Assets). Shared admin classes carry
+   the cards, buttons and notices; only the stats row, the disk bar, the
+   grid and the asset card bits live here. */
+
+.assets-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.assets-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+  align-items: flex-end;
+}
+
+.assets-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.assets-stat__value {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.assets-disk {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.assets-bar__track {
+  fill: var(--hover-bg, rgba(255, 255, 255, 0.08));
+}
+
+.assets-bar__fill {
+  fill: var(--primary-color);
+}
+
+.assets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.assets-card__thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.assets-card__body {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.assets-card__name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

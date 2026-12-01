@@ -14,6 +14,7 @@ import {
   Menu,
   BarChart3,
   Bell,
+  Image,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -53,6 +54,7 @@ const ICON_MAP = {
   Menu,
   BarChart3,
   Bell,
+  Image,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */

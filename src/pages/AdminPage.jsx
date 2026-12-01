@@ -38,6 +38,7 @@ import ForumPagination from '../components/common/ForumPagination';
 import { useToast } from '../contexts/ToastProvider';
 import { pb } from '../api/pocketbase';
 import DesignsTab from '../components/admin/DesignsTab';
+import AssetsTab from '../components/admin/AssetsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
 import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
 import VisitsTab from '../components/admin/VisitsTab';
@@ -3258,6 +3259,9 @@ const AdminPage = () => {
               updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
               userId={user.uid}
             />
+          )}
+          {activeTab === 'designs-assets' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <AssetsTab />
           )}
           {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
