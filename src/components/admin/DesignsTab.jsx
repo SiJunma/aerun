@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon } from 'lucide-react';
+import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft } from 'lucide-react';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -184,11 +184,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // viewer's OWN theme goes through AuthProvider's updateSettings instead.
   const { updateSettings: updateMySettings } = useAuth();
 
-  const [showModal, setShowModal] = useState(false);
+  const [showDetail, setShowDetail] = useState(false);
   // { kind: 'custom' | 'default', id, key? } — null when creating a custom design.
   const [editingTarget, setEditingTarget] = useState(null);
-  // True while the modal waits for the FULL record (see handleOpenModal).
-  const [modalLoading, setModalLoading] = useState(false);
+  // True while the detail surface waits for the FULL record (see handleOpenDetail).
+  const [detailLoading, setModalLoading] = useState(false);
   // Guards the async open: a close (or a second open) while a fetch is in
   // flight must not let the late answer fill the form afterwards.
   const openNonceRef = useRef(0);
@@ -346,13 +346,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
   // The cards this tab renders are LIST SUMMARIES (id/name/show_in_list/
   // bg_default_url/is_active/base_theme) — they carry no css/js/header/
-  // footer/title/favicon/placeholder/overwrite fields. The modal therefore
+  // footer/title/favicon/placeholder/overwrite fields. The detail surface therefore
   // never builds its form from the card: on open it loads the FULL record
   // with one single-record GET via loadDesignForEdit, cached in
   // sessionStorage for the session (a second open reuses the cached copy
   // with no refetch; a successful save overwrites it). While the record
-  // loads the modal shows a loading state and the Save button stays off.
-  const handleOpenModal = (target = null) => {
+  // loads the detail surface shows a loading state and the Save button stays off.
+  const handleOpenDetail = (target = null) => {
     setNameAttempted(false);
     setFieldValidity({});
     resetFaviconStaging();
@@ -361,20 +361,20 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       setEditingTarget(null);
       setModalLoading(false);
       setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(null, settings) });
-      setShowModal(true);
+      setShowDetail(true);
       return;
     }
     const nonce = ++openNonceRef.current;
     setEditingTarget(target);
     setModalLoading(true);
     setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(target.card, settings) });
-    setShowModal(true);
+    setShowDetail(true);
     loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id)
       .then(({ design }) => {
         if (nonce !== openNonceRef.current) return;
         if (!design) {
           showToast(t('admin.designs.error_save'), 'danger');
-          setShowModal(false);
+          setShowDetail(false);
           return;
         }
         setForm(formFromCard(design));
@@ -383,18 +383,18 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         console.error(err);
         if (nonce !== openNonceRef.current) return;
         showToast(t('admin.designs.error_save'), 'danger');
-        setShowModal(false);
+        setShowDetail(false);
       })
       .finally(() => {
         if (nonce === openNonceRef.current) setModalLoading(false);
       });
   };
 
-  const handleCloseModal = () => {
+  const handleCloseDetail = () => {
     openNonceRef.current++;
     resetFaviconStaging();
     resetPendingUploads();
-    setShowModal(false);
+    setShowDetail(false);
   };
 
   const isDefaultTarget = editingTarget?.kind === 'default';
@@ -489,7 +489,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
     // Backstop re-validation at save time: the fields also report validity
     // live through CodeEditorField, but a value that never changed since the
-    // modal opened must still block the save. Only fields whose overwrite
+    // detail surface opened must still block the save. Only fields whose overwrite
     // switch is ON are validated — a hidden field's stored value is unused
     // (surface 1 applies instead) and must not block the save.
     const headerError = form.overwriteHeader ? validateCode('html', form.headerHtml, t) : null;
@@ -558,7 +558,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       resetFaviconStaging();
       resetPendingUploads();
       showToast(t('admin.designs.toast_saved'), 'success');
-      setShowModal(false);
+      setShowDetail(false);
     } catch (err) {
       console.error(err);
       showToast(t('admin.designs.error_save'), 'danger');
@@ -575,7 +575,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         showToast(t('admin.designs.error_save'), 'danger');
         return;
       }
-      // The description field was removed from the modal (F): a clone must
+      // The description field was removed from the editor (F): a clone must
       // not carry the stale, now uneditable value along.
       const { id: _id, description: _description, ...data } = full;
       await createDesign({
@@ -669,19 +669,19 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     window.open(`/?preview_design=${designId}`, '_blank');
   };
 
-  // ── B2: see / apply the design being edited, from the modal ─────────────
+  // ── B2: see / apply the design being edited, from the detail surface ────
   // The theme value is the built-in key ('dark'/'light'/'neutral') for a
   // built-in card and the record id for a custom one. Applying a design only
   // makes sense when it can actually render: built-in cards always can, a
   // custom design only while it is active (an inactive one falls back to the
   // forum default, so offering the buttons would silently do nothing).
-  const modalThemeValue = isDefaultTarget ? editingTarget?.key : editingTarget?.id;
-  const canApplyModalDesign = Boolean(editingTarget) && (isDefaultTarget || form.isActive);
+  const detailThemeValue = isDefaultTarget ? editingTarget?.key : editingTarget?.id;
+  const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || form.isActive);
 
   const handleSetAsMyTheme = async () => {
-    if (!modalThemeValue) return;
+    if (!detailThemeValue) return;
     try {
-      await updateMySettings({ theme: modalThemeValue });
+      await updateMySettings({ theme: detailThemeValue });
       showToast(t('admin.designs.toast_theme_set'), 'success');
     } catch (err) {
       console.error(err);
@@ -692,12 +692,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // Same warning as the Default design select: making another design the
   // forum default while a force is on turns the force off when the new
   // default is saved. Nothing is applied until the admin confirms.
-  const applyModalDefault = async () => {
-    if (!modalThemeValue) return;
+  const applyDetailDefault = async () => {
+    if (!detailThemeValue) return;
     try {
-      const next = { ...settings, defaultDesignId: modalThemeValue };
+      const next = { ...settings, defaultDesignId: detailThemeValue };
       await updateSettings(next);
-      setSettings((prev) => ({ ...prev, defaultDesignId: modalThemeValue }));
+      setSettings((prev) => ({ ...prev, defaultDesignId: detailThemeValue }));
       showToast(t('admin.designs.toast_default_set'), 'success');
     } catch (err) {
       console.error(err);
@@ -706,17 +706,17 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   };
 
   const handleSetAsForumDefault = async () => {
-    if (!modalThemeValue) return;
-    if (forceSnapshot.designForceEnabled && modalThemeValue !== forceSnapshot.defaultDesignId) {
+    if (!detailThemeValue) return;
+    if (forceSnapshot.designForceEnabled && detailThemeValue !== forceSnapshot.defaultDesignId) {
       setConfirmState({
         show: true,
         title: t('admin.designs.force_change_warning_title'),
         message: t('admin.designs.force_change_warning_message'),
-        onConfirm: () => { void applyModalDefault(); },
+        onConfirm: () => { void applyDetailDefault(); },
       });
       return;
     }
-    await applyModalDefault();
+    await applyDetailDefault();
   };
 
   const showInListDisabled = !isDefaultTarget && (!editingTarget || !form.isActive);
@@ -1051,7 +1051,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
   // D: one component, three pages. `surface` picks which surface this page
   // shows ('defaults' | 'custom' | 'builtin'); 'all' renders everything, as
-  // the old single tab did. The edit modal and the confirmation modals are
+  // the old single tab did. The edit surface and the confirmation modals are
   // shared by all three pages.
   const surfaceTitle = {
     defaults: t('admin.designs.defaults_title'),
@@ -1060,8 +1060,15 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     all: t('admin.designs.title'),
   }[surface] || t('admin.designs.title');
 
+  // Title of the detail surface: create, or the design being edited.
+  const detailTitle = editingTarget
+    ? (isDefaultTarget ? t('admin.designs.modal_edit_default') : t('admin.designs.modal_edit'))
+    : t('admin.designs.modal_create');
+
   return (
     <div className="designs-tab">
+      {!showDetail && (
+      <>
       <div className="designs-header">
         <h4 className="designs-header__title">
           <Palette size={22} />
@@ -1071,7 +1078,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <button
             type="button"
             className="admin-btn admin-btn--primary"
-            onClick={() => handleOpenModal()}
+            onClick={() => handleOpenDetail()}
           >
             <PlusCircle size={18} />
             <span>{t('admin.designs.create_btn')}</span>
@@ -1091,7 +1098,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             {designs.map((design) => (
               <article
                 key={design.id}
-                className={`designs-card ${!design.isActive ? 'designs-card--inactive' : ''}`}
+                className={`designs-card designs-card--clickable ${!design.isActive ? 'designs-card--inactive' : ''}`}
+                onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
               >
                 {design.bgDefaultUrl ? (
                   <div className="designs-card__cover">
@@ -1119,7 +1127,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   {t('admin.designs.modal_base_theme')}: {builtinThemeLabel(resolveDesignBaseTheme(design, settings))}
                 </p>
 
-                <div className="designs-card__actions">
+                <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     className={`admin-btn admin-btn--ghost admin-btn--icon ${
@@ -1143,7 +1151,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   <button
                     type="button"
                     className="admin-btn admin-btn--ghost admin-btn--icon"
-                    onClick={() => handleOpenModal({ kind: 'custom', id: design.id, card: design })}
+                    onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
                     title={t('admin.designs.edit')}
                     aria-label={t('admin.designs.edit')}
                   >
@@ -1184,7 +1192,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         ) : (
           <div className="designs-grid">
             {defaultDesigns.map((card) => (
-              <article key={card.id || card.key} className="designs-card">
+              <article
+                key={card.id || card.key}
+                className="designs-card designs-card--clickable"
+                onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
+              >
                 {card.bgDefaultUrl ? (
                   <div className="designs-card__cover">
                     <img
@@ -1200,7 +1212,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   {!card.bgDefaultUrl && renderBuiltinBadges(card)}
                 </div>
 
-                <div className="designs-card__actions">
+                <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--preview"
@@ -1213,7 +1225,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   <button
                     type="button"
                     className="admin-btn admin-btn--ghost admin-btn--icon"
-                    onClick={() => handleOpenModal({ kind: 'default', id: card.id, key: card.key, card })}
+                    onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
                     title={t('admin.designs.edit')}
                     aria-label={t('admin.designs.edit')}
                   >
@@ -1235,66 +1247,26 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         )}
       </section>
       )}
+      </>
+      )}
 
-      {/* Edit/Create Modal */}
-      <ForumModal
-        show={showModal}
-        onHide={handleCloseModal}
-        size="lg"
-        title={editingTarget
-          ? (isDefaultTarget ? t('admin.designs.modal_edit_default') : t('admin.designs.modal_edit'))
-          : t('admin.designs.modal_create')}
-        bodyClassName=""
-        footerClassName=""
-        footer={
-          <>
-            {editingTarget && (
-              <span className="designs-modal-footer__try">
-                <button
-                  type="button"
-                  className="admin-btn admin-btn--secondary"
-                  onClick={() => handlePreview(editingTarget.id)}
-                >
-                  {t('admin.designs.preview')}
-                </button>
-                {canApplyModalDesign && (
-                  <>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn--secondary"
-                      onClick={handleSetAsMyTheme}
-                    >
-                      {t('admin.designs.set_as_my_theme')}
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn--secondary"
-                      onClick={handleSetAsForumDefault}
-                    >
-                      {t('admin.designs.set_as_forum_default')}
-                    </button>
-                  </>
-                )}
-              </span>
-            )}
-            <button
-              type="button"
-              className="admin-btn admin-btn--secondary"
-              onClick={handleCloseModal}
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className="admin-btn admin-btn--primary"
-              onClick={handleSave}
-              disabled={modalLoading || !form.name.trim() || saveBlocked}
-            >
-              {t('admin.designs.save_btn')}
-            </button>
-          </>
-        }
-      >
+      {/* Edit/Create detail surface — a card opens here, not in a modal. */}
+      {showDetail && (
+      <div className="designs-detail">
+        <div className="designs-detail__header">
+          <button
+            type="button"
+            className="admin-btn admin-btn--ghost"
+            onClick={handleCloseDetail}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span>{t('admin.designs.back_to_list')}</span>
+          </button>
+          <h4 className="designs-header__title">
+            <Palette size={22} />
+            <span>{detailTitle}</span>
+          </h4>
+        </div>
         <form
           className="admin-form"
           onSubmit={(e) => {
@@ -1302,11 +1274,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             handleSave();
           }}
         >
-          {modalLoading && (
+          {detailLoading && (
             <div className="admin-muted">{t('common.loading')}</div>
           )}
-          <section className="designs-modal-section" aria-label={t('admin.designs.section_general')}>
-          <h5 className="designs-modal-section__title">{t('admin.designs.section_general')}</h5>
+          <section className="designs-detail-section" aria-label={t('admin.designs.section_general')}>
+          <h5 className="designs-detail-section__title">{t('admin.designs.section_general')}</h5>
           {!isDefaultTarget && (
             <div className="admin-form__group">
               <label className="admin-form__label" htmlFor="design-base-theme">
@@ -1364,7 +1336,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </div>
         </section>
 
-        <section className="designs-modal-section" aria-label={t('admin.designs.background_title')}>
+        <section className="designs-detail-section" aria-label={t('admin.designs.background_title')}>
           <details className="designs-bg-section">
             <summary className="designs-bg-section__summary">
               {t('admin.designs.background_title')}
@@ -1395,8 +1367,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </details>
         </section>
 
-        <section className="designs-modal-section" aria-label={t('admin.designs.section_content')}>
-          <h5 className="designs-modal-section__title">{t('admin.designs.section_content')}</h5>
+        <section className="designs-detail-section" aria-label={t('admin.designs.section_content')}>
+          <h5 className="designs-detail-section__title">{t('admin.designs.section_content')}</h5>
           <OverwriteField
             label={t('admin.designs.overwrite_header')}
             overwrite={form.overwriteHeader}
@@ -1458,7 +1430,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 {t('admin.designs.modal_favicon')}
               </label>
               <FaviconUploader
-                key={`${editingTarget?.id || editingTarget?.key || 'new'}-${showModal}`}
+                key={`${editingTarget?.id || editingTarget?.key || 'new'}-${showDetail}`}
                 id="design-favicon"
                 value={faviconPreview || form.faviconUrl}
                 onUpload={handleFaviconUpload}
@@ -1535,8 +1507,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
         </section>
 
-        <section className="designs-modal-section" aria-label={t('admin.designs.section_code')}>
-          <h5 className="designs-modal-section__title">{t('admin.designs.section_code')}</h5>
+        <section className="designs-detail-section" aria-label={t('admin.designs.section_code')}>
+          <h5 className="designs-detail-section__title">{t('admin.designs.section_code')}</h5>
           <OverwriteField
             label={t('admin.designs.overwrite_css')}
             overwrite={form.overwriteCss}
@@ -1571,7 +1543,54 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         </section>
 
         </form>
-      </ForumModal>
+        <div className="designs-detail__actions">
+          {editingTarget && (
+            <span className="designs-detail__try">
+              <button
+                type="button"
+                className="admin-btn admin-btn--secondary"
+                onClick={() => handlePreview(editingTarget.id)}
+              >
+                {t('admin.designs.preview')}
+              </button>
+              {canApplyDetailDesign && (
+                <>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--secondary"
+                    onClick={handleSetAsMyTheme}
+                  >
+                    {t('admin.designs.set_as_my_theme')}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--secondary"
+                    onClick={handleSetAsForumDefault}
+                  >
+                    {t('admin.designs.set_as_forum_default')}
+                  </button>
+                </>
+              )}
+            </span>
+          )}
+          <button
+            type="button"
+            className="admin-btn admin-btn--secondary"
+            onClick={handleCloseDetail}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="admin-btn admin-btn--primary"
+            onClick={handleSave}
+            disabled={detailLoading || !form.name.trim() || saveBlocked}
+          >
+            {t('admin.designs.save_btn')}
+          </button>
+        </div>
+      </div>
+      )}
 
       {/* Deactivate Replacement Modal */}
       <ForumModal

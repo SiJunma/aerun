@@ -68,6 +68,12 @@
   border-color: color-mix(in srgb, var(--primary-color) 40%, var(--border-color));
 }
 
+/* The whole card opens the detail surface (the action buttons stop the
+   click) — the pointer says so. */
+.designs-card--clickable {
+  cursor: pointer;
+}
+
 .designs-card--inactive {
   border-style: dashed;
   background-color: color-mix(in srgb, var(--card-bg) 92%, var(--block-bg));
@@ -258,6 +264,35 @@
   gap: 1rem;
 }
 
+/* ── Detail surface (edit/create, replaces the old modal) ─────────────── */
+/* A card opens here instead of in a modal: the list stays behind the Back
+   button, and the form gets the full width of the tab. */
+
+.designs-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  /* Lets the code editors inside shrink instead of overflowing the tab. */
+  min-width: 0;
+}
+
+.designs-detail__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.designs-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
 .designs-card__badge--builtin {
   background-color: rgba(var(--primary-rgb), 0.1);
   color: var(--content-link-color);
@@ -281,11 +316,11 @@
 }
 
 /* ── Modal sections (E) ──────────────────────────────────────────────────── */
-/* The edit modal reads as distinct blocks: each section has a heading and
-   is divided from the next by a border, so the overwrite switches and their
-   fields do not run together into one long form. */
+/* The detail surface reads as distinct blocks: each section has a heading
+   and is divided from the next by a border, so the overwrite switches and
+   their fields do not run together into one long form. */
 
-.designs-modal-section {
+.designs-detail-section {
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -294,28 +329,28 @@
   border-bottom: 1px solid var(--border-color);
 }
 
-.designs-modal-section:last-child {
+.designs-detail-section:last-child {
   padding-bottom: 0;
   margin-bottom: 0;
   border-bottom: none;
 }
 
-.designs-modal-section__title {
+.designs-detail-section__title {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
   color: var(--text-color);
 }
 
-/* B2 actions in the modal footer sit on the left, clear of Cancel/Save. */
-.designs-modal-footer__try {
+/* B2 actions in the detail footer sit on the left, clear of Cancel/Save. */
+.designs-detail__try {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-right: auto;
 }
 
-/* ── Background section (modal) ──────────────────────────────────────────── */
+/* ── Background section (detail surface) ─────────────────────────────────── */
 
 .designs-bg-section {
   border: 1px solid var(--input-border);

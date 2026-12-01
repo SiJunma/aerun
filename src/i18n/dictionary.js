@@ -1643,6 +1643,7 @@ export const translations = {
       designs: {
         title: "Appearance",
         create_btn: "Create Design",
+        back_to_list: "Back to designs",
         modal_create: "Create Custom Design",
         modal_edit: "Edit Design",
         modal_name: "Design Name",
@@ -3552,6 +3553,7 @@ export const translations = {
       designs: {
         title: "Оформление",
         create_btn: "Создать дизайн",
+        back_to_list: "Назад к дизайнам",
         modal_create: "Создать кастомный дизайн",
         modal_edit: "Редактировать дизайн",
         modal_name: "Название дизайна",
