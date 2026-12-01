@@ -1771,7 +1771,7 @@ export default function TopicPage() {
 
       <section
         id="topic-posts"
-        key={isPageLoading ? 'posts-loading' : 'posts-loaded'}
+        key={isPageLoading ? 'posts-loading' : `posts-loaded-${currentPage}`}
         className="topic-posts-list topic-posts list-enter"
       >
         {postsLoadError && posts.length === 0 ? (
