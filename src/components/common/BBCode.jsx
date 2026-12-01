@@ -127,7 +127,6 @@ const BBCodeSpoiler = ({ title, children, t }) => {
         ref={headerRef}
         className="bbcode-spoiler-header"
         onClick={toggle}
-        style={{ cursor: 'pointer' }}
       >
         <span className="spoiler-title">
           {title || t('bbcode.spoiler_default')}
@@ -136,11 +135,11 @@ const BBCodeSpoiler = ({ title, children, t }) => {
           {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </span>
       </div>
-      {isOpen && (
+      <div className="bbcode-spoiler-content-wrap" aria-hidden={!isOpen}>
         <div className="bbcode-spoiler-content">
           {children}
         </div>
-      )}
+      </div>
     </div>
   );
 };

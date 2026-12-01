@@ -1549,6 +1549,7 @@ strike:hover,
   background: rgba(var(--primary-rgb), 0.05);
   transition: background 0.2s ease;
   user-select: none;
+  cursor: pointer;
   color: var(--text-color);
   border-bottom: 1px solid var(--border-color);
 }
@@ -1573,9 +1574,40 @@ strike:hover,
   opacity: 0.5;
 }
 
+/* Smooth spoiler reveal: the content stays mounted and unfolds via
+   grid rows + opacity, so opening grows the page gradually instead of
+   jumping a full block in at once. Visibility flips only after the
+   closing transition, so collapsed content is not focusable. The
+   header-position pin in BBCode.jsx keeps correcting while the spoiler
+   grows (ResizeObserver), so the first-open scroll fix still holds. */
+.bbcode-spoiler-content-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--motion-duration-medium) var(--motion-easing),
+    visibility 0s linear var(--motion-duration-medium);
+}
+
+.bbcode-spoiler.is-open .bbcode-spoiler-content-wrap {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--motion-duration-medium) var(--motion-easing),
+    visibility 0s;
+}
+
 .bbcode-spoiler-content {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
   background: var(--card-bg);
   padding: 0.5rem;
+  transition: opacity var(--motion-duration-medium) var(--motion-easing);
+}
+
+.bbcode-spoiler.is-open .bbcode-spoiler-content {
+  opacity: 1;
 }
 
 /* Hide Tag Styles */
@@ -2750,6 +2782,104 @@ a.rep-preview-name:hover {
   }
 }
 
+/* ── Motion: target pulse, page/list enter, modal & toast enter ────────
+   Durations and easing come from the --motion-* tokens in
+   theme-variables.css. */
+
+/* Target-post pulse: the post a jump link lands on scales briefly.
+   The class is added by the jump logic and removed after a timeout;
+   the animation runs once and ends at the natural scale. */
+.highlight-target-post {
+  animation: post-target-pulse var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes post-target-pulse {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.02);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Page enter: short fade when a route mounts. No exit animation:
+   navigation never waits for the leaving page. The wrapper in App.jsx
+   is keyed by pathname, so the animation replays per route change. */
+.page-enter {
+  animation: page-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* List enter: fade + small rise for list rows on first mount only.
+   No stagger: long lists must not trail behind the reader. */
+.list-enter {
+  animation: list-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes list-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Modal enter: fade + slight rise/scale of the dialog on open. There is
+   deliberately no exit animation (see ForumModal): the modal unmounts
+   synchronously on close. The animation targets .modal-content, not
+   .modal-dialog, so it never fights the default dialog transition. */
+.forum-modal-enter .modal-content {
+  animation: modal-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Toast enter: short fade/slide on appearance. Display duration
+   (4000 ms) is unchanged. */
+.global-toast {
+  animation: toast-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Global Preloader & Animations */
 @keyframes preloader-pulse {
   0% {
@@ -3038,28 +3168,6 @@ a.rep-preview-name:hover {
    on every page using LastPostInfo (MainPage, CategoryPage/TopicRow).
    Single owner is now author-meta.css; this copy is commented out so
    it cannot re-apply the bleed + !important hover on top of it. */
-
-/* Forum Topic Navigation Jumping Logic */
-.topic-jump-loading .topic-content-wrapper {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.skeleton-jump-placeholder {
-  background-color: var(--bg-color);
-  pointer-events: none;
-  animation: skeleton-fade-in 0.3s ease-out;
-}
-
-@keyframes skeleton-fade-in {
-  from {
-    opacity: 0.5;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
 
 .topic-description,
 .topic-meta-bar,
@@ -4570,4 +4678,17 @@ kbd {
 
 .dm-unread-badge:empty {
   display: inline-flex !important;
+}
+
+/* Reduced motion: switch off animation and transitions globally.
+   Layout and content are unchanged; only movement is removed. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

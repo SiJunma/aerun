@@ -97,6 +97,9 @@ export const TopicPostCard = ({
               <div className="post-author__role">
                 <Skeleton width={84} height="1rem" />
               </div>
+              <div className="post-author__contact">
+                <Skeleton width={64} height="1rem" />
+              </div>
             </div>
           </aside>
           <div className="post-body">

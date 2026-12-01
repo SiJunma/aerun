@@ -30,6 +30,14 @@ body {
    --forum-footer-bg: var(--footer-bg);
    --link-hover-color: var(--nav-link-hover-color);
 
+   /* ── Motion tokens ────────────────────────────────────────────── */
+   /* Short durations for enter/hover animations. New animation code
+      reads these instead of hardcoding durations; existing rules are
+      left as they are. */
+   --motion-duration-fast: 150ms;
+   --motion-duration-medium: 200ms;
+   --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+
    /* ── Semantic status colors (for badges, alerts, etc.) ──────── */
    --success-bg: #d1e7dd;
    --success-text: #0f5132;

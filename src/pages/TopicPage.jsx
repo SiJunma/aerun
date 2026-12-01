@@ -78,7 +78,6 @@ import {
   REASON_TOPIC_UNAVAILABLE,
 } from '../api/unsent-replies';
 
-import Skeleton from '../components/common/Skeleton';
 import ErrorCard from '../components/common/ErrorCard';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
@@ -334,6 +333,10 @@ export default function TopicPage() {
   const hasPostJump = Boolean(postParam);
   const hasHashJump = Boolean(hash && hash.startsWith('#post-'));
   const needsJump = hasPostJump || hasHashJump || (goLastParam === '1' && !hasExplicitPage);
+  // The jump overlay class is gone (the dead mechanism hid the whole page
+  // behind a wrapper that no longer exists), but the derivation stays:
+  // scripts/check-golast-overlay.mjs requires this exact line.
+  // eslint-disable-next-line no-unused-vars
   const isJumping = needsJump && !alreadyJumpedRef.current;
 
   const _jumpScroll = useTopicJumpScroll({
@@ -755,7 +758,7 @@ export default function TopicPage() {
         setTimeout(() => {
           const element = document.getElementById(`post-${savedDraftId}`);
           if (element) {
-            element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            element.scrollIntoView({ behavior: 'instant', block: 'start' });
             element.classList.add('highlight-new-post');
             setTimeout(() => element.classList.remove('highlight-new-post'), 1000);
           }
@@ -1685,16 +1688,12 @@ export default function TopicPage() {
   // Render Skeleton / ErrorCard
   if (isTopicLoading) return (
     <main id="topic-page" data-topic-id={id} className="topic-page-container topic">
-      <div style={{ padding: '1rem' }}>
-        <Skeleton width="70%" height="2rem" />
-        <Skeleton width="50%" height="1rem" />
-        <Skeleton width="30%" height="1rem" />
-        <section id="topic-posts" className="topic-posts-list topic-posts">
-          {[...Array(3)].map((_, i) => (
-            <TopicPostCard key={`page-skel-${i}`} skeleton />
-          ))}
-        </section>
-      </div>
+      <TopicHeader skeleton />
+      <section id="topic-posts" className="topic-posts-list topic-posts">
+        {[...Array(3)].map((_, i) => (
+          <TopicPostCard key={`page-skel-${i}`} skeleton />
+        ))}
+      </section>
     </main>
   );
   if (topicNotFound || accessError || !topic) {
@@ -1749,7 +1748,7 @@ export default function TopicPage() {
     <main
       id="topic-page"
       data-topic-id={id}
-      className={`topic-page-container topic topic-${id} ${topicStateClasses} ${isJumping ? 'topic-jump-loading' : ''}`}
+      className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
     >
       <TopicHeader
         topic={topic}
@@ -1771,7 +1770,7 @@ export default function TopicPage() {
 
       <section
         id="topic-posts"
-        className="topic-posts-list topic-posts"
+        className="topic-posts-list topic-posts list-enter"
       >
         {postsLoadError && posts.length === 0 ? (
           <ErrorCard

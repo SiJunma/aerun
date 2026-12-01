@@ -105,6 +105,9 @@ const App = () => {
   // account, and a null uid is the honest "signed out" answer the banner already
   // handles by rendering nothing.
   const { user } = useAuth();
+  // Keyed by pathname so the page-enter fade replays on every route change.
+  // No exit animation: navigation never waits for the leaving page.
+  const { pathname } = useLocation();
 
   return (
     <>
@@ -117,6 +120,7 @@ const App = () => {
           router, because the case that needs it most is the one where the topic
           page no longer exists to show it on. */}
       <UnsentReplyNotice />
+      <div key={pathname} className="page-enter">
       <Routes>
         {/* Public Routes */}
         <Route path="/login" element={<LoginPage />} />
@@ -161,6 +165,7 @@ const App = () => {
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>
 
       {/* Mounted OUTSIDE the router, on purpose. A degraded transport is not a
           property of a page: a member reading a topic never opens Notifications,

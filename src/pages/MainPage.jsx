@@ -274,7 +274,7 @@ const MainPage = () => {
         }
 
         return (
-          <main id="forum-main" className="forum-main">
+          <main id="forum-main" className="forum-main list-enter">
             {groupsWithCats.map(group =>
               renderCategoryGroup(
                 visibleCats.filter(cat => cat.group_id === group.id),

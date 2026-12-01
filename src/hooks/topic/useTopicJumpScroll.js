@@ -98,9 +98,11 @@ export const useTopicJumpScroll = ({
     if (targetId) {
       const el = document.getElementById(targetId);
       if (el) {
-        // Нативный скролл: браузер сам учтёт scroll-margin-top: 85px
-        // (.topic-post, topic-view.css) и удержит цель при догрузке картинок выше.
-        el.scrollIntoView({ block: 'start' });
+        // Native scroll: the browser applies scroll-margin-top: 85px
+        // (.topic-post, topic-view.css) and holds the target while images
+        // above it finish loading. Instant, not smooth: a deep link lands
+        // on its post at once instead of scrolling through the whole page.
+        el.scrollIntoView({ behavior: 'instant', block: 'start' });
         el.classList.add('highlight-target-post');
         setTimeout(() => el.classList.remove('highlight-target-post'), 2500);
         setAlreadyJumped(true);

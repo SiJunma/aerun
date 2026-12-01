@@ -142,6 +142,7 @@
   height: 6px;
   border-radius: 50%;
   background-color: #000000;
+  margin-right: 0.25rem;
   animation: pulse 1.5s infinite;
 }
 

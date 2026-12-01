@@ -178,7 +178,7 @@ const Navigation = () => {
         <div id="forum-user-links" className="forum-user-links d-flex align-items-center gap-2 gap-md-3 order-lg-3 ms-auto">
           {settings?.maintenanceMode && (
             <Badge bg="warning" text="dark" className="d-none d-sm-flex align-items-center gap-1 shadow-sm px-2 py-1" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>
-              <div className="bg-dark rounded-circle me-1" style={{ width: '6px', height: '6px', animation: 'pulse 1.5s infinite' }}></div>
+              <div className="maintenance-pulse-dot"></div>
               {t('navbar.maintenance')}
             </Badge>
           )}

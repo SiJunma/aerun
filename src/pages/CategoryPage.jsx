@@ -296,7 +296,7 @@ const CategoryPage = () => {
               {/* <span className="category-col--views">{t('forum.views')}</span> */}
               <span className="category-col--lastpost">{t('forum.last_post')}</span>
             </div>
-            <div className="topic-list">
+            <div className="topic-list list-enter">
               {currentTopics.map(topic => (
                 <TopicRow
                   key={topic.id}
