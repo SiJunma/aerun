@@ -1267,6 +1267,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             <span>{detailTitle}</span>
           </h4>
         </div>
+        <section className="designs-surface">
         <form
           className="admin-form"
           onSubmit={(e) => {
@@ -1543,6 +1544,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         </section>
 
         </form>
+        </section>
         <div className="designs-detail__actions">
           {editingTarget && (
             <span className="designs-detail__try">
