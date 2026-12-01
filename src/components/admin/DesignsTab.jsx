@@ -840,12 +840,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   );
 
   const renderSurface1 = () => (
-    <section className="designs-surface" aria-label={t('admin.designs.defaults_title')}>
+    <>
       <p className="admin-form__hint">{t('admin.designs.defaults_desc')}</p>
-      <div className="admin-form">
-        {/* Blocks separated by a divider line with air, not cards:
-            the card padding doubled up with the surface padding. */}
-        <section className="admin-form designs-defaults-section">
+      {/* Cards exactly like PushSettingsTab: a section is a card, the form
+          lives in the card body — and there is no outer .admin-form wrapper
+          (the tab itself stacks the cards with its own gap), so no
+          admin-form sits inside another admin-form. */}
+      <section className="admin-card">
+        <div className="admin-card__body admin-form">
         <div className="admin-form__group">
           <label className="admin-form__label" htmlFor="defaults-forum-title">
             {t('admin.designs.modal_title')}
@@ -858,9 +860,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
           />
         </div>
+      </div>
         </section>
 
-        <section className="admin-form designs-defaults-section">
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
         <CodeEditorField
           id="defaults-header"
           language="html"
@@ -870,9 +874,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           onValidityChange={setS1ValidityFor('header')}
           minHeight="120px"
         />
+      </div>
         </section>
 
-        <section className="admin-form designs-defaults-section">
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
         <CodeEditorField
           id="defaults-footer"
           language="html"
@@ -890,9 +896,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             <div className="designs-preview designs-preview--empty">{t('admin.designs.footer_preview_empty')}</div>
           )}
         </div>
+      </div>
         </section>
 
-        <section className="admin-form designs-defaults-section">
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
         <div className="admin-form__group">
           <label className="admin-form__label" htmlFor="defaults-favicon">
             {t('admin.designs.modal_favicon')}
@@ -906,9 +914,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             disabled={s1Saving}
           />
         </div>
+      </div>
         </section>
 
-        <section className="admin-form designs-defaults-section">
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
           <h3 className="admin-subtitle">{t('admin.settings.identity_placeholders')}</h3>
           <div className="admin-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
           <div className="designs-form__row">
@@ -961,9 +971,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             )}
           </div>
         </div>
+      </div>
         </section>
 
-        <section className="admin-form designs-defaults-section">
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
           <h3 className="admin-subtitle">{t('admin.designs.default_design')}</h3>
         <div className="admin-form__group">
           <label className="admin-switch" htmlFor="defaults-allow-custom">
@@ -1021,9 +1033,10 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           {forceToggleHint && <div className="admin-form__hint">{forceToggleHint}</div>}
         </div>
 
+      </div>
         </section>
 
-        <div>
+        <div className="admin-actions">
           <button
             type="button"
             className="admin-btn admin-btn--primary"
@@ -1033,8 +1046,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             {s1Saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
           </button>
         </div>
-      </div>
-    </section>
+  </>
   );
 
   // D: one component, three pages. `surface` picks which surface this page
