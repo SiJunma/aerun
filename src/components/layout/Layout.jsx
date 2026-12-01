@@ -68,10 +68,10 @@ const Layout = ({ children }) => {
           )}
         </div>
         {!isAdminRoute && (
-          <footer id="forum-about" className="forum-about footer-custom py-2 text-center">
+          <footer id="forum-about" className="forum-about footer-custom">
             <Container>
               <RawHtml className="forum-custom-footer" html={resolvedDesign?.footerHtml} />
-              <p className="mb-0 small">
+              <p className="forum-about__copyright">
                 &copy; {new Date().getFullYear()} {forumTitle}
               </p>
             </Container>

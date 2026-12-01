@@ -176,4 +176,13 @@
   padding: 0.75rem 1rem;
   text-align: center;
   margin-top: auto;
+  flex-shrink: 0;
+}
+
+/* Copyright line: replaces Bootstrap's .mb-0 .small — same zero margins,
+   but a full 14px, never smaller, in the theme footer text colour. */
+.forum-about__copyright {
+  margin: 0;
+  font-size: 14px;
+  color: var(--forum-footer-text);
 }

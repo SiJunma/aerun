@@ -206,21 +206,6 @@ body {
   }
 }
 
-.footer-custom {
-  flex-shrink: 0;
-  background-color: var(--footer-bg) !important;
-  border-top: 1px solid var(--footer-border) !important;
-  color: var(--text-color) !important;
-}
-
-[data-theme='dark'] .footer-custom {
-  color: #94a3b8 !important;
-}
-
-[data-theme='neutral'] .footer-custom {
-  color: #a68a64 !important;
-}
-
 a {
   color: var(--link-color);
   text-decoration: none;
