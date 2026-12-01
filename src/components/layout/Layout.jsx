@@ -4,7 +4,6 @@ import { Container } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
-import ForumBackground from './ForumBackground';
 import { useLocation, Link } from 'react-router-dom';
 import ConnectionStatusBanner from '../common/ConnectionStatusBanner';
 import EmailVerificationBanner from '../common/EmailVerificationBanner';
@@ -33,8 +32,6 @@ const Layout = ({ children }) => {
   return (
     <div id="forum-wrapper" className="forum-wrapper">
       <div id="forum" className="forum">
-        <ForumBackground />
-
         <div className="app-wrapper">
           <ConnectionStatusBanner />
           <Navigation />

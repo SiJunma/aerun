@@ -24,6 +24,7 @@ import MessagesPage from './pages/MessagesPage';
 import SkeletonDebugPage from './pages/SkeletonDebugPage';
 import { useAuth } from './contexts/AuthProvider';
 import GlobalModals from './components/common/GlobalModals';
+import ForumBackground from './components/layout/ForumBackground';
 import UnsentReplyNotice from './components/common/UnsentReplyNotice';
 import PwaManifestLink from './components/PwaManifestLink';
 import RealtimeStatusBanner from './components/common/RealtimeStatusBanner';
@@ -108,6 +109,13 @@ const App = () => {
   // Keyed by pathname so the page-enter fade replays on every route change.
   // No exit animation: navigation never waits for the leaving page.
   const { pathname } = useLocation();
+  // The auth routes (/login, /register, /auth/*) render without Layout, so
+  // they never had a forum background — keep it that way.
+  const showForumBackground = !(
+    pathname === '/login'
+    || pathname === '/register'
+    || pathname.startsWith('/auth/')
+  );
 
   return (
     <>
@@ -115,6 +123,15 @@ const App = () => {
       <PwaManifestLink />
       <ScrollToTop />
       <PreviewDesignKeeper />
+      {/* The forum background lives HERE, outside the .page-enter wrapper,
+          on purpose. It is a fixed <img> (see .forum-bg-img): any transform
+          on an ancestor — and the page-enter animation IS a transform for
+          300ms on every route change — turns it into a scrolling image
+          relative to that ancestor. The wrapper is also keyed by pathname,
+          so the background used to be destroyed and re-created (and its
+          image re-fetched) on every navigation. Up here it mounts once and
+          stays fixed and loaded across route changes. */}
+      {showForumBackground && <ForumBackground />}
       <GlobalModals />
       {/* The rescue for a reply the forum never sent. Mounted HERE, outside the
           router, because the case that needs it most is the one where the topic
