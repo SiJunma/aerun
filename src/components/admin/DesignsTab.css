@@ -258,6 +258,14 @@
   gap: 1rem;
 }
 
+/* Default Settings sections: a divider line with air between blocks, not a
+ * card — the card padding doubled up with the surface padding. The last
+ * section needs no divider (the Save button follows it). */
+.designs-defaults-section:not(:last-of-type) {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
 .designs-card__badge--builtin {
   background-color: rgba(var(--primary-rgb), 0.1);
   color: var(--content-link-color);
