@@ -152,6 +152,7 @@ export default function TopicPage() {
     setAuthorStats,
     loadPosts,
     isPageLoading,
+    setIsPageLoading,
     postsLoadError,
     isFetchingPostsRef,
     skipNextLoadForPageRef,
@@ -369,13 +370,24 @@ export default function TopicPage() {
 
   const {
     handleOpenDm,
-    onPageChange,
+    onPageChange: onPageChangeRaw,
   } = useTopicDmAndNavigation({
     navigate,
     searchParams,
     setSearchParams,
     user,
   });
+
+  // Page flip: raise the loading flag synchronously in the click handler,
+  // in the same commit as the URL change — so the spinner replaces the old
+  // posts at once. Relying on effect 16 to raise it leaves one render with
+  // the new page number and the old posts (the section even remounts through
+  // the posts-loaded-${page} key and replays its fade), and the instant
+  // scroll-to-top lands the reader on a stale post before the spinner shows.
+  const onPageChange = useCallback((page, shouldScrollTop = false) => {
+    if (page !== currentPage) setIsPageLoading(true);
+    onPageChangeRaw(page, shouldScrollTop);
+  }, [currentPage, setIsPageLoading, onPageChangeRaw]);
 
   // 7. Reply form, Draft, and Mask state
   const [replyContent, setReplyContent] = useState('');

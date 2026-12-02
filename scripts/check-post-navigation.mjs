@@ -114,8 +114,8 @@ assert.match(postsHookSource, /skipNextLoadForPageRef\.current = resolvedPage;/,
   'the resolved page must arm the duplicate-fetch skip');
 assert.match(postsHookSource, /if \(resolvedPage === currentPage\) \{\s*\n\s*skipNextLoadForPageRef\.current = null;\s*\n\s*\}/,
   'a skip for the page already rendered must disarm immediately');
-assert.match(postsHookSource, /if \(skipNextLoadForPageRef\.current === pageToFetch\) \{\s*\n\s*skipNextLoadForPageRef\.current = null;\s*\n\s*return \[\];/,
-  'an armed skip must consume itself and skip the duplicate fetch');
+assert.match(postsHookSource, /if \(skipNextLoadForPageRef\.current === pageToFetch\) \{\s*\n\s*skipNextLoadForPageRef\.current = null;\s*\n(\s*\/\/[^\n]*\n)*\s*if \(isMountedRef\.current\) setIsPageLoading\(false\);\s*\n\s*return \[\];/,
+  'an armed skip must consume itself, clear the loading flag, and skip the duplicate fetch');
 
 // The rendered page is recorded, so the rest of the page can reason about it.
 assert.match(postsHookSource, /loadedPageRef\.current = activePage/, 'loadPosts must record the page it rendered');

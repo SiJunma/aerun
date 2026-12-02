@@ -85,6 +85,11 @@ export const useTopicPosts = ({
     // the duplicate fetch to avoid a second network request and a skeleton flash.
     if (skipNextLoadForPageRef.current === pageToFetch) {
       skipNextLoadForPageRef.current = null;
+      // No fetch will run for this page — its posts are already on screen
+      // (the deep-link tick that armed the skip delivered them). Clear the
+      // loading flag too, so a flag raised before this call (e.g. by the
+      // pagination click handler) can never leave a stuck spinner here.
+      if (isMountedRef.current) setIsPageLoading(false);
       return [];
     }
 
