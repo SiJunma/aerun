@@ -4690,15 +4690,26 @@ kbd {
   display: inline-flex !important;
 }
 
-/* Reduced motion: switch off animation and transitions globally.
-   Layout and content are unchanged; only movement is removed. */
+/* Reduced motion: the site must still look alive with the OS setting on.
+   A user must not have to change system settings to see the site as
+   designed — the reference forum does the same: its reduced-motion rules
+   are per-component, and its core UI animations keep running. So only the
+   fast repeated rotation is slowed to 3s (following the `.spin` precedent
+   in utilities.css); short functional micro-animations — page/list enter
+   fades, modal and toast enter, target-post pulse, skeleton shimmer,
+   spoiler reveal — keep running, and so do opacity pulses. Smooth
+   scrolling is still switched off. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  html {
     scroll-behavior: auto !important;
+  }
+
+  .preloader-spinner,
+  .forum-view-spinner,
+  .topic-form-loading .spinner,
+  .topic-btn__spinner,
+  .favicon-uploader__spin,
+  .visits-dashboard .spin {
+    animation-duration: 3s !important;
   }
 }
