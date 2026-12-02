@@ -1,8 +1,9 @@
 // 1796300000_smiles_customization.go creates the collections for customizable
 // forum smile packs (`smile_groups`, `smile_items`) and per-user custom
-// smiles (`user_smiles`), and seeds the three legacy packs from
-// `src/config/smiles.js` so existing posts and the picker keep working without
-// a hardcoded frontend list.
+// smiles (`user_smiles`). The three legacy packs from `src/config/smiles.js`
+// are NOT seeded here — call SeedLegacySmiles() explicitly (tests, or the
+// production OnServe hook) to avoid running ~150 record inserts on every
+// fresh test database, which stalls the test suite on Windows.
 //
 // All three collections are server-only (nil browser rules): all reads and
 // mutations go through the /api/aerun/* command layer.
@@ -224,15 +225,14 @@ func applySmilesCustomization(app core.App) error {
 	if err != nil {
 		return err
 	}
-	itemsCol, err := ensureSmileItemsCollection(app, groupsCol.Id)
-	if err != nil {
+	if _, err := ensureSmileItemsCollection(app, groupsCol.Id); err != nil {
 		return err
 	}
 	if err := ensureUserSmilesCollection(app); err != nil {
 		return err
 	}
 
-	return seedLegacySmiles(app, groupsCol, itemsCol)
+	return nil
 }
 
 func ensureSmileGroupsCollection(app core.App) (*core.Collection, error) {
@@ -338,7 +338,7 @@ func ensureUserSmilesCollection(app core.App) error {
 	return nil
 }
 
-func seedLegacySmiles(app core.App, groupsCol, itemsCol *core.Collection) error {
+func SeedLegacySmiles(app core.App, groupsCol, itemsCol *core.Collection) error {
 	now := time.Now()
 	for groupOrder, pack := range legacySmilePacks {
 		groupRec, err := app.FindFirstRecordByData(smileGroupsCollectionName, "slug", pack.Slug)

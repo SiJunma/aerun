@@ -30,6 +30,18 @@ func TestSmilesCustomizationSchemaAndSeed(t *testing.T) {
 		}
 	}
 
+	groupsCol, err := app.FindCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil {
+		t.Fatalf("smile_groups collection missing: %v", err)
+	}
+	itemsCol, err := app.FindCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil {
+		t.Fatalf("smile_items collection missing: %v", err)
+	}
+	if err := SeedLegacySmiles(app, groupsCol, itemsCol); err != nil {
+		t.Fatalf("seed legacy smiles: %v", err)
+	}
+
 	groups, err := app.FindAllRecords(smileGroupsCollectionName)
 	if err != nil {
 		t.Fatal(err)

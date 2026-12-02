@@ -16,6 +16,7 @@ import (
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/config"
+	"github.com/SiJunma/aerun/backend/internal/migrations"
 )
 
 const (
@@ -111,7 +112,12 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := verifyAuthorRefSchema(se.App); err != nil {
 			return err
 		}
-		// Sprint 2 task 3: the Google login follows the environment on every
+		// Seed legacy smile packs into the new collections (idempotent: skipped
+	// if groups/items already exist).
+	if err := seedSmilesOnBootstrap(se.App); err != nil {
+		return err
+	}
+	// Sprint 2 task 3: the Google login follows the environment on every
 		// startup (same defense-in-depth idea as the SMTP reset in OnBootstrap
 		// below). It runs here — after apis.Serve applied RunAllMigrations —
 		// so credentials that arrive after a first credential-less boot still
@@ -689,4 +695,19 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/ip-bans", adminCreateIPBanHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
 	group.POST("/admin/ip-bans/{id}/unban", adminUnbanIPHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
 	group.GET("/admin/ip-bans", adminListIPBansHandler).BindFunc(RequirePermission(auth.PermManageIPBans))
+}
+
+// seedSmilesOnBootstrap seeds the three legacy smile packs into the
+// smile_groups / smile_items collections. It is idempotent: existing
+// groups and items are skipped, so it is safe to call on every startup.
+func seedSmilesOnBootstrap(app core.App) error {
+	groupsCol, err := app.FindCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil || groupsCol == nil {
+		return nil // collections not yet created (migrations run before OnServe)
+	}
+	itemsCol, err := app.FindCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil || itemsCol == nil {
+		return nil
+	}
+	return migrations.SeedLegacySmiles(app, groupsCol, itemsCol)
 }

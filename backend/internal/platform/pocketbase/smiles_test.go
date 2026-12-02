@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/pocketbase/dbx"
+
+	"github.com/SiJunma/aerun/backend/internal/migrations"
 )
 
 func smileJSONCall(t testing.TB, method, targetURL, body, token, idemKey string) (int, map[string]any) {
@@ -98,6 +100,19 @@ func uploadSmileItemMultipart(t testing.TB, serverURL, token, groupID, code, fil
 func TestAdminSmilesLifecycleAndInvariants(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
+
+	// Seed legacy smile packs so the public /smiles endpoint has data.
+	groupsCol, err := app.FindCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil {
+		t.Fatalf("smile_groups collection missing: %v", err)
+	}
+	itemsCol, err := app.FindCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil {
+		t.Fatalf("smile_items collection missing: %v", err)
+	}
+	if err := migrations.SeedLegacySmiles(app, groupsCol, itemsCol); err != nil {
+		t.Fatalf("seed legacy smiles: %v", err)
+	}
 
 	tokens := seedIdentityFixtures(t, app)
 	ts := newTestServer(t, app)
@@ -239,6 +254,19 @@ func TestAdminSmilesLifecycleAndInvariants(t *testing.T) {
 func TestUserCustomSmilesCRUDLimitsAndIsolation(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
+
+	// Seed legacy smile packs so default codes (e.g. [possumhappy]) exist.
+	groupsCol, err := app.FindCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil {
+		t.Fatalf("smile_groups collection missing: %v", err)
+	}
+	itemsCol, err := app.FindCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil {
+		t.Fatalf("smile_items collection missing: %v", err)
+	}
+	if err := migrations.SeedLegacySmiles(app, groupsCol, itemsCol); err != nil {
+		t.Fatalf("seed legacy smiles: %v", err)
+	}
 
 	tokens := seedIdentityFixtures(t, app)
 	ts := newTestServer(t, app)
