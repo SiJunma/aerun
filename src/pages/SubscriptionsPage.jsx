@@ -10,6 +10,7 @@ import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { resolveField } from '../utils/text';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const SubscriptionsPage = () => {
   const { t, lang } = useI18n();
@@ -124,7 +125,7 @@ const SubscriptionsPage = () => {
       {displayLoading ? (
         <section id="forum-topic-list" className="forum-topic-list">
           <div className="forum-view-empty forum-view-loading">
-            <span className="forum-view-spinner" role="status" />
+            <ForumSpinner size="md" />
             {t('common.loading', 'Загрузка...')}
           </div>
         </section>

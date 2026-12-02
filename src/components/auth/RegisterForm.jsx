@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Form, Spinner, Alert } from 'react-bootstrap';
+import { Button, Form, Alert } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { describeAuthError } from '../../utils/auth-errors';
@@ -8,6 +8,7 @@ import { checkNicknameExists } from '../../api/forum';
 import { getGlobalSettings } from '../../api/admin';
 import { makeStorageKey } from '../../utils/storageScope';
 import { isEligibleCarriedTheme } from '../../utils/carriedTheme';
+import ForumSpinner from '../common/ForumSpinner';
 
 const RegisterForm = ({ onSuccess }) => {
   const { loginWithGoogle, registerWithEmail, settings } = useAuth();
@@ -259,7 +260,7 @@ const RegisterForm = ({ onSuccess }) => {
           disabled={loadingEmail || loadingGoogle || !email.trim() || !password.trim()}
           className="w-100 mb-4 fw-bold shadow-sm"
         >
-          {loadingEmail ? <Spinner size="sm" animation="border" /> : t('auth.sign_up_email')}
+          {loadingEmail ? <ForumSpinner size="sm" /> : t('auth.sign_up_email')}
         </Button>
       </Form>
 
@@ -278,7 +279,7 @@ const RegisterForm = ({ onSuccess }) => {
         style={{ color: 'var(--text-color)' }}
       >
         {loadingGoogle ? (
-          <Spinner as="span" animation="border" size="sm" role="status" aria-hidden="true" />
+          <ForumSpinner size="sm" />
         ) : (
           <>
             <img

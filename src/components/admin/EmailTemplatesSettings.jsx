@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Form, Button, Badge, Alert, Spinner } from 'react-bootstrap';
+import { Card, Form, Button, Badge, Alert } from 'react-bootstrap';
 import { Mail, Eye, Send, RotateCcw, Save, AlertCircle, CheckCircle2, Code } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -7,6 +7,7 @@ import { fetchEmailTemplates, updateEmailWrapper, sendTestEmail } from '../../ap
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
 import { HtmlEditorField } from './CodeEditorField';
+import ForumSpinner from '../common/ForumSpinner';
 
 const EmailTemplatesSettings = ({ forumName }) => {
   const { t } = useI18n();
@@ -130,7 +131,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
     return (
       <Card className="shadow-sm border-0 mb-4">
         <Card.Body className="p-4 text-center text-muted">
-          <Spinner animation="border" size="sm" className="me-2" />
+          <ForumSpinner size="sm" className="forum-spinner--gap-end" />
           <span>{t('admin.settings.saving', 'Loading...')}</span>
         </Card.Body>
       </Card>
@@ -247,7 +248,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
             >
               {sendingTest ? (
                 <>
-                  <Spinner animation="border" size="sm" />
+                  <ForumSpinner size="sm" />
                   {t('admin.email_templates.sending_test')}
                 </>
               ) : (
@@ -279,7 +280,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
           >
             {saving ? (
               <>
-                <Spinner animation="border" size="sm" />
+                <ForumSpinner size="sm" />
                 {t('admin.email_templates.saving')}
               </>
             ) : (

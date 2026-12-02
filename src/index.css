@@ -4706,6 +4706,8 @@ kbd {
 
   .preloader-spinner,
   .forum-view-spinner,
+  .forum-spinner--ring,
+  .forum-spinner__img--rotating,
   .topic-form-loading .spinner,
   .topic-btn__spinner,
   .favicon-uploader__spin,

@@ -33,6 +33,7 @@ type SettingsUpsert struct {
 	WelcomeMessage map[string]string
 	// Text
 	FaviconURL string
+	SpinnerURL string
 	// Feature flags
 	RegistrationEnabled   bool
 	RequireApproval       bool
@@ -164,6 +165,9 @@ func applySettingsUpsert(rec *core.Record, u *SettingsUpsert) bool {
 	if setText("favicon_url", u.FaviconURL) {
 		changed = true
 	}
+	if setText("spinner_url", u.SpinnerURL) {
+		changed = true
+	}
 	if setText("reputation_style", u.ReputationStyle) {
 		changed = true
 	}
@@ -285,6 +289,7 @@ func SettingsFromLedger(globalSettings map[string]map[string]any) *SettingsUpser
 	}
 
 	setString("faviconUrl", &u.FaviconURL)
+	setString("spinnerUrl", &u.SpinnerURL)
 	setString("reputationStyle", &u.ReputationStyle)
 	setString("defaultDesignId", &u.DefaultDesignID)
 
@@ -322,6 +327,7 @@ func (u *SettingsUpsert) isEmpty() bool {
 	return u.ForumName == nil &&
 		u.WelcomeMessage == nil &&
 		u.FaviconURL == "" &&
+		u.SpinnerURL == "" &&
 		!u.RegistrationEnabled &&
 		!u.RequireApproval &&
 		!u.WhitelistMode &&
@@ -353,6 +359,9 @@ func (u *SettingsUpsert) SortedKeys() []string {
 	}
 	if u.FaviconURL != "" {
 		keys = append(keys, "favicon_url")
+	}
+	if u.SpinnerURL != "" {
+		keys = append(keys, "spinner_url")
 	}
 	if u.RegistrationEnabled {
 		keys = append(keys, "registration_enabled")

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, FolderPlus, Pencil, Plus, RotateCw, Trash2, X, Upload } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -6,13 +6,33 @@ import { useSmiles } from '../../contexts/SmilesProvider';
 import { DEFAULT_USER_SMILE_GROUP, validateCustomSmileUrl } from '../../api/smiles';
 import ConfirmModal from './ConfirmModal';
 
+// Draft groups (custom groups with no stickers yet) have no server record —
+// a group only exists on the server once a sticker carries its name. So the
+// drafts live in localStorage, bound to this forum's domain AND to the
+// account: another user on the same browser, or the same account on another
+// domain (local stand vs production), must never see each other's drafts.
+const draftGroupsStorageKey = (accountUid) => (
+  accountUid ? `aerun:smiles:draft-groups:${window.location.origin}:${accountUid}` : null
+);
+
+const readStoredDraftGroups = (key) => {
+  if (!key) return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((name) => typeof name === 'string' && name.trim().length > 0 && name.length <= 40);
+  } catch {
+    return [];
+  }
+};
+
 const SmilesPicker = ({ onSelect }) => {
   const { t } = useI18n();
   const { showToast } = useToast();
   const {
+    uid = '',
     defaultGroups = [],
     userGroups = [],
-    userSmiles = [],
     conflictingUserSmileIds = new Set(),
     limits = { maxTotal: 10000, maxPerGroup: 10000 },
     loading,
@@ -25,7 +45,35 @@ const SmilesPicker = ({ onSelect }) => {
     removeUserGroup,
   } = useSmiles() || {};
 
-  const [draftGroups, setDraftGroups] = useState([]);
+  const draftGroupsKey = draftGroupsStorageKey(uid);
+  const [draftGroups, setDraftGroups] = useState(() => readStoredDraftGroups(draftGroupsKey));
+
+  // Reload the drafts when the account (or domain) changes: login, logout,
+  // or switching accounts must never show the previous account's drafts.
+  useEffect(() => {
+    setDraftGroups(readStoredDraftGroups(draftGroupsKey));
+  }, [draftGroupsKey]);
+
+  // Persist the drafts under the account + domain key.
+  useEffect(() => {
+    if (!draftGroupsKey) return;
+    try {
+      window.localStorage.setItem(draftGroupsKey, JSON.stringify(draftGroups));
+    } catch {
+      // Storage unavailable (private mode, quota) — drafts just stay in memory.
+    }
+  }, [draftGroups, draftGroupsKey]);
+
+  // A draft stops being a draft the moment its first sticker lands on the
+  // server: drop the stored name so it does not linger next to the real group.
+  useEffect(() => {
+    if (userGroups.length === 0) return;
+    const serverNames = new Set(userGroups.map((grp) => grp.name));
+    setDraftGroups((prev) => {
+      const filtered = prev.filter((name) => !serverNames.has(name));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [userGroups]);
   const [selectedTabKey, setSelectedTabKey] = useState('');
   const [isEditMode, setIsEditMode] = useState(false);
 
@@ -392,44 +440,40 @@ const SmilesPicker = ({ onSelect }) => {
               </div>
             )}
 
-            {formError && <div className="admin-form__error">{formError}</div>}
+            {formError && <div className="smiles-edit-error">{formError}</div>}
           </form>
 
-          <form className="admin-form" onSubmit={handleBulkImport}>
-            <div className="admin-form__group">
-              <label className="admin-field__label" htmlFor="bulk-import-textarea">
+          <form onSubmit={handleBulkImport}>
+            <div className="editor-modal-field">
+              <label className="editor-modal-label" htmlFor="bulk-import-textarea">
                 {t('smiles.bulk_import_label')}
               </label>
-              <div className="admin-field__control">
-                <textarea
-                  id="bulk-import-textarea"
-                  className="admin-field__textarea"
-                  value={bulkUrls}
-                  onChange={(e) => {
-                    setBulkUrls(e.target.value);
-                    setFormError('');
-                  }}
-                  placeholder={t('smiles.bulk_import_placeholder_short')}
-                  rows={4}
-                  disabled={submitting}
-                  aria-label={t('smiles.bulk_import_label')}
-                />
-                <div className="admin-form__hint">
-                  {t('smiles.bulk_import_hint')}
-                </div>
+              <textarea
+                id="bulk-import-textarea"
+                className="form-control"
+                value={bulkUrls}
+                onChange={(e) => {
+                  setBulkUrls(e.target.value);
+                  setFormError('');
+                }}
+                placeholder={t('smiles.bulk_import_placeholder_short')}
+                rows={4}
+                disabled={submitting}
+                aria-label={t('smiles.bulk_import_label')}
+              />
+              <div className="editor-modal-hint">
+                {t('smiles.bulk_import_hint')}
               </div>
             </div>
-            <div className="admin-actions admin-actions--wide">
-              <button
-                type="submit"
-                className="admin-btn admin-btn--primary"
-                disabled={submitting || !bulkUrls.trim()}
-                aria-label={t('smiles.bulk_import_btn')}
-              >
-                <Upload size={16} aria-hidden="true" />
-                <span>{t('smiles.bulk_import_btn')}</span>
-              </button>
-            </div>
+            <button
+              type="submit"
+              className="smiles-action-btn smiles-action-btn--primary"
+              disabled={submitting || !bulkUrls.trim()}
+              aria-label={t('smiles.bulk_import_btn')}
+            >
+              <Upload size={16} aria-hidden="true" />
+              <span>{t('smiles.bulk_import_btn')}</span>
+            </button>
           </form>
 
           <div className="smiles-group-tools">

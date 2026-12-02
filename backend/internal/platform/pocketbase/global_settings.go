@@ -160,6 +160,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"designForceEnabled":    settings.DesignForceEnabled,
 		"designForceVersion":    settings.DesignForceVersion,
 		"faviconUrl":            settings.FaviconURL,
+		"spinnerUrl":            settings.SpinnerURL,
 		"noAvatarAvatar":        settings.NoAvatarAvatarURL,
 		"guestAvatar":           settings.GuestAvatarURL,
 		// Web Push / PWA (migration 1780100001). The stored values, not the
@@ -238,6 +239,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			AllowUserCustomDesign *bool   `json:"allowUserCustomDesign"`
 			DefaultDesignID       *string `json:"defaultDesignId"`
 			FaviconURL            *string `json:"faviconUrl"`
+			SpinnerURL            *string `json:"spinnerUrl"`
 			NoAvatarAvatarURL     *string `json:"noAvatarAvatar"`
 			GuestAvatarURL        *string `json:"guestAvatar"`
 			PushEnabled           *bool   `json:"pushEnabled"`
@@ -409,6 +411,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.FaviconURL != nil {
 				v := strings.TrimSpace(*body.FaviconURL)
 				set("faviconUrl", func() { record.Set("favicon_url", v) })
+			}
+			if body.SpinnerURL != nil {
+				v := strings.TrimSpace(*body.SpinnerURL)
+				set("spinnerUrl", func() { record.Set("spinner_url", v) })
 			}
 			// The identity placeholder references are normally written by the
 			// dedicated upload endpoint (PUT /admin/settings/placeholder/{kind}),

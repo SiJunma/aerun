@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, ThumbsDown, User as UserIcon, RefreshCw } from 'lucide-react';
-import { Spinner, Button } from 'react-bootstrap';
+import { Button } from 'react-bootstrap';
 import ForumModal from './ForumModal';
 import Timestamp from './Timestamp';
 import { fetchPostVoters } from '../../api/reputation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { useI18n } from '../../contexts/I18nProvider';
+import ForumSpinner from './ForumSpinner';
 
 /**
  * PostVotersModal
@@ -60,7 +61,7 @@ const PostVotersModal = ({
       <div className="post-voters-scroll">
         {loading && (
           <div className="d-flex flex-column align-items-center justify-content-center py-4 gap-2 text-muted">
-            <Spinner animation="border" size="sm" />
+            <ForumSpinner size="sm" />
             <span className="small">{t('post_voters.loading')}</span>
           </div>
         )}

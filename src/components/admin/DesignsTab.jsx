@@ -10,20 +10,23 @@ import {
   updateDesign,
   deleteDesign,
   uploadDesignFavicon,
+  uploadDesignSpinner,
   uploadDesignBackground,
   uploadDesignPlaceholder,
   updateDefaultDesign,
   uploadDefaultDesignBackground,
   uploadDefaultDesignPlaceholder,
   uploadDefaultDesignFavicon,
+  uploadDefaultDesignSpinner,
   resolveDesignBaseTheme,
   loadDesignForEdit,
 } from '../../api/designs';
-import { uploadSettingsFavicon, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
+import { uploadSettingsFavicon, uploadSettingsSpinner, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
 import { validateCode } from './codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
 import FaviconUploader from './FaviconUploader';
+import SpinnerUploader from './SpinnerUploader';
 import AvatarUploader from '../common/AvatarUploader';
 import CodeEditorField from './CodeEditorField';
 import RawHtml from '../common/RawHtml';
@@ -34,6 +37,7 @@ const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
 const DEFAULT_FORM = {
   name: '',
   faviconUrl: '',
+  spinnerUrl: '',
   forumTitle: '',
   headerHtml: '',
   customFooterHtml: '',
@@ -46,6 +50,7 @@ const DEFAULT_FORM = {
   overwriteFooter: false,
   overwriteTitle: false,
   overwriteFavicon: false,
+  overwriteSpinner: false,
   overwriteCss: false,
   overwriteJs: false,
   overwritePlaceholderNoAvatar: false,
@@ -197,6 +202,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const [fieldValidity, setFieldValidity] = useState({});
   const [pendingFavicon, setPendingFavicon] = useState(null);
   const [faviconPreview, setFaviconPreview] = useState('');
+  const [pendingSpinner, setPendingSpinner] = useState(null);
+  const [spinnerPreview, setSpinnerPreview] = useState('');
   const [pendingBg, setPendingBg] = useState({});
   const [pendingPlaceholders, setPendingPlaceholders] = useState({});
   const [s1Validity, setS1Validity] = useState({});
@@ -212,6 +219,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const resetFaviconStaging = () => {
     setPendingFavicon(null);
     setFaviconPreview((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return '';
+    });
+  };
+
+  const resetSpinnerStaging = () => {
+    setPendingSpinner(null);
+    setSpinnerPreview((prev) => {
       if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
       return '';
     });
@@ -321,6 +336,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const formFromCard = (card) => ({
     name: card.name || '',
     faviconUrl: card.faviconUrl || '',
+    spinnerUrl: card.spinnerUrl || '',
     forumTitle: card.forumTitle || '',
     headerHtml: card.headerHtml || '',
     customFooterHtml: card.customFooterHtml || '',
@@ -333,6 +349,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     overwriteFooter: Boolean(card.overwriteFooter),
     overwriteTitle: Boolean(card.overwriteTitle),
     overwriteFavicon: Boolean(card.overwriteFavicon),
+    overwriteSpinner: Boolean(card.overwriteSpinner),
     overwriteCss: Boolean(card.overwriteCss),
     overwriteJs: Boolean(card.overwriteJs),
     overwritePlaceholderNoAvatar: Boolean(card.overwritePlaceholderNoAvatar),
@@ -356,6 +373,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     setNameAttempted(false);
     setFieldValidity({});
     resetFaviconStaging();
+    resetSpinnerStaging();
     resetPendingUploads();
     if (!target) {
       setEditingTarget(null);
@@ -393,6 +411,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const handleCloseDetail = () => {
     openNonceRef.current++;
     resetFaviconStaging();
+    resetSpinnerStaging();
     resetPendingUploads();
     setShowDetail(false);
   };
@@ -414,6 +433,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       : await uploadDesignFavicon(editingTarget.id, blob, filename);
     resetFaviconStaging();
     setForm((prev) => ({ ...prev, faviconUrl: url }));
+    return url;
+  };
+
+  const handleSpinnerUpload = async (blob, filename) => {
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingSpinner({ blob, filename });
+      setSpinnerPreview((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objectUrl;
+      });
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignSpinner(editingTarget.key, blob, filename)
+      : await uploadDesignSpinner(editingTarget.id, blob, filename);
+    resetSpinnerStaging();
+    setForm((prev) => ({ ...prev, spinnerUrl: url }));
     return url;
   };
 
@@ -518,6 +555,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           name: trimmedName,
           showInList: false,
           faviconUrl: pendingFavicon ? '' : form.faviconUrl,
+          spinnerUrl: pendingSpinner ? '' : form.spinnerUrl,
         };
         Object.entries(pendingBg).forEach(([kind, _entry]) => {
           payload[BG_FIELD_BY_KIND[kind]] = '';
@@ -530,6 +568,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         if (pendingFavicon && newId) {
           try {
             uploaded.faviconUrl = await uploadDesignFavicon(newId, pendingFavicon.blob, pendingFavicon.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        if (pendingSpinner && newId) {
+          try {
+            uploaded.spinnerUrl = await uploadDesignSpinner(newId, pendingSpinner.blob, pendingSpinner.filename);
           } catch (uploadErr) {
             console.error(uploadErr);
             showToast(t('profile.error_upload_failed'), 'danger');
@@ -556,6 +602,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         }
       }
       resetFaviconStaging();
+      resetSpinnerStaging();
       resetPendingUploads();
       showToast(t('admin.designs.toast_saved'), 'success');
       setShowDetail(false);
@@ -771,6 +818,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     }
   };
 
+  const handleUploadSettingsSpinner = async (blob, filename) => {
+    const url = await uploadSettingsSpinner(blob, filename);
+    if (url) {
+      setSettings((prev) => ({ ...prev, spinnerUrl: url }));
+    }
+    return url;
+  };
+
+  const handleClearSettingsSpinner = async () => {
+    try {
+      await updateSettings({ spinnerUrl: '' });
+      setSettings((prev) => ({ ...prev, spinnerUrl: '' }));
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    }
+  };
+
   const handleUploadSettingsPlaceholder = async (kind, blob, filename) => {
     const url = await uploadIdentityPlaceholder(kind, blob, filename);
     if (url) {
@@ -911,6 +976,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             onUpload={handleUploadSettingsFavicon}
             onChange={(url) => setSettings((prev) => ({ ...prev, faviconUrl: url }))}
             onClear={handleClearSettingsFavicon}
+            disabled={s1Saving}
+          />
+        </div>
+      </div>
+        </section>
+
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+        <div className="admin-form__group">
+          <label className="admin-form__label" htmlFor="defaults-spinner">
+            {t('admin.designs.modal_spinner')}
+          </label>
+          <SpinnerUploader
+            id="defaults-spinner"
+            value={settings?.spinnerUrl || ''}
+            onUpload={handleUploadSettingsSpinner}
+            onChange={(url) => setSettings((prev) => ({ ...prev, spinnerUrl: url }))}
+            onClear={handleClearSettingsSpinner}
             disabled={s1Saving}
           />
         </div>
@@ -1444,6 +1527,34 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 onClear={() => {
                   resetFaviconStaging();
                   setForm((prev) => ({ ...prev, faviconUrl: '' }));
+                }}
+              />
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_spinner')}
+            overwrite={form.overwriteSpinner}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteSpinner: val }))}
+          >
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-spinner">
+                {t('admin.designs.modal_spinner')}
+              </label>
+              <SpinnerUploader
+                key={`spinner-${editingTarget?.id || editingTarget?.key || 'new'}-${showDetail}`}
+                id="design-spinner"
+                value={spinnerPreview || form.spinnerUrl}
+                onUpload={handleSpinnerUpload}
+                onChange={(url) => {
+                  if (!url.startsWith('blob:')) {
+                    resetSpinnerStaging();
+                    setForm((prev) => ({ ...prev, spinnerUrl: url }));
+                  }
+                }}
+                onClear={() => {
+                  resetSpinnerStaging();
+                  setForm((prev) => ({ ...prev, spinnerUrl: '' }));
                 }}
               />
             </div>

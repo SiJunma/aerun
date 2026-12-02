@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Card, Button, Image, Badge, Spinner, Form } from 'react-bootstrap';
+import { Card, Button, Image, Badge, Form } from 'react-bootstrap';
 import { Shield, Send, ArrowLeft, MessageCircle, Lock, Dices, Trash2, ChevronDown } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -23,6 +23,7 @@ import {
   subscribeToPeerCard,
   eraseConversation,
 } from '../../api/dms';
+import ForumSpinner from '../common/ForumSpinner';
 import {
   isDraftId,
   listDrafts,
@@ -1176,7 +1177,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
               />
             ) : loadingChat ? (
               <div className="text-center py-5 text-muted">
-                <Spinner animation="border" size="sm" />
+                <ForumSpinner size="sm" />
               </div>
             ) : visibleMessages.length === 0 ? (
               <div className="text-center py-5 text-muted" style={{ fontSize: '1rem' }}>
@@ -1196,7 +1197,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                     >
                       {loadingOlder ? (
                         <>
-                          <Spinner animation="border" size="sm" />
+                          <ForumSpinner size="sm" />
                           <span>{t('dm.loading')}</span>
                         </>
                       ) : (
@@ -1425,7 +1426,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                   disabled={sending || !messageText.trim()}
                   className="d-flex align-items-center gap-2 px-3 py-1"
                 >
-                  {sending ? <Spinner size="sm" animation="border" /> : <Send size={14} />}
+                  {sending ? <ForumSpinner size="sm" /> : <Send size={14} />}
                   <span>{t('dm.send_button')}</span>
                 </Button>
                 <div className={`${computedMaxChars && messageText.length >= computedMaxChars ? 'text-danger' : 'text-muted'} fw-semibold small`}>
@@ -1477,7 +1478,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
           />
         ) : loadingConvs ? (
           <div className="text-center py-5">
-            <Spinner animation="border" size="sm" />
+            <ForumSpinner size="sm" />
           </div>
         ) : inboxRows.length === 0 ? (
           <div className="text-center py-5 text-muted">

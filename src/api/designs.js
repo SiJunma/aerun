@@ -19,6 +19,7 @@ const OVERWRITE_FIELDS = [
   'overwriteFooter',
   'overwriteTitle',
   'overwriteFavicon',
+  'overwriteSpinner',
   'overwriteCss',
   'overwriteJs',
   'overwritePlaceholderNoAvatar',
@@ -30,6 +31,7 @@ const OVERWRITE_SNAKE = {
   overwriteFooter: 'overwrite_footer',
   overwriteTitle: 'overwrite_title',
   overwriteFavicon: 'overwrite_favicon',
+  overwriteSpinner: 'overwrite_spinner',
   overwriteCss: 'overwrite_css',
   overwriteJs: 'overwrite_js',
   overwritePlaceholderNoAvatar: 'overwrite_placeholder_no_avatar',
@@ -57,6 +59,7 @@ export function toDesign(raw) {
     js: raw.js || '',
     forumTitle: raw.forum_title ?? raw.forumTitle ?? '',
     faviconUrl: raw.favicon_url ?? raw.faviconUrl ?? '',
+    spinnerUrl: raw.spinner_url ?? raw.spinnerUrl ?? '',
     baseTheme: raw.base_theme ?? raw.baseTheme ?? '',
     isActive: raw.is_active !== undefined ? Boolean(raw.is_active) : (raw.isActive !== undefined ? Boolean(raw.isActive) : true),
     showInList: raw.show_in_list !== undefined ? Boolean(raw.show_in_list) : (raw.showInList !== undefined ? Boolean(raw.showInList) : true),
@@ -87,6 +90,8 @@ export function toDesignPayload(data) {
   else if (data.forum_title !== undefined) payload.forum_title = data.forum_title;
   if (data.faviconUrl !== undefined) payload.favicon_url = data.faviconUrl;
   else if (data.favicon_url !== undefined) payload.favicon_url = data.favicon_url;
+  if (data.spinnerUrl !== undefined) payload.spinner_url = data.spinnerUrl;
+  else if (data.spinner_url !== undefined) payload.spinner_url = data.spinner_url;
   if (data.baseTheme !== undefined) payload.base_theme = data.baseTheme;
   else if (data.base_theme !== undefined) payload.base_theme = data.base_theme;
   if (data.isActive !== undefined) payload.is_active = Boolean(data.isActive);
@@ -183,6 +188,7 @@ export function resolveActiveDesign(settings, activeCard) {
     footerHtml: pick(activeCard?.customFooterHtml, activeCard?.overwriteFooter, settings?.customFooterHtml || ''),
     forumTitle: pick(activeCard?.forumTitle, activeCard?.overwriteTitle, settingsTitle, 'Aerun Forum'),
     faviconUrl: resolveAvatarUrl(pick(activeCard?.faviconUrl, activeCard?.overwriteFavicon, settings?.faviconUrl || '')),
+    spinnerUrl: resolveAvatarUrl(pick(activeCard?.spinnerUrl, activeCard?.overwriteSpinner, settings?.spinnerUrl || '')),
     placeholderNoAvatar: resolveAvatarUrl(pick(activeCard?.placeholderNoAvatarUrl, activeCard?.overwritePlaceholderNoAvatar, settings?.noAvatarAvatar || '')),
     placeholderGuest: resolveAvatarUrl(pick(activeCard?.placeholderGuestUrl, activeCard?.overwritePlaceholderGuest, settings?.guestAvatar || '')),
   };
@@ -331,6 +337,17 @@ export const uploadDesignFavicon = async (id, blob, filename = 'favicon.png') =>
   });
   notifySubscribers();
   return res?.favicon_url || '';
+};
+
+export const uploadDesignSpinner = async (id, blob, filename = 'spinner.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi(`/api/aerun/designs/${id}/spinner`, {
+    method: 'PUT',
+    body: form
+  });
+  notifySubscribers();
+  return res?.spinner_url || '';
 };
 
 export const deleteDesign = async (id) => {
@@ -594,4 +611,15 @@ export const uploadDefaultDesignFavicon = async (key, blob, filename = 'favicon.
   });
   notifyDefaultDesignSubscribers();
   return res?.favicon_url || '';
+};
+
+export const uploadDefaultDesignSpinner = async (key, blob, filename = 'spinner.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi(`/api/aerun/default-designs/${key}/spinner`, {
+    method: 'PUT',
+    body: form
+  });
+  notifyDefaultDesignSubscribers();
+  return res?.spinner_url || '';
 };

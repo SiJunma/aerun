@@ -1,0 +1,70 @@
+/* ForumSpinner — the forum's single loading spinner.
+ * A CSS ring by default (same look as the old .forum-view-spinner), or the
+ * custom spinner image resolved for the active design. Colours only via
+ * theme variables; the ring uses currentColor like the ring it replaces.
+ */
+
+.forum-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+  color: var(--loading-spinner-color);
+}
+
+.forum-spinner--sm {
+  width: 1rem;
+  height: 1rem;
+}
+
+.forum-spinner--md {
+  width: 2rem;
+  height: 2rem;
+}
+
+.forum-spinner--lg {
+  width: 3rem;
+  height: 3rem;
+}
+
+.forum-spinner--ring {
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: aerun-spin 0.9s linear infinite;
+}
+
+.forum-spinner__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.forum-spinner__img--rotating {
+  animation: aerun-spin 0.9s linear infinite;
+}
+
+/* Visually-hidden text for the role="status" announcement. */
+.forum-spinner__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Spacing helpers for the sites the spinner replaces (the old Bootstrap
+   me-2 / mb-1 on the spinner itself). */
+.forum-spinner--gap-end {
+  margin-inline-end: 0.5rem;
+}
+
+.forum-spinner--gap-bottom {
+  margin-bottom: 0.25rem;
+}

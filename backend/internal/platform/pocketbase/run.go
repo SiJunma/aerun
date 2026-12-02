@@ -364,6 +364,8 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 		BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PUT("/admin/settings/favicon", uploadSettingsFaviconHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.PUT("/admin/settings/spinner", uploadSettingsSpinnerHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
 	// PWA icon upload (migration 1780100001). No enforceIdempotency: the
 	// middleware buffers the body and caps it at 512 KB, which a multipart
 	// image can never satisfy (same reasoning as the favicon).
@@ -451,6 +453,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/designs", createDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 	group.PUT("/designs/{id}/favicon", uploadDesignFaviconHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/designs/{id}/spinner", uploadDesignSpinnerHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.PUT("/designs/{id}/background/{kind}", uploadDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/designs/{id}", deleteDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
@@ -493,6 +496,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/default-designs", createDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.PATCH("/default-designs/{key}", updateDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 	group.PUT("/default-designs/{key}/favicon", uploadDefaultDesignFaviconHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/spinner", uploadDefaultDesignSpinnerHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.PUT("/default-designs/{key}/background/{kind}", uploadDefaultDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.PUT("/default-designs/{key}/placeholder/{kind}", uploadDefaultDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/default-designs/{key}", deleteDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))

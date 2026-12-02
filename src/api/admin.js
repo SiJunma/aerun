@@ -30,6 +30,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   designForceEnabled: false,
   designForceVersion: 0,
   faviconUrl: '',
+  spinnerUrl: '',
   // Admin-uploaded identity placeholder images (plan I5/D2). Empty means "no
   // custom image", and the frontend falls back to its neutral default. Read by
   // every visitor from the public settings snapshot, so guests render an
@@ -170,6 +171,26 @@ export const uploadSettingsFavicon = async (blob, filename = 'favicon.png') => {
     });
   }
   return res?.favicon_url || '';
+};
+
+/**
+ * uploadSettingsSpinner stores an admin-uploaded spinner image on the
+ * forum_settings singleton and returns the new `/api/files/...` path.
+ */
+export const uploadSettingsSpinner = async (blob, filename = 'spinner.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi('/api/aerun/admin/settings/spinner', {
+    method: 'PUT',
+    body: form
+  });
+  if (res?.spinner_url) {
+    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), spinnerUrl: res.spinner_url };
+    _settingsSubscribers.forEach(cb => {
+      try { cb(_settingsCache); } catch (e) { console.error(e); }
+    });
+  }
+  return res?.spinner_url || '';
 };
 
 /**

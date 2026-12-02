@@ -28,6 +28,7 @@ func defaultDesignRecordPayload(r *core.Record) map[string]any {
 		"js":                        r.GetString("js"),
 		"forum_title":               r.GetString("forum_title"),
 		"favicon_url":               r.GetString("favicon_url"),
+		"spinner_url":               r.GetString("spinner_url"),
 		"show_in_list":              r.GetBool("show_in_list"),
 		"header_html":               r.Get("header_html"),
 		"custom_footer_html":        r.Get("custom_footer_html"),
@@ -83,8 +84,9 @@ func findDefaultDesignByKeyOrID(app core.App, keyOrID string) (*core.Record, err
 // design summary, plus `key`, and with neither is_active nor base_theme —
 // a default design IS the base and has no activation. The heavy fields
 // (css, js, header_html, custom_footer_html, forum_title, favicon_url,
-// placeholders, overwrite_* toggles, description, breakpoint backgrounds,
-// opacity) stay out of lists — the single GET returns the full record.
+// spinner_url, placeholders, overwrite_* toggles, description, breakpoint
+// backgrounds, opacity) stay out of lists — the single GET returns the full
+// record.
 // bg_default_url is the raw stored relative /api/files/... path.
 func defaultDesignSummaryPayload(r *core.Record) map[string]any {
 	return map[string]any{
@@ -195,6 +197,9 @@ func updateDefaultDesignHandler(e *core.RequestEvent) error {
 		}
 		if faviconRaw, ok := form["favicon_url"]; ok {
 			rec.Set("favicon_url", faviconRaw)
+		}
+		if spinnerRaw, ok := form["spinner_url"]; ok {
+			rec.Set("spinner_url", spinnerRaw)
 		}
 		if showRaw, ok := form["show_in_list"]; ok {
 			rec.Set("show_in_list", showRaw)

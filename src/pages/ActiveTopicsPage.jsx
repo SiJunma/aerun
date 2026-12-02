@@ -11,6 +11,7 @@ import ForumEmptyState from '../components/common/ForumEmptyState';
 import { resolveField } from '../utils/text';
 
 import { usePageTitle } from '../contexts/TitleProvider';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const ITEMS_PER_PAGE = 20;
 
@@ -100,7 +101,7 @@ const ActiveTopicsPage = () => {
       {loading ? (
         <section id="forum-topic-list" className="forum-topic-list">
           <div className="forum-view-empty forum-view-loading">
-            <span className="forum-view-spinner" role="status" />
+            <ForumSpinner size="md" />
             {t('common.loading')}
           </div>
         </section>

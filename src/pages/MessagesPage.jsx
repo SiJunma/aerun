@@ -7,6 +7,7 @@ import ErrorCard from '../components/common/ErrorCard';
 
 import { usePageTitle } from '../contexts/TitleProvider';
 import { useI18n } from '../contexts/I18nProvider';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 /**
  * MessagesPage
@@ -52,9 +53,7 @@ const MessagesPage = () => {
 
     return (
       <Container className="p-5 text-center text-muted">
-        <div className="spinner-border text-primary mb-3" role="status">
-          <span className="visually-hidden">Loading...</span>
-        </div>
+        <ForumSpinner className="forum-spinner--gap-bottom" />
         <p>{t('forum.connecting_messages')}</p>
       </Container>
     );

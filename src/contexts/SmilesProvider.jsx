@@ -127,6 +127,7 @@ export const SmilesProvider = ({ children }) => {
   );
 
   const value = useMemo(() => ({
+    uid,
     defaultGroups: derived.resolvedGroups,
     defaultSmilesMap: derived.defaultMap,
     smilesMap: derived.smilesMap,
@@ -147,6 +148,7 @@ export const SmilesProvider = ({ children }) => {
     renameUserGroup,
     removeUserGroup,
   }), [
+    uid,
     derived,
     userSmiles,
     limits,

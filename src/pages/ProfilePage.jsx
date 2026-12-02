@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { Container, Row, Col, Card, Button, Table, Form, Image, Tabs, Tab, Badge, OverlayTrigger, Tooltip, Spinner, Dropdown } from 'react-bootstrap';
+import { Container, Row, Col, Card, Button, Table, Form, Image, Tabs, Tab, Badge, OverlayTrigger, Tooltip, Dropdown } from 'react-bootstrap';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { SUPPORTED_LANGUAGES } from '../i18n/languages';
@@ -40,6 +40,7 @@ import { usePushNotifications } from '../hooks/usePushNotifications';
 
 
 import { usePageTitle } from '../contexts/TitleProvider';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 /**
  * Which account-form key belongs to which tab. The two Save buttons below
@@ -2278,7 +2279,7 @@ const ProfilePage = () => {
                       >
                         {savingAccount ? (
                           <>
-                            <Spinner as="span" animation="border" size="sm" role="status" aria-hidden="true" />
+                            <ForumSpinner size="sm" />
                             {t('common.loading')}
                           </>
                         ) : (
@@ -2680,7 +2681,7 @@ const ProfilePage = () => {
                         >
                           {savingAccount ? (
                             <>
-                              <Spinner as="span" animation="border" size="sm" role="status" aria-hidden="true" />
+                              <ForumSpinner size="sm" />
                               {t('common.loading')}
                             </>
                           ) : (
@@ -2832,7 +2833,7 @@ const ProfilePage = () => {
               disabled={submittingRep}
               className="px-4 fw-bold shadow-sm"
             >
-              {submittingRep ? <Spinner size="sm" animation="border" className="me-2" /> : null}
+              {submittingRep ? <ForumSpinner size="sm" className="forum-spinner--gap-end" /> : null}
               {t('profile.rep_vote_btn')}
             </Button>
           </>

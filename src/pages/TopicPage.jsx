@@ -1,3 +1,4 @@
+import ForumSpinner from '../components/common/ForumSpinner';
 /**
  * TopicPage — modular topic orchestration wrapper
  * Refactored per SPEC_REFACTOR_TOPIC_ARCHITECTURE_AND_RACE_CONDITIONS.md
@@ -1686,13 +1687,20 @@ export default function TopicPage() {
   }, [id]);
 
   // Render Skeleton / ErrorCard
+  // The header keeps its skeleton (it is not a post skeleton), but the
+  // posts area shows a centered spinner instead of skeleton cards: three
+  // shimmering cards mounting twice (this branch, then the posts-loading
+  // branch below once the topic stats land) flashed too hard on every
+  // topic entry. The skeleton components stay in the codebase — only the
+  // topic posts stop using them.
   if (isTopicLoading) return (
     <main id="topic-page" data-topic-id={id} key="topic-loading" className="topic-page-container topic">
       <TopicHeader skeleton />
       <section id="topic-posts" className="topic-posts-list topic-posts">
-        {[...Array(3)].map((_, i) => (
-          <TopicPostCard key={`page-skel-${i}`} skeleton />
-        ))}
+        <div className="forum-view-empty forum-view-loading">
+          <ForumSpinner size="md" />
+          {t('common.loading')}
+        </div>
       </section>
     </main>
   );
@@ -1781,11 +1789,12 @@ export default function TopicPage() {
             onRetry={() => loadPosts(currentPage)}
           />
         ) : null}
-        {!postsLoadError && isPageLoading
-          ? [...Array(3)].map((_, i) => (
-              <TopicPostCard key={`skel-${i}`} skeleton />
-            ))
-          : null}
+        {!postsLoadError && isPageLoading ? (
+          <div className="forum-view-empty forum-view-loading">
+            <ForumSpinner size="md" />
+            {t('common.loading')}
+          </div>
+        ) : null}
         {/* Unpin must take effect live: the flag is the TOPIC's (refreshed by
             the stats poll and by the PATCH merge in handleSaveEdit), so the
             card is gated on it — pinnedFirstPost alone is a load-time

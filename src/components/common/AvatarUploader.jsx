@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Image as BSImage, Button, Form, Spinner, InputGroup } from 'react-bootstrap';
+import { Image as BSImage, Button, Form, InputGroup } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { placeholderAvatarUrl } from '../../utils/identity';
+import ForumSpinner from './ForumSpinner';
 
 const isStorageEnabled = true;
 
@@ -208,7 +209,7 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
             className="d-flex flex-column align-items-center justify-content-center rounded-circle bg-secondary text-white"
             style={{ width: size, height: size, fontSize: '0.7rem' }}
           >
-            <Spinner animation="border" size="sm" className="mb-1" />
+            <ForumSpinner size="sm" className="forum-spinner--gap-bottom" />
             {progress}%
           </div>
         ) : (

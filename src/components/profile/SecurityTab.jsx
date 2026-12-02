@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Card, Button, Form, Spinner, Alert, ListGroup, Badge } from 'react-bootstrap';
+import { Card, Button, Form, Alert, ListGroup, Badge } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { pb } from '../../api/pocketbase';
 import { fetchMyAuthState, changeMyPassword, changeMyEmail, unlinkGoogle, requestMyPasswordReset } from '../../api/account-credentials';
 import { Key, Mail } from 'lucide-react';
+import ForumSpinner from '../common/ForumSpinner';
 
 // SecurityTab manages the caller's sign-in methods.
 //
@@ -137,7 +138,7 @@ const SecurityTab = () => {
     return (
       <Card className="shadow-sm border-0 bg-card">
         <Card.Body className="p-4 d-flex justify-content-center">
-          <Spinner animation="border" />
+          <ForumSpinner />
         </Card.Body>
       </Card>
     );
@@ -184,7 +185,7 @@ const SecurityTab = () => {
                     disabled={busy === 'unlink-google' || !auth?.canUnlinkGoogle}
                     title={!auth?.canUnlinkGoogle ? t('profile.auth_only_method') : undefined}
                   >
-                    {busy === 'unlink-google' ? <Spinner size="sm" animation="border" /> : t('profile.auth_unlink_google')}
+                    {busy === 'unlink-google' ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_google')}
                   </Button>
                 </>
               ) : auth?.googleEnabled ? (
@@ -194,7 +195,7 @@ const SecurityTab = () => {
                   onClick={handleLinkGoogle}
                   disabled={busy === 'link-google'}
                 >
-                  {busy === 'link-google' ? <Spinner size="sm" animation="border" /> : t('profile.auth_add_google')}
+                  {busy === 'link-google' ? <ForumSpinner size="sm" /> : t('profile.auth_add_google')}
                 </Button>
               ) : null}
             </div>
@@ -285,7 +286,7 @@ const SecurityTab = () => {
               disabled={busy === 'password' || !newPassword || newPassword !== confirmPassword}
               className="px-4 fw-bold"
             >
-              {busy === 'password' ? <Spinner size="sm" animation="border" /> : t('common.save')}
+              {busy === 'password' ? <ForumSpinner size="sm" /> : t('common.save')}
             </Button>
           </Form>
 
@@ -343,7 +344,7 @@ const SecurityTab = () => {
                       )
                     }
                   >
-                    {busy === 'reset-mail' ? <Spinner size="sm" animation="border" /> : t('auth.send_reset_link')}
+                    {busy === 'reset-mail' ? <ForumSpinner size="sm" /> : t('auth.send_reset_link')}
                   </Button>
                 </Alert>
               )}
@@ -387,7 +388,7 @@ const SecurityTab = () => {
               disabled={busy === 'email' || !emailInput || emailInput === auth?.email}
               className="px-4 fw-bold"
             >
-              {busy === 'email' ? <Spinner size="sm" animation="border" /> : t('common.save')}
+              {busy === 'email' ? <ForumSpinner size="sm" /> : t('common.save')}
             </Button>
           </Form>
         </div>

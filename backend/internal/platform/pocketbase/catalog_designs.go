@@ -20,6 +20,7 @@ var overwriteFieldNames = []string{
 	"overwrite_footer",
 	"overwrite_title",
 	"overwrite_favicon",
+	"overwrite_spinner",
 	"overwrite_css",
 	"overwrite_js",
 	"overwrite_placeholder_no_avatar",
@@ -35,6 +36,7 @@ func designRecordPayload(r *core.Record) map[string]any {
 		"js":                        r.GetString("js"),
 		"forum_title":               r.GetString("forum_title"),
 		"favicon_url":               r.GetString("favicon_url"),
+		"spinner_url":               r.GetString("spinner_url"),
 		"base_theme":                r.GetString("base_theme"),
 		"is_active":                 r.GetBool("is_active"),
 		"show_in_list":              r.GetBool("show_in_list"),
@@ -58,7 +60,7 @@ func designRecordPayload(r *core.Record) map[string]any {
 // designSummaryPayload is the lightweight list shape for GET /api/aerun/designs:
 // only the fields the theme picker and admin cards need to render a row.
 // The heavy fields (css, js, header_html, custom_footer_html, forum_title,
-// favicon_url, placeholders, overwrite_* toggles, description, breakpoint
+// favicon_url, spinner_url, placeholders, overwrite_* toggles, description, breakpoint
 // backgrounds, opacity) stay out of lists — the single GET returns the full
 // record. is_active and base_theme stay: the admin cards and the provider
 // branch on those tiny scalars. bg_default_url is the raw stored relative
@@ -119,6 +121,7 @@ type designMutationForm struct {
 	JS                           string   `json:"js"`
 	ForumTitle                   string   `json:"forum_title"`
 	FaviconURL                   string   `json:"favicon_url"`
+	SpinnerURL                   string   `json:"spinner_url"`
 	BaseTheme                    string   `json:"base_theme"`
 	IsActive                     *bool    `json:"is_active"`
 	ShowInList                   *bool    `json:"show_in_list"`
@@ -128,6 +131,7 @@ type designMutationForm struct {
 	OverwriteFooter              *bool    `json:"overwrite_footer"`
 	OverwriteTitle               *bool    `json:"overwrite_title"`
 	OverwriteFavicon             *bool    `json:"overwrite_favicon"`
+	OverwriteSpinner             *bool    `json:"overwrite_spinner"`
 	OverwriteCSS                 *bool    `json:"overwrite_css"`
 	OverwriteJS                  *bool    `json:"overwrite_js"`
 	OverwritePlaceholderNoAvatar *bool    `json:"overwrite_placeholder_no_avatar"`
@@ -155,6 +159,7 @@ func (f designMutationForm) toggles() map[string]*bool {
 		"overwrite_footer":                f.OverwriteFooter,
 		"overwrite_title":                 f.OverwriteTitle,
 		"overwrite_favicon":               f.OverwriteFavicon,
+		"overwrite_spinner":               f.OverwriteSpinner,
 		"overwrite_css":                   f.OverwriteCSS,
 		"overwrite_js":                    f.OverwriteJS,
 		"overwrite_placeholder_no_avatar": f.OverwritePlaceholderNoAvatar,
@@ -230,6 +235,7 @@ func createDesignHandler(e *core.RequestEvent) error {
 		rec.Set("js", form.JS)
 		rec.Set("forum_title", form.ForumTitle)
 		rec.Set("favicon_url", form.FaviconURL)
+		rec.Set("spinner_url", form.SpinnerURL)
 		rec.Set("base_theme", form.BaseTheme)
 		if form.IsActive != nil {
 			rec.Set("is_active", *form.IsActive)
@@ -326,6 +332,9 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		}
 		if faviconRaw, ok := form["favicon_url"]; ok {
 			rec.Set("favicon_url", faviconRaw)
+		}
+		if spinnerRaw, ok := form["spinner_url"]; ok {
+			rec.Set("spinner_url", spinnerRaw)
 		}
 		if baseRaw, ok := form["base_theme"]; ok {
 			if s, ok := baseRaw.(string); ok {

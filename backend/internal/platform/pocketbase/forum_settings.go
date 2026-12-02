@@ -71,6 +71,7 @@ type forumSettings struct {
 	AllowUserCustomDesign bool
 	DefaultDesignID       string
 	FaviconURL            string
+	SpinnerURL            string
 
 	// DesignForceEnabled / DesignForceVersion are the force marker
 	// (migration 1796077205): the forced design is the current
@@ -246,6 +247,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.DesignForceEnabled = record.GetBool("design_force_enabled")
 	settings.DesignForceVersion = record.GetInt("design_force_version")
 	settings.FaviconURL = record.GetString("favicon_url")
+	settings.SpinnerURL = record.GetString("spinner_url")
 	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")
 	settings.VAPIDPublicKey = record.GetString("vapid_public_key")

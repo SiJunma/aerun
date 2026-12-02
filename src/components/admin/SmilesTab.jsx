@@ -133,13 +133,6 @@ export default function SmilesTab() {
     };
   }, [pendingPreviews]);
 
-  const syncAll = useCallback(async () => {
-    await loadAll();
-    if (refreshDefaultSmiles) {
-      await refreshDefaultSmiles();
-    }
-  }, [loadAll, refreshDefaultSmiles]);
-
   const enabledGroupsCount = useMemo(
     () => groups.filter((g) => g.enabled).length,
     [groups]

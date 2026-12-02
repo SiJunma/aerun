@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Button, Form, Spinner, Alert } from 'react-bootstrap';
+import { Button, Form, Alert } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import ForumSpinner from '../common/ForumSpinner';
 
 const ForgotPasswordForm = ({ onSuccess, onBackToLogin }) => {
   const { resetPassword } = useAuth();
@@ -77,7 +78,7 @@ const ForgotPasswordForm = ({ onSuccess, onBackToLogin }) => {
           disabled={loading || success || !email.trim()}
           className="w-100 mb-3 fw-bold"
         >
-          {loading ? <Spinner size="sm" animation="border" /> : t('auth.send_reset_link')}
+          {loading ? <ForumSpinner size="sm" /> : t('auth.send_reset_link')}
         </Button>
       </Form>
 

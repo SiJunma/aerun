@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Row, Col, Form, Button, Badge, Alert, Spinner } from 'react-bootstrap';
+import { Row, Col, Form, Button, Badge, Alert } from 'react-bootstrap';
 import { KeyRound, RefreshCw, Save } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { fetchAdminSecrets, updateAdminSecrets, downloadGeoIPDatabase } from '../../api/admin';
 import ErrorCard from '../common/ErrorCard';
+import ForumSpinner from '../common/ForumSpinner';
 
 export default function AdminSecretsSettings() {
   const { t } = useI18n();
@@ -146,7 +147,7 @@ export default function AdminSecretsSettings() {
 
         {loading ? (
           <div className="d-flex align-items-center gap-2 text-muted py-3">
-            <Spinner animation="border" size="sm" />
+            <ForumSpinner size="sm" />
             <span>{t('common.loading', 'Loading...')}</span>
           </div>
         ) : fetchError ? (

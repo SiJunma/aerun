@@ -320,3 +320,37 @@ func uploadDefaultDesignFaviconHandler(e *core.RequestEvent) error {
 		"request_id":     requestIDFrom(e),
 	})
 }
+
+// uploadDefaultDesignSpinnerHandler serves PUT /api/aerun/default-designs/{key}/spinner,
+// mirroring uploadDesignSpinnerHandler onto the default card.
+func uploadDefaultDesignSpinnerHandler(e *core.RequestEvent) error {
+	if err := requireManageDesigns(e); err != nil {
+		return err
+	}
+	key := strings.TrimSpace(e.Request.PathValue("key"))
+	if key == "" {
+		return validationError("default design key is required")
+	}
+	rec, err := findDefaultDesignByKeyOrID(e.App, key)
+	if err != nil || rec == nil {
+		return notFoundError("default design not found")
+	}
+
+	url, err := storeOwnedSpinner(e, rec, true)
+	if err != nil {
+		return err
+	}
+
+	_ = recordAuditLog(e.App, "default_design_updated", e.Auth.Id, map[string]any{
+		"target_id":       rec.Id,
+		"key":             rec.GetString("key"),
+		"name":            rec.GetString("name"),
+		"spinner_updated": true,
+	})
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"spinner_url":    url,
+		"default_design": defaultDesignRecordPayload(rec),
+		"request_id":     requestIDFrom(e),
+	})
+}

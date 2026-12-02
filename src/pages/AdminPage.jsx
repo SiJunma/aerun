@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Row, Col, Form, Button, Table, Badge, Dropdown, Spinner } from 'react-bootstrap';
+import { Row, Col, Form, Button, Table, Badge, Dropdown } from 'react-bootstrap';
 import { useI18n } from '../contexts/I18nProvider';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
-  getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, uploadSettingsFavicon, approveUser, rejectUser, deleteUser, banUser, unbanUser,
+  getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, uploadSettingsFavicon, uploadSettingsSpinner, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
 } from '../api/admin';
 import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
@@ -51,6 +51,8 @@ import '../components/admin/VisitsTab.css';
 import '../components/admin/admin.css';
 import AvatarUploader from '../components/common/AvatarUploader';
 import FaviconUploader from '../components/admin/FaviconUploader';
+import SpinnerUploader from '../components/admin/SpinnerUploader';
+import ForumSpinner from '../components/common/ForumSpinner';
 import CodeEditorField from '../components/admin/CodeEditorField';
 import { validateCode } from '../components/admin/codeValidation';
 import { usePageTitle } from '../contexts/TitleProvider';
@@ -915,6 +917,7 @@ const AdminPage = () => {
     whitelistMode: true,
     requireApproval: true,
     faviconUrl: '',
+    spinnerUrl: '',
     noAvatarAvatar: '',
     guestAvatar: '',
   });
@@ -969,6 +972,7 @@ const AdminPage = () => {
           allowUserCustomDesign: data.allowUserCustomDesign ?? true,
           defaultDesignId: data.defaultDesignId || '',
           faviconUrl: data.faviconUrl || '',
+          spinnerUrl: data.spinnerUrl || '',
           noAvatarAvatar: data.noAvatarAvatar || '',
           guestAvatar: data.guestAvatar || '',
         };
@@ -1248,6 +1252,29 @@ const AdminPage = () => {
     try {
       await updateGlobalSettings({ faviconUrl: '' }, user.uid);
       setSettings(prev => ({ ...prev, faviconUrl: '' }));
+      showToast(t('admin.settings.success'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUploadSpinner = async (blob, filename) => {
+    const url = await uploadSettingsSpinner(blob, filename);
+    if (url) {
+      setSettings(prev => ({ ...prev, spinnerUrl: url }));
+      showToast(t('admin.settings.success'), 'success');
+    }
+    return url;
+  };
+
+  const handleClearSpinner = async () => {
+    setSaving(true);
+    try {
+      await updateGlobalSettings({ spinnerUrl: '' }, user.uid);
+      setSettings(prev => ({ ...prev, spinnerUrl: '' }));
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       console.error(err);
@@ -2020,6 +2047,25 @@ const AdminPage = () => {
             </Col>
           </Row>
 
+          {/* No Bootstrap here on purpose: the spinner block is new code,
+              so it uses the shared admin classes (admin-form__group /
+              admin-form__label) instead of the Row/Col/Form.Group the
+              neighbouring pre-existing blocks still use. admin-card-spacing
+              carries the same 1.5rem bottom rhythm as their mb-4. */}
+          <div className="admin-form__group admin-card-spacing">
+            <label className="admin-form__label" htmlFor="spinnerUrl">
+              {t('admin.settings.spinner_url')}
+            </label>
+            <SpinnerUploader
+              id="spinnerUrl"
+              value={settings.spinnerUrl || ''}
+              onChange={(url) => setSettings(prev => ({ ...prev, spinnerUrl: url }))}
+              onUpload={handleUploadSpinner}
+              onClear={handleClearSpinner}
+              disabled={saving}
+            />
+          </div>
+
           <Row>
             <Col md={12}>
               <Form.Group className="mb-4" controlId="headerHtml">
@@ -2456,7 +2502,7 @@ const AdminPage = () => {
             {filteredUsers.length === 0 && usersLoading ? (
               <tr>
                 <td colSpan={5} className="text-center text-muted py-4">
-                  <Spinner animation="border" size="sm" className="me-2" />
+                  <ForumSpinner size="sm" className="forum-spinner--gap-end" />
                   {t('common.loading')}
                 </td>
               </tr>
@@ -3168,7 +3214,7 @@ const AdminPage = () => {
                   {loadingAudit && (
                     <tr>
                       <td colSpan="4" className="text-center p-4 text-muted">
-                        <Spinner animation="border" size="sm" className="me-2" />
+                        <ForumSpinner size="sm" className="forum-spinner--gap-end" />
                         {t('common.loading')}
                       </td>
                     </tr>

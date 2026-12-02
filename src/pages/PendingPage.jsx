@@ -1,9 +1,10 @@
 import React from 'react';
-import { Card, Button, Alert, Spinner } from 'react-bootstrap';
+import { Card, Button, Alert } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 // PendingPage — the gate for unverified/pending accounts.
 //
@@ -92,12 +93,12 @@ const PendingPage = () => {
           <div className="d-flex justify-content-center gap-3 flex-wrap">
             {emailUnverified && (
               <Button variant="outline-primary" onClick={handleResend} disabled={!!busy}>
-                {busy === 'resend' ? <Spinner size="sm" animation="border" /> : t('auth.resend_verification')}
+                {busy === 'resend' ? <ForumSpinner size="sm" /> : t('auth.resend_verification')}
               </Button>
             )}
             <Button variant="outline-danger" onClick={logout} disabled={!!busy}>{t('common.logout')}</Button>
             <Button variant="primary" onClick={handleCheck} disabled={!!busy}>
-              {busy === 'check' ? <Spinner size="sm" animation="border" /> : t('common.check_status')}
+              {busy === 'check' ? <ForumSpinner size="sm" /> : t('common.check_status')}
             </Button>
           </div>
         </Card.Body>
