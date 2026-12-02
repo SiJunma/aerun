@@ -1705,10 +1705,19 @@ export default function TopicPage() {
   // branch below once the topic stats land) flashed too hard on every
   // topic entry. The skeleton components stay in the codebase — only the
   // topic posts stop using them.
+  //
+  // This branch and the loaded branch below MUST stay structurally
+  // identical where they overlap (same <main> with no key, same posts
+  // <section> with key "posts-loading" and the list-enter class): React
+  // then reconciles the loading tree into the loaded one instead of
+  // remounting it, so the spinner element survives the topic-stats
+  // landing. With different keys the whole <main> unmounted and the
+  // spinner was destroyed and recreated inside a section replaying its
+  // fade from opacity 0 — the spinner visibly flashed twice on entry.
   if (isTopicLoading) return (
-    <main id="topic-page" data-topic-id={id} key="topic-loading" className="topic-page-container topic">
+    <main id="topic-page" data-topic-id={id} className="topic-page-container topic">
       <TopicHeader skeleton />
-      <section id="topic-posts" className="topic-posts-list topic-posts">
+      <section id="topic-posts" key="posts-loading" className="topic-posts-list topic-posts list-enter">
         <div className="forum-view-empty forum-view-loading">
           <ForumSpinner size="md" />
           {t('common.loading')}
@@ -1768,7 +1777,6 @@ export default function TopicPage() {
     <main
       id="topic-page"
       data-topic-id={id}
-      key="topic-loaded"
       className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
     >
       <TopicHeader
