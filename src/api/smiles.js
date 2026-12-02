@@ -1,8 +1,8 @@
 import { pbUrl, sendApi } from './pocketbase.js';
 
 export const DEFAULT_USER_SMILE_GROUP = 'Свои';
-export const USER_SMILES_MAX_TOTAL = 50;
-export const USER_SMILES_MAX_PER_GROUP = 20;
+export const USER_SMILES_MAX_TOTAL = 10000;
+export const USER_SMILES_MAX_PER_GROUP = 10000;
 export const SMILE_URL_MAX_LENGTH = 2048;
 
 const ALLOWED_SMILE_IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;

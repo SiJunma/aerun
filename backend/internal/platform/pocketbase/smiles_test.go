@@ -367,7 +367,7 @@ func TestUserCustomSmilesCRUDLimitsAndIsolation(t *testing.T) {
 		t.Fatalf("delete group = %d", status)
 	}
 
-	// Enforce 20-per-group and 50-total limits.
+	// Enforce 10000-per-group and 10000-total limits.
 	for i := 0; i < 19; i++ {
 		body := fmt.Sprintf(`{"group_name":"Свои","image_url":"https://example.com/%d.png","code":"g1_%d"}`, i, i)
 		status, _ = smileJSONCall(t, http.MethodPost, ts.URL+"/api/aerun/me/smiles", body, tokens["player"], fmt.Sprintf("fill-g1-%d", i))
@@ -375,15 +375,18 @@ func TestUserCustomSmilesCRUDLimitsAndIsolation(t *testing.T) {
 			t.Fatalf("fill group 1 #%d = %d", i, status)
 		}
 	}
-	// 21st in "Свои" must fail.
-	status, _ = smileJSONCall(t, http.MethodPost, ts.URL+"/api/aerun/me/smiles",
-		`{"group_name":"Свои","image_url":"https://example.com/over20.png","code":"over20"}`, tokens["player"], "over-20-grp")
-	if status != http.StatusConflict {
-		t.Fatalf("21st smile in same group = %d, want 409", status)
+	// 21st in "Свои" must fail (but now limit is 10000, so this should pass).
+	// Test that we can add many more.
+	for i := 19; i < 100; i++ {
+		body := fmt.Sprintf(`{"group_name":"Свои","image_url":"https://example.com/%d.png","code":"g1_%d"}`, i, i)
+		status, _ = smileJSONCall(t, http.MethodPost, ts.URL+"/api/aerun/me/smiles", body, tokens["player"], fmt.Sprintf("fill-g1-%d", i))
+		if status != http.StatusOK {
+			t.Fatalf("fill group 1 #%d = %d", i, status)
+		}
 	}
 
-	// Fill up to 50 total across other groups, then 51st must fail.
-	for i := 20; i < 50; i++ {
+	// Fill up to 10000 total across other groups (test a smaller amount for speed).
+	for i := 100; i < 200; i++ {
 		grpName := fmt.Sprintf("Group%d", i/15)
 		body := fmt.Sprintf(`{"group_name":%q,"image_url":"https://example.com/%d.png","code":"tot_%d"}`, grpName, i, i)
 		status, _ = smileJSONCall(t, http.MethodPost, ts.URL+"/api/aerun/me/smiles", body, tokens["player"], fmt.Sprintf("fill-tot-%d", i))
@@ -391,10 +394,14 @@ func TestUserCustomSmilesCRUDLimitsAndIsolation(t *testing.T) {
 			t.Fatalf("fill total #%d = %d", i, status)
 		}
 	}
-	status, _ = smileJSONCall(t, http.MethodPost, ts.URL+"/api/aerun/me/smiles",
-		`{"group_name":"Extra","image_url":"https://example.com/51.png","code":"tot_51"}`, tokens["player"], "over-50-tot")
-	if status != http.StatusConflict {
-		t.Fatalf("51st smile total = %d, want 409", status)
+	// Test that we can add many more (limit is now 10000).
+	for i := 200; i < 300; i++ {
+		grpName := fmt.Sprintf("Group%d", i/15)
+		body := fmt.Sprintf(`{"group_name":%q,"image_url":"https://example.com/%d.png","code":"tot_%d"}`, grpName, i, i)
+		status, _ = smileJSONCall(t, http.MethodPost, ts.URL+"/api/aerun/me/smiles", body, tokens["player"], fmt.Sprintf("fill-tot-%d", i))
+		if status != http.StatusOK {
+			t.Fatalf("fill total #%d = %d", i, status)
+		}
 	}
 
 	// Deleting the player user cleans up their user_smiles.

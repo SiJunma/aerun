@@ -204,3 +204,69 @@
   border: 2px solid var(--bg-color);
   box-shadow: 0 0 0 1px var(--border-color);
 }
+
+/* Drag & Drop styles */
+.smiles-drag-handle {
+  cursor: grab;
+  opacity: 0.5;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+  border-radius: 6px;
+}
+.smiles-drag-handle:hover {
+  opacity: 1;
+  background-color: var(--hover-bg);
+}
+.smiles-drag-handle:active {
+  cursor: grabbing;
+}
+.smiles-drag-handle[aria-grabbed="true"] {
+  opacity: 1;
+  background-color: var(--primary-color);
+  color: var(--primary-text);
+}
+
+.smiles-admin-group-row.drag-over,
+.smiles-admin-item-card.drag-over {
+  border-color: var(--primary-color);
+  background-color: var(--primary-bg);
+  box-shadow: 0 0 0 2px var(--primary-color);
+}
+
+.smiles-admin-groups {
+  /* Ensure groups container doesn't collapse during drag */
+  min-height: 100px;
+}
+
+/* UnsavedChangesActions gap */
+.unsaved-changes-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Bulk upload previews */
+.smiles-admin-upload-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.smiles-admin-upload-preview-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+.smiles-admin-upload-preview-wrapper img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 6px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+}

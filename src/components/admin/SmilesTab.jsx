@@ -1,18 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   Pencil,
   Plus,
   Trash2,
   Upload,
+  GripVertical,
 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useSmiles } from '../../contexts/SmilesProvider';
-import UnsavedChangesButton from '../common/UnsavedChangesButton';
+import UnsavedChangesActions from '../common/UnsavedChangesButton';
 import {
   adminCreateSmileGroup,
   adminDeleteSmileGroup,
@@ -71,9 +68,16 @@ export default function SmilesTab() {
   const [busy, setBusy] = useState(false);
   const [pendingChanges, setPendingChanges] = useState(0);
 
-  const [pendingFile, setPendingFile] = useState(null);
-  const [pendingPreviewUrl, setPendingPreviewUrl] = useState('');
-  const [pendingCode, setPendingCode] = useState('');
+  // Drag & drop state
+  const [draggingGroupId, setDraggingGroupId] = useState(null);
+  const [dragOverGroupIndex, setDragOverGroupIndex] = useState(null);
+  const [draggingItemId, setDraggingItemId] = useState(null);
+  const [dragOverItemIndex, setDragOverItemIndex] = useState(null);
+  const [dragOverGroupId, setDragOverGroupId] = useState(null);
+
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [pendingPreviews, setPendingPreviews] = useState([]);
+  const [pendingCodes, setPendingCodes] = useState({});
   const [uploading, setUploading] = useState(false);
 
   const [groupModal, setGroupModal] = useState({
@@ -124,14 +128,10 @@ export default function SmilesTab() {
   }, [loadAll]);
 
   useEffect(() => {
-    if (!pendingFile) {
-      setPendingPreviewUrl('');
-      return undefined;
-    }
-    const url = URL.createObjectURL(pendingFile);
-    setPendingPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [pendingFile]);
+    return () => {
+      pendingPreviews.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [pendingPreviews]);
 
   const syncAll = useCallback(async () => {
     await loadAll();
@@ -158,6 +158,105 @@ export default function SmilesTab() {
     return err?.message || t('admin.smiles.error_generic');
   }, [t]);
 
+  // ── Drag & Drop handlers ────────────────────────────────────────────────
+
+  const handleGroupDragStart = useCallback((e, groupId) => {
+    setDraggingGroupId(groupId);
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  const handleGroupDragOver = useCallback((e, index) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverGroupIndex(index);
+  }, []);
+
+  const handleGroupDragLeave = useCallback(() => {
+    setDragOverGroupIndex(null);
+  }, []);
+
+  const handleGroupDrop = useCallback((e, targetIndex) => {
+    e.preventDefault();
+    if (draggingGroupId === null) return;
+    const sourceIndex = groups.findIndex((g) => g.id === draggingGroupId);
+    if (sourceIndex === -1 || sourceIndex === targetIndex) {
+      setDraggingGroupId(null);
+      setDragOverGroupIndex(null);
+      return;
+    }
+    const reordered = [...groups];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setGroups(reordered);
+    setPendingChanges((c) => c + 1);
+    setDraggingGroupId(null);
+    setDragOverGroupIndex(null);
+  }, [groups, draggingGroupId]);
+
+  const handleGroupDragEnd = useCallback(() => {
+    setDraggingGroupId(null);
+    setDragOverGroupIndex(null);
+  }, []);
+
+  const handleItemDragStart = useCallback((e, itemId, groupId) => {
+    setDraggingItemId(itemId);
+    setDragOverGroupId(groupId);
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  const handleItemDragOver = useCallback((e, index, groupId) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverGroupId !== groupId) {
+      setDragOverGroupId(groupId);
+    }
+    setDragOverItemIndex(index);
+  }, [dragOverGroupId]);
+
+  const handleItemDragLeave = useCallback(() => {
+    setDragOverItemIndex(null);
+  }, []);
+
+  const handleItemDrop = useCallback((e, targetIndex, targetGroupId) => {
+    e.preventDefault();
+    if (draggingItemId === null) return;
+    const sourceGroupId = selectedGroup?.id;
+    const sourceItems = selectedGroup?.items || [];
+    const sourceIndex = sourceItems.findIndex((it) => it.id === draggingItemId);
+    if (sourceGroupId !== targetGroupId) {
+      setDraggingItemId(null);
+      setDragOverItemIndex(null);
+      return;
+    }
+    if (sourceIndex === -1 || sourceIndex === targetIndex) {
+      setDraggingItemId(null);
+      setDragOverItemIndex(null);
+      return;
+    }
+    const reordered = [...sourceItems];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setGroups((prev) =>
+      prev.map((g) => (g.id === targetGroupId ? { ...g, items: reordered } : g))
+    );
+    setPendingChanges((c) => c + 1);
+    setDraggingItemId(null);
+    setDragOverItemIndex(null);
+  }, [selectedGroup, draggingItemId]);
+
+  const handleItemDragEnd = useCallback(() => {
+    setDraggingItemId(null);
+    setDragOverItemIndex(null);
+  }, []);
+
+  // ── Откат несохранённых изменений ────────────────────────────────────────
+
+  const handleDiscardAll = useCallback(() => {
+    if (pendingChanges === 0) return;
+    setGroups(JSON.parse(JSON.stringify(originalGroups)));
+    setPendingChanges(0);
+  }, [pendingChanges, originalGroups]);
+
   const handleOpenCreateGroup = () => {
     setGroupModal({
       show: true,
@@ -178,92 +277,58 @@ export default function SmilesTab() {
     });
   };
 
-  const handleSaveGroupModal = async (e) => {
+  const handleSaveGroupModal = (e) => {
     e.preventDefault();
     const name = groupModal.name.trim();
     const slug = groupModal.slug.trim();
-    if (!name || busy) return;
+    if (!name) return;
 
-    setBusy(true);
-    try {
-      if (groupModal.mode === 'create') {
-        const newGroup = {
-          id: `local-${Date.now()}`,
-          name,
-          slug,
-          enabled: true,
-          items: [],
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          _local: true,
-        };
-        setGroups((prev) => [newGroup, ...prev]);
-        setSelectedGroupId(newGroup.id);
-        setPendingChanges((c) => c + 1);
-      } else {
-        setGroups((prev) =>
-          prev.map((g) =>
-            g.id === groupModal.groupId
-              ? { ...g, name, slug, updated_at: new Date().toISOString() }
-              : g
-          )
-        );
-        setPendingChanges((c) => c + 1);
-      }
-      setGroupModal((prev) => ({ ...prev, show: false }));
-      showToast(
-        groupModal.mode === 'create'
-          ? t('admin.smiles.toast_group_created')
-          : t('admin.smiles.toast_group_updated'),
-        'success'
-      );
-    } catch (err) {
-      showToast(mapServerError(err), 'danger');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleToggleGroupEnabled = async (group) => {
-    if (busy) return;
-    if (group.enabled && enabledGroupsCount <= 1) {
-      showToast(t('admin.smiles.error_min_enabled'), 'danger');
-      return;
-    }
-    setBusy(true);
-    try {
+    if (groupModal.mode === 'create') {
+      const newGroup = {
+        id: `local-${Date.now()}`,
+        name,
+        slug,
+        enabled: true,
+        items: [],
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        _local: true,
+      };
+      setGroups((prev) => [newGroup, ...prev]);
+      setSelectedGroupId(newGroup.id);
+      setPendingChanges((c) => c + 1);
+    } else {
       setGroups((prev) =>
         prev.map((g) =>
-          g.id === group.id
-            ? { ...g, enabled: !group.enabled, updated_at: new Date().toISOString() }
+          g.id === groupModal.groupId
+            ? { ...g, name, slug, updated_at: new Date().toISOString() }
             : g
         )
       );
       setPendingChanges((c) => c + 1);
-      showToast(t('admin.smiles.toast_group_updated'), 'success');
-    } catch (err) {
-      showToast(mapServerError(err), 'danger');
-    } finally {
-      setBusy(false);
     }
+    setGroupModal((prev) => ({ ...prev, show: false }));
+    showToast(
+      groupModal.mode === 'create'
+        ? t('admin.smiles.toast_group_created')
+        : t('admin.smiles.toast_group_updated'),
+      'success'
+    );
   };
 
-  const handleMoveGroup = async (index, delta) => {
-    const target = index + delta;
-    if (busy || target < 0 || target >= groups.length) return;
-    const reordered = [...groups];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(target, 0, moved);
-    setBusy(true);
-    try {
-      setGroups(reordered);
-      setPendingChanges((c) => c + 1);
-      showToast(t('admin.smiles.toast_reordered'), 'success');
-    } catch (err) {
-      showToast(mapServerError(err), 'danger');
-    } finally {
-      setBusy(false);
+  const handleToggleGroupEnabled = (group) => {
+    if (group.enabled && enabledGroupsCount <= 1) {
+      showToast(t('admin.smiles.error_min_enabled'), 'danger');
+      return;
     }
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === group.id
+          ? { ...g, enabled: !group.enabled, updated_at: new Date().toISOString() }
+          : g
+      )
+    );
+    setPendingChanges((c) => c + 1);
   };
 
   const handleDeleteGroup = (group) => {
@@ -279,72 +344,81 @@ export default function SmilesTab() {
         name: group.name,
         count: itemCount,
       }),
-      onConfirm: async () => {
-        try {
-          setGroups((prev) => {
-            const next = prev.filter((g) => g.id !== group.id);
-            if (selectedGroupId === group.id) {
-              setSelectedGroupId(next[0]?.id || '');
-            }
-            return next;
-          });
-          setPendingChanges((c) => c + 1);
-          showToast(t('admin.smiles.toast_group_deleted'), 'success');
-        } catch (err) {
-          showToast(mapServerError(err), 'danger');
-        }
+      onConfirm: () => {
+        setGroups((prev) => {
+          const next = prev.filter((g) => g.id !== group.id);
+          if (selectedGroupId === group.id) {
+            setSelectedGroupId(next[0]?.id || '');
+          }
+          return next;
+        });
+        setPendingChanges((c) => c + 1);
+        showToast(t('admin.smiles.toast_group_deleted'), 'success');
       },
     });
   };
 
   const handleFilePick = (e) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
+    if (!files.length) return;
 
-    if (!isValidSmileFile(file)) {
-      setError(t('admin.smiles.error_upload_type'));
-      return;
+    const validFiles = [];
+    const newPreviews = [];
+    const newCodes = { ...pendingCodes };
+
+    for (const file of files) {
+      if (!isValidSmileFile(file)) {
+        setError(t('admin.smiles.error_upload_type'));
+        return;
+      }
+      if (file.size > MAX_SMILE_BYTES) {
+        setError(t('admin.smiles.error_upload_size'));
+        return;
+      }
+      validFiles.push(file);
+      newPreviews.push(URL.createObjectURL(file));
+      newCodes[file.name] = codeFromFilename(file.name);
     }
-    if (file.size > MAX_SMILE_BYTES) {
-      setError(t('admin.smiles.error_upload_size'));
-      return;
-    }
+
     setError('');
-    setPendingFile(file);
-    setPendingCode(codeFromFilename(file.name));
+    setPendingFiles((prev) => [...prev, ...validFiles]);
+    setPendingPreviews((prev) => [...prev, ...newPreviews]);
+    setPendingCodes(newCodes);
   };
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedGroup || !pendingFile || uploading) return;
+    if (!selectedGroup || !pendingFiles.length || uploading) return;
 
     setUploading(true);
     setError('');
     try {
-      const newItem = {
-        id: `local-item-${Date.now()}`,
+      const newItems = pendingFiles.map((file, idx) => ({
+        id: `local-item-${Date.now()}-${idx}`,
         group: selectedGroup.id,
-        code: pendingCode.trim() || codeFromFilename(pendingFile.name),
-        image_url: URL.createObjectURL(pendingFile),
+        code: (pendingCodes[file.name] || '').trim() || codeFromFilename(file.name),
+        image_url: URL.createObjectURL(file),
         enabled: true,
-        sort_order: (selectedGroup.items?.length || 0),
+        sort_order: (selectedGroup.items?.length || 0) + idx,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         _local: true,
-        _file: pendingFile,
-      };
+        _file: file,
+      }));
+
       setGroups((prev) =>
         prev.map((g) =>
           g.id === selectedGroup.id
-            ? { ...g, items: [...(g.items || []), newItem] }
+            ? { ...g, items: [...(g.items || []), ...newItems] }
             : g
         )
       );
-      setPendingFile(null);
-      setPendingCode('');
-      setPendingChanges((c) => c + 1);
-      showToast(t('admin.smiles.toast_item_uploaded'), 'success');
+      setPendingFiles([]);
+      setPendingPreviews([]);
+      setPendingCodes({});
+      setPendingChanges((c) => c + newItems.length);
+      showToast(t('admin.smiles.toast_items_uploaded', { count: newItems.length }), 'success');
     } catch (err) {
       const msg = mapServerError(err);
       setError(msg);
@@ -354,55 +428,22 @@ export default function SmilesTab() {
     }
   };
 
-  const handleToggleItemEnabled = async (item) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      setGroups((prev) =>
-        prev.map((g) =>
-          g.id === selectedGroup?.id
-            ? {
-                ...g,
-                items: (g.items || []).map((it) =>
-                  it.id === item.id
-                    ? { ...it, enabled: !item.enabled, updated_at: new Date().toISOString() }
-                    : it
-                ),
-              }
-            : g
-        )
-      );
-      setPendingChanges((c) => c + 1);
-      showToast(t('admin.smiles.toast_item_updated'), 'success');
-    } catch (err) {
-      showToast(mapServerError(err), 'danger');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleMoveItem = async (index, delta) => {
-    if (!selectedGroup || busy) return;
-    const items = selectedGroup.items || [];
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    const reordered = [...items];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(target, 0, moved);
-    setBusy(true);
-    try {
-      setGroups((prev) =>
-        prev.map((g) =>
-          g.id === selectedGroup.id ? { ...g, items: reordered } : g
-        )
-      );
-      setPendingChanges((c) => c + 1);
-      showToast(t('admin.smiles.toast_reordered'), 'success');
-    } catch (err) {
-      showToast(mapServerError(err), 'danger');
-    } finally {
-      setBusy(false);
-    }
+  const handleToggleItemEnabled = (item) => {
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup?.id
+          ? {
+              ...g,
+              items: (g.items || []).map((it) =>
+                it.id === item.id
+                  ? { ...it, enabled: !item.enabled, updated_at: new Date().toISOString() }
+                  : it
+              ),
+            }
+          : g
+      )
+    );
+    setPendingChanges((c) => c + 1);
   };
 
   const handleOpenEditItem = (item) => {
@@ -413,34 +454,27 @@ export default function SmilesTab() {
     });
   };
 
-  const handleSaveItemModal = async (e) => {
+  const handleSaveItemModal = (e) => {
     e.preventDefault();
     const code = itemModal.code.trim();
-    if (!code || busy) return;
-    setBusy(true);
-    try {
-      setGroups((prev) =>
-        prev.map((g) =>
-          g.id === selectedGroup?.id
-            ? {
-                ...g,
-                items: (g.items || []).map((it) =>
-                  it.id === itemModal.itemId
-                    ? { ...it, code, updated_at: new Date().toISOString() }
-                    : it
-                ),
-              }
-            : g
-        )
-      );
-      setItemModal((prev) => ({ ...prev, show: false }));
-      setPendingChanges((c) => c + 1);
-      showToast(t('admin.smiles.toast_item_updated'), 'success');
-    } catch (err) {
-      showToast(mapServerError(err), 'danger');
-    } finally {
-      setBusy(false);
-    }
+    if (!code) return;
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup?.id
+          ? {
+              ...g,
+              items: (g.items || []).map((it) =>
+                it.id === itemModal.itemId
+                  ? { ...it, code, updated_at: new Date().toISOString() }
+                  : it
+              ),
+            }
+          : g
+      )
+    );
+    setItemModal((prev) => ({ ...prev, show: false }));
+    setPendingChanges((c) => c + 1);
+    showToast(t('admin.smiles.toast_item_updated'), 'success');
   };
 
   const handleDeleteItem = (item) => {
@@ -613,9 +647,10 @@ export default function SmilesTab() {
           <Plus size={16} aria-hidden="true" />
           <span>{t('admin.smiles.create_group_btn')}</span>
         </button>
-        <UnsavedChangesButton
+        <UnsavedChangesActions
           count={pendingChanges}
           onSave={handleSaveAll}
+          onDiscard={handleDiscardAll}
           saving={busy}
         />
       </div>
@@ -637,10 +672,14 @@ export default function SmilesTab() {
                 const isSelected = selectedGroup?.id === group.id;
                 const isLastEnabled = group.enabled && enabledGroupsCount <= 1;
                 const count = Array.isArray(group.items) ? group.items.length : 0;
+                const isDragOver = dragOverGroupIndex === idx && draggingGroupId !== null;
                 return (
                   <div
                     key={group.id}
-                    className={`smiles-admin-group-row${isSelected ? ' is-selected' : ''}${!group.enabled ? ' is-disabled' : ''}`}
+                    className={`smiles-admin-group-row${isSelected ? ' is-selected' : ''}${!group.enabled ? ' is-disabled' : ''}${isDragOver ? ' drag-over' : ''}`}
+                    onDragOver={(e) => handleGroupDragOver(e, idx)}
+                    onDragLeave={handleGroupDragLeave}
+                    onDrop={(e) => handleGroupDrop(e, idx)}
                   >
                     <div className="smiles-admin-group-main">
                       <button
@@ -656,23 +695,17 @@ export default function SmilesTab() {
                       <div className="admin-actions">
                         <button
                           type="button"
-                          className="admin-btn admin-btn--ghost admin-btn--icon"
-                          onClick={() => handleMoveGroup(idx, -1)}
-                          disabled={busy || idx === 0}
-                          title={t('admin.smiles.move_up')}
-                          aria-label={t('admin.smiles.move_up')}
+                          className="admin-btn admin-btn--ghost admin-btn--icon smiles-drag-handle"
+                          draggable
+                          onDragStart={(e) => handleGroupDragStart(e, group.id)}
+                          onDragOver={(e) => handleGroupDragOver(e, idx)}
+                          onDragLeave={handleGroupDragLeave}
+                          onDrop={(e) => handleGroupDrop(e, idx)}
+                          onDragEnd={handleGroupDragEnd}
+                          title={t('admin.smiles.drag_to_reorder')}
+                          aria-label={t('admin.smiles.drag_to_reorder')}
                         >
-                          <ArrowUp size={14} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn--ghost admin-btn--icon"
-                          onClick={() => handleMoveGroup(idx, 1)}
-                          disabled={busy || idx === groups.length - 1}
-                          title={t('admin.smiles.move_down')}
-                          aria-label={t('admin.smiles.move_down')}
-                        >
-                          <ArrowDown size={14} aria-hidden="true" />
+                          <GripVertical size={16} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -734,6 +767,7 @@ export default function SmilesTab() {
                       ref={fileInputRef}
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
+                      multiple
                       hidden
                       onChange={handleFilePick}
                     />
@@ -747,31 +781,39 @@ export default function SmilesTab() {
                       <span>{t('admin.smiles.upload_file_btn')}</span>
                     </button>
 
-                    {pendingPreviewUrl && (
-                      <div className="smiles-admin-upload-preview">
-                        <img src={pendingPreviewUrl} alt={pendingCode || 'preview'} />
+                    {pendingPreviews.length > 0 && (
+                      <div className="smiles-admin-upload-previews">
+                        {pendingPreviews.map((previewUrl, idx) => (
+                          <div key={idx} className="smiles-admin-upload-preview-wrapper">
+                            <img src={previewUrl} alt="preview" />
+                            <div className="admin-form__group smiles-admin-upload-code">
+                              <label className="admin-form__label" htmlFor={`admin-smile-code-${idx}`}>
+                                {t('admin.smiles.code_label')} {idx + 1}
+                              </label>
+                              <input
+                                id={`admin-smile-code-${idx}`}
+                                type="text"
+                                className="admin-form__control"
+                                value={pendingCodes[pendingFiles[idx]?.name] || ''}
+                                onChange={(e) => {
+                                  const fileName = pendingFiles[idx]?.name;
+                                  if (fileName) {
+                                    setPendingCodes((prev) => ({ ...prev, [fileName]: e.target.value }));
+                                  }
+                                }}
+                                placeholder={t('admin.smiles.code_placeholder')}
+                                disabled={uploading}
+                              />
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
-
-                    <div className="admin-form__group smiles-admin-upload-code">
-                      <label className="admin-form__label" htmlFor="admin-smile-code">
-                        {t('admin.smiles.code_label')}
-                      </label>
-                      <input
-                        id="admin-smile-code"
-                        type="text"
-                        className="admin-form__control"
-                        value={pendingCode}
-                        onChange={(e) => setPendingCode(e.target.value)}
-                        placeholder={t('admin.smiles.code_placeholder')}
-                        disabled={uploading}
-                      />
-                    </div>
 
                     <button
                       type="submit"
                       className="admin-btn admin-btn--primary"
-                      disabled={!pendingFile || uploading}
+                      disabled={!pendingFiles.length || uploading}
                     >
                       <span>{uploading ? t('admin.smiles.uploading') : t('admin.smiles.upload_submit_btn')}</span>
                     </button>
@@ -790,11 +832,16 @@ export default function SmilesTab() {
                     <p className="admin-muted">{t('admin.smiles.empty_items')}</p>
                   ) : (
                     <div className="smiles-admin-grid">
-                      {selectedGroup.items.map((item, idx) => (
-                        <article
-                          key={item.id}
-                          className={`smiles-admin-item-card${!item.enabled ? ' is-disabled' : ''}`}
-                        >
+                      {selectedGroup.items.map((item, idx) => {
+                        const isDragOver = dragOverItemIndex === idx && dragOverGroupId === selectedGroup?.id && draggingItemId !== null;
+                        return (
+                          <article
+                            key={item.id}
+                            className={`smiles-admin-item-card${!item.enabled ? ' is-disabled' : ''}${isDragOver ? ' drag-over' : ''}`}
+                            onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
+                            onDragLeave={handleItemDragLeave}
+                            onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
+                          >
                           <div className="smiles-admin-item-thumb">
                             <img
                               src={resolveSmileUrl(item.image_url)}
@@ -811,7 +858,6 @@ export default function SmilesTab() {
                                 type="checkbox"
                                 className="admin-switch__input"
                                 checked={Boolean(item.enabled)}
-                                disabled={busy}
                                 onChange={() => handleToggleItemEnabled(item)}
                                 aria-label={t('admin.smiles.enabled_label')}
                               />
@@ -819,29 +865,22 @@ export default function SmilesTab() {
                             <div className="admin-actions">
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--ghost admin-btn--icon"
-                                onClick={() => handleMoveItem(idx, -1)}
-                                disabled={busy || idx === 0}
-                                title={t('admin.smiles.move_left')}
-                                aria-label={t('admin.smiles.move_left')}
+                                className="admin-btn admin-btn--ghost admin-btn--icon smiles-drag-handle"
+                                draggable
+                                onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
+                                onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
+                                onDragLeave={handleItemDragLeave}
+                                onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
+                                onDragEnd={handleItemDragEnd}
+                                title={t('admin.smiles.drag_to_reorder')}
+                                aria-label={t('admin.smiles.drag_to_reorder')}
                               >
-                                <ArrowLeft size={14} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="admin-btn admin-btn--ghost admin-btn--icon"
-                                onClick={() => handleMoveItem(idx, 1)}
-                                disabled={busy || idx === selectedGroup.items.length - 1}
-                                title={t('admin.smiles.move_right')}
-                                aria-label={t('admin.smiles.move_right')}
-                              >
-                                <ArrowRight size={14} aria-hidden="true" />
+                                <GripVertical size={16} aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
                                 className="admin-btn admin-btn--secondary admin-btn--icon"
                                 onClick={() => handleOpenEditItem(item)}
-                                disabled={busy}
                                 title={t('admin.smiles.edit_code_btn')}
                                 aria-label={t('admin.smiles.edit_code_btn')}
                               >
@@ -851,7 +890,6 @@ export default function SmilesTab() {
                                 type="button"
                                 className="admin-btn admin-btn--danger admin-btn--icon"
                                 onClick={() => handleDeleteItem(item)}
-                                disabled={busy}
                                 title={t('admin.smiles.delete')}
                                 aria-label={t('admin.smiles.delete')}
                               >
@@ -860,7 +898,8 @@ export default function SmilesTab() {
                             </div>
                           </div>
                         </article>
-                      ))}
+                      )
+                    })}
                     </div>
                   )}
                 </div>

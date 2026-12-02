@@ -28,8 +28,8 @@ const (
 	userSmilesCollectionName  = "user_smiles"
 
 	smileItemUploadMaxBytes    int64 = 5 << 20
-	userSmilesMaxTotal               = 50
-	userSmilesMaxPerGroup            = 20
+	userSmilesMaxTotal               = 10000
+	userSmilesMaxPerGroup            = 10000
 	smileImageURLMaxLen              = 2048
 	userSmileGroupNameMaxRunes       = 40
 	defaultUserSmileGroupName        = "Свои"

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, FolderPlus, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, FolderPlus, Pencil, Plus, RotateCw, Trash2, X, Upload } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useSmiles } from '../../contexts/SmilesProvider';
@@ -14,7 +14,7 @@ const SmilesPicker = ({ onSelect }) => {
     userGroups = [],
     userSmiles = [],
     conflictingUserSmileIds = new Set(),
-    limits = { maxTotal: 50, maxPerGroup: 20 },
+    limits = { maxTotal: 10000, maxPerGroup: 10000 },
     loading,
     error,
     canUseCustomSmiles,
@@ -31,6 +31,7 @@ const SmilesPicker = ({ onSelect }) => {
 
   const [newUrl, setNewUrl] = useState('');
   const [newCode, setNewCode] = useState('');
+  const [bulkUrls, setBulkUrls] = useState('');
   const [brokenPreviewUrl, setBrokenPreviewUrl] = useState('');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -139,6 +140,54 @@ const SmilesPicker = ({ onSelect }) => {
       setBrokenPreviewUrl('');
       setDraftGroups((prev) => prev.filter((name) => name !== activeTab.name));
       showToast(t('smiles.toast_added'), 'success');
+    } catch (err) {
+      setFormError(mapUserError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleBulkImport = async (e) => {
+    e.preventDefault();
+    if (!activeTab?.isCustom || submitting || !bulkUrls.trim()) return;
+
+    setSubmitting(true);
+    setFormError('');
+    try {
+      const urls = bulkUrls
+        .split(/[\s,]+/)
+        .map((u) => u.trim())
+        .filter(Boolean);
+
+      if (!urls.length) {
+        setFormError(t('smiles.error_bulk_empty'));
+        return;
+      }
+
+      let added = 0;
+      for (const url of urls) {
+        const check = validateCustomSmileUrl(url);
+        if (!check.ok) continue;
+
+        const autoCode = `[u${crypto.randomUUID().slice(0, 6)}]`;
+        try {
+          await addUserSmile({
+            group_name: activeTab.name,
+            image_url: check.url,
+            code: autoCode,
+          });
+          added++;
+        } catch {
+          // skip on conflict/error
+        }
+      }
+
+      setBulkUrls('');
+      if (added > 0) {
+        showToast(t('smiles.toast_bulk_added', { count: added }), 'success');
+      } else {
+        showToast(t('smiles.toast_bulk_none'), 'warning');
+      }
     } catch (err) {
       setFormError(mapUserError(err));
     } finally {
@@ -343,7 +392,44 @@ const SmilesPicker = ({ onSelect }) => {
               </div>
             )}
 
-            {formError && <div className="smiles-edit-error">{formError}</div>}
+            {formError && <div className="admin-form__error">{formError}</div>}
+          </form>
+
+          <form className="admin-form" onSubmit={handleBulkImport}>
+            <div className="admin-form__group">
+              <label className="admin-field__label" htmlFor="bulk-import-textarea">
+                {t('smiles.bulk_import_label')}
+              </label>
+              <div className="admin-field__control">
+                <textarea
+                  id="bulk-import-textarea"
+                  className="admin-field__textarea"
+                  value={bulkUrls}
+                  onChange={(e) => {
+                    setBulkUrls(e.target.value);
+                    setFormError('');
+                  }}
+                  placeholder={t('smiles.bulk_import_placeholder_short')}
+                  rows={4}
+                  disabled={submitting}
+                  aria-label={t('smiles.bulk_import_label')}
+                />
+                <div className="admin-form__hint">
+                  {t('smiles.bulk_import_hint')}
+                </div>
+              </div>
+            </div>
+            <div className="admin-actions admin-actions--wide">
+              <button
+                type="submit"
+                className="admin-btn admin-btn--primary"
+                disabled={submitting || !bulkUrls.trim()}
+                aria-label={t('smiles.bulk_import_btn')}
+              >
+                <Upload size={16} aria-hidden="true" />
+                <span>{t('smiles.bulk_import_btn')}</span>
+              </button>
+            </div>
           </form>
 
           <div className="smiles-group-tools">
@@ -399,14 +485,6 @@ const SmilesPicker = ({ onSelect }) => {
             </form>
           </div>
 
-          <div className="smiles-limits-hint">
-            {t('smiles.limits_hint', {
-              total: userSmiles.length,
-              maxTotal: limits.maxTotal,
-              group: activeTab.items.length,
-              maxPerGroup: limits.maxPerGroup,
-            })}
-          </div>
         </div>
       )}
 
