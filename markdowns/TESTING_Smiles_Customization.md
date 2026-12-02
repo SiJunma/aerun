@@ -213,7 +213,7 @@ EMOJI / CURSED / PIXEL / … / СВОИ, поле «Url стикера», кно
 ### Что сделано
 
 **Бэкенд (Go + PocketBase):**
-- Коллекции `smile_groups`, `smile_items`, `user_smiles` описаны в миграции `179630000000_smiles_customization.go`.
+- Коллекции `smile_groups`, `smile_items`, `user_smiles` описаны в миграции `1796300000_smiles_customization.go`.
 - `backend/internal/platform/pocketbase/smiles.go` — все обработчики:
   - `listSmilesHandler` / `adminListSmilesHandler` — чтение групп и смайлов (публичный + админ).
   - CRUD для групп: create, update, reorder, delete (с защитой от удаления последней включённой группы).
@@ -271,7 +271,7 @@ EMOJI / CURSED / PIXEL / … / СВОИ, поле «Url стикера», кно
 - `src/styles/topic-view.css`
 
 ### Новые ( untracked )
-- `backend/internal/migrations/179630000000_smiles_customization.go`
+- `backend/internal/migrations/1796300000_smiles_customization.go`
 - `backend/internal/migrations/smiles_customization_test.go`
 - `backend/internal/platform/pocketbase/smiles.go`
 - `backend/internal/platform/pocketbase/smiles_test.go`
@@ -285,7 +285,7 @@ EMOJI / CURSED / PIXEL / … / СВОИ, поле «Url стикера», кно
 
 ## 10. Что осталось сделать (риски / след. шаги)
 
-1. Провести сид трёх существующих наборов (`jcdragon`, `possum`, `tumblr`) в PocketBase и удалить `src/config/smiles.js` как источник данных (уже удалён из кода, остаётся наполнить коллекции).
+1. ✅ Выполнено: сид трёх существующих наборов (`jcdragon`, `possum`, `tumblr`) делается автоматически — `SeedLegacySmiles` вызывается из `run.go` при старте (идемпотентно), миграция только создаёт коллекции; `src/config/smiles.js` удалён из кода.
 2. Проверить `npm run build` и `npm test` — зелёные (§5).
 3. Проверить отсутствие импортов `react-bootstrap`, инлайн-стилей и Bootstrap-утилит в новых/изменённых файлах (grep).
 4. Пройти сценарии проверки §5 (админ: создать группу, загрузить картинки, выключить/удалить смайл, удалить группу; пользователь: добавить смайл по URL, вставить код в пост, создать вторую группу, удалить смайл; гость: только дефолтные вкладки).

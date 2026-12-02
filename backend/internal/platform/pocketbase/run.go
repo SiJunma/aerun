@@ -113,11 +113,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 			return err
 		}
 		// Seed legacy smile packs into the new collections (idempotent: skipped
-	// if groups/items already exist).
-	if err := seedSmilesOnBootstrap(se.App); err != nil {
-		return err
-	}
-	// Sprint 2 task 3: the Google login follows the environment on every
+		// if groups/items already exist).
+		if err := seedSmilesOnBootstrap(se.App); err != nil {
+			return err
+		}
+		// Sprint 2 task 3: the Google login follows the environment on every
 		// startup (same defense-in-depth idea as the SMTP reset in OnBootstrap
 		// below). It runs here — after apis.Serve applied RunAllMigrations —
 		// so credentials that arrive after a first credential-less boot still

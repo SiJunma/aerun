@@ -2939,6 +2939,10 @@
   color: var(--secondary-color);
 }
 
+.smiles-preview-label {
+  font-weight: 500;
+}
+
 .smiles-preview-img {
   max-width: 48px;
   max-height: 48px;
