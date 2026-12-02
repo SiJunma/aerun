@@ -262,7 +262,10 @@ const SmilesPicker = ({ onSelect }) => {
   const handleCreateGroup = (e) => {
     e.preventDefault();
     const trimmed = newGroupInput.trim().slice(0, 40);
-    if (!trimmed) return;
+    if (!trimmed) {
+      showToast(t('smiles.error_group_name_empty'), 'danger');
+      return;
+    }
     if (!draftGroups.includes(trimmed) && !userGroups.some((g) => g.name === trimmed)) {
       setDraftGroups((prev) => [...prev, trimmed]);
     }
@@ -275,7 +278,11 @@ const SmilesPicker = ({ onSelect }) => {
     e.preventDefault();
     if (!activeTab?.isCustom || submitting) return;
     const nextName = renameValue.trim().slice(0, 40);
-    if (!nextName || nextName === activeTab.name) return;
+    if (!nextName) {
+      showToast(t('smiles.error_group_name_empty'), 'danger');
+      return;
+    }
+    if (nextName === activeTab.name) return;
 
     setSubmitting(true);
     setFormError('');
@@ -387,11 +394,80 @@ const SmilesPicker = ({ onSelect }) => {
 
       {effectiveEditMode && (
         <div className="smiles-edit-panel">
-          <form className="smiles-add-form" onSubmit={handleAddSmile}>
-            <div className="smiles-add-inputs">
+          <form className="editor-modal-card" onSubmit={handleRenameGroup}>
+            <div className="editor-modal-field">
+              <label className="editor-modal-label" htmlFor="smile-rename-input">
+                {t('smiles.rename_group_btn')}
+              </label>
               <input
+                id="smile-rename-input"
+                type="text"
+                className="form-control"
+                value={renameValue}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                maxLength={40}
+                aria-label={t('smiles.rename_group_btn')}
+              />
+            </div>
+            <div className="smiles-group-tools">
+              <button
+                type="submit"
+                className="smiles-action-btn"
+                disabled={submitting || !renameValue.trim() || renameValue.trim() === activeTab.name}
+                aria-label={t('smiles.rename_group_save')}
+              >
+                <Check size={14} aria-hidden="true" />
+                <span>{t('smiles.rename_group_save')}</span>
+              </button>
+              <button
+                type="button"
+                className="smiles-action-btn smiles-action-btn--danger"
+                onClick={handleDeleteGroup}
+                disabled={submitting}
+                title={t('smiles.delete_group_btn')}
+                aria-label={t('smiles.delete_group_btn')}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+
+          <form className="editor-modal-card" onSubmit={handleCreateGroup}>
+            <div className="editor-modal-field">
+              <label className="editor-modal-label" htmlFor="smile-create-group-input">
+                {t('smiles.new_group_placeholder')}
+              </label>
+              <input
+                id="smile-create-group-input"
+                type="text"
+                className="form-control"
+                value={newGroupInput}
+                onChange={(e) => setNewGroupInput(e.target.value)}
+                placeholder={t('smiles.new_group_placeholder')}
+                maxLength={40}
+                aria-label={t('smiles.new_group_placeholder')}
+              />
+            </div>
+            <button
+              type="submit"
+              className="smiles-action-btn"
+              disabled={!newGroupInput.trim()}
+              aria-label={t('smiles.new_group_btn')}
+            >
+              <FolderPlus size={14} aria-hidden="true" />
+              <span>{t('smiles.new_group_btn')}</span>
+            </button>
+          </form>
+
+          <form className="smiles-add-form editor-modal-card" onSubmit={handleAddSmile}>
+            <div className="editor-modal-field">
+              <label className="editor-modal-label" htmlFor="smile-url-input">
+                {t('smiles.url_placeholder')}
+              </label>
+              <input
+                id="smile-url-input"
                 type="url"
-                className="smiles-input smiles-input--url"
+                className="form-control"
                 value={newUrl}
                 onChange={(e) => {
                   setNewUrl(e.target.value);
@@ -401,9 +477,15 @@ const SmilesPicker = ({ onSelect }) => {
                 maxLength={2048}
                 aria-label={t('smiles.url_placeholder')}
               />
+            </div>
+            <div className="editor-modal-field">
+              <label className="editor-modal-label" htmlFor="smile-code-input">
+                {t('smiles.code_placeholder')}
+              </label>
               <input
+                id="smile-code-input"
                 type="text"
-                className="smiles-input smiles-input--code"
+                className="form-control"
                 value={newCode}
                 onChange={(e) => {
                   setNewCode(e.target.value);
@@ -413,16 +495,16 @@ const SmilesPicker = ({ onSelect }) => {
                 maxLength={50}
                 aria-label={t('smiles.code_placeholder')}
               />
-              <button
-                type="submit"
-                className="smiles-action-btn smiles-action-btn--primary"
-                disabled={submitting || !newUrl.trim()}
-                title={t('smiles.add_btn')}
-                aria-label={t('smiles.add_btn')}
-              >
-                <Plus size={16} aria-hidden="true" />
-              </button>
             </div>
+            <button
+              type="submit"
+              className="smiles-action-btn smiles-action-btn--primary"
+              disabled={submitting || !newUrl.trim()}
+              aria-label={t('smiles.add_btn')}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>{t('smiles.add_btn')}</span>
+            </button>
 
             {urlCheck.ok && (
               <div className="smiles-preview-row">
@@ -443,7 +525,7 @@ const SmilesPicker = ({ onSelect }) => {
             {formError && <div className="smiles-edit-error">{formError}</div>}
           </form>
 
-          <form onSubmit={handleBulkImport}>
+          <form className="editor-modal-card" onSubmit={handleBulkImport}>
             <div className="editor-modal-field">
               <label className="editor-modal-label" htmlFor="bulk-import-textarea">
                 {t('smiles.bulk_import_label')}
@@ -475,59 +557,6 @@ const SmilesPicker = ({ onSelect }) => {
               <span>{t('smiles.bulk_import_btn')}</span>
             </button>
           </form>
-
-          <div className="smiles-group-tools">
-            <form className="smiles-group-inline-form" onSubmit={handleRenameGroup}>
-              <input
-                type="text"
-                className="smiles-input smiles-input--group"
-                value={renameValue}
-                onChange={(e) => setRenameDraft(e.target.value)}
-                maxLength={40}
-                aria-label={t('smiles.rename_group_btn')}
-              />
-              <button
-                type="submit"
-                className="smiles-action-btn"
-                disabled={submitting || !renameValue.trim() || renameValue.trim() === activeTab.name}
-                title={t('smiles.rename_group_save')}
-                aria-label={t('smiles.rename_group_save')}
-              >
-                <Check size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="smiles-action-btn smiles-action-btn--danger"
-                onClick={handleDeleteGroup}
-                disabled={submitting}
-                title={t('smiles.delete_group_btn')}
-                aria-label={t('smiles.delete_group_btn')}
-              >
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
-            </form>
-
-            <form className="smiles-group-inline-form" onSubmit={handleCreateGroup}>
-              <input
-                type="text"
-                className="smiles-input smiles-input--group"
-                value={newGroupInput}
-                onChange={(e) => setNewGroupInput(e.target.value)}
-                placeholder={t('smiles.new_group_placeholder')}
-                maxLength={40}
-                aria-label={t('smiles.new_group_placeholder')}
-              />
-              <button
-                type="submit"
-                className="smiles-action-btn"
-                disabled={!newGroupInput.trim()}
-                title={t('smiles.new_group_btn')}
-                aria-label={t('smiles.new_group_btn')}
-              >
-                <FolderPlus size={14} aria-hidden="true" />
-              </button>
-            </form>
-          </div>
 
         </div>
       )}

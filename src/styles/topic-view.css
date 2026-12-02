@@ -2887,51 +2887,22 @@
   background-color: var(--bg-color);
 }
 
+/* The panel's own gap owns the spacing between section cards. */
+.smiles-edit-panel > .editor-modal-card {
+  margin-bottom: 0;
+}
+
 .smiles-add-form {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
 }
 
-.smiles-add-inputs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.smiles-input {
-  padding: 0.35rem 0.6rem;
-  font-size: 0.85rem;
-  font-family: inherit;
-  color: var(--input-text);
-  background-color: var(--input-bg);
-  border: 1px solid var(--input-border);
-  border-radius: 6px;
-  min-width: 0;
-}
-
-.smiles-input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-}
-
-.smiles-input--url {
-  flex: 2 1 180px;
-}
-
-.smiles-input--code {
-  flex: 1 1 100px;
-}
-
-.smiles-input--group {
-  flex: 1 1 110px;
-}
-
 .smiles-action-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
   min-width: 32px;
   height: 32px;
   padding: 0 0.5rem;
@@ -2988,14 +2959,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.smiles-group-inline-form {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex: 1 1 180px;
-  min-width: 0;
 }
 
 .smiles-limits-hint {
@@ -3171,7 +3134,7 @@
 
 .editor-modal-hint {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   color: var(--secondary-color);
   margin-top: 0.25rem;
 }
