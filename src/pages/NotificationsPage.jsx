@@ -152,7 +152,7 @@ const NotificationsPage = () => {
 
     // Wait for animation to finish before calling API
     setTimeout(() => {
-      deleteNotification(id, profile?.uid)
+      deleteNotification(id)
         .then(() => {
           // Drop the row locally as well. `archived:true` rows are filtered out
           // of the next read, so without this an archived notification keeps
