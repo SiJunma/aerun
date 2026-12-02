@@ -2001,6 +2001,8 @@ export const translations = {
         error_slug_exists: "A group with this slug already exists.",
         error_min_enabled: "At least one enabled group must remain.",
         error_generic: "Operation failed.",
+        unsaved_changes_title: "You have unsaved changes",
+        toast_saved: "All changes saved",
       },
     },
     smiles: {
@@ -4038,6 +4040,8 @@ export const translations = {
         error_slug_exists: "Группа с таким слагом уже существует.",
         error_min_enabled: "Должна оставаться хотя бы одна включённая группа.",
         error_generic: "Не удалось выполнить операцию.",
+        unsaved_changes_title: "Есть несохранённые изменения",
+        toast_saved: "Все изменения сохранены",
       },
     },
     smiles: {

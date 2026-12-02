@@ -12,6 +12,7 @@ import {
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useSmiles } from '../../contexts/SmilesProvider';
+import UnsavedChangesButton from '../common/UnsavedChangesButton';
 import {
   adminCreateSmileGroup,
   adminDeleteSmileGroup,
@@ -63,10 +64,12 @@ export default function SmilesTab() {
   const fileInputRef = useRef(null);
 
   const [groups, setGroups] = useState([]);
+  const [originalGroups, setOriginalGroups] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState(0);
 
   const [pendingFile, setPendingFile] = useState(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState('');
@@ -96,11 +99,13 @@ export default function SmilesTab() {
     try {
       const list = await adminFetchSmiles();
       setGroups(list);
+      setOriginalGroups(JSON.parse(JSON.stringify(list)));
       setSelectedGroupId((prev) => {
         if (prev && list.some((g) => g.id === prev)) return prev;
         return list[0]?.id || '';
       });
       setError('');
+      setPendingChanges(0);
     } catch (err) {
       console.error(err);
       setError(t('admin.smiles.error_load'));
@@ -182,15 +187,36 @@ export default function SmilesTab() {
     setBusy(true);
     try {
       if (groupModal.mode === 'create') {
-        const created = await adminCreateSmileGroup({ name, slug, enabled: true });
-        if (created?.id) setSelectedGroupId(created.id);
-        showToast(t('admin.smiles.toast_group_created'), 'success');
+        const newGroup = {
+          id: `local-${Date.now()}`,
+          name,
+          slug,
+          enabled: true,
+          items: [],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          _local: true,
+        };
+        setGroups((prev) => [newGroup, ...prev]);
+        setSelectedGroupId(newGroup.id);
+        setPendingChanges((c) => c + 1);
       } else {
-        await adminUpdateSmileGroup(groupModal.groupId, { name, slug });
-        showToast(t('admin.smiles.toast_group_updated'), 'success');
+        setGroups((prev) =>
+          prev.map((g) =>
+            g.id === groupModal.groupId
+              ? { ...g, name, slug, updated_at: new Date().toISOString() }
+              : g
+          )
+        );
+        setPendingChanges((c) => c + 1);
       }
       setGroupModal((prev) => ({ ...prev, show: false }));
-      await syncAll();
+      showToast(
+        groupModal.mode === 'create'
+          ? t('admin.smiles.toast_group_created')
+          : t('admin.smiles.toast_group_updated'),
+        'success'
+      );
     } catch (err) {
       showToast(mapServerError(err), 'danger');
     } finally {
@@ -206,9 +232,15 @@ export default function SmilesTab() {
     }
     setBusy(true);
     try {
-      await adminUpdateSmileGroup(group.id, { enabled: !group.enabled });
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === group.id
+            ? { ...g, enabled: !group.enabled, updated_at: new Date().toISOString() }
+            : g
+        )
+      );
+      setPendingChanges((c) => c + 1);
       showToast(t('admin.smiles.toast_group_updated'), 'success');
-      await syncAll();
     } catch (err) {
       showToast(mapServerError(err), 'danger');
     } finally {
@@ -224,9 +256,9 @@ export default function SmilesTab() {
     reordered.splice(target, 0, moved);
     setBusy(true);
     try {
-      await adminReorderSmileGroups(reordered.map((g) => g.id));
+      setGroups(reordered);
+      setPendingChanges((c) => c + 1);
       showToast(t('admin.smiles.toast_reordered'), 'success');
-      await syncAll();
     } catch (err) {
       showToast(mapServerError(err), 'danger');
     } finally {
@@ -249,9 +281,15 @@ export default function SmilesTab() {
       }),
       onConfirm: async () => {
         try {
-          await adminDeleteSmileGroup(group.id);
+          setGroups((prev) => {
+            const next = prev.filter((g) => g.id !== group.id);
+            if (selectedGroupId === group.id) {
+              setSelectedGroupId(next[0]?.id || '');
+            }
+            return next;
+          });
+          setPendingChanges((c) => c + 1);
           showToast(t('admin.smiles.toast_group_deleted'), 'success');
-          await syncAll();
         } catch (err) {
           showToast(mapServerError(err), 'danger');
         }
@@ -284,16 +322,29 @@ export default function SmilesTab() {
     setUploading(true);
     setError('');
     try {
-      await adminUploadSmileItem({
-        group_id: selectedGroup.id,
-        code: pendingCode.trim(),
+      const newItem = {
+        id: `local-item-${Date.now()}`,
+        group: selectedGroup.id,
+        code: pendingCode.trim() || codeFromFilename(pendingFile.name),
+        image_url: URL.createObjectURL(pendingFile),
         enabled: true,
-        file: pendingFile,
-      });
+        sort_order: (selectedGroup.items?.length || 0),
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        _local: true,
+        _file: pendingFile,
+      };
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === selectedGroup.id
+            ? { ...g, items: [...(g.items || []), newItem] }
+            : g
+        )
+      );
       setPendingFile(null);
       setPendingCode('');
+      setPendingChanges((c) => c + 1);
       showToast(t('admin.smiles.toast_item_uploaded'), 'success');
-      await syncAll();
     } catch (err) {
       const msg = mapServerError(err);
       setError(msg);
@@ -307,9 +358,22 @@ export default function SmilesTab() {
     if (busy) return;
     setBusy(true);
     try {
-      await adminUpdateSmileItem(item.id, { enabled: !item.enabled });
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === selectedGroup?.id
+            ? {
+                ...g,
+                items: (g.items || []).map((it) =>
+                  it.id === item.id
+                    ? { ...it, enabled: !item.enabled, updated_at: new Date().toISOString() }
+                    : it
+                ),
+              }
+            : g
+        )
+      );
+      setPendingChanges((c) => c + 1);
       showToast(t('admin.smiles.toast_item_updated'), 'success');
-      await syncAll();
     } catch (err) {
       showToast(mapServerError(err), 'danger');
     } finally {
@@ -327,9 +391,13 @@ export default function SmilesTab() {
     reordered.splice(target, 0, moved);
     setBusy(true);
     try {
-      await adminReorderSmileItems(selectedGroup.id, reordered.map((it) => it.id));
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === selectedGroup.id ? { ...g, items: reordered } : g
+        )
+      );
+      setPendingChanges((c) => c + 1);
       showToast(t('admin.smiles.toast_reordered'), 'success');
-      await syncAll();
     } catch (err) {
       showToast(mapServerError(err), 'danger');
     } finally {
@@ -351,10 +419,23 @@ export default function SmilesTab() {
     if (!code || busy) return;
     setBusy(true);
     try {
-      await adminUpdateSmileItem(itemModal.itemId, { code });
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === selectedGroup?.id
+            ? {
+                ...g,
+                items: (g.items || []).map((it) =>
+                  it.id === itemModal.itemId
+                    ? { ...it, code, updated_at: new Date().toISOString() }
+                    : it
+                ),
+              }
+            : g
+        )
+      );
       setItemModal((prev) => ({ ...prev, show: false }));
+      setPendingChanges((c) => c + 1);
       showToast(t('admin.smiles.toast_item_updated'), 'success');
-      await syncAll();
     } catch (err) {
       showToast(mapServerError(err), 'danger');
     } finally {
@@ -369,14 +450,151 @@ export default function SmilesTab() {
       message: t('admin.smiles.confirm_delete_item_message', { code: item.code }),
       onConfirm: async () => {
         try {
-          await adminDeleteSmileItem(item.id);
+          setGroups((prev) =>
+            prev.map((g) =>
+              g.id === selectedGroup?.id
+                ? {
+                    ...g,
+                    items: (g.items || []).filter((it) => it.id !== item.id),
+                  }
+                : g
+            )
+          );
+          setPendingChanges((c) => c + 1);
           showToast(t('admin.smiles.toast_item_deleted'), 'success');
-          await syncAll();
         } catch (err) {
           showToast(mapServerError(err), 'danger');
         }
       },
     });
+  };
+
+  // ── Отложенное сохранение (batch) ─────────────────────────────────────────
+
+  const handleSaveAll = async () => {
+    if (busy || pendingChanges === 0) return;
+
+    setBusy(true);
+    try {
+      const origById = new Map(
+        originalGroups.map((g) => [g.id, g])
+      );
+      const currById = new Map(groups.map((g) => [g.id, g]));
+
+      // 1. Удалённые группы
+      for (const [gid, og] of origById) {
+        if (!currById.has(gid) && !og._local) {
+          await adminDeleteSmileGroup(gid);
+        }
+      }
+
+      // 2. Новые группы
+      for (const cg of groups) {
+        if (cg._local) {
+          const created = await adminCreateSmileGroup({
+            name: cg.name,
+            slug: cg.slug,
+            enabled: cg.enabled,
+          });
+          // Заменяем локальный id на реальный, чтобы последующие item-связки работали
+          setGroups((prev) =>
+            prev.map((g) =>
+              g.id === cg.id ? { ...g, id: created?.id || cg.id, _local: false } : g
+            )
+          );
+          if (created?.id) origById.set(created.id, cg);
+        }
+      }
+
+      // 3. Порядок групп (по id, исключая локальные без реального id)
+      const currOrder = groups
+        .filter((g) => !g._local)
+        .map((g) => g.id);
+      const origOrder = originalGroups
+        .filter((g) => !g._local)
+        .map((g) => g.id);
+      if (JSON.stringify(currOrder) !== JSON.stringify(origOrder)) {
+        await adminReorderSmileGroups(currOrder);
+      }
+
+      // 4. Изменения внутри групп (name/slug/enabled + items)
+      for (const cg of groups) {
+        if (cg._local) continue;
+        const og = origById.get(cg.id);
+        if (!og) continue;
+
+        // name / slug / enabled
+        if (
+          cg.name !== og.name ||
+          cg.slug !== og.slug ||
+          cg.enabled !== og.enabled
+        ) {
+          await adminUpdateSmileGroup(cg.id, {
+            name: cg.name,
+            slug: cg.slug,
+            enabled: cg.enabled,
+          });
+        }
+
+        // items inside the group
+        const origItems = new Map((og.items || []).map((it) => [it.id, it]));
+        const currItems = new Map((cg.items || []).map((it) => [it.id, it]));
+
+        // Удалённые items
+        for (const [iid, oi] of origItems) {
+          if (!currItems.has(iid) && !oi._local) {
+            await adminDeleteSmileItem(iid);
+          }
+        }
+
+        // Новые items (с файлом)
+        for (const ci of cg.items || []) {
+          if (ci._local && ci._file) {
+            await adminUploadSmileItem({
+              group_id: cg.id,
+              code: ci.code.trim(),
+              enabled: ci.enabled,
+              file: ci._file,
+            });
+          }
+        }
+
+        // Порядок items
+        const currItemOrder = (cg.items || [])
+          .filter((it) => !it._local)
+          .map((it) => it.id);
+        const origItemOrder = (og.items || [])
+          .filter((it) => !it._local)
+          .map((it) => it.id);
+        if (JSON.stringify(currItemOrder) !== JSON.stringify(origItemOrder)) {
+          await adminReorderSmileItems(cg.id, currItemOrder);
+        }
+
+        // Изменённые items (enabled / code)
+        for (const ci of cg.items || []) {
+          if (ci._local) continue;
+          const oi = origItems.get(ci.id);
+          if (!oi) continue;
+          if (ci.enabled !== oi.enabled || ci.code !== oi.code) {
+            await adminUpdateSmileItem(ci.id, {
+              enabled: ci.enabled,
+              code: ci.code,
+            });
+          }
+        }
+      }
+
+      setPendingChanges(0);
+      setOriginalGroups(JSON.parse(JSON.stringify(groups)));
+      showToast(t('admin.smiles.toast_saved'), 'success');
+      if (refreshDefaultSmiles) {
+        await refreshDefaultSmiles();
+      }
+    } catch (err) {
+      showToast(mapServerError(err), 'danger');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -395,6 +613,11 @@ export default function SmilesTab() {
           <Plus size={16} aria-hidden="true" />
           <span>{t('admin.smiles.create_group_btn')}</span>
         </button>
+        <UnsavedChangesButton
+          count={pendingChanges}
+          onSave={handleSaveAll}
+          saving={busy}
+        />
       </div>
 
       {error && <div className="admin-notice admin-notice--danger">{error}</div>}
