@@ -2799,7 +2799,7 @@
 
 /* ===== SmilesPicker ===== */
 .smiles-picker-container {
-  max-height: 350px;
+  max-height: 400px;
   overflow-y: auto;
   width: 100%;
   background-color: var(--card-bg);
@@ -2807,36 +2807,251 @@
   border-radius: 8px;
   overscroll-behavior: contain;
   padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
-.smiles-tabs {
+.smiles-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
   border-bottom: 1px solid var(--border-color);
 }
 
-.smiles-tabs .nav-link {
-  padding: 0.4rem 0.8rem;
-  font-size: 0.85rem;
-  color: var(--secondary-color);
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+.smiles-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: thin;
 }
 
-.smiles-tabs .nav-link.active {
+.smiles-tab-btn {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--secondary-color);
   background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.smiles-tab-btn:hover {
+  color: var(--text-color);
+}
+
+.smiles-tab-btn.is-active {
   color: var(--primary-color);
   border-bottom-color: var(--primary-color);
   font-weight: 600;
 }
 
+.smiles-edit-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--secondary-color);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-bottom: 0.25rem;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.smiles-edit-toggle-btn:hover,
+.smiles-edit-toggle-btn.is-active {
+  color: var(--primary-color);
+  border-color: var(--primary-color);
+  background-color: rgba(var(--primary-rgb), 0.12);
+}
+
+.smiles-edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+.smiles-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.smiles-add-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.smiles-input {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: var(--input-text);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.smiles-input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+}
+
+.smiles-input--url {
+  flex: 2 1 180px;
+}
+
+.smiles-input--code {
+  flex: 1 1 100px;
+}
+
+.smiles-input--group {
+  flex: 1 1 110px;
+}
+
+.smiles-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.smiles-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.smiles-action-btn--primary {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: var(--bg-color);
+}
+
+.smiles-action-btn--danger:hover:not(:disabled) {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.smiles-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--secondary-color);
+}
+
+.smiles-preview-img {
+  max-width: 48px;
+  max-height: 48px;
+  object-fit: contain;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  padding: 2px;
+}
+
+.smiles-preview-error,
+.smiles-edit-error {
+  font-size: 0.8rem;
+  color: var(--danger-text);
+}
+
+.smiles-group-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.smiles-group-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.smiles-limits-hint {
+  font-size: 0.78rem;
+  color: var(--secondary-color);
+}
+
 .smiles-tab {
-  padding: 0.5rem 0;
+  padding: 0.25rem 0;
+}
+
+.smiles-picker-state,
+.smiles-picker-empty {
+  padding: 1.5rem 0.75rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+}
+
+.smiles-picker-state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--danger-text);
+}
+
+.smiles-picker-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  font-size: 0.85rem;
 }
 
 .smiles-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.smile-item-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.smile-item-wrap.is-conflict .smile-item {
+  opacity: 0.55;
+  border: 1px dashed var(--danger-border);
 }
 
 .smile-item {
@@ -2848,9 +3063,45 @@
   transition: transform 0.1s ease, background-color 0.15s ease;
 }
 
-.smile-item:hover {
+.smile-item-wrap.is-editing .smile-item {
+  cursor: default;
+}
+
+.smile-item-wrap:not(.is-editing) .smile-item:hover {
   background-color: rgba(var(--primary-rgb), 0.15);
   transform: scale(1.05);
+}
+
+.smile-delete-btn {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.smile-conflict-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--card-bg);
+  color: var(--danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .smile-image {
@@ -2860,6 +3111,10 @@
   max-height: 64px;
   object-fit: contain;
   display: block;
+}
+
+.bbcode-smile[hidden] {
+  display: none;
 }
 
 .smiles-picker-container::-webkit-scrollbar {

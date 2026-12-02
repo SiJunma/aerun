@@ -457,6 +457,26 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/forum-assets/stats", forumAssetsStatsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/forum-assets/{id}", deleteForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 
+	// Smiles customization: default packs (public read + admin CRUD) and per-user
+	// custom smiles by URL. Multipart item upload omits enforceIdempotency (5 MB cap).
+	group.GET("/smiles", listSmilesHandler)
+	group.GET("/admin/smiles", adminListSmilesHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.POST("/admin/smiles/groups", adminCreateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PUT("/admin/smiles/groups/reorder", adminReorderSmileGroupsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/smiles/groups/{id}", adminUpdateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/smiles/groups/{id}", adminDeleteSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.POST("/admin/smiles/items", adminUploadSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.PUT("/admin/smiles/items/reorder", adminReorderSmileItemsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/smiles/items/{id}", adminUpdateSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/smiles/items/{id}", adminDeleteSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+
+	group.GET("/me/smiles", listMySmilesHandler)
+	group.POST("/me/smiles", createMySmileHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/me/smiles/groups/rename", renameMySmileGroupHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/smiles/groups", deleteMySmileGroupHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/me/smiles/{id}", updateMySmileHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/smiles/{id}", deleteMySmileHandler).BindFunc(enforceIdempotency)
+
 	// Default (built-in) design cards: the three seeded themes as their own
 	// surface (PLAN_DESIGNS_TAB_SURFACES.md §3.2). Public list/get, admin
 	// PATCH; create and delete are refused with 405 — the cards are seeded

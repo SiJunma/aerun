@@ -63,7 +63,7 @@ const adminPageSource = read('../src/pages/AdminPage.jsx');
 const failures = [];
 const fail = (message) => failures.push(message);
 
-const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'categories', 'visits', 'audit'];
+const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'categories', 'smiles', 'visits', 'audit'];
 const allPaths = collectVisibleTabPaths(ADMIN_NAV_GROUPS);
 
 // -- 1. Every permission named by the tree really exists ---------------------

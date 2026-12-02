@@ -81,6 +81,13 @@ export const ADMIN_NAV_GROUPS = [
         icon: 'FolderTree',
         anyOf: [PERMISSIONS.MANAGE_CATEGORIES],
       },
+      {
+        id: 'smiles',
+        path: 'smiles',
+        title: 'admin.tabs.smiles',
+        icon: 'Smile',
+        anyOf: [PERMISSIONS.MANAGE_FORUM],
+      },
     ],
   },
   {

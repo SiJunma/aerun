@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Copy, Dices, EyeOff, Reply } from 'lucide-re
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
-import { ALL_SMILES_MAP } from '../../config/smiles';
+import { useSmiles } from '../../contexts/SmilesProvider';
 import { parseTagParams } from '../../utils/bbcodeParams';
 
 /**
@@ -459,24 +459,27 @@ const CodeBlock = ({ rawText, t, showToast }) => {
 const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) => {
   const navigate = useNavigate();
   const { user, profile, hasPermission, PERMISSIONS, settings } = useAuth() || {};
+  const { smilesMap = {} } = useSmiles() || {};
   const { t } = useI18n();
   const { showToast } = useToast();
   if (typeof children !== 'string') return children;
 
   // 0. Preprocess text to wrap smile shortcodes into [smile] tags
   // We use a single regex to avoid overlapping matches and multi-pass issues
-  const sortedCodes = Object.keys(ALL_SMILES_MAP).sort((a, b) => b.length - a.length);
-  const smileRegex = new RegExp(sortedCodes.map(code => code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
-
-  const textWithSmiles = children.replace(smileRegex, (match, offset, fullText) => {
-    // Check if it's already wrapped in [smile] tags (user manually typed it)
-    const before = fullText.substring(0, offset);
-    const after = fullText.substring(offset + match.length);
-    if (before.endsWith('[smile]') && after.startsWith('[/smile]')) {
-      return match;
-    }
-    return `[smile]${match}[/smile]`;
-  });
+  const sortedCodes = Object.keys(smilesMap).sort((a, b) => b.length - a.length);
+  let textWithSmiles = children;
+  if (sortedCodes.length > 0) {
+    const smileRegex = new RegExp(sortedCodes.map(code => code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    textWithSmiles = children.replace(smileRegex, (match, offset, fullText) => {
+      // Check if it's already wrapped in [smile] tags (user manually typed it)
+      const before = fullText.substring(0, offset);
+      const after = fullText.substring(offset + match.length);
+      if (before.endsWith('[smile]') && after.startsWith('[/smile]')) {
+        return match;
+      }
+      return `[smile]${match}[/smile]`;
+    });
+  }
 
   // 1. Tokenize the text into text chunks and tags
   const tokenRegex = /\[(\/?)([a-zA-Z0-9_*]+)(?:[\s=]([^\]]*))?\]/g;
@@ -1092,7 +1095,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
       case 'hr': return <hr key={index} />;
       case 'smile': {
         const code = getTextContent(node);
-        const url = ALL_SMILES_MAP[code];
+        const url = smilesMap[code];
         if (!url) return <span key={index}>{code}</span>;
         return (
           <img
@@ -1100,7 +1103,12 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
             src={url}
             alt={code}
             title={code}
+            loading="lazy"
             className="bbcode-smile"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.hidden = true;
+            }}
             style={{
               height: 'auto',
               width: 'auto',

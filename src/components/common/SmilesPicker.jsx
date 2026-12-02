@@ -1,34 +1,481 @@
-import React from 'react';
-import { Tabs, Tab } from 'react-bootstrap';
-import { SMILE_PACKS } from '../../config/smiles';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Check, FolderPlus, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react';
+import { useI18n } from '../../contexts/I18nProvider';
+import { useToast } from '../../contexts/ToastProvider';
+import { useSmiles } from '../../contexts/SmilesProvider';
+import { DEFAULT_USER_SMILE_GROUP, validateCustomSmileUrl } from '../../api/smiles';
+import ConfirmModal from './ConfirmModal';
 
 const SmilesPicker = ({ onSelect }) => {
+  const { t } = useI18n();
+  const { showToast } = useToast();
+  const {
+    defaultGroups = [],
+    userGroups = [],
+    userSmiles = [],
+    conflictingUserSmileIds = new Set(),
+    limits = { maxTotal: 50, maxPerGroup: 20 },
+    loading,
+    error,
+    canUseCustomSmiles,
+    refreshDefaultSmiles,
+    addUserSmile,
+    removeUserSmile,
+    renameUserGroup,
+    removeUserGroup,
+  } = useSmiles() || {};
+
+  const [draftGroups, setDraftGroups] = useState([]);
+  const [selectedTabKey, setSelectedTabKey] = useState('');
+  const [isEditMode, setIsEditMode] = useState(false);
+
+  const [newUrl, setNewUrl] = useState('');
+  const [newCode, setNewCode] = useState('');
+  const [brokenPreviewUrl, setBrokenPreviewUrl] = useState('');
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [renameDraft, setRenameDraft] = useState(null);
+  const [newGroupInput, setNewGroupInput] = useState('');
+  const [confirmState, setConfirmState] = useState({
+    show: false,
+    title: '',
+    message: '',
+    onConfirm: null,
+  });
+
+  const customTabGroups = useMemo(() => {
+    if (!canUseCustomSmiles) return [];
+    const byName = new Map();
+    for (const grp of userGroups) {
+      byName.set(grp.name, grp.items || []);
+    }
+    for (const name of draftGroups) {
+      if (!byName.has(name)) {
+        byName.set(name, []);
+      }
+    }
+    if (byName.size === 0) {
+      byName.set(DEFAULT_USER_SMILE_GROUP, []);
+    }
+    return Array.from(byName.entries()).map(([name, items]) => ({
+      key: `custom:${name}`,
+      name,
+      label: name === DEFAULT_USER_SMILE_GROUP ? t('smiles.custom_default_group') : name,
+      items,
+      isCustom: true,
+    }));
+  }, [canUseCustomSmiles, userGroups, draftGroups, t]);
+
+  const allTabs = useMemo(() => {
+    const defTabs = defaultGroups.map((grp) => ({
+      key: `default:${grp.id}`,
+      id: grp.id,
+      name: grp.name,
+      label: grp.name,
+      items: grp.items || [],
+      isCustom: false,
+    }));
+    return [...defTabs, ...customTabGroups];
+  }, [defaultGroups, customTabGroups]);
+
+  const activeTab = useMemo(() => {
+    if (allTabs.length === 0) return null;
+    return allTabs.find((tab) => tab.key === selectedTabKey) || allTabs[0];
+  }, [allTabs, selectedTabKey]);
+
+  const effectiveEditMode = Boolean(activeTab?.isCustom && isEditMode);
+  const renameValue = renameDraft !== null ? renameDraft : (activeTab?.name || '');
+  const previewBroken = brokenPreviewUrl === newUrl;
+  const urlCheck = useMemo(() => validateCustomSmileUrl(newUrl), [newUrl]);
+
+  const mapUserError = (err) => {
+    const reason = err?.data?.reason;
+    if (reason === 'code_exists_default') return t('smiles.error_code_default');
+    if (reason === 'code_exists_user') return t('smiles.error_code_duplicate');
+    if (reason === 'user_smiles_limit_total') {
+      return t('smiles.error_limit_total', { max: limits.maxTotal });
+    }
+    if (reason === 'user_smiles_limit_group') {
+      return t('smiles.error_limit_group', { max: limits.maxPerGroup });
+    }
+    if (reason === 'invalid_url') return t('smiles.error_invalid_url');
+    return err?.message || t('smiles.error_generic');
+  };
+
+  const handleSelectTab = (tab) => {
+    setSelectedTabKey(tab.key);
+    if (!tab.isCustom) {
+      setIsEditMode(false);
+    }
+    setRenameDraft(null);
+    setFormError('');
+  };
+
+  const handleAddSmile = async (e) => {
+    e.preventDefault();
+    if (!activeTab?.isCustom || submitting) return;
+
+    const check = validateCustomSmileUrl(newUrl);
+    if (!check.ok) {
+      setFormError(
+        check.reason === 'too_long'
+          ? t('smiles.error_url_too_long')
+          : t('smiles.error_invalid_url')
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setFormError('');
+    try {
+      await addUserSmile({
+        group_name: activeTab.name,
+        image_url: check.url,
+        code: newCode.trim(),
+      });
+      setNewUrl('');
+      setNewCode('');
+      setBrokenPreviewUrl('');
+      setDraftGroups((prev) => prev.filter((name) => name !== activeTab.name));
+      showToast(t('smiles.toast_added'), 'success');
+    } catch (err) {
+      setFormError(mapUserError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSmile = (smile) => {
+    setConfirmState({
+      show: true,
+      title: t('smiles.confirm_delete_smile_title'),
+      message: t('smiles.confirm_delete_smile_message', { code: smile.code }),
+      onConfirm: async () => {
+        try {
+          await removeUserSmile(smile.id);
+          showToast(t('smiles.toast_deleted'), 'success');
+        } catch (err) {
+          showToast(mapUserError(err), 'danger');
+        }
+      },
+    });
+  };
+
+  const handleCreateGroup = (e) => {
+    e.preventDefault();
+    const trimmed = newGroupInput.trim().slice(0, 40);
+    if (!trimmed) return;
+    if (!draftGroups.includes(trimmed) && !userGroups.some((g) => g.name === trimmed)) {
+      setDraftGroups((prev) => [...prev, trimmed]);
+    }
+    setNewGroupInput('');
+    setSelectedTabKey(`custom:${trimmed}`);
+    setRenameDraft(null);
+  };
+
+  const handleRenameGroup = async (e) => {
+    e.preventDefault();
+    if (!activeTab?.isCustom || submitting) return;
+    const nextName = renameValue.trim().slice(0, 40);
+    if (!nextName || nextName === activeTab.name) return;
+
+    setSubmitting(true);
+    setFormError('');
+    try {
+      const hasServerItems = activeTab.items.length > 0;
+      if (hasServerItems) {
+        await renameUserGroup(activeTab.name, nextName);
+      }
+      setDraftGroups((prev) => {
+        const filtered = prev.filter((g) => g !== activeTab.name);
+        return hasServerItems ? filtered : [...filtered, nextName];
+      });
+      setSelectedTabKey(`custom:${nextName}`);
+      setRenameDraft(null);
+      showToast(t('smiles.toast_group_renamed'), 'success');
+    } catch (err) {
+      setFormError(mapUserError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteGroup = () => {
+    if (!activeTab?.isCustom) return;
+    setConfirmState({
+      show: true,
+      title: t('smiles.confirm_delete_group_title'),
+      message: t('smiles.confirm_delete_group_message', { name: activeTab.label }),
+      onConfirm: async () => {
+        try {
+          if (activeTab.items.length > 0) {
+            await removeUserGroup(activeTab.name);
+          }
+          setDraftGroups((prev) => prev.filter((g) => g !== activeTab.name));
+          setSelectedTabKey(allTabs[0]?.key || '');
+          setRenameDraft(null);
+          setIsEditMode(false);
+          showToast(t('smiles.toast_group_deleted'), 'success');
+        } catch (err) {
+          showToast(mapUserError(err), 'danger');
+        }
+      },
+    });
+  };
+
+  if (loading && defaultGroups.length === 0) {
+    return (
+      <div className="smiles-picker-container">
+        <div className="smiles-picker-state">{t('smiles.loading')}</div>
+      </div>
+    );
+  }
+
+  if (error && defaultGroups.length === 0) {
+    return (
+      <div className="smiles-picker-container">
+        <div className="smiles-picker-state smiles-picker-state--error">
+          <span>{t('smiles.error_load')}</span>
+          <button
+            type="button"
+            className="smiles-picker-retry-btn"
+            onClick={() => refreshDefaultSmiles?.()}
+          >
+            <RotateCw size={14} aria-hidden="true" />
+            <span>{t('smiles.retry')}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="smiles-picker-container">
-      <Tabs defaultActiveKey={SMILE_PACKS[0]?.id} id="smiles-tabs" className="smiles-tabs" mountOnEnter>
-        {SMILE_PACKS.map(pack => (
-          <Tab eventKey={pack.id} title={pack.name} key={pack.id} className="smiles-tab">
-            <div className="smiles-grid">
-              {pack.smiles.map(smile => (
-                <button
-                  key={smile.code}
-                  type="button"
-                  className="smile-item"
-                  onClick={() => onSelect(smile.code)}
-                  title={smile.code}
-                >
-                  <img
-                    src={smile.url}
-                    alt={smile.code}
-                    loading="lazy"
-                    className="smile-image"
-                  />
-                </button>
-              ))}
+      <div className="smiles-tabs-bar">
+        <div className="smiles-tabs" role="tablist">
+          {allTabs.map((tab) => {
+            const isActive = activeTab?.key === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`smiles-tab-btn${isActive ? ' is-active' : ''}${tab.isCustom ? ' is-custom' : ''}`}
+                onClick={() => handleSelectTab(tab)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab?.isCustom && (
+          <button
+            type="button"
+            className={`smiles-edit-toggle-btn${effectiveEditMode ? ' is-active' : ''}`}
+            onClick={() => {
+              setIsEditMode((prev) => !prev);
+              setFormError('');
+            }}
+            title={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}
+            aria-label={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}
+            aria-pressed={effectiveEditMode}
+          >
+            <Pencil size={15} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {effectiveEditMode && (
+        <div className="smiles-edit-panel">
+          <form className="smiles-add-form" onSubmit={handleAddSmile}>
+            <div className="smiles-add-inputs">
+              <input
+                type="url"
+                className="smiles-input smiles-input--url"
+                value={newUrl}
+                onChange={(e) => {
+                  setNewUrl(e.target.value);
+                  setFormError('');
+                }}
+                placeholder={t('smiles.url_placeholder')}
+                maxLength={2048}
+                aria-label={t('smiles.url_placeholder')}
+              />
+              <input
+                type="text"
+                className="smiles-input smiles-input--code"
+                value={newCode}
+                onChange={(e) => {
+                  setNewCode(e.target.value);
+                  setFormError('');
+                }}
+                placeholder={t('smiles.code_placeholder')}
+                maxLength={50}
+                aria-label={t('smiles.code_placeholder')}
+              />
+              <button
+                type="submit"
+                className="smiles-action-btn smiles-action-btn--primary"
+                disabled={submitting || !newUrl.trim()}
+                title={t('smiles.add_btn')}
+                aria-label={t('smiles.add_btn')}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
             </div>
-          </Tab>
-        ))}
-      </Tabs>
+
+            {urlCheck.ok && (
+              <div className="smiles-preview-row">
+                <span className="smiles-preview-label">{t('smiles.preview_label')}:</span>
+                {previewBroken ? (
+                  <span className="smiles-preview-error">{t('smiles.preview_error')}</span>
+                ) : (
+                  <img
+                    src={urlCheck.url}
+                    alt={newCode || 'preview'}
+                    className="smiles-preview-img"
+                    onError={() => setBrokenPreviewUrl(newUrl)}
+                  />
+                )}
+              </div>
+            )}
+
+            {formError && <div className="smiles-edit-error">{formError}</div>}
+          </form>
+
+          <div className="smiles-group-tools">
+            <form className="smiles-group-inline-form" onSubmit={handleRenameGroup}>
+              <input
+                type="text"
+                className="smiles-input smiles-input--group"
+                value={renameValue}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                maxLength={40}
+                aria-label={t('smiles.rename_group_btn')}
+              />
+              <button
+                type="submit"
+                className="smiles-action-btn"
+                disabled={submitting || !renameValue.trim() || renameValue.trim() === activeTab.name}
+                title={t('smiles.rename_group_save')}
+                aria-label={t('smiles.rename_group_save')}
+              >
+                <Check size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="smiles-action-btn smiles-action-btn--danger"
+                onClick={handleDeleteGroup}
+                disabled={submitting}
+                title={t('smiles.delete_group_btn')}
+                aria-label={t('smiles.delete_group_btn')}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            </form>
+
+            <form className="smiles-group-inline-form" onSubmit={handleCreateGroup}>
+              <input
+                type="text"
+                className="smiles-input smiles-input--group"
+                value={newGroupInput}
+                onChange={(e) => setNewGroupInput(e.target.value)}
+                placeholder={t('smiles.new_group_placeholder')}
+                maxLength={40}
+                aria-label={t('smiles.new_group_placeholder')}
+              />
+              <button
+                type="submit"
+                className="smiles-action-btn"
+                disabled={!newGroupInput.trim()}
+                title={t('smiles.new_group_btn')}
+                aria-label={t('smiles.new_group_btn')}
+              >
+                <FolderPlus size={14} aria-hidden="true" />
+              </button>
+            </form>
+          </div>
+
+          <div className="smiles-limits-hint">
+            {t('smiles.limits_hint', {
+              total: userSmiles.length,
+              maxTotal: limits.maxTotal,
+              group: activeTab.items.length,
+              maxPerGroup: limits.maxPerGroup,
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="smiles-tab" role="tabpanel">
+        {!activeTab || activeTab.items.length === 0 ? (
+          <div className="smiles-picker-empty">
+            {activeTab?.isCustom ? t('smiles.empty_custom') : t('smiles.empty_group')}
+          </div>
+        ) : (
+          <div className="smiles-grid">
+            {activeTab.items.map((smile) => {
+              const isConflict = activeTab.isCustom && conflictingUserSmileIds.has(smile.id);
+              const showDelete = effectiveEditMode;
+              return (
+                <div
+                  key={smile.id || smile.code}
+                  className={`smile-item-wrap${isConflict ? ' is-conflict' : ''}${showDelete ? ' is-editing' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="smile-item"
+                    onClick={() => {
+                      if (effectiveEditMode) return;
+                      onSelect(smile.code);
+                    }}
+                    title={isConflict ? `${smile.code} — ${t('smiles.conflict_badge_title')}` : smile.code}
+                    aria-disabled={effectiveEditMode ? true : undefined}
+                  >
+                    <img
+                      src={smile.url}
+                      alt={smile.code}
+                      loading="lazy"
+                      className="smile-image"
+                    />
+                  </button>
+                  {isConflict && (
+                    <span
+                      className="smile-conflict-badge"
+                      title={t('smiles.conflict_badge_title')}
+                      aria-label={t('smiles.conflict_badge_title')}
+                    >
+                      <AlertTriangle size={11} aria-hidden="true" />
+                    </span>
+                  )}
+                  {showDelete && (
+                    <button
+                      type="button"
+                      className="smile-delete-btn"
+                      onClick={() => handleDeleteSmile(smile)}
+                      title={t('smiles.delete_smile_aria', { code: smile.code })}
+                      aria-label={t('smiles.delete_smile_aria', { code: smile.code })}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <ConfirmModal
+        show={confirmState.show}
+        title={confirmState.title}
+        message={confirmState.message}
+        onConfirm={confirmState.onConfirm}
+        onHide={() => setConfirmState((prev) => ({ ...prev, show: false }))}
+      />
     </div>
   );
 };

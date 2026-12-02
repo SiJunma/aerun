@@ -1,6 +1,6 @@
 # PROJECT_SPEC.md — функциональная спецификация Aerun
 
-> **Статус:** актуально (создан 2026-11-02, обновлено 2026-11-25, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
+> **Статус:** актуально (создан 2026-11-02, обновлено 2026-12-02, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
 > При изменении схемы, API или модели доступа обновляйте этот файл в том же коммите (правила: `.agent/rules/documentation_maintenance.md`).
 
 ---
@@ -38,8 +38,11 @@
 | `topic_visits` | просмотры тем | `topic_id`, `occurred_at`, `user_id`, `guest_id`, `session_id`; правила закрыты |
 | `ip_bans` | блокировки IP/подсетей | `ip_or_subnet`, `ip_start`, `ip_end` (16-байтный hex), `reason`, `banned_by`, `created_at`, `expires_at`, `is_active`; правила закрыты |
 | `daily_visits_summary` | суточные агрегаты | `date` (PK), `total_visits`, `unique_visitors`, `unique_members`, `unique_guests`, `bot_visits`, `new_registrations`, `posts_count`, `countries_json`, `devices_json`, `entry_paths_json`; правила закрыты |
+| `smile_groups` | группы стандартных смайлов | `name`, `slug` (уник.), `sort_order`, `enabled`; правила закрыты |
+| `smile_items` | стандартные смайлы | `group` (relation → `smile_groups`, cascade), `code` (уник.), `image` (FileField, до 5 МБ), `image_url`, `sort_order`, `enabled`; правила закрыты |
+| `user_smiles` | пользовательские смайлы (ссылки) | `owner` (relation → `users`, cascade), `group_name`, `image_url`, `code` (`UNIQUE(owner, code)`), `sort_order`; правила закрыты |
 
-> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1781000008_favicon_file_fields.go`).
+> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1796300000_smiles_customization.go`).
 
 > **Поле `favicon_url` и файл `favicon`** в коллекции `designs` (`1781000006`, `1781000008`) и в `forum_settings` (`1781000007`, `1781000008`) заменяют упразднённый `logo_url`. Загруженный файл хранится в FileField `favicon` (до 2 МБ на эндпоинте, PNG/JPEG/WebP/GIF/ICO/SVG, `Protected=false`), а `favicon_url` получает `/api/files/...`-путь. Новые дизайны создаются неактивными (`is_active: false`, `show_in_list: false`).
 
@@ -79,6 +82,7 @@
 - Роли: `GET /roles` (публично, для бейджей), `GET /admin/roles` (manage_roles, с матрицей прав), `POST|PATCH|DELETE /roles[...]`.
 - Дизайны: `GET /designs`, `GET /designs/{id}`, `POST|PATCH|DELETE /designs[...]` (manage_designs), `PUT /designs/{id}/favicon` — загрузка favicon дизайна (multipart, без idempotency, manage_designs).
 - Группы категорий: `GET|POST|PATCH|DELETE /category-groups[...]` (manage_categories на запись).
+- Смайлы: `GET /smiles` (публично, только `enabled`), `GET /admin/smiles`, `POST|PATCH|DELETE /admin/smiles/groups[...]`, `PUT /admin/smiles/groups/reorder`, `POST /admin/smiles/items` (multipart, до 5 МБ, без idempotency), `PATCH|DELETE /admin/smiles/items/{id}`, `PUT /admin/smiles/items/reorder` (`manage_forum`); пользовательские смайлы по URL (до 50 всего / 20 в группе): `GET|POST /me/smiles`, `PATCH|DELETE /me/smiles/{id}`, `PATCH /me/smiles/groups/rename`, `DELETE /me/smiles/groups`.
 
 ### 3.5 Категории и форум-обзор
 - `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories).

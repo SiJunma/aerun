@@ -1,0 +1,180 @@
+/* Admin Smiles tab (Forum Content -> Smiles).
+   Shared admin primitives (cards, buttons, switches, forms, notices) live in
+   admin.css; only the two-column layout, group list and smile cards live here. */
+
+.smiles-admin-tab {
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.smiles-admin-header {
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.smiles-admin-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .smiles-admin-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.smiles-admin-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.smiles-admin-group-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.smiles-admin-group-row.is-selected {
+  border-color: var(--primary-color);
+  background-color: var(--block-bg);
+}
+
+.smiles-admin-group-row.is-disabled {
+  opacity: 0.65;
+}
+
+.smiles-admin-group-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.smiles-admin-group-select {
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: var(--text-color);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+  font-family: inherit;
+}
+
+.smiles-admin-group-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smiles-admin-group-controls {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.smiles-admin-upload-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem;
+}
+
+.smiles-admin-upload-preview {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.smiles-admin-upload-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.smiles-admin-upload-code {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.smiles-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 0.85rem;
+}
+
+.smiles-admin-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+.smiles-admin-item-card.is-disabled {
+  opacity: 0.6;
+}
+
+.smiles-admin-item-thumb {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  padding: 0.35rem;
+  overflow: hidden;
+}
+
+.smiles-admin-item-thumb img {
+  max-width: 100%;
+  max-height: 60px;
+  object-fit: contain;
+}
+
+.smiles-admin-item-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smiles-admin-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.smiles-admin-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

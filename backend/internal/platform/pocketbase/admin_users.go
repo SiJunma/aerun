@@ -668,6 +668,9 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 		if err := markUserDMErasesForever(txApp, userID); err != nil {
 			return 0, nil, err
 		}
+		if err := purgeUserSmiles(txApp, userID); err != nil {
+			return 0, nil, err
+		}
 
 		_ = recordAuditLog(txApp, "admin_user_delete", e.Auth.Id, map[string]any{
 			"target_id":       userID,
@@ -1250,6 +1253,9 @@ func adminBulkDeleteUsersHandler(e *core.RequestEvent) error {
 			}
 
 			if err := markUserDMErasesForever(txApp, id); err != nil {
+				return 0, nil, err
+			}
+			if err := purgeUserSmiles(txApp, id); err != nil {
 				return 0, nil, err
 			}
 

@@ -40,6 +40,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 const JSX_FILES = [
   '../src/components/admin/DesignsTab.jsx',
   '../src/components/admin/AssetsTab.jsx',
+  '../src/components/admin/SmilesTab.jsx',
   '../src/components/admin/VisitsTab.jsx',
   '../src/components/admin/FaviconUploader.jsx',
   '../src/components/admin/PushSettingsTab.jsx',
@@ -64,6 +65,7 @@ const CSS_FILES = [
   '../src/components/admin/admin.css',
   '../src/components/admin/DesignsTab.css',
   '../src/components/admin/AssetsTab.css',
+  '../src/components/admin/SmilesTab.css',
   '../src/components/admin/VisitsTab.css',
   '../src/components/admin/FaviconUploader.css',
   '../src/components/admin/AdminSidebar.css',

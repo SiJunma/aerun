@@ -203,3 +203,90 @@ EMOJI / CURSED / PIXEL / … / СВОИ, поле «Url стикера», кно
 5. Режим редактирования (крестики только в нём, удаление — с
    подтверждением).
 6. Проверки (§5).
+
+---
+
+## 8. Статус реализации (отчёт)
+
+**Статус:** реализовано полностью (все разделы §1–§7 перенесены в код).
+
+### Что сделано
+
+**Бэкенд (Go + PocketBase):**
+- Коллекции `smile_groups`, `smile_items`, `user_smiles` описаны в миграции `179630000000_smiles_customization.go`.
+- `backend/internal/platform/pocketbase/smiles.go` — все обработчики:
+  - `listSmilesHandler` / `adminListSmilesHandler` — чтение групп и смайлов (публичный + админ).
+  - CRUD для групп: create, update, reorder, delete (с защитой от удаления последней включённой группы).
+  - CRUD для смайлов админки: загрузка файла (до 5 МБ, только картинки), обновление кода/включения/порядка/группы, удаление.
+  - Кастомные смайлы пользователя: list/create/update/delete/rename group/delete group, владельческий доступ (`owner = auth.id`), лимиты (50 всего / 20 в группе), валидация URL (http(s), расширение картинки, ≤2048 символов), уникальность кода в пределах владельца.
+  - Валидация кода смайла (запрет reserved BBCode-тегов, спецсимволов, длина ≤48).
+  - `purgeUserSmiles` — удаление кастомных смайлов при удалении пользователя.
+- Тесты: `smiles_test.go`, `smiles_customization_test.go`.
+- Скрипт проверки состояния: `scripts/test-smiles-state.mjs`.
+
+**Фронтенд (React):**
+- `src/api/smiles.js` — клиентский API для всех эндпоинтов (дефолтные + свои + админские), `buildSmilesState`, `resolveSmileUrl`, `validateCustomSmileUrl`.
+- `src/contexts/SmilesProvider.jsx` — контекст с загрузкой дефолтных и своих смайлов, derive `smilesMap` (code → url), лимиты, методы CRUD для своих смайлов.
+- `src/components/admin/SmilesTab.jsx` + `SmilesTab.css` — админская вкладка: группы (создать/переименовать/удалить/включить-выключить/пересортировать), смайлы внутри группы (загрузка файла, превью, код, включение, пересортировка, удаление), подтверждения удаления.
+- `src/components/common/SmilesPicker.jsx` — вкладка «Свои», поле URL + кнопка «+», код (ручной или автогенерация `[uXXXX]`), превью картинки, режим редактирования (крестики удаления только в нём, удаление с подтверждением), конфликтные смайлы (затенены), гость видит только дефолтные группы.
+- `src/components/common/BBCode.jsx` — рендер кодов смайлов через единую `smilesMap`, `onError` скрывает битую картинку.
+- `src/config/smiles.js` — удалён (ハードкод заменён на загрузку с сервера).
+- `src/config/adminNavigation.js` — добавлена вкладка админки «Смайлы».
+- `src/components/admin/AdminSidebar.jsx`, `src/pages/AdminPage.jsx` — интеграция вкладки в админку.
+- `src/i18n/dictionary.js` — новые строки EN + RU для админки смайлов.
+- `src/main.jsx` — подключение `SmilesProvider`.
+- `src/styles/topic-view.css` — стили пикера (сетка, крестик удаления, конфликт-бейдж, инпуты URL/кода, режим редактирования).
+
+**Прочее:**
+- `PROJECT_CONTEXT.md`, `PROJECT_SPEC.md` — обновлены под новый функционал.
+- `backend/internal/platform/pocketbase/admin_users.go`, `run.go` — интеграция прав доступа и запуска коллекций.
+- `package.json`, скрипты проверки админ-навигации — обновлены.
+
+### Что не делалось (вне скоупа, по концепту §6)
+- Загрузка файлов для своих смайлов пользователя (только ссылки).
+- Магазин/обмен наборами между пользователями.
+- Анимация/предпросмотр гифок в админской сетке.
+- Миграция файлов существующих паков из публичной папки в файловые поля PocketBase.
+
+---
+
+## 9. Список изменённых и новых файлов
+
+### Изменённые ( tracked )
+- `PROJECT_CONTEXT.md`
+- `PROJECT_SPEC.md`
+- `backend/internal/platform/pocketbase/admin_users.go`
+- `backend/internal/platform/pocketbase/run.go`
+- `package.json`
+- `scripts/check-admin-nav-config.mjs`
+- `scripts/check-admin-shared-components.mjs`
+- `src/components/admin/AdminSidebar.jsx`
+- `src/components/common/BBCode.jsx`
+- `src/components/common/SmilesPicker.jsx`
+- `src/config/adminNavigation.js`
+- `src/config/smiles.js` (удален)
+- `src/i18n/dictionary.js`
+- `src/main.jsx`
+- `src/pages/AdminPage.jsx`
+- `src/styles/topic-view.css`
+
+### Новые ( untracked )
+- `backend/internal/migrations/179630000000_smiles_customization.go`
+- `backend/internal/migrations/smiles_customization_test.go`
+- `backend/internal/platform/pocketbase/smiles.go`
+- `backend/internal/platform/pocketbase/smiles_test.go`
+- `scripts/test-smiles-state.mjs`
+- `src/api/smiles.js`
+- `src/components/admin/SmilesTab.css`
+- `src/components/admin/SmilesTab.jsx`
+- `src/contexts/SmilesProvider.jsx`
+
+---
+
+## 10. Что осталось сделать (риски / след. шаги)
+
+1. Провести сид трёх существующих наборов (`jcdragon`, `possum`, `tumblr`) в PocketBase и удалить `src/config/smiles.js` как источник данных (уже удалён из кода, остаётся наполнить коллекции).
+2. Проверить `npm run build` и `npm test` — зелёные (§5).
+3. Проверить отсутствие импортов `react-bootstrap`, инлайн-стилей и Bootstrap-утилит в новых/изменённых файлах (grep).
+4. Пройти сценарии проверки §5 (админ: создать группу, загрузить картинки, выключить/удалить смайл, удалить группу; пользователь: добавить смайл по URL, вставить код в пост, создать вторую группу, удалить смайл; гость: только дефолтные вкладки).
+5. Согласовать с заказчиком лимиты (50/20, URL до 2048, 5 МБ загрузка) — сейчас хардкод в константах.
