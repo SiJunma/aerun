@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Row, Col, Form, Button, Table, Badge, Dropdown, Spinner } from 'react-bootstrap';
 import { useI18n } from '../contexts/I18nProvider';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
   getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, uploadSettingsFavicon, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
@@ -2481,18 +2481,20 @@ const AdminPage = () => {
                 </td>
                 <td>
                   <div className="d-flex align-items-center">
-                    {/* identityAvatar instead of a bare resolveAvatarUrl: the old
-                        markup rendered NOTHING for a user without an avatar, which
-                        left the admin table with an invisible gap in front of the
-                        nickname. identityAvatar falls back to the configured
-                        no-avatar placeholder (customPlaceholder, the same one the
-                        members page shows) and only then to a generated avatar
-                        built from the name, so every row shows the same
-                        avatar-plus-nickname pair as the rest of the app. */}
-                    <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
-                    <div>
-                      <div className="fw-bold">{u.nickname || t('admin.users.unnamed', 'Без имени')}</div>
-                    </div>
+                    <Link to={`/profile/${u.id}`} className="text-decoration-none d-flex align-items-center">
+                      {/* identityAvatar instead of a bare resolveAvatarUrl: the old
+                          markup rendered NOTHING for a user without an avatar, which
+                          left the admin table with an invisible gap in front of the
+                          nickname. identityAvatar falls back to the configured
+                          no-avatar placeholder (customPlaceholder, the same one the
+                          members page shows) and only then to a generated avatar
+                          built from the name, so every row shows the same
+                          avatar-plus-nickname pair as the rest of the app. */}
+                      <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
+                      <div>
+                        <div className="fw-bold">{u.nickname || t('admin.users.unnamed', 'Без имени')}</div>
+                      </div>
+                    </Link>
                   </div>
                 </td>
                 <td>
