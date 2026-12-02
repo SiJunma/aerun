@@ -59,12 +59,13 @@ export default function RecentVisitsTable({
               <th>{t('admin.visits.table.location', 'Location')}</th>
               <th>{t('admin.visits.table.device', 'Device / OS')}</th>
               <th>{t('admin.visits.table.entry', 'Entry Path')}</th>
+              <th>{t('admin.visits.table.referrer', 'Referrer')}</th>
             </tr>
           </thead>
           <tbody>
             {visits.length === 0 ? (
               <tr>
-                <td colSpan={6} className="visits-empty-state">
+                <td colSpan={7} className="visits-empty-state">
                   {t('admin.visits.table.no_visits', 'No visits found.')}
                 </td>
               </tr>
@@ -122,7 +123,18 @@ export default function RecentVisitsTable({
                       {v.device} · {v.browser || v.os || 'Other'}
                     </td>
                     <td className="visits-entry-cell">
-                      <span title={v.entry_path}>{v.entry_path || '/'}</span>
+                      <a
+                        href={v.entry_path || '/'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="visits-topic-link"
+                        title={v.entry_path}
+                      >
+                        {v.entry_title || (v.entry_path === '/' ? t('admin.visits.table.home_entry', 'Home') : (v.entry_path || '/'))}
+                      </a>
+                    </td>
+                    <td className="visits-entry-cell">
+                      <span title={v.referrer || ''}>{v.referrer || '—'}</span>
                     </td>
                   </tr>
                 );

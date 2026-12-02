@@ -91,6 +91,9 @@ export async function sendTelemetryVisit(options = {}) {
   } catch {
     // ignore
   }
+  // navigator.webdriver is true under Selenium, Playwright, Puppeteer, and
+  // other automation drivers, even when they send an ordinary Chrome UA.
+  const webdriver = typeof navigator !== 'undefined' && navigator.webdriver === true;
 
   lastSentPath = entryPath;
   lastSentUserId = userId;
@@ -102,6 +105,7 @@ export async function sendTelemetryVisit(options = {}) {
       guest_id: guestId,
       entry_path: entryPath,
       referrer,
+      webdriver,
     });
   } catch {
     // Silently ignore telemetry errors to never degrade user browsing experience

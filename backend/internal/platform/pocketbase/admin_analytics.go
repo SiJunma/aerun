@@ -425,6 +425,24 @@ func adminAnalyticsTopicsHandler(e *core.RequestEvent) error {
 }
 
 // adminAnalyticsVisitsHandler returns paginated recent visits with IP masking according to RBAC.
+// topicIDFromEntryPath extracts the topic id from a "/topic/<id>..." entry
+// path (query strings like ?post=... or ?page=N are ignored). It reports
+// false for any other path, including a bare "/topic" with no id.
+func topicIDFromEntryPath(entryPath string) (string, bool) {
+	const prefix = "/topic/"
+	if !strings.HasPrefix(entryPath, prefix) {
+		return "", false
+	}
+	rest := entryPath[len(prefix):]
+	if i := strings.IndexAny(rest, "?#/"); i >= 0 {
+		rest = rest[:i]
+	}
+	if rest == "" {
+		return "", false
+	}
+	return rest, true
+}
+
 func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	canViewRawIP := auth.Has(acc.Permissions, auth.PermViewRawIP)
@@ -536,12 +554,43 @@ func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 		}
 	}
 
+	// Collect topic IDs from entry paths ("/topic/<id>?post=..." or "?page=N")
+	// for title enrichment, so the table can link the entry by topic title.
+	topicIDs := make([]string, 0, len(records))
+	seenTopicIDs := make(map[string]struct{})
+	for _, r := range records {
+		if id, ok := topicIDFromEntryPath(r.GetString("entry_path")); ok {
+			if _, seen := seenTopicIDs[id]; !seen {
+				seenTopicIDs[id] = struct{}{}
+				topicIDs = append(topicIDs, id)
+			}
+		}
+	}
+
+	topicTitleMap := make(map[string]string)
+	if len(topicIDs) > 0 {
+		topicsCol, err := e.App.FindCollectionByNameOrId(topicsCollectionName)
+		if err == nil {
+			tRecords, err := e.App.FindRecordsByIds(topicsCol, topicIDs)
+			if err == nil {
+				for _, tr := range tRecords {
+					topicTitleMap[tr.Id] = tr.GetString("title")
+				}
+			}
+		}
+	}
+
 	items := make([]map[string]any, 0, len(records))
 	for _, r := range records {
 		rawIP := r.GetString("ip")
 		displayIP := rawIP
 		if !canViewRawIP {
 			displayIP = maskIP(rawIP)
+		}
+
+		entryTitle := ""
+		if tid, ok := topicIDFromEntryPath(r.GetString("entry_path")); ok {
+			entryTitle = topicTitleMap[tid]
 		}
 
 		uid := r.GetString("user_id")
@@ -551,22 +600,25 @@ func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 		}
 
 		items = append(items, map[string]any{
-			"id":          r.Id,
-			"occurred_at": r.GetString("occurred_at"),
-			"user_id":     uid,
-			"guest_id":    r.GetString("guest_id"),
-			"session_id":  r.GetString("session_id"),
-			"ip":          displayIP,
-			"ip_hash":     r.GetString("ip_hash"),
-			"country":     r.GetString("country"),
-			"city":        r.GetString("city"),
-			"device":      r.GetString("device"),
-			"browser":     r.GetString("browser"),
-			"os":          r.GetString("os"),
-			"entry_path":  r.GetString("entry_path"),
-			"referrer":    r.GetString("referrer"),
-			"is_bot":      r.GetBool("is_bot"),
-			"user":        userProfile,
+			"id":           r.Id,
+			"occurred_at":  r.GetString("occurred_at"),
+			"user_id":      uid,
+			"guest_id":     r.GetString("guest_id"),
+			"session_id":   r.GetString("session_id"),
+			"ip":           displayIP,
+			"ip_hash":      r.GetString("ip_hash"),
+			"country":      r.GetString("country"),
+			"city":         r.GetString("city"),
+			"device":       r.GetString("device"),
+			"browser":      r.GetString("browser"),
+			"os":           r.GetString("os"),
+			"entry_path":   r.GetString("entry_path"),
+			"entry_title":  entryTitle,
+			"referrer":     r.GetString("referrer"),
+			"user_agent":   r.GetString("user_agent"),
+			"is_webdriver": r.GetBool("is_webdriver"),
+			"is_bot":       r.GetBool("is_bot"),
+			"user":         userProfile,
 		})
 	}
 

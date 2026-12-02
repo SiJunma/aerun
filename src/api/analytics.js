@@ -6,7 +6,7 @@ import { sendApi } from './pocketbase';
  * Idempotency-Key, and ApiError handling work consistently.
  */
 
-export const sendVisitTelemetry = async ({ session_id, guest_id = '', entry_path = '/', referrer = '' }) => {
+export const sendVisitTelemetry = async ({ session_id, guest_id = '', entry_path = '/', referrer = '', webdriver = false }) => {
   // Public endpoint — no auth cookie required, omit credentials mode to avoid
   // CORS preflight failures (browser requires Access-Control-Allow-Credentials:
   // true when credentials:'include', but PocketBase only sets it for sessions it
@@ -18,6 +18,7 @@ export const sendVisitTelemetry = async ({ session_id, guest_id = '', entry_path
       guest_id,
       entry_path,
       referrer,
+      webdriver,
     },
   });
 };

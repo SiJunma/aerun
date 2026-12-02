@@ -70,6 +70,48 @@ func TestTelemetryVisitHandler_Suite(t *testing.T) {
 			t.Fatalf("device mismatch: %s", r.GetString("device"))
 		}
 	})
+
+	t.Run("webdriver flag marks an ordinary Chrome UA as bot", func(t *testing.T) {
+		body := `{"session_id":"sesswebdriver1","guest_id":"","entry_path":"/topic/abc","referrer":"","webdriver":true}`
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/telemetry/visit", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		payload, _ := io.ReadAll(res.Body)
+
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", res.StatusCode, payload)
+		}
+
+		records, err := app.FindRecordsByFilter(visitsCollectionName, "session_id = 'sesswebdriver1'", "", 1, 0)
+		if err != nil {
+			t.Fatalf("query visits: %v", err)
+		}
+		if len(records) != 1 {
+			t.Fatalf("expected 1 visit record, got %d", len(records))
+		}
+		r := records[0]
+		if !r.GetBool("is_bot") {
+			t.Fatal("is_bot should be true for webdriver=true")
+		}
+		if !r.GetBool("is_webdriver") {
+			t.Fatal("is_webdriver should be true for webdriver=true")
+		}
+		if r.GetString("user_agent") == "" {
+			t.Fatal("user_agent should store the raw UA header")
+		}
+		if !strings.Contains(r.GetString("user_agent"), "Chrome/131") {
+			t.Fatalf("user_agent mismatch: %s", r.GetString("user_agent"))
+		}
+	})
 }
 
 // TestRecordTopicVisit covers topic_visits recording and session deduplication.

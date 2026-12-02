@@ -387,6 +387,55 @@ func TestAdminAnalyticsVisitsHandler(t *testing.T) {
 		json.Unmarshal(body, &resp)
 		_ = resp["items"]
 	})
+
+	t.Run("entry_title resolves topic titles", func(t *testing.T) {
+		catID := getGeneralCategoryID(t, app)
+		topicRec := seedTopicIn(t, app, "entry-title-topic", catID, fixPlayerID, time.Now())
+		topicID := topicRec.Id
+
+		col, _ := app.FindCollectionByNameOrId(visitsCollectionName)
+		rec := core.NewRecord(col)
+		rec.Set("occurred_at", time.Now().UTC().Format(pbDateFormat))
+		rec.Set("user_id", "")
+		rec.Set("guest_id", "")
+		rec.Set("session_id", "sess_entry_title_1")
+		rec.Set("ip", "127.0.0.1")
+		rec.Set("ip_hash", hashIP("127.0.0.1"))
+		rec.Set("country", "XX")
+		rec.Set("city", "Local Network")
+		rec.Set("device", "desktop")
+		rec.Set("browser", "Chrome")
+		rec.Set("os", "Windows")
+		rec.Set("entry_path", "/topic/"+topicID+"?post=abc123")
+		rec.Set("is_bot", false)
+		if err := app.Save(rec); err != nil {
+			t.Fatalf("failed to seed visit: %v", err)
+		}
+
+		status, body := getAerunAnalytics(t, ts.URL+"/api/aerun/admin/analytics/visits?limit=10", tokens["root"])
+		if status != http.StatusOK {
+			t.Fatalf("admin should get 200, got %d", status)
+		}
+		var resp map[string]any
+		if err := json.Unmarshal(body, &resp); err != nil {
+			t.Fatalf("unreadable response: %v", err)
+		}
+		items := resp["items"].([]any)
+		var found map[string]any
+		for _, it := range items {
+			m := it.(map[string]any)
+			if m["entry_path"] == "/topic/"+topicID+"?post=abc123" {
+				found = m
+				break
+			}
+		}
+		if found == nil {
+			t.Fatal("seeded topic visit not found in the list")
+		}
+		if found["entry_title"] != "entry-title-topic" {
+			t.Fatalf("entry_title = %v, want %q", found["entry_title"], "entry-title-topic")
+		}
+	})
 }
 
 func TestAdminAnalyticsCustomDateRangeAndAdminPathExclusion(t *testing.T) {
@@ -498,4 +547,32 @@ func TestAdminAnalyticsCustomDateRangeAndAdminPathExclusion(t *testing.T) {
 			t.Fatalf("expected 400 for missing 'to' date, got %d", status)
 		}
 	})
+}
+
+// TestTopicIDFromEntryPath covers the entry-path parsing used for the
+// entry_title enrichment in the visits list.
+func TestTopicIDFromEntryPath(t *testing.T) {
+	cases := []struct {
+		path string
+		id   string
+		ok   bool
+	}{
+		{"/topic/abc123?post=xyz", "abc123", true},
+		{"/topic/abc123?page=2", "abc123", true},
+		{"/topic/abc123?goLast=1", "abc123", true},
+		{"/topic/abc123", "abc123", true},
+		{"/", "", false},
+		{"/topic", "", false},
+		{"/topic/", "", false},
+		{"/profile/abc123", "", false},
+		{"/category/general", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.path, func(t *testing.T) {
+			id, ok := topicIDFromEntryPath(tc.path)
+			if id != tc.id || ok != tc.ok {
+				t.Fatalf("topicIDFromEntryPath(%q) = (%q, %v), want (%q, %v)", tc.path, id, ok, tc.id, tc.ok)
+			}
+		})
+	}
 }

@@ -6,10 +6,21 @@ import (
 
 var botSignatures = []string{
 	"googlebot", "bingbot", "yandexbot", "baiduspider", "duckduckbot",
-	"applebot", "facebookexternalhit", "telegrambot", "discordbot",
-	"twitterbot", "petalbot", "ahrefsbot", "semrushbot", "mj12bot",
+	"applebot", "facebookexternalhit", "facebookcatalog", "telegrambot", "discordbot",
+	"twitterbot", "slackbot", "petalbot", "ahrefsbot", "semrushbot", "mj12bot",
 	"dotbot", "crawler", "spider", "robot", "bot/", "curl", "wget",
 	"python-requests", "go-http-client", "postmanruntime",
+	// Honest AI crawlers that do not use the "Name/version" pattern, so the
+	// "bot/" catch-all above misses them.
+	"chatgpt-user", "meta-externalagent", "meta-externalfetcher",
+	"cohere-ai", "anthropic-ai", "ai2bot",
+	// Yandex crawlers other than the main bot (YandexImages, YandexVideo, ...).
+	"yandeximages", "yandexvideo", "yandexadnet",
+	// Headless browsers and automation drivers.
+	"headlesschrome", "phantomjs", "selenium", "puppeteer", "playwright",
+	// Plain HTTP libraries: never a real browser.
+	"scrapy", "axios", "node-fetch", "python-urllib", "okhttp",
+	"httpclient", "libwww-perl", "masscan", "zgrab", "nmap", "java/",
 }
 
 // UserAgentInfo represents structured metadata parsed from a User-Agent string.
@@ -23,11 +34,13 @@ type UserAgentInfo struct {
 // ParseUserAgent extracts device, browser, OS, and bot detection from a User-Agent string.
 func ParseUserAgent(ua string) UserAgentInfo {
 	if ua == "" {
+		// A real browser always sends a User-Agent on fetch/XHR. An empty one
+		// on the telemetry beacon means a scripted client.
 		return UserAgentInfo{
-			Device:  "desktop",
-			Browser: "Other",
+			Device:  "bot",
+			Browser: "Bot",
 			OS:      "Other",
-			IsBot:   false,
+			IsBot:   true,
 		}
 	}
 

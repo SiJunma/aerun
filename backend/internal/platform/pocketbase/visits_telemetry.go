@@ -77,6 +77,9 @@ type TelemetryVisitRequest struct {
 	GuestID   string `json:"guest_id"`
 	EntryPath string `json:"entry_path"`
 	Referrer  string `json:"referrer"`
+	// Webdriver is navigator.webdriver from the browser: true when the page
+	// runs under Selenium, Playwright, Puppeteer, or another automation driver.
+	Webdriver bool `json:"webdriver"`
 }
 
 // telemetryVisitHandler handles POST /api/aerun/telemetry/visit.
@@ -208,7 +211,14 @@ func telemetryVisitHandler(e *core.RequestEvent) error {
 	rawIP := e.RealIP()
 	ipHash := hashIPWithApp(e.App, rawIP)
 	country, city := ResolveLocation(rawIP)
-	uaInfo := ParseUserAgent(e.Request.UserAgent())
+	rawUA := e.Request.UserAgent()
+	if len(rawUA) > 512 {
+		rawUA = rawUA[:512]
+	}
+	uaInfo := ParseUserAgent(rawUA)
+	// Automation-driven browsers (Selenium/Playwright/Puppeteer) send an
+	// ordinary Chrome UA, so the UA list alone cannot catch them.
+	isBot := uaInfo.IsBot || req.Webdriver
 
 	entryPath := strings.TrimSpace(req.EntryPath)
 	if entryPath == "" {
@@ -248,7 +258,9 @@ func telemetryVisitHandler(e *core.RequestEvent) error {
 	if referrer != "" {
 		record.Set("referrer", referrer)
 	}
-	record.Set("is_bot", uaInfo.IsBot)
+	record.Set("user_agent", rawUA)
+	record.Set("is_webdriver", req.Webdriver)
+	record.Set("is_bot", isBot)
 
 	if err := e.App.Save(record); err != nil {
 		e.App.Logger().Warn("Failed to persist visit record", "error", err)
