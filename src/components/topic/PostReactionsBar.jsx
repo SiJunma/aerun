@@ -1,5 +1,4 @@
-import React, { useRef, useState } from 'react';
-import { SmilePlus } from 'lucide-react';
+import React, { useRef } from 'react';
 import { resolveReactionUrl } from '../../api/reactions';
 import ReactionPicker from './ReactionPicker';
 
@@ -10,9 +9,32 @@ function formatReactorsTooltip(reaction, lang, t) {
   const names = users.map((u) => u.nickname).filter(Boolean).join(', ');
   const remaining = Math.max(0, (reaction.count || 0) - users.length);
   if (remaining > 0) {
-    return `${label} — ${t('reactions.reacted_by')} ${names} ${t('reactions.and_more', { count: remaining })}`;
+    return `${t('reactions.reacted_by')} ${names} ${t('reactions.and_more', { count: remaining })}`;
   }
-  return `${label} — ${t('reactions.reacted_by')} ${names}`;
+  return `${t('reactions.reacted_by')} ${names}`;
+}
+
+function formatReactorsTooltipContent(reaction, t) {
+  const users = Array.isArray(reaction.users) ? reaction.users : [];
+  if (users.length === 0) return null;
+  const names = users.map((u) => <strong key={u.id}>{u.nickname}</strong>);
+  const remaining = Math.max(0, (reaction.count || 0) - users.length);
+  return (
+    <>
+      {t('reactions.reacted_by')} {' '}
+      {names.reduce((acc, name, idx) => {
+        acc.push(name);
+        if (idx < names.length - 1) acc.push(', ');
+        return acc;
+      }, [])}
+      {remaining > 0 && (
+        <>
+          {' '}
+          {t('reactions.and_more', { count: remaining })}
+        </>
+      )}
+    </>
+  );
 }
 
 const PostReactionsBar = ({
@@ -22,9 +44,10 @@ const PostReactionsBar = ({
   onOpenReactionsModal,
   lang,
   t,
+  addBtnRef,
+  pickerOpen,
+  setPickerOpen,
 }) => {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const addBtnRef = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressFiredRef = useRef(false);
 
@@ -97,25 +120,11 @@ const PostReactionsBar = ({
               <span className="reaction-pill__count">{rx.count}</span>
             </button>
             <div className="reaction-tooltip" role="tooltip">
-              {tooltipText}
+              {formatReactorsTooltipContent(rx, t)}
             </div>
           </div>
         );
       })}
-
-      {canReact && (
-        <button
-          ref={addBtnRef}
-          type="button"
-          className={`reaction-add-btn ${pickerOpen ? 'is-open' : ''}`}
-          title={t('reactions.add')}
-          aria-label={t('reactions.add')}
-          aria-expanded={pickerOpen}
-          onClick={() => setPickerOpen((prev) => !prev)}
-        >
-          <SmilePlus size={15} />
-        </button>
-      )}
 
       {pickerOpen && canReact && (
         <ReactionPicker

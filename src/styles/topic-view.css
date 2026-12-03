@@ -569,12 +569,6 @@
   font-size: var(--topic-post-rep-size);
 }
 
-.post-rep__value {
-  margin-left: 0.25rem;
-  font-weight: 500;
-  opacity: 0.9;
-}
-
 .post-footer {
   margin-top: auto;
   display: flex;
@@ -2214,7 +2208,7 @@
 .post-meta-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.5rem;
   padding-right: 1.5rem;
   padding-left: 1.5rem;
@@ -2888,7 +2882,7 @@
 }
 
 /* The panel's own gap owns the spacing between section cards. */
-.smiles-edit-panel > .editor-modal-card {
+.smiles-edit-panel>.editor-modal-card {
   margin-bottom: 0;
 }
 
@@ -3272,7 +3266,7 @@
   background-color: var(--reaction-pill-bg);
   color: var(--reaction-pill-text);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.25;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
@@ -3291,7 +3285,7 @@
   background-color: var(--reaction-pill-reacted-bg);
   border-color: var(--reaction-pill-reacted-border);
   color: var(--reaction-pill-reacted-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .reaction-pill.is-readonly {
@@ -3312,28 +3306,6 @@
 
 .reaction-pill__count {
   font-variant-numeric: tabular-nums;
-}
-
-.reaction-add-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  border: 1px dashed var(--reaction-pill-border);
-  background-color: transparent;
-  color: var(--secondary-color);
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.reaction-add-btn:hover,
-.reaction-add-btn.is-open {
-  background-color: var(--reaction-pill-hover-bg);
-  color: var(--text-color);
-  border-style: solid;
 }
 
 .reaction-tooltip {

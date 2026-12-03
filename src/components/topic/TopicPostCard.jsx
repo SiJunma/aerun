@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2 } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus } from 'lucide-react';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
@@ -57,6 +57,10 @@ export const TopicPostCard = ({
   skeleton = false,
   skeletonLines = 3,
 }) => {
+  // Reaction picker state (moved from PostReactionsBar) — must be before early returns
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const addBtnRef = useRef(null);
+
   if (skeleton) {
     // Скелетон-ветка живого компонента: та же оболочка и классы (.topic-post →
     // .topic-post-inner → .post-author 200px + .post-body), контент — полосками.
@@ -385,14 +389,14 @@ export const TopicPostCard = ({
           ) && (
             <div className="post-meta-row">
               <div className="post-meta-left">
-                <div className="post-dice-slot">
-                  {post.rolls && Object.keys(post.rolls).length > 0 && (
+                {post.rolls && Object.keys(post.rolls).length > 0 && (
+                  <div className="post-dice-slot">
                     <div className="post-dice">
                       <Dices size={14} />
                       <span>{t('forum.dice_total', { count: Object.keys(post.rolls).length })}</span>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
                 <PostReactionsBar
                   post={post}
                   canReact={canReact}
@@ -400,10 +404,75 @@ export const TopicPostCard = ({
                   onOpenReactionsModal={(p, reactionKey) => onShowVoters?.(p, postNumber, { tab: 'reactions', reactionKey })}
                   lang={lang}
                   t={t}
+                  addBtnRef={addBtnRef}
+                  pickerOpen={pickerOpen}
+                  setPickerOpen={setPickerOpen}
                 />
               </div>
               <div className="post-rep">
-                {/* Eye button: view who voted or reacted */}
+                {/* Reaction add button (only when canReact) */}
+                {canReact && (
+                  <button
+                    type="button"
+                    className="rep-eye-btn"
+                    ref={addBtnRef}
+                    title={t('reactions.add')}
+                    aria-label={t('reactions.add')}
+                    aria-expanded={pickerOpen}
+                    onClick={() => setPickerOpen((prev) => !prev)}
+                  >
+                    <SmilePlus size={15} />
+                  </button>
+                )}
+
+                {/* Post reputation badge (only for account-authored posts) */}
+                {post.author?.user_id && (post.author.user_id === user?.uid ? (
+                  /* Own post: always show disabled award badge regardless of vote state */
+                  <div className="post-rep__own" title={t('forum.post_reputation_own')}>
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div>
+                ) : userVote ? (
+                  /* Already voted (current user voted) */
+                  <div
+                    className="post-rep__voted"
+                    title={t('forum.post_reputation_voted')}
+                    onClick={() => onShowVoteInfo?.(userVote)}
+                  >
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div>
+                ) : myVotes[post.id] ? (
+                  /* Has voted (another user voted) — this shouldn't happen since myVotes is per-user */
+                  <div
+                    className="post-rep__voted"
+                    title={t('forum.post_reputation_voted_readonly')}
+                  >
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div>
+                ) : canVote ? (
+                  /* Can vote */
+                  <div
+                    className="post-rep__trigger"
+                    title={t('forum.post_reputation_tooltip')}
+                    onClick={() => onOpenRepVote?.(post, postNumber)}
+                  >
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div>
+                ) : (
+                  /* Guest or missing permission: show value but block voting */
+                  <div
+                    className="post-rep__own"
+                    title={t('forum.post_reputation_no_vote')}
+                  >
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div>
+                ))}
+
+                {/* Eye button: view who voted or reacted — at far right */}
                 {(postRepVotesCount > 0 || postRepValue !== 0 || postReactionsTotal > 0) && (
                   <button
                     type="button"
@@ -430,59 +499,6 @@ export const TopicPostCard = ({
                     </svg>
                   </button>
                 )}
-
-                {/* Post reputation badge (only for account-authored posts) */}
-                {post.author?.user_id && (post.author.user_id === user?.uid ? (
-                  /* Own post: always show disabled award badge regardless of vote state */
-                  <div className="post-rep__own" title={t('forum.post_reputation_own')}>
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                  </div>
-                ) : userVote ? (
-                  /* Already voted (current user voted) */
-                  <div
-                    className="post-rep__voted"
-                    title={t('forum.post_reputation_voted')}
-                    onClick={() => onShowVoteInfo?.(userVote)}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                    <span className="post-rep__value">
-                      {myVotes[post.id].value > 0 ? '(+1)' : '(-1)'}
-                    </span>
-                  </div>
-                ) : myVotes[post.id] ? (
-                  /* Has voted (another user voted) — this shouldn't happen since myVotes is per-user */
-                  <div
-                    className="post-rep__voted"
-                    title={t('forum.post_reputation_voted_readonly')}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                    <span className="post-rep__value">
-                      ({myVotes[post.id].value > 0 ? '+1' : '-1'})
-                    </span>
-                  </div>
-                ) : canVote ? (
-                  /* Can vote */
-                  <div
-                    className="post-rep__trigger"
-                    title={t('forum.post_reputation_tooltip')}
-                    onClick={() => onOpenRepVote?.(post, postNumber)}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                  </div>
-                ) : (
-                  /* Guest or missing permission: show value but block voting */
-                  <div
-                    className="post-rep__own"
-                    title={t('forum.post_reputation_no_vote')}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                  </div>
-                ))}
               </div>
             </div>
           )}

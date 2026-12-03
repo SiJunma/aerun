@@ -2546,7 +2546,7 @@ a.badge.bg-danger:hover {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 1.25rem 0;
+  padding: 0rem 1.25rem 0;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -4791,8 +4791,8 @@ a.rep-preview-name:hover {
   aspect-ratio: 16 / 9;
 }
 
-.bbcode-media-ratio > iframe,
-.bbcode-media-ratio > video {
+.bbcode-media-ratio>iframe,
+.bbcode-media-ratio>video {
   position: absolute;
   top: 0;
   left: 0;
@@ -4800,7 +4800,7 @@ a.rep-preview-name:hover {
   height: 100%;
 }
 
-.bbcode-media-wrapper > video {
+.bbcode-media-wrapper>video {
   width: 100%;
   height: 100%;
 }

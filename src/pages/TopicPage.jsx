@@ -2027,6 +2027,7 @@ export default function TopicPage() {
               getRoleBadge={getRoleBadge}
               onOpenDm={handleOpenDm}
               onOpenRepVote={handleOpenRepVote}
+              onToggleReaction={handleToggleReaction}
             />
           );
         })}
