@@ -53,9 +53,10 @@ const (
 	// because the payload cannot tell them apart (both carry a conversation
 	// id), so the topic is the only honest divider; every DM resource re-reads
 	// on any signal, and only topic-stats filters DM topics out (forum.js).
-	realtimeSignalDMRead        = "dm.read"
-	realtimeSignalTopicPost     = "topic.post"
-	realtimeSignalTopicReaction = "topic.reaction"
+	realtimeSignalDMRead          = "dm.read"
+	realtimeSignalTopicPost       = "topic.post"
+	realtimeSignalTopicReaction   = "topic.reaction"
+	realtimeSignalTopicReputation = "topic.reputation"
 	// realtimeSignalPresenceUpdate announces that the online composition
 	// changed (join, TTL eviction, rename, admin delete/ban). The signal
 	// carries no member data — clients re-read /api/aerun/status, where
@@ -293,6 +294,12 @@ func publishTopicSignal(app core.App, topic *core.Record) {
 // publishTopicSignal so restricted categories never leak activity.
 func publishTopicReactionSignal(app core.App, topic *core.Record) {
 	publishTopicScopedSignal(app, topic, realtimeSignalTopicReaction)
+}
+
+// publishTopicReputationSignal announces that a post's reputation in a topic
+// changed, under the same guest-baseline gate as the reaction signal.
+func publishTopicReputationSignal(app core.App, topic *core.Record) {
+	publishTopicScopedSignal(app, topic, realtimeSignalTopicReputation)
 }
 
 func publishTopicScopedSignal(app core.App, topic *core.Record, signalTopic string) {

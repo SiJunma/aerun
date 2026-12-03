@@ -58,6 +58,7 @@ import {
   publishDraft,
   deleteDraft,
   subscribeToTopicStats,
+  subscribeToTopicReputation,
   refreshTopicStats,
 } from '../api/forum';
 import { subscribeToForumMutations } from '../api/cross-tab';
@@ -1711,6 +1712,36 @@ export default function TopicPage() {
       loadPostsRef.current?.(undefined, true);
     });
   }, [id, reactionsEnabled]);
+
+  // 16e. Realtime post reputation: the same silent re-fetch as 16d, on the
+  // `topic.reputation` signal a vote (or its withdrawal) publishes — so the
+  // karma badge on the post moves for every reader, not just the voter.
+  useEffect(() => {
+    if (!id) return;
+    return subscribeToTopicReputation(id, () => {
+      loadPostsRef.current?.(undefined, true);
+    });
+  }, [id]);
+
+  // 16f. Fallback live refresh: the signals above never reach a restricted
+  // topic (the guest-baseline gate publishes nothing there) or a dead
+  // realtime transport — and posts have no poll of their own. So re-read the
+  // current page every 15 s while the topic is open, same cadence as the
+  // stats poll. This is the guarantee behind 16d/16e (and behind new posts
+  // landing on this page): instant when signals work, ≤15 s when they do
+  // not. Skipped while the tab is hidden and while a post edit is open, so
+  // it never disturbs reading or editing.
+  useEffect(() => {
+    if (!id) return;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (modalState?.editingPostId) return;
+      loadPostsRef.current?.(undefined, true);
+    };
+    const timer = setInterval(tick, 15000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const handleToggleReaction = useCallback(async (targetPost, reactionKey) => {
     if (!reactionsEnabled || !targetPost?.id || !reactionKey || !user?.uid) return;

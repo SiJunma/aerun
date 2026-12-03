@@ -273,6 +273,14 @@ func votePostHandler(e *core.RequestEvent) error {
 				topicTitle, voterNickname)
 		}
 
+		// The post's score moved: every reader of the topic re-reads the
+		// post's karma on the signal, the same way reactions do. Unlike the
+		// notice above, this is not gated on the author wanting one — a guest
+		// post's score moves too, and its readers still need the update.
+		if scoreDelta != 0 {
+			publishTopicReputationSignal(txApp, topic)
+		}
+
 		return http.StatusOK, map[string]any{
 			"vote":            repVotePayload(voteRecord),
 			"post_reputation": post.GetInt("reputation"),
@@ -333,6 +341,12 @@ func deletePostVoteHandler(e *core.RequestEvent) error {
 
 		if err := txApp.Delete(existingVote); err != nil {
 			return 0, nil, internalError("failed to delete vote", err)
+		}
+
+		if post, err := txApp.FindRecordById(postsCollectionName, postID); err == nil && post != nil {
+			if topic, err := txApp.FindRecordById(topicsCollectionName, post.GetString("topic_id")); err == nil && topic != nil {
+				publishTopicReputationSignal(txApp, topic)
+			}
 		}
 
 		return http.StatusOK, map[string]any{
