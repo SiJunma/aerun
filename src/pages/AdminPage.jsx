@@ -39,7 +39,7 @@ import { useToast } from '../contexts/ToastProvider';
 import { pb } from '../api/pocketbase';
 import DesignsTab from '../components/admin/DesignsTab';
 import AssetsTab from '../components/admin/AssetsTab';
-import SmilesTab from '../components/admin/SmilesTab';
+import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
 import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
 import VisitsTab from '../components/admin/VisitsTab';
@@ -531,7 +531,7 @@ const AdminPage = () => {
       case 'users': return hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES);
       case 'roles': return hasPermission(PERMISSIONS.MANAGE_ROLES);
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
-      case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
       default: return false;
@@ -3317,7 +3317,12 @@ const AdminPage = () => {
           {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
-          {activeTab === 'smiles' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <SmilesTab />}
+          {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (
+            <SmilesReactionsTab
+              canManageSmiles={hasPermission(PERMISSIONS.MANAGE_FORUM)}
+              canManageReactions={hasPermission(PERMISSIONS.MANAGE_REACTIONS)}
+            />
+          )}
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
           </div>

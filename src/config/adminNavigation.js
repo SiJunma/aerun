@@ -84,9 +84,9 @@ export const ADMIN_NAV_GROUPS = [
       {
         id: 'smiles',
         path: 'smiles',
-        title: 'admin.tabs.smiles',
+        title: 'admin.tabs.smiles_reactions',
         icon: 'Smile',
-        anyOf: [PERMISSIONS.MANAGE_FORUM],
+        anyOf: [PERMISSIONS.MANAGE_FORUM, PERMISSIONS.MANAGE_REACTIONS],
       },
     ],
   },

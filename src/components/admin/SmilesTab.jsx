@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Pencil,
   Plus,
+  SmilePlus,
   Trash2,
   Upload,
   GripVertical,
@@ -54,7 +55,7 @@ const codeFromFilename = (filename) => {
   return clean ? `[${clean}]` : '';
 };
 
-export default function SmilesTab() {
+export default function SmilesTab({ onAddSmileToReactions = null }) {
   const { t } = useI18n();
   const { showToast } = useToast();
   const { refreshDefaultSmiles } = useSmiles() || {};
@@ -879,6 +880,17 @@ export default function SmilesTab() {
                               >
                                 <Pencil size={14} aria-hidden="true" />
                               </button>
+                              {onAddSmileToReactions && (
+                                <button
+                                  type="button"
+                                  className="admin-btn admin-btn--secondary admin-btn--icon"
+                                  onClick={() => onAddSmileToReactions(item)}
+                                  title={t('admin.smiles.add_to_reactions')}
+                                  aria-label={t('admin.smiles.add_to_reactions')}
+                                >
+                                  <SmilePlus size={14} aria-hidden="true" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="admin-btn admin-btn--danger admin-btn--icon"
