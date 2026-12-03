@@ -1,0 +1,10 @@
+{
+  "schema": "aerun-ci-report/1",
+  "run_number": 184,
+  "status": "success",
+  "branch": "main",
+  "commit": "7ce02799c23ec192b11109e1d75e77f88b886b9f",
+  "checks": {"gofmt":"ok","build":"ok","vet":"ok","test":"ok"},
+  "run_url": "https://github.com/SiJunma/aerun/actions/runs/47161188543",
+  "finished_at": "2026-12-03T17:36:50Z"
+}
