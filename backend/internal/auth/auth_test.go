@@ -85,7 +85,7 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 	// player: general + features + self-edit, no moderation or staff keys.
 	player := DefaultPermissions(RolePlayer)
 	for _, perm := range []Permission{
-		PermViewForum, PermPostReply, PermCreateTopic, PermUseReputation,
+		PermViewForum, PermPostReply, PermCreateTopic, PermUseReactions, PermUseReputation,
 		PermEditSelfReputation, PermDeleteSelfReputation,
 		PermUseMasks, PermCreateSelfMask, PermDeleteSelfMask, PermUseDice,
 		PermUseDirectMessages, PermEditSelfNickname,
@@ -131,6 +131,7 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 		// moderator is for.
 		PermUseDirectMessages,
 		// The staff half of the reputation split.
+		PermUseReactions,
 		PermDeleteOthersReputation, PermEditSelfReputation, PermDeleteSelfReputation,
 	} {
 		if !Has(moderator, perm) {
@@ -152,10 +153,12 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 		t.Fatal("moderator must not hold edit_others_reputation by default")
 	}
 
-	// spectator and guest: read-only access to the public forum.
-	if got := DefaultPermissions(RoleSpectator); len(got) != 1 || got[0] != PermViewForum {
-		t.Fatalf("spectator must hold exactly view_forum, got %v", got)
+	// spectator: read-only access to the public forum plus post reactions.
+	spectator := DefaultPermissions(RoleSpectator)
+	if len(spectator) != 2 || !Has(spectator, PermViewForum) || !Has(spectator, PermUseReactions) {
+		t.Fatalf("spectator must hold view_forum and use_reactions, got %v", spectator)
 	}
+	// guest: read-only access to the public forum.
 	if got := DefaultPermissions(RoleGuest); len(got) != 1 || got[0] != PermViewForum {
 		t.Fatalf("guest must hold exactly view_forum, got %v", got)
 	}
@@ -188,7 +191,7 @@ func TestEffectivePermissionsNarrowedByStatus(t *testing.T) {
 		t.Fatal("pending users keep edit_self_profile — the profile form must save")
 	}
 	for _, perm := range []Permission{
-		PermPostReply, PermCreateTopic, PermUseReputation,
+		PermPostReply, PermCreateTopic, PermUseReputation, PermUseReactions,
 	} {
 		if Has(playerPending, perm) {
 			t.Fatalf("pending users must lose %q", perm)

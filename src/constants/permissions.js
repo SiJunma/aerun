@@ -6,6 +6,7 @@ export const PERMISSIONS = {
   MANAGE_IP_BANS: 'manage_ip_bans',
   MANAGE_FORUM: 'manage_forum',
   MANAGE_DESIGNS: 'manage_designs',
+  MANAGE_REACTIONS: 'manage_reactions',
   APPROVE_USERS: 'approve_users',
   BAN_USERS: 'ban_users',
   CHANGE_ROLES: 'change_roles',
@@ -55,6 +56,7 @@ export const PERMISSIONS = {
 
   // Specific Features
   USE_REPUTATION: 'use_reputation',
+  USE_REACTIONS: 'use_reactions',
   // Reputation actions are split by action (edit/delete) and by subject (your
   // own entry vs somebody else's). `_self_` is the AUTHOR of the entry, not the
   // profile it sits on: "edit my own reputation comment" is the comment you
@@ -125,6 +127,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.ADMIN_ACCESS]: { en: 'Admin Panel Access', ru: 'Доступ к админке' },
   [PERMISSIONS.MANAGE_FORUM]: { en: 'Manage Forum Settings', ru: 'Настройки форума' },
   [PERMISSIONS.MANAGE_DESIGNS]: { en: 'Manage Custom Designs', ru: 'Управление дизайнами' },
+  [PERMISSIONS.MANAGE_REACTIONS]: { en: 'Manage Reactions & Smiles', ru: 'Управление реакциями и смайлами' },
   [PERMISSIONS.APPROVE_USERS]: { en: 'Approve Users', ru: 'Одобрение пользователей' },
   [PERMISSIONS.BAN_USERS]: { en: 'Ban Users', ru: 'Блокировка пользователей' },
   [PERMISSIONS.CHANGE_ROLES]: { en: 'Change Roles', ru: 'Изменение ролей' },
@@ -161,6 +164,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.POST_REPLY]: { en: 'Post Reply', ru: 'Отправка ответов' },
   [PERMISSIONS.CREATE_TOPIC]: { en: 'Create Topic', ru: 'Создание тем' },
   [PERMISSIONS.USE_REPUTATION]: { en: 'Use Reputation', ru: 'Использование репутации' },
+  [PERMISSIONS.USE_REACTIONS]: { en: 'Use Post Reactions', ru: 'Реакции на посты' },
   [PERMISSIONS.EDIT_SELF_REPUTATION]: {
     en: 'Edit Own Reputation Comments',
     ru: 'Редактирование своих комментариев репутации',
@@ -202,6 +206,7 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.ADMIN_ACCESS,
       PERMISSIONS.MANAGE_FORUM,
       PERMISSIONS.MANAGE_DESIGNS,
+      PERMISSIONS.MANAGE_REACTIONS,
       PERMISSIONS.APPROVE_USERS,
       PERMISSIONS.BAN_USERS,
       PERMISSIONS.DELETE_USERS,
@@ -261,6 +266,7 @@ export const PERMISSION_GROUPS = [
     name: { en: 'Feature-Specific', ru: 'Специальные возможности' },
     permissions: [
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       // Reputation actions in the order a reader meets them: my own entry
       // first, then somebody else's. The `_self_` pair is what an ordinary
       // member holds; the `_others_` pair is staff.
@@ -309,6 +315,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.ADMIN_ACCESS,
       PERMISSIONS.MANAGE_FORUM,
       PERMISSIONS.MANAGE_DESIGNS,
+      PERMISSIONS.MANAGE_REACTIONS,
       PERMISSIONS.APPROVE_USERS,
       PERMISSIONS.BAN_USERS,
       PERMISSIONS.CHANGE_ROLES,
@@ -331,6 +338,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.POST_REPLY,
       PERMISSIONS.CREATE_TOPIC,
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
       PERMISSIONS.DELETE_SELF_REPUTATION,
       PERMISSIONS.EDIT_OTHERS_REPUTATION,
@@ -369,6 +377,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.POST_REPLY,
       PERMISSIONS.CREATE_TOPIC,
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
       PERMISSIONS.DELETE_SELF_REPUTATION,
       PERMISSIONS.DELETE_OTHERS_REPUTATION,
@@ -403,6 +412,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.EDIT_SELF_TOPIC,
       PERMISSIONS.DELETE_SELF_TOPIC,
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
       PERMISSIONS.DELETE_SELF_REPUTATION,
       PERMISSIONS.USE_MASKS,
@@ -423,7 +433,8 @@ export const DEFAULT_ROLES = [
     color: 'secondary',
     is_system: true,
     permissions: [
-      PERMISSIONS.VIEW_FORUM
+      PERMISSIONS.VIEW_FORUM,
+      PERMISSIONS.USE_REACTIONS
     ]
   },
   {
@@ -472,6 +483,7 @@ export const MAX_ROLE_PERMISSIONS = {
   // part of the ask. Say the word if a spectator should be fully inert.
   spectator: [
     PERMISSIONS.VIEW_FORUM,
+    PERMISSIONS.USE_REACTIONS,
     PERMISSIONS.USE_REPUTATION,
     PERMISSIONS.USE_DIRECT_MESSAGES,
     PERMISSIONS.EDIT_SELF_NICKNAME,
@@ -504,6 +516,7 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.CREATE_SELF_MASK,
     PERMISSIONS.DELETE_SELF_MASK,
     PERMISSIONS.USE_REPUTATION,
+    PERMISSIONS.USE_REACTIONS,
     PERMISSIONS.EDIT_SELF_REPUTATION,
     PERMISSIONS.DELETE_SELF_REPUTATION,
     PERMISSIONS.USE_DIRECT_MESSAGES,
@@ -552,6 +565,7 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.CREATE_SELF_MASK,
     PERMISSIONS.DELETE_SELF_MASK,
     PERMISSIONS.USE_REPUTATION,
+    PERMISSIONS.USE_REACTIONS,
     PERMISSIONS.EDIT_SELF_REPUTATION,
     PERMISSIONS.DELETE_SELF_REPUTATION,
     PERMISSIONS.USE_DIRECT_MESSAGES,

@@ -96,7 +96,9 @@ const (
 	PermPostReply   Permission = "post_reply"
 	PermCreateTopic Permission = "create_topic"
 
-	PermUseReputation Permission = "use_reputation"
+	PermUseReputation   Permission = "use_reputation"
+	PermUseReactions    Permission = "use_reactions"
+	PermManageReactions Permission = "manage_reactions"
 
 	// Reputation entries are split by ACTION (edit vs delete) and by SUBJECT
 	// (your own entry on somebody else's profile vs an entry somebody else
@@ -181,6 +183,7 @@ var allPermissions = func() []Permission {
 		PermManageDesigns,
 		PermManageForum,
 		PermManageIPBans,
+		PermManageReactions,
 		PermManageRoles,
 		PermMentionAll,
 		PermModerateContent,
@@ -190,6 +193,7 @@ var allPermissions = func() []Permission {
 		PermUseDice,
 		PermUseDirectMessages,
 		PermUseMasks,
+		PermUseReactions,
 		PermUseReputation,
 		PermViewAuditLog,
 		PermViewForum,

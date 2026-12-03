@@ -158,6 +158,7 @@ var roleSpecs = []RoleSpec{
 			// honestly — for the one role that most needs it.
 			PermUseDirectMessages,
 			PermUseMasks,
+			PermUseReactions,
 			PermUseReputation,
 			// Reputation the moderator may retract: their OWN entries by
 			// default, and anybody else's only because this is the staff role.
@@ -195,6 +196,7 @@ var roleSpecs = []RoleSpec{
 			PermUseDice,
 			PermUseDirectMessages,
 			PermUseMasks,
+			PermUseReactions,
 			PermUseReputation,
 			// A player may adjust and retract their OWN reputation entries.
 			// Before the split there was no route for either, so the only way to
@@ -214,7 +216,7 @@ var roleSpecs = []RoleSpec{
 		Rank:        300,
 		Color:       "secondary",
 		IsSystem:    true,
-		Permissions: []Permission{PermViewForum},
+		Permissions: []Permission{PermViewForum, PermUseReactions},
 	},
 	{
 		Role:     RoleGuest,

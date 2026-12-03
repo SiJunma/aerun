@@ -93,10 +93,10 @@ func TestSpectatorRowIsNarrowedByTheReconciliation(t *testing.T) {
 		t.Fatalf("apply migration: %v", err)
 	}
 
-	// Exactly view_forum. Not "contains view_forum" — the point is that the
-	// authoring and feature keys are GONE.
-	if got := roleRow(t, app, "spectator"); !slices.Equal(got, []string{"view_forum"}) {
-		t.Fatalf("spectator must be reduced to view_forum, got %v", got)
+	// Spectator loses authoring/dice/mask keys and keeps only its compiled baseline.
+	gotSpec := roleRow(t, app, "spectator")
+	if len(gotSpec) != 2 || !slices.Contains(gotSpec, "view_forum") || !slices.Contains(gotSpec, "use_reactions") {
+		t.Fatalf("spectator must be reduced to [view_forum, use_reactions], got %v", gotSpec)
 	}
 }
 
