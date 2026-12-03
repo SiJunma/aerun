@@ -1,6 +1,7 @@
 package pocketbase
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -527,5 +528,291 @@ func TestPostReactionsUserDeletionCleanup(t *testing.T) {
 	}
 	if cnt, _ := app.CountRecords(postReactionNotificationsCollectionName, dbx.HashExp{"actor_id": fixPlayerID}); cnt != 0 {
 		t.Fatalf("reaction notification log rows for deleted actor still remain: %d", cnt)
+	}
+}
+
+func buildTestReactionPackZIP(t *testing.T, entries map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, content := range entries {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func postMultipartPack(t *testing.T, baseURL, token, fieldName, filename string, payload []byte) (int, map[string]any) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile(fieldName, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/api/aerun/admin/reaction-items/import", &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if token != "" {
+		req.Header.Set("Authorization", token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return res.StatusCode, out
+}
+
+func TestAdminReactionsPackImport(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	validPNG := []byte{
+		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+		0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+		0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+		0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+		0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+		0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+		0x42, 0x60, 0x82,
+	}
+
+	// Non-admin cannot import packs.
+	for _, actor := range []string{"player", "moderator"} {
+		st, _ := postMultipartPack(t, ts.URL, tokens[actor], "pack", "pack.zip", []byte("not-a-zip"))
+		if st != http.StatusForbidden {
+			t.Fatalf("%s POST import = %d, want 403", actor, st)
+		}
+	}
+
+	itemsBefore, err := app.CountRecords(reactionItemsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupsBefore, err := app.CountRecords(reactionGroupsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Whole-pack rejections: non-ZIP, missing reactions.json, invalid JSON, bad version, empty items, >500 items.
+	tooManyItems := make([]map[string]any, 501)
+	for i := range tooManyItems {
+		tooManyItems[i] = map[string]any{"file": "a.png", "group": "emotions"}
+	}
+	badPayloads := []struct {
+		name string
+		data []byte
+	}{
+		{name: "not-a-zip", data: []byte("plain text")},
+		{name: "missing-config", data: buildTestReactionPackZIP(t, map[string][]byte{"animals/cat.png": validPNG})},
+		{name: "invalid-json", data: buildTestReactionPackZIP(t, map[string][]byte{"reactions.json": []byte("{bad")})},
+		{name: "bad-version", data: buildTestReactionPackZIP(t, map[string][]byte{"reactions.json": []byte(`{"version":2,"items":[{"file":"a.png","group":"emotions"}]}`)})},
+		{name: "empty-items", data: buildTestReactionPackZIP(t, map[string][]byte{"reactions.json": []byte(`{"version":1,"items":[]}`)})},
+		{name: "over-500-items", data: buildTestReactionPackZIP(t, map[string][]byte{"reactions.json": []byte(mustJSONString(map[string]any{"version": 1, "items": tooManyItems}))})},
+	}
+	for _, tc := range badPayloads {
+		st, body := postMultipartPack(t, ts.URL, tokens["root"], "pack", "bad.zip", tc.data)
+		if st != http.StatusBadRequest {
+			t.Fatalf("%s = %d (want 400): %v", tc.name, st, body)
+		}
+	}
+	if cnt, _ := app.CountRecords(reactionItemsCollectionName); cnt != itemsBefore {
+		t.Fatalf("bad packs mutated items count: %d -> %d", itemsBefore, cnt)
+	}
+	if cnt, _ := app.CountRecords(reactionGroupsCollectionName); cnt != groupsBefore {
+		t.Fatalf("bad packs mutated groups count: %d -> %d", groupsBefore, cnt)
+	}
+
+	// Valid pack with:
+	// - one new group ("animals")
+	// - one already-existing seeded group ("emotions") whose name/icon must NOT be overwritten
+	// - items with explicit key+label, omitted key+label (default stem), duplicate key, missing file, unknown group, bad image bytes
+	// - macOS junk (__MACOSX/, .DS_Store) ignored + one unreferenced file reported
+	emotionsBefore, err := app.FindFirstRecordByData(reactionGroupsCollectionName, "slug", "emotions")
+	if err != nil || emotionsBefore == nil {
+		t.Fatalf("expected seeded emotions group: %v", err)
+	}
+	origEmotionsName := mustJSONString(decodeLocalizedJSON(emotionsBefore.Get("name")))
+	origEmotionsIcon := emotionsBefore.GetString("icon")
+
+	packConfig := map[string]any{
+		"pack":    "Fluent 3D Sample",
+		"version": 1,
+		"groups": []map[string]any{
+			{"slug": "animals", "name": map[string]string{"en": "Animals", "ru": "Животные"}, "icon": "🐱"},
+			{"slug": "emotions", "name": map[string]string{"en": "Overwrite Attempt", "ru": "Попытка"}, "icon": "💣"},
+		},
+		"items": []map[string]any{
+			{
+				"file":     "animals/cat.png",
+				"key":      "c_pack_cat",
+				"group":    "animals",
+				"label":    map[string]string{"en": "Cat", "ru": "Кот"},
+				"keywords": "cat kitty кот",
+			},
+			{
+				"file":  "animals/happy_dog.png",
+				"group": "animals",
+			},
+			{
+				"file":  "animals/cat.png",
+				"key":   "c_pack_cat",
+				"group": "animals",
+			},
+			{
+				"file":  "animals/missing.png",
+				"key":   "c_missing_file",
+				"group": "animals",
+			},
+			{
+				"file":  "animals/cat.png",
+				"key":   "c_bad_group",
+				"group": "does_not_exist",
+			},
+			{
+				"file":  "animals/not_image.txt",
+				"key":   "c_bad_image",
+				"group": "emotions",
+			},
+		},
+	}
+
+	validZip := buildTestReactionPackZIP(t, map[string][]byte{
+		"reactions.json":         []byte(mustJSONString(packConfig)),
+		"animals/cat.png":        validPNG,
+		"animals/happy_dog.png":  validPNG,
+		"animals/not_image.txt":  []byte("not a png"),
+		"animals/unused.png":     validPNG,
+		"__MACOSX/animals/._cat": []byte("junk"),
+		".DS_Store":              []byte("junk"),
+		"animals/.DS_Store":      []byte("junk"),
+	})
+
+	st, resp := postMultipartPack(t, ts.URL, tokens["root"], "pack", "sample.zip", validZip)
+	if st != http.StatusOK {
+		t.Fatalf("valid pack import = %d: %v", st, resp)
+	}
+	if resp["pack"] != "Fluent 3D Sample" {
+		t.Fatalf("unexpected pack name: %v", resp["pack"])
+	}
+
+	groupsCreated, _ := resp["groups_created"].([]any)
+	if len(groupsCreated) != 1 || groupsCreated[0] != "animals" {
+		t.Fatalf("unexpected groups_created: %v", resp["groups_created"])
+	}
+
+	emotionsAfter, _ := app.FindFirstRecordByData(reactionGroupsCollectionName, "slug", "emotions")
+	if mustJSONString(decodeLocalizedJSON(emotionsAfter.Get("name"))) != origEmotionsName || emotionsAfter.GetString("icon") != origEmotionsIcon {
+		t.Fatalf("existing emotions group was overwritten!")
+	}
+
+	imported, _ := resp["imported"].([]any)
+	if len(imported) != 2 {
+		t.Fatalf("expected 2 imported items, got %d: %v", len(imported), resp)
+	}
+
+	firstItem, _ := imported[0].(map[string]any)
+	secondItem, _ := imported[1].(map[string]any)
+	animalsRec, _ := app.FindFirstRecordByData(reactionGroupsCollectionName, "slug", "animals")
+	if firstItem["key"] != "c_pack_cat" || firstItem["group_id"] != animalsRec.Id || firstItem["keywords"] != "cat kitty кот" {
+		t.Fatalf("unexpected first imported item: %v", firstItem)
+	}
+	secondLabel, _ := secondItem["label"].(map[string]any)
+	if !strings.HasPrefix(fmt.Sprint(secondItem["key"]), "c_") || secondLabel["en"] != "Happy dog" || secondLabel["ru"] != "Happy dog" {
+		t.Fatalf("unexpected second imported item defaults: %v", secondItem)
+	}
+
+	skipped, _ := resp["skipped"].([]any)
+	if len(skipped) != 4 {
+		t.Fatalf("expected 4 skipped items, got %d: %v", len(skipped), skipped)
+	}
+	skip0, _ := skipped[0].(map[string]any)
+	if skip0["key"] != "c_pack_cat" || skip0["reason"] != "key_exists" {
+		t.Fatalf("expected duplicate key skip reason=key_exists, got %v", skip0)
+	}
+	skip1, _ := skipped[1].(map[string]any)
+	if skip1["file"] != "animals/missing.png" {
+		t.Fatalf("expected missing file skip, got %v", skip1)
+	}
+	skip2, _ := skipped[2].(map[string]any)
+	if skip2["key"] != "c_bad_group" {
+		t.Fatalf("expected unknown group skip, got %v", skip2)
+	}
+	skip3, _ := skipped[3].(map[string]any)
+	if skip3["key"] != "c_bad_image" {
+		t.Fatalf("expected bad image type skip, got %v", skip3)
+	}
+
+	unref, _ := resp["unreferenced"].([]any)
+	if len(unref) != 1 || unref[0] != "animals/unused.png" {
+		t.Fatalf("unexpected unreferenced list: %v", unref)
+	}
+
+	auditCnt, _ := app.CountRecords(auditLogsCollectionName, dbx.HashExp{"action_type": "reaction_item_created"})
+	if auditCnt != 2 {
+		t.Fatalf("expected 2 reaction_item_created audit rows, got %d", auditCnt)
+	}
+
+	// Re-import pack with explicit keys: every item must be skipped with key_exists, 0 duplicates created.
+	reimportZip := buildTestReactionPackZIP(t, map[string][]byte{
+		"reactions.json": []byte(mustJSONString(map[string]any{
+			"pack":    "Reimport Check",
+			"version": 1,
+			"groups": []map[string]any{
+				{"slug": "animals", "name": map[string]string{"en": "Animals", "ru": "Животные"}, "icon": "🐱"},
+			},
+			"items": []map[string]any{
+				{"file": "animals/cat.png", "key": "c_pack_cat", "group": "animals"},
+			},
+		})),
+		"animals/cat.png": validPNG,
+	})
+	st, reResp := postMultipartPack(t, ts.URL, tokens["root"], "pack", "reimport.zip", reimportZip)
+	if st != http.StatusOK {
+		t.Fatalf("reimport = %d: %v", st, reResp)
+	}
+	if reImported, _ := reResp["imported"].([]any); len(reImported) != 0 {
+		t.Fatalf("expected 0 imported on reimport, got %v", reImported)
+	}
+	if reGroups, _ := reResp["groups_created"].([]any); len(reGroups) != 0 {
+		t.Fatalf("expected 0 groups_created on reimport, got %v", reGroups)
+	}
+	reSkipped, _ := reResp["skipped"].([]any)
+	if len(reSkipped) != 1 {
+		t.Fatalf("expected 1 skipped on reimport, got %v", reSkipped)
+	}
+	reSkip0, _ := reSkipped[0].(map[string]any)
+	if reSkip0["key"] != "c_pack_cat" || reSkip0["reason"] != "key_exists" {
+		t.Fatalf("expected key_exists on reimport, got %v", reSkip0)
+	}
+	if cnt, _ := app.CountRecords(reactionItemsCollectionName); cnt != itemsBefore+2 {
+		t.Fatalf("reimport created duplicates: got %d items, want %d", cnt, itemsBefore+2)
 	}
 }

@@ -21,6 +21,9 @@ const (
 	postReactionNotificationsCollectionName = "post_reaction_notifications"
 
 	reactionItemUploadMaxBytes  int64 = 5 << 20
+	reactionPackUploadMaxBytes  int64 = 100 << 20
+	reactionPackConfigMaxBytes  int64 = 1 << 20
+	reactionPackMaxItems              = 500
 	maxReactionsPerUserPerPost        = 20
 	maxDistinctReactionsPerPost       = 50
 	maxReactionFeedUsers              = 15

@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Download,
   ImagePlus,
+  PackagePlus,
   Pencil,
   Plus,
   RefreshCw,
@@ -20,6 +22,7 @@ import {
   deleteReactionGroup,
   deleteReactionItem,
   fetchAdminReactions,
+  importReactionPack,
   reorderReactionGroups,
   reorderReactionItems,
   resolveReactionUrl,
@@ -61,7 +64,38 @@ const PRESET_UNICODE_EMOJIS = [
 ];
 
 const MAX_REACTION_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_REACTION_PACK_BYTES = 100 * 1024 * 1024;
+const ADMIN_ITEMS_PAGE_SIZE = 60;
 const ALLOWED_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
+
+const EXAMPLE_PACK_CONFIG = {
+  pack: 'Fluent 3D — Animals',
+  version: 1,
+  groups: [
+    {
+      slug: 'animals',
+      name: { en: 'Animals', ru: 'Животные' },
+      icon: '🐱',
+    },
+  ],
+  items: [
+    {
+      file: 'animals/cat.png',
+      key: 'c_cat',
+      group: 'animals',
+      label: { en: 'Cat', ru: 'Кот' },
+      keywords: 'cat kitty кот котик',
+      sort_order: 0,
+      enabled: true,
+    },
+    {
+      file: 'animals/dog.png',
+      group: 'animals',
+      label: { en: 'Dog', ru: 'Собака' },
+      keywords: 'dog puppy собака пёс',
+    },
+  ],
+};
 
 function localizedLabel(map, lang) {
   if (!map || typeof map !== 'object') return '';
@@ -106,6 +140,15 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     nameRu: '',
     keywords: '',
   });
+
+  const [packModal, setPackModal] = useState({
+    show: false,
+    file: null,
+    report: null,
+  });
+
+  const packInputRef = useRef(null);
+  const [visibleAdminItemsCount, setVisibleAdminItemsCount] = useState(ADMIN_ITEMS_PAGE_SIZE);
 
   const [smileModal, setSmileModal] = useState({
     show: false,
@@ -346,6 +389,63 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     }
   };
 
+  const openPackModal = () => {
+    setPackModal({ show: true, file: null, report: null });
+  };
+
+  const handlePickPackFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_REACTION_PACK_BYTES || !/\.zip$/i.test(file.name)) {
+      showToast(t('admin.reactions.error_pack_file'), 'danger');
+      e.target.value = '';
+      return;
+    }
+    setPackModal((prev) => ({
+      ...prev,
+      file,
+      report: null,
+    }));
+  };
+
+  const handleDownloadExampleConfig = () => {
+    const blob = new Blob([JSON.stringify(EXAMPLE_PACK_CONFIG, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'reactions.example.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportPackSubmit = async (e) => {
+    e.preventDefault();
+    if (!packModal.file) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('pack', packModal.file);
+      const report = await importReactionPack(fd);
+      setPackModal((prev) => ({ ...prev, file: null, report }));
+      if (packInputRef.current) {
+        packInputRef.current.value = '';
+      }
+      showToast(
+        t('admin.reactions.toast_pack_imported', { count: report?.imported?.length || 0 }),
+        'success'
+      );
+      await syncAfterMutation();
+    } catch (err) {
+      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openSmilePackModal = async () => {
     let packs = publicSmileGroups;
     if (canManageSmiles) {
@@ -559,7 +659,10 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                       <button
                         type="button"
                         className="smiles-admin-group-select"
-                        onClick={() => setSelectedGroupId(grp.id)}
+                        onClick={() => {
+                          setSelectedGroupId(grp.id);
+                          setVisibleAdminItemsCount(ADMIN_ITEMS_PAGE_SIZE);
+                        }}
                       >
                         <span className="reactions-admin-group-title">
                           <span className="reactions-admin-group-icon">{grp.icon || '✨'}</span>
@@ -661,6 +764,15 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                   <button
                     type="button"
                     className="admin-btn admin-btn--secondary admin-btn--sm"
+                    onClick={openPackModal}
+                    disabled={busy}
+                  >
+                    <PackagePlus size={15} aria-hidden="true" />
+                    <span>{t('admin.reactions.import_pack_btn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--secondary admin-btn--sm"
                     onClick={openSmilePackModal}
                     disabled={busy}
                   >
@@ -675,87 +787,103 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               {!selectedGroup.items || selectedGroup.items.length === 0 ? (
                 <p className="admin-muted">{t('admin.reactions.empty_items')}</p>
               ) : (
-                <div className="smiles-admin-grid">
-                  {selectedGroup.items.map((item, idx) => {
-                    const label = localizedLabel(item.label, lang) || item.key;
-                    const imgUrl = resolveReactionUrl(item.image_url);
-                    return (
-                      <article
-                        key={item.id}
-                        className={`smiles-admin-item-card${!item.enabled ? ' is-disabled' : ''}`}
-                      >
-                        <div className="smiles-admin-item-thumb">
-                          {imgUrl ? (
-                            <img src={imgUrl} alt={label} loading="lazy" />
-                          ) : (
-                            <span className="reactions-admin-emoji-thumb">{item.emoji || item.key}</span>
-                          )}
-                        </div>
-                        <div className="reactions-admin-item-meta">
-                          <span className="reactions-admin-item-label" title={label}>{label}</span>
-                          <span className="smiles-admin-item-code" title={item.key}>{item.key}</span>
-                          <span className="admin-muted">
-                            {t('admin.reactions.usage_count', { count: item.usage_count || 0 })}
-                          </span>
-                        </div>
-                        <div className="smiles-admin-item-footer">
-                          <label className="admin-switch">
-                            <input
-                              type="checkbox"
-                              className="admin-switch__input"
-                              checked={Boolean(item.enabled)}
-                              onChange={() => handleToggleItemEnabled(item)}
-                              disabled={busy}
-                              aria-label={t('admin.reactions.enabled_label')}
-                            />
-                          </label>
-                          <div className="admin-actions">
-                            <button
-                              type="button"
-                              className="admin-btn admin-btn--ghost admin-btn--icon"
-                              disabled={busy || idx === 0}
-                              onClick={() => handleMoveItem(idx, -1)}
-                              title={t('admin.reactions.move_up')}
-                              aria-label={t('admin.reactions.move_up')}
-                            >
-                              <ArrowUp size={14} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-btn admin-btn--ghost admin-btn--icon"
-                              disabled={busy || idx === selectedGroup.items.length - 1}
-                              onClick={() => handleMoveItem(idx, 1)}
-                              title={t('admin.reactions.move_down')}
-                              aria-label={t('admin.reactions.move_down')}
-                            >
-                              <ArrowDown size={14} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-btn admin-btn--secondary admin-btn--icon"
-                              disabled={busy}
-                              onClick={() => openEditItem(item)}
-                              title={t('common.edit')}
-                              aria-label={t('common.edit')}
-                            >
-                              <Pencil size={14} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-btn admin-btn--danger admin-btn--icon"
-                              disabled={busy}
-                              onClick={() => handleDeleteItem(item)}
-                              title={t('common.delete')}
-                              aria-label={t('common.delete')}
-                            >
-                              <Trash2 size={14} aria-hidden="true" />
-                            </button>
+                <>
+                  <div className="smiles-admin-grid">
+                    {selectedGroup.items.slice(0, visibleAdminItemsCount).map((item, idx) => {
+                      const label = localizedLabel(item.label, lang) || item.key;
+                      const imgUrl = resolveReactionUrl(item.image_url);
+                      return (
+                        <article
+                          key={item.id}
+                          className={`smiles-admin-item-card${!item.enabled ? ' is-disabled' : ''}`}
+                        >
+                          <div className="smiles-admin-item-thumb">
+                            {imgUrl ? (
+                              <img src={imgUrl} alt={label} loading="lazy" decoding="async" />
+                            ) : (
+                              <span className="reactions-admin-emoji-thumb">{item.emoji || item.key}</span>
+                            )}
                           </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
+                          <div className="reactions-admin-item-meta">
+                            <span className="reactions-admin-item-label" title={label}>{label}</span>
+                            <span className="smiles-admin-item-code" title={item.key}>{item.key}</span>
+                            <span className="admin-muted">
+                              {t('admin.reactions.usage_count', { count: item.usage_count || 0 })}
+                            </span>
+                          </div>
+                          <div className="smiles-admin-item-footer">
+                            <label className="admin-switch">
+                              <input
+                                type="checkbox"
+                                className="admin-switch__input"
+                                checked={Boolean(item.enabled)}
+                                onChange={() => handleToggleItemEnabled(item)}
+                                disabled={busy}
+                                aria-label={t('admin.reactions.enabled_label')}
+                              />
+                            </label>
+                            <div className="admin-actions">
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--ghost admin-btn--icon"
+                                disabled={busy || idx === 0}
+                                onClick={() => handleMoveItem(idx, -1)}
+                                title={t('admin.reactions.move_up')}
+                                aria-label={t('admin.reactions.move_up')}
+                              >
+                                <ArrowUp size={14} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--ghost admin-btn--icon"
+                                disabled={busy || idx === selectedGroup.items.length - 1}
+                                onClick={() => handleMoveItem(idx, 1)}
+                                title={t('admin.reactions.move_down')}
+                                aria-label={t('admin.reactions.move_down')}
+                              >
+                                <ArrowDown size={14} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--secondary admin-btn--icon"
+                                disabled={busy}
+                                onClick={() => openEditItem(item)}
+                                title={t('common.edit')}
+                                aria-label={t('common.edit')}
+                              >
+                                <Pencil size={14} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--danger admin-btn--icon"
+                                disabled={busy}
+                                onClick={() => handleDeleteItem(item)}
+                                title={t('common.delete')}
+                                aria-label={t('common.delete')}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  {selectedGroup.items.length > visibleAdminItemsCount && (
+                    <div className="reactions-admin-show-more">
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn--secondary"
+                        onClick={() => setVisibleAdminItemsCount((prev) => prev + ADMIN_ITEMS_PAGE_SIZE)}
+                      >
+                        {t('admin.reactions.show_more_items', {
+                          shown: Math.min(visibleAdminItemsCount, selectedGroup.items.length),
+                          total: selectedGroup.items.length,
+                        })}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </section>
@@ -1022,6 +1150,117 @@ export default function ReactionsManager({ canManageSmiles = false }) {
             </button>
             <button type="submit" className="admin-btn admin-btn--primary" disabled={busy || !imageModal.file}>
               {t('common.save')}
+            </button>
+          </div>
+        </form>
+      </ForumModal>
+
+      {/* Import Reaction Pack Modal */}
+      <ForumModal
+        show={packModal.show}
+        onHide={() => {
+          if (!busy) setPackModal((prev) => ({ ...prev, show: false }));
+        }}
+        title={t('admin.reactions.import_pack_title')}
+      >
+        <form className="admin-form" onSubmit={handleImportPackSubmit}>
+          <div className="admin-form__group">
+            <label className="admin-form__label" htmlFor="rx-pack-upload">
+              {t('admin.reactions.pack_file_label')}
+            </label>
+            <input
+              ref={packInputRef}
+              id="rx-pack-upload"
+              type="file"
+              accept=".zip,application/zip"
+              className="admin-form__control"
+              onChange={handlePickPackFile}
+              disabled={busy}
+              required
+            />
+            <span className="admin-form__hint">{t('admin.reactions.pack_file_hint')}</span>
+            <span className="admin-form__hint">{t('admin.reactions.pack_docs_hint')}</span>
+          </div>
+
+          <div className="admin-actions">
+            <button
+              type="button"
+              className="admin-btn admin-btn--secondary admin-btn--sm"
+              onClick={handleDownloadExampleConfig}
+              disabled={busy}
+            >
+              <Download size={15} aria-hidden="true" />
+              <span>{t('admin.reactions.download_example_config')}</span>
+            </button>
+          </div>
+
+          {packModal.report && (
+            <div className="reactions-admin-pack-report">
+              <h5 className="admin-subtitle">
+                {t('admin.reactions.pack_report_title')}
+              </h5>
+              <div className="reactions-admin-pack-report__stats">
+                {packModal.report.pack && (
+                  <span>{t('admin.reactions.pack_report_name', { name: packModal.report.pack })}</span>
+                )}
+                <span>
+                  {t('admin.reactions.pack_report_imported', {
+                    count: packModal.report.imported?.length || 0,
+                  })}
+                </span>
+                <span>
+                  {packModal.report.groups_created?.length > 0
+                    ? t('admin.reactions.pack_report_groups_created', {
+                        count: packModal.report.groups_created.length,
+                        slugs: packModal.report.groups_created.join(', '),
+                      })
+                    : t('admin.reactions.pack_report_groups_created_none')}
+                </span>
+                <span>
+                  {t('admin.reactions.pack_report_skipped', {
+                    count: packModal.report.skipped?.length || 0,
+                  })}
+                </span>
+                <span>
+                  {t('admin.reactions.pack_report_unreferenced', {
+                    count: packModal.report.unreferenced?.length || 0,
+                  })}
+                </span>
+              </div>
+
+              {packModal.report.skipped?.length > 0 && (
+                <ul className="reactions-admin-pack-report__list">
+                  {packModal.report.skipped.map((entry, idx) => (
+                    <li
+                      key={`${entry.file || 'skip'}-${entry.key || idx}-${idx}`}
+                      className="reactions-admin-pack-report__skip-item"
+                    >
+                      <span className="reactions-admin-pack-report__file">
+                        {entry.file}{entry.key ? ` (${entry.key})` : ''}
+                      </span>
+                      <span className="admin-muted">{entry.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="smiles-admin-modal-actions">
+            <button
+              type="button"
+              className="admin-btn admin-btn--secondary"
+              disabled={busy}
+              onClick={() => setPackModal((prev) => ({ ...prev, show: false }))}
+            >
+              {t('common.close')}
+            </button>
+            <button
+              type="submit"
+              className="admin-btn admin-btn--primary"
+              disabled={busy || !packModal.file}
+            >
+              {busy ? t('admin.reactions.import_pack_running') : t('admin.reactions.import_pack_submit')}
             </button>
           </div>
         </form>

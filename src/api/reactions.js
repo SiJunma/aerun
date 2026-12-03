@@ -106,6 +106,13 @@ export async function uploadReactionImage(formData) {
   return res?.item;
 }
 
+export async function importReactionPack(formData) {
+  return await sendApi('/api/aerun/admin/reaction-items/import', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
 export async function updateReactionItem(id, payload) {
   const res = await sendApi(`/api/aerun/admin/reaction-items/${id}`, {
     method: 'PATCH',

@@ -638,6 +638,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/admin/reaction-groups/{id}", adminUpdateReactionGroupHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/reaction-groups/{id}", adminDeleteReactionGroupHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
 	group.POST("/admin/reaction-items", adminCreateReactionItemHandler).BindFunc(RequirePermission(auth.PermManageReactions))
+	group.POST("/admin/reaction-items/import", adminImportReactionPackHandler).Bind(apis.BodyLimit(reactionPackUploadMaxBytes + 64*1024)).BindFunc(RequirePermission(auth.PermManageReactions))
 	group.POST("/admin/reaction-items/reorder", adminReorderReactionItemsHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/reaction-items/{id}", adminUpdateReactionItemHandler).BindFunc(RequirePermission(auth.PermManageReactions))
 	group.DELETE("/admin/reaction-items/{id}", adminDeleteReactionItemHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)

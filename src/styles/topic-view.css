@@ -3528,6 +3528,11 @@
   object-fit: contain;
 }
 
+.reaction-picker__sentinel {
+  height: 1px;
+  width: 100%;
+}
+
 .reaction-picker__state {
   display: flex;
   flex-direction: column;

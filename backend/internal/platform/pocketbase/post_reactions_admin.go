@@ -1,11 +1,16 @@
 package pocketbase
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"path"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -537,13 +542,35 @@ func createImageReactionItem(e *core.RequestEvent) error {
 		return err
 	}
 
-	file, err := filesystem.NewFileFromBytes(data, "reaction"+ext)
-	if err != nil {
-		return internalError("failed to read uploaded reaction image", err)
-	}
 	itemsCol, err := e.App.FindCachedCollectionByNameOrId(reactionItemsCollectionName)
 	if err != nil {
 		return internalError("reaction_items collection unavailable", err)
+	}
+
+	p, err := saveImageReactionItem(e.App, itemsCol, e.Auth.Id, groupID, key, data, ext, labelMap, keywords, nextOrder, enabled)
+	if err != nil {
+		return err
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"item":       p,
+		"request_id": requestIDFrom(e),
+	})
+}
+
+func saveImageReactionItem(
+	app core.App,
+	itemsCol *core.Collection,
+	actorID, groupID, key string,
+	data []byte,
+	ext string,
+	labelMap map[string]string,
+	keywords string,
+	sortOrder int,
+	enabled bool,
+) (map[string]any, error) {
+	file, err := filesystem.NewFileFromBytes(data, "reaction"+ext)
+	if err != nil {
+		return nil, internalError("failed to read uploaded reaction image", err)
 	}
 
 	rec := core.NewRecord(itemsCol)
@@ -553,18 +580,18 @@ func createImageReactionItem(e *core.RequestEvent) error {
 	rec.Set("image", file)
 	rec.Set("label", labelMap)
 	rec.Set("keywords", keywords)
-	rec.Set("sort_order", nextOrder)
+	rec.Set("sort_order", sortOrder)
 	rec.Set("enabled", enabled)
-	if err := e.App.Save(rec); err != nil {
-		return internalError("failed to save reaction image", err)
+	if err := app.Save(rec); err != nil {
+		return nil, internalError("failed to save reaction image", err)
 	}
 
 	rec.Set("image_url", AvatarFilePath(itemsCol.Id, rec.Id, rec.GetString("image")))
-	if err := e.App.Save(rec); err != nil {
-		return internalError("failed to update reaction image reference", err)
+	if err := app.Save(rec); err != nil {
+		return nil, internalError("failed to update reaction image reference", err)
 	}
 
-	_ = recordAuditLog(e.App, "reaction_item_created", e.Auth.Id, map[string]any{
+	_ = recordAuditLog(app, "reaction_item_created", actorID, map[string]any{
 		"target_id": rec.Id,
 		"group_id":  groupID,
 		"key":       key,
@@ -573,10 +600,7 @@ func createImageReactionItem(e *core.RequestEvent) error {
 
 	p := reactionItemPayload(rec)
 	p["usage_count"] = 0
-	return e.JSON(http.StatusOK, map[string]any{
-		"item":       p,
-		"request_id": requestIDFrom(e),
-	})
+	return p, nil
 }
 
 func createJSONReactionItem(e *core.RequestEvent) error {
@@ -957,4 +981,410 @@ func adminDeleteReactionItemHandler(e *core.RequestEvent) error {
 		}, nil
 	})
 	return writeCommandResult(e, outcome, err)
+}
+
+type reactionPackGroupConfig struct {
+	Slug string            `json:"slug"`
+	Name map[string]string `json:"name"`
+	Icon string            `json:"icon"`
+}
+
+type reactionPackItemConfig struct {
+	File      string            `json:"file"`
+	Key       string            `json:"key"`
+	Group     string            `json:"group"`
+	Label     map[string]string `json:"label"`
+	Keywords  string            `json:"keywords"`
+	SortOrder *int              `json:"sort_order"`
+	Enabled   *bool             `json:"enabled"`
+}
+
+type reactionPackConfig struct {
+	Pack    string                    `json:"pack"`
+	Version int                       `json:"version"`
+	Groups  []reactionPackGroupConfig `json:"groups"`
+	Items   []reactionPackItemConfig  `json:"items"`
+}
+
+type reactionPackSkippedItem struct {
+	File   string `json:"file"`
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
+}
+
+func cleanZipPath(raw string) (string, bool) {
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
+	normalized = strings.TrimLeft(normalized, "/")
+	if normalized == "" {
+		return "", false
+	}
+	cleaned := path.Clean(normalized)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return "", false
+	}
+	return cleaned, true
+}
+
+func isIgnoredZipPath(cleaned string) bool {
+	if cleaned == "__MACOSX" || strings.HasPrefix(cleaned, "__MACOSX/") {
+		return true
+	}
+	return path.Base(cleaned) == ".DS_Store"
+}
+
+func readZipEntryLimited(zf *zip.File, maxBytes int64) ([]byte, bool, error) {
+	rc, err := zf.Open()
+	if err != nil {
+		return nil, false, err
+	}
+	defer rc.Close()
+
+	data, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, true, nil
+	}
+	return data, false, nil
+}
+
+func defaultReactionLabelFromFile(cleanFile string) string {
+	base := path.Base(cleanFile)
+	stem := strings.TrimSuffix(base, path.Ext(base))
+	stem = strings.ReplaceAll(stem, "_", " ")
+	stem = strings.ReplaceAll(stem, "-", " ")
+	stem = strings.Join(strings.Fields(stem), " ")
+	if stem == "" {
+		return "Custom"
+	}
+	runes := []rune(stem)
+	runes[0] = unicode.ToUpper(runes[0])
+	return string(runes)
+}
+
+func resolveReactionPackItemLabel(raw map[string]string, cleanFile string) map[string]string {
+	en := strings.TrimSpace(raw["en"])
+	ru := strings.TrimSpace(raw["ru"])
+	if en == "" && ru == "" {
+		stem := defaultReactionLabelFromFile(cleanFile)
+		return map[string]string{"en": stem, "ru": stem}
+	}
+	if en == "" {
+		en = ru
+	}
+	if ru == "" {
+		ru = en
+	}
+	return map[string]string{"en": en, "ru": ru}
+}
+
+func parseReactionPackFromZip(zipBytes []byte) (reactionPackConfig, map[string]*zip.File, error) {
+	var cfg reactionPackConfig
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		return cfg, nil, validationError("uploaded file is not a valid ZIP archive")
+	}
+
+	zipFiles := make(map[string]*zip.File, len(zr.File))
+	var configFile *zip.File
+	for _, zf := range zr.File {
+		if zf.FileInfo().IsDir() || strings.HasSuffix(zf.Name, "/") || strings.HasSuffix(zf.Name, "\\") {
+			continue
+		}
+		cleaned, ok := cleanZipPath(zf.Name)
+		if !ok || isIgnoredZipPath(cleaned) {
+			continue
+		}
+		if cleaned == "reactions.json" {
+			configFile = zf
+			continue
+		}
+		zipFiles[cleaned] = zf
+	}
+	if configFile == nil {
+		return cfg, nil, validationError("reactions.json is missing at the ZIP root")
+	}
+
+	cfgBytes, tooLarge, err := readZipEntryLimited(configFile, reactionPackConfigMaxBytes)
+	if tooLarge {
+		return cfg, nil, validationError("reactions.json exceeds the 1 MB maximum allowed size")
+	}
+	if err != nil {
+		return cfg, nil, validationError("reactions.json could not be read")
+	}
+	if err := json.Unmarshal(cfgBytes, &cfg); err != nil {
+		return cfg, nil, validationError("reactions.json is not valid JSON")
+	}
+	if cfg.Version != 1 {
+		return cfg, nil, validationError("reactions.json version must be 1")
+	}
+	if len(cfg.Items) == 0 {
+		return cfg, nil, validationError("reactions.json must contain at least one item")
+	}
+	if len(cfg.Items) > reactionPackMaxItems {
+		return cfg, nil, validationError(fmt.Sprintf("reaction pack cannot contain more than %d items", reactionPackMaxItems))
+	}
+	return cfg, zipFiles, nil
+}
+
+// adminImportReactionPackHandler serves POST /api/aerun/admin/reaction-items/import.
+// Accepts multipart/form-data with a `pack` ZIP archive containing reactions.json
+// at the ZIP root and image files referenced by the config.
+func adminImportReactionPackHandler(e *core.RequestEvent) error {
+	zipBytes, err := readImageUploadMaxField(e, "reaction pack", "pack", reactionPackUploadMaxBytes)
+	if err != nil {
+		return err
+	}
+
+	cfg, zipFiles, err := parseReactionPackFromZip(zipBytes)
+	if err != nil {
+		return err
+	}
+
+	existingGroups, err := e.App.FindAllRecords(reactionGroupsCollectionName)
+	if err != nil {
+		return internalError("failed to inspect reaction groups", err)
+	}
+	groupBySlug := make(map[string]*core.Record, len(existingGroups))
+	nextGroupOrder := 0
+	for _, g := range existingGroups {
+		groupBySlug[g.GetString("slug")] = g
+		if o := g.GetInt("sort_order"); o >= nextGroupOrder {
+			nextGroupOrder = o + 1
+		}
+	}
+
+	type validatedGroup struct {
+		slug string
+		name map[string]string
+		icon string
+	}
+	seenConfigSlugs := make(map[string]bool, len(cfg.Groups))
+	groupsToCreate := make([]validatedGroup, 0, len(cfg.Groups))
+	for _, g := range cfg.Groups {
+		slug, err := normalizeReactionSlug(g.Slug)
+		if err != nil {
+			return err
+		}
+		if groupBySlug[slug] != nil || seenConfigSlugs[slug] {
+			continue
+		}
+		seenConfigSlugs[slug] = true
+		nameMap, err := sanitizeLocalizedNameMap(g.Name)
+		if err != nil {
+			return err
+		}
+		icon := strings.TrimSpace(g.Icon)
+		if len([]rune(icon)) > 16 {
+			return validationError("icon must not exceed 16 characters")
+		}
+		groupsToCreate = append(groupsToCreate, validatedGroup{
+			slug: slug,
+			name: nameMap,
+			icon: icon,
+		})
+	}
+
+	groupsCol, err := e.App.FindCachedCollectionByNameOrId(reactionGroupsCollectionName)
+	if err != nil {
+		return internalError("reaction_groups collection unavailable", err)
+	}
+	itemsCol, err := e.App.FindCachedCollectionByNameOrId(reactionItemsCollectionName)
+	if err != nil {
+		return internalError("reaction_items collection unavailable", err)
+	}
+
+	existingItems, err := e.App.FindAllRecords(reactionItemsCollectionName)
+	if err != nil {
+		return internalError("failed to inspect reaction items", err)
+	}
+	usedKeys := make(map[string]bool, len(existingItems)+len(cfg.Items))
+	for _, it := range existingItems {
+		if k := it.GetString("key"); k != "" {
+			usedKeys[k] = true
+		}
+	}
+
+	groupsCreated := make([]string, 0, len(groupsToCreate))
+	for _, g := range groupsToCreate {
+		rec := core.NewRecord(groupsCol)
+		rec.Set("slug", g.slug)
+		rec.Set("name", g.name)
+		rec.Set("icon", g.icon)
+		rec.Set("sort_order", nextGroupOrder)
+		rec.Set("enabled", true)
+		if err := e.App.Save(rec); err != nil {
+			return internalError("failed to create reaction group", err)
+		}
+		nextGroupOrder++
+		groupBySlug[g.slug] = rec
+		groupsCreated = append(groupsCreated, g.slug)
+		_ = recordAuditLog(e.App, "reaction_group_created", e.Auth.Id, map[string]any{
+			"target_id": rec.Id,
+			"slug":      g.slug,
+			"name":      g.name,
+		})
+	}
+
+	imported := make([]map[string]any, 0, len(cfg.Items))
+	skipped := make([]reactionPackSkippedItem, 0)
+	referencedPaths := make(map[string]bool, len(cfg.Items))
+	nextOrderByGroupID := make(map[string]int, len(groupBySlug))
+
+	for _, it := range cfg.Items {
+		cleanFile, ok := cleanZipPath(it.File)
+		if ok {
+			referencedPaths[cleanFile] = true
+		}
+		rawKey := strings.TrimSpace(it.Key)
+		var zf *zip.File
+		if ok {
+			zf = zipFiles[cleanFile]
+		}
+		if zf == nil {
+			skipped = append(skipped, reactionPackSkippedItem{
+				File:   it.File,
+				Key:    rawKey,
+				Reason: "file not found in ZIP",
+			})
+			continue
+		}
+
+		groupSlug := strings.ToLower(strings.TrimSpace(it.Group))
+		groupRec := groupBySlug[groupSlug]
+		if groupRec == nil {
+			skipped = append(skipped, reactionPackSkippedItem{
+				File:   it.File,
+				Key:    rawKey,
+				Reason: "unknown group",
+			})
+			continue
+		}
+
+		labelMap := resolveReactionPackItemLabel(it.Label, cleanFile)
+
+		var key string
+		if rawKey != "" {
+			key, err = normalizeReactionKey(rawKey)
+			if err != nil {
+				skipped = append(skipped, reactionPackSkippedItem{
+					File:   it.File,
+					Key:    rawKey,
+					Reason: err.Error(),
+				})
+				continue
+			}
+			if usedKeys[key] {
+				skipped = append(skipped, reactionPackSkippedItem{
+					File:   it.File,
+					Key:    key,
+					Reason: "key_exists",
+				})
+				continue
+			}
+		} else {
+			for attempt := 0; attempt < 4; attempt++ {
+				candidate := generateCustomReactionKey("c", labelMap["en"])
+				if !usedKeys[candidate] {
+					key = candidate
+					break
+				}
+			}
+			if key == "" {
+				skipped = append(skipped, reactionPackSkippedItem{
+					File:   it.File,
+					Key:    "",
+					Reason: "key_exists",
+				})
+				continue
+			}
+		}
+
+		data, tooLarge, err := readZipEntryLimited(zf, reactionItemUploadMaxBytes)
+		if tooLarge {
+			skipped = append(skipped, reactionPackSkippedItem{
+				File:   it.File,
+				Key:    key,
+				Reason: "reaction exceeds the maximum allowed size",
+			})
+			continue
+		}
+		if err != nil || len(data) == 0 {
+			skipped = append(skipped, reactionPackSkippedItem{
+				File:   it.File,
+				Key:    key,
+				Reason: "the uploaded reaction could not be read",
+			})
+			continue
+		}
+		ext := avatarExtension(data)
+		if ext == ".bin" {
+			skipped = append(skipped, reactionPackSkippedItem{
+				File:   it.File,
+				Key:    key,
+				Reason: "reaction image must be a PNG, JPEG, WebP or GIF file",
+			})
+			continue
+		}
+
+		nextOrder, initialized := nextOrderByGroupID[groupRec.Id]
+		if !initialized {
+			nextOrder, err = nextReactionItemSortOrder(e.App, groupRec.Id)
+			if err != nil {
+				return err
+			}
+		}
+		sortOrder := nextOrder
+		if it.SortOrder != nil {
+			sortOrder = *it.SortOrder
+			if sortOrder >= nextOrder {
+				nextOrder = sortOrder + 1
+			}
+		} else {
+			nextOrder++
+		}
+		nextOrderByGroupID[groupRec.Id] = nextOrder
+
+		enabled := true
+		if it.Enabled != nil {
+			enabled = *it.Enabled
+		}
+
+		p, err := saveImageReactionItem(
+			e.App,
+			itemsCol,
+			e.Auth.Id,
+			groupRec.Id,
+			key,
+			data,
+			ext,
+			labelMap,
+			strings.TrimSpace(it.Keywords),
+			sortOrder,
+			enabled,
+		)
+		if err != nil {
+			return err
+		}
+		usedKeys[key] = true
+		imported = append(imported, p)
+	}
+
+	unreferenced := make([]string, 0)
+	for p := range zipFiles {
+		if !referencedPaths[p] {
+			unreferenced = append(unreferenced, p)
+		}
+	}
+	sort.Strings(unreferenced)
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"pack":           strings.TrimSpace(cfg.Pack),
+		"imported":       imported,
+		"skipped":        skipped,
+		"groups_created": groupsCreated,
+		"unreferenced":   unreferenced,
+		"request_id":     requestIDFrom(e),
+	})
 }

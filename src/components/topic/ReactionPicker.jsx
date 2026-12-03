@@ -6,6 +6,8 @@ import { useI18n } from '../../contexts/I18nProvider';
 import Button from '../common/Button';
 import ForumSpinner from '../common/ForumSpinner';
 
+const PAGE_SIZE = 60;
+
 function localizedText(map, lang) {
   if (!map || typeof map !== 'object') return '';
   return map[lang] || map.en || map.ru || '';
@@ -22,6 +24,7 @@ function ReactionGlyph({ item }) {
       alt={item.label?.en || item.key}
       className="reaction-picker__img"
       loading="lazy"
+      decoding="async"
     />
   );
 }
@@ -41,10 +44,11 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
 
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('recent');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const popoverRef = useRef(null);
   const searchInputRef = useRef(null);
   const bodyRef = useRef(null);
-  const sectionRefs = useRef({});
+  const sentinelRef = useRef(null);
 
   useLayoutEffect(() => {
     const pop = popoverRef.current;
@@ -140,16 +144,61 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
     });
   }, [normalizedQuery, reactionItems]);
 
-  const scrollToSection = (tabKey) => {
+  const activeSection = useMemo(() => {
+    if (activeTab === 'recent') {
+      return {
+        title: t('reactions.recent'),
+        items: recentItems,
+      };
+    }
+    const grp = reactionGroups.find((g) => g.slug === activeTab);
+    if (grp) {
+      const grpItems = itemsByGroup.get(grp.id) || [];
+      if (grpItems.length > 0) {
+        return {
+          title: localizedText(grp.name, lang) || grp.slug,
+          items: grpItems,
+        };
+      }
+    }
+    return {
+      title: t('reactions.recent'),
+      items: recentItems,
+    };
+  }, [activeTab, recentItems, reactionGroups, itemsByGroup, lang, t]);
+
+  const activeTotal = normalizedQuery ? filteredItems.length : activeSection.items.length;
+  const effectiveVisibleCount = typeof IntersectionObserver === 'undefined'
+    ? activeTotal
+    : Math.min(visibleCount, activeTotal);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    const root = bodyRef.current;
+    if (!sentinel || !root || effectiveVisibleCount >= activeTotal) return undefined;
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, activeTotal));
+        }
+      },
+      { root, rootMargin: '120px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [effectiveVisibleCount, activeTotal, activeTab, normalizedQuery]);
+
+  const handleSelectTab = (tabKey) => {
     setActiveTab(tabKey);
+    setVisibleCount(PAGE_SIZE);
     if (normalizedQuery) {
       setSearch('');
-      requestAnimationFrame(() => {
-        sectionRefs.current[tabKey]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-      return;
     }
-    sectionRefs.current[tabKey]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
   };
 
   const handlePick = (item) => {
@@ -189,11 +238,11 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'recent'}
-            className={`reaction-picker__tab ${activeTab === 'recent' ? 'is-active' : ''}`}
+            aria-selected={!normalizedQuery && activeTab === 'recent'}
+            className={`reaction-picker__tab ${!normalizedQuery && activeTab === 'recent' ? 'is-active' : ''}`}
             title={t('reactions.recent')}
             aria-label={t('reactions.recent')}
-            onClick={() => scrollToSection('recent')}
+            onClick={() => handleSelectTab('recent')}
           >
             <Clock size={16} />
           </button>
@@ -206,11 +255,11 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
                 key={grp.id}
                 type="button"
                 role="tab"
-                aria-selected={activeTab === grp.slug}
-                className={`reaction-picker__tab ${activeTab === grp.slug ? 'is-active' : ''}`}
+                aria-selected={!normalizedQuery && activeTab === grp.slug}
+                className={`reaction-picker__tab ${!normalizedQuery && activeTab === grp.slug ? 'is-active' : ''}`}
                 title={grpName}
                 aria-label={grpName}
-                onClick={() => scrollToSection(grp.slug)}
+                onClick={() => handleSelectTab(grp.slug)}
               >
                 <span>{grp.icon || '✨'}</span>
               </button>
@@ -233,7 +282,13 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
             type="text"
             className="reaction-picker__search-input"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setVisibleCount(PAGE_SIZE);
+              if (bodyRef.current) {
+                bodyRef.current.scrollTop = 0;
+              }
+            }}
             placeholder={t('reactions.search_placeholder')}
             aria-label={t('reactions.search_placeholder')}
           />
@@ -242,7 +297,13 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
               type="button"
               className="reaction-picker__search-clear"
               aria-label={t('common.clear')}
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearch('');
+                setVisibleCount(PAGE_SIZE);
+                if (bodyRef.current) {
+                  bodyRef.current.scrollTop = 0;
+                }
+              }}
             >
               <X size={14} />
             </button>
@@ -283,7 +344,10 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
                 <div className="reaction-picker__section-title">
                   {t('reactions.search_results', { count: filteredItems.length })}
                 </div>
-                {renderGrid(filteredItems)}
+                {renderGrid(filteredItems.slice(0, effectiveVisibleCount))}
+                {effectiveVisibleCount < filteredItems.length && (
+                  <div ref={sentinelRef} className="reaction-picker__sentinel" aria-hidden="true" />
+                )}
               </div>
             ) : (
               <div className="reaction-picker__state">
@@ -291,33 +355,15 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
               </div>
             )
           ) : (
-            <>
-              {recentItems.length > 0 && (
-                <div
-                  ref={(el) => { sectionRefs.current.recent = el; }}
-                  className="reaction-picker__section"
-                >
-                  <div className="reaction-picker__section-title">{t('reactions.recent')}</div>
-                  {renderGrid(recentItems)}
-                </div>
-              )}
-
-              {reactionGroups.map((grp) => {
-                const grpItems = itemsByGroup.get(grp.id) || [];
-                if (grpItems.length === 0) return null;
-                const grpName = localizedText(grp.name, lang) || grp.slug;
-                return (
-                  <div
-                    key={grp.id}
-                    ref={(el) => { sectionRefs.current[grp.slug] = el; }}
-                    className="reaction-picker__section"
-                  >
-                    <div className="reaction-picker__section-title">{grpName}</div>
-                    {renderGrid(grpItems)}
-                  </div>
-                );
-              })}
-            </>
+            activeSection.items.length > 0 && (
+              <div className="reaction-picker__section">
+                <div className="reaction-picker__section-title">{activeSection.title}</div>
+                {renderGrid(activeSection.items.slice(0, effectiveVisibleCount))}
+                {effectiveVisibleCount < activeSection.items.length && (
+                  <div ref={sentinelRef} className="reaction-picker__sentinel" aria-hidden="true" />
+                )}
+              </div>
+            )
           )}
         </div>
       </div>
