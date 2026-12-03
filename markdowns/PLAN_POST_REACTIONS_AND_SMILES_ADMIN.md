@@ -1,6 +1,6 @@
 # План реализации: Реакции на посты (в стиле Discord) и единая админ-панель смайлов/реакций
 
-> **Статус:** План имплементации для исполнителя  
+> **Статус:** Реализовано (Этапы 1–6 завершены 2026-12-03, ожидает ручного UI-смоука и полного прогона тестов)  
 > **Дата:** 2026-11-26  
 > **Ветка:** `main`  
 > **Стек:** Go 1.27 + PocketBase v0.40 + SQLite, React 19 + Vite + Lucide-react  
@@ -377,3 +377,21 @@
 - Ховер по пилюле на десктопе показывает список прореагировавших; клик по глазику по умолчанию открывает вкладку «Репутация» (а для гостевых постов / постов без репутации — «Реакции»); long-press на мобиле открывает вкладку «Реакции».
 - Выключенная в админке реакция исчезает из пикера, но не ломает отображение на старых постах.
 - В новых компонентах (и на посте, и в админ-вкладке «Смайлы и реакции») полностью отсутствуют импорты `react-bootstrap`, inline-стили (`style=`) и Bootstrap-утилиты; все цвета берутся из `theme-variables.css` (проверено в `light`, `dark`, `neutral`).
+
+---
+
+## 8. Журнал выполнения и статус этапов
+
+| Этап | Статус | Что сделано | Коммит |
+|---|---|---|---|
+| 1. БД, RBAC и миграции | Выполнено | Добавлены `PermUseReactions` / `PermManageReactions` (`permission.go`, `role.go` включая `RoleSpectator`, `src/constants/permissions.js`); миграция `1796400000_post_reactions_schema.go` (4 закрытые коллекции, индексы, реконсиляция ролей, сид 5 групп и 28 Unicode-эмодзи). | `69664a3` |
+| 2. Бэкенд-логика, сигналы и зачистка | Выполнено | `post_reactions.go`, `post_reactions_admin.go`, `realtimeSignalTopicReaction` (`realtime_signals.go`), декорирование в `forum_posts.go` / `forum_topics.go` / `drafts.go` / `user_posts.go`, зачистка/синхронизация в `deletePostHandler`, `deleteTopicPosts`, `movePostsHandler`, `purgeSinglePostForUserDeletion`, `purgeUserProfileVotes`, маршруты в `run.go`. | `3ddb350d` |
+| 3. Фронтенд: лента, пикер и модалка | Выполнено | `src/api/reactions.js`, `ReactionsProvider.jsx` (подключён в `main.jsx`), `PostReactionsBar.jsx`, `ReactionPicker.jsx`, расширение `PostVotersModal.jsx` (без `react-bootstrap`, вкладки Репутация/Реакции), интеграция в `TopicPostCard.jsx`, `TopicModalsContainer.jsx`, `TopicPage.jsx` (оптимистичные обновления + сигнал `topic.reaction`), CSS в `theme-variables.css`, `topic-view.css`, `index.css`. | `f1e606ff` |
+| 4. Уведомления, профиль и i18n | Выполнено | `NotificationsPage.jsx` (`post_reaction`), `ProfilePage.jsx` (`notif_post_reaction`), EN + RU ключи в `src/i18n/dictionary.js` (включая все 8 audit-действий), словограничный фикс `\bactions:` в `scripts/check-audit-action-labels.mjs`. | `147a1441` |
+| 5. Единая админ-панель | Выполнено | Обновлён существующий маршрут `smiles` в `adminNavigation.js` и `AdminPage.jsx` (`admin.tabs.smiles_reactions`, `MANAGE_FORUM \| MANAGE_REACTIONS`), реализованы `SmilesReactionsTab.jsx`, `ReactionsManager.jsx`, `ReactionsManager.css` на общих классах `admin.css`, добавлена кнопка «Добавить в реакции» на карточке стикера в `SmilesTab.jsx`. | `e3b808db` |
+| 6. Документация и финальная проверка | Выполнено | Обновлены `PROJECT_SPEC.md`, `PROJECT_CONTEXT.md` и журнал плана; пройдены `go vet`, `go build`, `npm run build`, `eslint`, проверки скриптов и grep-контроль. Полный `go test ./... -timeout 30m` и ручной UI-прогон в 3 темах / `<640px` оставлены для тестовых агентов. | Текущий коммит |
+
+### Зафиксированные расхождения с исходным планом
+- Номер новой миграции: `1796400000_post_reactions_schema.go` (вместо `1782000000`, так как актуальная последняя миграция — `1796300001_spinner_fields.go`).
+- Навигация админки: вместо второго пункта `'smilesReactions'` с путём `'smiles'` переиспользован существующий пункт `id: 'smiles'`, `path: 'smiles'` с подвкладками внутри `SmilesReactionsTab.jsx`.
+- Провайдер: `ReactionsProvider` выделен отдельно от `SmilesProvider` и подключён в `src/main.jsx`, чтобы не затрагивать модуль смайлов.

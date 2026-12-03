@@ -41,8 +41,12 @@
 | `smile_groups` | группы стандартных смайлов | `name`, `slug` (уник.), `sort_order`, `enabled`; правила закрыты |
 | `smile_items` | стандартные смайлы | `group` (relation → `smile_groups`, cascade), `code` (уник.), `image` (FileField, до 5 МБ), `image_url`, `sort_order`, `enabled`; правила закрыты |
 | `user_smiles` | пользовательские смайлы (ссылки) | `owner` (relation → `users`, cascade), `group_name`, `image_url`, `code` (`UNIQUE(owner, code)`), `sort_order`; правила закрыты |
+| `reaction_groups` | группы реакций на посты | `slug` (уник.), `name` (JSON `{en,ru}`), `icon`, `sort_order`, `enabled`; правила закрыты |
+| `reaction_items` | доступные реакции на посты | `group_id` (relation → `reaction_groups`, cascade), `key` (уник.), `kind` (`unicode`\|`image`\|`smile_ref`), `emoji`, `image` (FileField, до 5 МБ), `image_url`, `smile_item_id`, `label` (JSON), `keywords`, `sort_order`, `enabled`; правила закрыты |
+| `post_reactions` | поставленные реакции | `post_id`, `topic_id`, `user_id`, `reaction_key`, `created`; `UNIQUE(post_id, user_id, reaction_key)`; правила закрыты |
+| `post_reaction_notifications` | анти-спам журнал уведомлений о реакциях | `post_id`, `topic_id`, `actor_id`, `reaction_key`, `created`; `UNIQUE(post_id, actor_id, reaction_key)`; правила закрыты |
 
-> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1796300000_smiles_customization.go`).
+> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1796400000_post_reactions_schema.go`).
 
 > **Поле `favicon_url` и файл `favicon`** в коллекции `designs` (`1781000006`, `1781000008`) и в `forum_settings` (`1781000007`, `1781000008`) заменяют упразднённый `logo_url`. Загруженный файл хранится в FileField `favicon` (до 2 МБ на эндпоинте, PNG/JPEG/WebP/GIF/ICO/SVG, `Protected=false`), а `favicon_url` получает `/api/files/...`-путь. Новые дизайны создаются неактивными (`is_active: false`, `show_in_list: false`).
 
@@ -54,7 +58,7 @@
 - **Корневая роль (`root`)** передаётся только через команду `POST /admin/transfer-root` (требует root-роль + пароль вызывающего); право `view_raw_ip` (просмотр незамаскированных IP) закреплено исключительно за Chief Admin (Root).
 - **Категории:** `allowed_roles` ограничивает видимость; отдельные права на посты/темы категории (split permissions).
 
-Полный список ключей прав (по `permission.go`): `admin_access`, `manage_forum`, `manage_designs`, `manage_roles`, `manage_categories`, `manage_ip_bans`, `approve_users`, `ban_users`, `delete_users`, `change_roles`, `view_audit_log`, `view_visits_dashboard`, `view_raw_ip`, `moderate_content`, `move_topics`, `close_topics`, `pin_topics`, `edit_self_nickname`, `edit_others_nicknames`, `edit_self_avatar`, `edit_others_avatars`, `edit_self_status`, `edit_others_statuses`, `edit_self_signature`, `edit_others_signatures`, `edit_self_profile`, `edit_others_profile`, `edit_self_post`, `edit_others_posts`, `delete_self_post`, `delete_others_posts`, `edit_self_topic`, `edit_others_topics`, `delete_self_topic`, `delete_others_topics`, `delete_own_topic_with_replies`, `view_forum`, `post_reply`, `create_topic`, `use_reputation`, `edit_self_reputation`, `delete_self_reputation`, `edit_others_reputation`, `delete_others_reputation`, `use_masks`, `create_self_mask`, `delete_self_mask`, `create_others_mask`, `edit_others_mask`, `delete_others_mask`, `use_dice`, `view_master_dice`, `use_direct_messages`, `bypass_hide_tags`, `mention_all`.
+Полный список ключей прав (по `permission.go`): `admin_access`, `manage_forum`, `manage_designs`, `manage_reactions`, `manage_roles`, `manage_categories`, `manage_ip_bans`, `approve_users`, `ban_users`, `delete_users`, `change_roles`, `view_audit_log`, `view_visits_dashboard`, `view_raw_ip`, `moderate_content`, `move_topics`, `close_topics`, `pin_topics`, `edit_self_nickname`, `edit_others_nicknames`, `edit_self_avatar`, `edit_others_avatars`, `edit_self_status`, `edit_others_statuses`, `edit_self_signature`, `edit_others_signatures`, `edit_self_profile`, `edit_others_profile`, `edit_self_post`, `edit_others_posts`, `delete_self_post`, `delete_others_posts`, `edit_self_topic`, `edit_others_topics`, `delete_self_topic`, `delete_others_topics`, `delete_own_topic_with_replies`, `view_forum`, `post_reply`, `create_topic`, `use_reactions`, `use_reputation`, `edit_self_reputation`, `delete_self_reputation`, `edit_others_reputation`, `delete_others_reputation`, `use_masks`, `create_self_mask`, `delete_self_mask`, `create_others_mask`, `edit_others_mask`, `delete_others_mask`, `use_dice`, `view_master_dice`, `use_direct_messages`, `bypass_hide_tags`, `mention_all`.
 
 ---
 
@@ -82,7 +86,8 @@
 - Роли: `GET /roles` (публично, для бейджей), `GET /admin/roles` (manage_roles, с матрицей прав), `POST|PATCH|DELETE /roles[...]`.
 - Дизайны: `GET /designs`, `GET /designs/{id}`, `POST|PATCH|DELETE /designs[...]` (manage_designs), `PUT /designs/{id}/favicon` — загрузка favicon дизайна (multipart, без idempotency, manage_designs).
 - Группы категорий: `GET|POST|PATCH|DELETE /category-groups[...]` (manage_categories на запись).
-- Смайлы: `GET /smiles` (публично, только `enabled`), `GET /admin/smiles`, `POST|PATCH|DELETE /admin/smiles/groups[...]`, `PUT /admin/smiles/groups/reorder`, `POST /admin/smiles/items` (multipart, до 5 МБ, без idempotency), `PATCH|DELETE /admin/smiles/items/{id}`, `PUT /admin/smiles/items/reorder` (`manage_forum`); пользовательские смайлы по URL (до 50 всего / 20 в группе): `GET|POST /me/smiles`, `PATCH|DELETE /me/smiles/{id}`, `PATCH /me/smiles/groups/rename`, `DELETE /me/smiles/groups`.
+- Смайлы: `GET /smiles` (публично, только `enabled`), `GET /admin/smiles`, `POST|PATCH|DELETE /admin/smiles/groups[...]`, `PUT /admin/smiles/groups/reorder`, `POST /admin/smiles/items` (multipart, до 5 МБ, без idempotency), `PATCH|DELETE /admin/smiles/items/{id}`, `PUT /admin/smiles/items/reorder` (`manage_forum`); пользовательские смайлы по URL (до 10000 всего / 10000 в группе): `GET|POST /me/smiles`, `PATCH|DELETE /me/smiles/{id}`, `PATCH /me/smiles/groups/rename`, `DELETE /me/smiles/groups`.
+- Реакции на посты: `GET /reactions/catalog` (публично: активные группы/элементы + `recent_keys` пользователя), `GET /admin/reactions` (`manage_reactions`, с `usage_count`), `POST|PATCH|DELETE /admin/reaction-groups[...]`, `POST /admin/reaction-groups/reorder`, `POST|PATCH /admin/reaction-items[...]` (поддерживает JSON и multipart до 5 МБ без idempotency), `DELETE /admin/reaction-items/{id}`, `POST /admin/reaction-items/reorder` (`manage_reactions`, все мутации с `audit_logs`).
 
 ### 3.5 Категории и форум-обзор
 - `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories).
@@ -111,6 +116,7 @@
 - `POST /topics/{id}/subscribe`, `POST|DELETE /topics/{id}/unsubscribe` (+ `DELETE /topics/{id}/subscription`), `GET /topics/{id}/subscription`, `GET /me/subscriptions`.
 - `POST /topics/{id}/read`, `POST /me/topics/read-all` (без idempotency — идемпотентны по построению).
 - Голоса: `POST|DELETE /posts/{id}/vote`, `POST|DELETE /users/{id}/vote`, `PUT|DELETE /reputation/{id}` (use_reputation; владелец записи проверяется в хендлере), `GET /posts/{id}/voters`, `GET /users/{id}/reputation`, `GET /me/votes`.
+- Реакции на посты: `GET /posts/{id}/reactions` (участники с аватарками для модалки), `POST /posts/{id}/reactions` (toggle; `use_reactions` — активные пользователи и `spectator`, запрещено на своих постах и черновиках, разрешено на гостевых постах; публикует SSE-сигнал `topic.reaction` с проверкой публичности категории и уведомление `post_reaction` exactly-once через `post_reaction_notifications`; при переносе постов/тем `topic_id` синхронизируется без уведомлений, при hard-удалении поста/темы/аккаунта реакции и журнал зачищаются в той же транзакции).
 - `GET /admin/audit-logs` (view_audit_log).
 
 ### 3.11 ЛС
