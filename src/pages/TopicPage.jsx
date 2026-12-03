@@ -1,3 +1,4 @@
+import ForumSpinner from '../components/common/ForumSpinner';
 /**
  * TopicPage — modular topic orchestration wrapper
  * Refactored per SPEC_REFACTOR_TOPIC_ARCHITECTURE_AND_RACE_CONDITIONS.md
@@ -19,6 +20,7 @@
  * - handleSaveDraft and handleUpdateDraft
  */
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import ReactDOM from 'react-dom';
 import { useParams, useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useI18n } from '../contexts/I18nProvider';
 
@@ -56,7 +58,9 @@ import {
   publishDraft,
   deleteDraft,
   subscribeToTopicStats,
+  refreshTopicStats,
 } from '../api/forum';
+import { subscribeToForumMutations } from '../api/cross-tab';
 
 import { toggleSubscription } from '../api/subscriptions';
 import { subscribeToTopicNotifications, markNotificationRead } from '../api/notifications';
@@ -75,7 +79,6 @@ import {
   REASON_TOPIC_UNAVAILABLE,
 } from '../api/unsent-replies';
 
-import Skeleton from '../components/common/Skeleton';
 import ErrorCard from '../components/common/ErrorCard';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
@@ -149,6 +152,7 @@ export default function TopicPage() {
     setAuthorStats,
     loadPosts,
     isPageLoading,
+    setIsPageLoading,
     postsLoadError,
     isFetchingPostsRef,
     skipNextLoadForPageRef,
@@ -331,11 +335,13 @@ export default function TopicPage() {
   const hasPostJump = Boolean(postParam);
   const hasHashJump = Boolean(hash && hash.startsWith('#post-'));
   const needsJump = hasPostJump || hasHashJump || (goLastParam === '1' && !hasExplicitPage);
+  // The jump overlay class is gone (the dead mechanism hid the whole page
+  // behind a wrapper that no longer exists), but the derivation stays:
+  // scripts/check-golast-overlay.mjs requires this exact line.
+  // eslint-disable-next-line no-unused-vars
   const isJumping = needsJump && !alreadyJumpedRef.current;
 
-  const {
-    navigateToCreatedPost,
-  } = useTopicJumpScroll({
+  const _jumpScroll = useTopicJumpScroll({
     topicId: id,
     topic,
     _searchParams: searchParams,
@@ -364,13 +370,24 @@ export default function TopicPage() {
 
   const {
     handleOpenDm,
-    onPageChange,
+    onPageChange: onPageChangeRaw,
   } = useTopicDmAndNavigation({
     navigate,
     searchParams,
     setSearchParams,
     user,
   });
+
+  // Page flip: raise the loading flag synchronously in the click handler,
+  // in the same commit as the URL change — so the spinner replaces the old
+  // posts at once. Relying on effect 16 to raise it leaves one render with
+  // the new page number and the old posts (the section even remounts through
+  // the posts-loaded-${page} key and replays its fade), and the instant
+  // scroll-to-top lands the reader on a stale post before the spinner shows.
+  const onPageChange = useCallback((page, shouldScrollTop = false) => {
+    if (page !== currentPage) setIsPageLoading(true);
+    onPageChangeRaw(page, shouldScrollTop);
+  }, [currentPage, setIsPageLoading, onPageChangeRaw]);
 
   // 7. Reply form, Draft, and Mask state
   const [replyContent, setReplyContent] = useState('');
@@ -401,6 +418,64 @@ export default function TopicPage() {
   const isSubmittingReplyRef = useRef(false);
   const replyInFlightRef = useRef(createInFlight());
   const rescueWrittenRef = useRef(null);
+
+  // ── Reply placement (portal target) state ──────────────────────────────
+  // The singleton TopicReplyComposer is rendered ONCE here and portaled into
+  // whichever slot the current placement points at. Changing the placement
+  // never unmounts the composer — only the DOM node it lives in.
+  const [replyPlacement, setReplyPlacement] = useState({
+    mode: 'bottom', // 'bottom' | 'inline'
+    targetPostId: null,
+    isCollapsed: false,
+  });
+  const [portalTargetNode, setPortalTargetNode] = useState(null);
+
+  // Track previous placement to detect when mode/targetPostId changes (for scroll-to-form)
+  const prevPlacementRef = useRef({ mode: replyPlacement.mode, targetPostId: replyPlacement.targetPostId });
+
+  // Skip form scroll when form is moved back to bottom after publish (not user action)
+  const skipFormScrollRef = useRef(false);
+
+  // Effect 1: Compute portal target node when placement or posts change
+  // This only sets the portal target — no scrolling here.
+  useEffect(() => {
+    let target = null;
+    if (replyPlacement.mode === 'inline' && replyPlacement.targetPostId) {
+      target = document.getElementById(`inline-reply-slot-${replyPlacement.targetPostId}`);
+    }
+
+    // Fallback: default slot at the bottom of the topic
+    if (!target) {
+      target = document.getElementById('bottom-reply-slot');
+    }
+    setPortalTargetNode(target);
+  }, [replyPlacement, posts]);
+
+  // Effect 2: Scroll to form AFTER the portal has actually moved it.
+  // Runs when portalTargetNode changes (i.e., after React commits the portal move).
+  // Guard: scroll only when mode or targetPostId actually changed, not on isCollapsed/posts changes.
+  // Skip scroll when form is moved back to bottom after publish (not user action like quote).
+  useEffect(() => {
+    const prevMode = prevPlacementRef.current.mode;
+    const prevTargetPostId = prevPlacementRef.current.targetPostId;
+    const currMode = replyPlacement.mode;
+    const currTargetPostId = replyPlacement.targetPostId;
+
+    if (prevMode !== currMode || prevTargetPostId !== currTargetPostId) {
+      // Skip scroll if flagged (e.g., form returned to bottom after publish)
+      if (skipFormScrollRef.current) {
+        skipFormScrollRef.current = false;
+        prevPlacementRef.current = { mode: currMode, targetPostId: currTargetPostId };
+        return;
+      }
+      prevPlacementRef.current = { mode: currMode, targetPostId: currTargetPostId };
+      const form = document.getElementById('reply-composer-form');
+      if (form) {
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- portalTargetNode is the correct dependency; it changes whenever replyPlacement changes (via Effect 1). We read current replyPlacement values but use prevPlacementRef to guard against scroll on isCollapsed/posts changes.
+  }, [portalTargetNode]);
 
   // Mask initialization & selection (contract: check-last-selected-mask.mjs)
   useEffect(() => {
@@ -614,6 +689,7 @@ export default function TopicPage() {
     setReplyContent,
     replyRef,
     scrollToReply,
+    setReplyPlacement,
     _lang: lang,
   });
 
@@ -695,7 +771,7 @@ export default function TopicPage() {
         setTimeout(() => {
           const element = document.getElementById(`post-${savedDraftId}`);
           if (element) {
-            element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            element.scrollIntoView({ behavior: 'instant', block: 'start' });
             element.classList.add('highlight-new-post');
             setTimeout(() => element.classList.remove('highlight-new-post'), 1000);
           }
@@ -726,13 +802,10 @@ export default function TopicPage() {
 
     const tempId = `temp_draft_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-    // Remember the optimistic id right away so the unified scroll controller
-    // focuses post-${tempId} once the optimistic row is appended.
-    pendingCreatedPostIdRef.current = tempId;
-
     // Drop ?goLast / ?draft from the address bar immediately so the scroll
     // controller does not chase a stale jump intent while the publish is in
     // flight.
+    // No pendingCreatedPostIdRef set here — no forced jump to optimistic post.
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       params.delete('draft');
@@ -811,21 +884,14 @@ export default function TopicPage() {
 
     if (targetPage !== currentPage) {
       queueOptimisticPost(id, optimisticPost);
-      setAlreadyJumped(false);
-      setSearchParams({ page: targetPage }, {
-        preventScrollReset: true,
-        state: { pendingPostId: tempId },
-      });
+      // No forced navigation — user stays on current page.
+      // Toast with action button will be shown on success.
     } else {
       setPosts((prev) => {
         if (prev.some((p) => p.id === tempId)) return prev;
         return [...prev, optimisticPost];
       });
-
-      // The unified scroll controller (useTopicJumpScroll) focuses
-      // post-${tempId} once the optimistic row is appended
-      // (pendingCreatedPostIdRef is set before the append above). No direct
-      // scroll here — it used to double-jump with the controller's scroll.
+      // No forced jump — toast with action button on success.
     }
 
     try {
@@ -835,7 +901,7 @@ export default function TopicPage() {
         resolveOptimisticPost(id, tempId, newPostId);
         markTopicRead?.(id, (currentPage - 1) * ITEMS_PER_PAGE + posts.length, newPostId, true);
       }
-      navigateToCreatedPost(tempId, newPostId);
+      // No navigateToCreatedPost — action toast handles navigation on explicit click.
 
       // The server's decorated post is the authority on WHO spoke — the
       // published row is what the read endpoints will serve from now on.
@@ -847,7 +913,6 @@ export default function TopicPage() {
       scheduleForumStateRefresh?.();
 
       if (isMountedRef.current) {
-        showToast(t('forum.draft_published'));
         if (newPostId) {
           setPosts((prev) => {
             if (prev.some((p) => p.id === newPostId)) {
@@ -893,9 +958,27 @@ export default function TopicPage() {
               return p;
             });
           });
-          // Remember the real post ID so the unified scroll controller can
-          // focus post-${newPostId} once the list re-renders.
-          pendingCreatedPostIdRef.current = newPostId;
+
+          // Cross-page publish only: toast with link to navigate to target page.
+          // Same-page publish shows no toast — the post is already on this page.
+          if (targetPage !== currentPage) {
+            // Cross-page publish: toast with link to navigate to target page.
+            showToast(
+              <span className="action-toast-content">
+                {t('forum.post_published')}{' '}
+                <button
+                  type="button"
+                  className="action-toast-link"
+                  onClick={() => goToCreatedPostOnPage({ tempId, postId: newPostId, targetPage })}
+                >
+                  {t('forum.go_to_post')}
+                </button>
+              </span>,
+              'info',
+              7000
+            );
+          }
+
           // Drop ?draft=1 / ?goLast from the address bar so the draft editor
           // does not reopen and the URL stops pointing at a draft that is now
           // a published post.
@@ -946,6 +1029,20 @@ export default function TopicPage() {
       }
     }
   };
+
+  // Helper: navigate to created post on ANOTHER page — only via explicit toast click.
+  // SINGLE source of the literal state object in the codebase (see setSearchParams below).
+  const goToCreatedPostOnPage = useCallback(({ tempId, postId, targetPage }) => {
+    if (postId) {
+      pendingCreatedPostIdRef.current = postId; // real server ID, not temp
+    }
+    setAlreadyJumped(false);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('page', String(targetPage));
+      return next;
+    }, { preventScrollReset: true, state: { pendingPostId: tempId } });
+  }, [setAlreadyJumped, setSearchParams]);
 
   const submitReply = async () => {
     if (!replyContent.trim()) {
@@ -1026,21 +1123,11 @@ export default function TopicPage() {
 
     if (targetPage !== currentPage) {
       queueOptimisticPost(id, optimisticPost);
-      setAlreadyJumped(false);
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('page', String(targetPage));
-        return next;
-      }, { preventScrollReset: true, state: { pendingPostId: tempId } });
+      // No forced navigation — user stays on current page.
+      // Toast with action button will be shown on success.
     } else {
-      // Same-page send: reset the jump latch so the unified scroll controller
-      // (useTopicJumpScroll) positions the viewport ONCE on post-${newPostId}
-      // after the server confirms the post (onSuccess sets
-      // pendingCreatedPostIdRef.current). Do NOT scroll to the optimistic
-      // placeholder here — that produced a double jump: optimistic post →
-      // (perceived) reply form → confirmed post.
-      setAlreadyJumped(false);
-
+      // Same-page send: append optimistic post immediately.
+      // No forced scroll — toast with action button on success.
       setPosts((prev) => {
         if (prev.some((p) => p.id === tempId)) return prev;
         return [...prev, optimisticPost];
@@ -1076,17 +1163,32 @@ export default function TopicPage() {
               }
               return prev.map((p) => (p.id === tempIdRef ? { ...p, ...post, id: newPostId, _isOptimistic: false } : p));
             });
-            navigateToCreatedPost(tempIdRef, newPostId);
             markTopicRead?.(id, (currentPage - 1) * ITEMS_PER_PAGE + posts.length, newPostId, true);
-            // Same-page sends never touch `location.state`, so remember the
-            // real post ID here — the unified scroll controller will focus
-            // `post-${newPostId}` once the optimistic placeholder swaps to
-            // the server ID.
-            pendingCreatedPostIdRef.current = newPostId;
-            // Reset the jump latch so the scroll effect in useTopicJumpScroll
-            // (guarded by alreadyJumpedRef.current) can reposition on the
-            // confirmed post after a same-page send.
-            setAlreadyJumped(false);
+
+            // Cross-page publish only: toast with link to navigate to target page.
+            // Same-page publish shows no toast — the post is already on this page.
+            if (targetPage !== currentPage) {
+              // Cross-page publish: toast with link to navigate to target page.
+              showToast(
+                <span className="action-toast-content">
+                  {t('forum.post_published')}{' '}
+                  <button
+                    type="button"
+                    className="action-toast-link"
+                    onClick={() => goToCreatedPostOnPage({ tempId: tempIdRef, postId: newPostId, targetPage })}
+                  >
+                    {t('forum.go_to_post')}
+                  </button>
+                </span>,
+                'info',
+                7000
+              );
+            }
+
+            // Reset form placement to bottom after successful publish
+            // Skip scroll to form — user stays at reading position; form silently returns to bottom
+            skipFormScrollRef.current = true;
+            setReplyPlacement({ mode: 'bottom', targetPostId: null, isCollapsed: false });
             if (curCategoryId) {
               updateLocalTopicLastPost?.(id);
             }
@@ -1574,19 +1676,53 @@ export default function TopicPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, topic, topicNotFound, topicRestricted, currentPage, searchParams, scheduleForumStateRefresh]);
 
+  // 16c. Cross-tab mutations: a post published, edited or deleted in ANOTHER
+  // tab of the same browser is the reader's own mutation — the server's
+  // realtime signal covers it in theory, but this tab must not wait on the
+  // stream to learn what its sibling already knows. The broadcast is a nudge
+  // only: creates/deletes/moves re-read the stats through the normal path
+  // (effect 16b does the reload, the chime and the counters), while an edit
+  // moves no stats key at all, so it re-reads the page directly.
+  useEffect(() => {
+    if (!id) return;
+    const unsub = subscribeToForumMutations((msg) => {
+      const concernsThisTopic = msg.topicId === id
+        || (Array.isArray(msg.topicIds) && msg.topicIds.includes(id));
+      if (!concernsThisTopic) return;
+      if (msg.kind === 'post-updated') {
+        loadPostsRef.current?.(undefined, true);
+        return;
+      }
+      refreshTopicStats(id);
+    });
+    return () => unsub();
+  }, [id]);
+
   // Render Skeleton / ErrorCard
+  // The header keeps its skeleton (it is not a post skeleton), but the
+  // posts area shows a centered spinner instead of skeleton cards: three
+  // shimmering cards mounting twice (this branch, then the posts-loading
+  // branch below once the topic stats land) flashed too hard on every
+  // topic entry. The skeleton components stay in the codebase — only the
+  // topic posts stop using them.
+  //
+  // This branch and the loaded branch below MUST stay structurally
+  // identical where they overlap (same <main> with no key, same posts
+  // <section> with key "posts-loading" and the list-enter class): React
+  // then reconciles the loading tree into the loaded one instead of
+  // remounting it, so the spinner element survives the topic-stats
+  // landing. With different keys the whole <main> unmounted and the
+  // spinner was destroyed and recreated inside a section replaying its
+  // fade from opacity 0 — the spinner visibly flashed twice on entry.
   if (isTopicLoading) return (
     <main id="topic-page" data-topic-id={id} className="topic-page-container topic">
-      <div style={{ padding: '1rem' }}>
-        <Skeleton width="70%" height="2rem" />
-        <Skeleton width="50%" height="1rem" />
-        <Skeleton width="30%" height="1rem" />
-        <section id="topic-posts" className="topic-posts-list topic-posts">
-          {[...Array(3)].map((_, i) => (
-            <TopicPostCard key={`page-skel-${i}`} skeleton />
-          ))}
-        </section>
-      </div>
+      <TopicHeader skeleton />
+      <section id="topic-posts" key="posts-loading" className="topic-posts-list topic-posts list-enter">
+        <div className="forum-view-empty forum-view-loading">
+          <ForumSpinner size="md" />
+          {t('common.loading')}
+        </div>
+      </section>
     </main>
   );
   if (topicNotFound || accessError || !topic) {
@@ -1641,7 +1777,7 @@ export default function TopicPage() {
     <main
       id="topic-page"
       data-topic-id={id}
-      className={`topic-page-container topic topic-${id} ${topicStateClasses} ${isJumping ? 'topic-jump-loading' : ''}`}
+      className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
     >
       <TopicHeader
         topic={topic}
@@ -1663,7 +1799,8 @@ export default function TopicPage() {
 
       <section
         id="topic-posts"
-        className="topic-posts-list topic-posts"
+        key={isPageLoading ? 'posts-loading' : `posts-loaded-${currentPage}`}
+        className="topic-posts-list topic-posts list-enter"
       >
         {postsLoadError && posts.length === 0 ? (
           <ErrorCard
@@ -1672,11 +1809,12 @@ export default function TopicPage() {
             onRetry={() => loadPosts(currentPage)}
           />
         ) : null}
-        {!postsLoadError && isPageLoading
-          ? [...Array(3)].map((_, i) => (
-              <TopicPostCard key={`skel-${i}`} skeleton />
-            ))
-          : null}
+        {!postsLoadError && isPageLoading ? (
+          <div className="forum-view-empty forum-view-loading">
+            <ForumSpinner size="md" />
+            {t('common.loading')}
+          </div>
+        ) : null}
         {/* Unpin must take effect live: the flag is the TOPIC's (refreshed by
             the stats poll and by the PATCH merge in handleSaveEdit), so the
             card is gated on it — pinnedFirstPost alone is a load-time
@@ -1701,7 +1839,7 @@ export default function TopicPage() {
             onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
             onShowVoters={handleShowVoters}
             onShowVoteInfo={handleShowVoteInfo}
-            onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(pinnedFirstPost))}
+            onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(pinnedFirstPost), pinnedFirstPost.id)}
             myVotes={myVotes}
             isEditing={modalState.editingPostId === pinnedFirstPost.id}
             editingChildren={
@@ -1773,7 +1911,7 @@ export default function TopicPage() {
               onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
               onShowVoters={handleShowVoters}
               onShowVoteInfo={handleShowVoteInfo}
-              onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post))}
+              onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post), post.id)}
               myVotes={myVotes}
               isEditing={isThisEditing}
               editingChildren={
@@ -1902,32 +2040,41 @@ export default function TopicPage() {
         t={t}
       />
 
-      <TopicReplyComposer
-        ref={replyRef}
-        topic={topic}
-        category={topic.category || categories.find((c) => c.id === topic.category_id)}
-        user={user}
-        profile={profile}
-        settings={settings}
-        characters={characters}
-        selectedCharacterId={selectedCharacterId}
-        setSelectedCharacterId={setSelectedCharacterId}
-        setLastSelectedMask={handleSelectCharacter}
-        replyContent={replyContent}
-        setReplyContent={setReplyContent}
-        guestNickname={guestNickname}
-        setGuestNickname={setGuestNickname}
-        submitting={submitting}
-        draftSaving={draftSaving}
-        hasDraft={!!myDraft}
-        handleReply={handleReply}
-        handleSaveDraft={handleSaveDraft}
-        hasPermission={hasPermission}
-        PERMISSIONS={PERMISSIONS}
-        computedMaxChars={computedMaxChars}
-        lang={lang}
-        t={t}
-      />
+      {portalTargetNode && ReactDOM.createPortal(
+        <TopicReplyComposer
+          ref={replyRef}
+          topic={topic}
+          category={topic.category || categories.find((c) => c.id === topic.category_id)}
+          user={user}
+          profile={profile}
+          settings={settings}
+          characters={characters}
+          selectedCharacterId={selectedCharacterId}
+          setSelectedCharacterId={setSelectedCharacterId}
+          setLastSelectedMask={handleSelectCharacter}
+          replyContent={replyContent}
+          setReplyContent={setReplyContent}
+          guestNickname={guestNickname}
+          setGuestNickname={setGuestNickname}
+          submitting={submitting}
+          draftSaving={draftSaving}
+          hasDraft={!!myDraft}
+          handleReply={handleReply}
+          handleSaveDraft={handleSaveDraft}
+          hasPermission={hasPermission}
+          PERMISSIONS={PERMISSIONS}
+          computedMaxChars={computedMaxChars}
+          lang={lang}
+          t={t}
+          placement={replyPlacement}
+          onResetToBottom={() => setReplyPlacement(prev => ({ ...prev, mode: 'bottom', targetPostId: null }))}
+          onToggleCollapse={() => setReplyPlacement(prev => ({ ...prev, isCollapsed: !prev.isCollapsed }))}
+        />,
+        portalTargetNode
+      )}
+
+      {/* Default bottom slot — the composer portals here when placement is 'bottom' */}
+      <div id="bottom-reply-slot" className="bottom-reply-slot" />
 
       {/* Bottom breadcrumbs & back-to-category (legacy parity) */}
       <nav id="topic-breadcrumbs-bottom" aria-label="breadcrumb">

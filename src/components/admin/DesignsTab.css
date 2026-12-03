@@ -1,0 +1,420 @@
+/* Admin → Custom Designs Tab Styles
+ * Semantic .designs-* classes using theme variables only.
+ * Typography: strictly >= 14px font size.
+ * Responsive grid: 1 col (360px), 2 cols (768px), 3 cols (1280px).
+ */
+
+.designs-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  font-size: 14px;
+}
+
+/* ── Header ──────────────────────────────────────────────────────────────── */
+
+.designs-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.designs-header__title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+/* ── Cards Grid ──────────────────────────────────────────────────────────── */
+
+.designs-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .designs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .designs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.designs-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.designs-card:hover {
+  border-color: color-mix(in srgb, var(--primary-color) 40%, var(--border-color));
+}
+
+/* The whole card opens the detail surface (the action buttons stop the
+   click) — the pointer says so. */
+.designs-card--clickable {
+  cursor: pointer;
+}
+
+.designs-card--inactive {
+  border-style: dashed;
+  background-color: color-mix(in srgb, var(--card-bg) 92%, var(--block-bg));
+}
+
+.designs-card--inactive .designs-card__title {
+  opacity: 0.75;
+}
+
+.designs-card__cover {
+  position: relative;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.designs-card__cover-img {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+}
+
+.designs-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.designs-card__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-color);
+  word-break: break-word;
+}
+
+.designs-card__badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+
+.designs-card__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Badges float over the cover image, top-right corner, so the title below
+   takes the full card width. */
+.designs-card__cover .designs-card__badges {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
+.designs-card__cover .designs-card__badge {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.designs-card__badge--default {
+  background-color: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.designs-card__badge--active {
+  background-color: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.designs-card__badge--inactive {
+  background-color: var(--block-bg);
+  color: var(--secondary-color);
+  border-color: var(--border-color);
+}
+
+.designs-card__base {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--secondary-color);
+  flex: 1 1 auto;
+}
+
+.designs-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.designs-empty {
+  background-color: var(--card-bg);
+  border: 1px dashed var(--border-color);
+  border-radius: 0.75rem;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--secondary-color);
+  font-size: 14px;
+}
+
+/* ── Modal Form (shared field classes live in admin.css) ───────────────── */
+
+.designs-form__row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .designs-form__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── Code Editor Field ───────────────────────────────────────────────────── */
+
+.designs-code-field__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.designs-code-field__editor {
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: var(--input-bg);
+}
+
+.designs-code-field__editor .cm-editor {
+  background-color: var(--input-bg);
+  color: var(--input-text);
+  font-size: 14px;
+}
+
+.designs-code-field__editor .cm-gutters {
+  background-color: var(--block-bg);
+  color: var(--secondary-color);
+  border-right: 1px solid var(--border-color);
+}
+
+.designs-code-field--error .designs-code-field__editor {
+  border-color: var(--danger-border);
+  box-shadow: 0 0 0 1px var(--danger-border);
+}
+
+.designs-code-field--warning .designs-code-field__editor {
+  border-color: var(--topic-pinned-color, #f59e0b);
+  box-shadow: 0 0 0 1px var(--topic-pinned-color, #f59e0b);
+}
+
+.designs-code-skeleton {
+  min-height: 140px;
+  padding: 0.75rem;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background-color: var(--input-bg);
+  color: var(--secondary-color);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+}
+
+/* ── Surfaces ────────────────────────────────────────────────────────────── */
+
+.designs-surface {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* ── Detail surface (edit/create, replaces the old modal) ─────────────── */
+/* A card opens here instead of in a modal: the list stays behind the Back
+   button, and the form gets the full width of the tab. */
+
+.designs-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  /* Lets the code editors inside shrink instead of overflowing the tab. */
+  min-width: 0;
+}
+
+.designs-detail__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.designs-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.designs-card__badge--builtin {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  color: var(--content-link-color);
+  border-color: var(--content-link-color);
+}
+
+/* Footer live preview (surface 1) */
+.designs-preview {
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background-color: var(--input-bg);
+  color: var(--input-text);
+  padding: 0.75rem 1rem;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.designs-preview--empty {
+  color: var(--secondary-color);
+}
+
+/* ── Modal sections (E) ──────────────────────────────────────────────────── */
+/* The detail surface reads as distinct blocks: each section has a heading
+   and is divided from the next by a border, so the overwrite switches and
+   their fields do not run together into one long form. */
+
+.designs-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.designs-detail-section:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+
+.designs-detail-section__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+/* B2 actions in the detail footer sit on the left, clear of Cancel/Save. */
+.designs-detail__try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-right: auto;
+}
+
+/* ── Background section (detail surface) ─────────────────────────────────── */
+
+.designs-bg-section {
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background-color: var(--input-bg);
+  padding: 0.75rem 1rem;
+}
+
+.designs-bg-section__summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.designs-bg-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.designs-bg-field__preview {
+  width: 72px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background-color: var(--block-bg);
+  color: var(--secondary-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.designs-bg-field__preview a {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.designs-bg-field__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.designs-bg-field__input {
+  display: none;
+}
+
+/* ── Deactivate Modal ────────────────────────────────────────────────────── */
+
+.designs-deactivate-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  font-size: 14px;
+  color: var(--text-color);
+}
+
+.designs-deactivate-body__msg {
+  margin: 0;
+  line-height: 1.5;
+}

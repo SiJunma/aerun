@@ -1,25 +1,30 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { Container, Row, Col, Card, Button, Table, Form, Image, Tabs, Tab, Badge, OverlayTrigger, Tooltip, Spinner, Dropdown } from 'react-bootstrap';
+import { Container, Row, Col, Card, Button, Table, Form, Image, Tabs, Tab, Badge, OverlayTrigger, Tooltip, Dropdown } from 'react-bootstrap';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { SUPPORTED_LANGUAGES } from '../i18n/languages';
 import { useTheme } from '../contexts/ThemeProvider';
 import { User, Settings, LogOut, MessageSquare, TrendingUp, TrendingDown, Save, Lock, MessageCircle, Filter, MapPin, Cake, Briefcase, Heart, Share2, ClipboardList, Trash2, Bell, Volume2, Mail } from 'lucide-react';
 import { playNotificationSound } from '../utils/notificationSound';
-import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
+import { formatDeviceLabel } from '../utils/userAgent';
 import ForumRoleBadge from '../components/common/ForumRoleBadge';
 import ForumCharacterBadge from '../components/common/ForumCharacterBadge';
 import { subscribeToCharacters, addCharacter, updateCharacter, deleteCharacter, uploadCharacterAvatar } from '../api/character';
 import { checkNicknameExists, fetchUserPosts } from '../api/forum';
+import { deleteUserPosts, fetchUsersContentCounts } from '../api/admin';
 import { subscribeToUser } from '../api/auth-resources';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { resolveField } from '../utils/text';
 import ForumModal from '../components/common/ForumModal';
 import AvatarUploader from '../components/common/AvatarUploader';
 import { voteOnProfile, fetchReputationLogs, getProfileVote, deleteReputation, updateReputationComment } from '../api/reputation';
-import { subscribeToDesigns } from '../api/designs';
-import { resolveAvatarUrl, uploadMyAvatar } from '../api/avatars';
+import { subscribeToDesigns, subscribeToDefaultDesigns } from '../api/designs';
+import { builtinThemeLabel as cardBuiltinThemeLabel, visibleBuiltinThemeKeys } from '../utils/defaultDesignPicker';
+import { resolveAvatarUrl, uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar } from '../api/avatars';
+import { identityAvatar } from '../utils/identity';
+import { useDesign } from '../contexts/DesignProvider';
+import { invalidateAvatarCache } from '../components/common/ForumAuthorAvatar';
 import ErrorCard from '../components/common/ErrorCard';
 import Timestamp from '../components/common/Timestamp';
 import BBCode from '../components/common/BBCode';
@@ -31,9 +36,11 @@ import ForumEmptyState from '../components/common/ForumEmptyState';
 import Skeleton from '../components/common/Skeleton';
 import SecurityTab from '../components/profile/SecurityTab';
 import ProfileSkeleton from '../components/profile/ProfileSkeleton';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 
 
 import { usePageTitle } from '../contexts/TitleProvider';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 /**
  * Which account-form key belongs to which tab. The two Save buttons below
@@ -43,13 +50,15 @@ import { usePageTitle } from '../contexts/TitleProvider';
  *
  * `signature` is edited on the profile tab but STORED in settings, so it
  * travels inside a settings-only patch; `avatar_url` is in NEITHER list —
- * the avatar uploads instantly via PUT /me/avatar (see src/api/avatars.js),
- * the profile command does not accept the column, and persisting it would
- * write a resolved URL over the stored file path.
+ * the file avatar applies through its own PUT at Save time (see
+ * handleSaveProfileTab), and a staged by-URL avatar is added to `updates`
+ * by that same function, never through the form diff: the form carries the
+ * RESOLVED absolute URL, and persisting it would write a resolved URL over
+ * the stored file path.
  */
 const PROFILE_TAB_KEYS = ['nickname', 'status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts'];
 const PROFILE_TAB_SETTINGS_KEYS = ['signature'];
-const SETTINGS_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments', 'notif_topic_reply', 'notif_post_quoted', 'notif_reputation', 'notif_new_registration', 'email_notif_dms', 'email_notif_topic_replies', 'soundEnabled', 'soundVolume'];
+const SETTINGS_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments', 'notif_topic_reply', 'notif_post_quoted', 'notif_reputation', 'notif_new_registration', 'email_notif_dms', 'email_notif_topic_replies', 'soundEnabled', 'soundVolume', 'push_notifications_enabled', 'push_notifications_unfocused'];
 
 /**
  * Mints a throwaway Storage slot for a mask that has not been saved yet.
@@ -79,12 +88,29 @@ const maskAvatarPath = (ownerUid, slot) =>
 const ProfilePage = () => {
   const { uid } = useParams();
   const { t, lang, setLang } = useI18n();
-  const { profile, hasPermission, PERMISSIONS, settings, updateProfile, recordActivity, categories, scheduleForumStateRefresh } = useAuth();
+  const { profile, hasPermission, PERMISSIONS, settings, updateProfile, applyOwnAvatarUrl, recordActivity, categories, scheduleForumStateRefresh } = useAuth();
   const { showToast } = useToast();
   const { setPageTitle } = usePageTitle();
+  const {
+    supported: pushSupported,
+    subscribing: pushSubscribing,
+    subscribedThisDevice: pushSubscribedThisDevice,
+    devices: pushDevices,
+    currentEndpoint: pushCurrentEndpoint,
+    subscribe: pushSubscribe,
+    unsubscribe: pushUnsubscribe,
+    sendTestPush: pushSendTest,
+    testing: pushTesting,
+    error: pushError,
+  } = usePushNotifications();
+  // Result of the last test-push press: { sent, failed, error } or null.
+  const [pushTestResult, setPushTestResult] = useState(null);
   // Live theme for seeding the form when the account holds no stored theme
   // (see buildAccountForm): never a hardcoded 'dark'.
   const { theme: liveTheme } = useTheme() || {};
+  // Active design for the sidebar avatar fallback: a member without a photo
+  // draws resolvedDesign.placeholderNoAvatar, or shapes when unset.
+  const { resolvedDesign } = useDesign();
 
   const [characters, setCharacters] = useState([]);
   const [showModal, setShowModal] = useState(false);
@@ -120,6 +146,7 @@ const ProfilePage = () => {
   const canEditStatus = isOwn ? hasPermission(PERMISSIONS.EDIT_SELF_STATUS) : hasPermission(PERMISSIONS.EDIT_OTHERS_STATUSES);
   const canEditSignature = isOwn ? hasPermission(PERMISSIONS.EDIT_SELF_SIGNATURE) : hasPermission(PERMISSIONS.EDIT_OTHERS_SIGNATURES);
   const canEditAnyAccount = isOwn || canEditNickname || canEditAvatar || canEditStatus || canEditSignature;
+  const canDeleteUsers = !isOwn && hasPermission(PERMISSIONS.DELETE_USERS);
 
   // RES-01: profile-load failure state (see subscribeToUser's errorCallback
   // above). A network failure answers with `data: null` from the subscribe
@@ -129,13 +156,20 @@ const ProfilePage = () => {
   const [profileError, setProfileError] = useState(null);
   const [profileRetryNonce, setProfileRetryNonce] = useState(0);
 
-  const hasTabs = !isLimitedProfile || isOwn || canEditAnyAccount;
+  // A deleted profile shows no tab at all to a viewer without edit rights —
+  // which would strand the "Delete all posts" button: its holder needs the
+  // posts tab to reach it. The extension is scoped to deleted profiles
+  // only, so banned and spectator profiles keep their old behaviour.
+  const hasTabs = !isLimitedProfile || isOwn || canEditAnyAccount || (isDeletedProfile && canDeleteUsers);
   // A pending member lands on their OWN account tab: it is the one place where
   // they can do something (fill in the profile they are waiting to be
   // approved for). Everyone else sees the same default as for any profile.
-  const activeTab = searchParams.get('tab')
+  // A deleted profile renders only the posts tab (about/characters/
+  // reputation need a non-limited profile, account is hidden for deleted),
+  // so any other tab would point at nothing — force 'posts' for staff.
+  const activeTab = isDeletedProfile && hasTabs ? 'posts' : (searchParams.get('tab')
     || (isOwn && isPendingProfile ? 'account'
-      : (!isLimitedProfile ? 'characters' : (isOwn || canEditAnyAccount ? 'account' : '')));
+      : (!isLimitedProfile ? 'characters' : (isOwn || canEditAnyAccount ? 'account' : ''))));
 
   const [savingAccount, setSavingAccount] = useState(false);
 
@@ -166,7 +200,9 @@ const ProfilePage = () => {
     email_notif_dms: true,
     email_notif_topic_replies: true,
     soundEnabled: false,
-    soundVolume: 40
+    soundVolume: 40,
+    push_notifications_enabled: true,
+    push_notifications_unfocused: false
   });
 
   // Reputation Voting State
@@ -175,10 +211,30 @@ const ProfilePage = () => {
   const [repValue, setRepValue] = useState(1);
 
   const [designs, setDesigns] = useState([]);
+  const [defaultDesigns, setDefaultDesigns] = useState([]);
 
+  // The picker lists are LIST SUMMARIES (id/name/show_in_list/bg_default_url/
+  // is_active/base_theme) — everything the picker renders (names, visibility,
+  // active flags). Applying a theme never fetches a list: saving the choice
+  // changes profile.settings.theme, and DesignProvider then fetches that ONE
+  // theme with a single-record GET; on reload the theme comes from the
+  // settings endpoint (activeDesign).
   useEffect(() => {
-    return subscribeToDesigns(setDesigns);
+    const unsubDesigns = subscribeToDesigns(setDesigns);
+    const unsubDefaults = subscribeToDefaultDesigns(setDefaultDesigns);
+    return () => {
+      unsubDesigns();
+      unsubDefaults();
+    };
   }, []);
+
+  // Built-in theme names come from the default-design cards and can change;
+  // the dictionary label is the fallback while the cards are loading. A card
+  // hidden from the list (showInList false) is hidden from the picker too —
+  // unless the cards have not loaded yet, in which case all three show.
+  // Shared with the Navbar guest picker (src/utils/defaultDesignPicker.js).
+  const builtinThemeLabel = (key) => cardBuiltinThemeLabel(defaultDesigns, t, key);
+  const builtinThemeVisible = (key) => visibleBuiltinThemeKeys(defaultDesigns).includes(key);
 
   const [submittingRep, setSubmittingRep] = useState(false);
   const [repLogs, setRepLogs] = useState([]);
@@ -353,10 +409,13 @@ const ProfilePage = () => {
   }, [activeTab, loadingRepLogs, repLogs, searchParams]);
 
   // Fetch user posts when on 'posts' tab, page changes, or filter changes.
-  // A deleted account has no posts tab — its baked posts_count still shows in
-  // the sidebar, but nothing is fetched.
+  // A deleted account still HAS posts (the server lists them), and staff
+  // needs to see them to decide about the purge — so the early return
+  // below applies only to viewers without staff rights on this profile.
+  // The sidebar count stays hidden for deleted profiles either way.
   useEffect(() => {
-    if (!uid || activeTab !== 'posts' || isDeletedProfile) return;
+    if (!uid || activeTab !== 'posts') return;
+    if (isDeletedProfile && !canEditAnyAccount && !canDeleteUsers) return;
     
     let isMounted = true;
     const fetchPosts = async () => {
@@ -373,7 +432,7 @@ const ProfilePage = () => {
     
     fetchPosts();
     return () => { isMounted = false; };
-  }, [uid, activeTab, currentPagePosts, postFilter, isDeletedProfile]);
+  }, [uid, activeTab, currentPagePosts, postFilter, isDeletedProfile, canEditAnyAccount, canDeleteUsers]);
 
 
 
@@ -412,7 +471,9 @@ const ProfilePage = () => {
     email_notif_dms: source.settings?.email_notifications?.dms !== false,
     email_notif_topic_replies: source.settings?.email_notifications?.topic_replies !== false,
     soundEnabled: source.settings?.sound?.enabled ?? false,
-    soundVolume:  source.settings?.sound?.volume  ?? 40
+    soundVolume:  source.settings?.sound?.volume  ?? 40,
+    push_notifications_enabled: source.settings?.push_notifications?.enabled !== false,
+    push_notifications_unfocused: source.settings?.push_notifications?.unfocused === true
   }), [liveTheme, settings, lang]);
 
   const seedAccountForm = (source) => setAccountFormData(buildAccountForm(source));
@@ -463,6 +524,17 @@ const ProfilePage = () => {
       patch.sound = {
         enabled: diff.soundEnabled !== undefined ? diff.soundEnabled : accountFormData.soundEnabled,
         volume: diff.soundVolume !== undefined ? diff.soundVolume : accountFormData.soundVolume
+      };
+    }
+    if (diff.push_notifications_enabled !== undefined || diff.push_notifications_unfocused !== undefined) {
+      patch.push_notifications = {
+        ...(profile?.settings?.push_notifications || {}),
+        ...(diff.push_notifications_enabled !== undefined
+          ? { enabled: diff.push_notifications_enabled }
+          : {}),
+        ...(diff.push_notifications_unfocused !== undefined
+          ? { unfocused: diff.push_notifications_unfocused }
+          : {})
       };
     }
     return patch;
@@ -541,6 +613,71 @@ const ProfilePage = () => {
   // here instead.
   const [charAvatarPreview, setCharAvatarPreview] = useState('');
 
+  // STAGED account avatar (the Save-gated model). Picking a file or
+  // confirming a URL only parks the choice here and shows it in the
+  // uploader's own preview — nothing is uploaded, no toast fires, and the
+  // sidebar, header and posts keep the saved picture until Save applies
+  // it. `pendingMyAvatar` holds resized file bytes, `pendingAvatarUrl` a
+  // remote URL, `stagedAvatarPreview` is what the uploader paints (a local
+  // blob: URL for a file, the remote URL itself for a link). The two pending
+  // forms are mutually exclusive: staging one discards the other, so a Save
+  // can never apply both.
+  const [pendingMyAvatar, setPendingMyAvatar] = useState(null);
+  const [pendingAvatarUrl, setPendingAvatarUrl] = useState(null);
+  const [stagedAvatarPreview, setStagedAvatarPreview] = useState('');
+
+  // A staged pick belongs to the profile being VIEWED: switching profiles
+  // without unmounting (same route, another uid) must not carry it over to
+  // somebody else's Save.
+  useEffect(() => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setStagedAvatarPreview('');
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+
+  // Drops a staged pick and restores the saved avatar's preview. Called
+  // from the uploader's discard control and from applyAvatarUrl, where the
+  // server state is authoritative again and staging is consumed.
+  const clearStagedAvatar = useCallback(() => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setStagedAvatarPreview('');
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(null);
+  }, [stagedAvatarPreview]);
+
+  // Parks resized file bytes for Save. The preview is a local object URL,
+  // built here so the user sees the pick immediately — it is never written
+  // into accountFormData.avatar_url, a 512-char text column, for the same
+  // reason the mask preview is kept out of formData.avatar_url.
+  const stageMyAvatarFile = (blob, filename) => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setPendingAvatarUrl(null);
+    setPendingMyAvatar({ blob, filename });
+    setStagedAvatarPreview(URL.createObjectURL(blob));
+  };
+
+  // Parks a remote URL for Save. The uploader already checked the
+  // extension; the server re-validates (external link, length, extension)
+  // when the save carries it.
+  const stageAvatarUrl = (rawUrl) => {
+    const url = (rawUrl || '').trim();
+    if (!url) return;
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(url);
+    setStagedAvatarPreview(url);
+  };
+
   const handleCharacterAvatarUpload = async (charId, blob, filename) => {
     try {
       if (!charId) {
@@ -559,6 +696,129 @@ const ProfilePage = () => {
       showToast(t('profile.avatar_upload_error'), 'danger');
       throw err;
     }
+  };
+
+  // applyAvatarUrl converges every place that renders the caller's avatar
+  // after the server CONFIRMED a change (upload PUT at Save, by-URL PATCH
+  // at Save, or delete DELETE).
+  //
+  // The upload used to land only in the form: `profile` (AuthProvider),
+  // `viewedProfile` (this page) and the auth store snapshot kept the old
+  // URL, so the sidebar, the header and every post kept painting the old
+  // picture while Save — which never accepts avatar_url — answered
+  // 'Nothing to save'. The avatar is already saved by the upload/delete
+  // itself, so this only re-points the local state at the value the server
+  // returned (the /api/files path, never a resolved URL — see
+  // applyOwnAvatarUrl). A staged pick is consumed here: the server state is
+  // authoritative again, so the local preview and the parked bytes go away.
+  //
+  // The form and its seed move together, so the diff Save reads stays
+  // exactly what it was before the upload: an avatar change alone must not
+  // manufacture a phantom diff. `lastInitRef` is advanced to the seeded
+  // values the server now holds, so the sync effect does not re-seed the
+  // form from the profile and wipe edits typed into other fields first.
+  const applyAvatarUrl = useCallback((nextUrl) => {
+    const next = nextUrl || '';
+    if (isOwn) applyOwnAvatarUrl(next);
+    setViewedProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
+    invalidateAvatarCache(uid);
+    clearStagedAvatar();
+    const nextForm = { ...accountFormData, avatar_url: next };
+    setAccountFormData(nextForm);
+    seedSnapshotRef.current = nextForm;
+    const source = isOwn ? profile : viewedProfile;
+    if (source) {
+      lastInitRef.current = { uid: source.uid, key: JSON.stringify(buildAccountForm({ ...source, avatar_url: next })) };
+    }
+  }, [isOwn, applyOwnAvatarUrl, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
+
+  // The Save-path avatar apply for a staged FILE: the bytes go to PUT
+  // /me/avatar on the own profile, or PUT /api/aerun/users/:id/avatar on a
+  // foreign one for a viewer holding `edit_others_avatars` (which is what
+  // canEditAvatar means off the own profile) — applyAvatarUrl re-points the
+  // VIEWED profile either way, and applyOwnAvatarUrl inside it only fires
+  // for self, so the viewer's own picture is never touched on a foreign
+  // profile. The picker never calls this: picking a file only stages it
+  // (see stageMyAvatarFile), and the toast lives in handleSaveProfileTab,
+  // after this returns — a failed PUT must abort the save, not toast.
+  const applyStagedAvatarFile = async () => {
+    if (!pendingMyAvatar) return '';
+    const { blob, filename } = pendingMyAvatar;
+    const url = isOwn ? await uploadMyAvatar(blob, filename) : await uploadUserAvatar(uid, blob, filename);
+    applyAvatarUrl(url);
+    return url;
+  };
+
+  // Delete goes through the shared ConfirmModal (see handleDelete above);
+  // the button itself only renders while an avatar exists. A deleted avatar
+  // is NOT a deleted-account placeholder: a live member without a photo
+  // draws the forum's no-avatar placeholder, or DiceBear shapes when none
+  // is configured — never initials. `targetUid` picks the subject: omitted
+  // (own profile) deletes via /me/avatar; a foreign uid deletes via the
+  // per-user route and needs `edit_others_avatars`, which the button's
+  // render condition already enforces. applyAvatarUrl re-points the viewed
+  // profile either way; applyOwnAvatarUrl inside it only fires for self.
+  const handleDeleteAvatar = (targetUid = null) => {
+    const isTargetOwn = !targetUid || targetUid === profile?.uid;
+    const targetName = isTargetOwn ? '' : (viewedProfile?.nickname || '');
+    setConfirmState({
+      show: true,
+      title: t('profile.avatar_delete'),
+      message: isTargetOwn
+        ? t('profile.avatar_delete_confirm')
+        : t('profile.avatar_delete_other_confirm', { name: targetName }),
+      onConfirm: async () => {
+        try {
+          const url = isTargetOwn ? await deleteMyAvatar() : await deleteUserAvatar(targetUid);
+          applyAvatarUrl(url);
+          showToast(isTargetOwn
+            ? t('profile.avatar_deleted')
+            : t('profile.avatar_deleted_other', { name: targetName }));
+        } catch (err) {
+          console.error(err);
+          showToast(t('profile.avatar_delete_error'), 'danger');
+        }
+      }
+    });
+  };
+
+  // Delete-all-posts goes through the shared ConfirmModal, like the avatar
+  // delete above. The counts come from the content-counts endpoint (the
+  // same one the admin user-delete dialog uses), so the confirmation names
+  // the real number of posts and topics; if that lookup fails, the dialog
+  // falls back to the posts total the tab already loaded. After the
+  // delete, the tab clears in place — no page reload.
+  const handleDeleteAllPosts = async () => {
+    let counts = null;
+    try {
+      const res = await fetchUsersContentCounts([uid]);
+      counts = res?.items?.[0] || null;
+    } catch (err) {
+      console.error('[delete all posts count err]', err);
+    }
+    const posts = counts?.posts ?? totalUserPosts;
+    const topics = counts?.topics;
+    const name = viewedProfile?.nickname || '';
+    setConfirmState({
+      show: true,
+      title: t('profile.delete_all_posts'),
+      message: topics === undefined || topics === null
+        ? t('profile.delete_all_posts_confirm_posts', { name, posts })
+        : t('profile.delete_all_posts_confirm', { name, posts, topics }),
+      confirmText: t('profile.delete_all_posts'),
+      onConfirm: async () => {
+        try {
+          const result = await deleteUserPosts(uid, profile?.uid);
+          showToast(t('profile.delete_all_posts_success', { count: result?.deleted_posts ?? 0 }));
+          setUserPosts([]);
+          setTotalUserPosts(0);
+          setCurrentPagePosts(1);
+        } catch (err) {
+          console.error(err);
+          showToast(t('profile.delete_all_posts_error'), 'danger');
+        }
+      }
+    });
   };
 
   const handleSaveCharacter = async () => {
@@ -633,6 +893,14 @@ const ProfilePage = () => {
     recordActivity();
     setSavingAccount(true);
 
+    // The catch below can see these: a file avatar PUT that succeeded and
+    // a profile PATCH that did not is exactly the state the seed rollback
+    // has to recognise. `let` inside the try block would not survive into
+    // the catch.
+    let appliedFileAvatarUrl = '';
+    let preAvatarSeed = null;
+    let profilePatchDone = false;
+
     try {
       const seed = seedSnapshotRef.current || {};
       const diff = diffTabFields(PROFILE_TAB_KEYS);
@@ -661,24 +929,97 @@ const ProfilePage = () => {
           updates.nickname = String(trimmedNickname).trim();
           continue;
         }
-        // avatar_url is NOT a profile column the command accepts (avatar
-        // uploads instantly via PUT /me/avatar); sending it here would write
-        // a resolved URL over the stored file path.
+        // avatar_url never travels through this diff: the staged value is
+        // added to `updates` by this function itself, after this loop —
+        // sending the form's value here would write a resolved URL over the
+        // stored file path.
         if (key === 'avatar_url') continue;
         updates[key] = typeof diff[key] === 'string' ? diff[key].trim() : diff[key];
       }
       const settingsPatch = buildSettingsPatch(settingsDiff);
       if (Object.keys(settingsPatch).length > 0) updates.settings = settingsPatch;
 
-      if (Object.keys(updates).length === 0) {
+      // A staged avatar counts as a change on its own: without it, an
+      // avatar-only Save would fall through to `no_changes` below, exactly
+      // the dead end the staged model exists to close.
+      const hasStagedAvatar = pendingMyAvatar !== null || pendingAvatarUrl !== null;
+      if (Object.keys(updates).length === 0 && !hasStagedAvatar) {
         showToast(t('profile.no_changes'));
         setSavingAccount(false);
         return;
       }
 
-      const savedProfile = await updateProfile(updates, uid);
-      finishAccountSave(savedProfile, null);
+      // A staged FILE applies FIRST, through its own PUT: a failed upload
+      // aborts the whole save, so the profile is never saved under an
+      // avatar the server refused. On success the UI already moves
+      // (applyAvatarUrl) and the toast confirms it — the profile PATCH
+      // that follows is a separate save, and its own failure is reported
+      // by the catch below without taking the avatar toast back.
+      if (pendingMyAvatar) {
+        // applyAvatarUrl advances the diff seed to the edited form, so a
+        // PATCH failure after a successful PUT would leave the retry with
+        // an empty diff and a dead `no_changes`. Park the seed from before
+        // the upload; the catch restores it when the PATCH never landed.
+        // `lastInitRef` is deliberately NOT parked: applyAvatarUrl sets it
+        // to what the server now holds (new avatar, old fields), which is
+        // what keeps the sync effect from re-seeding the form and wiping
+        // the same edits the retry still has to save.
+        preAvatarSeed = { ...(seedSnapshotRef.current || {}) };
+        try {
+          appliedFileAvatarUrl = await applyStagedAvatarFile();
+          showToast(t('profile.avatar_updated'));
+        } catch (avatarErr) {
+          console.error(avatarErr);
+          showToast(t('profile.avatar_upload_error'), 'danger');
+          setSavingAccount(false);
+          return;
+        }
+      }
+
+      // A staged by-URL avatar travels WITH the profile PATCH: the profile
+      // command accepts avatar_url now (validated server-side), so it is
+      // applied to local state only after that PATCH confirms. It is added
+      // here, from the staged value — never from the form diff, whose
+      // avatar_url is the RESOLVED display URL.
+      if (pendingAvatarUrl !== null) {
+        updates.avatar_url = pendingAvatarUrl;
+      }
+
+      // An avatar-only save sends just the URL (or nothing at all, when the
+      // file PUT above already was the save): no profile PATCH, no
+      // `profile_updated` toast — the avatar toast is the confirmation.
+      const avatarOnlySave = pendingAvatarUrl !== null && Object.keys(updates).length === 1;
+      let savedProfile = null;
+      if (Object.keys(updates).length > 0) {
+        savedProfile = await updateProfile(updates, uid);
+        profilePatchDone = true;
+      }
+      if (pendingAvatarUrl !== null) {
+        applyAvatarUrl(pendingAvatarUrl);
+        showToast(t('profile.avatar_updated'));
+      }
+      if (Object.keys(updates).length > 0 && !avatarOnlySave) {
+        finishAccountSave(savedProfile, null);
+      }
+      // The file PUT and the profile PATCH ran in one handler, so the
+      // merged profile finishAccountSave re-seeds from was built from the
+      // pre-upload snapshot and carries the OLD avatar_url. Re-pointing the
+      // form and its seed at the confirmed upload keeps the uploader preview
+      // on the new picture instead of silently reverting it.
+      if (appliedFileAvatarUrl) {
+        applyAvatarUrl(appliedFileAvatarUrl);
+      }
     } catch (err) {
+      // The file avatar PUT already succeeded, but the profile PATCH did
+      // not: the seed applyAvatarUrl advanced covers the still-unsaved
+      // field edits, so roll it back to the pre-upload snapshot. The retry
+      // then diffs those edits again instead of answering `no_changes` —
+      // and the avatar itself is not re-uploaded (the staged bytes were
+      // consumed by the first PUT) and no second `avatar_updated` toast
+      // fires on the retry.
+      if (appliedFileAvatarUrl && !profilePatchDone && preAvatarSeed) {
+        seedSnapshotRef.current = preAvatarSeed;
+      }
       console.error(err);
       showToast(t('profile.profile_update_error'), 'danger');
     } finally {
@@ -810,14 +1151,25 @@ const ProfilePage = () => {
     );
   }
 
+  // Sidebar avatar and its load-error fallback: the viewed member's own
+  // photo, else the forum's no-avatar placeholder, else DiceBear shapes
+  // seeded by nickname. Never initials, never the (removed) deleted-user
+  // placeholder — a member without a photo is not a removed account.
+  const sidebarAvatarSrc = identityAvatar({
+    name: viewedProfile?.nickname || '',
+    avatar: viewedProfile?.avatar_url,
+    customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+    size: 72,
+  });
+  const sidebarAvatarFallback = identityAvatar({
+    name: viewedProfile?.nickname || '',
+    avatar: '',
+    customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+    size: 72,
+  });
+
   return (
     <Container className="py-5">
-      <ForumBreadcrumbs 
-        items={[
-          { label: t('nav.profile'), active: !viewedProfile?.nickname, to: '/profile' },
-          viewedProfile?.nickname ? { label: viewedProfile.nickname, active: true } : null
-        ].filter(Boolean)} 
-      />
       <Row className="mb-4 align-items-center">
         <Col>
           <h2 className="mb-0">{t('nav.profile')}</h2>
@@ -842,14 +1194,14 @@ const ProfilePage = () => {
                   {/* Avatar */}
                   <div className="flex-shrink-0 text-center profile-sidebar-avatar">
                     <Image
-                      src={resolveAvatarUrl(viewedProfile?.avatar_url) || `https://ui-avatars.com/api/?name=${encodeURIComponent(viewedProfile?.nickname || 'User')}&background=random`}
+                      src={sidebarAvatarSrc}
                       roundedCircle
                       className="border border-3 border-light shadow-sm"
                       style={{ width: '72px', height: '72px', objectFit: 'cover' }}
                       referrerPolicy="no-referrer"
                       onError={(e) => {
                         e.target.onerror = null;
-                        e.target.src = 'https://ui-avatars.com/api/?name=User&background=666&color=fff';
+                        e.target.src = sidebarAvatarFallback;
                       }}
                     />
                   </div>
@@ -1541,6 +1893,17 @@ const ProfilePage = () => {
                         )}
                       </Dropdown.Menu>
                     </Dropdown>
+                    {isDeletedProfile && canDeleteUsers && totalUserPosts > 0 && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="text-danger text-decoration-none d-flex align-items-center gap-2 flex-shrink-0"
+                        onClick={handleDeleteAllPosts}
+                      >
+                        <Trash2 size={14} />
+                        {t('profile.delete_all_posts')}
+                      </Button>
+                    )}
                   </Card.Header>
                   <Card.Body className="p-0">
                     {(() => {
@@ -1718,8 +2081,21 @@ const ProfilePage = () => {
                           />
                         </Form.Group>
                       )}
-                      {canEditAvatar && (
+                      {/* Avatar controls. The uploader renders on the OWN
+                          profile via /me/avatar, and on a FOREIGN profile
+                          via the per-user route — but only for a viewer
+                          with edit_others_avatars (which is what
+                          canEditAvatar means off the own profile). Without
+                          either avatar right, nothing renders here. */}
+                      {isOwn && canEditAvatar && (
                         <Form.Group className="mb-3">
+                          {/* Staged avatar: picking a file or confirming a
+                              URL only previews it in this uploader — the
+                              bytes/URL are applied by Save (see
+                              handleSaveProfileTab), never on select. No
+                              onChange here: the form must never receive the
+                              staged value, only the server-confirmed one
+                              applyAvatarUrl writes. */}
                           <AvatarUploader
                             label={
                               <div className="d-flex align-items-center mb-2">
@@ -1727,14 +2103,61 @@ const ProfilePage = () => {
                               </div>
                             }
                             value={accountFormData.avatar_url}
-                            onChange={(url) => setAccountFormData({ ...accountFormData, avatar_url: url })}
-                            onUpload={uploadMyAvatar}
+                            name={accountFormData.nickname}
+                            onStage={stageMyAvatarFile}
+                            onStageUrl={stageAvatarUrl}
+                            stagedPreview={stagedAvatarPreview}
+                            onClearStaged={clearStagedAvatar}
                             allowGifs={settings?.allowGifAvatars !== false}
                             storagePath={`users/${uid}/avatar`}
                             size={100}
                             canUpload={profile?.role !== 'pending'}
                             disabled={false}
                           />
+                          {accountFormData.avatar_url ? (
+                            <Button
+                              variant="link"
+                              size="sm"
+                              className="text-decoration-none p-0 text-danger small"
+                              onClick={() => handleDeleteAvatar()}
+                            >
+                              {t('profile.avatar_delete')}
+                            </Button>
+                          ) : null}
+                        </Form.Group>
+                      )}
+                      {!isOwn && canEditAvatar && (
+                        <Form.Group className="mb-3">
+                          {/* Same staged model as the own profile above,
+                              applied through the per-user PUT at Save. */}
+                          <AvatarUploader
+                            label={
+                              <div className="d-flex align-items-center mb-2">
+                                <span className="fw-bold m-0 p-0" style={{ fontSize: '0.875rem' }}>{t('profile.avatar')}</span>
+                              </div>
+                            }
+                            value={accountFormData.avatar_url}
+                            name={accountFormData.nickname}
+                            onStage={stageMyAvatarFile}
+                            onStageUrl={stageAvatarUrl}
+                            stagedPreview={stagedAvatarPreview}
+                            onClearStaged={clearStagedAvatar}
+                            allowGifs={settings?.allowGifAvatars !== false}
+                            storagePath={`users/${uid}/avatar`}
+                            size={100}
+                            canUpload={profile?.role !== 'pending'}
+                            disabled={false}
+                          />
+                          {accountFormData.avatar_url ? (
+                            <Button
+                              variant="link"
+                              size="sm"
+                              className="text-decoration-none p-0 text-danger small"
+                              onClick={() => handleDeleteAvatar(uid)}
+                            >
+                              {t('profile.avatar_delete')}
+                            </Button>
+                          ) : null}
                         </Form.Group>
                       )}
 
@@ -1856,7 +2279,7 @@ const ProfilePage = () => {
                       >
                         {savingAccount ? (
                           <>
-                            <Spinner as="span" animation="border" size="sm" role="status" aria-hidden="true" />
+                            <ForumSpinner size="sm" />
                             {t('common.loading')}
                           </>
                         ) : (
@@ -1913,30 +2336,21 @@ const ProfilePage = () => {
                                 variant="outline-management" 
                                 className="w-100 d-flex justify-content-between align-items-center custom-select-toggle"
                               >
-                                {accountFormData.theme === 'light' ? t('profile.theme_light') : 
-                                 accountFormData.theme === 'dark' ? t('profile.theme_dark') : 
-                                 accountFormData.theme === 'neutral' ? t('profile.theme_neutral') :
+                                {accountFormData.theme === 'light' ? builtinThemeLabel('light') :
+                                 accountFormData.theme === 'dark' ? builtinThemeLabel('dark') :
+                                 accountFormData.theme === 'neutral' ? builtinThemeLabel('neutral') :
                                  designs.find(d => d.id === accountFormData.theme)?.name || accountFormData.theme || t('profile.theme_dark')}
                               </Dropdown.Toggle>
                               <Dropdown.Menu className="w-100 custom-select-menu shadow-sm">
-                                <Dropdown.Item 
-                                  active={accountFormData.theme === 'light'}
-                                  onClick={() => setAccountFormData({ ...accountFormData, theme: 'light' })}
-                                >
-                                  {t('profile.theme_light')}
-                                </Dropdown.Item>
-                                <Dropdown.Item 
-                                  active={accountFormData.theme === 'dark'}
-                                  onClick={() => setAccountFormData({ ...accountFormData, theme: 'dark' })}
-                                >
-                                  {t('profile.theme_dark')}
-                                </Dropdown.Item>
-                                <Dropdown.Item 
-                                  active={accountFormData.theme === 'neutral'}
-                                  onClick={() => setAccountFormData({ ...accountFormData, theme: 'neutral' })}
-                                >
-                                  {t('profile.theme_neutral')}
-                                </Dropdown.Item>
+                                {['light', 'dark', 'neutral'].filter(builtinThemeVisible).map((key) => (
+                                  <Dropdown.Item
+                                    key={key}
+                                    active={accountFormData.theme === key}
+                                    onClick={() => setAccountFormData({ ...accountFormData, theme: key })}
+                                  >
+                                    {builtinThemeLabel(key)}
+                                  </Dropdown.Item>
+                                ))}
                                 {settings?.allowUserCustomDesign && designs.filter(d => d.isActive && d.showInList).length > 0 && (
                                   <>
                                     <Dropdown.Divider />
@@ -2091,9 +2505,193 @@ const ProfilePage = () => {
                         <Volume2 size={14} /> {t('profile.sound_test')}
                       </Button>
 
-                      <Button variant="primary" onClick={handleSaveSettingsTab} className="px-4">
-                        {t('common.save')}
-                      </Button>
+                      {/* ── Push Notifications ────────────────────────── */}
+                      <hr className="my-4" />
+                      <h6 className="mb-1 text-primary small fw-bold d-flex align-items-center gap-2">
+                        <Bell size={15} /> {t('profile.push_notifications_title')}
+                      </h6>
+                      <p className="small text-muted mb-3" style={{ maxWidth: '520px' }}>
+                        {t('profile.push_notifications_desc')}
+                      </p>
+
+                      {profile?.uid === uid && (
+                        <div className="mb-3">
+                          <Form.Check
+                            type="switch"
+                            id="push-notifications-enabled-switch"
+                            label={t('profile.push_notifications_enabled')}
+                            className="mb-2"
+                            checked={accountFormData.push_notifications_enabled}
+                            onChange={(e) => setAccountFormData({ ...accountFormData, push_notifications_enabled: e.target.checked })}
+                          />
+                          <Form.Check
+                            type="switch"
+                            id="push-notifications-unfocused-switch"
+                            label={t('profile.push_notifications_unfocused')}
+                            className="mb-2"
+                            checked={accountFormData.push_notifications_unfocused}
+                            onChange={(e) => setAccountFormData({ ...accountFormData, push_notifications_unfocused: e.target.checked })}
+                          />
+                          <div className="text-muted small">{t('profile.push_notifications_unfocused_help')}</div>
+                        </div>
+                      )}
+
+                      <div className="mb-4">
+                        <small className="text-muted d-block mb-2">{t('profile.push_devices_title')}</small>
+                        {pushDevices.length > 0 ? (
+                          <Table striped bordered size="sm" className="w-100">
+                            <thead>
+                              <tr>
+                                <th>{t('common.device')}</th>
+                                <th>{t('common.status')}</th>
+                                <th className="text-end">{t('common.action')}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {pushDevices.map((device) => (
+                                <tr key={device.id} className="align-middle">
+                                  <td>
+                                    {formatDeviceLabel(device.user_agent) || t('profile.push_unknown_device')}
+                                    {device.endpoint === pushCurrentEndpoint && (
+                                      <span className="badge bg-primary rounded-pill ms-2">
+                                        {t('profile.push_this_device')}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td>
+                                    <span className="badge bg-success">{t('profile.push_device_active')}</span>
+                                  </td>
+                                  <td className="text-end">
+                                    <Button
+                                      variant="outline-danger"
+                                      size="sm"
+                                      onClick={() => pushUnsubscribe(device.id)}
+                                    >
+                                      {t('common.remove')}
+                                    </Button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </Table>
+                        ) : (
+                          <div className="text-muted small text-center py-3">
+                            {t('profile.push_no_devices')}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Push failures used to die silently: the hook kept
+                          the error in state nobody rendered, so on mobile a
+                          tap on Subscribe did nothing visible at all. The
+                          error now stays on screen until the next attempt,
+                          and when push is unavailable in this browser the
+                          disabled button gets its reason next to it. */}
+                      {!pushSupported && (
+                        <div className="text-muted small mb-4">{t('profile.push_not_supported')}</div>
+                      )}
+                      {pushError && (
+                        <div className="text-danger small mb-4">{pushError}</div>
+                      )}
+
+                      {/* Once this device is subscribed there is nothing
+                          left to subscribe: the button goes away entirely
+                          (the device stays in the table above, with Remove).
+                          A merely disabled button would still sit there and
+                          invite another subscribe call. */}
+                      {!pushSubscribedThisDevice && (
+                        <div className="mb-4">
+                          <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            className="w-auto"
+                            disabled={pushSubscribing || !pushSupported}
+                            onClick={pushSubscribe}
+                          >
+                            {t('profile.push_subscribe_btn')}
+                          </Button>
+                        </div>
+                      )}
+
+                      {/* Debug test push: sends a test notification to ALL of
+                          this account's devices right now, bypassing the
+                          offline-only gate — that is the point, the channel
+                          is tested while the user is online looking at the
+                          result. Shown once at least one device is
+                          subscribed; the result stays on screen until the
+                          next press. */}
+                      {pushDevices.length > 0 && (
+                        <div className="mb-4">
+                          <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            className="w-auto"
+                            disabled={pushTesting}
+                            onClick={async () => {
+                              const res = await pushSendTest(t('profile.push_test_title'), t('profile.push_test_body'));
+                              setPushTestResult(res);
+                            }}
+                          >
+                            {t('profile.push_test_btn')}
+                          </Button>
+                          {pushTestResult && (
+                            <>
+                              {pushTestResult.results && pushTestResult.results.length > 0 ? (
+                                <ul className="small mt-2 mb-0">
+                                  {pushTestResult.results.map((r) => {
+                                    const device = pushDevices.find((d) => d.id === r.id);
+                                    const label = device
+                                      ? (formatDeviceLabel(device.user_agent) || t('profile.push_unknown_device'))
+                                      : t('profile.push_unknown_device');
+                                    return (
+                                      <li key={r.id} className={r.sent ? 'text-success' : 'text-danger'}>
+                                        {label}
+                                        {' — '}
+                                        {r.sent
+                                          ? t('profile.push_test_device_sent')
+                                          : (r.code === 'dead'
+                                            ? t('profile.push_test_device_dead')
+                                            : t('profile.push_test_device_failed', { error: r.error || t('profile.push_err_unknown_subscribe') }))}
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              ) : (
+                                <div className="text-danger small mt-2">
+                                  {t('profile.push_test_failed', { error: pushTestResult.error || t('profile.push_err_unknown_subscribe') })}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {/* The form's Save belongs to the whole settings tab
+                          (including the push toggle), not to the push block:
+                          it lives on its own row, so the two actions can no
+                          longer read as one button group. Styled like the
+                          account tab's Save, with the same saving state. */}
+                      <hr className="my-4" />
+                      <div className="d-flex justify-content-end">
+                        <Button
+                          variant="primary"
+                          onClick={handleSaveSettingsTab}
+                          className="px-4 d-flex align-items-center gap-2"
+                          disabled={savingAccount}
+                        >
+                          {savingAccount ? (
+                            <>
+                              <ForumSpinner size="sm" />
+                              {t('common.loading')}
+                            </>
+                          ) : (
+                            <>
+                              <Save size={18} />
+                              {t('common.save')}
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </Form>
                   </Card.Body>
                 </Card>
@@ -2158,6 +2756,7 @@ const ProfilePage = () => {
           <AvatarUploader
             label={<div className="fw-bold mb-2">{t('profile.character_avatar')}</div>}
             value={charAvatarPreview || formData.avatar_url}
+            name={formData.name}
             allowGifs={settings?.allowGifAvatars !== false}
             // until Save creates it, so the file is held here and flushed in
             // handleSaveCharacter — otherwise picking an image while adding a
@@ -2203,6 +2802,7 @@ const ProfilePage = () => {
         onConfirm={confirmState.onConfirm}
         title={confirmState.title}
         message={confirmState.message}
+        confirmText={confirmState.confirmText}
       />
 
 
@@ -2233,7 +2833,7 @@ const ProfilePage = () => {
               disabled={submittingRep}
               className="px-4 fw-bold shadow-sm"
             >
-              {submittingRep ? <Spinner size="sm" animation="border" className="me-2" /> : null}
+              {submittingRep ? <ForumSpinner size="sm" className="forum-spinner--gap-end" /> : null}
               {t('profile.rep_vote_btn')}
             </Button>
           </>

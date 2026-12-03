@@ -1,4 +1,4 @@
-import { pb, pbUrl, sendApi } from './pocketbase';
+import { pb, pbUrl, sendApi } from './pocketbase.js';
 
 /**
  * Avatar URLs come in three shapes, and every render site has to handle all
@@ -46,6 +46,47 @@ export async function uploadMyAvatar(blob, filename = 'avatar.png') {
   form.append('file', blob, filename);
 
   const res = await sendApi('/api/aerun/me/avatar', {
+    method: 'PUT',
+    body: form
+    // No Content-Type: the browser must set it with the multipart boundary.
+  });
+
+  return res?.avatar_url || '';
+}
+
+/**
+ * deleteMyAvatar clears the caller's own avatar: the stored file and the
+ * avatar_url reference, in one request. DELETE /api/aerun/me/avatar answers
+ * 200 with `{ avatar_url: "" }` (idempotent — deleting with no avatar stored
+ * still answers 200), so the caller treats the returned value as the new
+ * avatar_url, exactly as it does for the upload.
+ */
+export async function deleteMyAvatar() {
+  const res = await sendApi('/api/aerun/me/avatar', { method: 'DELETE' });
+  return res?.avatar_url ?? '';
+}
+
+/**
+ * deleteUserAvatar clears ANOTHER member's avatar, for a viewer holding
+ * `edit_others_avatars`. Same contract as deleteMyAvatar, against the
+ * per-user route (DELETE /api/aerun/users/:id/avatar, run.go).
+ */
+export async function deleteUserAvatar(userId) {
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, { method: 'DELETE' });
+  return res?.avatar_url ?? '';
+}
+
+/**
+ * uploadUserAvatar stores ANOTHER member's avatar, for a viewer holding
+ * `edit_others_avatars`. Same contract as uploadMyAvatar, against the
+ * per-user route (PUT /api/aerun/users/:id/avatar, run.go). Wired to the
+ * uploader on foreign profiles (see ProfilePage).
+ */
+export async function uploadUserAvatar(userId, blob, filename = 'avatar.png') {
+  const form = new FormData();
+  form.append('file', blob, filename);
+
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, {
     method: 'PUT',
     body: form
     // No Content-Type: the browser must set it with the multipart boundary.

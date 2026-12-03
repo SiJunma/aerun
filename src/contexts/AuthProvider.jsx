@@ -11,6 +11,7 @@ import {
   recordTopicVisit as apiRecordTopicVisit,
   normalizeUserProfile,
   fetchUserProfile,
+  invalidateUserProfileCache,
   migrateLegacyReadMap
 } from '../api/auth-resources';
 import {
@@ -26,6 +27,7 @@ import {
 import { subscribeToUnreadCounts, refreshUnreadCounts } from '../api/dms';
 import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
 import { makeStorageKey, migrateLegacyGuestStorage } from '../utils/storageScope';
+import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
@@ -43,10 +45,12 @@ const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 // WHY IT IS A FUNCTION AND WHY IT IS NARROW. The snapshot is what a reload
 // replays, so a confirmed field missing here is a field that silently reverts;
 // but a field present here that the server never confirmed is a field persisted
-// as if it were stored state. `avatar_url` is exactly that case: the account form
-// carries it, while the profile command does not accept it — the avatar has its
-// own upload endpoint — so building the patch from the form would write a
-// resolved URL over the stored file path.
+// as if it were stored state. `avatar_url` reaches the patch ONLY through
+// `body` — which handleSaveProfileTab fills from the STAGED remote URL, never
+// from the account form: the form carries the RESOLVED absolute URL, and
+// writing that over the stored file path is what this indirection exists to
+// prevent. The server validates the staged URL before storing it, so the
+// value in `body` is the value the database holds.
 //
 // It is exported so a test can execute it: a regex can tell that a field name is
 // mentioned, but only running it can tell that the confirmed fields are present
@@ -647,7 +651,14 @@ export const AuthProvider = ({ children }) => {
         const seed = {};
         const pendingTheme = sessionStorage.getItem(makeStorageKey('pending_theme', 'guest')) || '';
         const pendingLang = sessionStorage.getItem(makeStorageKey('pending_language', 'guest')) || '';
-        if (pendingTheme && stored.theme === undefined) seed.theme = pendingTheme;
+        // A carried custom theme seeds the fresh account only while it is
+        // eligible (brief §2): builtin always, custom only while custom
+        // choice is allowed and the design is active and listed. Fail-open
+        // inside the check — an unverifiable theme seeds as-is.
+        if (pendingTheme && stored.theme === undefined) {
+          const eligible = await isEligibleCarriedTheme(pendingTheme, settings);
+          if (eligible) seed.theme = pendingTheme;
+        }
         if (pendingLang && stored.language === undefined) seed.language = pendingLang;
         if (Object.keys(seed).length > 0) {
           try {
@@ -675,7 +686,7 @@ export const AuthProvider = ({ children }) => {
     }
     syncUserFromAuthStore();
     return authData;
-  }, [syncUserFromAuthStore]);
+  }, [syncUserFromAuthStore, settings]);
 
   const registerWithEmail = useCallback(async (email, password, nickname = '', adminMessage = '', initialSettings = {}) => {
     const res = await sendApi('/api/aerun/auth/register', {
@@ -883,6 +894,33 @@ export const AuthProvider = ({ children }) => {
     logout(true);
   }, [user, profile, loading, logout]);
 
+  // applyOwnAvatarUrl writes a CONFIRMED avatar change into the caller's own
+  // state — the same write-back updateProfile does for the other fields.
+  //
+  // The value must come from the upload/delete response (the /api/files path
+  // the server stored), never from the form: the form carries the RESOLVED
+  // absolute URL, and writing that over the stored file path is exactly what
+  // confirmedProfilePatch refuses to do for avatar_url — except for a staged
+  // by-URL avatar, which updateProfile carries in `body` only after the
+  // server validated and stored it. The FILE avatar never travels through
+  // PATCH /me/profile — the upload/delete IS the save.
+  //
+  // The profile cache is invalidated FIRST: authStore.save fires onChange,
+  // syncUserFromAuthStore re-reads the row through refreshOwnProfile, and a
+  // 30-second-old cached read would hand the stale avatar_url straight back
+  // into profile, undoing this write a moment later.
+  const applyOwnAvatarUrl = useCallback((avatarUrl) => {
+    if (!user) return;
+    const next = avatarUrl || '';
+    invalidateUserProfileCache(user.uid);
+    const record = pb.authStore.record;
+    if (record) {
+      pb.authStore.save(pb.authStore.token, { ...record, avatar_url: next });
+    }
+    setUser(prev => (prev ? { ...prev, photoURL: next } : prev));
+    setProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
+  }, [user]);
+
   // updateProfile saves the profile form.
   //
   // It used to merge everything into local state and call nothing for your own
@@ -912,7 +950,12 @@ export const AuthProvider = ({ children }) => {
     // Holds the settings object the server stored, so the optimistic merge below
     // can adopt it instead of the form's partial one.
     let savedSettings = null;
-    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts']) {
+    // `avatar_url` is in this list ONLY for a staged by-URL avatar:
+    // ProfilePage adds it from pendingAvatarUrl (a remote URL the server
+    // validates and stores), never from the account form — the form carries
+    // the RESOLVED absolute URL, and sending that would write it over the
+    // stored file path. A file avatar never arrives here; its PUT is the save.
+    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts', 'avatar_url']) {
       if (rest[key] !== undefined) body[key] = rest[key];
     }
 
@@ -1578,6 +1621,7 @@ export const AuthProvider = ({ children }) => {
     logout,
     updateSettings,
     updateProfile,
+    applyOwnAvatarUrl,
     setLastSelectedMask,
     recordActivity,
     refreshForumState,
@@ -1599,7 +1643,7 @@ export const AuthProvider = ({ children }) => {
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, isPendingApproval, canPostGlobally, logout,
-    updateSettings, updateProfile, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
+    updateSettings, updateProfile, applyOwnAvatarUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
     dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,
     activeUserIds, isUserOnline
   ]);

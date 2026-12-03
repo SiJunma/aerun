@@ -126,7 +126,7 @@ const TopicFormPage = () => {
       mounted = false;
       characterUnsub();
     };
-  }, [categoryId, user, settings, hasPermission, PERMISSIONS, category]);
+  }, [categoryId, user, settings, hasPermission, PERMISSIONS, category, categories]);
 
   useEffect(() => {
     if (!draftLoaded) return;
@@ -155,18 +155,18 @@ const TopicFormPage = () => {
     e.preventDefault();
     setTitleTouched(true);
     if (submitting) return;
-    if (!submitInFlightRef.current.tryEnter()) return;
+    if (!submitInFlightRef.current.begin()) return;
 
     if (!title.trim()) {
-      submitInFlightRef.current.exit();
+      submitInFlightRef.current.end();
       return;
     }
     if (!content.trim()) {
-      submitInFlightRef.current.exit();
+      submitInFlightRef.current.end();
       return;
     }
     if (!user && !guestNickname.trim()) {
-      submitInFlightRef.current.exit();
+      submitInFlightRef.current.end();
       return;
     }
 
@@ -207,9 +207,13 @@ const TopicFormPage = () => {
       }
       showToast(err?.message || t('topic_form.create_error'), 'danger');
     } finally {
+      // The latch is released here, not only on the validation exits above:
+      // without this, one failed createTopic() would leave it busy and
+      // silently block every later submit (begin() would keep returning false).
+      submitInFlightRef.current.end();
       setSubmitting(false);
     }
-  }, [title, description, content, selectedCharacterId, pinFirstPost, guestNickname, submitting, user, characters, categoryId, hasPermission, PERMISSIONS, settings, navigate, showToast, t]);
+  }, [title, description, content, selectedCharacterId, pinFirstPost, guestNickname, submitting, user, characters, categoryId, navigate, showToast, t, markTopicRead, scheduleForumStateRefresh]);
 
   if (!category) {
     return (

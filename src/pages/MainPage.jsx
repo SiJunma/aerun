@@ -11,6 +11,8 @@ import ForumEmptyState from '../components/common/ForumEmptyState';
 import { resolveField } from '../utils/text';
 import { toMillis, unreadFloor } from '../utils/dates';
 import { usePageTitle } from '../contexts/TitleProvider';
+import { subscribeToForumMutations } from '../api/cross-tab';
+import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
 
 const MainPage = () => {
   const { t, lang } = useI18n();
@@ -27,7 +29,7 @@ const MainPage = () => {
   // as often: once, by the provider that already has to re-read it on sign-in,
   // sign-out and role change. `categories` is filtered by canViewCategory on the
   // SERVER, so there is no client-side role check to repeat here.
-  const { user, profile, categories, categoryGroups, readMap, forumStateLoading, forumStateError, refreshForumState } = useAuth();
+  const { user, profile, categories, categoryGroups, readMap, forumStateLoading, forumStateError, refreshForumState, scheduleForumStateRefresh } = useAuth();
   const [timeoutExpired, setTimeoutExpired] = useState(false);
   const { setPageTitle } = usePageTitle();
 
@@ -36,6 +38,31 @@ const MainPage = () => {
   useEffect(() => {
     setPageTitle('');
   }, [setPageTitle]);
+
+  // Live index: the main page used to render the forum state it opened with
+  // and never refresh it — a post published anywhere (this browser's other
+  // tab, or another member entirely) left the last-post lines and counters
+  // stale until a remount. Two nudges feed the SAME single index re-read
+  // the provider already makes (no second loop, no half-pair race — that is
+  // why subscribeToForumIndex was removed, and this does not bring it back):
+  // a sibling tab's mutation via BroadcastChannel, and any member's post via
+  // the server's topic.post signal. Both funnel through the debounced
+  // scheduleForumStateRefresh, so a burst of posts costs one read.
+  // Guests cannot receive signals (see canReceiveSignals) — for them only
+  // the sibling-tab nudge applies; the index otherwise refreshes on mount
+  // as before.
+  useEffect(() => {
+    const unsubCrossTab = subscribeToForumMutations(() => scheduleForumStateRefresh());
+    const unsubRealtime = canReceiveSignals()
+      ? subscribeToRealtimeSignals((signalTopic) => {
+          if (signalTopic === 'topic.post') scheduleForumStateRefresh();
+        })
+      : () => {};
+    return () => {
+      unsubCrossTab();
+      unsubRealtime();
+    };
+  }, [scheduleForumStateRefresh]);
 
   // While a logged-in user's profile is still loading from Firestore, treat as loading
   // to prevent a flash of content with wrong permissions (profile=null → role='player', then
@@ -247,7 +274,7 @@ const MainPage = () => {
         }
 
         return (
-          <main id="forum-main" className="forum-main">
+          <main id="forum-main" className="forum-main list-enter">
             {groupsWithCats.map(group =>
               renderCategoryGroup(
                 visibleCats.filter(cat => cat.group_id === group.id),

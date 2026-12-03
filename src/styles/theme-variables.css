@@ -30,6 +30,14 @@ body {
    --forum-footer-bg: var(--footer-bg);
    --link-hover-color: var(--nav-link-hover-color);
 
+   /* ── Motion tokens ────────────────────────────────────────────── */
+   /* Short durations for enter/hover animations. New animation code
+      reads these instead of hardcoding durations; existing rules are
+      left as they are. */
+   --motion-duration-fast: 150ms;
+   --motion-duration-medium: 300ms;
+   --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+
    /* ── Semantic status colors (for badges, alerts, etc.) ──────── */
    --success-bg: #d1e7dd;
    --success-text: #0f5132;
@@ -39,8 +47,6 @@ body {
    --danger-border: #f5c2c7;
    --forum-footer-text: var(--secondary-color);
    --forum-footer-border: var(--footer-border);
-   --forum-announcement-bg: var(--card-bg);
-   --forum-announcement-border: var(--border-color);
    --forum-status-maintenance-bg: #dc3545;
    --forum-status-maintenance-text: #ffffff;
 
@@ -374,6 +380,16 @@ body {
    --topic-reply-notice-icon-max-width: 400px;
    --topic-reply-notice-gap: 1rem;
 
+   /* ── Inline reply form tokens (Sprint 2) ───────────────────── */
+   --topic-reply-inline-bar-bg: var(--nav-bg);
+   --topic-reply-inline-bar-text: var(--topic-reply-header-text);
+   --topic-reply-inline-btn-border: rgba(255, 255, 255, 0.2);
+   --topic-reply-inline-btn-hover-bg: rgba(255, 255, 255, 0.15);
+   --topic-reply-shadow-inline: 0 4px 16px rgba(0, 0, 0, 0.12);
+    --topic-reply-shadow-pill: 0 4px 18px rgba(0, 0, 0, 0.2);
+    --topic-reply-toast-btn-bg: rgba(255, 255, 255, 0.2);
+    --topic-reply-toast-btn-border: rgba(255, 255, 255, 0.4);
+
    --topic-actions-row-padding-x: 0.5rem;
    --topic-actions-row-padding-x-md: 0;
    --topic-actions-row-margin-top: 1.5rem;
@@ -442,6 +458,8 @@ body {
    --author-name-color: #94a3b8;
    --last-post-name-color: #94a3b8;
    --author-date-color: #b0b0b0;
+   /* Footer text keeps the old .footer-custom dark colour. */
+   --forum-footer-text: #94a3b8;
    --forum-description-color: #b0b0b0;
    --stats-item-muted: #b0b0b0;
    --topic-pinned-color: #ffc107;
@@ -485,6 +503,16 @@ body {
    --management-toolbar-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
    --quote-border-color: #334155;
 
+   /* ── Inline reply form tokens (Sprint 2) ───────── */
+   --topic-reply-inline-bar-bg: var(--nav-bg);
+   --topic-reply-inline-bar-text: var(--topic-reply-header-text);
+   --topic-reply-inline-btn-border: rgba(255, 255, 255, 0.2);
+   --topic-reply-inline-btn-hover-bg: rgba(255, 255, 255, 0.15);
+   --topic-reply-shadow-inline: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --topic-reply-shadow-pill: 0 4px 18px rgba(0, 0, 0, 0.35);
+    --topic-reply-toast-btn-bg: rgba(255, 255, 255, 0.2);
+    --topic-reply-toast-btn-border: rgba(255, 255, 255, 0.4);
+
    --link-hover-color: #ffffff;
    --success-bg: #0f5132;
    --success-text: #d1e7dd;
@@ -504,6 +532,8 @@ body {
    --management-toolbar-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
    --stats-item-muted: #6c757d;
    --topic-meta-color: #475569;
+   /* Footer text keeps the old .footer-custom light colour. */
+   --forum-footer-text: var(--text-color);
 }
 
 [data-theme='neutral'] {
@@ -511,6 +541,9 @@ body {
    --topic-post-muted-color: #5c4b3a;
    --topic-post-strong-color: #382d1d;
    --forum-description-color: #8c7a6b;
+   /* Footer text keeps the old .footer-custom neutral colour: --secondary-color
+     (#5c4b3a) is unreadable on the dark-brown footer background (#2c241a). */
+   --forum-footer-text: #a68a64;
    --stats-item-muted: #8c7a6b;
    --last-post-name-color: #6c5b4b;
    --stat-user-default-color: #8c7152;
@@ -526,6 +559,14 @@ body {
    --topic-pinned-color: #78350f;
    --topic-locked-color: #b91c1c;
    --quote-border-color: #666;
+   --topic-reply-inline-bar-bg: var(--nav-bg);
+   --topic-reply-inline-bar-text: var(--topic-reply-header-text);
+   --topic-reply-inline-btn-border: rgba(255, 255, 255, 0.2);
+   --topic-reply-inline-btn-hover-bg: rgba(255, 255, 255, 0.15);
+   --topic-reply-shadow-inline: 0 4px 16px rgba(0, 0, 0, 0.2);
+   --topic-reply-shadow-pill: 0 4px 18px rgba(0, 0, 0, 0.25);
+   --topic-reply-toast-btn-bg: rgba(255, 255, 255, 0.2);
+   --topic-reply-toast-btn-border: rgba(255, 255, 255, 0.4);
    --footer-post-header-bg: #f8f4ec;
    --mini-pagination-hover-color: #fffcf5;
    --forum-view-btn-primary-bg: #8c7a6b;

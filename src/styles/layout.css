@@ -3,7 +3,7 @@
  *
  * Implements semantic structure from SPEC_forum-index-theme-dom.md:
  * #forum-wrapper, #forum, #forum-header, #forum-title, #forum-nav,
- * #forum-user-links, #forum-status, #forum-announcement, #forum-about.
+ * #forum-user-links, #forum-status, #forum-banner, #forum-about.
  *
  * Consumes only the semantic aliases from theme-variables.css (e.g.
  * --forum-name-color). Never reference a base token (var(--text-color),
@@ -46,12 +46,6 @@
 .forum-title {
   display: flex;
   align-items: center;
-}
-
-.forum-logo {
-  height: 32px;
-  width: auto;
-  object-fit: contain;
 }
 
 .forum-name {
@@ -148,6 +142,7 @@
   height: 6px;
   border-radius: 50%;
   background-color: #000000;
+  margin-right: 0.25rem;
   animation: pulse 1.5s infinite;
 }
 
@@ -169,9 +164,8 @@
   border: none;
 }
 
-#forum-announcement,
-.forum-announcement {
-  margin-bottom: 0;
+.forum-custom-footer {
+  margin-bottom: 0.5rem;
 }
 
 /* ── Footer ─────────────────────────────────────────────────── */
@@ -183,4 +177,13 @@
   padding: 0.75rem 1rem;
   text-align: center;
   margin-top: auto;
+  flex-shrink: 0;
+}
+
+/* Copyright line: replaces Bootstrap's .mb-0 .small — same zero margins,
+   but a full 14px, never smaller, in the theme footer text colour. */
+.forum-about__copyright {
+  margin: 0;
+  font-size: 14px;
+  color: var(--forum-footer-text);
 }

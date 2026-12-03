@@ -1,5 +1,5 @@
-import React from 'react';
-import { User, Keyboard, FilePen, Lock, MessageSquareOff } from 'lucide-react';
+import React, { useImperativeHandle, useEffect, useRef } from 'react';
+import { User, Keyboard, FilePen, Lock, MessageSquareOff, Minimize2, ArrowDownToLine } from 'lucide-react';
 import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
@@ -30,9 +30,32 @@ export const TopicReplyComposer = React.forwardRef(({
   hasPermission,
   PERMISSIONS,
   computedMaxChars,
-  t
+  t,
+  placement,
+  onResetToBottom,
+  onToggleCollapse,
 }, ref) => {
   const replyEditorRef = React.useRef(null);
+
+  // Expose focus method to parent via ref
+  useImperativeHandle(ref, () => ({
+    focus: () => replyEditorRef.current?.focus(),
+  }));
+
+  // Auto-focus editor when form moves to inline mode (e.g., after clicking "Quote")
+  const prevIsInlineRef = useRef(false);
+  useEffect(() => {
+    const isInline = placement?.mode === 'inline';
+    if (!prevIsInlineRef.current && isInline) {
+      // Small delay to ensure the portal has moved and the editor is in the DOM
+      requestAnimationFrame(() => {
+        // preventScroll: true avoids browser jumping to the form's old position
+        // (still at bottom) before the portal commit; our scroll effect handles it.
+        replyEditorRef.current?.focus({ preventScroll: true });
+      });
+    }
+    prevIsInlineRef.current = isInline;
+  }, [placement?.mode]);
 
   // Spectator mode / no permission
   if (!hasPermission(PERMISSIONS.POST_REPLY, { category })) {
@@ -93,13 +116,84 @@ export const TopicReplyComposer = React.forwardRef(({
 
   const canUseMasks = user && hasPermission(PERMISSIONS.USE_MASKS, { category }) && (settings?.enableCharacters !== false);
 
+  const isInline = placement?.mode === 'inline';
+  const isCollapsed = placement?.isCollapsed === true;
+
+  // Collapsed pill (shown when collapsed) - either pill OR form, not both
+  const collapsedPill = isCollapsed ? (
+    <div className="topic-reply__collapsed-pill">
+      <FilePen size={16} className="topic-reply__collapsed-pill-icon" />
+      <span className="topic-reply__collapsed-pill-text">
+        {t?.('forum.reply_collapsed_draft') || 'Reply minimized'}
+        {replyContent.trim() && ` (${replyContent.trim().length} ${t?.('forum.chars_short') || 'chars'})`}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={onToggleCollapse}
+        aria-label={t?.('forum.expand') || 'Expand'}
+      >
+        {t?.('forum.expand') || 'Развернуть'}
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={onResetToBottom}
+        aria-label={t?.('forum.move_to_bottom') || 'Move to bottom'}
+      >
+        {t?.('forum.to_bottom') || 'В конец'}
+      </Button>
+    </div>
+  ) : null;
+
+  // Inline header controls (shown when in inline mode and not collapsed)
+  const inlineHeaderControls = isInline && !isCollapsed ? (
+    <div className="topic-reply__header-controls">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={onToggleCollapse}
+        aria-label={t?.('forum.collapse') || 'Collapse'}
+        title={t?.('forum.collapse') || 'Свернуть'}
+        leftIcon={<Minimize2 size={16} />}
+      >
+        {t?.('forum.collapse') || 'Свернуть'}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={onResetToBottom}
+        aria-label={t?.('forum.move_to_bottom') || 'Move to bottom'}
+        title={t?.('forum.to_bottom') || 'В конец'}
+        leftIcon={<ArrowDownToLine size={16} />}
+      >
+        {t?.('forum.to_bottom') || 'В конец'}
+      </Button>
+    </div>
+  ) : null;
+
+  // When collapsed, render only the pill, not the form
+  if (isCollapsed) {
+    return (
+      <>
+        {collapsedPill}
+      </>
+    );
+  }
+
   return (
-    <div className="mt-5" ref={ref} id="reply-composer-form">
-      <div className="topic-reply__card">
-        <div className="topic-reply__header">
-          <h5 className="topic-reply__title">{t?.('forum.create_post') || 'Reply'}</h5>
-        </div>
-        <div className="topic-reply__body">
+    <>
+      <div className={`${isInline ? ' topic-reply--inline' : ''}`} ref={ref} id="reply-composer-form">
+        <div className="topic-reply__card">
+          <div className="topic-reply__header">
+            <h5 className="topic-reply__title">{t?.('forum.create_post') || 'Reply'}</h5>
+            {inlineHeaderControls}
+          </div>
+          <div className="topic-reply__body">
           <form onSubmit={handleReply}>
             {!user && (
               <div className="topic-reply__field">
@@ -185,8 +279,9 @@ export const TopicReplyComposer = React.forwardRef(({
             </div>
           </form>
         </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 });
 

@@ -1,11 +1,17 @@
 package pocketbase
 
-// Avatar upload (PUT /api/aerun/me/avatar).
+// Avatar upload (PUT /api/aerun/me/avatar and PUT /api/aerun/users/{id}/avatar).
 //
 // The browser cannot do this itself: the `users` collection has a nil UpdateRule
 // (deny-by-default, plan invariant 2), so `pb.collection('users').update(...)`
 // is refused by PocketBase before it reaches any field. The only writer of
 // `users.avatar` is this command, exactly as the legacy Storage write was.
+//
+// The per-user path mirrors the self path: same multipart contract (a `file`
+// part, sniffed from the bytes), same two-save writer, same response shape.
+// It is gated on `edit_others_avatars` plus the shared staff rank matrix
+// (staff_authority.go), like the per-user delete in avatar_delete.go, and
+// refuses self-targets — your own avatar belongs on /me/avatar.
 //
 // Why this replaces the data-URL path: `avatar_url` is a TextField capped at
 // 512 characters, and an inline `data:image/...;base64,...` avatar is tens of
@@ -43,11 +49,6 @@ const (
 	// 2 MB cap (AvatarUploader) and sits well under the 5 MB FileField limit, so
 	// an oversized request is refused before it is buffered rather than after.
 	avatarUploadMaxBytes int64 = 2 << 20
-	// avatarUploadMaxBodyBytes is the ceiling for the whole request body. The
-	// multipart envelope (boundary lines, part headers, the trailing boundary)
-	// adds a few hundred bytes over the file itself, so the body cap carries
-	// headroom and the exact file limit is enforced on the parsed part.
-	avatarUploadMaxBodyBytes = avatarUploadMaxBytes + 16*1024
 )
 
 // uploadMyAvatarHandler stores a new avatar for the caller's own account and
@@ -76,6 +77,66 @@ func uploadMyAvatarHandler(e *core.RequestEvent) error {
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
+		"avatar_url": avatarURL,
+		"request_id": requestIDFrom(e),
+	})
+}
+
+// uploadUserAvatarHandler stores a new avatar for ANOTHER account and
+// rewrites avatar_url to point at it.
+//
+// The shape follows the neighbouring staff-on-another-account commands
+// (changeUserNicknameHandler, updateUserProfileHandler, and the per-user
+// delete in avatar_delete.go): the target travels in the path as {id}, the
+// permission is checked in the handler, and the staff rank matrix decides
+// WHOM the permission may be aimed at. Guests get 401. The target's STATUS
+// is never checked here: a soft-deleted, pending or banned target is edited
+// by the same permission and rank checks as an active one — only the rights
+// govern, never the status. A missing record answers 404; that is the only
+// 404 on this path.
+//
+// Like the self upload, this writes no audit row: the upload never has, and
+// the audit contract for staff avatar writes is the delete's. If staff
+// overwrites ever need a trail, that is a separate decision, not a silent
+// new action type.
+func uploadUserAvatarHandler(e *core.RequestEvent) error {
+	record := e.Auth
+	if record == nil {
+		return router.NewUnauthorizedError("authentication is required for this action", nil)
+	}
+	if record.Collection().Name != usersCollectionName {
+		return router.NewForbiddenError("this endpoint serves forum accounts only", nil)
+	}
+	acc := AccessFrom(e)
+	if !auth.Has(acc.Permissions, auth.PermEditOthersAvatars) {
+		return forbiddenError("you are not allowed to change other members' avatars")
+	}
+
+	targetID := e.Request.PathValue("id")
+	target, err := e.App.FindRecordById(usersCollectionName, targetID)
+	if err != nil || target == nil {
+		return notFoundError("user not found")
+	}
+	// One's own avatar is never a staff-path target: it belongs on
+	// /me/avatar, next to the upload the caller already owns.
+	if targetID == record.Id {
+		return forbiddenError("you cannot change your own avatar here; use /me/avatar")
+	}
+	if err := checkStaffRank(e.App, acc.Role, auth.Role(target.GetString("role")), staffRankMessages{
+		targetAbove: "you cannot change the avatar of a higher-ranked account",
+		notLower:    "you can only change the avatar of a strictly lower-ranked account",
+		notStaff:    "you are not allowed to change other members' avatars",
+	}); err != nil {
+		return err
+	}
+
+	avatarURL, err := storeOwnedAvatar(e, target, avatarFieldName)
+	if err != nil {
+		return err
+	}
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"id":         target.Id,
 		"avatar_url": avatarURL,
 		"request_id": requestIDFrom(e),
 	})
@@ -136,20 +197,35 @@ func storeOwnedAvatar(e *core.RequestEvent, record *core.Record, field string) (
 // the sniffed extension (avatarFileName) precisely so PocketBase serves the
 // right Content-Type back.
 func readAvatarUpload(e *core.RequestEvent) ([]byte, error) {
-	if e.Request.ContentLength > avatarUploadMaxBodyBytes {
-		return nil, validationError("avatar exceeds the maximum allowed size")
+	return readImageUpload(e, "avatar")
+}
+
+// readImageUpload extracts and bounds a multipart "file" upload labeled by
+// `kindLabel` (e.g. "avatar" or "favicon"), capped at the avatar ceiling.
+func readImageUpload(e *core.RequestEvent, kindLabel string) ([]byte, error) {
+	return readImageUploadMax(e, kindLabel, avatarUploadMaxBytes)
+}
+
+// readImageUploadMax is readImageUpload with an explicit per-file ceiling, for
+// uploads whose limit is not the avatar's 2 MB — card backgrounds allow
+// 10 MB. The body ceiling stays 16 KB above the file ceiling, and the exact
+// file limit is enforced on the parsed part, exactly as readImageUpload does.
+func readImageUploadMax(e *core.RequestEvent, kindLabel string, maxFileBytes int64) ([]byte, error) {
+	maxBodyBytes := maxFileBytes + 16*1024
+	if e.Request.ContentLength > maxBodyBytes {
+		return nil, validationError(kindLabel + " exceeds the maximum allowed size")
 	}
 
-	e.Request.Body = http.MaxBytesReader(e.Response, e.Request.Body, avatarUploadMaxBodyBytes)
-	if err := e.Request.ParseMultipartForm(avatarUploadMaxBodyBytes); err != nil {
+	e.Request.Body = http.MaxBytesReader(e.Response, e.Request.Body, maxBodyBytes)
+	if err := e.Request.ParseMultipartForm(maxBodyBytes); err != nil {
 		// Distinguish "too big" from "not multipart": a body that hit the
 		// reader cap is a size problem, and saying otherwise sends the user
 		// hunting a content-type bug they do not have.
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			return nil, validationError("avatar exceeds the maximum allowed size")
+			return nil, validationError(kindLabel + " exceeds the maximum allowed size")
 		}
-		return nil, validationError("avatar must be sent as multipart/form-data")
+		return nil, validationError(kindLabel + " must be sent as multipart/form-data")
 	}
 
 	// FormFile returns the already-opened part, so there is nothing to Open.
@@ -159,25 +235,25 @@ func readAvatarUpload(e *core.RequestEvent) ([]byte, error) {
 	}
 	defer src.Close()
 
-	if header.Size > avatarUploadMaxBytes {
-		return nil, validationError("avatar exceeds the maximum allowed size")
+	if header.Size > maxFileBytes {
+		return nil, validationError(kindLabel + " exceeds the maximum allowed size")
 	}
 
 	// One byte over the limit is read so a body that only reveals its true
 	// size at the end is caught here rather than silently truncated.
-	data, err := io.ReadAll(io.LimitReader(src, avatarUploadMaxBytes+1))
+	data, err := io.ReadAll(io.LimitReader(src, maxFileBytes+1))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			return nil, validationError("avatar exceeds the maximum allowed size")
+			return nil, validationError(kindLabel + " exceeds the maximum allowed size")
 		}
-		return nil, validationError("the uploaded avatar could not be read")
+		return nil, validationError("the uploaded " + kindLabel + " could not be read")
 	}
-	if int64(len(data)) > avatarUploadMaxBytes {
-		return nil, validationError("avatar exceeds the maximum allowed size")
+	if int64(len(data)) > maxFileBytes {
+		return nil, validationError(kindLabel + " exceeds the maximum allowed size")
 	}
 	if len(data) == 0 {
-		return nil, validationError("the uploaded avatar is empty")
+		return nil, validationError("the uploaded " + kindLabel + " is empty")
 	}
 	return data, nil
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/config"
+	"github.com/SiJunma/aerun/backend/internal/migrations"
 )
 
 const (
@@ -55,6 +56,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 	// sees. Raising the timeout alone postpones it; keeping the stream
 	// warm is what stops it.
 	pb.OnServe().BindFunc(func(se *core.ServeEvent) error {
+		setGeoIPDataDir(se.App.DataDir())
 		registerRealtimeKeepalive(se.App)
 		logger.Info("realtime keepalive hook registered")
 		se.Router.BindFunc(assignRequestID)
@@ -82,11 +84,22 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerIdempotencyPruneCron(se.App); err != nil {
 			return err
 		}
+		// Visits and retention crons (§7.2 of PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
+		if err := registerVisitsDailyAggregationCron(se.App); err != nil {
+			return err
+		}
+		if err := registerVisitsRetentionCron(se.App); err != nil {
+			return err
+		}
 		// Fail fast on a binary/data-directory mismatch. touchMemberLastSeen
 		// cannot report this: it is best-effort by design, so a missing column
 		// would degrade the members table to registration dates with a 200 on
 		// every heartbeat and no other signal anywhere.
 		if err := verifyPresenceSchema(se.App); err != nil {
+			return err
+		}
+		// Ensure VAPID keys exist for Web Push (migration 1780100000).
+		if err := ensureVAPIDKeys(se.App); err != nil {
 			return err
 		}
 		if err := verifyDeletedUserSchema(se.App); err != nil {
@@ -97,6 +110,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		// Snapshot restores that predate migration 1770000000 are repaired by an
 		// explicit operator migration with a report, never by silent runtime code.
 		if err := verifyAuthorRefSchema(se.App); err != nil {
+			return err
+		}
+		// Seed legacy smile packs into the new collections (idempotent: skipped
+		// if groups/items already exist).
+		if err := seedSmilesOnBootstrap(se.App); err != nil {
 			return err
 		}
 		// Sprint 2 task 3: the Google login follows the environment on every
@@ -137,6 +155,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		// (bug O9: deleted account's email re-added, 403 after the
 		// fact). See registerOAuth2RejectedDeletedHook.
 		registerOAuth2RejectedDeletedHook(se.App)
+		registerIPBanAuthHook(se.App)
 		return se.Next()
 	})
 
@@ -186,6 +205,14 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		}
 		if cfg.MailMode == MailModeDisabled {
 			settings.SMTP.Enabled = false
+		}
+		// Trusted proxy headers: without them RealIP() falls back to the
+		// direct TCP peer (Caddy on 127.0.0.1), so every visit recorded ip
+		// 127.0.0.1 and GeoIP returned XX / Local Network for real visitors
+		// on production. See trusted_proxy.go for the chain and the trust
+		// model; the reconcile itself saves when the stored config differs.
+		if err := configureTrustedProxy(pb); err != nil {
+			return err
 		}
 		return pb.Save(settings)
 	})
@@ -304,10 +331,30 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 
 	// Global forum settings (public snapshot read, admin write)
 	group.GET("/settings", getGlobalSettingsHandler)
+	// Dynamic PWA manifest and icon redirects (migration 1780100001):
+	// public, no auth — browsers fetch the manifest before anyone signs in.
+	group.GET("/manifest.webmanifest", getManifestHandler)
+	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
 	group.PATCH("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.PUT("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	// Design force (brief «Форс дизайна», §4). Admin-only, same permission
+	// as the settings write. No enforceIdempotency: the frontend calls it
+	// with a plain sendApi POST and no Idempotency-Key, and the operation
+	// is convergent by construction (enable-while-enabled is a no-op, so a
+	// retried request cannot bump the version or rewrite twice).
+	group.POST("/settings/design-force", updateDesignForceHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+
+	// Admin secrets & integrations (MaxMind license key, Google OAuth2, SMTP, IP salt).
+	// Strictly gated on PermManageForum; values never appear in public GET /settings.
+	group.GET("/admin/secrets", getAdminSecretsHandler(cfg)).
+		BindFunc(RequirePermission(auth.PermManageForum))
+	group.PATCH("/admin/secrets", updateAdminSecretsHandler(cfg)).
+		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.POST("/admin/geoip/download", downloadGeoIPHandler).
+		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 
 	// Identity placeholder image upload (plan I5/D2). No enforceIdempotency:
 	// that middleware buffers the body and caps it at 512 KB, which a multipart
@@ -315,12 +362,24 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// replace on a single-select FileField, so it is safe without the envelope.
 	group.PUT("/admin/settings/placeholder/{kind}", uploadIdentityPlaceholderHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.PUT("/admin/settings/favicon", uploadSettingsFaviconHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.PUT("/admin/settings/spinner", uploadSettingsSpinnerHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+	// PWA icon upload (migration 1780100001). No enforceIdempotency: the
+	// middleware buffers the body and caps it at 512 KB, which a multipart
+	// image can never satisfy (same reasoning as the favicon).
+	group.PUT("/admin/settings/pwa-icon/{kind}", uploadPWAIconHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
 
 	group.GET("/me", meHandler)
 	group.PUT("/me/settings", updateSettingsHandler)
 	// No enforceIdempotency: that middleware buffers the body and caps it at
 	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
 	group.PUT("/me/avatar", uploadMyAvatarHandler)
+	// No enforceIdempotency: the delete is a convergent clear — a retried
+	// request returns the same 200 with an empty avatar_url (see avatar_delete.go).
+	group.DELETE("/me/avatar", deleteMyAvatarHandler)
 	// Nicknames. Self-service needs no route-level permission: the handler
 	// checks `edit_self_nickname` so a role that has it revoked by the status
 	// narrowing is refused, and the rank matrix lives in the handler because
@@ -332,6 +391,15 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// profile_commands.go for the two ways that failed.
 	group.PATCH("/me/profile", updateMyProfileHandler)
 	group.PATCH("/users/{id}/profile", updateUserProfileHandler).BindFunc(enforceIdempotency)
+	// Avatars of other members. No enforceIdempotency: the delete is a
+	// convergent clear — a retried request returns the same 200 with an empty
+	// avatar_url (see avatar_delete.go). The handler checks
+	// `edit_others_avatars` and the staff rank matrix, like the nickname and
+	// profile commands above it.
+	group.DELETE("/users/{id}/avatar", deleteUserAvatarHandler)
+	// No enforceIdempotency: that middleware buffers the body and caps it at
+	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
+	group.PUT("/users/{id}/avatar", uploadUserAvatarHandler)
 
 	// Sign-in credentials. The legacy Security tab called
 	// pb.collection('users').update(), which this backend refuses by design
@@ -351,6 +419,15 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/admin/users", adminListUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/{id}", adminDeleteUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	// DELETE /admin/users/{id}/posts is the standalone "delete all posts"
+	// half of the user delete (see adminDeleteUserPostsHandler). It carries
+	// neither RequirePermission nor enforceIdempotency: the gate is
+	// `delete_users`, checked in the handler — a moderator holds
+	// `delete_others_posts` but not `delete_users`, so the moderator key
+	// does not open it — and a repeat call converges to 200 with zeros,
+	// like the avatar delete, so there is nothing for an idempotency
+	// envelope to protect.
+	group.DELETE("/admin/users/{id}/posts", adminDeleteUserPostsHandler)
 	group.PATCH("/admin/users/bulk", adminBulkUpdateUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/bulk", adminBulkDeleteUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.POST("/admin/users/content-counts", adminUsersContentCountsHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
@@ -375,7 +452,54 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/designs/{id}", getDesignHandler)
 	group.POST("/designs", createDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+	group.PUT("/designs/{id}/favicon", uploadDesignFaviconHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/designs/{id}/spinner", uploadDesignSpinnerHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/designs/{id}/background/{kind}", uploadDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/designs/{id}", deleteDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+
+	// Forum assets (Appearance → Forum Assets): admin-uploaded images for
+	// use across the forum. Uploads are multipart and carry no
+	// enforceIdempotency, like the design uploads; delete is idempotent.
+	group.GET("/forum-assets", listForumAssetsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.POST("/forum-assets", uploadForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.GET("/forum-assets/stats", forumAssetsStatsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.DELETE("/forum-assets/{id}", deleteForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+
+	// Smiles customization: default packs (public read + admin CRUD) and per-user
+	// custom smiles by URL. Multipart item upload omits enforceIdempotency (5 MB cap).
+	group.GET("/smiles", listSmilesHandler)
+	group.GET("/admin/smiles", adminListSmilesHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.POST("/admin/smiles/groups", adminCreateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PUT("/admin/smiles/groups/reorder", adminReorderSmileGroupsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/smiles/groups/{id}", adminUpdateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/smiles/groups/{id}", adminDeleteSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.POST("/admin/smiles/items", adminUploadSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.PUT("/admin/smiles/items/reorder", adminReorderSmileItemsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/smiles/items/{id}", adminUpdateSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/smiles/items/{id}", adminDeleteSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+
+	group.GET("/me/smiles", listMySmilesHandler)
+	group.POST("/me/smiles", createMySmileHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/me/smiles/groups/rename", renameMySmileGroupHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/smiles/groups", deleteMySmileGroupHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/me/smiles/{id}", updateMySmileHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/smiles/{id}", deleteMySmileHandler).BindFunc(enforceIdempotency)
+
+	// Default (built-in) design cards: the three seeded themes as their own
+	// surface (PLAN_DESIGNS_TAB_SURFACES.md §3.2). Public list/get, admin
+	// PATCH; create and delete are refused with 405 — the cards are seeded
+	// by migration and undeletable. Uploads follow the design pattern and
+	// carry no enforceIdempotency (multipart, same as the favicon).
+	group.GET("/default-designs", listDefaultDesignsHandler)
+	group.GET("/default-designs/{key}", getDefaultDesignHandler)
+	group.POST("/default-designs", createDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PATCH("/default-designs/{key}", updateDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+	group.PUT("/default-designs/{key}/favicon", uploadDefaultDesignFaviconHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/spinner", uploadDefaultDesignSpinnerHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/background/{kind}", uploadDefaultDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/placeholder/{kind}", uploadDefaultDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.DELETE("/default-designs/{key}", deleteDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 
 	group.GET("/category-groups", listCategoryGroupsHandler)
 	group.POST("/category-groups", createCategoryGroupHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
@@ -544,6 +668,16 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/me/notifications/{id}/archive", archiveNotificationHandler)
 	group.GET("/me/unread-counts", getUnreadCountsHandler)
 
+	// Web Push subscription management (migration 1780100000)
+	group.GET("/me/push/vapid-public-key", getVAPIDPublicKeyHandler)
+	group.POST("/me/push/subscribe", subscribePushHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/push/subscribe", unsubscribePushHandler).BindFunc(enforceIdempotency)
+	group.GET("/me/push/subscriptions", listPushSubscriptionsHandler)
+	group.DELETE("/me/push/subscriptions/{id}", deletePushSubscriptionHandler).BindFunc(enforceIdempotency)
+	// Debug test push: deliberately no idempotency binding — every press is
+	// meant to send again (see testPushHandler).
+	group.POST("/me/push/test", testPushHandler)
+
 	group.GET("/admin/outbox-events", adminListOutboxEventsHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
 	group.POST("/admin/outbox-events/{id}/retry", adminRetryOutboxEventHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
 
@@ -551,4 +685,33 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/admin/email-templates", getEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PUT("/admin/email-templates", putEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.POST("/admin/email-templates/test", testEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+
+	// Visits & Analytics routes (PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
+	group.POST("/telemetry/visit", telemetryVisitHandler)
+	group.GET("/admin/analytics/dashboard", adminAnalyticsDashboardHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/topics", adminAnalyticsTopicsHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/visits", adminAnalyticsVisitsHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/ip-dossier", adminAnalyticsIPDossierHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/suspicious", adminAnalyticsSuspiciousHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/users/{id}/ips", adminUserIPsHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+
+	// IP Bans management
+	group.POST("/admin/ip-bans", adminCreateIPBanHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
+	group.POST("/admin/ip-bans/{id}/unban", adminUnbanIPHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
+	group.GET("/admin/ip-bans", adminListIPBansHandler).BindFunc(RequirePermission(auth.PermManageIPBans))
+}
+
+// seedSmilesOnBootstrap seeds the three legacy smile packs into the
+// smile_groups / smile_items collections. It is idempotent: existing
+// groups and items are skipped, so it is safe to call on every startup.
+func seedSmilesOnBootstrap(app core.App) error {
+	groupsCol, err := app.FindCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil || groupsCol == nil {
+		return nil // collections not yet created (migrations run before OnServe)
+	}
+	itemsCol, err := app.FindCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil || itemsCol == nil {
+		return nil
+	}
+	return migrations.SeedLegacySmiles(app, groupsCol, itemsCol)
 }

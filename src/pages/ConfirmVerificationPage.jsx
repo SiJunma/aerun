@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Container, Card, Button, Spinner, Alert } from 'react-bootstrap';
+import { Container, Card, Button, Alert } from 'react-bootstrap';
 import { CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { confirmEmailVerification } from '../api/account-credentials';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const ConfirmVerificationPage = () => {
   const { token } = useParams();
@@ -55,7 +56,7 @@ const ConfirmVerificationPage = () => {
 
           {loading && (
             <div className="py-4">
-              <Spinner animation="border" variant="primary" className="mb-3" />
+              <ForumSpinner className="forum-spinner--gap-bottom" />
               <p className="text-muted">
                 {t('forum.verifying_email')}
               </p>

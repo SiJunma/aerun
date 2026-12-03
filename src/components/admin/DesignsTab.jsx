@@ -1,67 +1,611 @@
-import React, { useState } from 'react';
-import { Card, Button, Badge, Form, Row, Col } from 'react-bootstrap';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft } from 'lucide-react';
 import ForumModal from '../common/ForumModal';
-import { useI18n } from '../../contexts/I18nProvider';
-import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette } from 'lucide-react';
-import { createDesign, updateDesign, deleteDesign } from '../../api/designs';
-import { useToast } from '../../contexts/ToastProvider';
 import ConfirmModal from '../common/ConfirmModal';
+import { useI18n } from '../../contexts/I18nProvider';
+import { useToast } from '../../contexts/ToastProvider';
+import { useAuth } from '../../contexts/AuthProvider';
+import {
+  createDesign,
+  updateDesign,
+  deleteDesign,
+  uploadDesignFavicon,
+  uploadDesignSpinner,
+  uploadDesignBackground,
+  uploadDesignPlaceholder,
+  updateDefaultDesign,
+  uploadDefaultDesignBackground,
+  uploadDefaultDesignPlaceholder,
+  uploadDefaultDesignFavicon,
+  uploadDefaultDesignSpinner,
+  resolveDesignBaseTheme,
+  loadDesignForEdit,
+} from '../../api/designs';
+import { uploadSettingsFavicon, uploadSettingsSpinner, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
+import { validateCode } from './codeValidation';
+import { resolveAvatarUrl } from '../../api/avatars';
+import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
+import FaviconUploader from './FaviconUploader';
+import SpinnerUploader from './SpinnerUploader';
+import AvatarUploader from '../common/AvatarUploader';
+import CodeEditorField from './CodeEditorField';
+import RawHtml from '../common/RawHtml';
+import './DesignsTab.css';
 
-const DesignsTab = ({ designs, settings, updateSettings }) => {
+const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
+
+const DEFAULT_FORM = {
+  name: '',
+  faviconUrl: '',
+  spinnerUrl: '',
+  forumTitle: '',
+  headerHtml: '',
+  customFooterHtml: '',
+  css: '',
+  js: '',
+  baseTheme: 'dark',
+  showInList: false,
+  isActive: false,
+  overwriteHeader: false,
+  overwriteFooter: false,
+  overwriteTitle: false,
+  overwriteFavicon: false,
+  overwriteSpinner: false,
+  overwriteCss: false,
+  overwriteJs: false,
+  overwritePlaceholderNoAvatar: false,
+  overwritePlaceholderGuest: false,
+  bgDefaultUrl: '',
+  bgTabletUrl: '',
+  bgMobileUrl: '',
+  placeholderNoAvatarUrl: '',
+  placeholderGuestUrl: '',
+};
+
+const BG_FIELD_BY_KIND = {
+  default: 'bgDefaultUrl',
+  tablet: 'bgTabletUrl',
+  mobile: 'bgMobileUrl',
+};
+
+// Upload-only image field for a card background variant: preview thumbnail
+// with a link to the full size, an upload button and a clear button. No URL
+// entry (backgrounds are uploads only) and a 10 MB client-side limit.
+const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }) => {
+  const { t } = useI18n();
+  const inputRef = useRef(null);
+  const [error, setError] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  const displaySrc = value
+    ? (value.startsWith('blob:') ? value : (resolveAvatarUrl(value) || value))
+    : '';
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_BACKGROUND_BYTES) {
+      setError(t('admin.designs.background_size_error'));
+      return;
+    }
+    setError('');
+    setUploading(true);
+    try {
+      await onUpload(file, file.name || 'background.png');
+    } catch (err) {
+      console.error('[BackgroundUploadField] Upload error:', err);
+      setError(t('profile.error_upload_failed'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="admin-form__group">
+      <span className="admin-form__label">{label}</span>
+      <div className="admin-actions admin-actions--wide">
+        <div className="designs-bg-field__preview">
+          {displaySrc ? (
+            <a href={displaySrc} target="_blank" rel="noreferrer" title={t('admin.designs.background_view')}>
+              <img src={displaySrc} alt="" className="designs-bg-field__img" />
+            </a>
+          ) : (
+            <ImageIcon size={18} aria-hidden="true" />
+          )}
+        </div>
+        <div className="admin-actions">
+          <button
+            type="button"
+            className="admin-btn admin-btn--secondary admin-btn--sm"
+            disabled={disabled || uploading}
+            onClick={() => inputRef.current?.click()}
+          >
+            <Upload size={14} aria-hidden="true" />
+            <span>{uploading ? t('common.loading') : t('admin.designs.background_upload')}</span>
+          </button>
+          {displaySrc && (
+            <a
+              className="admin-btn admin-btn--ghost admin-btn--sm"
+              href={displaySrc}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('admin.designs.background_view')}
+            </a>
+          )}
+          {Boolean(value) && (
+            <button
+              type="button"
+              className="admin-btn admin-btn--ghost admin-btn--sm admin-btn--danger"
+              disabled={disabled || uploading}
+              onClick={onClear}
+            >
+              <X size={14} aria-hidden="true" />
+              <span>{t('admin.designs.background_clear')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <div className="admin-form__error">{error}</div>}
+      <input
+        ref={inputRef}
+        id={id}
+        type="file"
+        accept="image/*"
+        className="designs-bg-field__input"
+        onChange={handleFileChange}
+      />
+    </div>
+  );
+};
+
+// One overwritable field: a switch ("use this card's own value") above the
+// field itself. Switch OFF hides the field entirely — its value stays stored
+// but the resolver falls back to surface 1 instead. No greyed-out field and
+// no repetitive "off" hint under every toggle: the switch label says what
+// switching it on does.
+const OverwriteField = ({ label, overwrite, onToggle, children }) => {
+  return (
+    <div className="admin-form__group">
+      <label className="admin-switch">
+        <input
+          type="checkbox"
+          className="admin-switch__input"
+          checked={Boolean(overwrite)}
+          onChange={(e) => onToggle(e.target.checked)}
+        />
+        <span>{label}</span>
+      </label>
+      {overwrite ? children : null}
+    </div>
+  );
+};
+
+const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, setSettings, updateSettings }) => {
   const { t } = useI18n();
   const { showToast } = useToast();
-  
-  const [showModal, setShowModal] = useState(false);
-  const [editingDesign, setEditingDesign] = useState(null);
-  const [form, setForm] = useState({
-    name: '', description: '', logoUrl: '', forumTitle: '',
-    welcomeMessage: '', css: '', js: '', showInList: true, isActive: true
-  });
-  
+  // The forum-settings updater arrives as the `updateSettings` prop; the
+  // viewer's OWN theme goes through AuthProvider's updateSettings instead.
+  const { updateSettings: updateMySettings } = useAuth();
+
+  const [showDetail, setShowDetail] = useState(false);
+  // { kind: 'custom' | 'default', id, key? } — null when creating a custom design.
+  const [editingTarget, setEditingTarget] = useState(null);
+  // True while the detail surface waits for the FULL record (see handleOpenDetail).
+  const [detailLoading, setModalLoading] = useState(false);
+  // Guards the async open: a close (or a second open) while a fetch is in
+  // flight must not let the late answer fill the form afterwards.
+  const openNonceRef = useRef(0);
+  const [form, setForm] = useState(DEFAULT_FORM);
+  const [nameAttempted, setNameAttempted] = useState(false);
+  const [fieldValidity, setFieldValidity] = useState({});
+  const [pendingFavicon, setPendingFavicon] = useState(null);
+  const [faviconPreview, setFaviconPreview] = useState('');
+  const [pendingSpinner, setPendingSpinner] = useState(null);
+  const [spinnerPreview, setSpinnerPreview] = useState('');
+  const [pendingBg, setPendingBg] = useState({});
+  const [pendingPlaceholders, setPendingPlaceholders] = useState({});
+  const [s1Validity, setS1Validity] = useState({});
+  const [s1Saving, setS1Saving] = useState(false);
+
+  const setValidity = useCallback((field) => (valid) => {
+    setFieldValidity((prev) => (prev[field] === valid ? prev : { ...prev, [field]: valid }));
+  }, []);
+  const setS1ValidityFor = useCallback((field) => (valid) => {
+    setS1Validity((prev) => (prev[field] === valid ? prev : { ...prev, [field]: valid }));
+  }, []);
+
+  const resetFaviconStaging = () => {
+    setPendingFavicon(null);
+    setFaviconPreview((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return '';
+    });
+  };
+
+  const resetSpinnerStaging = () => {
+    setPendingSpinner(null);
+    setSpinnerPreview((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return '';
+    });
+  };
+
+  const resetPendingUploads = () => {
+    Object.values(pendingBg).forEach((entry) => {
+      if (entry?.url?.startsWith('blob:')) URL.revokeObjectURL(entry.url);
+    });
+    Object.values(pendingPlaceholders).forEach((entry) => {
+      if (entry?.url?.startsWith('blob:')) URL.revokeObjectURL(entry.url);
+    });
+    setPendingBg({});
+    setPendingPlaceholders({});
+  };
+
   const [confirmState, setConfirmState] = useState({
-    show: false, title: '', message: '', onConfirm: () => {}
+    show: false,
+    title: '',
+    message: '',
+    onConfirm: () => {},
   });
+
+  // ── Force design for everyone (brief §3) ───────────────────────────────
+  // The toggle reads the SAVED snapshot, never the staged draft: AdminPage's
+  // `settings` prop is the draft (the select below writes straight into it),
+  // so a second subscription to the shared cache is what tells this tab what
+  // the server actually holds — the saved default, whether a force is on,
+  // and which enable it was. The same subscription is what refreshes the
+  // toggle after forceDesign() refetches the snapshot.
+  const [forceSnapshot, setForceSnapshot] = useState({
+    defaultDesignId: '',
+    designForceEnabled: false,
+    designForceVersion: 0,
+  });
+  const [forceBusy, setForceBusy] = useState(false);
+  useEffect(() => getGlobalSettings((data) => {
+    if (!data) return;
+    setForceSnapshot({
+      defaultDesignId: data.defaultDesignId || '',
+      designForceEnabled: Boolean(data.designForceEnabled),
+      designForceVersion: Number(data.designForceVersion) || 0,
+    });
+  }), []);
+
+  // The name of the saved default, for the consent modal: a custom design's
+  // name, or the built-in label for a built-in key. Defined after
+  // builtinThemeLabel (below) — the toggle handler only reads it on click.
+  const applyForceDesign = async (enabled) => {
+    setForceBusy(true);
+    try {
+      const res = await forceDesign({ enabled });
+      if (enabled) {
+        showToast(t('admin.designs.force_toast_enabled', { count: res?.rewrittenCount ?? 0 }), 'success');
+      } else {
+        showToast(t('admin.designs.force_toast_disabled'), 'success');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.designs.force_toast_error'), 'danger');
+    } finally {
+      setForceBusy(false);
+    }
+  };
+
+  // Immediate action, NOT part of the staged defaults form. ON asks for
+  // consent first (the rewrite cannot be undone); OFF applies at once.
+  const handleForceToggle = (checked) => {
+    if (checked) {
+      setConfirmState({
+        show: true,
+        title: t('admin.designs.force_confirm_title'),
+        message: t('admin.designs.force_confirm_message', { name: savedDefaultDesignName }),
+        onConfirm: () => { void applyForceDesign(true); },
+      });
+    } else {
+      void applyForceDesign(false);
+    }
+  };
+
+  // Touching the Default design select while a force is on warns that the
+  // force turns off when the new default is saved (the server clears it on
+  // the save). Nothing is staged until the admin confirms; cancelling leaves
+  // the select on the saved value.
+  const handleDefaultDesignChange = (nextId) => {
+    if (nextId === (settings?.defaultDesignId || '')) return;
+    if (forceSnapshot.designForceEnabled) {
+      setConfirmState({
+        show: true,
+        title: t('admin.designs.force_change_warning_title'),
+        message: t('admin.designs.force_change_warning_message'),
+        onConfirm: () => {
+          setSettings((prev) => ({ ...prev, defaultDesignId: nextId }));
+        },
+      });
+      return;
+    }
+    setSettings((prev) => ({ ...prev, defaultDesignId: nextId }));
+  };
 
   const [deactivateModal, setDeactivateModal] = useState({
     show: false,
     designIdToDeactivate: null,
-    replacementId: ''
+    replacementId: '',
   });
 
-  const handleOpenModal = (design = null) => {
-    if (design) {
-      setEditingDesign(design.id);
-      setForm({
-        name: design.name || '',
-        description: design.description || '',
-        logoUrl: design.logoUrl || '',
-        forumTitle: design.forumTitle || '',
-        welcomeMessage: design.welcomeMessage || '',
-        css: design.css || '',
-        js: design.js || '',
-        showInList: design.showInList ?? true,
-        isActive: design.isActive ?? true
-      });
-    } else {
-      setEditingDesign(null);
-      setForm({
-        name: '', description: '', logoUrl: '', forumTitle: '',
-        welcomeMessage: '', css: '', js: '', showInList: true, isActive: true
-      });
+  const formFromCard = (card) => ({
+    name: card.name || '',
+    faviconUrl: card.faviconUrl || '',
+    spinnerUrl: card.spinnerUrl || '',
+    forumTitle: card.forumTitle || '',
+    headerHtml: card.headerHtml || '',
+    customFooterHtml: card.customFooterHtml || '',
+    css: card.css || '',
+    js: card.js || '',
+    baseTheme: card.baseTheme || resolveDesignBaseTheme(card, settings),
+    showInList: Boolean(card.showInList),
+    isActive: card.isDefaultDesign ? true : Boolean(card.isActive),
+    overwriteHeader: Boolean(card.overwriteHeader),
+    overwriteFooter: Boolean(card.overwriteFooter),
+    overwriteTitle: Boolean(card.overwriteTitle),
+    overwriteFavicon: Boolean(card.overwriteFavicon),
+    overwriteSpinner: Boolean(card.overwriteSpinner),
+    overwriteCss: Boolean(card.overwriteCss),
+    overwriteJs: Boolean(card.overwriteJs),
+    overwritePlaceholderNoAvatar: Boolean(card.overwritePlaceholderNoAvatar),
+    overwritePlaceholderGuest: Boolean(card.overwritePlaceholderGuest),
+    bgDefaultUrl: card.bgDefaultUrl || '',
+    bgTabletUrl: card.bgTabletUrl || '',
+    bgMobileUrl: card.bgMobileUrl || '',
+    placeholderNoAvatarUrl: card.placeholderNoAvatarUrl || '',
+    placeholderGuestUrl: card.placeholderGuestUrl || '',
+  });
+
+  // The cards this tab renders are LIST SUMMARIES (id/name/show_in_list/
+  // bg_default_url/is_active/base_theme) — they carry no css/js/header/
+  // footer/title/favicon/placeholder/overwrite fields. The detail surface therefore
+  // never builds its form from the card: on open it loads the FULL record
+  // with one single-record GET via loadDesignForEdit, cached in
+  // sessionStorage for the session (a second open reuses the cached copy
+  // with no refetch; a successful save overwrites it). While the record
+  // loads the detail surface shows a loading state and the Save button stays off.
+  const handleOpenDetail = (target = null) => {
+    setNameAttempted(false);
+    setFieldValidity({});
+    resetFaviconStaging();
+    resetSpinnerStaging();
+    resetPendingUploads();
+    if (!target) {
+      setEditingTarget(null);
+      setModalLoading(false);
+      setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(null, settings) });
+      setShowDetail(true);
+      return;
     }
-    setShowModal(true);
+    const nonce = ++openNonceRef.current;
+    setEditingTarget(target);
+    setModalLoading(true);
+    setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(target.card, settings) });
+    setShowDetail(true);
+    loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id)
+      .then(({ design }) => {
+        if (nonce !== openNonceRef.current) return;
+        if (!design) {
+          showToast(t('admin.designs.error_save'), 'danger');
+          setShowDetail(false);
+          return;
+        }
+        setForm(formFromCard(design));
+      })
+      .catch((err) => {
+        console.error(err);
+        if (nonce !== openNonceRef.current) return;
+        showToast(t('admin.designs.error_save'), 'danger');
+        setShowDetail(false);
+      })
+      .finally(() => {
+        if (nonce === openNonceRef.current) setModalLoading(false);
+      });
+  };
+
+  const handleCloseDetail = () => {
+    openNonceRef.current++;
+    resetFaviconStaging();
+    resetSpinnerStaging();
+    resetPendingUploads();
+    setShowDetail(false);
+  };
+
+  const isDefaultTarget = editingTarget?.kind === 'default';
+
+  const handleFaviconUpload = async (blob, filename) => {
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingFavicon({ blob, filename });
+      setFaviconPreview((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objectUrl;
+      });
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignFavicon(editingTarget.key, blob, filename)
+      : await uploadDesignFavicon(editingTarget.id, blob, filename);
+    resetFaviconStaging();
+    setForm((prev) => ({ ...prev, faviconUrl: url }));
+    return url;
+  };
+
+  const handleSpinnerUpload = async (blob, filename) => {
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingSpinner({ blob, filename });
+      setSpinnerPreview((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objectUrl;
+      });
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignSpinner(editingTarget.key, blob, filename)
+      : await uploadDesignSpinner(editingTarget.id, blob, filename);
+    resetSpinnerStaging();
+    setForm((prev) => ({ ...prev, spinnerUrl: url }));
+    return url;
+  };
+
+  const handleBackgroundUpload = async (kind, blob, filename) => {
+    const field = BG_FIELD_BY_KIND[kind];
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingBg((prev) => {
+        const old = prev[kind];
+        if (old?.url?.startsWith('blob:')) URL.revokeObjectURL(old.url);
+        return { ...prev, [kind]: { blob, filename, url: objectUrl } };
+      });
+      setForm((prev) => ({ ...prev, [field]: objectUrl }));
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignBackground(editingTarget.key, kind, blob, filename)
+      : await uploadDesignBackground(editingTarget.id, kind, blob, filename);
+    setForm((prev) => ({ ...prev, [field]: url }));
+    return url;
+  };
+
+  const handleBackgroundClear = (kind) => {
+    const field = BG_FIELD_BY_KIND[kind];
+    setPendingBg((prev) => {
+      const old = prev[kind];
+      if (old?.url?.startsWith('blob:')) URL.revokeObjectURL(old.url);
+      const next = { ...prev };
+      delete next[kind];
+      return next;
+    });
+    setForm((prev) => ({ ...prev, [field]: '' }));
+  };
+
+  // Card placeholders go through AvatarUploader (same component the Settings
+  // tab uses for the surface-1 placeholders). For a card that does not exist
+  // yet the file is staged until the card is created.
+  const handlePlaceholderUpload = async (kind, blob, filename) => {
+    const field = kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl';
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingPlaceholders((prev) => {
+        const old = prev[kind];
+        if (old?.url?.startsWith('blob:')) URL.revokeObjectURL(old.url);
+        return { ...prev, [kind]: { blob, filename, url: objectUrl } };
+      });
+      setForm((prev) => ({ ...prev, [field]: objectUrl }));
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignPlaceholder(editingTarget.key, kind, blob, filename)
+      : await uploadDesignPlaceholder(editingTarget.id, kind, blob, filename);
+    setForm((prev) => ({ ...prev, [field]: url }));
+    return url;
+  };
+
+  const handlePlaceholderClear = (kind) => {
+    const field = kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl';
+    setPendingPlaceholders((prev) => {
+      const old = prev[kind];
+      if (old?.url?.startsWith('blob:')) URL.revokeObjectURL(old.url);
+      const next = { ...prev };
+      delete next[kind];
+      return next;
+    });
+    setForm((prev) => ({ ...prev, [field]: '' }));
   };
 
   const handleSave = async () => {
-    if (!form.name.trim()) return;
+    setNameAttempted(true);
+    const trimmedName = form.name.trim();
+    if (!trimmedName) return;
+
+    // Backstop re-validation at save time: the fields also report validity
+    // live through CodeEditorField, but a value that never changed since the
+    // detail surface opened must still block the save. Only fields whose overwrite
+    // switch is ON are validated — a hidden field's stored value is unused
+    // (surface 1 applies instead) and must not block the save.
+    const headerError = form.overwriteHeader ? validateCode('html', form.headerHtml, t) : null;
+    const footerError = form.overwriteFooter ? validateCode('html', form.customFooterHtml, t) : null;
+    const jsError = form.overwriteJs ? validateCode('javascript', form.js, t) : null;
+    if (headerError || footerError || jsError) {
+      showToast(t('admin.designs.validation_save_blocked'), 'danger');
+      return;
+    }
+
     try {
-      if (editingDesign) {
-        await updateDesign(editingDesign, form);
+      if (isDefaultTarget) {
+        await updateDefaultDesign(editingTarget.key, { ...form, name: trimmedName });
+      } else if (editingTarget) {
+        await updateDesign(editingTarget.id, {
+          ...form,
+          name: trimmedName,
+          showInList: form.isActive ? Boolean(form.showInList) : false,
+        });
       } else {
-        await createDesign(form);
+        // Staged uploads carry blob: preview URLs — never send those to the
+        // server. The payload starts empty for staged fields; the real URLs
+        // are patched in right after the create, below.
+        const payload = {
+          ...form,
+          name: trimmedName,
+          showInList: false,
+          faviconUrl: pendingFavicon ? '' : form.faviconUrl,
+          spinnerUrl: pendingSpinner ? '' : form.spinnerUrl,
+        };
+        Object.entries(pendingBg).forEach(([kind, _entry]) => {
+          payload[BG_FIELD_BY_KIND[kind]] = '';
+        });
+        Object.entries(pendingPlaceholders).forEach(([kind, _entry]) => {
+          payload[kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl'] = '';
+        });
+        const newId = await createDesign(payload);
+        const uploaded = {};
+        if (pendingFavicon && newId) {
+          try {
+            uploaded.faviconUrl = await uploadDesignFavicon(newId, pendingFavicon.blob, pendingFavicon.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        if (pendingSpinner && newId) {
+          try {
+            uploaded.spinnerUrl = await uploadDesignSpinner(newId, pendingSpinner.blob, pendingSpinner.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        for (const [kind, entry] of Object.entries(pendingBg)) {
+          try {
+            uploaded[BG_FIELD_BY_KIND[kind]] = await uploadDesignBackground(newId, kind, entry.blob, entry.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        for (const [kind, entry] of Object.entries(pendingPlaceholders)) {
+          try {
+            uploaded[kind === 'guest' ? 'placeholderGuestUrl' : 'placeholderNoAvatarUrl'] = await uploadDesignPlaceholder(newId, kind, entry.blob, entry.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        if (Object.keys(uploaded).length > 0) {
+          await updateDesign(newId, uploaded);
+        }
       }
+      resetFaviconStaging();
+      resetSpinnerStaging();
+      resetPendingUploads();
       showToast(t('admin.designs.toast_saved'), 'success');
-      setShowModal(false);
+      setShowDetail(false);
     } catch (err) {
       console.error(err);
       showToast(t('admin.designs.error_save'), 'danger');
@@ -70,11 +614,22 @@ const DesignsTab = ({ designs, settings, updateSettings }) => {
 
   const handleClone = async (design) => {
     try {
-      const { id: _id, ...data } = design;
+      // A clone needs the FULL record — the card is a list summary and
+      // cloning from it would silently drop the css/js/header/footer and
+      // every other full-only field. One single-record GET (cached).
+      const { design: full } = await loadDesignForEdit('custom', design.id);
+      if (!full) {
+        showToast(t('admin.designs.error_save'), 'danger');
+        return;
+      }
+      // The description field was removed from the editor (F): a clone must
+      // not carry the stale, now uneditable value along.
+      const { id: _id, description: _description, ...data } = full;
       await createDesign({
         ...data,
         name: `${data.name} (Copy)`,
-        isActive: false // Clones shouldn't be active immediately to avoid conflicts
+        isActive: false,
+        showInList: false,
       });
       showToast(t('admin.designs.toast_saved'), 'success');
     } catch (err) {
@@ -88,7 +643,7 @@ const DesignsTab = ({ designs, settings, updateSettings }) => {
       showToast(t('admin.designs.cant_delete_active'), 'warning');
       return;
     }
-    
+
     setConfirmState({
       show: true,
       title: t('admin.designs.confirm_delete_title'),
@@ -101,28 +656,27 @@ const DesignsTab = ({ designs, settings, updateSettings }) => {
           console.error(err);
           showToast(t('admin.designs.error_delete'), 'danger');
         }
-      }
+      },
     });
   };
 
   const initiateDeactivate = (designId) => {
     if (settings.defaultDesignId === designId) {
-      const available = designs.filter(d => d.id !== designId && d.isActive);
+      const available = designs.filter((d) => d.id !== designId && d.isActive);
       setDeactivateModal({
         show: true,
         designIdToDeactivate: designId,
-        replacementId: available.length > 0 ? available[0].id : ''
+        replacementId: available.length > 0 ? available[0].id : '',
       });
     } else {
-      // Just deactivate directly if it's not the default
-      updateDesign(designId, { isActive: false }).catch(console.error);
+      updateDesign(designId, { isActive: false, showInList: false }).catch(console.error);
     }
   };
 
   const handleConfirmDeactivate = async () => {
     const { designIdToDeactivate, replacementId } = deactivateModal;
     try {
-      await updateDesign(designIdToDeactivate, { isActive: false });
+      await updateDesign(designIdToDeactivate, { isActive: false, showInList: false });
       if (settings.defaultDesignId === designIdToDeactivate) {
         await updateSettings({ ...settings, defaultDesignId: replacementId });
       }
@@ -148,196 +702,1075 @@ const DesignsTab = ({ designs, settings, updateSettings }) => {
     }
   };
 
+  const toggleDefaultShowInList = async (card) => {
+    try {
+      await updateDefaultDesign(card.key, { showInList: !card.showInList });
+      showToast(t('admin.designs.toast_saved'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.designs.error_save'), 'danger');
+    }
+  };
+
   const handlePreview = (designId) => {
     window.open(`/?preview_design=${designId}`, '_blank');
   };
 
-  return (
-    <>
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h4 className="mb-0 text-primary d-flex align-items-center gap-2">
-          <Palette size={24} /> {t('admin.designs.title')}
-        </h4>
-        <Button variant="primary" onClick={() => handleOpenModal()} className="d-flex align-items-center gap-2">
-          <PlusCircle size={18} /> {t('admin.designs.create_btn')}
-        </Button>
-      </div>
+  // ── B2: see / apply the design being edited, from the detail surface ────
+  // The theme value is the built-in key ('dark'/'light'/'neutral') for a
+  // built-in card and the record id for a custom one. Applying a design only
+  // makes sense when it can actually render: built-in cards always can, a
+  // custom design only while it is active (an inactive one falls back to the
+  // forum default, so offering the buttons would silently do nothing).
+  const detailThemeValue = isDefaultTarget ? editingTarget?.key : editingTarget?.id;
+  const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || form.isActive);
 
-      <div className="admin-card admin-card--spacing">
-        <div className="admin-card__body">
-          <Form.Check 
-            type="switch"
-            id="allow-custom-design"
-            label={t('admin.designs.modal_show_in_list')} 
-            // Note: Reuse a global label or add new one for the switch
-            title="Allow users to choose their own design"
-            checked={settings.allowUserCustomDesign}
-            onChange={(e) => updateSettings({ ...settings, allowUserCustomDesign: e.target.checked })}
-            className="mb-3 fw-bold"
+  const handleSetAsMyTheme = async () => {
+    if (!detailThemeValue) return;
+    try {
+      await updateMySettings({ theme: detailThemeValue });
+      showToast(t('admin.designs.toast_theme_set'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.designs.error_save'), 'danger');
+    }
+  };
+
+  // Same warning as the Default design select: making another design the
+  // forum default while a force is on turns the force off when the new
+  // default is saved. Nothing is applied until the admin confirms.
+  const applyDetailDefault = async () => {
+    if (!detailThemeValue) return;
+    try {
+      const next = { ...settings, defaultDesignId: detailThemeValue };
+      await updateSettings(next);
+      setSettings((prev) => ({ ...prev, defaultDesignId: detailThemeValue }));
+      showToast(t('admin.designs.toast_default_set'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.designs.error_save'), 'danger');
+    }
+  };
+
+  const handleSetAsForumDefault = async () => {
+    if (!detailThemeValue) return;
+    if (forceSnapshot.designForceEnabled && detailThemeValue !== forceSnapshot.defaultDesignId) {
+      setConfirmState({
+        show: true,
+        title: t('admin.designs.force_change_warning_title'),
+        message: t('admin.designs.force_change_warning_message'),
+        onConfirm: () => { void applyDetailDefault(); },
+      });
+      return;
+    }
+    await applyDetailDefault();
+  };
+
+  const showInListDisabled = !isDefaultTarget && (!editingTarget || !form.isActive);
+  const nameInvalid = nameAttempted && !form.name.trim();
+  // Only overwrite-ON fields can block the save: a hidden field's stored
+  // value is unused (surface 1 applies instead).
+  const saveBlocked = (form.overwriteHeader && fieldValidity.header === false)
+    || (form.overwriteFooter && fieldValidity.footer === false)
+    || (form.overwriteJs && fieldValidity.js === false);
+
+  // ── Surface 1: default settings (the fallback for every card) ──────────
+  // Edits write straight into AdminPage's settings draft (the same pattern
+  // as the Settings tab); Save PATCHes the whole snapshot via updateSettings.
+  // The footer preview renders through the same RawHtml component as the
+  // live footer in Layout, so what the admin sees is what visitors get
+  // (raw HTML, scripts executing).
+
+  const handleSaveDefaults = async () => {
+    const headerError = validateCode('html', settings?.headerHtml || '', t);
+    const footerError = validateCode('html', settings?.customFooterHtml || '', t);
+    if (headerError || footerError || s1Validity.header === false || s1Validity.footer === false) {
+      showToast(t('admin.designs.validation_save_blocked'), 'danger');
+      return;
+    }
+    setS1Saving(true);
+    try {
+      await updateSettings(settings);
+      showToast(t('admin.settings.success'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    } finally {
+      setS1Saving(false);
+    }
+  };
+
+  const handleUploadSettingsFavicon = async (blob, filename) => {
+    const url = await uploadSettingsFavicon(blob, filename);
+    if (url) {
+      setSettings((prev) => ({ ...prev, faviconUrl: url }));
+    }
+    return url;
+  };
+
+  const handleClearSettingsFavicon = async () => {
+    try {
+      await updateSettings({ faviconUrl: '' });
+      setSettings((prev) => ({ ...prev, faviconUrl: '' }));
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    }
+  };
+
+  const handleUploadSettingsSpinner = async (blob, filename) => {
+    const url = await uploadSettingsSpinner(blob, filename);
+    if (url) {
+      setSettings((prev) => ({ ...prev, spinnerUrl: url }));
+    }
+    return url;
+  };
+
+  const handleClearSettingsSpinner = async () => {
+    try {
+      await updateSettings({ spinnerUrl: '' });
+      setSettings((prev) => ({ ...prev, spinnerUrl: '' }));
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    }
+  };
+
+  const handleUploadSettingsPlaceholder = async (kind, blob, filename) => {
+    const url = await uploadIdentityPlaceholder(kind, blob, filename);
+    if (url) {
+      setSettings((prev) => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: url }));
+    }
+    return url;
+  };
+
+  const handleResetSettingsPlaceholder = async (kind) => {
+    const key = kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar';
+    setS1Saving(true);
+    try {
+      await updateSettings({ [key]: '' });
+      setSettings((prev) => ({ ...prev, [key]: '' }));
+      showToast(t('admin.settings.success'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    } finally {
+      setS1Saving(false);
+    }
+  };
+
+  // Built-in theme names come from the default-design cards and can change;
+  // the dictionary label is the fallback while the cards are loading.
+  // Shared with the ProfilePage member picker and the Navbar guest picker
+  // (src/utils/defaultDesignPicker.js). Admin selects always show all three
+  // keys — a card hidden from the user list stays usable as a base theme,
+  // a forum default and a deactivation replacement.
+  const builtinThemeLabel = (key) => cardBuiltinThemeLabel(defaultDesigns, t, key);
+
+  // The name of the saved default, for the consent modal: a custom design's
+  // name, or the built-in label for a built-in key.
+  const savedDefaultDesignName = (() => {
+    const savedId = forceSnapshot.defaultDesignId;
+    if (!savedId) return '';
+    const custom = designs.find((d) => d.id === savedId);
+    if (custom) return custom.name;
+    return builtinThemeLabel(savedId);
+  })();
+
+  // The toggle is disabled while the staged default differs from the saved
+  // one (forcing the staged value would force the wrong design), or while
+  // no default is saved at all.
+  const forceDefaultDirty = (settings?.defaultDesignId || '') !== forceSnapshot.defaultDesignId;
+  const forceToggleDisabled = !forceSnapshot.defaultDesignId || forceDefaultDirty;
+  const forceToggleHint = !forceSnapshot.defaultDesignId
+    ? t('admin.designs.force_hint_choose_default_first')
+    : forceDefaultDirty
+      ? t('admin.designs.force_hint_save_default_first')
+      : '';
+
+  // Built-in card badges ("Default design" + "Built-in"). They float over the
+  // cover image (absolute, top-right corner) so the title below takes the full
+  // card width; a card without a cover falls back to the header row.
+  const renderBuiltinBadges = (card) => (
+    <span className="designs-card__badges">
+      {settings?.defaultDesignId === card.key && (
+        <span className="designs-card__badge designs-card__badge--default">
+          {t('admin.designs.default_badge')}
+        </span>
+      )}
+      <span className="designs-card__badge designs-card__badge--builtin">
+        {t('admin.designs.builtin_badge')}
+      </span>
+    </span>
+  );
+
+  const renderSurface1 = () => (
+    <>
+      <p className="admin-form__hint">{t('admin.designs.defaults_desc')}</p>
+      {/* Cards exactly like PushSettingsTab: a section is a card, the form
+          lives in the card body — and there is no outer .admin-form wrapper
+          (the tab itself stacks the cards with its own gap), so no
+          admin-form sits inside another admin-form. */}
+      <section className="admin-card">
+        <div className="admin-card__body admin-form">
+        <div className="admin-form__group">
+          <label className="admin-form__label" htmlFor="defaults-forum-title">
+            {t('admin.designs.modal_title')}
+          </label>
+          <input
+            id="defaults-forum-title"
+            type="text"
+            className="admin-form__control"
+            value={settings?.forumName || ''}
+            onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
           />
-          <Form.Group>
-            <Form.Label className="fw-bold">{t('admin.designs.default_design')}</Form.Label>
-            <Form.Select 
-              value={settings.defaultDesignId || ''} 
-              onChange={(e) => updateSettings({ ...settings, defaultDesignId: e.target.value })}
-              className="w-auto min-w-200"
-            >
-              <option value="">{t('admin.settings.default_design_none') || '-- No override --'}</option>
-              <optgroup label={t('admin.settings.default_design_builtin') || 'Built-in Themes'}>
-                <option value="dark">{t('profile.theme_dark') || 'Dark'}</option>
-                <option value="light">{t('profile.theme_light') || 'Light'}</option>
-                <option value="neutral">{t('profile.theme_neutral') || 'Neutral'}</option>
-              </optgroup>
-              {designs.filter(d => d.isActive).length > 0 && (
-                <optgroup label={t('admin.settings.default_design_custom') || 'Custom Designs'}>
-                  {designs.filter(d => d.isActive).map(d => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
-                </optgroup>
-              )}
-            </Form.Select>
-          </Form.Group>
         </div>
       </div>
+        </section>
 
-      <Row className="g-4">
-        {designs.map(design => (
-          <Col md={6} lg={4} key={design.id}>
-            <Card className={`shadow-sm h-100 ${!design.isActive ? 'opacity-75 bg-light' : ''}`}>
-              <Card.Body className="d-flex flex-column">
-                <div className="d-flex justify-content-between align-items-start mb-2">
-                  <h5 className="mb-0 fw-bold">{design.name}</h5>
-                  <Badge bg={design.isActive ? 'success' : 'secondary'}>
-                    {design.isActive ? t('admin.designs.active') : t('admin.designs.inactive')}
-                  </Badge>
-                </div>
-                <p className="text-muted small flex-grow-1">{design.description}</p>
-                
-                <div className="d-flex gap-2 mt-3 flex-wrap">
-                  <Button variant={design.isActive ? 'outline-warning' : 'outline-success'} size="sm" onClick={() => toggleActivate(design)} title={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}>
-                    {design.isActive ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </Button>
-                  <Button variant="outline-primary" size="sm" onClick={() => handlePreview(design.id)} title={t('admin.designs.preview')}>
-                    <Palette size={16} />
-                  </Button>
-                  <Button variant="outline-secondary" size="sm" onClick={() => handleOpenModal(design)} title={t('admin.designs.edit')}>
-                    <Edit2 size={16} />
-                  </Button>
-                  <Button variant="outline-info" size="sm" onClick={() => handleClone(design)} title={t('admin.designs.clone')}>
-                    <Copy size={16} />
-                  </Button>
-                  <Button variant="outline-danger" size="sm" onClick={() => handleDelete(design)} title={t('admin.designs.delete')}>
-                    <Trash2 size={16} />
-                  </Button>
-                </div>
-              </Card.Body>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+        <CodeEditorField
+          id="defaults-header"
+          language="html"
+          label={t('admin.designs.modal_header')}
+          value={settings?.headerHtml || ''}
+          onChange={(val) => setSettings((prev) => ({ ...prev, headerHtml: val }))}
+          onValidityChange={setS1ValidityFor('header')}
+          minHeight="120px"
+        />
+      </div>
+        </section>
 
-      {/* Edit/Create Modal */}
-      <ForumModal
-        show={showModal}
-        onHide={() => setShowModal(false)}
-        size="lg"
-        title={editingDesign ? t('admin.designs.modal_edit') : t('admin.designs.modal_create')}
-        bodyClassName=""
-        footerClassName=""
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setShowModal(false)}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!form.name.trim()}>{t('admin.designs.save_btn')}</Button>
-          </>
-        }
-      >
-          <Form>
-            <Row>
-              <Col md={6}>
-                <Form.Group className="mb-3">
-                  <Form.Label className="fw-bold">{t('admin.designs.modal_name')}</Form.Label>
-                  <Form.Control type="text" value={form.name} onChange={e => setForm({...form, name: e.target.value})} />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group className="mb-3">
-                  <Form.Label className="fw-bold">{t('admin.designs.modal_logo')}</Form.Label>
-                  <Form.Control type="text" value={form.logoUrl} onChange={e => setForm({...form, logoUrl: e.target.value})} placeholder="https://..." />
-                </Form.Group>
-              </Col>
-            </Row>
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+        <CodeEditorField
+          id="defaults-footer"
+          language="html"
+          label={t('admin.designs.modal_footer')}
+          value={settings?.customFooterHtml || ''}
+          onChange={(val) => setSettings((prev) => ({ ...prev, customFooterHtml: val }))}
+          onValidityChange={setS1ValidityFor('footer')}
+          minHeight="120px"
+        />
+        <div className="admin-form__group">
+          <span className="admin-form__label">{t('admin.designs.footer_preview')}</span>
+          {settings?.customFooterHtml?.trim() ? (
+            <RawHtml className="designs-preview" html={settings.customFooterHtml} />
+          ) : (
+            <div className="designs-preview designs-preview--empty">{t('admin.designs.footer_preview_empty')}</div>
+          )}
+        </div>
+      </div>
+        </section>
 
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold">{t('admin.designs.modal_desc')}</Form.Label>
-              <Form.Control as="textarea" rows={2} value={form.description} onChange={e => setForm({...form, description: e.target.value})} />
-            </Form.Group>
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+        <div className="admin-form__group">
+          <label className="admin-form__label" htmlFor="defaults-favicon">
+            {t('admin.designs.modal_favicon')}
+          </label>
+          <FaviconUploader
+            id="defaults-favicon"
+            value={settings?.faviconUrl || ''}
+            onUpload={handleUploadSettingsFavicon}
+            onChange={(url) => setSettings((prev) => ({ ...prev, faviconUrl: url }))}
+            onClear={handleClearSettingsFavicon}
+            disabled={s1Saving}
+          />
+        </div>
+      </div>
+        </section>
 
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold">{t('admin.designs.modal_title')}</Form.Label>
-              <Form.Control type="text" value={form.forumTitle} onChange={e => setForm({...form, forumTitle: e.target.value})} />
-            </Form.Group>
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+        <div className="admin-form__group">
+          <label className="admin-form__label" htmlFor="defaults-spinner">
+            {t('admin.designs.modal_spinner')}
+          </label>
+          <SpinnerUploader
+            id="defaults-spinner"
+            value={settings?.spinnerUrl || ''}
+            onUpload={handleUploadSettingsSpinner}
+            onChange={(url) => setSettings((prev) => ({ ...prev, spinnerUrl: url }))}
+            onClear={handleClearSettingsSpinner}
+            disabled={s1Saving}
+          />
+        </div>
+      </div>
+        </section>
 
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold">{t('admin.designs.modal_welcome')}</Form.Label>
-              <Form.Control as="textarea" rows={3} className="font-monospace" value={form.welcomeMessage} onChange={e => setForm({...form, welcomeMessage: e.target.value})} />
-            </Form.Group>
-
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold">{t('admin.designs.modal_css')}</Form.Label>
-              <Form.Control as="textarea" rows={5} className="font-monospace" value={form.css} onChange={e => setForm({...form, css: e.target.value})} />
-            </Form.Group>
-
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold">{t('admin.designs.modal_js')}</Form.Label>
-              <Form.Control as="textarea" rows={3} className="font-monospace" value={form.js} onChange={e => setForm({...form, js: e.target.value})} />
-            </Form.Group>
-
-            <Form.Check 
-              type="switch"
-              id="show-in-list"
-              label={t('admin.designs.modal_show_in_list')}
-              checked={form.showInList}
-              onChange={e => setForm({...form, showInList: e.target.checked})}
-              className="fw-bold"
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+          <h3 className="admin-subtitle">{t('admin.settings.identity_placeholders')}</h3>
+          <div className="admin-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
+          <div className="designs-form__row">
+          <div className="admin-form__group">
+            <label className="admin-form__label" htmlFor="defaults-placeholder-no-avatar">
+              {t('admin.settings.placeholder_no_avatar')}
+            </label>
+            <AvatarUploader
+              value={settings?.noAvatarAvatar || ''}
+              onChange={(url) => setSettings((prev) => ({ ...prev, noAvatarAvatar: url }))}
+              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('no-avatar', blob, filename)}
+              allowGifs={settings?.allowGifAvatars !== false}
+              size={80}
+              canUpload
+              disabled={s1Saving}
             />
-          </Form>
-      </ForumModal>
+            {settings?.noAvatarAvatar && (
+              <button
+                type="button"
+                className="admin-btn admin-btn--secondary admin-btn--sm"
+                onClick={() => handleResetSettingsPlaceholder('no-avatar')}
+                disabled={s1Saving}
+              >
+                {t('admin.settings.placeholder_reset')}
+              </button>
+            )}
+          </div>
+          <div className="admin-form__group">
+            <label className="admin-form__label" htmlFor="defaults-placeholder-guest">
+              {t('admin.settings.placeholder_guest')}
+            </label>
+            <AvatarUploader
+              value={settings?.guestAvatar || ''}
+              onChange={(url) => setSettings((prev) => ({ ...prev, guestAvatar: url }))}
+              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('guest', blob, filename)}
+              allowGifs={settings?.allowGifAvatars !== false}
+              size={80}
+              canUpload
+              disabled={s1Saving}
+            />
+            {settings?.guestAvatar && (
+              <button
+                type="button"
+                className="admin-btn admin-btn--secondary admin-btn--sm"
+                onClick={() => handleResetSettingsPlaceholder('guest')}
+                disabled={s1Saving}
+              >
+                {t('admin.settings.placeholder_reset')}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+        </section>
+
+        <section className="admin-card">
+        <div className="admin-card__body admin-form">
+          <h3 className="admin-subtitle">{t('admin.designs.default_design')}</h3>
+        <div className="admin-form__group">
+          <label className="admin-switch" htmlFor="defaults-allow-custom">
+            <input
+              type="checkbox"
+              id="defaults-allow-custom"
+              className="admin-switch__input"
+              checked={settings?.allowUserCustomDesign ?? true}
+              onChange={(e) => setSettings((prev) => ({ ...prev, allowUserCustomDesign: e.target.checked }))}
+            />
+            <span>{t('admin.settings.allow_user_custom_design')}</span>
+          </label>
+          <div className="admin-form__hint">{t('admin.settings.allow_user_custom_design_help')}</div>
+        </div>
+
+        <div className="admin-form__group">
+          <label className="admin-form__label" htmlFor="defaults-default-design">
+            {t('admin.settings.default_design')}
+          </label>
+          <select
+            id="defaults-default-design"
+            className="admin-form__select"
+            value={settings?.defaultDesignId || 'dark'}
+            onChange={(e) => handleDefaultDesignChange(e.target.value)}
+          >
+            <optgroup label={t('admin.settings.default_design_builtin')}>
+              <option value="dark">{builtinThemeLabel('dark')}</option>
+              <option value="light">{builtinThemeLabel('light')}</option>
+              <option value="neutral">{builtinThemeLabel('neutral')}</option>
+            </optgroup>
+            {designs.filter((d) => d.isActive).length > 0 && (
+              <optgroup label={t('admin.settings.default_design_custom')}>
+                {designs.filter((d) => d.isActive).map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <div className="admin-form__hint">{t('admin.settings.default_design_help')}</div>
+        </div>
+
+        <div className="admin-form__group">
+          <label className={`admin-switch ${forceToggleDisabled ? 'admin-switch--disabled' : ''}`} htmlFor="defaults-force-design">
+            <input
+              type="checkbox"
+              id="defaults-force-design"
+              className="admin-switch__input"
+              checked={forceSnapshot.designForceEnabled}
+              disabled={forceBusy || forceToggleDisabled}
+              onChange={(e) => handleForceToggle(e.target.checked)}
+            />
+            <span>{t('admin.designs.force_toggle_label')}</span>
+          </label>
+          <div className="admin-form__hint">{t('admin.designs.force_toggle_help')}</div>
+          {forceToggleHint && <div className="admin-form__hint">{forceToggleHint}</div>}
+        </div>
+
+      </div>
+        </section>
+
+        <div className="admin-actions">
+          <button
+            type="button"
+            className="admin-btn admin-btn--primary"
+            onClick={handleSaveDefaults}
+            disabled={s1Saving || s1Validity.header === false || s1Validity.footer === false}
+          >
+            {s1Saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
+          </button>
+        </div>
+  </>
+  );
+
+  // D: one component, three pages. `surface` picks which surface this page
+  // shows ('defaults' | 'custom' | 'builtin'); 'all' renders everything, as
+  // the old single tab did. The edit surface and the confirmation modals are
+  // shared by all three pages.
+  const surfaceTitle = {
+    defaults: t('admin.designs.defaults_title'),
+    custom: t('admin.designs.custom_title'),
+    builtin: t('admin.designs.default_designs_title'),
+    all: t('admin.designs.title'),
+  }[surface] || t('admin.designs.title');
+
+  // Title of the detail surface: create, or the design being edited.
+  const detailTitle = editingTarget
+    ? (isDefaultTarget ? t('admin.designs.modal_edit_default') : t('admin.designs.modal_edit'))
+    : t('admin.designs.modal_create');
+
+  return (
+    <div className="designs-tab">
+      {!showDetail && (
+      <>
+      <div className="designs-header">
+        <h4 className="designs-header__title">
+          <Palette size={22} />
+          <span>{surfaceTitle}</span>
+        </h4>
+        {(surface === 'custom' || surface === 'all') && (
+          <button
+            type="button"
+            className="admin-btn admin-btn--primary"
+            onClick={() => handleOpenDetail()}
+          >
+            <PlusCircle size={18} />
+            <span>{t('admin.designs.create_btn')}</span>
+          </button>
+        )}
+      </div>
+
+      {(surface === 'defaults' || surface === 'all') && renderSurface1()}
+
+      {/* Surface 2 — custom designs */}
+      {(surface === 'custom' || surface === 'all') && (
+      <section className="designs-surface" aria-label={t('admin.designs.custom_title')}>
+        {designs.length === 0 ? (
+          <div className="designs-empty">{t('admin.designs.empty_list')}</div>
+        ) : (
+          <div className="designs-grid">
+            {designs.map((design) => (
+              <article
+                key={design.id}
+                className={`designs-card designs-card--clickable ${!design.isActive ? 'designs-card--inactive' : ''}`}
+                onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
+              >
+                {design.bgDefaultUrl ? (
+                  <div className="designs-card__cover">
+                    <img
+                      src={resolveAvatarUrl(design.bgDefaultUrl)}
+                      alt=""
+                      className="designs-card__cover-img"
+                    />
+                  </div>
+                ) : null}
+                <div className="designs-card__header">
+                  <h5 className="designs-card__title">{design.name}</h5>
+                  <span
+                    className={`designs-card__badge ${
+                      design.isActive
+                        ? 'designs-card__badge--active'
+                        : 'designs-card__badge--inactive'
+                    }`}
+                  >
+                    {design.isActive ? t('admin.designs.active') : t('admin.designs.inactive')}
+                  </span>
+                </div>
+
+                <p className="designs-card__base">
+                  {t('admin.designs.modal_base_theme')}: {builtinThemeLabel(resolveDesignBaseTheme(design, settings))}
+                </p>
+
+                <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className={`admin-btn admin-btn--ghost admin-btn--icon ${
+                      design.isActive ? 'admin-btn--deactivate' : 'admin-btn--activate'
+                    }`}
+                    onClick={() => toggleActivate(design)}
+                    title={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}
+                    aria-label={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}
+                  >
+                    {design.isActive ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--preview"
+                    onClick={() => handlePreview(design.id)}
+                    title={t('admin.designs.preview')}
+                    aria-label={t('admin.designs.preview')}
+                  >
+                    <Palette size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost admin-btn--icon"
+                    onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
+                    title={t('admin.designs.edit')}
+                    aria-label={t('admin.designs.edit')}
+                  >
+                    <Edit2 size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost admin-btn--icon"
+                    onClick={() => handleClone(design)}
+                    title={t('admin.designs.clone')}
+                    aria-label={t('admin.designs.clone')}
+                  >
+                    <Copy size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--danger"
+                    onClick={() => handleDelete(design)}
+                    title={t('admin.designs.delete')}
+                    aria-label={t('admin.designs.delete')}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      )}
+
+      {/* Surface 3 — built-in (default) designs */}
+      {(surface === 'builtin' || surface === 'all') && (
+      <section className="designs-surface" aria-label={t('admin.designs.default_designs_title')}>
+        <p className="admin-form__hint">{t('admin.designs.default_designs_desc')}</p>
+        {defaultDesigns.length === 0 ? (
+          <div className="designs-empty">{t('admin.designs.empty_default_list')}</div>
+        ) : (
+          <div className="designs-grid">
+            {defaultDesigns.map((card) => (
+              <article
+                key={card.id || card.key}
+                className="designs-card designs-card--clickable"
+                onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
+              >
+                {card.bgDefaultUrl ? (
+                  <div className="designs-card__cover">
+                    <img
+                      src={resolveAvatarUrl(card.bgDefaultUrl)}
+                      alt=""
+                      className="designs-card__cover-img"
+                    />
+                    {renderBuiltinBadges(card)}
+                  </div>
+                ) : null}
+                <div className="designs-card__header">
+                  <h5 className="designs-card__title">{card.name}</h5>
+                  {!card.bgDefaultUrl && renderBuiltinBadges(card)}
+                </div>
+
+                <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--preview"
+                    onClick={() => handlePreview(card.id)}
+                    title={t('admin.designs.preview')}
+                    aria-label={t('admin.designs.preview')}
+                  >
+                    <Palette size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost admin-btn--icon"
+                    onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
+                    title={t('admin.designs.edit')}
+                    aria-label={t('admin.designs.edit')}
+                  >
+                    <Edit2 size={16} />
+                  </button>
+                  <label className="admin-switch">
+                    <input
+                      type="checkbox"
+                      className="admin-switch__input"
+                      checked={Boolean(card.showInList)}
+                      onChange={() => toggleDefaultShowInList(card)}
+                    />
+                    <span>{t('admin.designs.modal_show_in_list')}</span>
+                  </label>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      )}
+      </>
+      )}
+
+      {/* Edit/Create detail surface — a card opens here, not in a modal. */}
+      {showDetail && (
+      <div className="designs-detail">
+        <div className="designs-detail__header">
+          <button
+            type="button"
+            className="admin-btn admin-btn--ghost"
+            onClick={handleCloseDetail}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span>{t('admin.designs.back_to_list')}</span>
+          </button>
+          <h4 className="designs-header__title">
+            <Palette size={22} />
+            <span>{detailTitle}</span>
+          </h4>
+        </div>
+        <section className="designs-surface">
+        <form
+          className="admin-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSave();
+          }}
+        >
+          {detailLoading && (
+            <div className="admin-muted">{t('common.loading')}</div>
+          )}
+          <section className="designs-detail-section" aria-label={t('admin.designs.section_general')}>
+          <h5 className="designs-detail-section__title">{t('admin.designs.section_general')}</h5>
+          {!isDefaultTarget && (
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-base-theme">
+                {t('admin.designs.modal_base_theme')}
+              </label>
+              <select
+                id="design-base-theme"
+                className="admin-form__select"
+                value={form.baseTheme}
+                onChange={(e) => setForm({ ...form, baseTheme: e.target.value })}
+              >
+                <option value="dark">{builtinThemeLabel('dark')}</option>
+                <option value="light">{builtinThemeLabel('light')}</option>
+                <option value="neutral">{builtinThemeLabel('neutral')}</option>
+              </select>
+              <div className="admin-form__hint">
+                {t('admin.designs.modal_base_theme_help')}
+              </div>
+            </div>
+          )}
+
+          <div className="admin-form__group">
+            <label
+              className={`admin-switch ${showInListDisabled ? 'admin-switch--disabled' : ''}`}
+              htmlFor="show-in-list"
+            >
+              <input
+                type="checkbox"
+                id="show-in-list"
+                className="admin-switch__input"
+                disabled={showInListDisabled}
+                checked={showInListDisabled ? false : form.showInList}
+                onChange={(e) => setForm({ ...form, showInList: e.target.checked })}
+              />
+              <span>{t('admin.designs.modal_show_in_list')}</span>
+            </label>
+            {showInListDisabled && (
+              <div className="admin-form__hint">
+                {t('admin.designs.show_in_list_disabled_hint')}
+              </div>
+            )}
+          </div>
+
+          <div className="admin-form__group">
+            <label className="admin-form__label" htmlFor="design-name">
+              {t('admin.designs.modal_name')}
+            </label>
+            <input
+              id="design-name"
+              type="text"
+              className={`admin-form__control ${nameInvalid ? 'admin-form__control--invalid' : ''}`}
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+        </section>
+
+        <section className="designs-detail-section" aria-label={t('admin.designs.background_title')}>
+          <details className="designs-bg-section">
+            <summary className="designs-bg-section__summary">
+              {t('admin.designs.background_title')}
+            </summary>
+            <div className="designs-bg-section__body">
+              <BackgroundUploadField
+                id="design-bg-default"
+                label={t('admin.designs.background_default')}
+                value={form.bgDefaultUrl}
+                onUpload={(blob, filename) => handleBackgroundUpload('default', blob, filename)}
+                onClear={() => handleBackgroundClear('default')}
+              />
+              <BackgroundUploadField
+                id="design-bg-tablet"
+                label={t('admin.designs.background_tablet')}
+                value={form.bgTabletUrl}
+                onUpload={(blob, filename) => handleBackgroundUpload('tablet', blob, filename)}
+                onClear={() => handleBackgroundClear('tablet')}
+              />
+              <BackgroundUploadField
+                id="design-bg-mobile"
+                label={t('admin.designs.background_mobile')}
+                value={form.bgMobileUrl}
+                onUpload={(blob, filename) => handleBackgroundUpload('mobile', blob, filename)}
+                onClear={() => handleBackgroundClear('mobile')}
+              />
+            </div>
+          </details>
+        </section>
+
+        <section className="designs-detail-section" aria-label={t('admin.designs.section_content')}>
+          <h5 className="designs-detail-section__title">{t('admin.designs.section_content')}</h5>
+          <OverwriteField
+            label={t('admin.designs.overwrite_header')}
+            overwrite={form.overwriteHeader}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteHeader: val }))}
+          >
+            <CodeEditorField
+              id="design-header"
+              language="html"
+              label={t('admin.designs.modal_header')}
+              value={form.headerHtml}
+              onChange={(val) => setForm((prev) => ({ ...prev, headerHtml: val }))}
+              onValidityChange={setValidity('header')}
+              minHeight="120px"
+            />
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_footer')}
+            overwrite={form.overwriteFooter}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteFooter: val }))}
+          >
+            <CodeEditorField
+              id="design-footer"
+              language="html"
+              label={t('admin.designs.modal_footer')}
+              value={form.customFooterHtml}
+              onChange={(val) => setForm((prev) => ({ ...prev, customFooterHtml: val }))}
+              onValidityChange={setValidity('footer')}
+              minHeight="120px"
+            />
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_title')}
+            overwrite={form.overwriteTitle}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteTitle: val }))}
+          >
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-forum-title">
+                {t('admin.designs.modal_title')}
+              </label>
+              <input
+                id="design-forum-title"
+                type="text"
+                className="admin-form__control"
+                value={form.forumTitle}
+                onChange={(e) => setForm({ ...form, forumTitle: e.target.value })}
+              />
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_favicon')}
+            overwrite={form.overwriteFavicon}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteFavicon: val }))}
+          >
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-favicon">
+                {t('admin.designs.modal_favicon')}
+              </label>
+              <FaviconUploader
+                key={`${editingTarget?.id || editingTarget?.key || 'new'}-${showDetail}`}
+                id="design-favicon"
+                value={faviconPreview || form.faviconUrl}
+                onUpload={handleFaviconUpload}
+                onChange={(url) => {
+                  if (!url.startsWith('blob:')) {
+                    resetFaviconStaging();
+                    setForm((prev) => ({ ...prev, faviconUrl: url }));
+                  }
+                }}
+                onClear={() => {
+                  resetFaviconStaging();
+                  setForm((prev) => ({ ...prev, faviconUrl: '' }));
+                }}
+              />
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_spinner')}
+            overwrite={form.overwriteSpinner}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteSpinner: val }))}
+          >
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-spinner">
+                {t('admin.designs.modal_spinner')}
+              </label>
+              <SpinnerUploader
+                key={`spinner-${editingTarget?.id || editingTarget?.key || 'new'}-${showDetail}`}
+                id="design-spinner"
+                value={spinnerPreview || form.spinnerUrl}
+                onUpload={handleSpinnerUpload}
+                onChange={(url) => {
+                  if (!url.startsWith('blob:')) {
+                    resetSpinnerStaging();
+                    setForm((prev) => ({ ...prev, spinnerUrl: url }));
+                  }
+                }}
+                onClear={() => {
+                  resetSpinnerStaging();
+                  setForm((prev) => ({ ...prev, spinnerUrl: '' }));
+                }}
+              />
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_placeholder_no_avatar')}
+            overwrite={form.overwritePlaceholderNoAvatar}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderNoAvatar: val }))}
+          >
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-placeholder-no-avatar">
+                {t('admin.settings.placeholder_no_avatar')}
+              </label>
+              <AvatarUploader
+                value={form.placeholderNoAvatarUrl}
+                onChange={(url) => setForm((prev) => ({ ...prev, placeholderNoAvatarUrl: url }))}
+                onUpload={(blob, filename) => handlePlaceholderUpload('no-avatar', blob, filename)}
+                allowGifs
+                size={80}
+                canUpload
+              />
+              {form.placeholderNoAvatarUrl && !form.placeholderNoAvatarUrl.startsWith('blob:') && (
+                <button
+                  type="button"
+                  className="admin-btn admin-btn--secondary admin-btn--sm"
+                  onClick={() => handlePlaceholderClear('no-avatar')}
+                >
+                  {t('admin.settings.placeholder_reset')}
+                </button>
+              )}
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_placeholder_guest')}
+            overwrite={form.overwritePlaceholderGuest}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderGuest: val }))}
+          >
+            <div className="admin-form__group">
+              <label className="admin-form__label" htmlFor="design-placeholder-guest">
+                {t('admin.settings.placeholder_guest')}
+              </label>
+              <AvatarUploader
+                value={form.placeholderGuestUrl}
+                onChange={(url) => setForm((prev) => ({ ...prev, placeholderGuestUrl: url }))}
+                onUpload={(blob, filename) => handlePlaceholderUpload('guest', blob, filename)}
+                allowGifs
+                size={80}
+                canUpload
+              />
+              {form.placeholderGuestUrl && !form.placeholderGuestUrl.startsWith('blob:') && (
+                <button
+                  type="button"
+                  className="admin-btn admin-btn--secondary admin-btn--sm"
+                  onClick={() => handlePlaceholderClear('guest')}
+                >
+                  {t('admin.settings.placeholder_reset')}
+                </button>
+              )}
+            </div>
+          </OverwriteField>
+        </section>
+
+        <section className="designs-detail-section" aria-label={t('admin.designs.section_code')}>
+          <h5 className="designs-detail-section__title">{t('admin.designs.section_code')}</h5>
+          <OverwriteField
+            label={t('admin.designs.overwrite_css')}
+            overwrite={form.overwriteCss}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteCss: val }))}
+          >
+            <CodeEditorField
+              id="design-css"
+              language="css"
+              label={t('admin.designs.modal_css')}
+              value={form.css}
+              onChange={(val) => setForm((prev) => ({ ...prev, css: val }))}
+              onValidityChange={setValidity('css')}
+              minHeight="180px"
+            />
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_js')}
+            overwrite={form.overwriteJs}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteJs: val }))}
+          >
+            <CodeEditorField
+              id="design-js"
+              language="javascript"
+              label={t('admin.designs.modal_js')}
+              value={form.js}
+              onChange={(val) => setForm((prev) => ({ ...prev, js: val }))}
+              onValidityChange={setValidity('js')}
+              minHeight="120px"
+            />
+          </OverwriteField>
+        </section>
+
+        </form>
+        </section>
+        <div className="designs-detail__actions">
+          {editingTarget && (
+            <span className="designs-detail__try">
+              <button
+                type="button"
+                className="admin-btn admin-btn--secondary"
+                onClick={() => handlePreview(editingTarget.id)}
+              >
+                {t('admin.designs.preview')}
+              </button>
+              {canApplyDetailDesign && (
+                <>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--secondary"
+                    onClick={handleSetAsMyTheme}
+                  >
+                    {t('admin.designs.set_as_my_theme')}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--secondary"
+                    onClick={handleSetAsForumDefault}
+                  >
+                    {t('admin.designs.set_as_forum_default')}
+                  </button>
+                </>
+              )}
+            </span>
+          )}
+          <button
+            type="button"
+            className="admin-btn admin-btn--secondary"
+            onClick={handleCloseDetail}
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="admin-btn admin-btn--primary"
+            onClick={handleSave}
+            disabled={detailLoading || !form.name.trim() || saveBlocked}
+          >
+            {t('admin.designs.save_btn')}
+          </button>
+        </div>
+      </div>
+      )}
 
       {/* Deactivate Replacement Modal */}
       <ForumModal
         show={deactivateModal.show}
-        onHide={() => setDeactivateModal({ show: false, designIdToDeactivate: null, replacementId: '' })}
+        onHide={() =>
+          setDeactivateModal({ show: false, designIdToDeactivate: null, replacementId: '' })
+        }
         title={t('admin.designs.confirm_deactivate_title')}
         bodyClassName=""
         footerClassName=""
         footer={
           <>
-            <Button variant="secondary" onClick={() => setDeactivateModal({ show: false, designIdToDeactivate: null, replacementId: '' })}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={handleConfirmDeactivate}>{t('common.confirm')}</Button>
+            <button
+              type="button"
+              className="admin-btn admin-btn--secondary"
+              onClick={() =>
+                setDeactivateModal({ show: false, designIdToDeactivate: null, replacementId: '' })
+              }
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn--primary"
+              onClick={handleConfirmDeactivate}
+            >
+              {t('common.confirm')}
+            </button>
           </>
         }
       >
-          <p>{t('admin.designs.confirm_deactivate_message')}</p>
-          <Form.Group>
-            <Form.Label className="fw-bold">{t('admin.designs.select_replacement')}</Form.Label>
-            <Form.Select 
-              value={deactivateModal.replacementId} 
-              onChange={e => setDeactivateModal({ ...deactivateModal, replacementId: e.target.value })}
+        <div className="designs-deactivate-body">
+          <p className="designs-deactivate-body__msg">
+            {t('admin.designs.confirm_deactivate_message')}
+          </p>
+          <div className="admin-form__group">
+            <label className="admin-form__label" htmlFor="design-replacement">
+              {t('admin.designs.select_replacement')}
+            </label>
+            <select
+              id="design-replacement"
+              className="admin-form__select"
+              value={deactivateModal.replacementId}
+              onChange={(e) =>
+                setDeactivateModal({ ...deactivateModal, replacementId: e.target.value })
+              }
             >
               <optgroup label={t('admin.settings.default_design_builtin') || 'Built-in Themes'}>
-                <option value="dark">{t('profile.theme_dark') || 'Dark'}</option>
-                <option value="light">{t('profile.theme_light') || 'Light'}</option>
-                <option value="neutral">{t('profile.theme_neutral') || 'Neutral'}</option>
+                <option value="dark">{builtinThemeLabel('dark') || 'Dark'}</option>
+                <option value="light">{builtinThemeLabel('light') || 'Light'}</option>
+                <option value="neutral">{builtinThemeLabel('neutral') || 'Neutral'}</option>
               </optgroup>
-              {designs.filter(d => d.isActive && d.id !== deactivateModal.designIdToDeactivate).length > 0 && (
+              {designs.filter((d) => d.isActive && d.id !== deactivateModal.designIdToDeactivate)
+                .length > 0 && (
                 <optgroup label={t('admin.settings.default_design_custom') || 'Custom Designs'}>
-                  {designs.filter(d => d.isActive && d.id !== deactivateModal.designIdToDeactivate).map(d => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
+                  {designs
+                    .filter((d) => d.isActive && d.id !== deactivateModal.designIdToDeactivate)
+                    .map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
                 </optgroup>
               )}
-            </Form.Select>
-          </Form.Group>
+            </select>
+          </div>
+        </div>
       </ForumModal>
 
       <ConfirmModal
@@ -345,9 +1778,9 @@ const DesignsTab = ({ designs, settings, updateSettings }) => {
         title={confirmState.title}
         message={confirmState.message}
         onConfirm={confirmState.onConfirm}
-        onHide={() => setConfirmState(prev => ({ ...prev, show: false }))}
+        onHide={() => setConfirmState((prev) => ({ ...prev, show: false }))}
       />
-    </>
+    </div>
   );
 };
 

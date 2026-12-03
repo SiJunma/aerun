@@ -164,8 +164,17 @@ export const markTopicNotificationsRead = async (uid, topicId, notifs = []) => {
 
 /**
  * Deletes / archives a notification.
+ *
+ * ONE argument, and that is the notification id — the same fix as
+ * markNotificationRead above. The signature used to be
+ * `(_uid, notifId, _isAdmin)`, and NotificationsPage called it as
+ * `deleteNotification(id, profile?.uid)`: id first, uid second. So `notifId`
+ * received the ACCOUNT id and the request went to
+ * `PATCH /me/notifications/<accountId>/archive`, which is a 404
+ * ("notification not found") — the row stayed and the toast said so.
+ * One argument means the only thing a caller can pass IS the id.
  */
-export const deleteNotification = async (_uid, notifId, _isAdmin = false) => {
+export const deleteNotification = async (notifId) => {
   if (!notifId) return;
   await sendApi(`/api/aerun/me/notifications/${notifId}/archive`, {
     method: 'PATCH'

@@ -78,6 +78,29 @@ export default defineConfig([
     },
   },
   {
+    // public/sw.js runs as a service worker, not a page script: `clients`,
+    // `self`, `caches` and `registration` are worker globals, and linting it
+    // with the browser set flags `clients` as undefined (the two errors that
+    // turned `npm test` red after the Web Push commit).
+    files: ['public/sw.js'],
+    languageOptions: {
+      globals: {
+        ...globals.serviceworker,
+      },
+    },
+  },
+  {
+    // vite.config.js runs in Node, not in the browser: `process` is a real
+    // global there, and the dev proxy reads VITE_POCKETBASE_URL from it.
+    // Linting it with the browser set flags `process` as undefined.
+    files: ['vite.config.js'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  {
     files: ['functions/**/*.js', 'functions/**/*.eslintrc.js'],
     languageOptions: {
       ecmaVersion: 2018,

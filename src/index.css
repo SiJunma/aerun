@@ -206,21 +206,6 @@ body {
   }
 }
 
-.footer-custom {
-  flex-shrink: 0;
-  background-color: var(--footer-bg) !important;
-  border-top: 1px solid var(--footer-border) !important;
-  color: var(--text-color) !important;
-}
-
-[data-theme='dark'] .footer-custom {
-  color: #94a3b8 !important;
-}
-
-[data-theme='neutral'] .footer-custom {
-  color: #a68a64 !important;
-}
-
 a {
   color: var(--link-color);
   text-decoration: none;
@@ -440,6 +425,10 @@ label.fw-bold {
   opacity: 0.9;
 }
 
+
+[data-theme='dark'] .form-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+}
 
 [data-theme='neutral'] .form-select {
   background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23433422' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
@@ -1073,7 +1062,7 @@ label.fw-bold {
 }
 
 /* Markdown & BBCode Styling in Posts (excluding custom HTML blocks) */
-.post-content img:not(.custom-html-content img):not(.bbcode-smile) {
+.post-content img:not(.custom-html-content img):not(.bbcode-smile):not(.bbcode-img) {
   max-width: 100%;
   height: auto;
   border-radius: 0.75rem;
@@ -1152,6 +1141,83 @@ strike:hover,
 
 .bbcode-quote .bbcode-quote {
   margin-top: 0.5rem;
+}
+
+/* Quote header: was Bootstrap utilities (fw-bold small mb-1 pb-2
+   border-bottom d-flex align-items-center) plus an inline color/line-height.
+   The divider is the per-theme --border-color, not Bootstrap's light
+   --bs-border-color — in the dark theme the Bootstrap one read almost white. */
+.bbcode-quote-header {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.875em;
+  line-height: 1.2;
+  color: var(--primary-color);
+  margin-bottom: 0.25rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.bbcode-content .bbcode-quote-header a {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.bbcode-quote-header .bbcode-quote-reply-icon {
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+/* BBCode list: was `ps-4 mb-2` (+ `list-decimal`). The decimal variant is a
+   hook only — it renders as the standard list on purpose, so [list=1] keeps
+   its current bullets in every theme; numbered rendering is a separate
+   decision, not part of this migration. */
+.bbcode-list {
+  padding-left: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Alignment wrappers: were Bootstrap text-start/center/end. */
+.bbcode-align-left {
+  text-align: left;
+}
+
+.bbcode-align-center {
+  text-align: center;
+}
+
+.bbcode-align-right {
+  text-align: right;
+}
+
+/* GIF placeholder link (shown when GIFs are disabled in posts): was
+   `small text-muted italic` — `italic` was a dead class, the link was never
+   italic. The muted colour is the theme --secondary-color, not Bootstrap's
+   light --bs-secondary-color. */
+.bbcode-content a.bbcode-gif-link {
+  font-size: 0.875em;
+  color: var(--secondary-color);
+}
+
+/* BBCode image: was `img-fluid rounded my-2 shadow-sm`. In posts the generic
+   `.post-content img` rule above also applied (its border is kept, scoped
+   below); in DMs there is no .post-content ancestor, so the base rule alone
+   carries the geometry. */
+.bbcode-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.375rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.post-content .bbcode-content img.bbcode-img {
+  border: 1px solid var(--border-color);
 }
 
 .bbcode-code {
@@ -1394,17 +1460,18 @@ strike:hover,
   width: 100%;
 }
 
+/* Stacking is decided by ColumnsStacker's ResizeObserver (the breakpoint
+   is per-post, from the [columns] tag) and applied as a class — never as
+   an inline flex-direction, which would override every stylesheet rule,
+   including the media query that used to live here. */
+.bbcode-columns.stacked-forced {
+  flex-direction: column;
+}
+
 .bbcode-col {
   flex: 1;
   min-width: 0;
   /* flexbox fix for word-wrap */
-}
-
-@media (max-width: 768px) {
-  .bbcode-columns:not(.stacked-forced) {
-    flex-direction: column;
-    gap: 1rem;
-  }
 }
 
 .bbcode-columns.stacked-forced .bbcode-col {
@@ -1469,13 +1536,20 @@ strike:hover,
   overflow: hidden;
   background: var(--card-bg);
   color: var(--text-color);
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 
 .bbcode-spoiler-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 8px 12px;
   background: rgba(var(--primary-rgb), 0.05);
   transition: background 0.2s ease;
   user-select: none;
+  cursor: pointer;
   color: var(--text-color);
   border-bottom: 1px solid var(--border-color);
 }
@@ -1484,8 +1558,64 @@ strike:hover,
   background: rgba(var(--primary-rgb), 0.1);
 }
 
+/* Collapsed, the header IS the whole spoiler, so its bottom border would
+   sit directly on the container's own border — one 2px-looking double
+   line at the bottom edge. The container's edge is enough on its own. */
+.bbcode-spoiler:not(.is-open) .bbcode-spoiler-header {
+  border-bottom: none;
+}
+
+.bbcode-spoiler-header .spoiler-title {
+  font-weight: 700;
+  font-size: 0.875em;
+}
+
+.bbcode-spoiler-header .spoiler-icon {
+  opacity: 0.5;
+}
+
+/* Smooth spoiler reveal: the content stays mounted and unfolds via
+   grid rows + opacity, so opening grows the page gradually instead of
+   jumping a full block in at once. Visibility flips only after the
+   closing transition, so collapsed content is not focusable. The
+   header-position pin in BBCode.jsx keeps correcting while the spoiler
+   grows (ResizeObserver), so the first-open scroll fix still holds. */
+.bbcode-spoiler-content-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--motion-duration-medium) var(--motion-easing),
+    visibility 0s linear var(--motion-duration-medium);
+}
+
+.bbcode-spoiler.is-open .bbcode-spoiler-content-wrap {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--motion-duration-medium) var(--motion-easing),
+    visibility 0s;
+}
+
 .bbcode-spoiler-content {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
   background: var(--card-bg);
+  /* Vertical padding is 0 while collapsed: padding on the grid child
+     does not collapse with a 0fr row, so a fixed 0.5rem here leaked an
+     empty strip under the header. It grows back on open, in step with
+     the row, so the reveal stays smooth. Horizontal padding stays. */
+  padding: 0 0.5rem;
+  transition:
+    opacity var(--motion-duration-medium) var(--motion-easing),
+    padding var(--motion-duration-medium) var(--motion-easing);
+}
+
+.bbcode-spoiler.is-open .bbcode-spoiler-content {
+  opacity: 1;
+  padding: 0.5rem;
 }
 
 /* Hide Tag Styles */
@@ -1509,6 +1639,18 @@ strike:hover,
   gap: 6px;
 }
 
+/* Parenthetical notes in the hide header: were `opacity-50 ms-1`
+   (+ `text-primary` for the addressed one — Bootstrap's blue, which leaked
+   its light value into the dark theme; the theme --primary-color replaces it). */
+.bbcode-hide-header .bbcode-hide-note {
+  opacity: 0.5;
+  margin-left: 0.25rem;
+}
+
+.bbcode-hide-header .bbcode-hide-addressed {
+  color: var(--primary-color);
+}
+
 .bbcode-hide-content {
   padding: 12px;
 }
@@ -1524,6 +1666,7 @@ strike:hover,
   gap: 12px;
   color: var(--text-color);
   opacity: 0.95;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
 }
 
 .bbcode-hide-placeholder-icon {
@@ -2647,6 +2790,106 @@ a.rep-preview-name:hover {
   }
 }
 
+/* ── Motion: target pulse, page/list enter, modal & toast enter ────────
+   Durations and easing come from the --motion-* tokens in
+   theme-variables.css. */
+
+/* Target-post pulse: the post a jump link lands on scales briefly.
+   The class is added by the jump logic and removed after a timeout;
+   the animation runs once and ends at the natural scale. */
+.highlight-target-post {
+  animation: post-target-pulse var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes post-target-pulse {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.03);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Page enter: short fade when a route mounts. No exit animation:
+   navigation never waits for the leaving page. The wrapper in App.jsx
+   is keyed by pathname, so the animation replays per route change. */
+.page-enter {
+  animation: page-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* List enter: fade + small rise for list rows on first mount only.
+   No stagger: long lists must not trail behind the reader. */
+.list-enter {
+  animation: list-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes list-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Modal enter: fade + slight rise/scale of the dialog on open. There is
+   deliberately no exit animation (see ForumModal): the modal unmounts
+   synchronously on close. The animation targets .modal-content, not
+   .modal-dialog, so it never fights the default dialog transition. */
+.forum-modal-enter .modal-content {
+  animation: modal-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Toast enter: short fade/slide on appearance. Display duration
+   (4000 ms) is unchanged. */
+.global-toast {
+  animation: toast-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Global Preloader & Animations */
 @keyframes preloader-pulse {
   0% {
@@ -2936,28 +3179,6 @@ a.rep-preview-name:hover {
    Single owner is now author-meta.css; this copy is commented out so
    it cannot re-apply the bleed + !important hover on top of it. */
 
-/* Forum Topic Navigation Jumping Logic */
-.topic-jump-loading .topic-content-wrapper {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.skeleton-jump-placeholder {
-  background-color: var(--bg-color);
-  pointer-events: none;
-  animation: skeleton-fade-in 0.3s ease-out;
-}
-
-@keyframes skeleton-fade-in {
-  from {
-    opacity: 0.5;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
 .topic-description,
 .topic-meta-bar,
 .author-sidebar .text-muted,
@@ -3003,13 +3224,6 @@ a.rep-preview-name:hover {
 [data-theme='neutral'] .author-sidebar .text-muted strong {
   color: #382d1d !important;
   /* Main highlights */
-}
-
-/* Forum Banner */
-.forum-banner {
-  background-color: var(--bs-dark);
-  color: var(--bs-light);
-  overflow: hidden;
 }
 
 .banner-content img {
@@ -3194,6 +3408,32 @@ a.rep-preview-name:hover {
   background-color: var(--block-bg);
   border: 1px solid var(--border-color);
   color: var(--text-color);
+  display: inline-block;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.bbcode-dice-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bbcode-dice-label {
+  font-size: 0.875em;
+  font-weight: 700;
+}
+
+.bbcode-dice-values {
+  display: flex;
+  flex-direction: column;
+}
+
+.bbcode-dice-value {
+  font-weight: 700;
 }
 
 [data-theme='dark'] .bbcode-dice {
@@ -3275,15 +3515,44 @@ a.rep-preview-name:hover {
 /* Forum Dynamic Background */
 .forum-bg-img {
   width: 100%;
-  height: 100vh;
+  /* Below the top navbar, not underneath it: the navbar is opaque, so with
+     top: 0 it cropped the top of the image. The height shrinks by the same
+     amount, so the bottom of the image is not pushed off-screen instead.
+     The navbar has no fixed height of its own — its height is Bootstrap's
+     0.5rem vertical padding (16px) plus the tallest item in its single row,
+     and that tallest item is the brand in every state: 1.25rem text at
+     1.5 line-height (30px) plus the brand's own 0.3125rem padding (10px)
+     = 40px, so the navbar is 56px — the value the maintenance banner
+     below the navbar already assumes (layout.css). The signed-in avatar
+     toggle does NOT make it taller: its .nav-link padding is 0, because
+     the dropdown lives in #forum-user-links, outside .nav/.navbar-nav,
+     where Bootstrap defines the --bs-nav-link-padding-* variables — so
+     the toggle is just the 32px avatar. (A body:has(#user-nav-dropdown)
+     64px override lived here briefly and was wrong for exactly this
+     reason: it pushed the background 8px too low.) */
+  height: calc(100vh - 56px);
   position: fixed;
-  top: 0;
+  top: 56px;
   left: 0;
   z-index: -1;
   object-fit: cover;
   object-position: top;
-  opacity: 0.5;
+  /* Full opacity by design: the background-opacity card setting was
+     removed (custom CSS covers transparency now), so no inline style or
+     per-card value dims it anymore. */
+  opacity: 1;
   pointer-events: none;
+}
+
+/* ≤350px the brand shrinks to 1rem (see the .navbar-brand rule above), so
+   the tallest item in the row becomes the 38px menu toggle and the navbar
+   is 54px. This holds signed-in too: the 32px avatar toggle stays shorter
+   than the burger. */
+@media (max-width: 350px) {
+  .forum-bg-img {
+    top: 54px;
+    height: calc(100vh - 54px);
+  }
 }
 
 /* Custom Range Slider Styling */
@@ -4218,6 +4487,34 @@ a.rep-preview-name:hover {
   min-width: 400px !important;
   background: #000;
   display: block;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+  margin-left: auto;
+  margin-right: auto;
+  border-radius: 0.375rem;
+  overflow: hidden;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+/* 16:9 ratio variant (YouTube embeds): was Bootstrap `ratio ratio-16x9`.
+   The plain-video wrapper has no ratio — its height stays intrinsic. */
+.bbcode-media-ratio {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+
+.bbcode-media-ratio > iframe,
+.bbcode-media-ratio > video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bbcode-media-wrapper > video {
+  width: 100%;
+  height: 100%;
 }
 
 @media (max-width: 768px) {
@@ -4391,4 +4688,30 @@ kbd {
 
 .dm-unread-badge:empty {
   display: inline-flex !important;
+}
+
+/* Reduced motion: the site must still look alive with the OS setting on.
+   A user must not have to change system settings to see the site as
+   designed — the reference forum does the same: its reduced-motion rules
+   are per-component, and its core UI animations keep running. So only the
+   fast repeated rotation is slowed to 3s (following the `.spin` precedent
+   in utilities.css); short functional micro-animations — page/list enter
+   fades, modal and toast enter, target-post pulse, skeleton shimmer,
+   spoiler reveal — keep running, and so do opacity pulses. Smooth
+   scrolling is still switched off. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .preloader-spinner,
+  .forum-view-spinner,
+  .forum-spinner--ring,
+  .forum-spinner__img--rotating,
+  .topic-form-loading .spinner,
+  .topic-btn__spinner,
+  .favicon-uploader__spin,
+  .visits-dashboard .spin {
+    animation-duration: 3s !important;
+  }
 }

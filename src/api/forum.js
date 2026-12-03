@@ -1,6 +1,8 @@
 import { sendApi } from './pocketbase';
+import { getOrCreateSessionId } from '../utils/telemetrySession';
 import { sharedPoll } from './shared-poll';
 import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signals';
+import { broadcastForumMutation } from './cross-tab';
 import { toMillis } from '../utils/dates';
 
 // normalizeTopic maps a server topic row onto the field names the renderers
@@ -167,6 +169,19 @@ export const fetchTopicStats = async (topicId) => {
   };
 };
 
+// The shared stats poll behind subscribeToTopicStats, keyed by topic id —
+// kept so a cross-tab nudge can re-read the same resource the page already
+// renders from, instead of growing a second loop. The poll registry in
+// shared-poll already holds these forever, so this map costs nothing extra.
+const topicStatsPolls = new Map();
+
+/** Re-read one topic's stats now (a sibling tab just mutated it). No-op when
+ *  nobody is subscribed to that topic — the listener only exists on the
+ *  topic page, where the poll is always running. */
+export const refreshTopicStats = (topicId) => {
+  topicStatsPolls.get(topicId)?.refresh();
+};
+
 // subscribeToTopicStats is the 15s freshness LOOP over fetchTopicStats.
 //
 // Realtime-driven with polling as the fallback (owner ruling, F5): the
@@ -218,6 +233,7 @@ export const subscribeToTopicStats = (topicId, callback) => {
   // the topic exists but the caller's role is not in the category's
   // allowed_roles — the caller must see "access denied", not "not found",
   // so the raw error is passed through with its status intact.
+  topicStatsPolls.set(topicId, poll);
   return poll.subscribe((stats, err) => {
     if (!err) {
       callback(stats, null);
@@ -368,6 +384,8 @@ export const createTopic = async (topicData, firstPostData) => {
     throw err;
   }
 
+  broadcastForumMutation({ kind: 'topic-created', topicId: id, categoryId: topicData.category_id });
+
   return {
     id,
     topic: normalizeTopic(res?.topic),
@@ -432,6 +450,10 @@ export const fetchSecuredPosts = async (topicId, page = 1, pageSize = 20, lastVi
   }
   if (lastVisit && ['last', 'latest', 'unread'].includes(String(page))) {
     qs += `&last_visit=${encodeURIComponent(lastVisit)}`;
+  }
+  const sid = getOrCreateSessionId();
+  if (sid) {
+    qs += `&session_id=${encodeURIComponent(sid)}`;
   }
   const res = await sendApi(`/api/aerun/topics/${topicId}/posts?${qs}`);
   if (res?.deleted) {
@@ -569,7 +591,11 @@ export const createPost = async (postData, idempotencyKey) => {
   // target it remembered was undefined. The server sends the id twice, as
   // `post_id` and inside the post object; accept either.
   const post = normalizePost(res?.post);
-  return { ...post, postId: res?.post_id || post?.id || '' };
+  const created = { ...post, postId: res?.post_id || post?.id || '' };
+  // Tell sibling tabs now: the server signal covers them in theory, but this
+  // tab must not wait on the stream to learn what it just wrote.
+  broadcastForumMutation({ kind: 'post-created', topicId: postData.topic_id });
+  return created;
 };
 
 // ── Draft Posts ─────────────────────────────────────────────────────────────
@@ -640,7 +666,11 @@ export const publishDraft = async (draftId) => {
   // renders from — reading a raw payload here is what made the published draft
   // come out under the account name instead of the mask.
   const post = normalizePost(res?.post);
-  return { ...post, postId: res?.post_id || post?.id || '' };
+  const published = { ...post, postId: res?.post_id || post?.id || '' };
+  if (published.topic_id) {
+    broadcastForumMutation({ kind: 'post-created', topicId: published.topic_id });
+  }
+  return published;
 };
 
 // ── Navigation & Post Locating ───────────────────────────────────────────────
@@ -715,7 +745,11 @@ export const updatePost = async (postId, content, metadata = {}, _performerId, _
   });
   // Decorated post + bare id, matching createPost/publishDraft.
   const post = normalizePost(res?.post);
-  return { ...post, postId: res?.post_id || post?.id || postId };
+  const updated = { ...post, postId: res?.post_id || post?.id || postId };
+  if (updated.topic_id) {
+    broadcastForumMutation({ kind: 'post-updated', topicId: updated.topic_id });
+  }
+  return updated;
 };
 
 export const updateTopic = async (topicId, data, _performerId, _authorId) => {
@@ -734,16 +768,22 @@ export const updateTopic = async (topicId, data, _performerId, _authorId) => {
   // (topics.description, max 200); dropped by the whitelist until Session 37.
   if (data.description !== undefined) body.description = data.description;
 
-  return await sendApi(`/api/aerun/topics/${topicId}`, {
+  const result = await sendApi(`/api/aerun/topics/${topicId}`, {
     method: 'PATCH',
     body
   });
+  broadcastForumMutation({ kind: 'topic-updated', topicId });
+  return result;
 };
 
 export const deletePost = async (post, _performerId) => {
-  return await sendApi(`/api/aerun/posts/${post.id}`, {
+  const result = await sendApi(`/api/aerun/posts/${post.id}`, {
     method: 'DELETE'
   });
+  if (post.topic_id) {
+    broadcastForumMutation({ kind: 'post-deleted', topicId: post.topic_id });
+  }
+  return result;
 };
 
 export const updateUser = async (uid, userData, _performerId) => {
@@ -822,6 +862,7 @@ export const deleteTopics = async (topicIds, _performerId) => {
     await sendApi(`/api/aerun/topics/${id}`, {
       method: 'DELETE'
     });
+    broadcastForumMutation({ kind: 'topic-deleted', topicId: id });
   }
 };
 
@@ -833,6 +874,7 @@ export const moveTopics = async (topicIds, targetCategoryId, _performerId) => {
         category_id: targetCategoryId
       }
     });
+    broadcastForumMutation({ kind: 'topic-moved', topicId: id, categoryId: targetCategoryId });
   }
 };
 
@@ -840,13 +882,15 @@ export const moveTopics = async (topicIds, targetCategoryId, _performerId) => {
 // posts LEAVE, the body carries the topic they arrive at. Swapping them made
 // the server see source == target and refuse every move.
 export const movePosts = async (postIds, sourceTopicId, targetTopicId, _performerId) => {
-  return await sendApi(`/api/aerun/topics/${sourceTopicId}/posts/move`, {
+  const result = await sendApi(`/api/aerun/topics/${sourceTopicId}/posts/move`, {
     method: 'POST',
     body: {
       target_topic_id: targetTopicId,
       post_ids: postIds
     }
   });
+  broadcastForumMutation({ kind: 'posts-moved', topicIds: [sourceTopicId, targetTopicId] });
+  return result;
 };
 
 export const createTopicFromPosts = async (postIds, sourceTopicId, topicData, performerId) => {
@@ -861,6 +905,7 @@ export const createTopicFromPosts = async (postIds, sourceTopicId, topicData, pe
 
   const newTopicId = newTopic?.topic?.id || newTopic?.id;
   await movePosts(postIds, sourceTopicId, newTopicId, performerId);
+  broadcastForumMutation({ kind: 'topic-created', topicId: newTopicId, categoryId: topicData.category_id });
   return newTopicId;
 };
 

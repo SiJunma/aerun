@@ -1,8 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
-import { getDesigns } from '../api/designs';
+import { fetchSingleDesign, resolveActiveDesign, toDesign, toDefaultDesign } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
+import { isCustomId, parseForceVersion, shouldForceGuest } from '../utils/designForce';
 
 const DesignContext = createContext();
 
@@ -10,100 +12,270 @@ export const useDesign = () => useContext(DesignContext);
 
 const BUILTIN_THEMES = ['dark', 'light', 'neutral'];
 
+// The bridge from ThemeProvider's guest choice: DesignProvider sits outside
+// ThemeProvider and cannot read the theme context, so changeTheme (guest
+// branch) dispatches this event after writing localStorage. One name, one
+// source of truth — ThemeProvider imports it from here, so a typo on either
+// side cannot silently break the bridge.
+export const GUEST_THEME_CHANGED_EVENT = 'aerun:guest-theme-changed';
+
+// A card is usable as the SELECTED theme only while it is listed (default)
+// or active (custom). As the forum-default FALLBACK a hidden/deactivated
+// card still counts — a theme removed from the list stays usable as the
+// fallback, it just can no longer be (re-)selected.
+const isSelectableCard = (card) => {
+  if (!card) return false;
+  return card.isDefaultDesign ? Boolean(card.showInList) : Boolean(card.isActive);
+};
+
 export const DesignProvider = ({ children }) => {
   const { settings, profile } = useAuth();
-  const [designs, setDesigns] = useState([]);
-  
-  // Parse URL params without useLocation so it works early
-  const urlParams = new URLSearchParams(window.location.search);
-  const previewId = urlParams.get('preview_design');
+  // The one full card fetched on demand (preview, or a target the embedded
+  // card cannot answer), together with the target it was resolved for.
+  // No full lists live here anymore: the list endpoints return summaries
+  // only, and a summary is not a full record — resolving the active design
+  // from one would inject empty css/js/header. See fetchSingleDesign.
+  const [single, setSingle] = useState({ for: null, card: null });
 
+  // Preview id: read from the URL on mount, then kept in state across
+  // in-app navigation — plain <Link>s and setSearchParams drop the tail,
+  // and re-reading window.location.search on every render would end the
+  // preview mid-walk. Only a full reload without the param clears it
+  // (fresh mount → null), which is also the way out of preview: delete
+  // the tail, reload. The keeper in App.jsx restores the tail itself.
+  const location = useLocation();
+  const [previewId, setPreviewId] = useState(
+    () => new URLSearchParams(window.location.search).get('preview_design')
+  );
+  // Adjusted during render, not in an effect (the same pattern ThemeProvider
+  // uses for its theme sync): a location change that carries the param
+  // updates the state before the commit, with no cascading render.
+  const idInUrl = new URLSearchParams(location.search).get('preview_design');
+  if (idInUrl && idInUrl !== previewId) {
+    setPreviewId(idInUrl);
+  }
+
+  // The installed/assigned card the server resolved for this visitor and
+  // embedded in the settings snapshot (GET /api/aerun/settings, `activeDesign`).
+  // It travels on the settings fetch the app already makes on boot, so the
+  // chrome applies it the moment the settings arrive — no waiting for any
+  // design fetch. Mapped with the same toDesign/toDefaultDesign the
+  // single-record endpoints use, so a card from the snapshot is identical
+  // in shape to one from a GET (including file URLs, which stay exactly as
+  // stored — relative /api/files/... — and are resolved client-side against
+  // pbUrl by the chrome consumers, never here).
+  const embeddedDesign = useMemo(() => {
+    const raw = settings?.activeDesign;
+    if (!raw) return null;
+    return raw.kind === 'default' ? toDefaultDesign(raw) : toDesign(raw);
+  }, [settings?.activeDesign]);
+
+  const embeddedIdentity = embeddedDesign
+    ? (embeddedDesign.isDefaultDesign ? embeddedDesign.key : embeddedDesign.id)
+    : null;
+
+  // The settings snapshot the app boots with is a hardcoded literal without
+  // defaultDesignId/activeDesign; both keys appear only once the fetch
+  // settles (success, or the DEFAULT_GLOBAL_SETTINGS fallback on failure),
+  // so their presence is the "settings arrived" signal. Before that, deciding
+  // anything about the active design would fire the fetch this change exists
+  // to avoid — so the provider waits, with activeDesign null meanwhile,
+  // exactly as it used to wait for the lists.
+  const settingsReady = Boolean(settings) && ('defaultDesignId' in settings || 'activeDesign' in settings);
+
+  // The guest choice lives in localStorage, which no React state observes:
+  // without this, targetId below would keep the value it read at boot (or
+  // when profile/settings changed) and a guest theme pick would never
+  // re-resolve. ThemeProvider dispatches GUEST_THEME_CHANGED_EVENT from
+  // changeTheme (guest branch) after writing localStorage; the listener
+  // re-reads the stored choice into state, and the provider fetches that
+  // ONE card with a single-record GET, exactly as for a member theme change.
+  const readGuestTheme = () => {
+    try {
+      return localStorage.getItem(makeStorageKey('guest_theme', 'guest'));
+    } catch {
+      // localStorage недоступен — игнорируем гостевой выбор.
+      return null;
+    }
+  };
+  const [guestTheme, setGuestTheme] = useState(readGuestTheme);
   useEffect(() => {
-    let isSubscribed = true;
-    getDesigns().then(d => {
-      if (isSubscribed) setDesigns(d);
-    }).catch(err => console.error('[DesignProvider]', err));
-    return () => { isSubscribed = false; };
+    const onGuestThemeChanged = () => setGuestTheme(readGuestTheme());
+    window.addEventListener(GUEST_THEME_CHANGED_EVENT, onGuestThemeChanged);
+    return () => window.removeEventListener(GUEST_THEME_CHANGED_EVENT, onGuestThemeChanged);
   }, []);
 
-  const activeDesign = useMemo(() => {
-    if (designs.length === 0) return null;
-
-    let targetId = null;
-
-    if (previewId) {
-      targetId = previewId;
-    } else if (profile?.settings?.theme) {
-      // Авторизованный: серверная настройка — источник истины.
-      targetId = profile.settings.theme;
-    } else if (!profile) {
-      // Гость: локальный выбор из localStorage (скопленный по гостю).
-      // Built-in темы ('dark'/'light'/'neutral') не являются custom design —
-      // их обрабатывает ThemeProvider, здесь пропускаем.
+  // Guest force + restricted-mode rewrites (brief §2/§5), once the settings
+  // snapshot is in. Both REWRITE localStorage — a real overwrite, not an
+  // in-memory override, so there is no going back — and dispatch the bridge
+  // event so the target re-resolves. Preview (?preview_design=) wins over
+  // both: it never touches storage, and this effect skips while it is on.
+  // New guests (no stored theme) need nothing: the default applies already.
+  useEffect(() => {
+    if (!settingsReady || profile || previewId) return;
+    const defaultId = settings?.defaultDesignId;
+    if (!defaultId || !guestTheme) return;
+    const rewriteGuestTheme = (version) => {
       try {
-        const guestTheme = localStorage.getItem(makeStorageKey('guest_theme', 'guest'));
-        if (guestTheme && !BUILTIN_THEMES.includes(guestTheme)) {
-          targetId = guestTheme;
+        localStorage.setItem(makeStorageKey('guest_theme', 'guest'), defaultId);
+        if (version !== null) {
+          localStorage.setItem(makeStorageKey('guest_theme_force_version', 'guest'), String(version));
         }
       } catch {
-        // localStorage недоступен — игнорируем гостевой выбор.
+        // localStorage недоступен — нечего переписывать.
+      }
+      window.dispatchEvent(new CustomEvent(GUEST_THEME_CHANGED_EVENT));
+    };
+    // A force enable rewrites a stored theme older than the force version.
+    const storedVersion = (() => {
+      try {
+        return parseForceVersion(localStorage.getItem(makeStorageKey('guest_theme_force_version', 'guest')));
+      } catch {
+        return 0;
+      }
+    })();
+    if (shouldForceGuest(storedVersion, settings.designForceEnabled, settings.designForceVersion)) {
+      rewriteGuestTheme(parseForceVersion(settings.designForceVersion));
+      return;
+    }
+    // Restricted mode: a stored custom id is rewritten to the default. The
+    // default custom design itself (guestTheme === defaultId) is admin-set,
+    // not a user choice, and stays.
+    if (settings.allowUserCustomDesign === false && isCustomId(guestTheme) && guestTheme !== defaultId) {
+      rewriteGuestTheme(null);
+    }
+  }, [settingsReady, profile, previewId, settings?.designForceEnabled, settings?.designForceVersion, settings?.defaultDesignId, settings?.allowUserCustomDesign, guestTheme]);
+
+  // Target id, as before: member theme > guest local choice > forum default.
+  const targetId = useMemo(() => {
+    if (profile?.settings?.theme) {
+      // Авторизованный: серверная настройка — источник истины.
+      return profile.settings.theme;
+    }
+    if (!profile) {
+      // Гость: локальный выбор из localStorage (скопленный по гостю),
+      // в state — см. readGuestTheme/onGuestThemeChanged выше.
+      if (guestTheme) {
+        return guestTheme;
       }
     }
+    if (settings?.defaultDesignId) {
+      return settings.defaultDesignId;
+    }
+    return null;
+  }, [profile, settings, guestTheme]);
 
-    // Fallback to global default
-    if (!targetId && settings?.defaultDesignId) {
-      targetId = settings.defaultDesignId;
+  // The single target that needs one GET, or null when the embedded card
+  // already answers it: a preview (explicit, needs any card by id), a
+  // target that changed after boot (theme switch, guest choice differing
+  // from the snapshot), or no embedded card at all (settings fetch failed,
+  // or an older server without the field) — then the forum default itself
+  // is fetched once. The theme picker (ProfilePage) and the admin tab read
+  // the SUMMARY lists through their own subscriptions; the module-level
+  // cache in api/designs makes that one fetch, and neither list is ever
+  // used to resolve the active design.
+  const fetchTarget = useMemo(() => {
+    if (previewId) return previewId;
+    if (!settingsReady) return null;
+    if (targetId && targetId !== embeddedIdentity) return targetId;
+    if (!embeddedDesign) return targetId || settings?.defaultDesignId || null;
+    return null;
+  }, [previewId, settingsReady, targetId, embeddedIdentity, embeddedDesign, settings?.defaultDesignId]);
+
+  const defaultDesignId = settings?.defaultDesignId || null;
+
+  useEffect(() => {
+    if (!fetchTarget) return;
+    let alive = true;
+    // No synchronous reset here: while the new GET is in flight the memo
+    // below refuses the stale card outright (single.for !== target), so
+    // nothing stale can apply — the loading state is the null activeDesign.
+    (async () => {
+      try {
+        if (previewId && fetchTarget === previewId) {
+          // Preview is explicit: any card by id, custom or default, active or not.
+          const card = await fetchSingleDesign(previewId);
+          if (alive) setSingle({ for: fetchTarget, card });
+          return;
+        }
+        const card = await fetchSingleDesign(fetchTarget);
+        if (!alive) return;
+        if (isSelectableCard(card)) {
+          setSingle({ for: fetchTarget, card });
+          return;
+        }
+        // Targeted card is hidden/removed or deactivated — fall back to the
+        // forum default; if that is unavailable too, let the built-in theme apply.
+        if (defaultDesignId && fetchTarget !== defaultDesignId) {
+          const fallback = await fetchSingleDesign(defaultDesignId);
+          if (alive) setSingle({ for: fetchTarget, card: fallback });
+          return;
+        }
+        // The hidden card IS the forum default: it stays usable as the
+        // fallback even though it can no longer be (re-)selected.
+        if (alive) setSingle({ for: fetchTarget, card });
+      } catch (err) {
+        console.error('[DesignProvider]', err);
+        if (alive) setSingle({ for: fetchTarget, card: null });
+      }
+    })();
+    return () => { alive = false; };
+  }, [fetchTarget, previewId, defaultDesignId]);
+
+  const activeDesign = useMemo(() => {
+    if (previewId) {
+      // Preview is explicit: the single fetch above, and only it, answers.
+      return single.for === previewId ? single.card : null;
     }
 
-    if (!targetId) return null;
-
-    // Built-in theme IDs ('dark','light','neutral') are valid defaults,
-    // but they don't have a custom design entry — return null to let
-    // ThemeProvider handle them via data-theme attribute.
-    if (BUILTIN_THEMES.includes(targetId) && targetId !== previewId) {
+    if (targetId) {
+      // The embedded card answers this target directly — no fetch needed.
+      if (embeddedDesign && embeddedIdentity === targetId) return embeddedDesign;
+      // Target changed after boot (or no embedded card): the single fetch
+      // for this target, fallback-resolved inside the effect. A stale
+      // `single` (fetched for another target) never applies.
+      if (single.for === targetId) return single.card;
       return null;
     }
 
-    const design = designs.find(d => d.id === targetId);
-
-    // Only allow inactive designs if we are previewing them explicitly
-    if (design && (design.isActive || targetId === previewId)) {
-      return design;
-    }
-
-    // Targeted design is inactive or deleted — try the global default
-    if (settings?.defaultDesignId && targetId !== settings.defaultDesignId) {
-      const defaultId = settings.defaultDesignId;
-      // If the global default is also a built-in theme, return null gracefully
-      if (BUILTIN_THEMES.includes(defaultId)) return null;
-      const fallback = designs.find(d => d.id === defaultId);
-      if (fallback && fallback.isActive) return fallback;
-    }
-
-    // No custom design found → let built-in theme apply
+    // No explicit target: the embedded card IS what the server resolved for
+    // this visitor (their theme, else the forum default, else the built-in
+    // dark card) — apply it without any fetch.
+    if (embeddedDesign) return embeddedDesign;
+    if (single.for === defaultDesignId) return single.card;
     return null;
-  }, [designs, settings, profile, previewId]);
+  }, [previewId, targetId, embeddedDesign, embeddedIdentity, single, defaultDesignId]);
+
+  // Effective values of the active card with the overwrite toggles and the
+  // surface-1 fallback applied (see resolveActiveDesign). Every chrome
+  // consumer (background, header/footer, title, favicon, placeholders) reads
+  // this, never the raw card or settings.* directly.
+  const resolvedDesign = useMemo(
+    () => resolveActiveDesign(settings, activeDesign),
+    [settings, activeDesign]
+  );
 
   useEffect(() => {
     if (activeDesign) {
       // Custom design active → mark the page as themeable so semantic
       // DOM hooks (always rendered) become the theme API.
       document.body.setAttribute('data-theme-engine', 'themeable');
-      // 1. Inject CSS
+      // 1. Inject CSS — only the card's own code, and only when its
+      // overwrite toggle is on; OFF means "no own code, pure built-in theme".
       let styleEl = document.getElementById('custom-design-style');
       if (!styleEl) {
         styleEl = document.createElement('style');
         styleEl.id = 'custom-design-style';
         document.head.appendChild(styleEl);
       }
-      styleEl.innerHTML = activeDesign.css || '';
+      styleEl.innerHTML = activeDesign.overwriteCss ? (activeDesign.css || '') : '';
 
-      // 2. Inject JS
+      // 2. Inject JS — same toggle rule as CSS.
       // We must recreate the script element to force the browser to execute it
       let oldScriptEl = document.getElementById('custom-design-script');
       if (oldScriptEl) oldScriptEl.remove();
 
-      if (activeDesign.js) {
+      if (activeDesign.overwriteJs && activeDesign.js) {
         const scriptEl = document.createElement('script');
         scriptEl.id = 'custom-design-script';
         scriptEl.innerHTML = activeDesign.js;
@@ -118,7 +290,7 @@ export const DesignProvider = ({ children }) => {
   }, [activeDesign]);
 
   return (
-    <DesignContext.Provider value={{ activeDesign }}>
+    <DesignContext.Provider value={{ activeDesign, resolvedDesign, previewDesignId: previewId || null }}>
       {children}
     </DesignContext.Provider>
   );

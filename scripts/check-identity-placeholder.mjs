@@ -1,17 +1,27 @@
 // The identity placeholder (plan I5/D2) has ONE source and ONE render path.
 //
-// A removed account and an anonymous guest are identities with no account of
-// their own: forum_authors.go leaves a deleted author's payload UNDECORATED (no
-// display_name in the author DTO), and the DM listing resolves a removed peer to an empty
-// participantNames entry. Every surface that draws such an identity — posts,
-// last-post thumbnails, the DM inbox and chat — must resolve its avatar through
-// the single identity.js helper, so an admin-uploaded custom image and the
-// neutral default can never drift between surfaces (bug M2).
+// An account without an avatar and an anonymous guest are identities with no
+// picture of their own: a live member who never uploaded one, or an author
+// payload with no name at all, draws the no-avatar placeholder, while a guest
+// draws the guest one. Deletion is soft, so a removed account keeps its
+// nickname and avatar and never reaches this path. Every surface that draws
+// such an identity — posts, last-post thumbnails, the DM inbox and chat —
+// must resolve its avatar through the single identity.js helper, so an
+// admin-uploaded custom image and the shapes default can never drift between
+// surfaces (bug M2).
 //
 // These are source-shape gates because the failure is structural: a render site
 // that inlines its own ui-avatars URL, or forgets to pass the custom
 // placeholder, renders correctly in review and behaves as if the setting did not
-// exist — the admin uploads an image and the forum keeps showing the gray "U".
+// exist — the admin uploads an image and the forum keeps showing shapes
+// instead of it.
+//
+// Since the Designs Tab surfaces rework, the placeholder a render site passes
+// is the RESOLVED one (resolvedDesign.placeholderNoAvatar / .placeholderGuest
+// from resolveActiveDesign: the active card's own image when its overwrite
+// toggle is on, otherwise the surface-1 settings value) — never
+// settings.noAvatarAvatar / settings.guestAvatar directly, which would bypass
+// the card override.
 //
 // Run: node scripts/check-identity-placeholder.mjs
 import { readFileSync } from 'node:fs';
@@ -38,7 +48,7 @@ check(
 );
 check(
   /customPlaceholder/.test(identity) && /resolveAvatarUrl\(customPlaceholder\)/.test(identity),
-  'identityAvatar must honour customPlaceholder (the settings.deletedAvatar / guestAvatar reference) ' +
+  'identityAvatar must honour customPlaceholder (the settings.noAvatarAvatar / guestAvatar reference) ' +
     'before falling back to the default — otherwise an admin upload is invisible'
 );
 
@@ -50,9 +60,9 @@ check(
   'ForumAuthorAvatar must resolve the placeholder through identityAvatar, not an inline ui-avatars URL'
 );
 check(
-  /customPlaceholder:\s*settings\?\.deletedAvatar/.test(forumAuthorAvatar),
-  'ForumAuthorAvatar must pass customPlaceholder: settings.deletedAvatar — a deleted author is the ' +
-    'removed-identity case the custom image is for'
+  /customPlaceholder:\s*resolvedDesign\?\.placeholderNoAvatar/.test(forumAuthorAvatar),
+  'ForumAuthorAvatar must pass customPlaceholder: resolvedDesign.placeholderNoAvatar — the resolved ' +
+    'placeholder (active card override, else surface-1 settings) is the no-avatar-identity case'
 );
 
 // ── The DM surfaces resolve through the helper too ──────────────────────────
@@ -61,9 +71,9 @@ check(
   'DirectMessages must resolve placeholder avatars through identityAvatar (inbox row, header, bubble)'
 );
 check(
-  /customPlaceholder:\s*settings\?\.deletedAvatar/.test(directMessages),
-  'DirectMessages must pass customPlaceholder: settings.deletedAvatar so a removed peer draws the ' +
-    'admin image, not the gray "U"'
+  /customPlaceholder:\s*resolvedDesign\?\.placeholderNoAvatar/.test(directMessages),
+  'DirectMessages must pass customPlaceholder: resolvedDesign.placeholderNoAvatar so an avatar-less peer draws ' +
+    'the resolved admin image, not the gray "U"'
 );
 
 // ── No inline ui-avatars left in the surfaces the helper owns ────────────────
@@ -97,8 +107,8 @@ for (const [lang, key] of [['EN', 'identity_placeholders'], ['RU', 'identity_pla
   );
 }
 check(
-  /placeholder_deleted:/.test(dictionary) && /placeholder_guest:/.test(dictionary),
-  'dictionary.js must label both placeholder images (deleted + guest)'
+  /placeholder_no_avatar:/.test(dictionary) && /placeholder_guest:/.test(dictionary),
+  'dictionary.js must label both placeholder images (no-avatar + guest)'
 );
 
 if (failures.length > 0) {
@@ -108,6 +118,6 @@ if (failures.length > 0) {
 }
 
 console.log('OK  identity placeholder: one resolver (identityAvatar) shared by posts, thumbnails and DM');
-console.log('OK  identity placeholder: the custom deleted/guest image reaches every render site');
+console.log('OK  identity placeholder: the custom no-avatar/guest image reaches every render site');
 console.log('OK  identity placeholder: no inline ui-avatars URL bypasses the helper');
 console.log('OK  identity placeholder: the admin upload form and both translations are present');

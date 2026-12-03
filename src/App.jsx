@@ -24,71 +24,32 @@ import MessagesPage from './pages/MessagesPage';
 import SkeletonDebugPage from './pages/SkeletonDebugPage';
 import { useAuth } from './contexts/AuthProvider';
 import GlobalModals from './components/common/GlobalModals';
+import ForumBackground from './components/layout/ForumBackground';
 import UnsentReplyNotice from './components/common/UnsentReplyNotice';
+import PwaManifestLink from './components/PwaManifestLink';
 import RealtimeStatusBanner from './components/common/RealtimeStatusBanner';
+import { sendTelemetryVisit } from './utils/telemetrySession';
 
 /**
- * ActivityTracker — records every route change as user activity.
+ * ActivityTracker — records every route change as user activity and sends visit telemetry.
  * Mounted once inside the Router so it has access to useLocation.
- * Skips the mount render: the presence loop already beats on cold start, so a
- * mount-beat here is a guaranteed duplicate.
  */
 const ActivityTracker = () => {
   const location = useLocation();
-  const { recordActivity } = useAuth();
+  const { user, recordActivity } = useAuth();
   const mountedRef = React.useRef(false);
 
   useEffect(() => {
+    sendTelemetryVisit({
+      entryPath: location.pathname + location.search,
+      userId: user?.uid || '',
+    });
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
     }
     if (recordActivity) recordActivity();
-  }, [location.pathname, recordActivity]);
-
-  return null;
-};
-
-/**
- * IdentityRedirect — sends the visitor home when WHO they are changes.
- *
- * ProtectedRoute already bounces people off routes they may not enter, but it
- * answers only the routes it wraps. A topic page renders as a guest when the
- * session ends underneath it: the post list request is then refused by the
- * server (canViewTopic), and the member is left staring at whatever the page
- * managed to render before the refusal — an empty shell that looks like a
- * broken topic rather than a finished session.
- *
- * The rule is deliberately blunt — ANY change of identity lands on "/":
- *
- *   - signing out, anywhere, including from inside a topic that is now closed;
- *   - a role or status change applied by a moderator while the tab is open,
- *     which can revoke access to the very page being read;
- *   - signing in, so a guest deep in a thread lands on the index rather than
- *     staying on a URL whose content is about to change shape.
- *
- * It runs on identity, not on pathname, so it never fights the router: the
- * first render of a fresh page load has no previous identity to compare
- * against and is left alone, which is what keeps a direct link to a topic
- * working normally.
- */
-const IdentityRedirect = () => {
-  const { user, profile } = useAuth();
-  const navigate = useNavigate();
-  const identity = `${user?.uid || ''}|${profile?.role || ''}|${profile?.status || ''}`;
-  const previousIdentityRef = useRef(identity);
-
-  useEffect(() => {
-    const previous = previousIdentityRef.current;
-    previousIdentityRef.current = identity;
-
-    // No change, or the very first run: not a transition.
-    if (previous === identity) return;
-    // Only redirect away from somewhere; "/" is where they belong now.
-    if (window.location.pathname === '/') return;
-
-    navigate('/', { replace: true });
-  }, [identity, navigate]);
+  }, [location.pathname, location.search, user?.uid, recordActivity]);
 
   return null;
 };
@@ -106,22 +67,77 @@ const ScrollToTop = () => {
   return null;
 };
 
+/**
+ * PreviewDesignKeeper — keeps `?preview_design=<id>` on the URL while the
+ * admin walks the forum in preview mode. Plain <Link>s and setSearchParams
+ * calls build URLs without the param, so the first click out of the landing
+ * page used to erase the tail — and with it the preview itself on the next
+ * DesignProvider re-render or reload. The keeper re-appends the remembered
+ * id on every in-app location change (replace, no history entry). A full
+ * reload without the param ends the preview on purpose: the remembered id
+ * lives only in memory, so deleting the tail and reloading is the way out.
+ */
+const PreviewDesignKeeper = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const previewIdRef = useRef(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const inUrl = params.get('preview_design');
+    if (inUrl) {
+      previewIdRef.current = inUrl;
+      return;
+    }
+    const remembered = previewIdRef.current;
+    if (!remembered) return;
+    params.set('preview_design', remembered);
+    navigate(
+      { pathname: location.pathname, search: `?${params.toString()}`, hash: location.hash },
+      { replace: true }
+    );
+  }, [location, navigate]);
+
+  return null;
+};
+
 const App = () => {
   // Only the id, and only for the banner: the resource it watches is keyed by
   // account, and a null uid is the honest "signed out" answer the banner already
   // handles by rendering nothing.
   const { user } = useAuth();
+  // Keyed by pathname so the page-enter fade replays on every route change.
+  // No exit animation: navigation never waits for the leaving page.
+  const { pathname } = useLocation();
+  // The auth routes (/login, /register, /auth/*) render without Layout, so
+  // they never had a forum background — keep it that way.
+  const showForumBackground = !(
+    pathname === '/login'
+    || pathname === '/register'
+    || pathname.startsWith('/auth/')
+  );
 
   return (
     <>
       <ActivityTracker />
+      <PwaManifestLink />
       <ScrollToTop />
-      <IdentityRedirect />
+      <PreviewDesignKeeper />
+      {/* The forum background lives HERE, outside the .page-enter wrapper,
+          on purpose. It is a fixed <img> (see .forum-bg-img): any transform
+          on an ancestor — and the page-enter animation IS a transform for
+          300ms on every route change — turns it into a scrolling image
+          relative to that ancestor. The wrapper is also keyed by pathname,
+          so the background used to be destroyed and re-created (and its
+          image re-fetched) on every navigation. Up here it mounts once and
+          stays fixed and loaded across route changes. */}
+      {showForumBackground && <ForumBackground />}
       <GlobalModals />
       {/* The rescue for a reply the forum never sent. Mounted HERE, outside the
           router, because the case that needs it most is the one where the topic
           page no longer exists to show it on. */}
       <UnsentReplyNotice />
+      <div key={pathname} className="page-enter">
       <Routes>
         {/* Public Routes */}
         <Route path="/login" element={<LoginPage />} />
@@ -166,6 +182,7 @@ const App = () => {
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>
 
       {/* Mounted OUTSIDE the router, on purpose. A degraded transport is not a
           property of a page: a member reading a topic never opens Notifications,

@@ -54,7 +54,15 @@ type userPresence struct {
 	// value written to users.last_seen when the member is evicted, so the
 	// profile shows when they last DID something, not when the server
 	// noticed they had gone quiet (§1 п.3).
-	LastActiveAt    time.Time      `json:"last_active_at"`
+	LastActiveAt time.Time `json:"last_active_at"`
+	// LastFocusedAt is the moment of the last heartbeat that reported a
+	// visible (focused) tab. It drives the "push when not in focus" setting
+	// only — the members-list "online" definition still reads the click
+	// clock above. An unfocused beat never moves it, and a beat from an old
+	// client that sends no focused flag counts as focused. Zero means the
+	// member never reported a focused tab. Not serialized: the presence
+	// snapshot never shows focus state.
+	LastFocusedAt   time.Time      `json:"-"`
 	ActiveCharacter map[string]any `json:"active_character,omitempty"`
 }
 
@@ -213,6 +221,32 @@ func isMemberRecentlyActive(app core.App, userID string, now time.Time) bool {
 		return false
 	}
 	return !stored.Time().Before(now.Add(-presenceTTL))
+}
+
+// focusWindow is how long after the last focused heartbeat a member still
+// counts as "focused" for the "push when not in focus" setting. Beats land
+// every 60s, so 3 minutes tolerates two missed beats (a slow response, a
+// dropped tick) while a visible tab keeps refreshing it; a tab that goes
+// into the background goes stale ~2-3 minutes after the switch. It is
+// deliberately far shorter than presenceTTL: focus is a transport signal
+// that arrives every minute, not a 15-minute activity window.
+const focusWindow = 3 * time.Minute
+
+// isMemberRecentlyFocused reports whether the member's tab was in focus
+// recently — i.e. a heartbeat reporting a visible tab landed within
+// focusWindow. It reads the focus clock only: a member whose forum sits in
+// a background tab keeps beating (LastSeen stays fresh) while this goes
+// stale, which is exactly the split the unfocused-push setting needs. A
+// member with no map entry, or who never reported a focused tab, is not
+// recently focused.
+func isMemberRecentlyFocused(userID string, now time.Time) bool {
+	presenceMu.RLock()
+	defer presenceMu.RUnlock()
+	m, ok := onlineMembers[userID]
+	if !ok {
+		return false
+	}
+	return !m.LastFocusedAt.Before(now.Add(-focusWindow))
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +441,11 @@ type heartbeatForm struct {
 	// clients: the heartbeat moment is then used, which is the pre-existing
 	// meaning of the beat.
 	LastActiveAt json.RawMessage `json:"last_active_at"`
+	// Focused reports whether the tab was visible when this beat was sent
+	// (document.visibilityState === 'visible'). A pointer so an absent
+	// field — old clients — is distinguishable from an explicit false:
+	// absent counts as focused, the pre-existing meaning of the beat.
+	Focused *bool `json:"focused"`
 }
 
 // parseLastActiveAt resolves a heartbeat's last_active_at against now.
@@ -489,9 +528,21 @@ func heartbeatHandler(e *core.RequestEvent) error {
 		// A delayed or out-of-order beat must not rewind the click clock: a
 		// stale heartbeat arriving after a newer click would otherwise move
 		// "online until" backwards and evict a member who just acted.
+		lastFocusedAt := time.Time{}
 		if prev, ok := onlineMembers[e.Auth.Id]; ok {
 			if prevLast := presenceActivityTime(prev); lastActiveAt.Before(prevLast) {
 				lastActiveAt = prevLast
+			}
+			lastFocusedAt = prev.LastFocusedAt
+		}
+		// Focus follows the same no-rewind rule, but only a beat that
+		// reports a VISIBLE tab moves it: an unfocused beat leaves the
+		// last focused moment alone (it is the absence of focused beats
+		// that ages focus out, not the arrival of unfocused ones), and an
+		// absent flag — old clients — counts as focused.
+		if form.Focused == nil || *form.Focused {
+			if now.After(lastFocusedAt) {
+				lastFocusedAt = now
 			}
 		}
 		onlineMembers[e.Auth.Id] = userPresence{
@@ -501,6 +552,7 @@ func heartbeatHandler(e *core.RequestEvent) error {
 			Role:            e.Auth.GetString("role"),
 			LastSeen:        now,
 			LastActiveAt:    lastActiveAt,
+			LastFocusedAt:   lastFocusedAt,
 			ActiveCharacter: activeCharacter,
 		}
 		presenceMu.Unlock()

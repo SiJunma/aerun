@@ -92,8 +92,12 @@ for (const rel of PAGES) {
     if (typeof cls !== 'string') continue;
     if (!cls.includes('p-5') || !cls.includes('text-muted')) continue;
 
+    // The loading branch legitimately reuses this markup to hold a spinner,
+    // either the old Bootstrap `spinner-border` div or the shared
+    // <ForumSpinner> component that replaced it.
     const hasSpinner = [...walk(n)].some(
-      ([c]) => c.type === 'JSXAttribute' && String(c.value?.value ?? '').includes('spinner-border')
+      ([c]) => (c.type === 'JSXAttribute' && String(c.value?.value ?? '').includes('spinner-border'))
+        || (c.type === 'JSXElement' && c.openingElement?.name?.name === 'ForumSpinner')
     );
     if (!hasSpinner) {
       failures.push(

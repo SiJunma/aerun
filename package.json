@@ -26,9 +26,14 @@
     "test:topic-delete-affordance": "node scripts/check-topic-delete-affordance.mjs",
     "test:topic-delete-cleanup": "node scripts/check-topic-delete-cleanup.mjs",
     "test:golast-overlay": "node scripts/check-golast-overlay.mjs",
+    "test:i18n-keys": "node scripts/check-i18n-keys.mjs",
     "test:inflight-guard": "node --test scripts/test-inflight-guard.mjs",
+    "test:bbcode-params": "node --test scripts/test-bbcode-params.mjs",
+    "test:design-force": "node --test scripts/test-design-force.mjs",
     "test:shared-poll": "node --test scripts/test-shared-poll.mjs",
     "test:realtime-hub": "node --test --experimental-test-module-mocks --test-force-exit scripts/test-realtime-hub.mjs",
+    "test:default-design-background": "node --test --experimental-test-module-mocks scripts/test-default-design-background.mjs",
+    "test:smiles-state": "node --test --experimental-test-module-mocks scripts/test-smiles-state.mjs",
     "test:dm-mutation-state": "node scripts/check-dm-mutation-state.mjs",
     "test:dm-draft-conversations": "node scripts/check-dm-draft-conversations.mjs",
     "test:jsx-comments": "node scripts/check-jsx-no-line-comments.mjs",
@@ -52,21 +57,28 @@
     "test:account-status-axis": "node scripts/check-account-status-axis.mjs",
     "test:admin-role-authority": "node scripts/check-admin-role-authority.mjs",
     "test:admin-nav-config": "node scripts/check-admin-nav-config.mjs",
+    "test:admin-shared-components": "node scripts/check-admin-shared-components.mjs",
     "test:endpoints": "node scripts/audit-endpoints.mjs",
     "test:mask-avatar-isolation": "node scripts/check-mask-avatar-isolation.mjs",
     "test:no-firebase-storage": "node scripts/check-no-firebase-storage.mjs",
     "test:no-firebase-deps": "node scripts/check-no-firebase-deps.mjs",
     "test:no-raw-modal": "node scripts/check-no-raw-modal.mjs",
     "test:unsent-reply-rescue": "node scripts/check-unsent-reply-rescue.mjs",
-    "test": "npm run test:first-post-guard && npm run test:topic-delete-affordance && npm run test:topic-delete-cleanup && npm run test:golast-overlay && npm run test:inflight-guard && npm run test:shared-poll && npm run test:dm-mutation-state && npm run test:dm-draft-conversations && npm run test:jsx-comments && npm run test:category-subscriber && npm run test:manage-mode-affordance && npm run test:date-accessors && npm run test:unread-floor && npm run test:audit-action-labels && npm run test:admin-empty-state && npm run test:forum-empty-state && npm run test:admin-form-validation && npm run test:error-classification && npm run test:forum-read-contract && npm run test:drafts-and-settings && npm run test:identity-refresh && npm run test:identity-placeholder && npm run test:user-profile-normalization && npm run test:security-tab && npm run test:last-selected-mask && npm run test:roles-live-update && npm run test:account-status-axis && npm run test:admin-role-authority && npm run test:admin-nav-config && npm run test:endpoints && npm run test:mask-avatar-isolation && npm run test:no-firebase-storage && npm run test:no-raw-modal && npm run test:unsent-reply-rescue && npm run test:no-firebase-deps && npm run lint:js",
+    "test:post-navigation": "node scripts/check-post-navigation.mjs",
+    "test": "npm run test:first-post-guard && npm run test:topic-delete-affordance && npm run test:topic-delete-cleanup && npm run test:golast-overlay && npm run test:inflight-guard && npm run test:bbcode-params && npm run test:design-force && npm run test:shared-poll && npm run test:dm-mutation-state && npm run test:dm-draft-conversations && npm run test:jsx-comments && npm run test:category-subscriber && npm run test:manage-mode-affordance && npm run test:date-accessors && npm run test:unread-floor && npm run test:audit-action-labels && npm run test:admin-empty-state && npm run test:forum-empty-state && npm run test:admin-form-validation && npm run test:error-classification && npm run test:forum-read-contract && npm run test:drafts-and-settings && npm run test:identity-refresh && npm run test:identity-placeholder && npm run test:user-profile-normalization && npm run test:security-tab && npm run test:last-selected-mask && npm run test:roles-live-update && npm run test:account-status-axis && npm run test:admin-role-authority && npm run test:admin-nav-config && npm run test:admin-shared-components && npm run test:endpoints && npm run test:mask-avatar-isolation && npm run test:no-firebase-storage && npm run test:no-raw-modal && npm run test:unsent-reply-rescue && npm run test:post-navigation && npm run test:no-firebase-deps && npm run test:i18n-keys && npm run test:default-design-background && npm run test:smiles-state && npm run lint:js",
     "lint": "npm run lint:js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@uiw/react-codemirror": "^4.25.13",
     "bootstrap": "^5.3.8",
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",
     "framer-motion": "^12.35.2",
+    "js-beautify": "^2.0.3",
     "lucide-react": "^0.577.0",
     "pocketbase": "^0.28.1",
     "react": "^19.2.0",
@@ -91,5 +103,8 @@
     "globals": "^16.5.0",
     "playwright": "^1.64.1",
     "vite": "^7.3.1"
+  },
+  "overrides": {
+    "@codemirror/view": "6.44.0"
   }
 }

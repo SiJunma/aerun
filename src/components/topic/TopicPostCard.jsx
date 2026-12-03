@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2 } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2 } from 'lucide-react';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
 import Skeleton from '../common/Skeleton';
+import { copyLink } from '../../utils/share';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -63,7 +64,7 @@ export const TopicPostCard = ({
       const width = lineWidths[i % lineWidths.length];
       return <Skeleton key={i} width={width} height="1.25rem" />;
     });
-    return (
+    return (<>
       <article className="topic-post">
         <div className="topic-post-inner">
           <aside className="post-author">
@@ -95,6 +96,9 @@ export const TopicPostCard = ({
               </dl>
               <div className="post-author__role">
                 <Skeleton width={84} height="1rem" />
+              </div>
+              <div className="post-author__contact">
+                <Skeleton width={64} height="1rem" />
               </div>
             </div>
           </aside>
@@ -128,7 +132,7 @@ export const TopicPostCard = ({
           </div>
         </div>
       </article>
-    );
+    </>);
   }
   if (!post) return null;
 
@@ -182,7 +186,7 @@ export const TopicPostCard = ({
     !isBannedAuthor
   );
 
-  return (
+  return (<>
     <article
       id={`post-${post.id}`}
       data-post-id={post.id}
@@ -315,8 +319,11 @@ export const TopicPostCard = ({
                     onClick={(e) => {
                       e.preventDefault();
                       const url = `${window.location.origin}/topic/${topicId}?post=${post.id}`;
-                      navigator.clipboard.writeText(url);
-                      showToast?.(t('forum.link_copied'), 'success');
+                      copyLink({
+                        url,
+                        onCopied: () => showToast?.(t('forum.link_copied'), 'success'),
+                        onError: () => showToast?.(t('forum.copy_failed'), 'danger')
+                      });
                     }}
                   >
                     <Timestamp date={post.created_at} className="post-date" />
@@ -536,7 +543,16 @@ export const TopicPostCard = ({
         </div>
       </div>
     </article>
-  );
+
+    {/* Inline reply slot — portal target for the singleton TopicReplyComposer.
+        Lives OUTSIDE the article so the post's own padding/borders never
+        bleed onto the composer. Empty when no composer is portaled here. */}
+    <div
+      id={`inline-reply-slot-${post.id}`}
+      className="inline-reply-slot"
+      data-post-id={post.id}
+    />
+  </>);
 };
 
 export default TopicPostCard;

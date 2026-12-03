@@ -3,6 +3,7 @@ import { Pin, Lock, Settings, Trash2, ArrowRightLeft } from 'lucide-react';
 import ForumBreadcrumbs from '../common/ForumBreadcrumbs';
 import ForumPagination from '../common/ForumPagination';
 import ForumAuthorName from '../common/ForumAuthorName';
+import Skeleton from '../common/Skeleton';
 import Timestamp from '../common/Timestamp';
 import { resolveField } from '../../utils/text';
 
@@ -26,8 +27,68 @@ export const TopicHeader = ({
   onLockToggle,
   onOpenMoveModal,
   onOpenMovePostsModal,
-  onOpenDeleteModal
+  onOpenDeleteModal,
+  skeleton = false
 }) => {
+  if (skeleton) {
+    // Skeleton branch: the same shell (nav + header, same ids and classes)
+    // as the real header, content replaced with strips, so nothing shifts
+    // when the loaded header mounts. Breadcrumbs, title, meta row,
+    // Manage Topic and pagination sit where the real ones will sit.
+    return (
+      <>
+        <nav
+          id="topic-breadcrumbs-top"
+          aria-label="breadcrumb"
+          aria-hidden="true"
+        >
+          <Skeleton width={64} height="1rem" />
+          <span className="topic-meta-separator">/</span>
+          <Skeleton width={120} height="1rem" />
+          <span className="topic-meta-separator">/</span>
+          <Skeleton width={220} height="1rem" />
+        </nav>
+
+        <header
+          id="topic-header"
+          className="topic-header"
+          aria-hidden="true"
+        >
+          <div className="topic-head">
+            <div className="topic-title-row">
+              <h1 className="topic-title">
+                <Skeleton width="60%" height="2rem" />
+              </h1>
+            </div>
+          </div>
+
+          <div className="topic-header-layout">
+            {/* Metadata Group */}
+            <div className="topic-meta">
+              <span className="topic-meta__item">
+                <Skeleton width={120} height="1rem" />
+              </span>
+              <span className="topic-meta-separator">·</span>
+              <span className="topic-meta__item">
+                <Skeleton width={80} height="1rem" />
+              </span>
+              <span className="topic-meta-separator">·</span>
+              <span className="topic-meta__item">
+                <Skeleton width={140} height="1rem" />
+              </span>
+            </div>
+
+            {/* Actions Group (Right Side) */}
+            <div id="topic-actions-top" className="topic-actions">
+              <Skeleton width={140} height="2.25rem" />
+              <Skeleton width={220} height="2.25rem" />
+            </div>
+          </div>
+        </header>
+      </>
+    );
+  }
+
   if (!topic) return null;
 
   const categoryTitle = category ? resolveField(category.title, lang) : '...';

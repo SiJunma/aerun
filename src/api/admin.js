@@ -3,7 +3,9 @@ import { logAdminAction } from './audit';
 import { DEFAULT_ROLES } from '../constants/permissions';
 
 export const DEFAULT_GLOBAL_SETTINGS = {
-  forumName: { en: 'Aerun Forum', ru: 'Aerun Forum' },
+  forumName: 'Aerun Forum',
+  headerHtml: '',
+  customFooterHtml: '',
   registrationEnabled: true,
   requireApproval: true,
   whitelistMode: false,
@@ -21,19 +23,31 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   allowGifInPosts: true,
   allowUserCustomDesign: true,
   defaultDesignId: '',
-  logoUrl: '',
+  // Force marker (brief §2): the forced design IS the current default —
+  // these two fields only say whether a force is active and which enable
+  // it was. Only the force endpoint writes them, never the generic
+  // settings PATCH.
+  designForceEnabled: false,
+  designForceVersion: 0,
+  faviconUrl: '',
+  spinnerUrl: '',
   // Admin-uploaded identity placeholder images (plan I5/D2). Empty means "no
   // custom image", and the frontend falls back to its neutral default. Read by
-  // every visitor from the public settings snapshot, so guests render a removed
-  // account the same way a signed-in member does.
-  deletedAvatar: '',
+  // every visitor from the public settings snapshot, so guests render an
+  // account without an avatar the same way a signed-in member does.
+  noAvatarAvatar: '',
   guestAvatar: '',
-  bgLight: '',
-  bgDark: '',
-  bgNeutral: '',
-  bgOpacityLight: 0.5,
-  bgOpacityDark: 0.5,
-  bgOpacityNeutral: 0.5
+  // Web Push / PWA (migration 1780100001). Empty text/icon fields mean "use
+  // the built-in default" — the dynamic manifest resolves them server-side.
+  pushEnabled: true,
+  pwaName: '',
+  pwaShortName: '',
+  pwaDescription: '',
+  pwaIcon192Url: '',
+  pwaIcon512Url: '',
+  pwaIconMaskableUrl: '',
+  pwaIconAppleTouchUrl: '',
+  pwaIconBadgeUrl: '',
 };
 
 let _settingsCache = null;
@@ -89,12 +103,33 @@ export const updateGlobalSettings = async (settings, _performerId) => {
   }
 };
 
+// Force the current default design on everyone (brief §2/§3): enable
+// rewrites every member's saved theme to the default and bumps the force
+// version; disable only clears the flag, with no rewrite back. The server
+// answers { designForceEnabled, designForceVersion, rewrittenCount,
+// totalUsers }. The snapshot is refetched afterwards (same pattern as
+// updateGlobalSettings) so AdminPage/DesignsTab see the new
+// designForceEnabled/designForceVersion without a reload.
+export const forceDesign = async ({ enabled }) => {
+  try {
+    const res = await sendApi('/api/aerun/settings/design-force', {
+      method: 'POST',
+      body: { enabled }
+    });
+    await fetchGlobalSettings();
+    return res;
+  } catch (err) {
+    console.warn('[forceDesign err]', err);
+    throw err;
+  }
+};
+
 /**
  * uploadIdentityPlaceholder stores an admin-uploaded image as one of the two
  * identity placeholder avatars and returns the new reference.
  *
- * `kind` is 'deleted' (shown for a removed account) or 'guest' (shown for an
- * anonymous visitor). The bytes go to the server as multipart, exactly like a
+ * `kind` is 'no-avatar' (shown for an account without an avatar) or 'guest'
+ * (shown for an anonymous visitor). The bytes go to the server as multipart, exactly like a
  * user avatar: the reference column is a short /api/files path and can never
  * hold the bytes themselves, so a client-side data URL is never produced. The
  * command is a replace, so a retried upload converges on one stored file.
@@ -110,12 +145,106 @@ export const uploadIdentityPlaceholder = async (kind, blob, filename = `${kind}.
   // Refresh the shared cache so every subscriber (including the forum chrome)
   // sees the new placeholder without a second round trip.
   if (res?.avatar_url) {
-    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), [kind === 'guest' ? 'guestAvatar' : 'deletedAvatar']: res.avatar_url };
+    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: res.avatar_url };
     _settingsSubscribers.forEach(cb => {
       try { cb(_settingsCache); } catch (e) { console.error(e); }
     });
   }
   return res?.avatar_url || '';
+};
+
+/**
+ * uploadSettingsFavicon stores an admin-uploaded favicon image on the
+ * forum_settings singleton and returns the new `/api/files/...` path.
+ */
+export const uploadSettingsFavicon = async (blob, filename = 'favicon.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi('/api/aerun/admin/settings/favicon', {
+    method: 'PUT',
+    body: form
+  });
+  if (res?.favicon_url) {
+    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), faviconUrl: res.favicon_url };
+    _settingsSubscribers.forEach(cb => {
+      try { cb(_settingsCache); } catch (e) { console.error(e); }
+    });
+  }
+  return res?.favicon_url || '';
+};
+
+/**
+ * uploadSettingsSpinner stores an admin-uploaded spinner image on the
+ * forum_settings singleton and returns the new `/api/files/...` path.
+ */
+export const uploadSettingsSpinner = async (blob, filename = 'spinner.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi('/api/aerun/admin/settings/spinner', {
+    method: 'PUT',
+    body: form
+  });
+  if (res?.spinner_url) {
+    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), spinnerUrl: res.spinner_url };
+    _settingsSubscribers.forEach(cb => {
+      try { cb(_settingsCache); } catch (e) { console.error(e); }
+    });
+  }
+  return res?.spinner_url || '';
+};
+
+/**
+ * uploadPwaIcon stores an admin-uploaded PWA icon on the forum_settings
+ * singleton and returns the new `/api/files/...` path.
+ *
+ * `kind` is one of 'icon-192', 'icon-512', 'icon-maskable', 'apple-touch',
+ * 'badge'. The bytes go to the server as multipart, exactly like the
+ * favicon: the reference column is a short /api/files path and can never
+ * hold the bytes themselves.
+ */
+export const uploadPwaIcon = async (kind, blob, filename = `${kind}.png`) => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi(`/api/aerun/admin/settings/pwa-icon/${kind}`, {
+    method: 'PUT',
+    body: form
+  });
+  if (res?.icon_url) {
+    const key = {
+      'icon-192': 'pwaIcon192Url',
+      'icon-512': 'pwaIcon512Url',
+      'icon-maskable': 'pwaIconMaskableUrl',
+      'apple-touch': 'pwaIconAppleTouchUrl',
+      badge: 'pwaIconBadgeUrl',
+    }[kind];
+    if (key) {
+      _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), [key]: res.icon_url };
+      _settingsSubscribers.forEach(cb => {
+        try { cb(_settingsCache); } catch (e) { console.error(e); }
+      });
+    }
+  }
+  return res?.icon_url || '';
+};
+
+// --- Admin Secrets & Integrations ---
+
+export const fetchAdminSecrets = async () => {
+  return await sendApi('/api/aerun/admin/secrets');
+};
+
+export const updateAdminSecrets = async (payload) => {
+  return await sendApi('/api/aerun/admin/secrets', {
+    method: 'PATCH',
+    body: payload
+  });
+};
+
+export const downloadGeoIPDatabase = async () => {
+  return await sendApi('/api/aerun/admin/geoip/download', {
+    method: 'POST',
+    body: {}
+  });
 };
 
 // --- Root handover ---
@@ -197,6 +326,20 @@ export const deleteUser = async (uid, performerId, { deletePosts = false } = {})
     body: { delete_posts: deletePosts }
   });
   await logAdminAction('user_deleted', performerId, { targetId: uid, delete_posts: deletePosts });
+};
+
+// deleteUserPosts removes every post and topic a member owns, for the
+// "Delete all posts" button on a deleted member's profile (ProfilePage).
+// The server answers { deleted_topics, deleted_posts, request_id }; the
+// caller reads deleted_posts for the toast. The audit record is written
+// server-side inside the endpoint, like every other mutation;
+// logAdminAction here is the same no-op every other admin call carries.
+export const deleteUserPosts = async (uid, performerId) => {
+  const result = await sendApi(`/api/aerun/admin/users/${uid}/posts`, {
+    method: 'DELETE'
+  });
+  await logAdminAction('user_posts_deleted', performerId, { targetId: uid });
+  return result;
 };
 
 export const rejectUser = async (uid, performerId) => {

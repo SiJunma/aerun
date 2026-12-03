@@ -15,8 +15,9 @@ export const useTopicPostAuth = ({
   hasPermission,
   PERMISSIONS,
   setReplyContent,
-  replyRef,
-  scrollToReply,
+  _replyRef,
+  _scrollToReply,
+  setReplyPlacement,
   _lang,
 }) => {
   const stripQuotes = useCallback((text) => {
@@ -152,24 +153,44 @@ export const useTopicPostAuth = ({
     }
 
     const cleanContent = stripQuotes(content);
-    const quote = `[quote="#p${post.id},t${topicId},${author}"]\n${cleanContent}\n[/quote]\n`;
+    // The author sits inside the quoted positional value: a `]` would cut
+    // the tag short and an `=` would make the parser read the whole value
+    // as named params, losing the author (and the post link) entirely.
+    const safeAuthor = author.replace(/[\]\r\n=]/g, '');
+    const quote = `[quote="#p${post.id},t${topicId},${safeAuthor}"]\n${cleanContent}\n[/quote]\n`;
 
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';
       return prev + separator + quote;
     });
     window.getSelection().removeAllRanges();
-    scrollToReply(replyRef);
-  }, [getLiveAuthorDisplayName, setReplyContent, replyRef, scrollToReply, topicId, stripQuotes]);
+    // Activate inline mode under the quoted post instead of scrolling to bottom
+    if (setReplyPlacement) {
+      setReplyPlacement({
+        mode: 'inline',
+        targetPostId: post.id,
+        isCollapsed: false,
+      });
+    }
+  }, [getLiveAuthorDisplayName, setReplyContent, setReplyPlacement, topicId, stripQuotes]);
 
-  const handleQuoteAuthor = useCallback((authorName) => {
+  const handleQuoteAuthor = useCallback((authorName, postId) => {
     if (!authorName) return;
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';
       return `${prev}${separator}[b]${authorName}[/b], `;
     });
-    scrollToReply(replyRef);
-  }, [setReplyContent, replyRef, scrollToReply]);
+    // Same triggers as quoting: move the form inline under the author's post
+    // (the placement effect scrolls it into view). Without this the mention
+    // lands in a form the reader never sees move.
+    if (postId && setReplyPlacement) {
+      setReplyPlacement({
+        mode: 'inline',
+        targetPostId: postId,
+        isCollapsed: false,
+      });
+    }
+  }, [setReplyContent, setReplyPlacement]);
 
   return {
     getLiveAuthorDisplayName,

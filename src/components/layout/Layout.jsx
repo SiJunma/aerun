@@ -1,44 +1,37 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import Navigation from './Navbar';
 import { Container } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
-import ForumBackground from './ForumBackground';
 import { useLocation, Link } from 'react-router-dom';
 import ConnectionStatusBanner from '../common/ConnectionStatusBanner';
 import EmailVerificationBanner from '../common/EmailVerificationBanner';
 import ScrollButtons from '../common/ScrollButtons';
-import { sanitizeHtml } from '../../utils/text';
+import RawHtml from '../common/RawHtml';
+import { resolveField } from '../../utils/text';
 
 const Layout = ({ children }) => {
   const { settings, PERMISSIONS } = useAuth();
   const { lang, t } = useI18n();
-  const { activeDesign } = useDesign();
+  const { resolvedDesign } = useDesign();
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
 
-  const sanitizedBanner = useMemo(() => {
-    let rawHtml = '';
+  // The header/footer HTML renders raw, without sanitization — see
+  // RawHtml. Both fields are admin-only, and an admin can already run
+  // arbitrary JS in every visitor's browser through the design JS field
+  // (DesignProvider), so raw rendering does not expand the trust boundary.
 
-    if (activeDesign?.welcomeMessage) {
-      rawHtml = activeDesign.welcomeMessage;
-    } else if (settings?.welcomeMessage) {
-      if (typeof settings.welcomeMessage === 'object' && settings.welcomeMessage !== null) {
-        rawHtml = settings.welcomeMessage[lang] || settings.welcomeMessage.en || '';
-      } else {
-        rawHtml = settings.welcomeMessage;
-      }
-    }
-
-    return sanitizeHtml(rawHtml) || null;
-  }, [settings?.welcomeMessage, activeDesign?.welcomeMessage, lang]);
+  // forumName is a plain string now; resolveField keeps the defensive
+  // object fallback for a snapshot that still carries the old {en, ru} shape.
+  const forumTitle = resolvedDesign?.forumTitle
+    || resolveField(settings?.forumName, lang)
+    || 'Aerun Forum';
 
   return (
     <div id="forum-wrapper" className="forum-wrapper">
       <div id="forum" className="forum">
-        <ForumBackground />
-
         <div className="app-wrapper">
           <ConnectionStatusBanner />
           <Navigation />
@@ -52,9 +45,9 @@ const Layout = ({ children }) => {
           )}
 
           <EmailVerificationBanner />
-          
-          {sanitizedBanner && location.pathname === '/' && (
-            <div id="forum-announcement" className="forum-announcement" dangerouslySetInnerHTML={{ __html: sanitizedBanner }} />
+
+          {location.pathname === '/' && (
+            <RawHtml id="forum-banner" className="forum-banner" html={resolvedDesign?.headerHtml} />
           )}
 
           {isAdminRoute ? (
@@ -72,16 +65,11 @@ const Layout = ({ children }) => {
           )}
         </div>
         {!isAdminRoute && (
-          <footer id="forum-about" className="forum-about footer-custom py-2 text-center">
+          <footer id="forum-about" className="forum-about footer-custom">
             <Container>
-              <p className="mb-0 small">
-                &copy; {new Date().getFullYear()} {
-                  activeDesign?.forumTitle ? activeDesign.forumTitle : (
-                    (typeof settings?.forumName === 'object' && settings.forumName !== null)
-                      ? (settings.forumName[lang] || settings.forumName.en || 'Aerun Forum')
-                      : (settings?.forumName || 'Aerun Forum')
-                  )
-                }
+              <RawHtml className="forum-custom-footer" html={resolvedDesign?.footerHtml} />
+              <p className="forum-about__copyright">
+                &copy; {new Date().getFullYear()} {forumTitle}
               </p>
             </Container>
           </footer>

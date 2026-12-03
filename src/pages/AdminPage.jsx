@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Row, Col, Form, Button, Table, Badge, Dropdown, Spinner } from 'react-bootstrap';
+import { Row, Col, Form, Button, Table, Badge, Dropdown } from 'react-bootstrap';
 import { useI18n } from '../contexts/I18nProvider';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
-  getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, approveUser, rejectUser, deleteUser, banUser, unbanUser,
+  getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, uploadSettingsFavicon, uploadSettingsSpinner, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
 } from '../api/admin';
 import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
@@ -11,7 +11,7 @@ import { toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { resolveAvatarUrl } from '../api/avatars';
 import { identityAvatar } from '../utils/identity';
 import { getAuditLogs } from '../api/audit';
-import { subscribeToDesigns } from '../api/designs';
+import { subscribeToDesigns, subscribeToDefaultDesigns } from '../api/designs';
 import { MAX_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_LABELS, getRoleVisuals, isChiefAdmin, normalizePermissions, PERMISSION_GROUPS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID, DEFAULT_ROLES, rankOfRole } from '../constants/permissions';
 import TransferRootModal from '../components/modals/TransferRootModal';
 import AuditDetailsModal from '../components/modals/AuditDetailsModal';
@@ -32,14 +32,29 @@ import {
   collectVisibleTabPaths,
 } from '../config/adminNavigation';
 import { useAuth } from '../contexts/AuthProvider';
+import { useDesign } from '../contexts/DesignProvider';
 import ConfirmModal from '../components/common/ConfirmModal';
-import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumPagination from '../components/common/ForumPagination';
 import { useToast } from '../contexts/ToastProvider';
 import { pb } from '../api/pocketbase';
 import DesignsTab from '../components/admin/DesignsTab';
+import AssetsTab from '../components/admin/AssetsTab';
+import SmilesTab from '../components/admin/SmilesTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
+import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
+import VisitsTab from '../components/admin/VisitsTab';
+import PushSettingsTab from '../components/admin/PushSettingsTab';
+import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
+import AdminIPModal from '../components/modals/AdminIPModal';
+import BanIPModal from '../components/modals/BanIPModal';
+import '../components/admin/VisitsTab.css';
+import '../components/admin/admin.css';
 import AvatarUploader from '../components/common/AvatarUploader';
+import FaviconUploader from '../components/admin/FaviconUploader';
+import SpinnerUploader from '../components/admin/SpinnerUploader';
+import ForumSpinner from '../components/common/ForumSpinner';
+import CodeEditorField from '../components/admin/CodeEditorField';
+import { validateCode } from '../components/admin/codeValidation';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 // Every permission key the server knows about.
@@ -49,6 +64,11 @@ import { usePageTitle } from '../contexts/TitleProvider';
 // filters against when it seeds a role's form — a stale key from an import
 // would otherwise make the form unsaveable.
 const KNOWN_PERMISSIONS = new Set(Object.values(PERMISSIONS));
+
+// The three Appearance pages (D): the old single 'designs' tab split into
+// Default Settings, Custom Designs and Built-in Designs. ?tab=designs still
+// resolves to the first of these (see the alias in AdminPage).
+const DESIGN_TABS = ['designs-defaults', 'designs-custom', 'designs-builtin'];
 
 // adminBulkMaxIds mirrors the server cap (adminBulkMaxIDs = 100): one bulk
 // request carries at most 100 ids, so a bigger selection must be trimmed
@@ -66,6 +86,7 @@ const AUDIT_ACTION_REGISTRY = [
       'provider_unlink',
       'nickname_change',
       'profile_edit',
+      'avatar_delete',
     ],
   },
   {
@@ -73,6 +94,7 @@ const AUDIT_ACTION_REGISTRY = [
     actions: [
       'post_edit',
       'post_delete',
+      'user_posts_deleted',
       'topic_delete',
       'topic_title_edit',
       'topic_description_edit',
@@ -101,6 +123,8 @@ const AUDIT_ACTION_REGISTRY = [
       'design_updated',
       'design_deleted',
       'settings_updated',
+      'secrets_updated',
+      'geoip_database_updated',
       'email_template_updated',
       'email_template_test_sent',
     ],
@@ -113,6 +137,8 @@ const AUDIT_ACTION_REGISTRY = [
       'admin_users_bulk_update',
       'admin_users_bulk_delete',
       'root_transfer',
+      'ip_ban_created',
+      'ip_ban_removed',
     ],
   },
   {
@@ -138,6 +164,11 @@ const AdminPage = () => {
   const { t, lang: currentLang } = useI18n();
   const { user, profile, meRole, hasPermission, roles, isRootAdmin, refreshForumState } = useAuth();
   const { showToast } = useToast();
+  // The admin users table shows the same no-avatar placeholder as the
+  // members page (resolvedDesign.placeholderNoAvatar): without it the
+  // table fell back to the generated shapes avatar even when a custom
+  // placeholder was configured.
+  const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
   const [searchParams, setSearchParams] = useSearchParams();
   const visibleNavGroups = useMemo(
@@ -149,8 +180,11 @@ const AdminPage = () => {
     [visibleNavGroups]
   );
   const requestedTab = searchParams.get('tab');
-  const activeTab = visibleTabPaths.includes(requestedTab)
-    ? requestedTab
+  // Backward compatibility: the old single 'designs' tab now lives as three
+  // pages; a bookmarked ?tab=designs lands on Default Settings.
+  const normalizedTab = requestedTab === 'designs' ? 'designs-defaults' : requestedTab;
+  const activeTab = visibleTabPaths.includes(normalizedTab)
+    ? normalizedTab
     : (visibleTabPaths[0] ?? 'settings');
   const setActiveTab = useCallback((k) => setSearchParams({ tab: k }, { replace: true }), [setSearchParams]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -234,6 +268,11 @@ const AdminPage = () => {
   const isSelfRoot = myRoleId === CHIEF_ADMIN_ID;
   const [userSearch, setUserSearch] = useState('');
   const [designs, setDesigns] = useState([]);
+  const [defaultDesigns, setDefaultDesigns] = useState([]);
+  const [settingsHeaderValid, setSettingsHeaderValid] = useState(null);
+  const handleSettingsHeaderValidity = useCallback((valid) => {
+    setSettingsHeaderValid(valid);
+  }, []);
 
   useEffect(() => {
     setPageTitle(t('admin.title', 'Admin Panel'));
@@ -392,6 +431,11 @@ const AdminPage = () => {
   const [editingUser, setEditingUser] = useState(null);
   const [userForm, setUserForm] = useState({ role: '', notifyRoleChange: true });
 
+  // User IP inspection & IP dossier/ban modals (from Users tab §5.2)
+  const [ipHistoryUser, setIpHistoryUser] = useState(null);
+  const [userTabIPTarget, setUserTabIPTarget] = useState({ show: false, ip: '', ipHash: '' });
+  const [userTabBanTarget, setUserTabBanTarget] = useState({ show: false, ip: '', accCount: 0 });
+
   // Confirm Modal State
   const [confirmState, setConfirmState] = useState({
     show: false,
@@ -479,10 +523,16 @@ const AdminPage = () => {
   const canAccessTab = useCallback((tab) => {
     switch (tab) {
       case 'settings': return hasPermission(PERMISSIONS.MANAGE_FORUM);
-      case 'designs': return hasPermission(PERMISSIONS.MANAGE_DESIGNS);
+      case 'push': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'designs-defaults':
+      case 'designs-custom':
+      case 'designs-builtin':
+      case 'designs-assets': return hasPermission(PERMISSIONS.MANAGE_DESIGNS);
       case 'users': return hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES);
       case 'roles': return hasPermission(PERMISSIONS.MANAGE_ROLES);
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
+      case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
       default: return false;
     }
@@ -832,7 +882,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'designs', 'users', 'roles', 'categories', 'audit'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'categories', 'smiles', 'visits', 'audit'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable);
@@ -842,7 +892,9 @@ const AdminPage = () => {
 
   // Initial settings state
   const [settings, setSettings] = useState({
-    forumName: { en: 'Aerun Forum', ru: 'Aerun Forum' },
+    forumName: 'Aerun Forum',
+    headerHtml: '',
+    customFooterHtml: '',
     registrationEnabled: true,
     maxCharsPerPost: 15000,
     postsPerPage: 20,
@@ -852,7 +904,6 @@ const AdminPage = () => {
     maintenanceMode: false,
     showMaintenanceMessage: false,
     maintenanceMessage: { en: '', ru: '' },
-    welcomeMessage: { en: '', ru: '' },
     enableReputation: true,
     reputationStyle: 'both',
     enableCharacters: true,
@@ -861,14 +912,14 @@ const AdminPage = () => {
     allowGifInPosts: true,
     allowUserCustomDesign: true,
     defaultDesignId: '',
+    designForceEnabled: false,
+    designForceVersion: 0,
     whitelistMode: true,
     requireApproval: true,
-    logoUrl: '',
-    deletedAvatar: '',
+    faviconUrl: '',
+    spinnerUrl: '',
+    noAvatarAvatar: '',
     guestAvatar: '',
-    bgLight: 'https://images.unsplash.com/photo-1458668383970-8ddd3927deed?q=80&w=1400&auto=format&fit=crop',
-    bgDark: 'https://images.unsplash.com/photo-1656077217715-bdaeb06bd01f?q=80&w=1400&auto=format&fit=crop',
-    bgNeutral: 'https://images.unsplash.com/photo-1675636173835-657f72144c77?q=80&w=1400&auto=format&fit=crop'
   });
 
   useEffect(() => {
@@ -885,10 +936,22 @@ const AdminPage = () => {
           return { en: defaultVal, ru: defaultVal };
         };
 
+        // forumName / headerHtml / customFooterHtml are single-variant
+        // strings now; a snapshot that still carries the old {en, ru} shape
+        // resolves to the ru variant (the migration's choice).
+        const asSingleString = (val, defaultVal = '') => {
+          if (typeof val === 'string') return val;
+          if (typeof val === 'object' && val !== null) {
+            return val.ru || val.en || defaultVal;
+          }
+          return defaultVal;
+        };
+
         const migrated = {
           ...data,
-          forumName: ensureBilingual(data.forumName, 'Aerun Forum'),
-          welcomeMessage: ensureBilingual(data.welcomeMessage, ''),
+          forumName: asSingleString(data.forumName, 'Aerun Forum'),
+          headerHtml: asSingleString(data.headerHtml, ''),
+          customFooterHtml: asSingleString(data.customFooterHtml, ''),
           maintenanceMessage: ensureBilingual(data.maintenanceMessage, ''),
           registrationEnabled: data.registrationEnabled ?? true,
           maintenanceMode: data.maintenanceMode ?? false,
@@ -908,12 +971,10 @@ const AdminPage = () => {
           allowGifInPosts: data.allowGifInPosts ?? true,
           allowUserCustomDesign: data.allowUserCustomDesign ?? true,
           defaultDesignId: data.defaultDesignId || '',
-          logoUrl: data.logoUrl || '',
-          deletedAvatar: data.deletedAvatar || '',
+          faviconUrl: data.faviconUrl || '',
+          spinnerUrl: data.spinnerUrl || '',
+          noAvatarAvatar: data.noAvatarAvatar || '',
           guestAvatar: data.guestAvatar || '',
-          bgLight: data.bgLight || 'https://images.unsplash.com/photo-1458668383970-8ddd3927deed?q=80&w=1400&auto=format&fit=crop',
-          bgDark: data.bgDark || 'https://images.unsplash.com/photo-1656077217715-bdaeb06bd01f?q=80&w=1400&auto=format&fit=crop',
-          bgNeutral: data.bgNeutral || 'https://images.unsplash.com/photo-1675636173835-657f72144c77?q=80&w=1400&auto=format&fit=crop'
         };
         setSettings(migrated);
       }
@@ -1009,12 +1070,20 @@ const AdminPage = () => {
     return () => { alive = false; };
   }, [activeTab, usersPage, usersSearch, usersRefreshNonce]);
 
-  // Designs render on the designs tab, and the Settings tab reads the same
-  // list for the default-design dropdown.
+  // Designs (custom + default cards) render on the three designs pages only.
+  // The Settings tab no longer reads the list — the default-design dropdown
+  // moved to surface 1 of the Designs tab. These are LIST SUMMARIES
+  // (id/name/show_in_list/bg_default_url/is_active/base_theme): enough for
+  // the cards and the dropdowns; the edit modal and the clone load the FULL
+  // record with one single-record GET (see DesignsTab).
   useEffect(() => {
-    if (activeTab !== 'designs' && activeTab !== 'settings') return;
+    if (!DESIGN_TABS.includes(activeTab)) return;
     const unsubDesigns = subscribeToDesigns(setDesigns);
-    return () => unsubDesigns();
+    const unsubDefaults = subscribeToDefaultDesigns(setDefaultDesigns);
+    return () => {
+      unsubDesigns();
+      unsubDefaults();
+    };
   }, [activeTab]);
 
   // The editor's role rows, loaded only when the roles tab is open AND this
@@ -1120,6 +1189,10 @@ const AdminPage = () => {
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
+    if (settingsHeaderValid === false || validateCode('html', settings.headerHtml || '', t)) {
+      showToast(t('admin.designs.validation_save_blocked'), 'danger');
+      return;
+    }
     setSaving(true);
     try {
       await updateGlobalSettings(settings, user.uid);
@@ -1141,21 +1214,67 @@ const AdminPage = () => {
   const handleUploadPlaceholder = async (kind, blob, filename) => {
     const url = await uploadIdentityPlaceholder(kind, blob, filename);
     if (url) {
-      setSettings(prev => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'deletedAvatar']: url }));
+      setSettings(prev => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: url }));
     }
     return url;
   };
 
   // Reset a placeholder to the neutral default: an empty reference, sent through
   // the same PATCH the rest of the settings use (an empty string clears it, just
-  // like logoUrl). This only clears the reference — the stored file is left for
+  // like faviconUrl). This only clears the reference — the stored file is left for
   // the schema, harmless and never served once the reference is empty.
   const handleResetPlaceholder = async (kind) => {
-    const key = kind === 'guest' ? 'guestAvatar' : 'deletedAvatar';
+    const key = kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar';
     setSaving(true);
     try {
       await updateGlobalSettings({ [key]: '' }, user.uid);
       setSettings(prev => ({ ...prev, [key]: '' }));
+      showToast(t('admin.settings.success'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUploadFavicon = async (blob, filename) => {
+    const url = await uploadSettingsFavicon(blob, filename);
+    if (url) {
+      setSettings(prev => ({ ...prev, faviconUrl: url }));
+      showToast(t('admin.settings.success'), 'success');
+    }
+    return url;
+  };
+
+  const handleClearFavicon = async () => {
+    setSaving(true);
+    try {
+      await updateGlobalSettings({ faviconUrl: '' }, user.uid);
+      setSettings(prev => ({ ...prev, faviconUrl: '' }));
+      showToast(t('admin.settings.success'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUploadSpinner = async (blob, filename) => {
+    const url = await uploadSettingsSpinner(blob, filename);
+    if (url) {
+      setSettings(prev => ({ ...prev, spinnerUrl: url }));
+      showToast(t('admin.settings.success'), 'success');
+    }
+    return url;
+  };
+
+  const handleClearSpinner = async () => {
+    setSaving(true);
+    try {
+      await updateGlobalSettings({ spinnerUrl: '' }, user.uid);
+      setSettings(prev => ({ ...prev, spinnerUrl: '' }));
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       console.error(err);
@@ -1900,23 +2019,13 @@ const AdminPage = () => {
         <Form>
           <h5 className="mb-4 text-primary">{t('admin.settings.general')}</h5>
           <Row>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="forumNameEn">
-                <Form.Label className="fw-bold">{t('admin.settings.forum_name')} (EN)</Form.Label>
+            <Col md={12}>
+              <Form.Group className="mb-4" controlId="forumName">
+                <Form.Label className="fw-bold">{t('admin.settings.forum_name')}</Form.Label>
                 <Form.Control
                   type="text"
-                  value={settings.forumName?.en || ''}
-                  onChange={(e) => setSettings({ ...settings, forumName: { ...settings.forumName, en: e.target.value } })}
-                />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="forumNameRu">
-                <Form.Label className="fw-bold">{t('admin.settings.forum_name')} (RU)</Form.Label>
-                <Form.Control
-                  type="text"
-                  value={settings.forumName?.ru || ''}
-                  onChange={(e) => setSettings({ ...settings, forumName: { ...settings.forumName, ru: e.target.value } })}
+                  value={settings.forumName || ''}
+                  onChange={(e) => setSettings({ ...settings, forumName: e.target.value })}
                 />
               </Form.Group>
             </Col>
@@ -1924,38 +2033,50 @@ const AdminPage = () => {
 
           <Row>
             <Col md={12}>
-              <Form.Group className="mb-4" controlId="logoUrl">
-                <Form.Label className="fw-bold">{t('admin.settings.logo_url')}</Form.Label>
-                <Form.Control
-                  type="text"
-                  placeholder="https://..."
-                  value={settings.logoUrl}
-                  onChange={(e) => setSettings({ ...settings, logoUrl: e.target.value })}
+              <Form.Group className="mb-4" controlId="faviconUrl">
+                <Form.Label className="fw-bold">{t('admin.settings.favicon_url')}</Form.Label>
+                <FaviconUploader
+                  id="faviconUrl"
+                  value={settings.faviconUrl || ''}
+                  onChange={(url) => setSettings(prev => ({ ...prev, faviconUrl: url }))}
+                  onUpload={handleUploadFavicon}
+                  onClear={handleClearFavicon}
+                  disabled={saving}
                 />
               </Form.Group>
             </Col>
           </Row>
 
+          {/* No Bootstrap here on purpose: the spinner block is new code,
+              so it uses the shared admin classes (admin-form__group /
+              admin-form__label) instead of the Row/Col/Form.Group the
+              neighbouring pre-existing blocks still use. admin-card-spacing
+              carries the same 1.5rem bottom rhythm as their mb-4. */}
+          <div className="admin-form__group admin-card-spacing">
+            <label className="admin-form__label" htmlFor="spinnerUrl">
+              {t('admin.settings.spinner_url')}
+            </label>
+            <SpinnerUploader
+              id="spinnerUrl"
+              value={settings.spinnerUrl || ''}
+              onChange={(url) => setSettings(prev => ({ ...prev, spinnerUrl: url }))}
+              onUpload={handleUploadSpinner}
+              onClear={handleClearSpinner}
+              disabled={saving}
+            />
+          </div>
+
           <Row>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="welcomeMsgEn">
-                <Form.Label className="fw-bold">{t('admin.settings.welcome_msg')} (EN)</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={3}
-                  value={settings.welcomeMessage?.en || ''}
-                  onChange={(e) => setSettings({ ...settings, welcomeMessage: { ...settings.welcomeMessage, en: e.target.value } })}
-                />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="welcomeMsgRu">
-                <Form.Label className="fw-bold">{t('admin.settings.welcome_msg')} (RU)</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={3}
-                  value={settings.welcomeMessage?.ru || ''}
-                  onChange={(e) => setSettings({ ...settings, welcomeMessage: { ...settings.welcomeMessage, ru: e.target.value } })}
+            <Col md={12}>
+              <Form.Group className="mb-4" controlId="headerHtml">
+                <CodeEditorField
+                  id="settings-header"
+                  language="html"
+                  label={t('admin.settings.header_msg')}
+                  value={settings.headerHtml || ''}
+                  onChange={(val) => setSettings({ ...settings, headerHtml: val })}
+                  onValidityChange={handleSettingsHeaderValidity}
+                  minHeight="120px"
                 />
               </Form.Group>
             </Col>
@@ -2027,98 +2148,27 @@ const AdminPage = () => {
           </div>
 
           <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.backgrounds')}</h5>
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.settings.bg_light')}</Form.Label>
-                <div className="d-flex align-items-center gap-3">
-                  <Form.Control
-                    type="text"
-                    value={settings.bgLight || ''}
-                    onChange={(e) => setSettings({ ...settings, bgLight: e.target.value })}
-                  />
-                  <div className="d-flex align-items-center gap-2" style={{ minWidth: '220px' }}>
-                    <span className="small text-muted text-nowrap">{t('admin.settings.opacity')}:</span>
-                    <Form.Range
-                      min="0" max="1" step="0.05"
-                      value={settings.bgOpacityLight ?? 0.5}
-                      onChange={(e) => setSettings({ ...settings, bgOpacityLight: parseFloat(e.target.value) })}
-                      style={{ width: '100px' }}
-                    />
-                    <span className="small fw-bold" style={{ width: '40px', textAlign: 'right' }}>{Math.round((settings.bgOpacityLight ?? 0.5) * 100)}%</span>
-                  </div>
-                </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.settings.bg_dark')}</Form.Label>
-                <div className="d-flex align-items-center gap-3">
-                  <Form.Control
-                    type="text"
-                    value={settings.bgDark || ''}
-                    onChange={(e) => setSettings({ ...settings, bgDark: e.target.value })}
-                  />
-                  <div className="d-flex align-items-center gap-2" style={{ minWidth: '220px' }}>
-                    <span className="small text-muted text-nowrap">{t('admin.settings.opacity')}:</span>
-                    <Form.Range
-                      min="0" max="1" step="0.05"
-                      value={settings.bgOpacityDark ?? 0.5}
-                      onChange={(e) => setSettings({ ...settings, bgOpacityDark: parseFloat(e.target.value) })}
-                      style={{ width: '100px' }}
-                    />
-                    <span className="small fw-bold" style={{ width: '40px', textAlign: 'right' }}>{Math.round((settings.bgOpacityDark ?? 0.5) * 100)}%</span>
-                  </div>
-                </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.settings.bg_neutral')}</Form.Label>
-                <div className="d-flex align-items-center gap-3">
-                  <Form.Control
-                    type="text"
-                    value={settings.bgNeutral || ''}
-                    onChange={(e) => setSettings({ ...settings, bgNeutral: e.target.value })}
-                  />
-                  <div className="d-flex align-items-center gap-2" style={{ minWidth: '220px' }}>
-                    <span className="small text-muted text-nowrap">{t('admin.settings.opacity')}:</span>
-                    <Form.Range
-                      min="0" max="1" step="0.05"
-                      value={settings.bgOpacityNeutral ?? 0.5}
-                      onChange={(e) => setSettings({ ...settings, bgOpacityNeutral: parseFloat(e.target.value) })}
-                      style={{ width: '100px' }}
-                    />
-                    <span className="small fw-bold" style={{ width: '40px', textAlign: 'right' }}>{Math.round((settings.bgOpacityNeutral ?? 0.5) * 100)}%</span>
-                  </div>
-                </div>
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <hr className="my-5" />
           <h5 className="mb-4 text-primary">{t('admin.settings.identity_placeholders')}</h5>
           <p className="small text-muted mb-3">{t('admin.settings.identity_placeholders_help')}</p>
           <Row>
             <Col md={6}>
-              <Form.Group className="mb-3" controlId="deletedAvatar">
-                <Form.Label className="fw-bold">{t('admin.settings.placeholder_deleted')}</Form.Label>
+              <Form.Group className="mb-3" controlId="noAvatarAvatar">
+                <Form.Label className="fw-bold">{t('admin.settings.placeholder_no_avatar')}</Form.Label>
                 <AvatarUploader
-                  value={settings.deletedAvatar || ''}
-                  onChange={(url) => setSettings({ ...settings, deletedAvatar: url })}
-                  onUpload={(blob, filename) => handleUploadPlaceholder('deleted', blob, filename)}
+                  value={settings.noAvatarAvatar || ''}
+                  onChange={(url) => setSettings({ ...settings, noAvatarAvatar: url })}
+                  onUpload={(blob, filename) => handleUploadPlaceholder('no-avatar', blob, filename)}
                   allowGifs={settings.allowGifAvatars !== false}
                   size={80}
                   canUpload={true}
                   disabled={saving}
                 />
-                {settings.deletedAvatar && (
+                {settings.noAvatarAvatar && (
                   <Button
                     variant="outline-secondary"
                     size="sm"
                     className="mt-2"
-                    onClick={() => handleResetPlaceholder('deleted')}
+                    onClick={() => handleResetPlaceholder('no-avatar')}
                     disabled={saving}
                   >
                     {t('admin.settings.placeholder_reset')}
@@ -2325,51 +2375,11 @@ const AdminPage = () => {
             )}
           </div>
 
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.design_section')}</h5>
-          <div className="ms-2">
-            <Form.Check
-              type="switch"
-              id="custom-design-switch"
-              label={t('admin.settings.allow_user_custom_design')}
-              className="mb-3 fw-bold"
-              checked={settings.allowUserCustomDesign ?? true}
-              onChange={(e) => setSettings({ ...settings, allowUserCustomDesign: e.target.checked })}
-            />
-            <div className="small text-muted mb-4 opacity-75">
-              {t('admin.settings.allow_user_custom_design_help')}
-            </div>
-            <Form.Group className="mb-4" controlId="defaultDesignId" style={{ maxWidth: '400px' }}>
-              <Form.Label className="fw-bold">{t('admin.settings.default_design')}</Form.Label>
-              <Form.Select
-                value={settings.defaultDesignId || ''}
-                onChange={(e) => setSettings({ ...settings, defaultDesignId: e.target.value })}
-              >
-                <option value="">{t('admin.settings.default_design_none')}</option>
-                <optgroup label={t('admin.settings.default_design_builtin') || 'Built-in Themes'}>
-                  <option value="dark">{t('profile.theme_dark') || 'Dark'}</option>
-                  <option value="light">{t('profile.theme_light') || 'Light'}</option>
-                  <option value="neutral">{t('profile.theme_neutral') || 'Neutral'}</option>
-                </optgroup>
-                {designs.filter(d => d.isActive).length > 0 && (
-                  <optgroup label={t('admin.settings.default_design_custom') || 'Custom Designs'}>
-                    {designs.filter(d => d.isActive).map(d => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                  </optgroup>
-                )}
-              </Form.Select>
-              <div className="small text-muted mt-1 opacity-75">
-                {t('admin.settings.default_design_help')}
-              </div>
-            </Form.Group>
-          </div>
-
           <Button
             variant="primary"
             className="px-5"
             onClick={handleSaveSettings}
-            disabled={saving}
+            disabled={saving || settingsHeaderValid === false}
           >
             {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
           </Button>
@@ -2377,8 +2387,10 @@ const AdminPage = () => {
         </div>
       </div>
 
+    <AdminSecretsSettings />
+
     <EmailTemplatesSettings
-      forumName={settings.forumName?.[currentLang] || settings.forumName?.en || 'Aerun'}
+      forumName={settings.forumName || 'Aerun'}
     />
   </div>
 );
@@ -2490,7 +2502,7 @@ const AdminPage = () => {
             {filteredUsers.length === 0 && usersLoading ? (
               <tr>
                 <td colSpan={5} className="text-center text-muted py-4">
-                  <Spinner animation="border" size="sm" className="me-2" />
+                  <ForumSpinner size="sm" className="forum-spinner--gap-end" />
                   {t('common.loading')}
                 </td>
               </tr>
@@ -2515,16 +2527,20 @@ const AdminPage = () => {
                 </td>
                 <td>
                   <div className="d-flex align-items-center">
-                    {/* identityAvatar instead of a bare resolveAvatarUrl: the old
-                        markup rendered NOTHING for a user without an avatar, which
-                        left the admin table with an invisible gap in front of the
-                        nickname. identityAvatar falls back to a generated avatar
-                        built from the name, so every row shows the same
-                        avatar-plus-nickname pair as the rest of the app. */}
-                    <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
-                    <div>
-                      <div className="fw-bold">{u.nickname || t('admin.users.unnamed', 'Без имени')}</div>
-                    </div>
+                    <Link to={`/profile/${u.id}`} className="text-decoration-none d-flex align-items-center">
+                      {/* identityAvatar instead of a bare resolveAvatarUrl: the old
+                          markup rendered NOTHING for a user without an avatar, which
+                          left the admin table with an invisible gap in front of the
+                          nickname. identityAvatar falls back to the configured
+                          no-avatar placeholder (customPlaceholder, the same one the
+                          members page shows) and only then to a generated avatar
+                          built from the name, so every row shows the same
+                          avatar-plus-nickname pair as the rest of the app. */}
+                      <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
+                      <div>
+                        <div className="fw-bold">{u.nickname || t('admin.users.unnamed', 'Без имени')}</div>
+                      </div>
+                    </Link>
                   </div>
                 </td>
                 <td>
@@ -2627,6 +2643,16 @@ const AdminPage = () => {
                       {hasPermission(PERMISSIONS.DELETE_USERS) && (
                         <Button variant="link" size="sm" className="text-danger p-0 text-nowrap text-decoration-none ms-md-2" onClick={() => handleDeleteUser(u)}>
                           <Trash2 size={14} className="me-1" /> {t('admin.users.delete')}
+                        </Button>
+                      )}
+                      {hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && (
+                        <Button
+                          variant="link"
+                          size="sm"
+                          className="text-secondary p-0 text-nowrap text-decoration-none ms-md-2"
+                          onClick={() => setIpHistoryUser(u)}
+                        >
+                          IP
                         </Button>
                       )}
                     </div>
@@ -3188,7 +3214,7 @@ const AdminPage = () => {
                   {loadingAudit && (
                     <tr>
                       <td colSpan="4" className="text-center p-4 text-muted">
-                        <Spinner animation="border" size="sm" className="me-2" />
+                        <ForumSpinner size="sm" className="forum-spinner--gap-end" />
                         {t('common.loading')}
                       </td>
                     </tr>
@@ -3246,26 +3272,55 @@ const AdminPage = () => {
         </div>
 
         <div className="admin-dashboard-body">
-          <ForumBreadcrumbs
-            items={[
-              { label: t('nav.admin'), active: false, link: '/admin' },
-              { label: t(`admin.tabs.${activeTab}`), active: true }
-            ]}
-          />
-
-          {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
-          {activeTab === 'designs' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+          {/* Per-tab scope for the shared admin classes: the same element
+              everywhere is .admin-btn, one element in one place is
+              .admin-tab[data-tab="<tab-id>"] ... */}
+          <div className="admin-tab" data-tab={activeTab}>
+            {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
+          {activeTab === 'push' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <PushSettingsTab />}
+          {activeTab === 'designs-defaults' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
             <DesignsTab
+              surface="defaults"
               designs={designs}
+              defaultDesigns={defaultDesigns}
               settings={settings}
+              setSettings={setSettings}
               updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
               userId={user.uid}
             />
           )}
+          {activeTab === 'designs-custom' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <DesignsTab
+              surface="custom"
+              designs={designs}
+              defaultDesigns={defaultDesigns}
+              settings={settings}
+              setSettings={setSettings}
+              updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
+              userId={user.uid}
+            />
+          )}
+          {activeTab === 'designs-builtin' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <DesignsTab
+              surface="builtin"
+              designs={designs}
+              defaultDesigns={defaultDesigns}
+              settings={settings}
+              setSettings={setSettings}
+              updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
+              userId={user.uid}
+            />
+          )}
+          {activeTab === 'designs-assets' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <AssetsTab />
+          )}
           {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
+          {activeTab === 'smiles' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <SmilesTab />}
+          {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
+          </div>
         </div>
       </div>
 
@@ -3692,9 +3747,57 @@ const AdminPage = () => {
                 onChange={(e) => setUserForm({ ...userForm, notifyRoleChange: e.target.checked })}
               />
             </Form.Group>
+
+            {hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && (
+              <UserRecentIPsPanel
+                userId={editingUser.id}
+                onSelectIP={(ip, ipHash) => {
+                  setUserTabIPTarget({ show: true, ip: ip || '', ipHash: ipHash || '' });
+                }}
+              />
+            )}
           </Form>
         )}
       </ForumModal>
+
+      {/* Member Activity IP History Modal (§5.2) */}
+      <ForumModal
+        show={!!ipHistoryUser}
+        onHide={() => setIpHistoryUser(null)}
+        title={`${t('admin.visits.user_ips.title', 'Activity IP Addresses')}: ${ipHistoryUser?.nickname || ''}`}
+        size="lg"
+        footer={
+          <Button variant="secondary" onClick={() => setIpHistoryUser(null)}>
+            {t('admin.visits.dossier.close', 'Close')}
+          </Button>
+        }
+      >
+        {ipHistoryUser && (
+          <UserRecentIPsPanel
+            userId={ipHistoryUser.id}
+            onSelectIP={(ip, ipHash) => {
+              setUserTabIPTarget({ show: true, ip: ip || '', ipHash: ipHash || '' });
+            }}
+          />
+        )}
+      </ForumModal>
+
+      <AdminIPModal
+        show={userTabIPTarget.show}
+        onHide={() => setUserTabIPTarget({ show: false, ip: '', ipHash: '' })}
+        targetIP={userTabIPTarget.ip}
+        targetHash={userTabIPTarget.ipHash}
+        onOpenBanModal={(ip, accCount) => setUserTabBanTarget({ show: true, ip, accCount })}
+        onUnbanSuccess={() => {}}
+      />
+
+      <BanIPModal
+        show={userTabBanTarget.show}
+        onHide={() => setUserTabBanTarget({ show: false, ip: '', accCount: 0 })}
+        initialIP={userTabBanTarget.ip}
+        associatedAccountsCount={userTabBanTarget.accCount}
+        onBanSuccess={() => {}}
+      />
 
       {/* Bulk action confirmation modal — shows every selected nickname and lets
          the viewer drop anyone they accidentally picked before confirming. */}
@@ -3735,7 +3838,7 @@ const AdminPage = () => {
               return (
                 <div key={id} className="d-flex align-items-center gap-2 px-2 py-1 rounded border shadow-sm" style={{ background: 'rgba(var(--bs-gray-rgb), 0.08)' }}>
                   <img
-                    src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, size: 24 })}
+                    src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 24 })}
                     alt=""
                     className="rounded-circle"
                     style={{ width: '24px', height: '24px', objectFit: 'cover' }}

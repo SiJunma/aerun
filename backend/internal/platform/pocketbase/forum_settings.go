@@ -20,6 +20,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/types"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
@@ -69,23 +70,27 @@ type forumSettings struct {
 	AllowGifInPosts       bool
 	AllowUserCustomDesign bool
 	DefaultDesignID       string
-	LogoURL               string
-	BgLight               string
-	BgDark                string
-	BgNeutral             string
-	BgOpacityLight        float64
-	BgOpacityDark         float64
-	BgOpacityNeutral      float64
+	FaviconURL            string
+	SpinnerURL            string
 
-	// DeletedAvatarURL and GuestAvatarURL are the host-agnostic /api/files
+	// DesignForceEnabled / DesignForceVersion are the force marker
+	// (migration 1796077205): the forced design is the current
+	// DefaultDesignID, and these two fields only say whether a force is
+	// active and which enable it was. Only the force endpoint writes
+	// them; the generic admin settings write has no allowlist entry.
+	DesignForceEnabled bool
+	DesignForceVersion int
+
+	// NoAvatarAvatarURL and GuestAvatarURL are the host-agnostic /api/files
 	// references to the admin-uploaded placeholder images (migration
-	// 1769400000): the avatar shown for a removed account and the one shown for
-	// a guest. Empty means "no custom image uploaded", and the frontend falls
+	// 1769400000, renamed from deleted_avatar by 1781000013): the avatar
+	// shown for an account without an avatar and the one shown for a guest.
+	// Empty means "no custom image uploaded", and the frontend falls
 	// back to its neutral default (identity.js). They live here rather than in a
 	// second struct so the public settings snapshot and the admin panel read the
 	// same row the rest of the settings come from.
-	DeletedAvatarURL string
-	GuestAvatarURL   string
+	NoAvatarAvatarURL string
+	GuestAvatarURL    string
 
 	// EmailTemplates is the raw JSON of forum_settings.email_templates
 	// (migration 1769300000): a map of mail type -> {subject, body}. The
@@ -95,6 +100,89 @@ type forumSettings struct {
 	// writes it back, which is what makes an admin's edit survive restarts
 	// the same way SMTP settings do.
 	EmailTemplates string
+
+	// VAPID keys for Web Push (migration 1780100000)
+	VAPIDPublicKey  string
+	VAPIDPrivateKey string
+	PushEnabled     bool
+
+	// PWA manifest values (migration 1780100001). The manifest is served
+	// dynamically from these columns instead of a hardcoded file in public/,
+	// so the admin panel owns the name, the description and the icons.
+	// Empty means "use the built-in default below", so a forum that
+	// upgraded before anyone opened the panel keeps the manifest it had.
+	PWAName              string
+	PWAShortName         string
+	PWADescription       string
+	PWAIcon192URL        string
+	PWAIcon512URL        string
+	PWAIconMaskableURL   string
+	PWAIconAppleTouchURL string
+	PWAIconBadgeURL      string
+}
+
+// Default PWA manifest values: what the hardcoded public/manifest.webmanifest
+// served before 1780100001, so an unconfigured forum keeps its old manifest.
+const (
+	defaultPWAName        = "Aerun — Текстовая ролевая игра"
+	defaultPWAShortName   = "Aerun"
+	defaultPWADescription = "Форум текстовых ролевых игр, авторского творчества и общения"
+)
+
+// pwaManifestSettings resolves the effective PWA values: the stored column
+// when set, the built-in default otherwise.
+func (s forumSettings) pwaName() string {
+	if s.PWAName != "" {
+		return s.PWAName
+	}
+	return defaultPWAName
+}
+
+func (s forumSettings) pwaShortName() string {
+	if s.PWAShortName != "" {
+		return s.PWAShortName
+	}
+	return defaultPWAShortName
+}
+
+func (s forumSettings) pwaDescription() string {
+	if s.PWADescription != "" {
+		return s.PWADescription
+	}
+	return defaultPWADescription
+}
+
+// ensureVAPIDKeys generates and saves VAPID keys if they don't exist.
+// Called at startup to ensure the forum has valid push keys.
+func ensureVAPIDKeys(app core.App) error {
+	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || record == nil {
+		// No settings row yet - will be created on first admin settings save
+		return nil
+	}
+
+	publicKey := record.GetString("vapid_public_key")
+	privateKey := record.GetString("vapid_private_key")
+
+	if publicKey != "" && privateKey != "" {
+		return nil // Already configured
+	}
+
+	// Generate new VAPID keys. webpush.GenerateVAPIDKeys returns (privateKey, publicKey, err).
+	var genErr error
+	privateKey, publicKey, genErr = webpush.GenerateVAPIDKeys()
+	if genErr != nil {
+		return genErr
+	}
+
+	record.Set("vapid_public_key", publicKey)
+	record.Set("vapid_private_key", privateKey)
+	// Push enabled by default
+	if !record.GetBool("push_enabled") {
+		record.Set("push_enabled", true)
+	}
+
+	return app.Save(record)
 }
 
 // loadForumSettings reads the singleton row and clamps it.
@@ -126,9 +214,6 @@ func loadForumSettings(app core.App) forumSettings {
 		AllowGifAvatars:       true,
 		AllowGifInPosts:       true,
 		AllowUserCustomDesign: true,
-		BgOpacityLight:        0.5,
-		BgOpacityDark:         0.5,
-		BgOpacityNeutral:      0.5,
 	}
 
 	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
@@ -159,12 +244,23 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")
 	settings.DefaultDesignID = record.GetString("default_design_id")
-	settings.LogoURL = record.GetString("logo_url")
-	settings.DeletedAvatarURL = record.GetString("deleted_avatar_url")
+	settings.DesignForceEnabled = record.GetBool("design_force_enabled")
+	settings.DesignForceVersion = record.GetInt("design_force_version")
+	settings.FaviconURL = record.GetString("favicon_url")
+	settings.SpinnerURL = record.GetString("spinner_url")
+	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")
-	settings.BgLight = record.GetString("bg_light")
-	settings.BgDark = record.GetString("bg_dark")
-	settings.BgNeutral = record.GetString("bg_neutral")
+	settings.VAPIDPublicKey = record.GetString("vapid_public_key")
+	settings.VAPIDPrivateKey = record.GetString("vapid_private_key")
+	settings.PushEnabled = record.GetBool("push_enabled")
+	settings.PWAName = record.GetString("pwa_name")
+	settings.PWAShortName = record.GetString("pwa_short_name")
+	settings.PWADescription = record.GetString("pwa_description")
+	settings.PWAIcon192URL = record.GetString("pwa_icon_192_url")
+	settings.PWAIcon512URL = record.GetString("pwa_icon_512_url")
+	settings.PWAIconMaskableURL = record.GetString("pwa_icon_maskable_url")
+	settings.PWAIconAppleTouchURL = record.GetString("pwa_icon_apple_touch_url")
+	settings.PWAIconBadgeURL = record.GetString("pwa_icon_badge_url")
 	if v := record.GetString("reputation_style"); v != "" {
 		settings.ReputationStyle = v
 	}
@@ -176,9 +272,6 @@ func loadForumSettings(app core.App) forumSettings {
 	if n := record.GetInt("max_chars_per_post"); n > 0 || unlimitedCharsPerPost(record) {
 		settings.MaxCharsPerPost = n
 	}
-	settings.BgOpacityLight = clampOpacity(record, "bg_opacity_light", 0.5)
-	settings.BgOpacityDark = clampOpacity(record, "bg_opacity_dark", 0.5)
-	settings.BgOpacityNeutral = clampOpacity(record, "bg_opacity_neutral", 0.5)
 	rawTemplates := record.Get("email_templates")
 	switch v := rawTemplates.(type) {
 	case string:
@@ -203,28 +296,6 @@ func loadForumSettings(app core.App) forumSettings {
 // database) keeps the default: its 0 means "unset", not a choice.
 func unlimitedCharsPerPost(record *core.Record) bool {
 	return record.Collection().Fields.GetByName("max_chars_per_post") != nil
-}
-
-// clampOpacity reads a CSS alpha.
-//
-// The column carries Min/Max 0..1, but the value is clamped again here because
-// the read path must not depend on the schema being present: a snapshot restored
-// from before the field exists reads 0, which would render the forum with a
-// fully transparent background — unreadable — instead of falling back.
-func clampOpacity(record *core.Record, field string, fallback float64) float64 {
-	switch v := record.Get(field).(type) {
-	case float64:
-		if v <= 0 || v > 1 {
-			return fallback
-		}
-		return v
-	case int64:
-		if v <= 0 || float64(v) > 1 {
-			return fallback
-		}
-		return float64(v)
-	}
-	return fallback
 }
 
 // isTopicOpeningPost reports whether postID is the earliest published post in

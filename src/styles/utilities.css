@@ -42,6 +42,14 @@
   to { transform: rotate(360deg); }
 }
 
+/* Pulsing status dot (maintenance badge, unread marker): an opacity
+   pulse, not a spin — the dot stays in place and only fades. */
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.4; }
+  100% { opacity: 1; }
+}
+
 .spin {
   animation: aerun-spin 0.9s linear infinite;
 }

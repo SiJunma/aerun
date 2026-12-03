@@ -228,6 +228,68 @@ func TestDMEmailSkippedWhenRecipientRecentlyActive(t *testing.T) {
 	}
 }
 
+// TestDMEmailSentWhenRecipientUnfocused pins the per-user "push when not in
+// focus" setting for DM mail: with it ON, a recipient whose forum sits in a
+// background tab (fresh click, stale focus) gets the email, while the same
+// recipient with a focused tab still does not.
+func TestDMEmailSentWhenRecipientUnfocused(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	player2ID, _ := seedSecondPlayer(t, app)
+	setPushUnfocusedPref(t, app, player2ID, true)
+
+	// The durable half must not block: stamp last_seen 20 minutes back so
+	// only the in-memory entry matters.
+	rec, _ := app.FindRecordById(usersCollectionName, player2ID)
+	rec.Set(userLastSeenField, time.Now().UTC().Add(-20*time.Minute).Format(time.RFC3339))
+	_ = app.Save(rec)
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	defer clearMemberOnlineForTest(player2ID)
+
+	sendDM := func(key string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"recipient_ids":["%s"],"title":"Hi","text":"hello"}`, player2ID)
+		status, _ := postDM(t, ts.URL+"/api/aerun/dms", tokens["player"], key, body)
+		if status != http.StatusOK {
+			t.Fatalf("expected 200, got %d", status)
+		}
+	}
+
+	// Fresh click, stale focus: background tab — the email must queue.
+	presenceMu.Lock()
+	onlineMembers[player2ID] = userPresence{
+		UserID:        player2ID,
+		Nickname:      "t",
+		LastSeen:      time.Now(),
+		LastActiveAt:  time.Now().Add(-1 * time.Minute),
+		LastFocusedAt: time.Now().Add(-20 * time.Minute),
+	}
+	presenceMu.Unlock()
+	sendDM("dm-unfocused-1")
+	if n := countOutboxByKey(t, app, ""); n != 1 {
+		t.Fatalf("unfocused recipient must queue exactly 1 outbox row, got %d", n)
+	}
+
+	// Control: fresh click, fresh focus — still suppressed.
+	presenceMu.Lock()
+	onlineMembers[player2ID] = userPresence{
+		UserID:        player2ID,
+		Nickname:      "t",
+		LastSeen:      time.Now(),
+		LastActiveAt:  time.Now().Add(-1 * time.Minute),
+		LastFocusedAt: time.Now(),
+	}
+	presenceMu.Unlock()
+	sendDM("dm-unfocused-2")
+	if n := countOutboxByKey(t, app, ""); n != 1 {
+		t.Fatalf("focused recipient must queue no further email, got %d outbox rows", n)
+	}
+}
+
 // TestDMEmailDeduplicationAndResetOnRead verifies that:
 // 1. Multiple messages while offline send only 1 email (deduplicated).
 // 2. Marking conversation as read resets dedupe so the next message wave sends an email.

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Button, Spinner, Alert } from 'react-bootstrap';
+import { Container, Button, Alert } from 'react-bootstrap';
 import { Mail, RefreshCw, Send, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import ForumSpinner from './ForumSpinner';
 
 // EmailVerificationBanner — the honest resend control.
 //
@@ -117,7 +118,7 @@ const EmailVerificationBanner = () => {
             disabled={resending || cooldown > 0}
           >
             {resending ? (
-              <Spinner size="sm" animation="border" />
+              <ForumSpinner size="sm" />
             ) : (
               <Send size={15} />
             )}
@@ -135,7 +136,7 @@ const EmailVerificationBanner = () => {
             disabled={checking}
           >
             {checking ? (
-              <Spinner size="sm" animation="border" />
+              <ForumSpinner size="sm" />
             ) : (
               <RefreshCw size={15} />
             )}

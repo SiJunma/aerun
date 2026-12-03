@@ -4,23 +4,57 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
-import { resolveAvatarUrl } from '../../api/avatars';
+import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
+import { resolveField } from '../../utils/text';
 import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen } from 'lucide-react';
 import { subscribeToDmUnread } from '../../api/dms';
+import { subscribeToDefaultDesigns } from '../../api/designs';
+import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultDesignPicker';
 import { playNotificationSound } from '../../utils/notificationSound';
 import AuthModal from '../modals/AuthModal';
 
 const Navigation = () => {
   const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
   const { t, lang } = useI18n();
-  const { theme, changeGuestTheme } = useTheme();
-  const { activeDesign } = useDesign();
+  const { changeGuestTheme } = useTheme();
+  const { activeDesign, resolvedDesign } = useDesign();
   const navigate = useNavigate();
   const [dmUnread, setDmUnread] = React.useState(0);
   const [expanded, setExpanded] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState('login');
+
+  // Guest theme picker: the names come from the default-design cards
+  // (subscribeToDefaultDesigns — one fetch, module cache), exactly like the
+  // member picker in ProfilePage; the dictionary labels are the fallback
+  // while the cards are loading, and hidden cards never appear once loaded.
+  const [defaultDesigns, setDefaultDesigns] = React.useState([]);
+  React.useEffect(() => {
+    const unsub = subscribeToDefaultDesigns(setDefaultDesigns);
+    return () => unsub();
+  }, []);
+
+  // The checkmark follows the card actually applied, not the `theme` state:
+  // while the single-record GET for a fresh guest choice is in flight the
+  // page still shows the old card, so a checkmark on `theme` would lie
+  // about the page. No card resolved yet (boot / in flight) → no checkmark.
+  const appliedThemeKey = activeDesign?.isDefaultDesign ? activeDesign.key : null;
+
+  // One renderer for both dropdown variants (persistent desktop, collapse
+  // mobile) so the two cannot drift apart again. Selecting a card stores
+  // its KEY as the guest theme — the same value the login migration sends
+  // to the server.
+  const renderGuestThemeItems = () => visibleBuiltinThemeKeys(defaultDesigns).map((key) => (
+    <NavDropdown.Item
+      key={key}
+      onClick={() => { changeGuestTheme(key); setExpanded(false); }}
+      className={`d-flex align-items-center gap-2 ${appliedThemeKey === key ? 'fw-bold text-primary' : ''}`}
+    >
+      {appliedThemeKey === key ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
+      {builtinThemeLabel(defaultDesigns, t, key)}
+    </NavDropdown.Item>
+  ));
 
   const isAdmin = (profile?.role === 'admin' || profile?.role === 'root') && hasPermission(PERMISSIONS.ADMIN_ACCESS);
 
@@ -134,19 +168,8 @@ const Navigation = () => {
             )}
           </div>
           <Navbar.Brand as={Link} to="/" onClick={() => setExpanded(false)} className="forum-brand d-flex align-items-center gap-2">
-            {(activeDesign?.logoUrl || settings?.logoUrl) && (
-              <img
-                src={activeDesign?.logoUrl || settings.logoUrl}
-                alt="Logo"
-                className="forum-logo"
-              />
-            )}
             <span className="forum-name">
-              {activeDesign?.forumTitle ? activeDesign.forumTitle : (
-                (typeof settings?.forumName === 'object' && settings.forumName !== null)
-                  ? (settings.forumName[lang] || settings.forumName.en || 'Aerun Forum')
-                  : (settings?.forumName || 'Aerun Forum')
-              )}
+              {resolvedDesign?.forumTitle || resolveField(settings?.forumName, lang) || 'Aerun Forum'}
             </span>
           </Navbar.Brand>
         </div>
@@ -155,7 +178,7 @@ const Navigation = () => {
         <div id="forum-user-links" className="forum-user-links d-flex align-items-center gap-2 gap-md-3 order-lg-3 ms-auto">
           {settings?.maintenanceMode && (
             <Badge bg="warning" text="dark" className="d-none d-sm-flex align-items-center gap-1 shadow-sm px-2 py-1" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>
-              <div className="bg-dark rounded-circle me-1" style={{ width: '6px', height: '6px', animation: 'pulse 1.5s infinite' }}></div>
+              <div className="maintenance-pulse-dot"></div>
               {t('navbar.maintenance')}
             </Badge>
           )}
@@ -209,11 +232,25 @@ const Navigation = () => {
               title={
                 <div className="d-flex align-items-center gap-2 py-0">
                   <Image
-                    src={resolveAvatarUrl(profile?.avatar_url) || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.nickname || user.displayName || 'User')}&background=random`}
+                    src={identityAvatar({
+                      name: profile?.nickname || user.displayName || '',
+                      avatar: profile?.avatar_url,
+                      customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                      size: 32,
+                    })}
                     roundedCircle
                     style={{ width: '32px', height: '32px', objectFit: 'cover', display: 'block' }}
                     alt="Avatar"
                     referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = identityAvatar({
+                        name: profile?.nickname || user.displayName || '',
+                        avatar: '',
+                        customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                        size: 32,
+                      });
+                    }}
                   />
                   <span className="fw-semibold lh-1 d-none d-sm-inline-block text-light">{profile?.nickname || user.displayName || 'User'}</span>
                 </div>
@@ -261,18 +298,7 @@ const Navigation = () => {
                 align="end"
                 className="no-caret d-none d-lg-block"
               >
-                <NavDropdown.Item onClick={() => { changeGuestTheme('light'); setExpanded(false); }} className={`d-flex align-items-center gap-2 ${theme === 'light' ? 'fw-bold text-primary' : ''}`}>
-                  {theme === 'light' ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
-                  {t('profile.theme_light')}
-                </NavDropdown.Item>
-                <NavDropdown.Item onClick={() => { changeGuestTheme('dark'); setExpanded(false); }} className={`d-flex align-items-center gap-2 ${theme === 'dark' ? 'fw-bold text-primary' : ''}`}>
-                  {theme === 'dark' ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
-                  {t('profile.theme_dark')}
-                </NavDropdown.Item>
-                <NavDropdown.Item onClick={() => { changeGuestTheme('neutral'); setExpanded(false); }} className={`d-flex align-items-center gap-2 ${theme === 'neutral' ? 'fw-bold text-primary' : ''}`}>
-                  {theme === 'neutral' ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
-                  {t('profile.theme_neutral')}
-                </NavDropdown.Item>
+                {renderGuestThemeItems()}
               </NavDropdown>
 
               <Nav.Link
@@ -347,18 +373,7 @@ const Navigation = () => {
                 align="end"
                 className="no-caret"
               >
-                <NavDropdown.Item onClick={() => { changeGuestTheme('light'); setExpanded(false); }} className={`d-flex align-items-center gap-2 ${theme === 'light' ? 'fw-bold text-primary' : ''}`}>
-                  {theme === 'light' ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
-                  {t('profile.theme_light')}
-                </NavDropdown.Item>
-                <NavDropdown.Item onClick={() => { changeGuestTheme('dark'); setExpanded(false); }} className={`d-flex align-items-center gap-2 ${theme === 'dark' ? 'fw-bold text-primary' : ''}`}>
-                  {theme === 'dark' ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
-                  {t('profile.theme_dark')}
-                </NavDropdown.Item>
-                <NavDropdown.Item onClick={() => { changeGuestTheme('neutral'); setExpanded(false); }} className={`d-flex align-items-center gap-2 ${theme === 'neutral' ? 'fw-bold text-primary' : ''}`}>
-                  {theme === 'neutral' ? <Check size={16} /> : <div style={{ width: 16 }}></div>}
-                  {t('profile.theme_neutral')}
-                </NavDropdown.Item>
+                {renderGuestThemeItems()}
               </NavDropdown>
             </Nav>
           )}

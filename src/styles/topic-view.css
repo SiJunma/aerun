@@ -13,6 +13,8 @@
  * consumes it in its topic components.
  */
 
+@import './topic-reply-composer.css';
+
 #topic-page,
 .topic-page {
   margin: var(--topic-page-margin);
@@ -740,6 +742,10 @@
 }
 
 .topic-reply__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--topic-reply-header-controls-gap, 0.5rem);
   padding: var(--topic-reply-header-padding-y) var(--topic-reply-header-padding-x);
   background-color: var(--topic-reply-header-bg);
   border-radius: var(--topic-reply-card-radius) var(--topic-reply-card-radius) 0 0;
@@ -751,6 +757,25 @@
   font-size: var(--topic-reply-header-title-size);
   font-weight: var(--topic-reply-header-title-weight);
   line-height: var(--topic-reply-header-title-line-height);
+}
+
+.topic-reply__header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+/* Responsive: on very narrow screens, hide button labels */
+@media (max-width: 480px) {
+  .topic-reply__header-controls .topic-btn__label {
+    display: none;
+  }
+
+  .topic-reply__header-controls .topic-btn {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
 }
 
 .topic-reply__body {
@@ -1157,7 +1182,7 @@
   cursor: pointer;
 }
 
-.rep-vote-toggle__btn + .rep-vote-toggle__btn {
+.rep-vote-toggle__btn+.rep-vote-toggle__btn {
   border-left: 1px solid var(--topic-reply-card-border);
 }
 
@@ -1529,7 +1554,7 @@
 .editor-textarea {
   width: 100%;
   padding: 0.375rem 0.75rem;
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.5;
   color: var(--text-color);
   background-color: var(--input-bg);
@@ -2774,7 +2799,7 @@
 
 /* ===== SmilesPicker ===== */
 .smiles-picker-container {
-  max-height: 350px;
+  max-height: 400px;
   overflow-y: auto;
   width: 100%;
   background-color: var(--card-bg);
@@ -2782,36 +2807,218 @@
   border-radius: 8px;
   overscroll-behavior: contain;
   padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
-.smiles-tabs {
+.smiles-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
   border-bottom: 1px solid var(--border-color);
 }
 
-.smiles-tabs .nav-link {
-  padding: 0.4rem 0.8rem;
-  font-size: 0.85rem;
-  color: var(--secondary-color);
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+.smiles-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: thin;
 }
 
-.smiles-tabs .nav-link.active {
+.smiles-tab-btn {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--secondary-color);
   background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.smiles-tab-btn:hover {
+  color: var(--text-color);
+}
+
+.smiles-tab-btn.is-active {
   color: var(--primary-color);
   border-bottom-color: var(--primary-color);
   font-weight: 600;
 }
 
+.smiles-edit-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--secondary-color);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-bottom: 0.25rem;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.smiles-edit-toggle-btn:hover,
+.smiles-edit-toggle-btn.is-active {
+  color: var(--primary-color);
+  border-color: var(--primary-color);
+  background-color: rgba(var(--primary-rgb), 0.12);
+}
+
+.smiles-edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+/* The panel's own gap owns the spacing between section cards. */
+.smiles-edit-panel > .editor-modal-card {
+  margin-bottom: 0;
+}
+
+.smiles-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.smiles-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.smiles-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.smiles-action-btn--primary {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: var(--bg-color);
+}
+
+.smiles-action-btn--danger:hover:not(:disabled) {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.smiles-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--secondary-color);
+}
+
+.smiles-preview-label {
+  font-weight: 500;
+}
+
+.smiles-preview-img {
+  max-width: 48px;
+  max-height: 48px;
+  object-fit: contain;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  padding: 2px;
+}
+
+.smiles-preview-error,
+.smiles-edit-error {
+  font-size: 0.8rem;
+  color: var(--danger-text);
+}
+
+.smiles-group-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.smiles-limits-hint {
+  font-size: 0.78rem;
+  color: var(--secondary-color);
+}
+
 .smiles-tab {
-  padding: 0.5rem 0;
+  padding: 0.25rem 0;
+}
+
+.smiles-picker-state,
+.smiles-picker-empty {
+  padding: 1.5rem 0.75rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+}
+
+.smiles-picker-state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--danger-text);
+}
+
+.smiles-picker-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  font-size: 0.85rem;
 }
 
 .smiles-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.smile-item-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.smile-item-wrap.is-conflict .smile-item {
+  opacity: 0.55;
+  border: 1px dashed var(--danger-border);
 }
 
 .smile-item {
@@ -2823,9 +3030,45 @@
   transition: transform 0.1s ease, background-color 0.15s ease;
 }
 
-.smile-item:hover {
+.smile-item-wrap.is-editing .smile-item {
+  cursor: default;
+}
+
+.smile-item-wrap:not(.is-editing) .smile-item:hover {
   background-color: rgba(var(--primary-rgb), 0.15);
   transform: scale(1.05);
+}
+
+.smile-delete-btn {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.smile-conflict-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--card-bg);
+  color: var(--danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .smile-image {
@@ -2835,6 +3078,10 @@
   max-height: 64px;
   object-fit: contain;
   display: block;
+}
+
+.bbcode-smile[hidden] {
+  display: none;
 }
 
 .smiles-picker-container::-webkit-scrollbar {
@@ -2882,55 +3129,16 @@
   margin-bottom: 0.375rem;
 }
 
-.editor-modal-input {
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: var(--text-color);
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0.375rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.editor-modal-input:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
-}
-
+/* Width-only modifier for a narrow input (hide threshold) on top of the
+   shared .form-control — the base input styling lives there, not here. */
 .editor-modal-input--small {
   width: auto;
   max-width: 120px;
 }
 
-.editor-modal-select {
-  width: 100%;
-  padding: 0.5rem 2rem 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  color: var(--text-color);
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0.375rem;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236c757d' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-  background-position: right 0.5rem center;
-  background-size: 1rem;
-  background-repeat: no-repeat;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.editor-modal-select:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
-}
-
 .editor-modal-hint {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   color: var(--secondary-color);
   margin-top: 0.25rem;
 }

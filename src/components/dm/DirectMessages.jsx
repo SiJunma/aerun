@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Card, Button, Image, Badge, Spinner, Form } from 'react-bootstrap';
+import { Card, Button, Image, Badge, Form } from 'react-bootstrap';
 import { Shield, Send, ArrowLeft, MessageCircle, Lock, Dices, Trash2, ChevronDown } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
+import { useDesign } from '../../contexts/DesignProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import RichEditor from '../common/RichEditor';
-import { resolveAvatarUrl } from '../../api/avatars';
 import BBCode from '../common/BBCode';
 import {
   resolveConversation,
@@ -23,6 +23,7 @@ import {
   subscribeToPeerCard,
   eraseConversation,
 } from '../../api/dms';
+import ForumSpinner from '../common/ForumSpinner';
 import {
   isDraftId,
   listDrafts,
@@ -39,7 +40,7 @@ import Timestamp from '../common/Timestamp';
 import ErrorCard from '../common/ErrorCard';
 import ConfirmModal from '../common/ConfirmModal';
 import { PERMISSIONS } from '../../constants/permissions';
-import { deletedDisplayName, identityAvatar, placeholderAvatarUrl } from '../../utils/identity';
+import { deletedDisplayName, identityAvatar } from '../../utils/identity';
 import { toMillis as toEpochMs } from '../../utils/dates';
 
 /**
@@ -53,6 +54,7 @@ import { toMillis as toEpochMs } from '../../utils/dates';
 const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTargetProfile }) => {
   const { t, lang } = useI18n();
   const { profile, settings, hasPermission, setActiveDmConvId } = useAuth();
+  const { resolvedDesign } = useDesign();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const myUid = profile?.uid;
@@ -1088,13 +1090,22 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
   );
 
   if (activeChatId && activePeer) {
-    // A peer removed while the thread is open (peerStatus flips to 'deleted')
-    // must draw the admin's custom "deleted" placeholder, not the stale name and
-    // avatar captured when the chat opened. A live peer keeps their own picture
-    // or their initials — the deleted image is only for a gone identity (I3).
-    const peerAvatarSrc = peerStatus === 'deleted'
-      ? identityAvatar({ name: '', avatar: '', customPlaceholder: settings?.deletedAvatar, size: 32 })
-      : (resolveAvatarUrl(activePeer.avatar) || placeholderAvatarUrl(activePeer.name, 32));
+    // Deletion is soft, so a removed peer keeps their nickname and avatar —
+    // there is no separate "deleted" image anymore, and no branch for it:
+    // the peer draws their own (preserved) picture, else the forum's
+    // no-avatar placeholder, else shapes seeded by name. Never initials.
+    const peerAvatarSrc = identityAvatar({
+      name: activePeer.name || '',
+      avatar: activePeer.avatar,
+      customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+      size: 32,
+    });
+    const peerAvatarFallback = identityAvatar({
+      name: activePeer.name || '',
+      avatar: '',
+      customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+      size: 32,
+    });
     return (
       <>
         <Card
@@ -1118,7 +1129,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
             src={peerAvatarSrc}
             roundedCircle
             style={{ width: '32px', height: '32px', objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(255,255,255,0.2)' }}
-            onError={(e) => { e.target.onerror = null; e.target.src = placeholderAvatarUrl(activePeer.name, 32); }}
+            onError={(e) => { e.target.onerror = null; e.target.src = peerAvatarFallback; }}
           />
           <div className="d-flex align-items-center gap-2 min-w-0">
             <Link
@@ -1166,7 +1177,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
               />
             ) : loadingChat ? (
               <div className="text-center py-5 text-muted">
-                <Spinner animation="border" size="sm" />
+                <ForumSpinner size="sm" />
               </div>
             ) : visibleMessages.length === 0 ? (
               <div className="text-center py-5 text-muted" style={{ fontSize: '1rem' }}>
@@ -1186,7 +1197,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                     >
                       {loadingOlder ? (
                         <>
-                          <Spinner animation="border" size="sm" />
+                          <ForumSpinner size="sm" />
                           <span>{t('dm.loading')}</span>
                         </>
                       ) : (
@@ -1415,7 +1426,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                   disabled={sending || !messageText.trim()}
                   className="d-flex align-items-center gap-2 px-3 py-1"
                 >
-                  {sending ? <Spinner size="sm" animation="border" /> : <Send size={14} />}
+                  {sending ? <ForumSpinner size="sm" /> : <Send size={14} />}
                   <span>{t('dm.send_button')}</span>
                 </Button>
                 <div className={`${computedMaxChars && messageText.length >= computedMaxChars ? 'text-danger' : 'text-muted'} fw-semibold small`}>
@@ -1467,7 +1478,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
           />
         ) : loadingConvs ? (
           <div className="text-center py-5">
-            <Spinner animation="border" size="sm" />
+            <ForumSpinner size="sm" />
           </div>
         ) : inboxRows.length === 0 ? (
           <div className="text-center py-5 text-muted">
@@ -1503,12 +1514,20 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                       src={identityAvatar({
                         name: peerRawName,
                         avatar: peerAvatar,
-                        customPlaceholder: peerRawName ? undefined : settings?.deletedAvatar,
+                        customPlaceholder: resolvedDesign?.placeholderNoAvatar,
                         size: 44,
                       })}
                       roundedCircle
                       style={{ width: '44px', height: '44px', objectFit: 'cover', flexShrink: 0 }}
-                      onError={(e) => { e.target.onerror = null; e.target.src = placeholderAvatarUrl(peerRawName, 44); }}
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = identityAvatar({
+                          name: peerRawName,
+                          avatar: '',
+                          customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                          size: 44,
+                        });
+                      }}
                     />
                     {unreadCount > 0 && (
                       <Badge

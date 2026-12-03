@@ -12,6 +12,7 @@ import ForumTabs from '../components/common/ForumTabs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { resolveField } from '../utils/text';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const TABS = { ALL: 'all', NEW: 'new_replies' };
 const ITEMS_PER_PAGE = 20;
@@ -194,9 +195,7 @@ const NewRepliesPage = () => {
               disabled={isMarkingAllRead}
             >
               {isMarkingAllRead && (
-                <span className="forum-view-spinner" role="status">
-                  <span className="visually-hidden">Loading...</span>
-                </span>
+                <ForumSpinner size="sm" />
               )}
               {t('forum.mark_all_read')}
             </button>
@@ -232,7 +231,7 @@ const NewRepliesPage = () => {
       {loading ? (
         <section id="forum-topic-list" className="forum-topic-list">
           <div className="forum-view-empty forum-view-loading">
-            <span className="forum-view-spinner" role="status" />
+            <ForumSpinner size="md" />
             {t('common.loading')}
           </div>
         </section>

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Container, Card, Form, Button, Alert, Spinner } from 'react-bootstrap';
+import { Container, Card, Form, Button, Alert } from 'react-bootstrap';
 import { CheckCircle2, Lock, ArrowRight } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { confirmPasswordReset } from '../api/account-credentials';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const ConfirmPasswordResetPage = () => {
   const { token } = useParams();
@@ -131,7 +132,7 @@ const ConfirmPasswordResetPage = () => {
                 >
                   {submitting ? (
                     <>
-                      <Spinner size="sm" animation="border" />
+                      <ForumSpinner size="sm" />
                       <span>{t('forum.saving')}</span>
                     </>
                   ) : (

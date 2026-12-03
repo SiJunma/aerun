@@ -14,7 +14,7 @@ export const TopicActionsBar = ({
   isSubscribed = false,
   togglingSub = false,
   onToggleSubscription = null,
-  t
+  t,
 }) => {
   if (position === 'top') {
     if (totalPages <= 1) return null;
@@ -47,6 +47,7 @@ export const TopicActionsBar = ({
           </button>
         </div>
       )}
+      
       <nav
         id="topic-pagination-bottom"
         className="topic-pagination topic-pagination-bottom"

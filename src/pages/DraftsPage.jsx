@@ -12,6 +12,7 @@ import {
   deleteDraft,
   publishDraft,
 } from '../api/forum';
+import ForumSpinner from '../components/common/ForumSpinner';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
 import ConfirmModal from '../components/common/ConfirmModal';
@@ -307,7 +308,7 @@ return (
       ) : loading ? (
         <Card className="border-0 mb-4 overflow-hidden forum-group-card bg-transparent shadow-none">
           <div className="p-5 text-center text-muted">
-            <div className="spinner-border spinner-border-sm me-2" role="status" />
+            <ForumSpinner size="sm" className="forum-spinner--gap-end" />
             {t('common.loading', 'Загрузка...')}
           </div>
         </Card>

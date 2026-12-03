@@ -12,6 +12,7 @@ import {
   deleteNotification,
   deleteAllUserNotifications
 } from '../api/notifications';
+import ForumSpinner from '../components/common/ForumSpinner';
 import { Link } from 'react-router-dom';
 import ForumPagination from '../components/common/ForumPagination';
 import ForumEmptyState from '../components/common/ForumEmptyState';
@@ -66,6 +67,13 @@ const NotificationsPage = () => {
   const { showToast } = useToast();
   const [deletingId, setDeletingId] = useState(null);
 
+  // True until the notifications subscription delivers its first value.
+  // The list starts as [] and the empty state used to render on that
+  // initial [] — so the "no notifications" banner flashed for a second
+  // on every visit before the real list arrived. The empty state is only
+  // honest after the first delivery.
+  const [isLoadingNotifs, setIsLoadingNotifs] = useState(true);
+
   const [userActive, setUserActive] = useState([]);
   
   // Pagination state
@@ -79,15 +87,23 @@ const NotificationsPage = () => {
   }, [setPageTitle, t]);
 
   useEffect(() => {
-    if (!profile?.uid) return;
     // Personal notifications (limit 100 newest).
     //
     // There is no second "admin broadcast" subscription. It called the same
     // caller-scoped endpoint with the same account id, so the page was polling
     // the identical resource twice and then rendering the union below — every
     // notification appeared two rows deep for anyone who could moderate.
-    const unsub = subscribeToUserNotifications(profile.uid, (notifs) => {
+    //
+    // No uid guard here on purpose: subscribeToUserNotifications calls the
+    // callback back immediately with [] when there is no uid, which is what
+    // flips the loading state off for that case too.
+    const unsub = subscribeToUserNotifications(profile?.uid, (notifs) => {
       setUserActive(notifs);
+      // The shared resource hands over its cached value immediately when
+      // another page already loaded it, and delivers after the first read
+      // otherwise — either way, this first emission is what the empty
+      // state has been waiting on.
+      setIsLoadingNotifs(false);
     });
     return () => unsub();
   }, [profile?.uid]);
@@ -152,7 +168,7 @@ const NotificationsPage = () => {
 
     // Wait for animation to finish before calling API
     setTimeout(() => {
-      deleteNotification(id, profile?.uid)
+      deleteNotification(id)
         .then(() => {
           // Drop the row locally as well. `archived:true` rows are filtered out
           // of the next read, so without this an archived notification keeps
@@ -718,7 +734,12 @@ const NotificationsPage = () => {
         </div>
       )}
 
-      {currentSet.length === 0 ? (
+      {isLoadingNotifs ? (
+        <div className="forum-view-empty forum-view-loading">
+          <ForumSpinner size="md" />
+          {t('common.loading')}
+        </div>
+      ) : currentSet.length === 0 ? (
         <ForumEmptyState
           icon={BellOff}
           title={t('notifications.no_notifications')}

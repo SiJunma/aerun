@@ -11,6 +11,8 @@ import { useI18n } from '../../contexts/I18nProvider';
 import SmilesPicker from './SmilesPicker';
 import { sendApi } from '../../api/pocketbase';
 import { resolveAvatarUrl } from '../../api/avatars';
+import { identityAvatar } from '../../utils/identity';
+import { useDesign } from '../../contexts/DesignProvider';
 import Button from './Button';
 
 const RichEditor = forwardRef(({
@@ -20,6 +22,9 @@ const RichEditor = forwardRef(({
   _hideHotkeysButton = false, hideFooter = false, autoResize = false
 }, ref) => {
   const { t } = useI18n();
+  // Active design for the user-search dropdown: a member without a photo
+  // draws the no-avatar placeholder or shapes, never their initial.
+  const { resolvedDesign } = useDesign();
 
   const textareaRef = useRef(null);
   const containerRef = useRef(null);
@@ -49,6 +54,8 @@ const RichEditor = forwardRef(({
   const [showSmilesModal, setShowSmilesModal] = useState(false);
   const [showAbbrModal, setShowAbbrModal] = useState(false);
   const [abbrData, setAbbrData] = useState({ text: '', title: '' });
+  const [showSpoilerModal, setShowSpoilerModal] = useState(false);
+  const [spoilerTitle, setSpoilerTitle] = useState('');
   const [showMoreToolsModal, setShowMoreToolsModal] = useState(false);
   const [showDesktopOverflow, setShowDesktopOverflow] = useState(false);
   const desktopOverflowRef = useRef(null);
@@ -97,7 +104,15 @@ const RichEditor = forwardRef(({
 
   useImperativeHandle(ref, () => ({
     openHotkeysModal: () => setShowHotkeysModal(true),
-    focus: () => textareaRef.current?.focus()
+    focus: (options) => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus(options);
+        // Move cursor to end of content
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    }
   }));
 
   const adjustTextareaHeight = useCallback(() => {
@@ -272,27 +287,36 @@ const RichEditor = forwardRef(({
     }
   }, [history, historyIndex, onChange]);
 
-  const insertText = useCallback((openTag, closeTag, cursorOffset = null) => {
+  const insertText = useCallback((openTag, closeTag) => {
     if (!textareaRef.current) return;
     const el = textareaRef.current;
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const selectedText = value.substring(start, end);
-    let newText;
-    if (cursorOffset !== null && selectedText) {
-      newText = openTag + selectedText + closeTag;
-    } else {
-      newText = openTag + closeTag;
-    }
+    // Wrap the selection when there is one; otherwise insert an empty tag pair.
+    // (The old condition gated wrapping on `cursorOffset !== null`, which no
+    // caller ever passed — so every toolbar button silently deleted the
+    // selection and left only the empty tags behind.)
+    const newText = selectedText ? openTag + selectedText + closeTag : openTag + closeTag;
     const newValue = value.substring(0, start) + newText + value.substring(end);
     addToHistory(newValue);
     onChange({ target: { value: newValue } });
     el.focus();
-    if (cursorOffset !== null && !selectedText) {
-      setTimeout(() => {
-        el.selectionStart = el.selectionEnd = start + openTag.length + cursorOffset;
-      }, 0);
-    }
+  }, [value, onChange, addToHistory]);
+
+  // Insert a complete snippet (link, image, smile, dice roll) at the caret,
+  // replacing any selection: the snippet carries its own content, so there is
+  // nothing to wrap — routing it through insertText would glue the selection
+  // onto the end of the finished snippet instead.
+  const insertSnippet = useCallback((snippet) => {
+    if (!textareaRef.current) return;
+    const el = textareaRef.current;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const newValue = value.substring(0, start) + snippet + value.substring(end);
+    addToHistory(newValue);
+    onChange({ target: { value: newValue } });
+    el.focus();
   }, [value, onChange, addToHistory]);
 
   const handleTextChange = (e) => {
@@ -341,7 +365,7 @@ const RichEditor = forwardRef(({
         case 'KeyE': e.preventDefault(); insertText('[align=center]', '[/align]'); break;
         case 'KeyJ': e.preventDefault(); insertText('[align=justify]', '[/align]'); break;
         case 'KeyK': e.preventDefault(); setShowLinkModal(true); break;
-        case 'KeyG': e.preventDefault(); insertText('[spoiler]', '[/spoiler]'); break;
+        case 'KeyG': e.preventDefault(); openSpoilerModal(); break;
         case 'KeyH': e.preventDefault(); openHideModal(); break;
         case 'KeyQ': e.preventDefault(); insertText('[quote]', '[/quote]'); break;
         case 'BracketLeft': e.preventDefault(); insertText('[code]', '[/code]'); break;
@@ -364,8 +388,6 @@ const RichEditor = forwardRef(({
 
     if (isCtrl && isShift) {
       switch (e.code) {
-        case 'KeyD': e.preventDefault(); insertText('[added]', '[/added]'); break;
-        case 'KeyA': e.preventDefault(); insertText('[info]', '[/info]'); break;
         case 'KeyM': e.preventDefault(); insertText('[list]\n[*] ', '\n[/list]'); break;
         default: break;
       }
@@ -380,33 +402,57 @@ const RichEditor = forwardRef(({
   // BBCode modal handlers
   const handleLinkSubmit = (e) => {
     e.preventDefault();
-    insertText(`[url=${linkData.url}]${linkData.text || linkData.url}[/url]`, '');
+    insertSnippet(`[url=${linkData.url}]${linkData.text || linkData.url}[/url]`);
     setShowLinkModal(false);
     setLinkData({ text: '', url: 'https://' });
   };
 
   const handleAbbrSubmit = (e) => {
     e.preventDefault();
-    insertText(`[abbr=${abbrData.title}]${abbrData.text}[/abbr]`, '');
+    // The title is the positional value: a `]` or a newline would break the
+    // tag, and an `=` would make the parser read it as a named param and
+    // lose the title entirely (same hole as the spoiler title).
+    const title = abbrData.title.replace(/[\]\r\n=]/g, '').trim();
+    insertSnippet(`[abbr=${title}]${abbrData.text}[/abbr]`);
     setShowAbbrModal(false);
     setAbbrData({ text: '', title: '' });
   };
 
   const handleImageSubmit = (e) => {
     e.preventDefault();
-    let bbcode = `[img]${imageData.url}[/img]`;
-    if (imageData.alt) bbcode = `[img=${imageData.alt}]${imageData.url}[/img]`;
-    if (imageData.width) bbcode = `[img=${imageData.width}]${imageData.url}[/img]`;
-    if (imageData.alt && imageData.width) bbcode = `[img=${imageData.alt},${imageData.width}]${imageData.url}[/img]`;
-    insertText(bbcode, '');
+    // The parser is the contract for what gets emitted: a single positional
+    // value is the alt ([img=Banner]) and anything else arrives as named
+    // params, quoted ([img width="88px"]) — the parser strips the quotes.
+    // The old combined form [img=Banner,88px] is NOT understood — the whole
+    // string became the alt and the width was silently lost — so the width
+    // goes out as a named param, never inside the positional slot.
+    // A `]` or a newline in the alt would break the tag, so strip them
+    // (same as the spoiler title). An `=` in the alt breaks the positional
+    // form — the parser would read it as a named param and lose the alt —
+    // so such an alt goes out named as well.
+    const alt = imageData.alt.replace(/[\]\r\n]/g, '').trim();
+    // Spaces inside the width would split the named param, and bare digits
+    // are invalid CSS as a max-width, so strip whitespace and add px.
+    let width = imageData.width.replace(/[\]\r\n\s]/g, '');
+    if (/^\d+(?:\.\d+)?$/.test(width)) width = `${width}px`;
+    let openTag = '[img';
+    if (alt && width) openTag += alt.includes('=') ? ` alt="${alt}" width="${width}"` : `=${alt} width="${width}"`;
+    else if (alt) openTag += alt.includes('=') ? ` alt="${alt}"` : `=${alt}`;
+    else if (width) openTag += ` width="${width}"`;
+    openTag += ']';
+    insertSnippet(`${openTag}${imageData.url}[/img]`);
     setShowImageModal(false);
     setImageData({ alt: '', url: 'https://', width: '' });
   };
 
   const handleDiceSubmit = (e) => {
     e.preventDefault();
-    const typePrefix = diceData.type === 'master' ? 'mdice' : 'dice';
-    insertText(`[${typePrefix}=${diceData.sides}]`, `[/${typePrefix}]`);
+    // Dice is a single tag — it carries no content, so no closing tag.
+    // A master throw is [dice=N type=master]: there is no [mdice] tag —
+    // neither the renderer, nor the dice scanner, nor the server knows it,
+    // so [mdice=N] rendered literally and never rolled.
+    const master = diceData.type === 'master' ? ' type=master' : '';
+    insertSnippet(`[dice=${diceData.sides}${master}]`);
     setShowDiceModal(false);
   };
 
@@ -415,7 +461,12 @@ const RichEditor = forwardRef(({
     let bbcode;
     if (hideData.type === 'user') {
       if (!hideData.uid) return;
-      bbcode = `[hide=${hideData.uid}]`;
+      // Addressed hides need the '@': without it the renderer reads the
+      // bare uid as a post-count threshold, parseInt gives NaN, and the
+      // fallback shows the content to everyone. The nick feeds the
+      // placeholder hint (params.nick).
+      const nick = hideData.username.replace(/[\]\r\n]/g, '').trim();
+      bbcode = `[hide=@${hideData.uid}${nick ? ` nick="${nick}"` : ''}]`;
     } else if (hideData.type === 'posts') {
       bbcode = `[hide=${hideData.threshold}]`;
     } else {
@@ -428,19 +479,46 @@ const RichEditor = forwardRef(({
 
   const handleColumnsSubmit = (e) => {
     e.preventDefault();
-    insertText(`[columns=${columnsData.count},${columnsData.stack}]`, '[/columns]');
+    // Same shell-only bug as the table: the modal collects a column count,
+    // so the skeleton carries one empty [col] per column.
+    const cols = Array.from({ length: columnsData.count }, () => '[col][/col]').join('\n');
+    insertSnippet(`[columns=${columnsData.count},${columnsData.stack}]\n${cols}\n[/columns]`);
     setShowColumnsModal(false);
+  };
+
+  const handleSpoilerSubmit = (e) => {
+    e.preventDefault();
+    // A `]`, a newline — or an `=` — inside the title would break the tag:
+    // the parser reads the title from the positional value, and an `=`
+    // makes it treat the title as named params instead, so the title is
+    // lost. Strip them all, same as the image alt above.
+    const title = spoilerTitle.replace(/[\]\r\n=]/g, '').trim();
+    insertText(title ? `[spoiler=${title}]` : '[spoiler]', '[/spoiler]');
+    setShowSpoilerModal(false);
+    setSpoilerTitle('');
   };
 
   const handleTableSubmit = (e) => {
     e.preventDefault();
-    let attrs = [];
-    if (tableData.layout) attrs.push(tableData.layout);
-    if (tableData.width) attrs.push(tableData.width);
-    if (tableData.border) attrs.push(tableData.border);
-    if (tableData.noBorders) attrs.push('noborders');
-    const attrStr = attrs.length ? `=${attrs.join(',')}` : '';
-    insertText(`[table${attrStr}]`, '[/table]');
+    // Named, quoted params: the positional form [table=layout,width,border]
+    // cannot express a gap — clear the width and the border slides into
+    // the width slot and is silently lost. The parser reads layout/width/
+    // border as named params too, so emit those; no-borders is border="none".
+    const layout = tableData.layout.trim();
+    let width = tableData.width.replace(/[\]\r\n\s]/g, '');
+    if (/^\d+(?:\.\d+)?$/.test(width)) width = `${width}px`;
+    const border = tableData.noBorders ? 'none' : tableData.border.replace(/[\]\r\n]/g, '').trim();
+    const attrs = [];
+    if (layout) attrs.push(`layout="${layout}"`);
+    if (width) attrs.push(`width="${width}"`);
+    if (border) attrs.push(`border="${border}"`);
+    const attrStr = attrs.length ? ` ${attrs.join(' ')}` : '';
+    // The modal collects rows/cols, so the skeleton carries them: one [tr]
+    // per row, one empty [td] per column. (Before, only the shell was
+    // inserted and the rows/cols choice was silently ignored.)
+    const row = `[tr]${'[td][/td]'.repeat(tableData.cols)}[/tr]`;
+    const rows = Array.from({ length: tableData.rows }, () => row).join('\n');
+    insertSnippet(`[table${attrStr}]\n${rows}\n[/table]`);
     setShowTableModal(false);
   };
 
@@ -467,6 +545,10 @@ const RichEditor = forwardRef(({
 
   const openAbbrModal = useCallback(() => {
     setShowAbbrModal(true);
+  }, []);
+
+  const openSpoilerModal = useCallback(() => {
+    setShowSpoilerModal(true);
   }, []);
 
   const openTableModal = useCallback(() => {
@@ -782,7 +864,7 @@ const RichEditor = forwardRef(({
               <button type="button" className="editor-overflow-item" onClick={() => insertText('[quote]', '[/quote]')}>
                 <Quote size={16} /> {t('editor.quote')}
               </button>
-              <button type="button" className="editor-overflow-item" onClick={() => insertText('[spoiler]', '[/spoiler]')}>
+              <button type="button" className="editor-overflow-item" onClick={openSpoilerModal}>
                 <Clapperboard size={16} /> {t('editor.spoiler')}
               </button>
               <button type="button" className="editor-overflow-item" onClick={openAbbrModal}>
@@ -802,7 +884,7 @@ const RichEditor = forwardRef(({
             <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[quote]', '[/quote]')} title={t('editor.quote')}>
               <Quote size={16} />
             </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[spoiler]', '[/spoiler]')} title={t('editor.spoiler')}>
+            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openSpoilerModal} title={t('editor.spoiler')}>
               <Clapperboard size={16} />
             </Button>
             <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openAbbrModal} title={t('editor.abbreviation')}>
@@ -894,7 +976,7 @@ const RichEditor = forwardRef(({
       default:
         return null;
     }
-  }, [t, insertText, handleUndo, handleRedo, showHide, showDice, isEdit, openAbbrModal, openTableModal, openHideModal, showSizePicker, showColorPicker]);
+  }, [t, insertText, handleUndo, handleRedo, showHide, showDice, isEdit, openAbbrModal, openSpoilerModal, openTableModal, openHideModal, showSizePicker, showColorPicker]);
   // Hotkey groups for the hotkeys modal (restored from main: the migration
   // renamed the group titles to keys that do not exist in the dictionary,
   // dropped the spaces from the key labels and listed bindings that do not
@@ -943,8 +1025,6 @@ const RichEditor = forwardRef(({
     {
       title: t('editor.special_blocks'),
       items: [
-        { keys: 'Ctrl + Shift + D', desc: t('editor.added_block') },
-        { keys: 'Ctrl + Shift + A', desc: t('editor.info_block') },
         { keys: 'Ctrl + Shift + M', desc: t('editor.bullet_list') },
       ],
     },
@@ -1079,7 +1159,7 @@ const RichEditor = forwardRef(({
           <input
             id="linkText"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={linkData.text}
             onChange={e => setLinkData({ ...linkData, text: e.target.value })}
             placeholder={t('editor.link_text_placeholder')}
@@ -1090,12 +1170,45 @@ const RichEditor = forwardRef(({
           <input
             id="linkUrl"
             type="url"
-            className="editor-modal-input"
+            className="form-control"
             value={linkData.url}
             onChange={e => setLinkData({ ...linkData, url: e.target.value })}
             required
             autoFocus
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleLinkSubmit(e); } }}
+          />
+        </div>
+      </ForumModal>
+
+      {/* Spoiler Modal — the title prompt the spoiler button used to offer:
+          empty title inserts a plain [spoiler]. The input is the forum's
+          shared .form-control, like every other input in the theme. */}
+      <ForumModal
+        show={showSpoilerModal}
+        onHide={() => closeModalWithFocus(setShowSpoilerModal)}
+        title={t('editor.spoiler_modal_title')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => closeModalWithFocus(setShowSpoilerModal)}>
+              {t('editor.link_cancel')}
+            </Button>
+            <Button variant="primary" onClick={handleSpoilerSubmit}>
+              {t('editor.link_insert')}
+            </Button>
+          </>
+        }
+      >
+        <div className="editor-modal-field">
+          <label className="editor-modal-label" htmlFor="spoilerTitle">{t('editor.spoiler_title_label')}</label>
+          <input
+            id="spoilerTitle"
+            type="text"
+            className="form-control"
+            value={spoilerTitle}
+            onChange={e => setSpoilerTitle(e.target.value)}
+            placeholder={t('editor.spoiler_title_placeholder')}
+            autoFocus
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleSpoilerSubmit(e); } }}
           />
         </div>
       </ForumModal>
@@ -1121,7 +1234,7 @@ const RichEditor = forwardRef(({
           <input
             id="abbrText"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={abbrData.text}
             onChange={e => setAbbrData({ ...abbrData, text: e.target.value })}
             placeholder={t('editor.abbr_text_placeholder')}
@@ -1133,7 +1246,7 @@ const RichEditor = forwardRef(({
           <input
             id="abbrTitle"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={abbrData.title}
             onChange={e => setAbbrData({ ...abbrData, title: e.target.value })}
             placeholder={t('editor.abbr_title_placeholder')}
@@ -1164,7 +1277,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageAlt"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={imageData.alt}
             onChange={e => setImageData({ ...imageData, alt: e.target.value })}
             placeholder={t('editor.image_alt_placeholder')}
@@ -1175,7 +1288,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageWidth"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={imageData.width || ''}
             onChange={e => setImageData({ ...imageData, width: e.target.value })}
             placeholder={t('editor.image_width_placeholder')}
@@ -1186,7 +1299,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageUrl"
             type="url"
-            className="editor-modal-input"
+            className="form-control"
             value={imageData.url}
             onChange={e => setImageData({ ...imageData, url: e.target.value })}
             required
@@ -1220,7 +1333,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="diceSides">{t('editor.dice_select_label')}</label>
           <select
             id="diceSides"
-            className="editor-modal-select"
+            className="form-select"
             value={diceData.sides}
             onChange={e => setDiceData({ ...diceData, sides: parseInt(e.target.value) })}
           >
@@ -1240,7 +1353,7 @@ const RichEditor = forwardRef(({
             <label className="editor-modal-label" htmlFor="diceType">{t('editor.dice_type_label')}</label>
             <select
               id="diceType"
-              className="editor-modal-select"
+              className="form-select"
               value={diceData.type}
               onChange={e => setDiceData({ ...diceData, type: e.target.value })}
             >
@@ -1284,7 +1397,7 @@ const RichEditor = forwardRef(({
               <input
                 type="number"
                 id="hideThreshold"
-                className="editor-modal-input editor-modal-input--small"
+                className="form-control editor-modal-input--small"
                 value={hideData.threshold}
                 onChange={(e) => setHideData(prev => ({ ...prev, threshold: e.target.value }))}
                 min="1"
@@ -1310,7 +1423,7 @@ const RichEditor = forwardRef(({
               <input
                 type="text"
                 id="hideUsername"
-                className="editor-modal-input"
+                className="form-control"
                 placeholder={t('editor.hide_username_placeholder')}
                 value={hideData.username}
                 onChange={(e) => handleUserSearch(e.target.value)}
@@ -1330,7 +1443,15 @@ const RichEditor = forwardRef(({
                         {u.avatar_url ? (
                           <img src={resolveAvatarUrl(u.avatar_url)} alt="avatar" />
                         ) : (
-                          <span>{u.nickname?.charAt(0).toUpperCase()}</span>
+                          <img
+                            src={identityAvatar({
+                              name: u.nickname || '',
+                              avatar: '',
+                              customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                              size: 24,
+                            })}
+                            alt="avatar"
+                          />
                         )}
                       </div>
                       <span>{u.nickname}</span>
@@ -1381,7 +1502,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="columnsCount">{t('editor.columns_count_label')}</label>
           <select
             id="columnsCount"
-            className="editor-modal-select"
+            className="form-select"
             value={columnsData.count}
             onChange={(e) => setColumnsData({ ...columnsData, count: parseInt(e.target.value) })}
           >
@@ -1395,7 +1516,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="columnsStack">{t('editor.columns_stack_label')}</label>
           <select
             id="columnsStack"
-            className="editor-modal-select"
+            className="form-select"
             value={columnsData.stack}
             onChange={(e) => setColumnsData({ ...columnsData, stack: e.target.value })}
           >
@@ -1429,7 +1550,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableRows">{t('editor.table_rows_label')}</label>
           <select
             id="tableRows"
-            className="editor-modal-select"
+            className="form-select"
             value={tableData.rows}
             onChange={(e) => setTableData({ ...tableData, rows: parseInt(e.target.value) })}
           >
@@ -1450,7 +1571,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableCols">{t('editor.table_cols_label')}</label>
           <select
             id="tableCols"
-            className="editor-modal-select"
+            className="form-select"
             value={tableData.cols}
             onChange={(e) => setTableData({ ...tableData, cols: parseInt(e.target.value) })}
           >
@@ -1471,7 +1592,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableLayout">{t('editor.table_layout_label')}</label>
           <select
             id="tableLayout"
-            className="editor-modal-select"
+            className="form-select"
             value={tableData.layout}
             onChange={(e) => setTableData({ ...tableData, layout: e.target.value })}
           >
@@ -1485,7 +1606,7 @@ const RichEditor = forwardRef(({
           <input
             id="tableWidth"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={tableData.width}
             onChange={(e) => setTableData({ ...tableData, width: e.target.value })}
             placeholder="100%"
@@ -1498,7 +1619,7 @@ const RichEditor = forwardRef(({
           <input
             id="tableBorder"
             type="text"
-            className="editor-modal-input"
+            className="form-control"
             value={tableData.border}
             onChange={(e) => setTableData({ ...tableData, border: e.target.value })}
             placeholder="#cccccc"
@@ -1558,7 +1679,7 @@ const RichEditor = forwardRef(({
       >
         <div className="editor-modal-body">
           <SmilesPicker onSelect={(code) => {
-            insertText(code, '');
+            insertSnippet(code);
             setShowSmilesModal(false);
           }} />
         </div>

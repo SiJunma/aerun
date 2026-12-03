@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Button, Form, Spinner, Alert } from 'react-bootstrap';
+import { Button, Form, Alert } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { describeAuthError } from '../../utils/auth-errors';
+import { resolveField } from '../../utils/text';
 import { makeStorageKey } from '../../utils/storageScope';
+import ForumSpinner from '../common/ForumSpinner';
 
 const LoginForm = ({ onSuccess, onForgotPassword }) => {
   const { loginWithGoogle, loginWithEmail, settings } = useAuth();
@@ -74,9 +76,7 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
   return (
     <div className="text-center">
       <h2 className="mb-4">
-        {(typeof settings?.forumName === 'object' && settings.forumName !== null)
-          ? (settings.forumName[lang] || settings.forumName.en || t('auth.login_title'))
-          : (settings?.forumName || t('auth.login_title'))}
+        {resolveField(settings?.forumName, lang) || t('auth.login_title')}
       </h2>
       <p className="text-muted mb-4">
         {settings?.whitelistMode === false
@@ -132,7 +132,7 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
           disabled={loadingEmail || loadingGoogle || !email.trim() || !password.trim()}
           className="w-100 fw-bold shadow-sm"
         >
-          {loadingEmail ? <Spinner size="sm" animation="border" /> : t('auth.sign_in_email')}
+          {loadingEmail ? <ForumSpinner size="sm" /> : t('auth.sign_in_email')}
         </Button>
       </Form>
 
@@ -150,7 +150,7 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
         className="d-flex align-items-center justify-content-center w-100 gap-2 px-4 py-2 border border-2 border-secondary bg-transparent"
         style={{ color: 'var(--text-color)' }}
       >
-        {loadingGoogle ? <Spinner size="sm" animation="border" /> : (
+        {loadingGoogle ? <ForumSpinner size="sm" /> : (
           <>
             <img
               src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
