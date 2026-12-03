@@ -268,6 +268,7 @@ export default function TopicPage() {
   // Voting state lives here (declared BEFORE useTopicModalState, which reads
   // and updates it — a later const would be a TDZ ReferenceError).
   const [myVotes, setMyVotes] = useState({});
+  const reactionsEnabled = settings?.enableReactions !== false;
   const { reactionsByKey = {}, recordRecentReaction } = useReactions() || {};
 
   // 5. Modal State and handlers
@@ -315,6 +316,7 @@ export default function TopicPage() {
     movePosts,
     navigate,
     isMountedRef,
+    enableReactions: reactionsEnabled,
   });
 
   // 6. Navigation and Jump Scroll (contract: check-golast-overlay.mjs)
@@ -1704,14 +1706,14 @@ export default function TopicPage() {
   // 16d. Realtime post reactions: silently re-fetch the current page without
   // showing a skeleton or playing a sound when another member toggles a reaction.
   useEffect(() => {
-    if (!id) return;
+    if (!id || !reactionsEnabled) return;
     return subscribeToTopicReactions(id, () => {
       loadPostsRef.current?.(undefined, true);
     });
-  }, [id]);
+  }, [id, reactionsEnabled]);
 
   const handleToggleReaction = useCallback(async (targetPost, reactionKey) => {
-    if (!targetPost?.id || !reactionKey || !user?.uid) return;
+    if (!reactionsEnabled || !targetPost?.id || !reactionKey || !user?.uid) return;
     const postId = targetPost.id;
     const prevReactions = Array.isArray(targetPost.reactions) ? targetPost.reactions : [];
     const catalogItem = reactionsByKey[reactionKey];
@@ -1769,7 +1771,7 @@ export default function TopicPage() {
       patchPostReactions(prevReactions);
       showToast?.(err?.message || t('reactions.toggle_error'), 'danger');
     }
-  }, [user, profile, reactionsByKey, recordRecentReaction, recordActivity, setPosts, setPinnedFirstPost, showToast, t]);
+  }, [reactionsEnabled, user, profile, reactionsByKey, recordRecentReaction, recordActivity, setPosts, setPinnedFirstPost, showToast, t]);
 
   // Render Skeleton / ErrorCard
   // The header keeps its skeleton (it is not a post skeleton), but the
@@ -1955,6 +1957,7 @@ export default function TopicPage() {
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
             onToggleReaction={handleToggleReaction}
+            enableReactions={reactionsEnabled}
           />
         )}
 
@@ -2028,6 +2031,7 @@ export default function TopicPage() {
               onOpenDm={handleOpenDm}
               onOpenRepVote={handleOpenRepVote}
               onToggleReaction={handleToggleReaction}
+              enableReactions={reactionsEnabled}
             />
           );
         })}
@@ -2097,6 +2101,7 @@ export default function TopicPage() {
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
             onToggleReaction={handleToggleReaction}
+            enableReactions={reactionsEnabled}
           />
         )}
       </section>
@@ -2209,6 +2214,7 @@ export default function TopicPage() {
         showPostVotersModal={modalState.showPostVotersModal}
         onCancelPostVoters={() => setModalState((prev) => ({ ...prev, showPostVotersModal: false }))}
         selectedPostForVoters={modalState.selectedPostForVoters}
+        enableReactions={reactionsEnabled}
         lang={lang}
         t={t}
       />

@@ -63,6 +63,7 @@ export const TopicModalsContainer = ({
   showPostVotersModal,
   onCancelPostVoters,
   selectedPostForVoters,
+  enableReactions = true,
 
   lang,
   t
@@ -284,7 +285,8 @@ export const TopicModalsContainer = ({
         postNumber={selectedPostForVoters?.postNumber}
         initialTab={selectedPostForVoters?.initialTab}
         hasReputationActivity={selectedPostForVoters?.hasReputationActivity ?? true}
-        hasReactions={selectedPostForVoters?.hasReactions ?? false}
+        hasReactions={enableReactions && (selectedPostForVoters?.hasReactions ?? false)}
+        enableReactions={enableReactions}
         initialReactionKey={selectedPostForVoters?.initialReactionKey}
         lang={lang}
       />

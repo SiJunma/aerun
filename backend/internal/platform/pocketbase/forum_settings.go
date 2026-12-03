@@ -66,6 +66,7 @@ type forumSettings struct {
 	ReputationStyle       string
 	EnableCharacters      bool
 	EnableDice            bool
+	EnableReactions       bool
 	AllowGifAvatars       bool
 	AllowGifInPosts       bool
 	AllowUserCustomDesign bool
@@ -211,6 +212,7 @@ func loadForumSettings(app core.App) forumSettings {
 		ReputationStyle:       "both",
 		EnableCharacters:      true,
 		EnableDice:            true,
+		EnableReactions:       true,
 		AllowGifAvatars:       true,
 		AllowGifInPosts:       true,
 		AllowUserCustomDesign: true,
@@ -240,6 +242,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableReputation = record.GetBool("enable_reputation")
 	settings.EnableCharacters = record.GetBool("enable_characters")
 	settings.EnableDice = record.GetBool("enable_dice")
+	settings.EnableReactions = record.GetBool("enable_reactions")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")

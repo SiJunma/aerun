@@ -32,7 +32,7 @@
 | `dm_messages` | сообщения ЛС | `conversation_id`, отправитель, `content`, tombstone-удаление |
 | `guest_principals` | cookie-идентичность гостей | гостевой ID, аватар/имя |
 | `guest_presence` | присутствие гостей | `first_seen`, `last_seen` = момент последнего клика (15-мин окно онлайна), TTL, чистится кроном |
-| `forum_settings` | глобальные настройки | название, темы/дизайн, `email_templates`, `topics_per_page`, флаги dice/reputation/characters/masks, админские секреты (`maxmind_license_key`, `geoip_updated_at`, `google_client_id`, `google_client_secret`, `ip_hash_salt`; правила закрыты, не отдаются в публичный `/settings`) |
+| `forum_settings` | глобальные настройки | название, темы/дизайн, `email_templates`, `topics_per_page`, флаги dice/reputation/characters/masks/reactions (`enable_reactions`), админские секреты (`maxmind_license_key`, `geoip_updated_at`, `google_client_id`, `google_client_secret`, `ip_hash_salt`; правила закрыты, не отдаются в публичный `/settings`) |
 | `idempotency_keys` | идемпотентность | `actor`, `key`, `request_hash`, `response_json`, `status`; UNIQUE(actor, key); автоочистка кроном (старше 48ч) |
 | `visits` | сессии/визиты | `occurred_at`, `user_id`, `guest_id`, `session_id`, `ip` (90 дней retention), `ip_hash`, `country`, `city`, `device`, `browser`, `os`, `entry_path`, `referrer`, `is_bot`; правила закрыты |
 | `topic_visits` | просмотры тем | `topic_id`, `occurred_at`, `user_id`, `guest_id`, `session_id`; правила закрыты |
@@ -46,7 +46,7 @@
 | `post_reactions` | поставленные реакции | `post_id`, `topic_id`, `user_id`, `reaction_key`, `created`; `UNIQUE(post_id, user_id, reaction_key)`; правила закрыты |
 | `post_reaction_notifications` | анти-спам журнал уведомлений о реакциях | `post_id`, `topic_id`, `actor_id`, `reaction_key`, `created`; `UNIQUE(post_id, actor_id, reaction_key)`; правила закрыты |
 
-> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1796400000_post_reactions_schema.go`).
+> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1796500000_enable_reactions_setting.go`).
 
 > **Поле `favicon_url` и файл `favicon`** в коллекции `designs` (`1781000006`, `1781000008`) и в `forum_settings` (`1781000007`, `1781000008`) заменяют упразднённый `logo_url`. Загруженный файл хранится в FileField `favicon` (до 2 МБ на эндпоинте, PNG/JPEG/WebP/GIF/ICO/SVG, `Protected=false`), а `favicon_url` получает `/api/files/...`-путь. Новые дизайны создаются неактивными (`is_active: false`, `show_in_list: false`).
 

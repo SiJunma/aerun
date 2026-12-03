@@ -908,6 +908,7 @@ const AdminPage = () => {
     reputationStyle: 'both',
     enableCharacters: true,
     enableDice: true,
+    enableReactions: true,
     allowGifAvatars: true,
     allowGifInPosts: true,
     allowUserCustomDesign: true,
@@ -965,6 +966,7 @@ const AdminPage = () => {
           requireApproval: data.requireApproval ?? true,
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
+          enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
           reputationStyle: data.reputationStyle || 'both',
           allowGifAvatars: data.allowGifAvatars ?? true,
@@ -2107,6 +2109,17 @@ const AdminPage = () => {
               checked={settings.enableDice}
               onChange={(e) => setSettings({ ...settings, enableDice: e.target.checked })}
             />
+            <Form.Check
+              type="switch"
+              id="reactions-switch"
+              label={t('admin.settings.enable_reactions')}
+              className="mb-3 fw-bold"
+              checked={settings.enableReactions}
+              onChange={(e) => setSettings({ ...settings, enableReactions: e.target.checked })}
+            />
+            <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
+              {t('admin.settings.enable_reactions_help')}
+            </div>
             <Form.Check
               type="switch"
               id="rep-switch"

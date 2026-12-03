@@ -38,6 +38,13 @@ func viewerIDFromEvent(e *core.RequestEvent) string {
 	return ""
 }
 
+func requireReactionsEnabled(app core.App) error {
+	if loadForumSettings(app).EnableReactions {
+		return nil
+	}
+	return forbiddenError("post reactions are disabled on this forum")
+}
+
 // decodeLocalizedJSON decodes a PocketBase JSONField carrying localized labels
 // (e.g. {"en": "...", "ru": "..."}) into a plain string map.
 func decodeLocalizedJSON(raw any) map[string]string {
@@ -219,7 +226,7 @@ func decoratePostReactions(app core.App, payloads []map[string]any, viewerUserID
 			postIDs = append(postIDs, id)
 		}
 	}
-	if len(postIDs) == 0 {
+	if len(postIDs) == 0 || !loadForumSettings(app).EnableReactions {
 		return
 	}
 
@@ -316,6 +323,14 @@ func decoratePostReactions(app core.App, payloads []map[string]any, viewerUserID
 
 // listReactionsCatalogHandler serves GET /api/aerun/reactions/catalog.
 func listReactionsCatalogHandler(e *core.RequestEvent) error {
+	if !loadForumSettings(e.App).EnableReactions {
+		return e.JSON(http.StatusOK, map[string]any{
+			"groups":      []map[string]any{},
+			"items":       []map[string]any{},
+			"recent_keys": []string{},
+			"request_id":  requestIDFrom(e),
+		})
+	}
 	groupsCol, err := e.App.FindCachedCollectionByNameOrId(reactionGroupsCollectionName)
 	if err != nil {
 		return internalError("reaction_groups collection unavailable", err)
@@ -386,6 +401,9 @@ func listReactionsCatalogHandler(e *core.RequestEvent) error {
 // getPostReactionsHandler serves GET /api/aerun/posts/{id}/reactions with full
 // participant details for the Discord-style reactions modal.
 func getPostReactionsHandler(e *core.RequestEvent) error {
+	if err := requireReactionsEnabled(e.App); err != nil {
+		return err
+	}
 	postID := strings.TrimSpace(e.Request.PathValue("id"))
 	post, err := e.App.FindRecordById(postsCollectionName, postID)
 	if err != nil || post == nil || post.GetBool("is_draft") {
@@ -503,6 +521,9 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 	if err := requireNotBanned(acc, "react to a post"); err != nil {
 		return err
 	}
+	if err := requireReactionsEnabled(e.App); err != nil {
+		return err
+	}
 
 	claim, err := claimFrom(e)
 	if err != nil {
@@ -526,6 +547,9 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := requireReactionsEnabled(txApp); err != nil {
+			return 0, nil, err
+		}
 		post, err := txApp.FindRecordById(postsCollectionName, postID)
 		if err != nil || post == nil || post.GetBool("is_draft") {
 			return 0, nil, notFoundError("post not found")

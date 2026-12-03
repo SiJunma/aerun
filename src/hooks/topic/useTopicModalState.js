@@ -39,6 +39,7 @@ export const useTopicModalState = ({
   isMountedRef,
   loadPosts,
   scheduleForumStateRefresh,
+  enableReactions = true,
 }) => {
   const [modalState, setModalState] = useState({
     deletingPost: null,
@@ -389,20 +390,20 @@ export const useTopicModalState = ({
     const hasReputationActivity = Boolean(
       post?.author?.user_id && ((post?.reputation_votes_count || 0) > 0 || (post?.karma || 0) !== 0)
     );
-    const hasReactions = Array.isArray(post?.reactions) && post.reactions.length > 0;
+    const hasReactions = enableReactions && Array.isArray(post?.reactions) && post.reactions.length > 0;
     setModalState((prev) => ({
       ...prev,
       selectedPostForVoters: {
         id: post.id,
         postNumber: postNum,
-        initialTab: options.tab || null,
+        initialTab: enableReactions ? (options.tab || null) : 'reputation',
         hasReputationActivity,
         hasReactions,
-        initialReactionKey: options.reactionKey || null,
+        initialReactionKey: enableReactions ? (options.reactionKey || null) : null,
       },
       showPostVotersModal: true,
     }));
-  }, [setModalState]);
+  }, [setModalState, enableReactions]);
 
   const handleShowVoteInfo = useCallback((vote) => {
     setModalState((prev) => ({ ...prev, selectedVote: vote, showVoteInfoModal: true }));

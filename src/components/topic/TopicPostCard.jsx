@@ -7,6 +7,7 @@ import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
 import Skeleton from '../common/Skeleton';
 import PostReactionsBar from './PostReactionsBar';
+import { useReactions } from '../../contexts/ReactionsProvider';
 import { copyLink } from '../../utils/share';
 
 /**
@@ -51,6 +52,7 @@ export const TopicPostCard = ({
   onOpenDm,
   onOpenRepVote,
   onToggleReaction,
+  enableReactions = true,
   lang,
   t,
   showToast,
@@ -60,6 +62,8 @@ export const TopicPostCard = ({
   // Reaction picker state (moved from PostReactionsBar) — must be before early returns
   const [pickerOpen, setPickerOpen] = useState(false);
   const addBtnRef = useRef(null);
+  const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
+  const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
 
   if (skeleton) {
     // Скелетон-ветка живого компонента: та же оболочка и классы (.topic-post →
@@ -169,8 +173,8 @@ export const TopicPostCard = ({
   // Reputation voting is gated on authentication and the USE_REPUTATION permission.
   const canVote = user && hasPermission?.(PERMISSIONS.USE_REPUTATION);
   const isOwnPost = !!(post.author?.user_id && post.author.user_id === user?.uid);
-  const canReact = !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS));
-  const reactions = Array.isArray(post.reactions) ? post.reactions : [];
+  const canReact = reactionsFeatureEnabled && !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS));
+  const reactions = reactionsFeatureEnabled && Array.isArray(post.reactions) ? post.reactions : [];
   const postReactionsTotal = reactions.reduce((sum, rx) => sum + (rx.count || 0), 0);
 
   // Reputation values must be declared BEFORE the JSX below — it evaluates
@@ -397,17 +401,19 @@ export const TopicPostCard = ({
                     </div>
                   </div>
                 )}
-                <PostReactionsBar
-                  post={post}
-                  canReact={canReact}
-                  onToggleReaction={onToggleReaction}
-                  onOpenReactionsModal={(p, reactionKey) => onShowVoters?.(p, postNumber, { tab: 'reactions', reactionKey })}
-                  lang={lang}
-                  t={t}
-                  addBtnRef={addBtnRef}
-                  pickerOpen={pickerOpen}
-                  setPickerOpen={setPickerOpen}
-                />
+                {reactionsFeatureEnabled && (
+                  <PostReactionsBar
+                    post={post}
+                    canReact={canReact}
+                    onToggleReaction={onToggleReaction}
+                    onOpenReactionsModal={(p, reactionKey) => onShowVoters?.(p, postNumber, { tab: 'reactions', reactionKey })}
+                    lang={lang}
+                    t={t}
+                    addBtnRef={addBtnRef}
+                    pickerOpen={pickerOpen}
+                    setPickerOpen={setPickerOpen}
+                  />
+                )}
               </div>
               <div className="post-rep">
                 {/* Reaction add button (only when canReact) */}

@@ -8,6 +8,7 @@ import { fetchPostVoters } from '../../api/reputation';
 import { fetchPostReactions, resolveReactionUrl } from '../../api/reactions';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { useI18n } from '../../contexts/I18nProvider';
+import { useReactions } from '../../contexts/ReactionsProvider';
 import ForumSpinner from './ForumSpinner';
 
 /**
@@ -22,21 +23,25 @@ const PostVotersModal = ({
   initialTab = null,
   hasReputationActivity = true,
   hasReactions = false,
+  enableReactions = true,
   initialReactionKey = null,
 }) => {
   const { t, lang } = useI18n();
+  const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
+  const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
+  const effectiveHasReactions = reactionsFeatureEnabled && hasReactions;
 
   const resolvedDefaultTab = useMemo(() => {
-    if (initialTab === 'reactions' && (hasReactions || !hasReputationActivity)) {
+    if (reactionsFeatureEnabled && initialTab === 'reactions' && (effectiveHasReactions || !hasReputationActivity)) {
       return 'reactions';
     }
     if (initialTab === 'reputation' && hasReputationActivity) {
       return 'reputation';
     }
     if (hasReputationActivity) return 'reputation';
-    if (hasReactions) return 'reactions';
+    if (effectiveHasReactions) return 'reactions';
     return 'reputation';
-  }, [initialTab, hasReputationActivity, hasReactions]);
+  }, [reactionsFeatureEnabled, initialTab, hasReputationActivity, effectiveHasReactions]);
 
   const [activeTab, setActiveTab] = useState(resolvedDefaultTab);
 
@@ -108,7 +113,7 @@ const PostVotersModal = ({
     if (activeTab === 'reputation' && !votersLoaded && !votersLoading && hasReputationActivity) {
       loadVoters();
     }
-    if (activeTab === 'reactions' && !reactionsLoaded && !reactionsLoading) {
+    if (reactionsFeatureEnabled && activeTab === 'reactions' && !reactionsLoaded && !reactionsLoading) {
       loadReactions();
     }
   }, [
@@ -117,6 +122,7 @@ const PostVotersModal = ({
     activeTab,
     votersLoaded,
     votersLoading,
+    reactionsFeatureEnabled,
     reactionsLoaded,
     reactionsLoading,
     hasReputationActivity,
@@ -129,7 +135,7 @@ const PostVotersModal = ({
     return reactionGroups.find((g) => g.key === selectedReactionKey) || reactionGroups[0];
   }, [reactionGroups, selectedReactionKey]);
 
-  const showBothTabs = hasReputationActivity && hasReactions;
+  const showBothTabs = hasReputationActivity && effectiveHasReactions;
   const modalTitle = t('post_voters.title', { postNumber: postNumber || '' });
 
   return (
@@ -261,7 +267,7 @@ const PostVotersModal = ({
         </div>
       )}
 
-      {activeTab === 'reactions' && (
+      {activeTab === 'reactions' && reactionsFeatureEnabled && (
         <div className="post-reactions-modal-body">
           {reactionsLoading && (
             <div className="post-voters-state">

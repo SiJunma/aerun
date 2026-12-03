@@ -43,6 +43,7 @@ type SettingsUpsert struct {
 	ReputationStyle       string
 	EnableCharacters      bool
 	EnableDice            bool
+	EnableReactions       bool
 	AllowGifAvatars       bool
 	AllowGifInPosts       bool
 	AllowUserCustomDesign bool
@@ -225,6 +226,7 @@ func applySettingsUpsert(rec *core.Record, u *SettingsUpsert) bool {
 		{"enable_reputation", u.EnableReputation},
 		{"enable_characters", u.EnableCharacters},
 		{"enable_dice", u.EnableDice},
+		{"enable_reactions", u.EnableReactions},
 		{"allow_gif_avatars", u.AllowGifAvatars},
 		{"allow_gif_in_posts", u.AllowGifInPosts},
 		{"allow_user_custom_design", u.AllowUserCustomDesign},
@@ -300,6 +302,7 @@ func SettingsFromLedger(globalSettings map[string]map[string]any) *SettingsUpser
 	setBool("enableReputation", &u.EnableReputation)
 	setBool("enableCharacters", &u.EnableCharacters)
 	setBool("enableDice", &u.EnableDice)
+	setBool("enableReactions", &u.EnableReactions)
 	setBool("allowGifAvatars", &u.AllowGifAvatars)
 	setBool("allowGifInPosts", &u.AllowGifInPosts)
 	setBool("allowUserCustomDesign", &u.AllowUserCustomDesign)
@@ -336,6 +339,7 @@ func (u *SettingsUpsert) isEmpty() bool {
 		u.ReputationStyle == "" &&
 		!u.EnableCharacters &&
 		!u.EnableDice &&
+		!u.EnableReactions &&
 		!u.AllowGifAvatars &&
 		!u.AllowGifInPosts &&
 		!u.AllowUserCustomDesign &&
@@ -386,6 +390,9 @@ func (u *SettingsUpsert) SortedKeys() []string {
 	}
 	if u.EnableDice {
 		keys = append(keys, "enable_dice")
+	}
+	if u.EnableReactions {
+		keys = append(keys, "enable_reactions")
 	}
 	if u.AllowGifAvatars {
 		keys = append(keys, "allow_gif_avatars")

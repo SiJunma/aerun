@@ -816,3 +816,82 @@ func TestAdminReactionsPackImport(t *testing.T) {
 		t.Fatalf("reimport created duplicates: got %d items, want %d", cnt, itemsBefore+2)
 	}
 }
+
+func TestPostReactionsFeatureToggle(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	_, _, topicID, _, _, modPostID, _, _ := seedReactionForumFixture(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	// Default enableReactions = true in /api/aerun/settings.
+	st, settingsResp := doJSON(t, ts.URL, http.MethodGet, "/api/aerun/settings", "", "", "")
+	if st != http.StatusOK {
+		t.Fatalf("GET /settings = %d: %v", st, settingsResp)
+	}
+	settingsMap, _ := settingsResp["settings"].(map[string]any)
+	if settingsMap["enableReactions"] != true {
+		t.Fatalf("expected enableReactions=true by default, got %v", settingsMap["enableReactions"])
+	}
+
+	// Player adds a reaction while enabled.
+	if st, r := doJSON(t, ts.URL, http.MethodPost, fmt.Sprintf("/api/aerun/posts/%s/reactions", modPostID), tokens["player"], "idem-ft-1", `{"reaction_key":"u_1f525"}`); st != http.StatusOK {
+		t.Fatalf("add reaction while enabled = %d: %v", st, r)
+	}
+
+	// Admin disables reactions in Feature Toggles.
+	if st, r := doJSON(t, ts.URL, http.MethodPatch, "/api/aerun/admin/settings", tokens["root"], "idem-ft-off", `{"enableReactions":false}`); st != http.StatusOK {
+		t.Fatalf("disable enableReactions = %d: %v", st, r)
+	}
+
+	// Old reactions are hidden in post feed (but preserved in DB).
+	st, feedResp := doJSON(t, ts.URL, http.MethodGet, fmt.Sprintf("/api/aerun/topics/%s/posts", topicID), tokens["player"], "", "")
+	if st != http.StatusOK {
+		t.Fatalf("GET posts = %d: %v", st, feedResp)
+	}
+	if strings.Contains(mustJSONString(feedResp), `"u_1f525"`) {
+		t.Fatalf("reactions leaked into post feed while disabled: %v", feedResp)
+	}
+	if cnt, _ := app.CountRecords(postReactionsCollectionName, dbx.HashExp{"post_id": modPostID}); cnt != 1 {
+		t.Fatalf("expected existing post_reactions row preserved in DB, got %d", cnt)
+	}
+
+	// Toggle & modal endpoints refuse with 403 while disabled.
+	if st, _ := doJSON(t, ts.URL, http.MethodPost, fmt.Sprintf("/api/aerun/posts/%s/reactions", modPostID), tokens["spectator"], "idem-ft-2", `{"reaction_key":"u_1f525"}`); st != http.StatusForbidden {
+		t.Fatalf("toggle while disabled = %d, want 403", st)
+	}
+	if st, _ := doJSON(t, ts.URL, http.MethodGet, fmt.Sprintf("/api/aerun/posts/%s/reactions", modPostID), tokens["player"], "", ""); st != http.StatusForbidden {
+		t.Fatalf("get post reactions while disabled = %d, want 403", st)
+	}
+
+	// Catalog returns empty lists while disabled.
+	st, catResp := doJSON(t, ts.URL, http.MethodGet, "/api/aerun/reactions/catalog", tokens["player"], "", "")
+	if st != http.StatusOK {
+		t.Fatalf("GET catalog while disabled = %d: %v", st, catResp)
+	}
+	if grp, _ := catResp["groups"].([]any); len(grp) != 0 {
+		t.Fatalf("expected empty catalog groups while disabled, got %v", grp)
+	}
+
+	// Admin can STILL manage/upload/edit reactions while disabled.
+	if st, r := doJSON(t, ts.URL, http.MethodGet, "/api/aerun/admin/reactions", tokens["root"], "", ""); st != http.StatusOK {
+		t.Fatalf("admin GET /admin/reactions while disabled = %d: %v", st, r)
+	}
+	if st, r := doJSON(t, ts.URL, http.MethodPost, "/api/aerun/admin/reaction-groups", tokens["root"], "idem-ft-adm-grp", `{"slug":"disabled-ok","name":{"en":"Still Editable","ru":"Редактируется"},"icon":"🛠️"}`); st != http.StatusOK {
+		t.Fatalf("admin create group while disabled = %d: %v", st, r)
+	}
+
+	// Admin re-enables reactions -> old reactions reappear!
+	if st, r := doJSON(t, ts.URL, http.MethodPatch, "/api/aerun/admin/settings", tokens["root"], "idem-ft-on", `{"enableReactions":true}`); st != http.StatusOK {
+		t.Fatalf("re-enable enableReactions = %d: %v", st, r)
+	}
+	st, feedAfter := doJSON(t, ts.URL, http.MethodGet, fmt.Sprintf("/api/aerun/topics/%s/posts", topicID), tokens["player"], "", "")
+	if st != http.StatusOK {
+		t.Fatalf("GET posts after re-enable = %d: %v", st, feedAfter)
+	}
+	if !strings.Contains(mustJSONString(feedAfter), `"u_1f525"`) {
+		t.Fatalf("expected old reactions to reappear after re-enable: %v", feedAfter)
+	}
+}

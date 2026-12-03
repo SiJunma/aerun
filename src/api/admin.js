@@ -19,6 +19,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   reputationStyle: 'both',
   enableCharacters: true,
   enableDice: true,
+  enableReactions: true,
   allowGifAvatars: true,
   allowGifInPosts: true,
   allowUserCustomDesign: true,

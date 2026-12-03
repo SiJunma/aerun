@@ -9,6 +9,9 @@ export const useReactions = () => useContext(ReactionsContext);
 
 const RECENT_STORAGE_PREFIX = 'aerun:reactions:recent:';
 const MAX_RECENT_KEYS = 24;
+const EMPTY_LIST = [];
+const EMPTY_OBJECT = {};
+const EMPTY_MAP = new Map();
 
 function readLocalRecentKeys(uid) {
   if (!uid || typeof window === 'undefined') return [];
@@ -44,8 +47,9 @@ function mergeRecentKeys(localKeys, serverKeys, validKeysSet) {
 }
 
 export const ReactionsProvider = ({ children }) => {
-  const { user } = useAuth() || {};
+  const { user, globalSettings } = useAuth() || {};
   const uid = user?.uid || '';
+  const reactionsEnabled = globalSettings?.enableReactions !== false;
 
   const [groups, setGroups] = useState([]);
   const [items, setItems] = useState([]);
@@ -59,6 +63,14 @@ export const ReactionsProvider = ({ children }) => {
   }, [uid]);
 
   const refreshReactionsCatalog = useCallback(async () => {
+    if (!reactionsEnabled) {
+      setGroups([]);
+      setItems([]);
+      setServerRecentKeys([]);
+      setError(null);
+      setLoading(false);
+      return null;
+    }
     setLoading(true);
     try {
       const data = await fetchReactionCatalog();
@@ -77,11 +89,11 @@ export const ReactionsProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [reactionsEnabled]);
 
   useEffect(() => {
     refreshReactionsCatalog();
-  }, [uid, refreshReactionsCatalog]);
+  }, [uid, reactionsEnabled, refreshReactionsCatalog]);
 
   const reactionsByKey = useMemo(() => {
     const map = {};
@@ -124,16 +136,18 @@ export const ReactionsProvider = ({ children }) => {
   }, [uid]);
 
   const value = useMemo(() => ({
-    reactionGroups: groups,
-    reactionItems: items,
-    reactionsByKey,
-    itemsByGroup,
-    recentKeys,
-    loading,
-    error,
+    reactionsEnabled,
+    reactionGroups: reactionsEnabled ? groups : EMPTY_LIST,
+    reactionItems: reactionsEnabled ? items : EMPTY_LIST,
+    reactionsByKey: reactionsEnabled ? reactionsByKey : EMPTY_OBJECT,
+    itemsByGroup: reactionsEnabled ? itemsByGroup : EMPTY_MAP,
+    recentKeys: reactionsEnabled ? recentKeys : EMPTY_LIST,
+    loading: reactionsEnabled ? loading : false,
+    error: reactionsEnabled ? error : null,
     refreshReactionsCatalog,
     recordRecentReaction,
   }), [
+    reactionsEnabled,
     groups,
     items,
     reactionsByKey,
