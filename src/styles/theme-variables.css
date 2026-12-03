@@ -435,6 +435,20 @@ body {
    --quote-border-color: #1e293b;
 
    --footer-post-header-bg: #f8f9fa;
+
+   /* ── Post reactions tokens ────────────────────────────────── */
+   --reaction-pill-bg: rgba(var(--primary-rgb), 0.06);
+   --reaction-pill-border: var(--border-color);
+   --reaction-pill-text: var(--text-color);
+   --reaction-pill-hover-bg: rgba(var(--primary-rgb), 0.14);
+   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.18);
+   --reaction-pill-reacted-border: var(--primary-color);
+   --reaction-pill-reacted-text: var(--primary-color);
+   --reaction-tooltip-bg: #1e293b;
+   --reaction-tooltip-text: #f8fafc;
+   --reaction-picker-bg: var(--card-bg);
+   --reaction-picker-border: var(--border-color);
+   --reaction-picker-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
 }
 
 [data-theme='dark'] {
@@ -520,6 +534,15 @@ body {
    --danger-bg: #842029;
    --danger-text: #f8d7da;
    --danger-border: #dc3545;
+
+   --reaction-pill-bg: rgba(255, 255, 255, 0.06);
+   --reaction-pill-hover-bg: rgba(255, 255, 255, 0.14);
+   --reaction-pill-reacted-bg: rgba(96, 165, 250, 0.2);
+   --reaction-pill-reacted-border: #60a5fa;
+   --reaction-pill-reacted-text: #93c5fd;
+   --reaction-tooltip-bg: #0f172a;
+   --reaction-tooltip-text: #f1f5f9;
+   --reaction-picker-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 
 [data-theme='light'] {
@@ -582,4 +605,13 @@ body {
    --management-toolbar-text: #433422;
    --management-toolbar-border: #dcd7c9;
    --management-toolbar-shadow: 0 10px 30px rgba(67, 52, 34, 0.15);
+
+   --reaction-pill-bg: rgba(140, 122, 107, 0.1);
+   --reaction-pill-hover-bg: rgba(140, 122, 107, 0.2);
+   --reaction-pill-reacted-bg: rgba(140, 113, 82, 0.22);
+   --reaction-pill-reacted-border: #8c7152;
+   --reaction-pill-reacted-text: #433422;
+   --reaction-tooltip-bg: #382d1d;
+   --reaction-tooltip-text: #fdf6e3;
+   --reaction-picker-shadow: 0 12px 30px rgba(56, 45, 29, 0.2);
 }

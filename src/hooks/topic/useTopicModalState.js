@@ -385,8 +385,23 @@ export const useTopicModalState = ({
     }
   }, [topicId, currentUser, modalState, setModalState, showToast, isMountedRef, topic, setPosts, setPinnedFirstPost, setAuthorStats, setMyVotes, profile, recordActivity, t]);
 
-  const handleShowVoters = useCallback((post, postNum) => {
-    setModalState((prev) => ({ ...prev, selectedPostForVoters: { id: post.id, postNumber: postNum }, showPostVotersModal: true }));
+  const handleShowVoters = useCallback((post, postNum, options = {}) => {
+    const hasReputationActivity = Boolean(
+      post?.author?.user_id && ((post?.reputation_votes_count || 0) > 0 || (post?.karma || 0) !== 0)
+    );
+    const hasReactions = Array.isArray(post?.reactions) && post.reactions.length > 0;
+    setModalState((prev) => ({
+      ...prev,
+      selectedPostForVoters: {
+        id: post.id,
+        postNumber: postNum,
+        initialTab: options.tab || null,
+        hasReputationActivity,
+        hasReactions,
+        initialReactionKey: options.reactionKey || null,
+      },
+      showPostVotersModal: true,
+    }));
   }, [setModalState]);
 
   const handleShowVoteInfo = useCallback((vote) => {

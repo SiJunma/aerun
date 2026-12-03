@@ -22,6 +22,7 @@ import { ToastProvider } from './contexts/ToastProvider'
 import { DesignProvider } from './contexts/DesignProvider'
 import { TitleProvider } from './contexts/TitleProvider'
 import { SmilesProvider } from './contexts/SmilesProvider'
+import { ReactionsProvider } from './contexts/ReactionsProvider'
 
 // Handle chunk load errors after new deploys (stale assets on open tabs)
 window.addEventListener('vite:preloadError', (event) => {
@@ -57,7 +58,9 @@ createRoot(document.getElementById('root')).render(
               <TitleProvider>
                 <ToastProvider>
                   <SmilesProvider>
-                    <App />
+                    <ReactionsProvider>
+                      <App />
+                    </ReactionsProvider>
                   </SmilesProvider>
                 </ToastProvider>
               </TitleProvider>

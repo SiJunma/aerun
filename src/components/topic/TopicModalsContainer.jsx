@@ -282,6 +282,10 @@ export const TopicModalsContainer = ({
         onHide={onCancelPostVoters}
         postId={selectedPostForVoters?.id}
         postNumber={selectedPostForVoters?.postNumber}
+        initialTab={selectedPostForVoters?.initialTab}
+        hasReputationActivity={selectedPostForVoters?.hasReputationActivity ?? true}
+        hasReactions={selectedPostForVoters?.hasReactions ?? false}
+        initialReactionKey={selectedPostForVoters?.initialReactionKey}
         lang={lang}
       />
     </>

@@ -6,6 +6,7 @@ import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
 import Skeleton from '../common/Skeleton';
+import PostReactionsBar from './PostReactionsBar';
 import { copyLink } from '../../utils/share';
 
 /**
@@ -49,6 +50,8 @@ export const TopicPostCard = ({
   editingChildren = null,
   onOpenDm,
   onOpenRepVote,
+  onToggleReaction,
+  lang,
   t,
   showToast,
   skeleton = false,
@@ -161,6 +164,10 @@ export const TopicPostCard = ({
 
   // Reputation voting is gated on authentication and the USE_REPUTATION permission.
   const canVote = user && hasPermission?.(PERMISSIONS.USE_REPUTATION);
+  const isOwnPost = !!(post.author?.user_id && post.author.user_id === user?.uid);
+  const canReact = !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS));
+  const reactions = Array.isArray(post.reactions) ? post.reactions : [];
+  const postReactionsTotal = reactions.reduce((sum, rx) => sum + (rx.count || 0), 0);
 
   // Reputation values must be declared BEFORE the JSX below — it evaluates
   // `{postRepValue}` eagerly, and a later `const` would throw a TDZ
@@ -370,25 +377,34 @@ export const TopicPostCard = ({
               A draft has no karma at all — it is not published yet.
               While editing the card shows only the editor — no karma row
               (same as the footer below). */}
-          {!isDraft && !isEditing && (post.author?.user_id || (post.rolls && Object.keys(post.rolls).length > 0)) && (
+          {!isDraft && !isEditing && (
+            post.author?.user_id
+            || (post.rolls && Object.keys(post.rolls).length > 0)
+            || reactions.length > 0
+            || canReact
+          ) && (
             <div className="post-meta-row">
-              {/* Dice throws sit LEFT; the karma controls stay RIGHT.
-                  Guest posts render the throws too — they simply have no
-                  karma controls, so the row is dice-only for them. The
-                  LEFT SLOT IS ALWAYS RENDERED (empty when the post has no
-                  throws) — with justify-content-between a missing left
-                  child would collapse the karma badge to the left edge. */}
-              <div className="post-dice-slot">
-                {post.rolls && Object.keys(post.rolls).length > 0 && (
-                  <div className="post-dice">
-                    <Dices size={14} />
-                    <span>{t('forum.dice_total', { count: Object.keys(post.rolls).length })}</span>
-                  </div>
-                )}
+              <div className="post-meta-left">
+                <div className="post-dice-slot">
+                  {post.rolls && Object.keys(post.rolls).length > 0 && (
+                    <div className="post-dice">
+                      <Dices size={14} />
+                      <span>{t('forum.dice_total', { count: Object.keys(post.rolls).length })}</span>
+                    </div>
+                  )}
+                </div>
+                <PostReactionsBar
+                  post={post}
+                  canReact={canReact}
+                  onToggleReaction={onToggleReaction}
+                  onOpenReactionsModal={(p, reactionKey) => onShowVoters?.(p, postNumber, { tab: 'reactions', reactionKey })}
+                  lang={lang}
+                  t={t}
+                />
               </div>
               <div className="post-rep">
-                {/* Eye button: view who voted - only show when there are votes */}
-                {(postRepVotesCount > 0 || postRepValue !== 0) && (
+                {/* Eye button: view who voted or reacted */}
+                {(postRepVotesCount > 0 || postRepValue !== 0 || postReactionsTotal > 0) && (
                   <button
                     type="button"
                     className="rep-eye-btn"
@@ -415,8 +431,8 @@ export const TopicPostCard = ({
                   </button>
                 )}
 
-                {/* Post reputation badge */}
-                {post.author?.user_id === user?.uid ? (
+                {/* Post reputation badge (only for account-authored posts) */}
+                {post.author?.user_id && (post.author.user_id === user?.uid ? (
                   /* Own post: always show disabled award badge regardless of vote state */
                   <div className="post-rep__own" title={t('forum.post_reputation_own')}>
                     <Award size={14} />
@@ -466,7 +482,7 @@ export const TopicPostCard = ({
                     <Award size={14} />
                     <strong>{postRepValue}</strong>
                   </div>
-                )}
+                ))}
               </div>
             </div>
           )}

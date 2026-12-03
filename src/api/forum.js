@@ -213,8 +213,9 @@ export const subscribeToTopicStats = (topicId, callback) => {
     realtime: canReceiveSignals()
       ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
         (signalTopic, entityId) => {
-          // Discard DM events or post events specifically targeted at other topics
+          // Discard DM events, reaction signals, or post events targeted at other topics
           if (signalTopic === 'topic.post' && entityId && entityId !== topicId) return;
+          if (signalTopic === 'topic.reaction') return;
           if (signalTopic === 'dm.post') return;
           // A read receipt is counters-only: somebody catching up on their inbox
           // changes no topic, so the stats re-read it would trigger is pure waste.

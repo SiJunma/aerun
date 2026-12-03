@@ -63,6 +63,8 @@ import {
 import { subscribeToForumMutations } from '../api/cross-tab';
 
 import { toggleSubscription } from '../api/subscriptions';
+import { togglePostReaction, subscribeToTopicReactions } from '../api/reactions';
+import { useReactions } from '../contexts/ReactionsProvider';
 import { subscribeToTopicNotifications, markNotificationRead } from '../api/notifications';
 import { refreshUnreadCounts } from '../api/dms';
 import { playNotificationSound } from '../utils/notificationSound';
@@ -266,6 +268,7 @@ export default function TopicPage() {
   // Voting state lives here (declared BEFORE useTopicModalState, which reads
   // and updates it — a later const would be a TDZ ReferenceError).
   const [myVotes, setMyVotes] = useState({});
+  const { reactionsByKey = {}, recordRecentReaction } = useReactions() || {};
 
   // 5. Modal State and handlers
   // 5. Modal State and handlers
@@ -1698,6 +1701,76 @@ export default function TopicPage() {
     return () => unsub();
   }, [id]);
 
+  // 16d. Realtime post reactions: silently re-fetch the current page without
+  // showing a skeleton or playing a sound when another member toggles a reaction.
+  useEffect(() => {
+    if (!id) return;
+    return subscribeToTopicReactions(id, () => {
+      loadPostsRef.current?.(undefined, true);
+    });
+  }, [id]);
+
+  const handleToggleReaction = useCallback(async (targetPost, reactionKey) => {
+    if (!targetPost?.id || !reactionKey || !user?.uid) return;
+    const postId = targetPost.id;
+    const prevReactions = Array.isArray(targetPost.reactions) ? targetPost.reactions : [];
+    const catalogItem = reactionsByKey[reactionKey];
+    const myNickname = profile?.nickname || user?.displayName || 'User';
+
+    const applyLocalReactions = (list) => {
+      const existingIdx = list.findIndex((r) => r.key === reactionKey);
+      if (existingIdx !== -1) {
+        const current = list[existingIdx];
+        if (current.reacted_by_me) {
+          const nextCount = Math.max(0, (current.count || 1) - 1);
+          if (nextCount === 0) {
+            return list.filter((r) => r.key !== reactionKey);
+          }
+          const nextUsers = (current.users || []).filter((u) => u.id !== user.uid);
+          return list.map((r, i) => (i === existingIdx ? { ...r, count: nextCount, reacted_by_me: false, users: nextUsers } : r));
+        }
+        const nextUsers = (current.users || []).some((u) => u.id === user.uid)
+          ? current.users
+          : [...(current.users || []), { id: user.uid, nickname: myNickname }];
+        return list.map((r, i) => (i === existingIdx ? { ...r, count: (r.count || 0) + 1, reacted_by_me: true, users: nextUsers } : r));
+      }
+      return [
+        ...list,
+        {
+          key: reactionKey,
+          kind: catalogItem?.kind || 'unicode',
+          emoji: catalogItem?.emoji || '',
+          image_url: catalogItem?.image_url || '',
+          label: catalogItem?.label || { en: reactionKey, ru: reactionKey },
+          count: 1,
+          reacted_by_me: true,
+          users: [{ id: user.uid, nickname: myNickname }],
+        },
+      ];
+    };
+
+    const patchPostReactions = (nextReactions) => {
+      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, reactions: nextReactions } : p)));
+      setPinnedFirstPost((prev) => (prev && prev.id === postId ? { ...prev, reactions: nextReactions } : prev));
+    };
+
+    patchPostReactions(applyLocalReactions(prevReactions));
+
+    try {
+      const res = await togglePostReaction(postId, reactionKey);
+      if (Array.isArray(res?.reactions)) {
+        patchPostReactions(res.reactions);
+      }
+      if (res?.action === 'added') {
+        recordRecentReaction?.(reactionKey);
+      }
+      recordActivity?.();
+    } catch (err) {
+      patchPostReactions(prevReactions);
+      showToast?.(err?.message || t('reactions.toggle_error'), 'danger');
+    }
+  }, [user, profile, reactionsByKey, recordRecentReaction, recordActivity, setPosts, setPinnedFirstPost, showToast, t]);
+
   // Render Skeleton / ErrorCard
   // The header keeps its skeleton (it is not a post skeleton), but the
   // posts area shows a centered spinner instead of skeleton cards: three
@@ -1881,6 +1954,7 @@ export default function TopicPage() {
             getRoleBadge={getRoleBadge}
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
+            onToggleReaction={handleToggleReaction}
           />
         )}
 
@@ -2021,6 +2095,7 @@ export default function TopicPage() {
             getRoleBadge={getRoleBadge}
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
+            onToggleReaction={handleToggleReaction}
           />
         )}
       </section>
