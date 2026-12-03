@@ -477,7 +477,7 @@ func TestAdminReactionsCRUDAndDisabledReactionBehavior(t *testing.T) {
 	if st, r := doJSON(t, ts.URL, http.MethodDelete, fmt.Sprintf("/api/aerun/admin/reaction-items/%s", itemID), tokens["root"], "idem-del-item", ""); st != http.StatusOK {
 		t.Fatalf("delete reaction item = %d: %v", st, r)
 	}
-	auditCount, _ := app.CountRecords(auditLogsCollectionName, dbx.HashExp{"action": "reaction_item_deleted"})
+	auditCount, _ := app.CountRecords(auditLogsCollectionName, dbx.HashExp{"action_type": "reaction_item_deleted"})
 	if auditCount != 1 {
 		t.Fatalf("expected 1 reaction_item_deleted audit row, got %d", auditCount)
 	}
