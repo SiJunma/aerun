@@ -289,6 +289,7 @@ func createPostHandler(e *core.RequestEvent) error {
 		// only fills in on the next poll.
 		postOut := postPayload(post)
 		decoratePostAuthors(txApp, []map[string]any{postOut})
+		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, acc)
 
 		resp := map[string]any{
@@ -380,6 +381,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 		items[i] = postPayload(r)
 	}
 	decoratePostAuthors(e.App, items)
+	decoratePostReactions(e.App, items, viewerIDFromEvent(e))
 	// After the author pass, because redaction is the LAST thing that touches
 	// the payload: a master throw's value must not survive into a guest's
 	// response, and this is the route guests read the forum through.
@@ -395,7 +397,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 	// >= 2 queries it, so the common case costs nothing extra.
 	var pinnedPost map[string]any
 	if page > 1 && topic.GetBool("first_post_pinned") {
-		pinnedPost = loadTopicFirstPost(e.App, topicID, AccessFrom(e))
+		pinnedPost = loadTopicFirstPost(e.App, topicID, AccessFrom(e), viewerIDFromEvent(e))
 	}
 
 	resp := map[string]any{
@@ -635,7 +637,7 @@ func parseVisitCutoff(raw string) (time.Time, bool) {
 // because the pinned post is served on the same public route as the page: a
 // master throw in the opening message would otherwise be one banner away from
 // reaching a guest unredacted.
-func loadTopicFirstPost(app core.App, topicID string, acc AccessContext) map[string]any {
+func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerUserID string) map[string]any {
 	var records []*core.Record
 	err := app.RecordQuery(postsCollectionName).
 		AndWhere(dbx.NewExp("topic_id = {:topic}", dbx.Params{"topic": topicID})).
@@ -648,6 +650,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext) map[str
 	}
 	payload := postPayload(records[0])
 	decoratePostAuthors(app, []map[string]any{payload})
+	decoratePostReactions(app, []map[string]any{payload}, viewerUserID)
 	redactPostRolls([]map[string]any{payload}, acc)
 	return payload
 }
@@ -681,6 +684,8 @@ func getPostHandler(e *core.RequestEvent) error {
 		return notFoundError("post not found")
 	}
 	payload := postPayload(record)
+	decoratePostAuthors(e.App, []map[string]any{payload})
+	decoratePostReactions(e.App, []map[string]any{payload}, viewerIDFromEvent(e))
 	// This is a PUBLIC deep-link route, so the single-post answer redacts too:
 	// a permalink to a post with a master throw must not be the way around it.
 	redactPostRolls([]map[string]any{payload}, AccessFrom(e))
@@ -858,6 +863,7 @@ func editPostHandler(e *core.RequestEvent) error {
 		// until a reload.
 		postOut := postPayload(post)
 		decoratePostAuthors(txApp, []map[string]any{postOut})
+		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		// The edited card is rendered straight from this answer, so the rolls it
 		// carries are the ones the page will show — and they go through the same
 		// redaction as the list route.
@@ -1039,6 +1045,9 @@ func deletePostHandler(e *core.RequestEvent) error {
 		).Bind(dbx.Params{"post": post.Id}).Execute(); err != nil {
 			return 0, nil, internalError("failed to delete votes for deleted post", err)
 		}
+		if err := cleanupReactionsForPost(txApp, post.Id); err != nil {
+			return 0, nil, err
+		}
 		if err := txApp.Delete(post); err != nil {
 			return 0, nil, internalError("failed to delete post", err)
 		}
@@ -1143,6 +1152,9 @@ func movePostsHandler(e *core.RequestEvent) error {
 				if err := txApp.Save(vote); err != nil {
 					return 0, nil, internalError("failed to move post's reputation votes", err)
 				}
+			}
+			if err := syncReactionsTopicForPost(txApp, pid, targetTopic.Id); err != nil {
+				return 0, nil, err
 			}
 		}
 

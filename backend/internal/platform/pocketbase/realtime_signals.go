@@ -53,8 +53,9 @@ const (
 	// because the payload cannot tell them apart (both carry a conversation
 	// id), so the topic is the only honest divider; every DM resource re-reads
 	// on any signal, and only topic-stats filters DM topics out (forum.js).
-	realtimeSignalDMRead    = "dm.read"
-	realtimeSignalTopicPost = "topic.post"
+	realtimeSignalDMRead        = "dm.read"
+	realtimeSignalTopicPost     = "topic.post"
+	realtimeSignalTopicReaction = "topic.reaction"
 	// realtimeSignalPresenceUpdate announces that the online composition
 	// changed (join, TTL eviction, rename, admin delete/ban). The signal
 	// carries no member data — clients re-read /api/aerun/status, where
@@ -284,6 +285,20 @@ func publishPresenceSignal(app core.App) {
 // A RESTRICTED topic therefore simply gets no public signal, and its readers
 // keep polling. That is the correct degradation: slower, never wrong.
 func publishTopicSignal(app core.App, topic *core.Record) {
+	publishTopicScopedSignal(app, topic, realtimeSignalTopicPost)
+}
+
+// publishTopicReactionSignal announces that a post's reactions in a topic
+// changed, gated by the same guest-baseline category visibility check as
+// publishTopicSignal so restricted categories never leak activity.
+func publishTopicReactionSignal(app core.App, topic *core.Record) {
+	publishTopicScopedSignal(app, topic, realtimeSignalTopicReaction)
+}
+
+func publishTopicScopedSignal(app core.App, topic *core.Record, signalTopic string) {
+	if topic == nil {
+		return
+	}
 	categoryID := topic.GetString("category_id")
 	if categoryID == "" {
 		// A topic with no category has no visibility rule to check against, and
@@ -295,7 +310,7 @@ func publishTopicSignal(app core.App, topic *core.Record) {
 	if err != nil || !allowed {
 		return
 	}
-	publishSignal(app, realtimeSignalTopicPost, topic.Id, realtimeSignalAudienceAll)
+	publishSignal(app, signalTopic, topic.Id, realtimeSignalAudienceAll)
 }
 
 // publishSignal tells one member — or every member — that something changed, so a

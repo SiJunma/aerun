@@ -462,6 +462,7 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// vanish the moment the draft was published.
 		postOut := postPayload(post)
 		decoratePostAuthors(txApp, []map[string]any{postOut})
+		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		// Publishing turns a private row into forum content, so this is the first
 		// moment the answer needs the same per-reader redaction the list route
 		// applies — the stored throws are promoted verbatim, master dice included.

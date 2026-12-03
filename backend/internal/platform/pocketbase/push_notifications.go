@@ -492,6 +492,8 @@ func pushContentForNotification(title string, payload any) PushContent {
 		content.Body = nick
 	} else if nick, _ := fields["voter_nickname"].(string); nick != "" {
 		content.Body = nick
+	} else if nick, _ := fields["reactor_nickname"].(string); nick != "" {
+		content.Body = nick
 	}
 	return content
 }

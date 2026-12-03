@@ -293,6 +293,7 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 		items[i] = postPayload(r)
 	}
 	decoratePostAuthors(e.App, items)
+	decoratePostReactions(e.App, items, viewerIDFromEvent(e))
 	// Same per-reader redaction the topic feed applies — a master throw must not
 	// be readable through a profile just because it sits behind a different URL.
 	redactPostRolls(items, AccessFrom(e))

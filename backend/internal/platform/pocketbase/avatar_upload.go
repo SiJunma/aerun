@@ -211,6 +211,10 @@ func readImageUpload(e *core.RequestEvent, kindLabel string) ([]byte, error) {
 // 10 MB. The body ceiling stays 16 KB above the file ceiling, and the exact
 // file limit is enforced on the parsed part, exactly as readImageUpload does.
 func readImageUploadMax(e *core.RequestEvent, kindLabel string, maxFileBytes int64) ([]byte, error) {
+	return readImageUploadMaxField(e, kindLabel, avatarFormField, maxFileBytes)
+}
+
+func readImageUploadMaxField(e *core.RequestEvent, kindLabel, fieldName string, maxFileBytes int64) ([]byte, error) {
 	maxBodyBytes := maxFileBytes + 16*1024
 	if e.Request.ContentLength > maxBodyBytes {
 		return nil, validationError(kindLabel + " exceeds the maximum allowed size")
@@ -229,9 +233,9 @@ func readImageUploadMax(e *core.RequestEvent, kindLabel string, maxFileBytes int
 	}
 
 	// FormFile returns the already-opened part, so there is nothing to Open.
-	src, header, err := e.Request.FormFile(avatarFormField)
+	src, header, err := e.Request.FormFile(fieldName)
 	if err != nil {
-		return nil, validationError("the multipart body has no '" + avatarFormField + "' part")
+		return nil, validationError("the multipart body has no '" + fieldName + "' part")
 	}
 	defer src.Close()
 

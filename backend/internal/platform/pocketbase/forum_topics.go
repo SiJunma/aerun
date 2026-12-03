@@ -291,6 +291,7 @@ func createTopicHandler(e *core.RequestEvent) error {
 		postOut := postPayload(post)
 		decorateTopicAuthors(txApp, []map[string]any{topicOut})
 		decoratePostAuthors(txApp, []map[string]any{postOut})
+		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
 
 		resp := map[string]any{
@@ -1137,6 +1138,9 @@ func deleteTopicPosts(txApp core.App, topic *core.Record) error {
 		"DELETE FROM " + reputationVotesCollectionName + " WHERE topic_id = {:topic}",
 	).Bind(dbx.Params{"topic": topic.Id}).Execute(); err != nil {
 		return internalError("failed to delete votes for a deleted topic", err)
+	}
+	if err := cleanupReactionsForTopic(txApp, topic.Id); err != nil {
+		return err
 	}
 
 	// Only PUBLISHED posts are removed. Drafts SURVIVE the deletion of their
