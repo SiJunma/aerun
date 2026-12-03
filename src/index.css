@@ -2760,6 +2760,76 @@ a.badge.bg-danger:hover {
   }
 }
 
+.notif-reaction-thumb {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.notif-reaction-emoji {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.notif-reaction-topic-link {
+  color: var(--content-link-color);
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.notif-reaction-topic-link:hover {
+  text-decoration: underline;
+}
+
+.notif-reaction-body {
+  padding-left: 0.25rem;
+}
+
+.notif-reaction-text {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.notif-reaction-actions {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.notif-reaction-view-link {
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.notif-reaction-view-link:hover {
+  text-decoration: underline;
+}
+
+.notif-reaction-mark-btn {
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.notif-reaction-mark-btn:hover {
+  color: var(--text-color);
+}
+
 /* ── Reputation Hover Preview Popover ───────────────────────────────────── */
 .rep-preview-trigger {
   display: inline-flex;

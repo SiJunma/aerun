@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Container, Card, Badge, Button, Row, Col } from 'react-bootstrap';
-import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign, Smile } from 'lucide-react';
+import { resolveReactionUrl } from '../api/reactions';
 import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
@@ -40,6 +41,11 @@ const TYPE_META = {
     // Dynamic icon, set in render
     labelKey: 'notifications.types.reputation_change',
     color: 'success'
+  },
+  post_reaction: {
+    // Dynamic icon, set in render
+    labelKey: 'notifications.types.post_reaction',
+    color: 'primary'
   },
   role_change: {
     icon: <UserCheck size={18} />,
@@ -116,6 +122,7 @@ const NotificationsPage = () => {
     if (n.type === 'post_quoted'       && notifSettings?.post_quoted?.in_app       === false) return false;
     if (isMention                      && notifSettings?.post_quoted?.in_app       === false) return false; // Reuse post_quoted setting for mentions
     if (n.type === 'reputation_change' && notifSettings?.reputation_change?.in_app === false) return false;
+    if (n.type === 'post_reaction'     && notifSettings?.post_reaction?.in_app     === false) return false;
     if (n.type === 'new_registration'  && notifSettings?.new_registration?.in_app  === false) return false;
     return true;
   };
@@ -260,6 +267,18 @@ const NotificationsPage = () => {
               >
                 {n.type === 'reputation_change' ? (
                   payload?.value > 0 ? <TrendingUp size={18} className="text-success" /> : <TrendingDown size={18} className="text-danger" />
+                ) : n.type === 'post_reaction' ? (
+                  payload?.reaction_image_url ? (
+                    <img
+                      src={resolveReactionUrl(payload.reaction_image_url)}
+                      alt={payload.reaction_key || 'reaction'}
+                      className="notif-reaction-thumb"
+                    />
+                  ) : payload?.reaction_emoji ? (
+                    <span className="notif-reaction-emoji">{payload.reaction_emoji}</span>
+                  ) : (
+                    <Smile size={18} />
+                  )
                 ) : (
                   meta?.icon ?? <Bell size={18} />
                 )}
@@ -318,6 +337,22 @@ const NotificationsPage = () => {
                               to={`/topic/${payload.topic_id}?post=${payload.post_id || ''}`}
                               className="text-decoration-none hover-underline"
                               style={{ color: 'var(--content-link-color)', textTransform: 'none', letterSpacing: 'normal', fontSize: '0.75rem' }}
+                              onClick={() => !n.read && handleMarkRead(null, n.id)}
+                            >
+                              {payload.topic_title}
+                            </Link>
+                          </>
+                        );
+                      })()
+                    ) : n.type === 'post_reaction' && payload?.topic_title ? (
+                      (() => {
+                        const typeLabel = meta?.labelKey ? t(meta.labelKey) : n.type;
+                        return (
+                          <>
+                            {typeLabel} {t('notifications.in_topic')}
+                            <Link
+                              to={`/topic/${payload.topic_id}?post=${payload.post_id || ''}`}
+                              className="notif-reaction-topic-link"
                               onClick={() => !n.read && handleMarkRead(null, n.id)}
                             >
                               {payload.topic_title}
@@ -563,6 +598,36 @@ const NotificationsPage = () => {
                         <CheckCheck size={14} className="me-1" />
                         {t('notifications.mark_as_read')}
                       </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {n.type === 'post_reaction' && payload && (
+                <div className="notif-reaction-body">
+                  <div className="notif-reaction-text">
+                    {t('notifications.reacted_in_topic', {
+                      user: payload.reactor_nickname || t('post_voters.user'),
+                      topic: payload.topic_title || '',
+                    })}
+                  </div>
+                  <div className="notif-reaction-actions">
+                    <Link
+                      to={`/topic/${payload.topic_id}?post=${payload.post_id || ''}`}
+                      className="notif-reaction-view-link"
+                      onClick={() => !n.read && handleMarkRead(null, n.id)}
+                    >
+                      {payload.topic_title ? `${t('notifications.view_post')} → ${payload.topic_title}` : t('notifications.view_post')}
+                    </Link>
+
+                    {!n.read && (
+                      <button
+                        type="button"
+                        className="notif-reaction-mark-btn"
+                        onClick={(e) => handleMarkRead(e, n.id)}
+                      >
+                        <CheckCheck size={14} />
+                        <span>{t('notifications.mark_as_read')}</span>
+                      </button>
                     )}
                   </div>
                 </div>

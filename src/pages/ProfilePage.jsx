@@ -58,7 +58,7 @@ import ForumSpinner from '../components/common/ForumSpinner';
  */
 const PROFILE_TAB_KEYS = ['nickname', 'status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts'];
 const PROFILE_TAB_SETTINGS_KEYS = ['signature'];
-const SETTINGS_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments', 'notif_topic_reply', 'notif_post_quoted', 'notif_reputation', 'notif_new_registration', 'email_notif_dms', 'email_notif_topic_replies', 'soundEnabled', 'soundVolume', 'push_notifications_enabled', 'push_notifications_unfocused'];
+const SETTINGS_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments', 'notif_topic_reply', 'notif_post_quoted', 'notif_reputation', 'notif_post_reaction', 'notif_new_registration', 'email_notif_dms', 'email_notif_topic_replies', 'soundEnabled', 'soundVolume', 'push_notifications_enabled', 'push_notifications_unfocused'];
 
 /**
  * Mints a throwaway Storage slot for a mask that has not been saved yet.
@@ -196,6 +196,7 @@ const ProfilePage = () => {
     notif_topic_reply: true,
     notif_post_quoted: true,
     notif_reputation: true,
+    notif_post_reaction: true,
     notif_new_registration: true,
     email_notif_dms: true,
     email_notif_topic_replies: true,
@@ -467,6 +468,7 @@ const ProfilePage = () => {
     notif_topic_reply: source.settings?.notifications?.topic_reply?.in_app !== false,
     notif_post_quoted: source.settings?.notifications?.post_quoted?.in_app !== false,
     notif_reputation:  source.settings?.notifications?.reputation_change?.in_app !== false,
+    notif_post_reaction: source.settings?.notifications?.post_reaction?.in_app !== false,
     notif_new_registration: source.settings?.notifications?.new_registration?.in_app !== false,
     email_notif_dms: source.settings?.email_notifications?.dms !== false,
     email_notif_topic_replies: source.settings?.email_notifications?.topic_replies !== false,
@@ -504,7 +506,7 @@ const ProfilePage = () => {
     if (diff.signature !== undefined) patch.signature = diff.signature;
     if (diff.rep_show_history !== undefined) patch.rep_show_history = diff.rep_show_history;
     if (diff.rep_show_comments !== undefined) patch.rep_show_comments = diff.rep_show_comments;
-    const notifMap = { notif_topic_reply: 'topic_reply', notif_post_quoted: 'post_quoted', notif_reputation: 'reputation_change', notif_new_registration: 'new_registration' };
+    const notifMap = { notif_topic_reply: 'topic_reply', notif_post_quoted: 'post_quoted', notif_reputation: 'reputation_change', notif_post_reaction: 'post_reaction', notif_new_registration: 'new_registration' };
     const notifPatch = {};
     for (const [formKey, serverKey] of Object.entries(notifMap)) {
       if (diff[formKey] !== undefined) notifPatch[serverKey] = { in_app: diff[formKey] };
@@ -2428,6 +2430,14 @@ const ProfilePage = () => {
                         className="mb-2"
                         checked={accountFormData.notif_reputation}
                         onChange={(e) => setAccountFormData({ ...accountFormData, notif_reputation: e.target.checked })}
+                      />
+                      <Form.Check
+                        type="switch"
+                        id="notif-post-reaction-switch"
+                        label={t('profile.notif_post_reaction')}
+                        className="mb-2"
+                        checked={accountFormData.notif_post_reaction}
+                        onChange={(e) => setAccountFormData({ ...accountFormData, notif_post_reaction: e.target.checked })}
                       />
                       {(hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.DELETE_USERS)) && (
                         <Form.Check

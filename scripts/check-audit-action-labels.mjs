@@ -45,7 +45,7 @@ for (const file of walkGo(backendDir)) {
 const dictionary = readFileSync(join(root, 'src', 'i18n', 'dictionary.js'), 'utf8');
 
 // The EN and RU `actions:` blocks are structurally identical.
-const blocks = [...dictionary.matchAll(/actions:\s*\{([\s\S]*?)\n\s{8}\},/g)].map((m) => m[1]);
+const blocks = [...dictionary.matchAll(/\bactions:\s*\{([\s\S]*?)\n\s{8}\},/g)].map((m) => m[1]);
 if (blocks.length < 2) {
   console.error(`expected 2 audit action blocks in dictionary.js, found ${blocks.length}`);
   process.exit(1);
