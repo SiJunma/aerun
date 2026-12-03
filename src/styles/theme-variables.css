@@ -441,7 +441,7 @@ body {
    --reaction-pill-border: transparent;
    --reaction-pill-text: var(--secondary-color);
    --reaction-pill-hover-bg: rgba(0, 0, 0, 0.08);
-   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.08);
+   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.16);
    --reaction-pill-reacted-border: transparent;
    --reaction-pill-reacted-text: var(--secondary-color);
    --reaction-tooltip-bg: #1e293b;
@@ -539,7 +539,7 @@ body {
    --reaction-pill-border: transparent;
     --reaction-pill-text: var(--secondary-color);
     --reaction-pill-hover-bg: rgba(255, 255, 255, 0.08);
-   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.10);
+   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.18);
    --reaction-pill-reacted-border: transparent;
    --reaction-pill-reacted-text: var(--secondary-color);
    --reaction-tooltip-bg: #0f172a;
@@ -612,7 +612,7 @@ body {
    --reaction-pill-border: transparent;
     --reaction-pill-text: var(--secondary-color);
     --reaction-pill-hover-bg: rgba(0, 0, 0, 0.08);
-   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.08);
+   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.16);
    --reaction-pill-reacted-border: transparent;
    --reaction-pill-reacted-text: var(--secondary-color);
    --reaction-tooltip-bg: #382d1d;
