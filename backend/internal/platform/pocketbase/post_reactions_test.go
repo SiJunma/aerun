@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
@@ -71,11 +73,18 @@ func seedReactionForumFixture(t *testing.T, app *tests.TestApp) (catID, privateC
 		t.Fatal(err)
 	}
 
+	// Use a fixed base time and add 1 second per post to ensure deterministic
+	// ordering in isTopicOpeningPost (which uses ORDER BY created ASC, id ASC).
+	// This prevents flakiness where posts created in the same millisecond
+	// get randomly ordered by id tiebreaker.
+	baseTime, _ := types.ParseDateTime("2026-01-01 12:00:00.000Z")
+
 	p1 := core.NewRecord(postCol)
 	p1.Set("topic_id", topicID)
 	p1.Set("author_id", fixPlayerID)
 	p1.Set("author_kind", authorKindAccount)
 	p1.Set("content", "Opening post by player")
+	p1.SetRaw("created", baseTime)
 	if err := app.Save(p1); err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +95,7 @@ func seedReactionForumFixture(t *testing.T, app *tests.TestApp) (catID, privateC
 	p2.Set("author_id", fixModeratorID)
 	p2.Set("author_kind", authorKindAccount)
 	p2.Set("content", "Reply by mod")
+	p2.SetRaw("created", baseTime.Add(1*time.Second))
 	if err := app.Save(p2); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +107,7 @@ func seedReactionForumFixture(t *testing.T, app *tests.TestApp) (catID, privateC
 	pGuest.Set("author_kind", authorKindGuest)
 	pGuest.Set("guest_display_name", "AnonGuest")
 	pGuest.Set("content", "Guest message")
+	pGuest.SetRaw("created", baseTime.Add(2*time.Second))
 	if err := app.Save(pGuest); err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +119,7 @@ func seedReactionForumFixture(t *testing.T, app *tests.TestApp) (catID, privateC
 	pDraft.Set("author_kind", authorKindAccount)
 	pDraft.Set("content", "Hidden draft")
 	pDraft.Set("is_draft", true)
+	pDraft.SetRaw("created", baseTime.Add(3*time.Second))
 	if err := app.Save(pDraft); err != nil {
 		t.Fatal(err)
 	}
