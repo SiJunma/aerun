@@ -3561,7 +3561,18 @@
     right: 0;
     bottom: 0;
     width: 100%;
+    /* Fixed height, not max-height: with a content-driven height the sheet
+       grows and shrinks with every search result, and the whole screen jumps
+       on mobile. At a constant 70vh only the body scrolls (it is already
+       flex: 1 + overflow-y: auto). vh, not dvh, on purpose: the layout
+       viewport does not move when the virtual keyboard opens, so typing a
+       search query does not resize the sheet. */
+    height: 70vh;
     max-height: 70vh;
     border-radius: 16px 16px 0 0;
+  }
+
+  .reaction-picker__body {
+    min-height: 0;
   }
 }
