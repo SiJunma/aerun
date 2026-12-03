@@ -405,7 +405,12 @@ func listUserNotificationsHandler(e *core.RequestEvent) error {
 	}
 
 	typeFilter := strings.TrimSpace(e.Request.URL.Query().Get("type"))
-	if typeFilter == "quote" {
+	if typeFilter == "topic" {
+		// TopicPage's auto-read loop: quotes, mentions and reactions for one
+		// topic. Reaction notifications carry the same post_id/topic_id
+		// payload, so the scroll-into-view observer marks them read too.
+		query = query.AndWhere(dbx.In("type", "post_quoted", "post_mentioned", "POST_MENTIONED", "post_reaction"))
+	} else if typeFilter == "quote" {
 		query = query.AndWhere(dbx.In("type", "post_quoted", "post_mentioned", "POST_MENTIONED"))
 	} else if typeFilter != "" {
 		query = query.AndWhere(dbx.HashExp{"type": typeFilter})

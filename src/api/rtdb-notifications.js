@@ -64,7 +64,7 @@ export const notificationsResource = (uid) =>
         // Strict signal filtering: only a brand-new notification for THIS topic
         // triggers a re-read. A `topic.post`, `presence.update` or any other
         // system signal must NOT cause this resource to hammer
-        // GET /me/notifications?unread=true&type=quote&topic_id=...
+        // GET /me/notifications?unread=true&type=topic&topic_id=...
         (signalTopic) => { if (signalTopic === 'notification.new') onDelivered(); },
         () => onDead(),
         // A quiet forum emits no signal for minutes, so the connection itself has
@@ -83,13 +83,14 @@ export const subscribeToUserNotifications = (uid, callback) => {
 };
 
 // TopicPage's filtered notifications loop (Variant B):
-// reads ONLY unread quotes and mentions for THIS topic instead of the caller's
-// entire 100-record inbox. Two resource names ensure this filtered loop
-// never poisons or is poisoned by NotificationsPage's unfiltered loop.
+// reads ONLY unread quotes, mentions and reactions for THIS topic instead of
+// the caller's entire 100-record inbox. Two resource names ensure this
+// filtered loop never poisons or is poisoned by NotificationsPage's
+// unfiltered loop.
 export const topicNotificationsResource = (uid, topicId) =>
   sharedPoll(`notifications:${uid}:topic:${topicId}`, {
     fetch: async () => {
-      const res = await sendApi(`/api/aerun/me/notifications?unread=true&type=quote&topic_id=${encodeURIComponent(topicId)}`);
+      const res = await sendApi(`/api/aerun/me/notifications?unread=true&type=topic&topic_id=${encodeURIComponent(topicId)}`);
       return (res?.items || []).map(toNotification);
     },
     intervalMs: 15000,
