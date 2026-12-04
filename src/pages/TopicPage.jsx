@@ -1473,28 +1473,65 @@ export default function TopicPage() {
     }
   }, [hasExplicitPage, isFetchingPostsRef, topic?.posts_count]);
 
+  // Auto-read for quotes, mentions and reactions on this topic.
+  //
+  // The observer below is the only thing that marks them read — and it only
+  // fires on an intersection CHANGE. A post that arrives while the reader is
+  // already in the topic can already be in view when the effect learns about
+  // both it and its notification (the two arrive on different clocks: posts
+  // via the silent refetch, notifications via the realtime signal), and the
+  // effect re-creates the observer on every posts/unreadQuotes change, so
+  // its async initial callback can be disconnected before it is ever
+  // delivered. Result: the reader looks straight at the new post and its
+  // notification stays unread. So when the effect runs, posts that are
+  // ALREADY visible enough (same 10% bar as the observer) are marked read
+  // synchronously, and only the not-yet-visible ones are handed to the
+  // observer.
   useEffect(() => {
     if (unreadQuotes.length === 0 || posts.length === 0) return;
+
+    const markMatchingRead = (postId) => {
+      const matchingNotifs = unreadQuotes.filter((n) => n.payload?.post_id === postId);
+      if (matchingNotifs.length === 0) return;
+      matchingNotifs.forEach((n) => markNotificationRead(n.id).then(
+        () => refreshUnreadCounts(user?.uid),
+        () => {},
+      ));
+      setUnreadQuotes((prev) => prev.filter((p) => !matchingNotifs.some((m) => m.id === p.id)));
+    };
+
+    // Same bar as the observer's threshold: 0.1 — at least 10% of the
+    // post's area inside the viewport.
+    const isVisibleEnough = (el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+      const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+      return (visibleWidth * visibleHeight) / (rect.width * rect.height) >= 0.1;
+    };
+
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          const postId = entry.target.id.replace('post-', '');
-          const matchingNotifs = unreadQuotes.filter((n) => n.payload?.post_id === postId);
-          if (matchingNotifs.length > 0) {
-            matchingNotifs.forEach((n) => markNotificationRead(n.id).then(
-              () => refreshUnreadCounts(user?.uid),
-              () => {},
-            ));
-            setUnreadQuotes((prev) => prev.filter((p) => !matchingNotifs.some((m) => m.id === p.id)));
-          }
+          markMatchingRead(entry.target.id.replace('post-', ''));
         }
       });
     }, { threshold: 0.1 });
 
+    // One pass per unread notification, deduplicated by post: several
+    // notifications can point at the same post (two reactions, a quote and
+    // a mention), and marking is per post.
+    const seenPostIds = new Set();
     unreadQuotes.forEach((n) => {
-      if (n.payload?.post_id) {
-        const el = document.getElementById(`post-${n.payload.post_id}`);
-        if (el) observer.observe(el);
+      const postId = n.payload?.post_id;
+      if (!postId || seenPostIds.has(postId)) return;
+      seenPostIds.add(postId);
+      const el = document.getElementById(`post-${postId}`);
+      if (!el) return;
+      if (document.visibilityState === 'visible' && isVisibleEnough(el)) {
+        markMatchingRead(postId);
+      } else {
+        observer.observe(el);
       }
     });
     return () => observer.disconnect();
