@@ -505,7 +505,6 @@ const NotificationsPage = () => {
                 </div>
               )}
               <div className="notif-meta">
-                <span className="notif-index">#{globalIndex}</span>
                 <span className="notif-time">
                   <Clock size={12} />
                   <Timestamp date={n.created_at} />
@@ -539,6 +538,7 @@ const NotificationsPage = () => {
             </Col>
           </Row>
 
+          <div className="notif-index-corner">#{globalIndex}</div>
         </Card.Body>
       </Card>
     );

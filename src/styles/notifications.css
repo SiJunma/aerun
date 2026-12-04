@@ -190,7 +190,17 @@
   color: var(--content-link-color);
 }
 
-/* Number + timestamp, left-aligned under the body. */
+/* Number back in the card's bottom-left corner, plain (not bold). */
+.notif-index-corner {
+  position: absolute;
+  bottom: 5px;
+  left: 7px;
+  font-size: 0.8125rem;
+  line-height: 1;
+  color: var(--secondary-color);
+}
+
+/* Timestamp, left-aligned under the body. */
 .notif-meta {
   display: flex;
   align-items: center;
@@ -198,9 +208,6 @@
   margin-top: 0.75rem;
   font-size: 0.8125rem;
   color: var(--secondary-color);
-}
-.notif-index {
-  font-weight: 700;
 }
 .notif-time {
   display: inline-flex;
