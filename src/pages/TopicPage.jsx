@@ -994,6 +994,14 @@ export default function TopicPage() {
             params.delete('goLast');
             return params;
           }, { replace: true, preventScrollReset: true, state: null });
+
+          // Reset form placement to bottom after successful publish — same
+          // as submitReply: the reader stays at the reading position, the
+          // form silently returns to the bottom instead of staying in the
+          // inline slot it was moved to by a quote or a nick click.
+          // Skip scroll to form — user stays at reading position; form silently returns to bottom
+          skipFormScrollRef.current = true;
+          setReplyPlacement({ mode: 'bottom', targetPostId: null, isCollapsed: false });
         }
       }
     } catch (err) {
