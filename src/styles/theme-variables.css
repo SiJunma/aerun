@@ -50,6 +50,23 @@ body {
    --forum-status-maintenance-bg: #dc3545;
    --forum-status-maintenance-text: #ffffff;
 
+   /* ── Notifications ──────────────────────────────────────────── */
+   /* Header action buttons: outline-primary is the project's own
+      var(--primary-color) here, not Bootstrap blue (index.css). */
+   --notif-btn-primary: var(--primary-color);
+   --notif-btn-primary-hover-text: var(--bg-color);
+   /* Bootstrap text-success / text-danger values, constant in all themes. */
+   --notif-danger: #dc3545;
+   --notif-success: #198754;
+   /* Page-header icon box + card icon circle + DM preview box. */
+   --notif-icon-bg: #f1f5f9;
+   --notif-icon-color: #0f172a;
+   --notif-icon-border: var(--border-color);
+   --notif-icon-sm-bg: #f8f9fa;
+   --notif-icon-sm-border: var(--border-color);
+   --notif-preview-bg: #f8f9fa;
+   --notif-preview-border: var(--border-color);
+
    /* ── Category / Group tokens ──────────────────────────────── */
    /* Group header band on the main page (.category-group-header). */
    --category-group-header-bg: var(--nav-bg);
@@ -535,6 +552,13 @@ body {
    --danger-text: #f8d7da;
    --danger-border: #dc3545;
 
+   /* ── Notifications ──────────────────────────────────────────── */
+   --notif-icon-bg: #2d3d5a;
+   --notif-icon-color: #f8fafc;
+   --notif-icon-sm-bg: #2d3d5a;
+   --notif-preview-bg: #1a2333;
+   --notif-preview-border: rgba(255, 255, 255, 0.1);
+
    --reaction-pill-bg: rgba(255, 255, 255, 0.04);
    --reaction-pill-border: transparent;
    --reaction-pill-text: var(--secondary-color);
@@ -618,4 +642,16 @@ body {
    --reaction-tooltip-bg: #382d1d;
    --reaction-tooltip-text: #fdf6e3;
    --reaction-picker-shadow: 0 12px 30px rgba(56, 45, 29, 0.2);
+
+   /* ── Notifications ──────────────────────────────────────────── */
+   /* Neutral outline-primary is #8c7a6b, not --primary-color (index.css). */
+   --notif-btn-primary: #8c7a6b;
+   --notif-btn-primary-hover-text: #fdf6e3;
+   --notif-icon-bg: #e0dbca;
+   --notif-icon-color: #433422;
+   --notif-icon-border: rgba(67, 52, 34, 0.2);
+   --notif-icon-sm-bg: #e0dbca;
+   --notif-icon-sm-border: rgba(67, 52, 34, 0.15);
+   --notif-preview-bg: #e8e4d8;
+   --notif-preview-border: rgba(67, 52, 34, 0.12);
 }

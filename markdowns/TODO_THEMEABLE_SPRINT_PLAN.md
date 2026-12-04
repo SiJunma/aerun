@@ -154,7 +154,7 @@
 | `pages/AdminPage.jsx` | 52 | 875 | 5 таблиц (81 тег) | не начато |
 | `pages/ProfilePage.jsx` | 35 | 763 | 1 (история репутации, 16) | не начато |
 | `components/common/RichEditor.jsx` | 20 | 510 | 1 (хоткеи, 4) | не начато, особый случай |
-| `pages/NotificationsPage.jsx` | 13 | 218 | — | не начато |
+| `pages/NotificationsPage.jsx` | 0 | 0 | — | готово |
 | `components/dm/DirectMessages.jsx` | 33 | 169 | — | не начато |
 | `components/profile/SecurityTab.jsx` | 3 | 171 | — | не начато |
 | `pages/MembersPage.jsx` | 11 | 149 | 1 (список участников, 20) | не начато |
@@ -471,7 +471,7 @@ SPEC: `markdowns/SPEC_forum-and-members-theme-dom.md`, разделы 17–37 + 
 
 ### Спринт D — NotificationsPage + DraftsPage + TopicFormPage (по одной)
 
-1. **NotificationsPage.jsx** (13 / 218): табы `user`/`admin`; `.notification-item` + `.is-read` / `.is-unread` + `.notification-{type}`; mark-all-read / delete-all; пагинация. Мини-спецификация в приложении.
+1. **NotificationsPage.jsx** (0 / 0 — готово): `Container`/`Card`/`Badge`/`Button`/`Row`/`Col` из react-bootstrap → нативные элементы + именные классы в `notifications.css`; все цвета — через токены `--notif-*` в `theme-variables.css` (три темы). Отклонения от мини-спецификации приложения (она описывает старый DOM): вкладок `user`/`admin` на странице больше нет; имена классов сохранены (`.notification-card`, `.unread-notif`/`.read-notif`), а не `.notification-item` + `.is-read`/`.is-unread`. Общие компоненты (`ForumBreadcrumbs`, `ForumPagination`, `ForumEmptyState`) не трогались — их внутренности на Bootstrap остаются хвостом спринта B.
 2. **DraftsPage.jsx** (3 / 91): карточки черновиков (Bootstrap `Card` → `section`; legacy `.forum-group-card` — проверить, прежде чем трогать). Поведение не трогать: Guest-автор никогда, маска сохраняется при публикации.
 3. **TopicFormPage.jsx** (0 / 86): форма создания темы; `RichEditor` внутри — не трогать сам редактор (спринт G); submit/cancel.
 

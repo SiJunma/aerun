@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Container, Card, Badge, Button, Row, Col } from 'react-bootstrap';
 import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign, Smile } from 'lucide-react';
 import { resolveReactionUrl } from '../api/reactions';
 import { useAuth } from '../contexts/AuthProvider';
@@ -292,11 +291,11 @@ const NotificationsPage = () => {
     })();
 
     return (
-      <Card
+      <article
         key={n.id}
-        className={`mb-3 notification-card border-1 ${!n.read ? 'unread-notif' : 'read-notif'} shadow-sm ${isDeleting ? 'archiving-exit' : ''}`}
+        className={`notification-card ${!n.read ? 'unread-notif' : 'read-notif'} ${isDeleting ? 'archiving-exit' : ''}`}
       >
-        <Card.Body className="notif-card-body position-relative">
+        <div className="notif-card-body">
           <button
             type="button"
             className="notif-delete-btn"
@@ -306,13 +305,11 @@ const NotificationsPage = () => {
           >
             <X size={18} />
           </button>
-          <Row className="align-items-start g-3">
-            <Col xs="auto" className="pt-1 flex-shrink-0">
-              <div 
-                className="d-flex align-items-center justify-content-center text-primary rounded-circle icon-box-small"
-              >
+          <div className="notif-row">
+            <div className="notif-icon-col">
+              <div className="icon-box-small">
                 {n.type === 'reputation_change' ? (
-                  payload?.value > 0 ? <TrendingUp size={18} className="text-success" /> : <TrendingDown size={18} className="text-danger" />
+                  payload?.value > 0 ? <TrendingUp size={18} className="notif-trend-up" /> : <TrendingDown size={18} className="notif-trend-down" />
                 ) : n.type === 'post_reaction' ? (
                   payload?.reaction_image_url ? (
                     <img
@@ -329,10 +326,9 @@ const NotificationsPage = () => {
                   meta?.icon ?? <Bell size={18} />
                 )}
               </div>
-            </Col>
-            <Col>
+            </div>
+            <div className="notif-content-col">
               <div className="notif-head">
-                <div className="d-flex align-items-center flex-wrap gap-2">
                   <span className="notif-type">
                     {n.type === 'topic_reply' ? (
                       (() => {
@@ -435,7 +431,7 @@ const NotificationsPage = () => {
                               <span>{payload?.sender_nickname || typeLabel}</span>
                             )}
                             {preview && (
-                              <span className="text-muted" style={{ marginLeft: '0.35rem' }}>
+                              <span className="notif-dm-preview">
                                 «{preview.length > 60 ? `${preview.slice(0, 60)}…` : preview}»
                               </span>
                             )}
@@ -447,14 +443,10 @@ const NotificationsPage = () => {
                     )}
                   </span>
                   {!n.read && (
-                    <Badge 
-                      pill 
-                      className="text-uppercase px-2 badge-new"
-                    >
+                    <span className="badge-new">
                       {t('notifications.new_badge')}
-                    </Badge>
+                    </span>
                   )}
-                </div>
               </div>
 
               {n.type === 'new_registration' && payload && (
@@ -462,12 +454,12 @@ const NotificationsPage = () => {
                   <div className="notif-reg-line">
                     <span className="notif-reg-nickname">{payload.nickname}</span>
                     {isRootAdmin && payload.email && (
-                      <span className="text-muted small">{payload.email}</span>
+                      <span className="notif-reg-email">{payload.email}</span>
                     )}
                   </div>
                   {payload.admin_message && (
                     <div
-                      className="mt-2 p-3 rounded-3 small message-preview-box">
+                      className="message-preview-box">
                       {payload.admin_message}
                     </div>
                   )}
@@ -487,7 +479,7 @@ const NotificationsPage = () => {
                   </div>
                   {payload.comment && (
                     <div
-                      className="mt-2 p-3 rounded-3 small message-preview-box">
+                      className="message-preview-box">
                       {payload.comment}
                     </div>
                   )}
@@ -535,65 +527,63 @@ const NotificationsPage = () => {
                   )}
                 </div>
               )}
-            </Col>
-          </Row>
+            </div>
+          </div>
 
           <div className="notif-index-corner">#{globalIndex}</div>
-        </Card.Body>
-      </Card>
+        </div>
+      </article>
     );
   };
 
   return (
-    <Container className="py-5" style={{ maxWidth: '800px' }}>
+    <div className="notif-page">
       <ForumBreadcrumbs 
         items={[{ label: t('notifications.title'), active: true }]} 
       />
 
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <div className="d-flex align-items-center gap-3">
+      <div className="notif-page-head">
+        <div className="notif-page-title-wrap">
           <div className="icon-box">
             <Bell size={28} />
           </div>
           <div>
-            <h2 className="mb-0 fw-bold d-flex align-items-center gap-2">
+            <h2 className="notif-page-title">
               {t('notifications.title')}
               {unreadCount > 0 && (
-                <Badge pill bg="primary" style={{ fontSize: '0.85rem' }}>
+                <span className="notif-count-badge">
                   {unreadCount}
-                </Badge>
+                </span>
               )}
             </h2>
           </div>
         </div>
-        <div className="d-flex gap-2 ms-auto">
+        <div className="notif-page-actions">
           {unreadCount > 0 && (
-            <Button 
-              variant="outline-primary" 
-              size="sm" 
-              onClick={handleMarkAllRead} 
-              className="d-flex align-items-center gap-2 px-3 rounded-pill"
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="notif-btn notif-btn--primary"
             >
               <CheckCheck size={14} />
               {t('notifications.mark_all_read', 'Прочитать все')}
-            </Button>
+            </button>
           )}
           {activeNotifs.length > 0 && (
-            <Button 
-              variant="outline-danger" 
-              size="sm" 
-              onClick={handleDeleteAll} 
-              className="d-flex align-items-center gap-2 px-3 rounded-pill"
+            <button
+              type="button"
+              onClick={handleDeleteAll}
+              className="notif-btn notif-btn--danger"
             >
               <Trash2 size={14} />
               {t('notifications.delete_all', 'Очистить все')}
-            </Button>
+            </button>
           )}
         </div>
       </div>
 
       {currentSet.length > 0 && totalPages > 1 && (
-        <div className="d-flex justify-content-end mb-3">
+        <div className="notif-pagination-top">
           <ForumPagination
             currentPage={currentPage}
             totalPages={totalPages}
@@ -615,12 +605,12 @@ const NotificationsPage = () => {
         />
       ) : (
         <>
-          <div className="notifications-list mb-4">
+          <div className="notif-list">
             {currentItems.map((n, idx) => renderNotification(n, idx))}
           </div>
           
           {totalPages > 1 && (
-            <div className="d-flex justify-content-center mt-5 mb-4">
+            <div className="notif-pagination-bottom">
               <ForumPagination
                 currentPage={currentPage}
                 totalPages={totalPages}
@@ -632,7 +622,7 @@ const NotificationsPage = () => {
         </>
       )}
 
-    </Container>
+    </div>
   );
 };
 
