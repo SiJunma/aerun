@@ -218,6 +218,11 @@
   min-width: 0;
 }
 
+/* Chart bars open the custom tooltip on tap/click (and on hover). */
+.visits-chart-bar {
+  cursor: pointer;
+}
+
 .visits-chart-svg {
   width: 100%;
   height: auto;

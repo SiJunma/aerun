@@ -119,7 +119,7 @@ const PostReactionsBar = ({
               )}
               <span className="reaction-pill__count">{rx.count}</span>
             </button>
-            <div className="reaction-tooltip" role="tooltip">
+            <div className="reaction-tooltip tooltip-bubble" role="tooltip">
               {formatReactorsTooltipContent(rx, t)}
             </div>
           </div>

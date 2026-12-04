@@ -1,5 +1,7 @@
 import React from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
+import Tooltip from '../common/Tooltip';
+import useChartTooltip from '../../hooks/useChartTooltip';
 
 /**
  * 7-day weekly distribution SVG bar chart (0 = Sun .. 6 = Sat).
@@ -7,6 +9,7 @@ import { useI18n } from '../../contexts/I18nProvider';
  */
 export default function WeeklyDistributionChart({ data = [] }) {
   const { t } = useI18n();
+  const { tooltip, show, showHover, hide } = useChartTooltip();
 
   const rawNames = t('admin.visits.charts.dow_names');
   const dayNames = Array.isArray(rawNames) && rawNames.length === 7
@@ -27,6 +30,11 @@ export default function WeeklyDistributionChart({ data = [] }) {
 
   return (
     <div className="visits-chart-wrapper">
+      {tooltip && (
+        <Tooltip anchorEl={tooltip.el} onClose={hide}>
+          {tooltip.text}
+        </Tooltip>
+      )}
       <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="visits-chart-svg">
         {orderedIndices.map((dowIdx, pos) => {
           const val = counts[dowIdx] || 0;
@@ -34,9 +42,18 @@ export default function WeeklyDistributionChart({ data = [] }) {
           const barW = Math.round(colW * 0.56);
           const x = Math.round(pos * colW + (colW - barW) / 2);
           const y = padTop + chartH - barH;
+          const dayTooltip = `${dayNames[dowIdx]}: ${val} ${t('admin.visits.charts.visits_unit', 'visits')}`;
 
           return (
-            <g key={dowIdx}>
+            <g
+              key={dowIdx}
+              className="visits-chart-bar"
+              role="img"
+              aria-label={dayTooltip}
+              onClick={(e) => show(e, dayTooltip)}
+              onMouseEnter={(e) => showHover(e, dayTooltip)}
+              onMouseLeave={hide}
+            >
               <rect
                 x={x}
                 y={y}
@@ -45,9 +62,7 @@ export default function WeeklyDistributionChart({ data = [] }) {
                 rx="4"
                 fill="var(--primary-color)"
                 opacity={val > 0 ? Math.max(0.45, val / maxVal) : 0.2}
-              >
-                <title>{`${dayNames[dowIdx]}: ${val} ${t('admin.visits.charts.visits_unit', 'visits')}`}</title>
-              </rect>
+              />
               <text
                 x={pos * colW + colW / 2}
                 y={svgHeight - 8}

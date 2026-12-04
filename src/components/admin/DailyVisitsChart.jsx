@@ -1,5 +1,7 @@
 import React from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
+import Tooltip from '../common/Tooltip';
+import useChartTooltip from '../../hooks/useChartTooltip';
 
 const DEFAULT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -21,6 +23,7 @@ function formatDayLabel(isoDate, months) {
  */
 export default function DailyVisitsChart({ data = [] }) {
   const { t } = useI18n();
+  const { tooltip, show, showHover, hide } = useChartTooltip();
 
   if (!data || data.length === 0) {
     return (
@@ -104,6 +107,7 @@ export default function DailyVisitsChart({ data = [] }) {
             const centerX = paddingLeft + i * stepX + stepX / 2;
             const xVisits = centerX - barW - 1;
             const xUniques = centerX + 1;
+            const dayTooltip = `${dayStr}: ${visits} ${t('admin.visits.charts.visits_unit', 'visits')} \u00b7 ${uniques} ${t('admin.visits.charts.uniques', 'Uniques').toLowerCase()} \u00b7 ${bots} ${t('admin.visits.charts.bots_unit', 'bots')}`;
 
             const hVisits = (visits / maxVal) * chartHeight;
             const yVisits = paddingTop + chartHeight - hVisits;
@@ -112,7 +116,15 @@ export default function DailyVisitsChart({ data = [] }) {
             const yUniques = paddingTop + chartHeight - hUniques;
 
             return (
-              <g key={i}>
+              <g
+                key={i}
+                className="visits-chart-bar"
+                role="img"
+                aria-label={dayTooltip}
+                onClick={(e) => show(e, dayTooltip)}
+                onMouseEnter={(e) => showHover(e, dayTooltip)}
+                onMouseLeave={hide}
+              >
                 <rect
                   x={xVisits}
                   y={yVisits}
@@ -120,9 +132,7 @@ export default function DailyVisitsChart({ data = [] }) {
                   height={Math.max(2, hVisits)}
                   rx="3"
                   fill="var(--primary-color)"
-                >
-                  <title>{`${dayStr}: ${visits} ${t('admin.visits.charts.visits_unit', 'visits')} (${bots} ${t('admin.visits.charts.bots_unit', 'bots')})`}</title>
-                </rect>
+                />
 
                 <rect
                   x={xUniques}
@@ -133,9 +143,7 @@ export default function DailyVisitsChart({ data = [] }) {
                   fill="color-mix(in srgb, var(--primary-color) 60%, var(--card-bg))"
                   stroke="var(--primary-color)"
                   strokeWidth="1"
-                >
-                  <title>{`${dayStr}: ${uniques} ${t('admin.visits.charts.uniques', 'Uniques')}`}</title>
-                </rect>
+                />
 
                 <text
                   x={centerX}
@@ -161,6 +169,12 @@ export default function DailyVisitsChart({ data = [] }) {
           )}
         </svg>
       </div>
+
+      {tooltip && (
+        <Tooltip anchorEl={tooltip.el} onClose={hide}>
+          {tooltip.text}
+        </Tooltip>
+      )}
 
       <div className="visits-chart-legend">
         <div className="visits-legend-item">
