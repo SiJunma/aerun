@@ -103,7 +103,7 @@
   width: 100%;
   max-width: 800px;
   margin-inline: auto;
-  padding: 3rem 0.75rem;
+  /* padding: 3rem 0.75rem; */
 }
 
 .notif-page-head {
