@@ -11,6 +11,18 @@
   width: 100%;
 }
 
+/* Mobile blowout fix: flex/grid items default to min-width: auto, which
+ * sizes them to their min-content. The wide chart SVGs (daily: up to
+ * 1920px intrinsic width) and tables inside would force the whole tab
+ * wider than the phone viewport, so every section must be allowed to
+ * shrink below its content — the charts scale (width: 100%) and the
+ * tables scroll inside .visits-table-scroll instead. (The dashboard
+ * itself needs no min-width: 0 — it is a block child of a block parent,
+ * only its flex/grid-item children do.) */
+.visits-dashboard > * {
+  min-width: 0;
+}
+
 /* Header & Controls */
 .visits-header-bar {
   display: flex;
@@ -184,19 +196,26 @@
 /* Two-column layout */
 .visits-two-column-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
+  min-width: 0;
+}
+
+.visits-two-column-grid > *,
+.visits-stack > * {
+  min-width: 0;
 }
 
 @media (max-width: 1024px) {
   .visits-two-column-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* SVG Chart Container */
 .visits-chart-wrapper {
   width: 100%;
+  min-width: 0;
 }
 
 .visits-chart-svg {
@@ -370,6 +389,7 @@
 /* Tables */
 .visits-table-scroll {
   width: 100%;
+  min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -574,5 +594,13 @@
   .visits-search-input {
     width: 100%;
     min-width: 0;
+  }
+  /* Give the charts and tables more room on phones: the shared card
+   * body padding (1.5rem) eats almost a third of a 360px screen. */
+  .visits-dashboard .admin-card__body {
+    padding: 1rem;
+  }
+  .visits-dashboard .admin-card__header {
+    padding: 0.75rem 1rem;
   }
 }

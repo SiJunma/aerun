@@ -34,6 +34,43 @@ const shiftDaysUTC = (isoDate, deltaDays) => {
   return d.toISOString().slice(0, 10);
 };
 
+const VISITS_PERIOD_STORAGE_KEY = 'aerun:visits:period';
+const PERIOD_MODES = ['today', '7d', '30d', 'day', 'custom'];
+
+const isValidISODate = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+};
+
+// The range switcher remembers the user's choice across visits. Anything
+// invalid or from the future falls back to the 30-day default.
+const loadSavedPeriod = (todayStr) => {
+  const fallback = {
+    mode: '30d',
+    singleDate: todayStr,
+    rangeFrom: shiftDaysUTC(todayStr, -6),
+    rangeTo: todayStr,
+  };
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const raw = localStorage.getItem(VISITS_PERIOD_STORAGE_KEY);
+    if (!raw) return fallback;
+    const saved = JSON.parse(raw);
+    if (!saved || !PERIOD_MODES.includes(saved.mode)) return fallback;
+    const singleDate = isValidISODate(saved.singleDate) && saved.singleDate <= todayStr
+      ? saved.singleDate : todayStr;
+    const rangeFrom = isValidISODate(saved.rangeFrom)
+      ? saved.rangeFrom : shiftDaysUTC(todayStr, -6);
+    const rangeTo = isValidISODate(saved.rangeTo) && saved.rangeTo <= todayStr
+      ? saved.rangeTo : todayStr;
+    if (saved.mode === 'custom' && rangeFrom > rangeTo) return fallback;
+    return { mode: saved.mode, singleDate, rangeFrom, rangeTo };
+  } catch {
+    return fallback;
+  }
+};
+
 export default function VisitsTab() {
   const { t } = useI18n();
   const { hasPermission } = useAuth();
@@ -42,10 +79,26 @@ export default function VisitsTab() {
   const canManageBans = hasPermission(PERMISSIONS.MANAGE_IP_BANS);
 
   const todayStr = getTodayUTC();
-  const [periodMode, setPeriodMode] = useState('30d');
-  const [singleDate, setSingleDate] = useState(() => todayStr);
-  const [rangeFrom, setRangeFrom] = useState(() => shiftDaysUTC(todayStr, -6));
-  const [rangeTo, setRangeTo] = useState(() => todayStr);
+  const [initialPeriod] = useState(() => loadSavedPeriod(todayStr));
+  const [periodMode, setPeriodMode] = useState(initialPeriod.mode);
+  const [singleDate, setSingleDate] = useState(initialPeriod.singleDate);
+  const [rangeFrom, setRangeFrom] = useState(initialPeriod.rangeFrom);
+  const [rangeTo, setRangeTo] = useState(initialPeriod.rangeTo);
+
+  useEffect(() => {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(VISITS_PERIOD_STORAGE_KEY, JSON.stringify({
+        mode: periodMode,
+        singleDate,
+        rangeFrom,
+        rangeTo,
+      }));
+    } catch {
+      // Private mode / full storage: the switcher still works, it just
+      // won't remember the choice.
+    }
+  }, [periodMode, singleDate, rangeFrom, rangeTo]);
 
   const [loading, setLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState(null);
@@ -398,7 +451,40 @@ export default function VisitsTab() {
         </div>
       </div>
 
-      {/* 2. Daily Traffic Dynamics Chart */}
+      {/* 2. Recent Visits Table */}
+      <div className="admin-card">
+        <div className="admin-card__header">
+          <h3 className="visits-card-title">
+            {t('admin.visits.sections.recent_visits', 'Recent Visits Log')}
+          </h3>
+        </div>
+        <div className="admin-card__body">
+          {visitsError ? (
+            <ErrorCard error={visitsError} onRetry={fetchVisits} />
+          ) : (
+            <RecentVisitsTable
+              visits={visits}
+              total={visitsTotal}
+              page={visitsPage}
+              limit={25}
+              filter={visitsFilter}
+              query={visitsQuery}
+              onPageChange={setVisitsPage}
+              onFilterChange={(f) => {
+                setVisitsFilter(f);
+                setVisitsPage(1);
+              }}
+              onSearchChange={(q) => {
+                setVisitsQuery(q);
+                setVisitsPage(1);
+              }}
+              onSelectIP={handleSelectIP}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* 3. Daily Traffic Dynamics Chart */}
       <div className="admin-card">
         <div className="admin-card__header">
           <h3 className="visits-card-title">
@@ -410,7 +496,7 @@ export default function VisitsTab() {
         </div>
       </div>
 
-      {/* 3. Two-Column Grid: Left (Hourly, Weekly & Entry Paths), Right (Countries, Devices, Browsers, OS) */}
+      {/* 4. Two-Column Grid: Left (Hourly, Weekly & Entry Paths), Right (Countries, Devices, Browsers, OS) */}
       <div className="visits-two-column-grid">
         <div className="visits-stack">
           <div className="admin-card">
@@ -500,7 +586,7 @@ export default function VisitsTab() {
         </div>
       </div>
 
-      {/* 4. Popular Topics Table */}
+      {/* 5. Popular Topics Table */}
       <div className="admin-card">
         <div className="admin-card__header">
           <h3 className="visits-card-title">
@@ -509,39 +595,6 @@ export default function VisitsTab() {
         </div>
         <div className="admin-card__body">
           <TopTopicsTable topics={topicsData} />
-        </div>
-      </div>
-
-      {/* 5. Recent Visits Table */}
-      <div className="admin-card">
-        <div className="admin-card__header">
-          <h3 className="visits-card-title">
-            {t('admin.visits.sections.recent_visits', 'Recent Visits Log')}
-          </h3>
-        </div>
-        <div className="admin-card__body">
-          {visitsError ? (
-            <ErrorCard error={visitsError} onRetry={fetchVisits} />
-          ) : (
-            <RecentVisitsTable
-              visits={visits}
-              total={visitsTotal}
-              page={visitsPage}
-              limit={25}
-              filter={visitsFilter}
-              query={visitsQuery}
-              onPageChange={setVisitsPage}
-              onFilterChange={(f) => {
-                setVisitsFilter(f);
-                setVisitsPage(1);
-              }}
-              onSearchChange={(q) => {
-                setVisitsQuery(q);
-                setVisitsPage(1);
-              }}
-              onSelectIP={handleSelectIP}
-            />
-          )}
         </div>
       </div>
 
