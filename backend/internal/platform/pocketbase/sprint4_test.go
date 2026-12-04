@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 
@@ -268,6 +269,107 @@ func TestSprint4ReputationVotingAndScoreUpdates(t *testing.T) {
 		u, _ = app.FindRecordById(usersCollectionName, targetID)
 		if u.GetInt("reputation") != 0 {
 			t.Fatalf("expected user reputation 0 after profile vote removal, got %d", u.GetInt("reputation"))
+		}
+	}
+}
+
+// TestPostVotePublishesTopicReputationSignal pins the realtime half of post
+// karma: casting or withdrawing a vote on a post in a public topic writes a
+// topic.reputation signal, so every reader of the topic re-reads the post
+// instead of staring at a stale karma badge until reload. The signal is
+// gated by the same guest-baseline category check as topic.reaction, so the
+// fixture topic lives in a public category.
+func TestPostVotePublishesTopicReputationSignal(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	voterToken := tokens["player"]
+	targetID, _ := seedTargetUser(t, app)
+
+	catCol, err := app.FindCollectionByNameOrId(categoriesCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubCat := core.NewRecord(catCol)
+	pubCat.Set("name", "Public Reputation")
+	pubCat.Set("slug", "public-reputation")
+	pubCat.Set("allowed_roles", []string{"guest", "spectator", "player", "moderator", "admin", "root"})
+	if err := app.Save(pubCat); err != nil {
+		t.Fatal(err)
+	}
+
+	topicCol, err := app.FindCollectionByNameOrId(topicsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topic := core.NewRecord(topicCol)
+	topic.Set("category_id", pubCat.Id)
+	topic.Set("title", "Public Thread")
+	topic.Set("author_id", targetID)
+	topic.Set("posts_count", 1)
+	if err := app.Save(topic); err != nil {
+		t.Fatal(err)
+	}
+
+	colPosts, err := app.FindCollectionByNameOrId(postsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetPost := core.NewRecord(colPosts)
+	targetPost.Set("topic_id", topic.Id)
+	targetPost.Set("author_id", targetID)
+	targetPost.Set("content", "Post by target user")
+	if err := app.Save(targetPost); err != nil {
+		t.Fatal(err)
+	}
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	sigCount := func() int {
+		n, _ := app.CountRecords(realtimeSignalsCollection, dbx.HashExp{"topic": realtimeSignalTopicReputation, "entity_id": topic.Id})
+		return int(n)
+	}
+
+	// 1. Vote +1: a signal appears.
+	{
+		body := `{"value":1,"comment":"Helpful answer!"}`
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/posts/"+targetPost.Id+"/vote", strings.NewReader(body))
+		req.Header.Set("Authorization", voterToken)
+		req.Header.Set("Idempotency-Key", "vote-signal-1")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK {
+			b, _ := io.ReadAll(res.Body)
+			t.Fatalf("expected 200 OK, got %d: %s", res.StatusCode, string(b))
+		}
+		res.Body.Close()
+		if sigCount() == 0 {
+			t.Fatalf("expected at least one %s signal for public topic %s", realtimeSignalTopicReputation, topic.Id)
+		}
+	}
+
+	// 2. Withdraw the vote: another signal appears.
+	before := sigCount()
+	{
+		req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/aerun/posts/"+targetPost.Id+"/vote", nil)
+		req.Header.Set("Authorization", voterToken)
+		req.Header.Set("Idempotency-Key", "vote-signal-2")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK {
+			b, _ := io.ReadAll(res.Body)
+			t.Fatalf("expected 200 OK, got %d: %s", res.StatusCode, string(b))
+		}
+		res.Body.Close()
+		if sigCount() <= before {
+			t.Fatalf("expected a new %s signal after withdrawing the vote (was %d)", realtimeSignalTopicReputation, before)
 		}
 	}
 }

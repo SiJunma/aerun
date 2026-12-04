@@ -246,6 +246,31 @@ export const subscribeToTopicStats = (topicId, callback) => {
   });
 };
 
+// subscribeToTopicReputation: the reputation twin of subscribeToTopicReactions
+// (reactions.js). A vote on a post publishes a `topic.reputation` signal (same
+// guest-baseline gate as `topic.reaction`); the subscriber silently re-reads
+// the page, so every reader's karma badge moves without a reload. Same 250 ms
+// debounce: a burst of votes collapses into one re-read.
+export function subscribeToTopicReputation(topicId, onUpdate) {
+  if (!topicId || !canReceiveSignals()) {
+    return () => {};
+  }
+  let timer = null;
+  const unsub = subscribeToRealtimeSignals((signalTopic, entityId) => {
+    if (signalTopic !== 'topic.reputation') return;
+    if (entityId && entityId !== topicId) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      onUpdate?.();
+    }, 250);
+  });
+  return () => {
+    if (timer) clearTimeout(timer);
+    unsub();
+  };
+}
+
 // fetchTopicContext reads GET /api/aerun/topics/{id}/context — the topic
 // page's ONE caller-scoped read (draft, subscription, and votes).
 //
