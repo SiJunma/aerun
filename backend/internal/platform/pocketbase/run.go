@@ -140,6 +140,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 			return err
 		}
 		registerAuthMailHooks(se.App)
+		registerEmailChangeConfirmHook(se.App)
 		registerRoutes(se, cfg)
 		// Records every completed identity-provider sign-in, so the chief-admin
 		// handover can accept "sign in with Google again" as proof of identity
@@ -411,6 +412,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/me/auth", listMyAuthMethodsHandler)
 	group.PUT("/me/password", changeMyPasswordHandler).BindFunc(enforceIdempotency)
 	group.PATCH("/me/email", changeMyEmailHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/email/resend", resendEmailChangeHandler).BindFunc(enforceIdempotency)
 	group.DELETE("/me/auth/{provider}", unlinkMyAuthProviderHandler).BindFunc(enforceIdempotency)
 
 	// Sprint 2 identity commands.

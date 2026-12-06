@@ -1030,6 +1030,10 @@
   margin-bottom: 0;
 }
 
+.profile-security-notice {
+  margin-bottom: 0.75rem;
+}
+
 .profile-security-forgot {
   margin-top: 1rem;
   padding-top: 0.85rem;

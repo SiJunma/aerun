@@ -77,6 +77,7 @@ export const AuthProvider = ({ children }) => {
   });
   const [loading, setLoading] = useState(true);
   const [emailUnverified, setEmailUnverified] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
   const [isPendingApproval, setIsPendingApproval] = useState(false);
   // The session restore has settled: until this flips, every effect keyed on
   // identity must wait. Firing them earlier means they run in the GUEST phase of
@@ -297,6 +298,7 @@ export const AuthProvider = ({ children }) => {
           rec.status,
           rec.nickname,
           rec.email,
+          rec.pending_email,
           rec.avatar_url,
           rec.last_selected_character_id,
           JSON.stringify(rec.settings ?? null)
@@ -319,6 +321,7 @@ export const AuthProvider = ({ children }) => {
       setUser(u);
       setProfile(toOwnProfile(rec));
       setEmailUnverified(rec.verified === false);
+      setPendingEmail(rec.pending_email || '');
       setIsPendingApproval(rec.status === 'pending');
       // …and the snapshot is corrected against the server, so nothing here is
       // read-only for the rest of the session.
@@ -327,6 +330,7 @@ export const AuthProvider = ({ children }) => {
       setUser(null);
       setProfile(null);
       setEmailUnverified(false);
+      setPendingEmail('');
       setIsPendingApproval(false);
     }
     // Idempotent: repeating the same set is a no-op, so late onChange events
@@ -752,11 +756,15 @@ export const AuthProvider = ({ children }) => {
   // Re-reads the caller's verification flag: refresh the auth record (which
   // updates `verified` when the token link was already clicked), then correct
   // the unverified flag. Returns true when the account is now verified.
+  // The pending email rides along: the same refresh is how the banner learns
+  // a change was just requested (SecurityTab calls this after a pending
+  // request) or confirmed elsewhere.
   const checkVerificationStatus = useCallback(async () => {
     try {
       const authData = await pb.collection('users').authRefresh();
       const verified = authData?.record?.verified !== false;
       setEmailUnverified(!verified);
+      setPendingEmail(authData?.record?.pending_email || '');
       if (verified && authData?.record) {
         setProfile(toOwnProfile(authData.record));
         setIsPendingApproval(authData.record.status === 'pending');
@@ -1616,6 +1624,7 @@ export const AuthProvider = ({ children }) => {
     checkVerificationStatus,
     emailUnverified,
     setEmailUnverified,
+    pendingEmail,
     isPendingApproval,
     canPostGlobally,
     logout,
@@ -1642,7 +1651,7 @@ export const AuthProvider = ({ children }) => {
     user, profile, meRole, authError, isRootAdmin, settings, loading, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, registerWithEmail, loginWithEmail, resetPassword,
-    resendVerificationEmail, checkVerificationStatus, emailUnverified, isPendingApproval, canPostGlobally, logout,
+    resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,
     updateSettings, updateProfile, applyOwnAvatarUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
     dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,
     activeUserIds, isUserOnline

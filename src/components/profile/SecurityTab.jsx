@@ -17,7 +17,7 @@ import ForumSpinner from '../common/ForumSpinner';
  * SecurityTab manages the caller's sign-in methods (Google OAuth, password, email).
  */
 const SecurityTab = () => {
-  const { user } = useAuth();
+  const { user, checkVerificationStatus } = useAuth();
   const { t } = useI18n();
   const { showToast } = useToast();
 
@@ -53,14 +53,21 @@ const SecurityTab = () => {
 
   if (!user) return null;
 
+  // `successKey` may be a function of the action's result, so a toast can
+  // depend on what the server did — the email change reports a sent letter
+  // with one key and an applied address with another. The result is returned
+  // on success (false on failure) so callers can read server-reported state.
   const run = async (key, action, successKey) => {
     setBusy(key);
     setError(null);
     try {
-      await action();
-      showToast(t(successKey), 'success');
+      const result = await action();
+      const resolvedKey = typeof successKey === 'function' ? successKey(result) : successKey;
+      showToast(t(resolvedKey), 'success');
       await load();
-      return true;
+      // Void actions keep the old boolean contract; an action that returns a
+      // payload hands it to the caller instead.
+      return result === undefined ? true : result;
     } catch (err) {
       console.error('[SecurityTab]', key, err);
       setError(err?.message || 'Request failed');
@@ -108,7 +115,16 @@ const SecurityTab = () => {
     run('email', () => changeMyEmail({
       email: emailInput,
       currentPassword,
-    }), 'auth_email_changed').then((ok) => { if (ok) setCurrentPassword(''); });
+    }), (res) => (res?.email_change_pending ? 'auth_email_change_sent' : 'auth_email_changed'))
+      .then((res) => {
+        if (!res) return;
+        if (res.email_change_pending) {
+          // Refresh the auth record so the site-wide banner picks up the
+          // pending address right away, not on the next reload.
+          checkVerificationStatus().catch(() => {});
+        }
+        setCurrentPassword('');
+      });
   };
 
   if (loading && !auth) {
@@ -320,7 +336,21 @@ const SecurityTab = () => {
             <Mail size={16} aria-hidden="true" />
             <span>{t('profile.auth_change_email')}</span>
           </div>
-          <p className="ui-form__hint">{t('profile.auth_email_change_desc')}</p>
+          <p className="ui-form__hint">
+            {auth?.mailEnabled
+              ? t('profile.auth_email_change_desc')
+              : t('profile.auth_email_change_mail_disabled')}
+          </p>
+          {auth?.pendingEmail && (
+            <div className="ui-notice profile-security-notice" role="status">
+              {t('profile.auth_email_change_pending', { email: auth.pendingEmail })}
+            </div>
+          )}
+          {auth?.mailEnabled && !auth?.hasPassword && (
+            <div className="ui-notice ui-notice--warning profile-security-notice" role="status">
+              {t('profile.auth_email_needs_password')}
+            </div>
+          )}
           <form className="ui-form" onSubmit={handleChangeEmail}>
             <div className="ui-form__group">
               <label htmlFor="sec-email-input" className="ui-form__label">
@@ -332,7 +362,7 @@ const SecurityTab = () => {
                 className="ui-form__control"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                disabled={busy === 'email'}
+                disabled={busy === 'email' || !auth?.mailEnabled}
               />
             </div>
             {auth?.hasPassword && (
@@ -347,7 +377,7 @@ const SecurityTab = () => {
                   className="ui-form__control"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  disabled={busy === 'email'}
+                  disabled={busy === 'email' || !auth?.mailEnabled}
                 />
               </div>
             )}
@@ -355,7 +385,7 @@ const SecurityTab = () => {
               <button
                 type="submit"
                 className="ui-btn ui-btn--primary"
-                disabled={busy === 'email' || !emailInput || emailInput === auth?.email}
+                disabled={busy === 'email' || !emailInput || emailInput === auth?.email || !auth?.mailEnabled || (auth?.mailEnabled && !auth?.hasPassword)}
               >
                 {busy === 'email' ? <ForumSpinner size="sm" /> : t('common.save')}
               </button>

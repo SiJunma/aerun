@@ -3,6 +3,7 @@ import { Container, Button, Alert } from 'react-bootstrap';
 import { Mail, RefreshCw, Send, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import { resendEmailChange } from '../../api/account-credentials';
 import ForumSpinner from './ForumSpinner';
 
 // EmailVerificationBanner — the honest resend control.
@@ -15,7 +16,7 @@ import ForumSpinner from './ForumSpinner';
 // mail_sent=true; a 503/502 (mail off, relay down) renders the error text
 // instead of a green checkmark.
 const EmailVerificationBanner = () => {
-  const { user, emailUnverified, resendVerificationEmail, checkVerificationStatus } = useAuth();
+  const { user, emailUnverified, pendingEmail, resendVerificationEmail, checkVerificationStatus } = useAuth();
   const { t } = useI18n();
 
   const [resending, setResending] = useState(false);
@@ -23,6 +24,11 @@ const EmailVerificationBanner = () => {
   const [cooldown, setCooldown] = useState(0);
   const [sentSuccess, setSentSuccess] = useState(false);
   const [sendError, setSendError] = useState('');
+  // The pending-email variant: a change was requested and the new address
+  // is not confirmed yet. Same banner shape, same cooldown, own resend.
+  const [resendingChange, setResendingChange] = useState(false);
+  const [sentChangeSuccess, setSentChangeSuccess] = useState(false);
+  const [changeError, setChangeError] = useState('');
 
   useEffect(() => {
     let timer = null;
@@ -74,8 +80,50 @@ const EmailVerificationBanner = () => {
     }
   };
 
-  // After all hooks: a non-member never sees the banner.
-  if (!user || !emailUnverified) return null;
+  const handleResendChange = async () => {
+    if (cooldown > 0 || resendingChange) return;
+    setResendingChange(true);
+    setChangeError('');
+    try {
+      const res = await resendEmailChange();
+      if (res?.mail_sent !== true) {
+        throw new Error(res?.mail_error || t('auth.email_change_resend_failed') || 'Could not send the confirmation letter');
+      }
+      setSentChangeSuccess(true);
+      setCooldown(60); // 60 seconds rate limit
+    } catch (err) {
+      console.error('[Resend Email Change Error]', err);
+      setSentChangeSuccess(false);
+      setChangeError(err?.message || t('auth.email_change_resend_failed') || 'Could not send the confirmation letter');
+    } finally {
+      setResendingChange(false);
+    }
+  };
+
+  // Two reasons to show, one banner. The verification case wins when both
+  // are true (an unverified account cannot have confirmed anything yet);
+  // the pending case is the requested email change whose letter is unopened.
+  const isPendingChange = !emailUnverified && !!pendingEmail;
+  const bannerTitle = isPendingChange
+    ? (t('auth.email_change_pending_title') || 'New email not confirmed')
+    : (t('auth.email_verification_required') || 'Email Verification Required');
+  const bannerDesc = isPendingChange
+    ? (t('auth.email_change_pending_desc', { email: pendingEmail }) || `We sent a confirmation letter to ${pendingEmail}. Your current address stays in place until you follow the link.`)
+    : (t('auth.email_verification_desc', { email: user.email }) || `Please verify your email address (${user.email}) to unlock full forum permissions.`);
+  const bannerSent = isPendingChange ? sentChangeSuccess : sentSuccess;
+  const bannerSentText = isPendingChange
+    ? (t('auth.email_change_resent') || 'A new confirmation letter has been sent.')
+    : (t('auth.verification_email_sent') || 'A new verification link has been sent to your email.');
+  const bannerError = isPendingChange ? changeError : sendError;
+  const bannerErrorLabel = isPendingChange
+    ? (t('auth.email_change_resend_failed') || 'Could not send the confirmation letter')
+    : (t('auth.verification_email_failed') || 'Could not send the verification email');
+  const handleResendBanner = isPendingChange ? handleResendChange : handleResend;
+  const resendingBanner = isPendingChange ? resendingChange : resending;
+
+  // After all hooks: a non-member never sees the banner, and a member with
+  // a confirmed address and nothing pending never does either.
+  if (!user || (!emailUnverified && !pendingEmail)) return null;
 
   return (
     <Container className="email-verification-banner-wrapper py-2">
@@ -90,21 +138,21 @@ const EmailVerificationBanner = () => {
           </div>
           <div>
             <div className="email-verification-title fs-6 d-flex align-items-center gap-2">
-              {t('auth.email_verification_required') || 'Email Verification Required'}
+              {bannerTitle}
             </div>
             <div className="email-verification-desc mt-1">
-              {t('auth.email_verification_desc', { email: user.email }) || `Please verify your email address (${user.email}) to unlock full forum permissions.`}
+              {bannerDesc}
             </div>
-            {sentSuccess && (
+            {bannerSent && (
               <div className="email-verification-success mt-1 d-flex align-items-start gap-1">
                 <CheckCircle size={14} />
-                <span>{t('auth.verification_email_sent') || 'A new verification link has been sent to your email.'}</span>
+                <span>{bannerSentText}</span>
               </div>
             )}
-            {sendError && (
+            {bannerError && (
               <Alert variant="danger" className="py-1 px-2 small mt-2 mb-0 d-flex align-items-center gap-2">
                 <AlertTriangle size={14} className="flex-shrink-0" />
-                <span>{t('auth.verification_email_failed') || 'Could not send the verification email'}: {sendError}</span>
+                <span>{bannerErrorLabel}: {bannerError}</span>
               </Alert>
             )}
           </div>
@@ -114,10 +162,10 @@ const EmailVerificationBanner = () => {
           <Button
             size="sm"
             className="email-verification-btn-primary d-flex align-items-center gap-2 px-3 shadow-sm border-0"
-            onClick={handleResend}
-            disabled={resending || cooldown > 0}
+            onClick={handleResendBanner}
+            disabled={resendingBanner || cooldown > 0}
           >
-            {resending ? (
+            {resendingBanner ? (
               <ForumSpinner size="sm" />
             ) : (
               <Send size={15} />
