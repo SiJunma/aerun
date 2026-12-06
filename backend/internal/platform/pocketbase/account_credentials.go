@@ -349,7 +349,10 @@ func changeMyEmailHandler(e *core.RequestEvent) error {
 		return internalError("users collection is unavailable", err)
 	}
 	if _, err := e.App.FindAuthRecordByEmail(users, email); err == nil {
-		return conflictError("an account with this email already exists")
+		// Worded so the client's auth-error mapper recognises it
+		// (auth-errors.js: "email already registered") and shows the
+		// translated text instead of this English message.
+		return conflictError("this email is already registered")
 	}
 
 	hasPassword, providers, err := accountAuthState(e.App, record)

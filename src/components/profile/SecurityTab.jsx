@@ -12,6 +12,7 @@ import {
 } from '../../api/account-credentials';
 import { Key, Mail } from 'lucide-react';
 import ForumSpinner from '../common/ForumSpinner';
+import { describeAuthError } from '../../utils/auth-errors';
 
 /**
  * SecurityTab manages the caller's sign-in methods (Google OAuth, password, email).
@@ -112,10 +113,19 @@ const SecurityTab = () => {
 
   const handleChangeEmail = (e) => {
     e.preventDefault();
-    run('email', () => changeMyEmail({
-      email: emailInput,
-      currentPassword,
-    }), (res) => (res?.email_change_pending ? 'auth_email_change_sent' : 'auth_email_changed'))
+    run('email', async () => {
+      try {
+        return await changeMyEmail({
+          email: emailInput,
+          currentPassword,
+        });
+      } catch (err) {
+        // A taken address comes back as 409; the shared auth-error mapper
+        // turns it into the translated "already registered" text instead of
+        // the raw server message (RegisterForm uses the same fallback).
+        throw new Error(describeAuthError(err, t) || err?.message || 'Request failed');
+      }
+    }, (res) => (res?.email_change_pending ? 'auth_email_change_sent' : 'auth_email_changed'))
       .then((res) => {
         if (!res) return;
         if (res.email_change_pending) {

@@ -290,6 +290,11 @@ func TestChangeEmailRules(t *testing.T) {
 	if status != http.StatusConflict {
 		t.Fatalf("an email already in use must be 409, got %d: %s", status, payload)
 	}
+	// The wording is the client mapper's contract: auth-errors.js recognises
+	// "already registered" and shows the translated text for it.
+	if !strings.Contains(string(payload), "already registered") {
+		t.Fatalf("the conflict must name the taken address in the mapper's words: %s", payload)
+	}
 
 	// Without the current password nothing changes.
 	status, payload, _ = categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/me/email",
