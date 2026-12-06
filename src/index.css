@@ -20,7 +20,7 @@
   --footer-border: #c6ccd2;
   --theme-invert: none;
   /* Form Elements */
-  --input-bg: #ffffff;
+  --input-bg: #fbfbfb;
   --input-border: #c6ccd2;
   --input-text: #212529;
   --input-placeholder: #6c757d;
@@ -4933,6 +4933,7 @@ kbd {
     animation-duration: 3s !important;
   }
 }
+
 /* Shared tooltip bubble — the same look as the reaction tooltip
  * (.reaction-tooltip in topic-view.css composes this class). The bubble
  * itself carries only the visuals; positioning comes from
