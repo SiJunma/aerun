@@ -40,7 +40,6 @@ const ProfileDashboardLayout = ({
     viewedProfile,
     isOwn,
     isLimitedProfile,
-    canDeleteUsers,
   } = profileData;
 
   const activeItem = useMemo(() => {
@@ -162,9 +161,6 @@ const ProfileDashboardLayout = ({
                 uid={targetUid}
                 profileData={profileData}
                 onRequestConfirm={onRequestConfirm}
-                onDeleteAllPosts={
-                  canDeleteUsers ? postsState.handleDeleteAllPosts : undefined
-                }
               />
             )}
           </div>
