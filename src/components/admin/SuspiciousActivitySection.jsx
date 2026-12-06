@@ -66,7 +66,7 @@ export default function SuspiciousActivitySection({ anomalies, onSelectIP }) {
                     <td>
                       <button
                         type="button"
-                        className="admin-btn admin-btn--secondary admin-btn--sm"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
                         onClick={() => onSelectIP && onSelectIP(item.ip, item.ip_hash)}
                       >
                         {t('admin.visits.suspicious.inspect_dossier', 'Inspect Dossier')}
@@ -119,7 +119,7 @@ export default function SuspiciousActivitySection({ anomalies, onSelectIP }) {
                     <td>
                       <button
                         type="button"
-                        className="admin-btn admin-btn--secondary admin-btn--sm"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
                         onClick={() => onSelectIP && onSelectIP(item.ip, item.ip_hash)}
                       >
                         {t('admin.visits.suspicious.inspect_dossier', 'Inspect Dossier')}
@@ -203,7 +203,7 @@ export default function SuspiciousActivitySection({ anomalies, onSelectIP }) {
                     <td>
                       <button
                         type="button"
-                        className="admin-btn admin-btn--secondary admin-btn--sm"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
                         onClick={() => onSelectIP && onSelectIP(item.ip, item.ip_hash)}
                       >
                         {t('admin.visits.suspicious.inspect_dossier', 'Inspect Dossier')}

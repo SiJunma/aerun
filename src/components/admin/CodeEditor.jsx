@@ -154,12 +154,12 @@ const CodeEditor = ({
       }`}
     >
       <div className="designs-code-field__header">
-        <label className="admin-form__label" htmlFor={id}>
+        <label className="ui-form__label" htmlFor={id}>
           {label}
         </label>
         <button
           type="button"
-          className="admin-btn admin-btn--secondary admin-btn--sm"
+          className="ui-btn ui-btn--secondary ui-btn--sm"
           onClick={handleBeautifyClick}
         >
           <Wand2 size={15} />
@@ -183,7 +183,7 @@ const CodeEditor = ({
 
       {errorMessage && (
         <div
-          className={`admin-notice admin-notice--${severity}`}
+          className={`ui-notice ui-notice--${severity}`}
           role="alert"
         >
           {errorMessage}

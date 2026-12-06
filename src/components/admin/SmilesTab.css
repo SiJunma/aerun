@@ -1,6 +1,6 @@
 /* Admin Smiles tab (Forum Content -> Smiles).
-   Shared admin primitives (cards, buttons, switches, forms, notices) live in
-   admin.css; only the two-column layout, group list and smile cards live here. */
+   Shared UI primitives (cards, buttons, switches, forms, notices) live in
+   src/styles/ui.css; only the two-column layout, group list and smile cards live here. */
 
 .smiles-admin-tab {
   gap: 1.25rem;

@@ -145,11 +145,11 @@ const FaviconUploader = ({
         </div>
 
         {mode === 'preview' ? (
-          <div className="admin-actions">
+          <div className="ui-actions">
             <button
               type="button"
               id={id}
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={disabled || uploading}
               onClick={() => fileInputRef.current?.click()}
             >
@@ -158,7 +158,7 @@ const FaviconUploader = ({
             </button>
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={disabled || uploading}
               onClick={() => {
                 setError('');
@@ -172,7 +172,7 @@ const FaviconUploader = ({
             {Boolean(value) && (
               <button
                 type="button"
-                className="admin-btn admin-btn--secondary admin-btn--danger"
+                className="ui-btn ui-btn--secondary ui-btn--danger"
                 disabled={disabled || uploading}
                 onClick={handleClearClick}
               >
@@ -186,7 +186,7 @@ const FaviconUploader = ({
             <input
               id={id}
               type="url"
-              className="admin-form__control favicon-uploader__input"
+              className="ui-form__control favicon-uploader__input"
               value={urlInput}
               placeholder="https://..."
               disabled={disabled || uploading}
@@ -205,7 +205,7 @@ const FaviconUploader = ({
             />
             <button
               type="button"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               disabled={disabled || uploading}
               onClick={handleUrlConfirm}
             >
@@ -213,7 +213,7 @@ const FaviconUploader = ({
             </button>
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={disabled || uploading}
               onClick={() => {
                 setError('');
@@ -226,11 +226,11 @@ const FaviconUploader = ({
         )}
       </div>
 
-      <div className="admin-form__hint">
+      <div className="ui-form__hint">
         {t('admin.settings.favicon_upload_help')}
       </div>
 
-      {error && <div className="admin-form__error">{error}</div>}
+      {error && <div className="ui-form__error">{error}</div>}
 
       <input
         ref={fileInputRef}

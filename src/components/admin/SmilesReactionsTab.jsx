@@ -77,7 +77,7 @@ export default function SmilesReactionsTab({
   };
 
   return (
-    <div className="admin-stack">
+    <div className="ui-stack">
       {canManageSmiles && canManageReactions && (
         <div className="reactions-admin-subtabs" role="tablist">
           <button
@@ -118,9 +118,9 @@ export default function SmilesReactionsTab({
         onHide={() => setQuickAdd((prev) => ({ ...prev, show: false }))}
         title={t('admin.smiles.add_to_reactions')}
       >
-        <form className="admin-form" onSubmit={handleQuickAddSubmit}>
+        <form className="ui-form" onSubmit={handleQuickAddSubmit}>
           {quickAdd.smile && (
-            <div className="admin-actions">
+            <div className="ui-actions">
               <div className="smiles-admin-upload-preview">
                 <img src={resolveSmileUrl(quickAdd.smile.image_url)} alt={quickAdd.smile.code} />
               </div>
@@ -128,13 +128,13 @@ export default function SmilesReactionsTab({
             </div>
           )}
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="quick-rx-group">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="quick-rx-group">
               {t('admin.reactions.group_label')}
             </label>
             <select
               id="quick-rx-group"
-              className="admin-form__select"
+              className="ui-form__select"
               value={quickAdd.groupId}
               onChange={(e) => setQuickAdd((prev) => ({ ...prev, groupId: e.target.value }))}
               required
@@ -148,40 +148,40 @@ export default function SmilesReactionsTab({
           </div>
 
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="quick-rx-en">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="quick-rx-en">
                 {t('admin.reactions.label_en')}
               </label>
               <input
                 id="quick-rx-en"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={quickAdd.nameEn}
                 onChange={(e) => setQuickAdd((prev) => ({ ...prev, nameEn: e.target.value }))}
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="quick-rx-ru">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="quick-rx-ru">
                 {t('admin.reactions.label_ru')}
               </label>
               <input
                 id="quick-rx-ru"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={quickAdd.nameRu}
                 onChange={(e) => setQuickAdd((prev) => ({ ...prev, nameRu: e.target.value }))}
               />
             </div>
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="quick-rx-kw">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="quick-rx-kw">
               {t('admin.reactions.keywords_label')}
             </label>
             <input
               id="quick-rx-kw"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={quickAdd.keywords}
               onChange={(e) => setQuickAdd((prev) => ({ ...prev, keywords: e.target.value }))}
             />
@@ -190,14 +190,14 @@ export default function SmilesReactionsTab({
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setQuickAdd((prev) => ({ ...prev, show: false }))}
             >
               {t('common.cancel')}
             </button>
             <button
               type="submit"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               disabled={quickAdd.submitting || !quickAdd.groupId}
             >
               {t('common.save')}

@@ -227,7 +227,7 @@
 | `components/layout/Layout.jsx` | 0 | 7 (2 `Container` + 5 утилит футера) | — | full-width для `/admin` готов (CP-1.1); остаток — хвост Этапа 1 (Спринт B) |
 | `components/modals/TransferRootModal.jsx` | 0 | 43 (38 + 5) | — | не начато (модалка админки) |
 
-Готово после реорга: сайдбар и навигация (`AdminSidebar`, конфиг навигации, тест `test:admin-nav-config`), полноширинный лейаут (`Layout.jsx`, CP-1.1), система `.admin-card` на переменных темы (0 hex в `AdminSidebar.css`). Не начато: все 5 таблиц и внутренности табов — см. Спринт H.
+Готово после реорга: сайдбар и навигация (`AdminSidebar`, конфиг навигации, тест `test:admin-nav-config`), полноширинный лейаут (`Layout.jsx`, CP-1.1), система `.ui-card` на переменных темы (0 hex в `src/styles/ui.css`). Не начато: все 5 таблиц и внутренности табов — см. Спринт H.
 
 #### Два бага из аудита — ИСПРАВЛЕНО в `2e574979`
 
@@ -236,7 +236,7 @@
 
 #### Правило 1. Уход от жёстких HTML-таблиц к гибким гридам
 Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) больше не используются для раскладки страниц. Паттерн замены — тот же, что уже применён на главной/категории/топике: CSS grid с колонками (`forum-index.css`, `forum-view.css`, `topic-row.css`), на ≤768px — перестройка в карточки, а не горизонтальный скролл таблицы. Инвентарь таблиц (всего 131 тег в 5 файлах):
-- `AdminPage.jsx` — 5 таблиц (81 тег): пользователи, роли, группы категорий, категории (с инлайн-редактированием строк), аудит-лог. Все — в гриды/карточки, по одной таблице за заход; `table-active` у редактируемой строки → state-класс `.is-editing`. Таблицы — `<Table hover responsive>` (это горизонтальный скролл на мобильных, а не адаптив); лежат внутри `.admin-card` (обёртка уже готова, мигрировать таблицу, а не карточку). Пересчитано 2026-11-18 — без изменений.
+- `AdminPage.jsx` — 5 таблиц (81 тег): пользователи, роли, группы категорий, категории (с инлайн-редактированием строк), аудит-лог. Все — в гриды/карточки, по одной таблице за заход; `table-active` у редактируемой строки → state-класс `.is-editing`. Таблицы — `<Table hover responsive>` (это горизонтальный скролл на мобильных, а не адаптив); лежат внутри `.ui-card` (обёртка уже готова, мигрировать таблицу, а не карточку). Пересчитано 2026-11-18 — без изменений.
 - `MembersPage.jsx` — 1 таблица (20 тегов): список участников. В грид; `data-label` для мобильной вёрстки сохранить как есть (он уже есть и работает как подписи ячеек в карточном виде); `.members-table-*` (`index.css:507–566`) переезжает в новый модуль стилей.
 - `ProfilePage.jsx` — 1 таблица (16 тегов): история репутации. В грид/список.
 - `RichEditor.jsx:1546–1553` — таблица хоткеев в модалке (4 тега). В `<dl>`/грид, не в `<table>`.
@@ -510,15 +510,15 @@ SPEC: `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md` + мини-специ
 Реорг ВЛИТ в `feature/theming` (HEAD `68bb9bc`, мерж `68bb9bc`). Ветка `feature/admin-reorg` больше не направление работы — сверяться не с чем, работать только здесь. Отчёт о том, что построено, — `markdowns/DONE_ADMIN_PAGE_REORGANIZATION.md`; структура и Этапы 2–4 — `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md`.
 
 Что уже готово (не трогать, не переделывать):
-- Обёртка: двухколоночный лейаут `#admin-page.admin-dashboard-layout`, `AdminSidebar` (десктопный collapsible-сайдбар + мобильный Offcanvas), конфиг навигации (`src/config/adminNavigation.js`, `src/navigation/adminNavigationConfig.js`), тест `test:admin-nav-config`.
+- Обёртка: двухколоночный лейаут `#admin-page.ui-dashboard-layout`, `AdminSidebar` (десктопный collapsible-сайдбар + мобильный Offcanvas), конфиг навигации (`src/config/adminNavigation.js`, `src/navigation/adminNavigationConfig.js`), тест `test:admin-nav-config`.
 - Полноширинный лейаут: `Layout.jsx` — для `/admin` рендерит `.admin-main-fullwidth` + `.admin-viewport-wrapper`, футер скрыт (CP-1.1, проверено).
-- Карточки: общая система `.admin-card` (`__header`/`__body`/`__footer`/`__title`, модификатор `--spacing`) в `src/components/admin/AdminSidebar.css` — на переменных темы (`var(--card-bg)` и т.д.), hex нет. Поверхности уже лежат внутри `.admin-card` — мигрировать содержимое, а не карточку. Вторую карточную систему не изобретать.
+- Карточки: общая система `.ui-card` (`__header`/`__body`/`__footer`/`__title`, модификатор `--spacing`) в `src/styles/ui.css` — на переменных темы (`var(--card-bg)` и т.д.), hex нет. Поверхности уже лежат внутри `.ui-card` — мигрировать содержимое, а не карточку. Вторую карточную систему не изобретать.
 - `AdminSidebar.jsx`: 0 инлайн-стилей, 0 Bootstrap-утилит. Остались только 3 RB-тега (`Offcanvas`, `OverlayTrigger`, `Tooltip`) — их замена на свои компоненты входит в этот спринт, в конце, а не в начале.
 
 Что осталось (этот спринт, по одному табу за раз):
 - 5 таблиц `<Table hover responsive>` → гриды/карточки (шаг 6 плейбука): users, roles, category groups, categories (с инлайн-редактированием строк), audit log. `responsive` у `<Table>` — это горизонтальный скролл на мобильных, а не адаптив: цель — перестройка в карточки на ≤768px, без скролла таблицы. `table-active` у редактируемой строки → state-класс `.is-editing`. Audit log — только разметка таблицы; поведение (пагинация, обновление, детали) — отдельный документ `markdowns/SPEC_REFACTOR_AUDIT_LOGS.md`, до темизации таба.
 - Табы по одному: users (массовое выделение чекбоксами — поведение сохранить), roles (редактор ролей), categories (группы + категории, инлайн-редактирование), audit log, settings, designs, email templates.
-- `DesignsTab`: сетка дизайнов сейчас на Bootstrap `Row`/`Col`/`Card` (`Row className="g-4"`, `Col md={6} lg={4}`, `Card shadow-sm h-100`) → свой грид + `.admin-card`. Целевой DOM в приложении исправлен: `.design-card` там больше нет.
+- `DesignsTab`: сетка дизайнов сейчас на Bootstrap `Row`/`Col`/`Card` (`Row className="g-4"`, `Col md={6} lg={4}`, `Card shadow-sm h-100`) → свой грид + `.ui-card`. Целевой DOM в приложении исправлен: `.design-card` там больше нет.
 - `EmailTemplatesSettings`: формы шаблонов (`Card`/`Alert`/`Form` из react-bootstrap) → свои классы.
 - Модалки админки (`TransferRootModal` и диалоги удаления/передачи из `AdminPage`) — в конце спринта, вместе с заменой `Offcanvas`/`Tooltip` в сайдбаре.
 
@@ -972,31 +972,31 @@ ProfilePage — вторая по сложности страница (1802 ст
 
 Админка менее приоритетна для кастомизации пользовательскими темами, но должна быть адресуемой через CSS (администратор может захотеть стилизовать её под свой форум).
 
-Навигация панели построена на полноэкранном дашборде с двухколоночным лейаутом (`admin-dashboard-layout`), адаптивным сайдбаром (`AdminSidebar`: десктопный collapsible-сайдбар + мобильный Offcanvas drawer) и семантическими BEM-классами.
+Навигация панели построена на полноэкранном дашборде с двухколоночным лейаутом (`ui-dashboard-layout`), адаптивным сайдбаром (`AdminSidebar`: десктопный collapsible-сайдбар + мобильный Offcanvas drawer) и общими BEM-классами `.ui-*`.
 
-Статус 2026-11-18 (реорг влит, HEAD `68bb9bc`): обёртка готова — сайдбар, навигация, full-width (`Layout.jsx`, CP-1.1), система `.admin-card`. Содержимое табов — ещё таблицы `<Table hover responsive>` (5 штук, 81 тег); целевые классы ниже (`.admin-user-item`, `.admin-category-item` и т.д.) пока НЕ существуют в коде — их создаёт этот спринт, не искать их в текущей разметке.
+Статус 2026-11-18 (реорг влит, HEAD `68bb9bc`): обёртка готова — сайдбар, навигация, full-width (`Layout.jsx`, CP-1.1), система `.ui-card`. Содержимое табов — ещё таблицы `<Table hover responsive>` (5 штук, 81 тег); целевые классы ниже (`.admin-user-item`, `.admin-category-item` и т.д.) пока НЕ существуют в коде — их создаёт этот спринт, не искать их в текущей разметке.
 
 ```html
-<div id="admin-page" class="admin-dashboard-layout">
+<div id="admin-page" class="ui-dashboard-layout">
   <!-- Десктопный сайдбар (>=992px) -->
-  <aside id="admin-sidebar" class="admin-sidebar [admin-sidebar--collapsed | admin-sidebar--expanded]">
-    <div class="admin-sidebar__header">
-      <button class="admin-sidebar__toggle-btn" aria-label="Toggle sidebar">...</button>
-      <h2 class="admin-sidebar__title">...</h2>
+  <aside id="admin-sidebar" class="ui-sidebar [ui-sidebar--collapsed | ui-sidebar--expanded]">
+    <div class="ui-sidebar__header">
+      <button class="ui-sidebar__toggle-btn" aria-label="Toggle sidebar">...</button>
+      <h2 class="ui-sidebar__title">...</h2>
     </div>
-    <nav class="admin-sidebar__nav" aria-label="...">
-      <div class="admin-sidebar__group [is-collapsed | is-open]" data-group="{groupId}">
-        <button class="admin-sidebar__group-header" aria-expanded="[true|false]">
-          <span class="admin-sidebar__group-title">
-            <svg class="admin-sidebar__group-icon">...</svg>
+    <nav class="ui-sidebar__nav" aria-label="...">
+      <div class="ui-sidebar__group [is-collapsed | is-open]" data-group="{groupId}">
+        <button class="ui-sidebar__group-header" aria-expanded="[true|false]">
+          <span class="ui-sidebar__group-title">
+            <svg class="ui-sidebar__group-icon">...</svg>
             <span>...</span>
           </span>
-          <svg class="admin-sidebar__group-chevron [admin-sidebar__group-chevron--collapsed]">...</svg>
+          <svg class="ui-sidebar__group-chevron [ui-sidebar__group-chevron--collapsed]">...</svg>
         </button>
-        <div class="admin-sidebar__group-items">
-          <button class="admin-nav-item [admin-nav-item--active is-active]" data-tab="{tabPath}">
-            <span class="admin-nav-item__icon"><svg>...</svg></span>
-            <span class="admin-nav-item__label">...</span>
+        <div class="ui-sidebar__group-items">
+          <button class="ui-nav-item [ui-nav-item--active is-active]" data-tab="{tabPath}">
+            <span class="ui-nav-item__icon"><svg>...</svg></span>
+            <span class="ui-nav-item__label">...</span>
           </button>
         </div>
       </div>
@@ -1004,30 +1004,30 @@ ProfilePage — вторая по сложности страница (1802 ст
   </aside>
 
   <!-- Мобильный Offcanvas drawer (<992px) -->
-  <div class="offcanvas offcanvas-start admin-offcanvas">
-    <div class="offcanvas-header admin-offcanvas__header">
-      <div class="offcanvas-title admin-offcanvas__title">...</div>
+  <div class="offcanvas offcanvas-start ui-offcanvas">
+    <div class="offcanvas-header ui-offcanvas__header">
+      <div class="offcanvas-title ui-offcanvas__title">...</div>
       <button class="btn-close">...</button>
     </div>
-    <div class="offcanvas-body admin-offcanvas__body">
-      <nav class="admin-sidebar__nav">
-        <!-- Та же структура групп и элементов .admin-sidebar__group -->
+    <div class="offcanvas-body ui-offcanvas__body">
+      <nav class="ui-sidebar__nav">
+        <!-- Та же структура групп и элементов .ui-sidebar__group -->
       </nav>
     </div>
   </div>
 
   <!-- Основная область контента -->
-  <div class="admin-dashboard-content">
+  <div class="ui-dashboard-content">
     <!-- Мобильная плашка переключения меню (<992px) -->
-    <div class="admin-mobile-toggle-bar">
+    <div class="ui-mobile-toggle-bar">
       <button class="admin-mobile-toggle-btn" aria-label="...">
-        <svg class="admin-mobile-toggle-icon">...</svg>
+        <svg class="ui-mobile-toggle-icon">...</svg>
         <span>...</span>
       </button>
-      <span class="admin-mobile-toggle-current">...</span>
+      <span class="ui-mobile-toggle-current">...</span>
     </div>
 
-    <div class="admin-dashboard-body">
+    <div class="ui-dashboard-body">
       <nav id="admin-breadcrumbs" class="forum-breadcrumbs">...</nav>
 
       <!-- Active tab content -->
@@ -1039,13 +1039,13 @@ ProfilePage — вторая по сложности страница (1802 ст
       <div class="admin-designs-tab">
         <div class="admin-designs-settings">...</div>
         <div class="admin-designs-list">
-          <div class="admin-card" data-design-id="{id}">
-            <div class="admin-card__header">
-              <div class="admin-card__title">...</div>
-              <div class="admin-card__status">...</div>
+          <div class="ui-card" data-design-id="{id}">
+            <div class="ui-card__header">
+              <div class="ui-card__title">...</div>
+              <div class="ui-card__status">...</div>
             </div>
-            <div class="admin-card__body">...</div>
-            <div class="admin-card__footer">...</div>
+            <div class="ui-card__body">...</div>
+            <div class="ui-card__footer">...</div>
           </div>
         </div>
       </div>

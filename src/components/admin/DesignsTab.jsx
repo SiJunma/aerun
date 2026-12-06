@@ -102,9 +102,9 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
   };
 
   return (
-    <div className="admin-form__group">
-      <span className="admin-form__label">{label}</span>
-      <div className="admin-actions admin-actions--wide">
+    <div className="ui-form__group">
+      <span className="ui-form__label">{label}</span>
+      <div className="ui-actions ui-actions--wide">
         <div className="designs-bg-field__preview">
           {displaySrc ? (
             <a href={displaySrc} target="_blank" rel="noreferrer" title={t('admin.designs.background_view')}>
@@ -114,10 +114,10 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
             <ImageIcon size={18} aria-hidden="true" />
           )}
         </div>
-        <div className="admin-actions">
+        <div className="ui-actions">
           <button
             type="button"
-            className="admin-btn admin-btn--secondary admin-btn--sm"
+            className="ui-btn ui-btn--secondary ui-btn--sm"
             disabled={disabled || uploading}
             onClick={() => inputRef.current?.click()}
           >
@@ -126,7 +126,7 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
           </button>
           {displaySrc && (
             <a
-              className="admin-btn admin-btn--ghost admin-btn--sm"
+              className="ui-btn ui-btn--ghost ui-btn--sm"
               href={displaySrc}
               target="_blank"
               rel="noreferrer"
@@ -137,7 +137,7 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
           {Boolean(value) && (
             <button
               type="button"
-              className="admin-btn admin-btn--ghost admin-btn--sm admin-btn--danger"
+              className="ui-btn ui-btn--ghost ui-btn--sm ui-btn--danger"
               disabled={disabled || uploading}
               onClick={onClear}
             >
@@ -147,7 +147,7 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
           )}
         </div>
       </div>
-      {error && <div className="admin-form__error">{error}</div>}
+      {error && <div className="ui-form__error">{error}</div>}
       <input
         ref={inputRef}
         id={id}
@@ -167,11 +167,11 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
 // switching it on does.
 const OverwriteField = ({ label, overwrite, onToggle, children }) => {
   return (
-    <div className="admin-form__group">
-      <label className="admin-switch">
+    <div className="ui-form__group">
+      <label className="ui-switch">
         <input
           type="checkbox"
-          className="admin-switch__input"
+          className="ui-switch__input"
           checked={Boolean(overwrite)}
           onChange={(e) => onToggle(e.target.checked)}
         />
@@ -906,21 +906,21 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
   const renderSurface1 = () => (
     <>
-      <p className="admin-form__hint">{t('admin.designs.defaults_desc')}</p>
+      <p className="ui-form__hint">{t('admin.designs.defaults_desc')}</p>
       {/* Cards exactly like PushSettingsTab: a section is a card, the form
-          lives in the card body — and there is no outer .admin-form wrapper
+          lives in the card body — and there is no outer .ui-form wrapper
           (the tab itself stacks the cards with its own gap), so no
-          admin-form sits inside another admin-form. */}
-      <section className="admin-card">
-        <div className="admin-card__body admin-form">
-        <div className="admin-form__group">
-          <label className="admin-form__label" htmlFor="defaults-forum-title">
+          ui-form sits inside another ui-form. */}
+      <section className="ui-card">
+        <div className="ui-card__body ui-form">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-forum-title">
             {t('admin.designs.modal_title')}
           </label>
           <input
             id="defaults-forum-title"
             type="text"
-            className="admin-form__control"
+            className="ui-form__control"
             value={settings?.forumName || ''}
             onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
           />
@@ -928,8 +928,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       </div>
         </section>
 
-        <section className="admin-card">
-        <div className="admin-card__body admin-form">
+        <section className="ui-card">
+        <div className="ui-card__body ui-form">
         <CodeEditorField
           id="defaults-header"
           language="html"
@@ -942,8 +942,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       </div>
         </section>
 
-        <section className="admin-card">
-        <div className="admin-card__body admin-form">
+        <section className="ui-card">
+        <div className="ui-card__body ui-form">
         <CodeEditorField
           id="defaults-footer"
           language="html"
@@ -953,8 +953,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           onValidityChange={setS1ValidityFor('footer')}
           minHeight="120px"
         />
-        <div className="admin-form__group">
-          <span className="admin-form__label">{t('admin.designs.footer_preview')}</span>
+        <div className="ui-form__group">
+          <span className="ui-form__label">{t('admin.designs.footer_preview')}</span>
           {settings?.customFooterHtml?.trim() ? (
             <RawHtml className="designs-preview" html={settings.customFooterHtml} />
           ) : (
@@ -964,10 +964,10 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       </div>
         </section>
 
-        <section className="admin-card">
-        <div className="admin-card__body admin-form">
-        <div className="admin-form__group">
-          <label className="admin-form__label" htmlFor="defaults-favicon">
+        <section className="ui-card">
+        <div className="ui-card__body ui-form">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-favicon">
             {t('admin.designs.modal_favicon')}
           </label>
           <FaviconUploader
@@ -982,10 +982,10 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       </div>
         </section>
 
-        <section className="admin-card">
-        <div className="admin-card__body admin-form">
-        <div className="admin-form__group">
-          <label className="admin-form__label" htmlFor="defaults-spinner">
+        <section className="ui-card">
+        <div className="ui-card__body ui-form">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-spinner">
             {t('admin.designs.modal_spinner')}
           </label>
           <SpinnerUploader
@@ -1000,13 +1000,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       </div>
         </section>
 
-        <section className="admin-card">
-        <div className="admin-card__body admin-form">
-          <h3 className="admin-subtitle">{t('admin.settings.identity_placeholders')}</h3>
-          <div className="admin-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
+        <section className="ui-card">
+        <div className="ui-card__body ui-form">
+          <h3 className="ui-subtitle">{t('admin.settings.identity_placeholders')}</h3>
+          <div className="ui-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
           <div className="designs-form__row">
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="defaults-placeholder-no-avatar">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="defaults-placeholder-no-avatar">
               {t('admin.settings.placeholder_no_avatar')}
             </label>
             <AvatarUploader
@@ -1021,7 +1021,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             {settings?.noAvatarAvatar && (
               <button
                 type="button"
-                className="admin-btn admin-btn--secondary admin-btn--sm"
+                className="ui-btn ui-btn--secondary ui-btn--sm"
                 onClick={() => handleResetSettingsPlaceholder('no-avatar')}
                 disabled={s1Saving}
               >
@@ -1029,8 +1029,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               </button>
             )}
           </div>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="defaults-placeholder-guest">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="defaults-placeholder-guest">
               {t('admin.settings.placeholder_guest')}
             </label>
             <AvatarUploader
@@ -1045,7 +1045,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             {settings?.guestAvatar && (
               <button
                 type="button"
-                className="admin-btn admin-btn--secondary admin-btn--sm"
+                className="ui-btn ui-btn--secondary ui-btn--sm"
                 onClick={() => handleResetSettingsPlaceholder('guest')}
                 disabled={s1Saving}
               >
@@ -1057,30 +1057,30 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       </div>
         </section>
 
-        <section className="admin-card">
-        <div className="admin-card__body admin-form">
-          <h3 className="admin-subtitle">{t('admin.designs.default_design')}</h3>
-        <div className="admin-form__group">
-          <label className="admin-switch" htmlFor="defaults-allow-custom">
+        <section className="ui-card">
+        <div className="ui-card__body ui-form">
+          <h3 className="ui-subtitle">{t('admin.designs.default_design')}</h3>
+        <div className="ui-form__group">
+          <label className="ui-switch" htmlFor="defaults-allow-custom">
             <input
               type="checkbox"
               id="defaults-allow-custom"
-              className="admin-switch__input"
+              className="ui-switch__input"
               checked={settings?.allowUserCustomDesign ?? true}
               onChange={(e) => setSettings((prev) => ({ ...prev, allowUserCustomDesign: e.target.checked }))}
             />
             <span>{t('admin.settings.allow_user_custom_design')}</span>
           </label>
-          <div className="admin-form__hint">{t('admin.settings.allow_user_custom_design_help')}</div>
+          <div className="ui-form__hint">{t('admin.settings.allow_user_custom_design_help')}</div>
         </div>
 
-        <div className="admin-form__group">
-          <label className="admin-form__label" htmlFor="defaults-default-design">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-default-design">
             {t('admin.settings.default_design')}
           </label>
           <select
             id="defaults-default-design"
-            className="admin-form__select"
+            className="ui-form__select"
             value={settings?.defaultDesignId || 'dark'}
             onChange={(e) => handleDefaultDesignChange(e.target.value)}
           >
@@ -1097,32 +1097,32 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               </optgroup>
             )}
           </select>
-          <div className="admin-form__hint">{t('admin.settings.default_design_help')}</div>
+          <div className="ui-form__hint">{t('admin.settings.default_design_help')}</div>
         </div>
 
-        <div className="admin-form__group">
-          <label className={`admin-switch ${forceToggleDisabled ? 'admin-switch--disabled' : ''}`} htmlFor="defaults-force-design">
+        <div className="ui-form__group">
+          <label className={`ui-switch ${forceToggleDisabled ? 'ui-switch--disabled' : ''}`} htmlFor="defaults-force-design">
             <input
               type="checkbox"
               id="defaults-force-design"
-              className="admin-switch__input"
+              className="ui-switch__input"
               checked={forceSnapshot.designForceEnabled}
               disabled={forceBusy || forceToggleDisabled}
               onChange={(e) => handleForceToggle(e.target.checked)}
             />
             <span>{t('admin.designs.force_toggle_label')}</span>
           </label>
-          <div className="admin-form__hint">{t('admin.designs.force_toggle_help')}</div>
-          {forceToggleHint && <div className="admin-form__hint">{forceToggleHint}</div>}
+          <div className="ui-form__hint">{t('admin.designs.force_toggle_help')}</div>
+          {forceToggleHint && <div className="ui-form__hint">{forceToggleHint}</div>}
         </div>
 
       </div>
         </section>
 
-        <div className="admin-actions">
+        <div className="ui-actions">
           <button
             type="button"
-            className="admin-btn admin-btn--primary"
+            className="ui-btn ui-btn--primary"
             onClick={handleSaveDefaults}
             disabled={s1Saving || s1Validity.header === false || s1Validity.footer === false}
           >
@@ -1160,7 +1160,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         {(surface === 'custom' || surface === 'all') && (
           <button
             type="button"
-            className="admin-btn admin-btn--primary"
+            className="ui-btn ui-btn--primary"
             onClick={() => handleOpenDetail()}
           >
             <PlusCircle size={18} />
@@ -1213,8 +1213,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    className={`admin-btn admin-btn--ghost admin-btn--icon ${
-                      design.isActive ? 'admin-btn--deactivate' : 'admin-btn--activate'
+                    className={`ui-btn ui-btn--ghost ui-btn--icon ${
+                      design.isActive ? 'ui-btn--deactivate' : 'ui-btn--activate'
                     }`}
                     onClick={() => toggleActivate(design)}
                     title={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}
@@ -1224,7 +1224,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--preview"
+                    className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
                     onClick={() => handlePreview(design.id)}
                     title={t('admin.designs.preview')}
                     aria-label={t('admin.designs.preview')}
@@ -1233,7 +1233,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--ghost admin-btn--icon"
+                    className="ui-btn ui-btn--ghost ui-btn--icon"
                     onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
                     title={t('admin.designs.edit')}
                     aria-label={t('admin.designs.edit')}
@@ -1242,7 +1242,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--ghost admin-btn--icon"
+                    className="ui-btn ui-btn--ghost ui-btn--icon"
                     onClick={() => handleClone(design)}
                     title={t('admin.designs.clone')}
                     aria-label={t('admin.designs.clone')}
@@ -1251,7 +1251,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--danger"
+                    className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--danger"
                     onClick={() => handleDelete(design)}
                     title={t('admin.designs.delete')}
                     aria-label={t('admin.designs.delete')}
@@ -1269,7 +1269,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       {/* Surface 3 — built-in (default) designs */}
       {(surface === 'builtin' || surface === 'all') && (
       <section className="designs-surface" aria-label={t('admin.designs.default_designs_title')}>
-        <p className="admin-form__hint">{t('admin.designs.default_designs_desc')}</p>
+        <p className="ui-form__hint">{t('admin.designs.default_designs_desc')}</p>
         {defaultDesigns.length === 0 ? (
           <div className="designs-empty">{t('admin.designs.empty_default_list')}</div>
         ) : (
@@ -1298,7 +1298,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--ghost admin-btn--icon admin-btn--preview"
+                    className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
                     onClick={() => handlePreview(card.id)}
                     title={t('admin.designs.preview')}
                     aria-label={t('admin.designs.preview')}
@@ -1307,17 +1307,17 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--ghost admin-btn--icon"
+                    className="ui-btn ui-btn--ghost ui-btn--icon"
                     onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
                     title={t('admin.designs.edit')}
                     aria-label={t('admin.designs.edit')}
                   >
                     <Edit2 size={16} />
                   </button>
-                  <label className="admin-switch">
+                  <label className="ui-switch">
                     <input
                       type="checkbox"
-                      className="admin-switch__input"
+                      className="ui-switch__input"
                       checked={Boolean(card.showInList)}
                       onChange={() => toggleDefaultShowInList(card)}
                     />
@@ -1339,7 +1339,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         <div className="designs-detail__header">
           <button
             type="button"
-            className="admin-btn admin-btn--ghost"
+            className="ui-btn ui-btn--ghost"
             onClick={handleCloseDetail}
           >
             <ArrowLeft size={18} aria-hidden="true" />
@@ -1352,25 +1352,25 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         </div>
         <section className="designs-surface">
         <form
-          className="admin-form"
+          className="ui-form"
           onSubmit={(e) => {
             e.preventDefault();
             handleSave();
           }}
         >
           {detailLoading && (
-            <div className="admin-muted">{t('common.loading')}</div>
+            <div className="ui-muted">{t('common.loading')}</div>
           )}
           <section className="designs-detail-section" aria-label={t('admin.designs.section_general')}>
           <h5 className="designs-detail-section__title">{t('admin.designs.section_general')}</h5>
           {!isDefaultTarget && (
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-base-theme">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-base-theme">
                 {t('admin.designs.modal_base_theme')}
               </label>
               <select
                 id="design-base-theme"
-                className="admin-form__select"
+                className="ui-form__select"
                 value={form.baseTheme}
                 onChange={(e) => setForm({ ...form, baseTheme: e.target.value })}
               >
@@ -1378,21 +1378,21 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 <option value="light">{builtinThemeLabel('light')}</option>
                 <option value="neutral">{builtinThemeLabel('neutral')}</option>
               </select>
-              <div className="admin-form__hint">
+              <div className="ui-form__hint">
                 {t('admin.designs.modal_base_theme_help')}
               </div>
             </div>
           )}
 
-          <div className="admin-form__group">
+          <div className="ui-form__group">
             <label
-              className={`admin-switch ${showInListDisabled ? 'admin-switch--disabled' : ''}`}
+              className={`ui-switch ${showInListDisabled ? 'ui-switch--disabled' : ''}`}
               htmlFor="show-in-list"
             >
               <input
                 type="checkbox"
                 id="show-in-list"
-                className="admin-switch__input"
+                className="ui-switch__input"
                 disabled={showInListDisabled}
                 checked={showInListDisabled ? false : form.showInList}
                 onChange={(e) => setForm({ ...form, showInList: e.target.checked })}
@@ -1400,20 +1400,20 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               <span>{t('admin.designs.modal_show_in_list')}</span>
             </label>
             {showInListDisabled && (
-              <div className="admin-form__hint">
+              <div className="ui-form__hint">
                 {t('admin.designs.show_in_list_disabled_hint')}
               </div>
             )}
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="design-name">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="design-name">
               {t('admin.designs.modal_name')}
             </label>
             <input
               id="design-name"
               type="text"
-              className={`admin-form__control ${nameInvalid ? 'admin-form__control--invalid' : ''}`}
+              className={`ui-form__control ${nameInvalid ? 'ui-form__control--invalid' : ''}`}
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
@@ -1490,14 +1490,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             overwrite={form.overwriteTitle}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteTitle: val }))}
           >
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-forum-title">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-forum-title">
                 {t('admin.designs.modal_title')}
               </label>
               <input
                 id="design-forum-title"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={form.forumTitle}
                 onChange={(e) => setForm({ ...form, forumTitle: e.target.value })}
               />
@@ -1509,8 +1509,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             overwrite={form.overwriteFavicon}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteFavicon: val }))}
           >
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-favicon">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-favicon">
                 {t('admin.designs.modal_favicon')}
               </label>
               <FaviconUploader
@@ -1537,8 +1537,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             overwrite={form.overwriteSpinner}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteSpinner: val }))}
           >
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-spinner">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-spinner">
                 {t('admin.designs.modal_spinner')}
               </label>
               <SpinnerUploader
@@ -1565,8 +1565,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             overwrite={form.overwritePlaceholderNoAvatar}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderNoAvatar: val }))}
           >
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-placeholder-no-avatar">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-placeholder-no-avatar">
                 {t('admin.settings.placeholder_no_avatar')}
               </label>
               <AvatarUploader
@@ -1580,7 +1580,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               {form.placeholderNoAvatarUrl && !form.placeholderNoAvatarUrl.startsWith('blob:') && (
                 <button
                   type="button"
-                  className="admin-btn admin-btn--secondary admin-btn--sm"
+                  className="ui-btn ui-btn--secondary ui-btn--sm"
                   onClick={() => handlePlaceholderClear('no-avatar')}
                 >
                   {t('admin.settings.placeholder_reset')}
@@ -1594,8 +1594,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             overwrite={form.overwritePlaceholderGuest}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderGuest: val }))}
           >
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="design-placeholder-guest">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-placeholder-guest">
                 {t('admin.settings.placeholder_guest')}
               </label>
               <AvatarUploader
@@ -1609,7 +1609,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               {form.placeholderGuestUrl && !form.placeholderGuestUrl.startsWith('blob:') && (
                 <button
                   type="button"
-                  className="admin-btn admin-btn--secondary admin-btn--sm"
+                  className="ui-btn ui-btn--secondary ui-btn--sm"
                   onClick={() => handlePlaceholderClear('guest')}
                 >
                   {t('admin.settings.placeholder_reset')}
@@ -1661,7 +1661,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             <span className="designs-detail__try">
               <button
                 type="button"
-                className="admin-btn admin-btn--secondary"
+                className="ui-btn ui-btn--secondary"
                 onClick={() => handlePreview(editingTarget.id)}
               >
                 {t('admin.designs.preview')}
@@ -1670,14 +1670,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 <>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary"
+                    className="ui-btn ui-btn--secondary"
                     onClick={handleSetAsMyTheme}
                   >
                     {t('admin.designs.set_as_my_theme')}
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary"
+                    className="ui-btn ui-btn--secondary"
                     onClick={handleSetAsForumDefault}
                   >
                     {t('admin.designs.set_as_forum_default')}
@@ -1688,14 +1688,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           )}
           <button
             type="button"
-            className="admin-btn admin-btn--secondary"
+            className="ui-btn ui-btn--secondary"
             onClick={handleCloseDetail}
           >
             {t('common.cancel')}
           </button>
           <button
             type="button"
-            className="admin-btn admin-btn--primary"
+            className="ui-btn ui-btn--primary"
             onClick={handleSave}
             disabled={detailLoading || !form.name.trim() || saveBlocked}
           >
@@ -1718,7 +1718,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <>
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() =>
                 setDeactivateModal({ show: false, designIdToDeactivate: null, replacementId: '' })
               }
@@ -1727,7 +1727,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             </button>
             <button
               type="button"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               onClick={handleConfirmDeactivate}
             >
               {t('common.confirm')}
@@ -1739,13 +1739,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <p className="designs-deactivate-body__msg">
             {t('admin.designs.confirm_deactivate_message')}
           </p>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="design-replacement">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="design-replacement">
               {t('admin.designs.select_replacement')}
             </label>
             <select
               id="design-replacement"
-              className="admin-form__select"
+              className="ui-form__select"
               value={deactivateModal.replacementId}
               onChange={(e) =>
                 setDeactivateModal({ ...deactivateModal, replacementId: e.target.value })

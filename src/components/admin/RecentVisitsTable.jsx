@@ -31,7 +31,7 @@ export default function RecentVisitsTable({
             <button
               key={f.id}
               type="button"
-              className={filter === f.id ? 'admin-btn admin-btn--primary admin-btn--sm' : 'admin-btn admin-btn--secondary admin-btn--sm'}
+              className={filter === f.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--secondary ui-btn--sm'}
               onClick={() => onFilterChange && onFilterChange(f.id)}
             >
               {f.label}
@@ -104,7 +104,7 @@ export default function RecentVisitsTable({
 
                 return (
                   <tr key={v.id}>
-                    <td className="admin-muted visits-text-nowrap">{dateStr}</td>
+                    <td className="ui-muted visits-text-nowrap">{dateStr}</td>
                     <td>{identityBadge}</td>
                     <td>
                       <button

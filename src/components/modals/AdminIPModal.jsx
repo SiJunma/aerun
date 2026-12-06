@@ -85,7 +85,7 @@ export default function AdminIPModal({
               dossier.is_banned ? (
                 <button
                   type="button"
-                  className="admin-btn admin-btn--ghost admin-btn--activate"
+                  className="ui-btn ui-btn--ghost ui-btn--activate"
                   onClick={handleUnban}
                   disabled={unbanning}
                 >
@@ -96,7 +96,7 @@ export default function AdminIPModal({
               ) : rawBanTarget ? (
                 <button
                   type="button"
-                  className="admin-btn admin-btn--ghost admin-btn--danger"
+                  className="ui-btn ui-btn--ghost ui-btn--danger"
                   onClick={() => {
                     onHide();
                     if (onOpenBanModal) {
@@ -109,7 +109,7 @@ export default function AdminIPModal({
               ) : null
             )}
           </div>
-          <button type="button" className="admin-btn admin-btn--secondary" onClick={onHide}>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide}>
             {t('admin.visits.dossier.close', 'Close')}
           </button>
         </div>
@@ -165,7 +165,7 @@ export default function AdminIPModal({
               {(dossier.associated_accounts || []).length})
             </h5>
             {!dossier.associated_accounts || dossier.associated_accounts.length === 0 ? (
-              <div className="admin-muted">
+              <div className="ui-muted">
                 {t('admin.visits.dossier.no_accounts', 'No registered accounts recorded from this IP')}
               </div>
             ) : (
@@ -187,10 +187,10 @@ export default function AdminIPModal({
                           <strong>{acc.user?.nickname || acc.user?.id}</strong>
                         </td>
                         <td>{acc.user?.role}</td>
-                        <td className="admin-muted">
+                        <td className="ui-muted">
                           {acc.first_seen ? new Date(acc.first_seen).toLocaleDateString() : '—'}
                         </td>
-                        <td className="admin-muted">
+                        <td className="ui-muted">
                           {acc.last_seen ? new Date(acc.last_seen).toLocaleDateString() : '—'}
                         </td>
                         <td>{acc.visits}</td>
@@ -203,7 +203,7 @@ export default function AdminIPModal({
           </div>
 
           {/* Guest Stats */}
-          <div className="admin-muted">
+          <div className="ui-muted">
             <strong>{t('admin.visits.dossier.guest_sessions', 'Guest Sessions')}:</strong>{' '}
             {dossier.guest_count || 0}
           </div>
@@ -258,7 +258,7 @@ export default function AdminIPModal({
 
                     return (
                       <tr key={rv.id}>
-                        <td className="admin-muted visits-text-nowrap">{dateStr}</td>
+                        <td className="ui-muted visits-text-nowrap">{dateStr}</td>
                         <td>{identityBadge}</td>
                         <td>
                           {rv.device || 'unknown'} · {rv.browser || rv.os || 'Other'}

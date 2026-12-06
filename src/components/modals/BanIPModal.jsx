@@ -71,10 +71,10 @@ export default function BanIPModal({
       size="md"
       footer={
         <>
-          <button type="button" className="admin-btn admin-btn--secondary" onClick={onHide} disabled={saving}>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide} disabled={saving}>
             {t('admin.visits.ban_modal.cancel', 'Cancel')}
           </button>
-          <button type="button" className="admin-btn admin-btn--ghost admin-btn--danger" onClick={handleSubmit} disabled={saving}>
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--danger" onClick={handleSubmit} disabled={saving}>
             {saving
               ? t('admin.visits.ban_modal.saving', 'Saving...')
               : t('admin.visits.ban_modal.confirm', 'Apply Ban')}
@@ -82,10 +82,10 @@ export default function BanIPModal({
         </>
       }
     >
-      {error && <div className="admin-notice admin-notice--danger" role="alert">{error}</div>}
+      {error && <div className="ui-notice ui-notice--danger" role="alert">{error}</div>}
 
       {associatedAccountsCount > 3 && (
-        <div className="admin-notice admin-notice--warning">
+        <div className="ui-notice ui-notice--warning">
           {t(
             'admin.visits.ban_modal.nat_warning',
             'Warning: Over {count} accounts have been active from this IP. Banning may affect innocent users on shared NAT/network.'
@@ -93,12 +93,12 @@ export default function BanIPModal({
         </div>
       )}
 
-      <form className="admin-form" onSubmit={handleSubmit}>
-        <div className="admin-form__group">
-          <label className="admin-form__label">{t('admin.visits.ban_modal.ip_label', 'IP Address or CIDR Subnet')}</label>
+      <form className="ui-form" onSubmit={handleSubmit}>
+        <div className="ui-form__group">
+          <label className="ui-form__label">{t('admin.visits.ban_modal.ip_label', 'IP Address or CIDR Subnet')}</label>
           <input
             type="text"
-            className="admin-form__control"
+            className="ui-form__control"
             value={ipOrSubnet}
             onChange={(e) => setIpOrSubnet(e.target.value)}
             placeholder={t('admin.visits.ban_modal.ip_placeholder', 'e.g., 198.51.100.1 or 198.51.100.0/24')}
@@ -106,11 +106,11 @@ export default function BanIPModal({
           />
         </div>
 
-        <div className="admin-form__group">
-          <label className="admin-form__label">{t('admin.visits.ban_modal.reason_label', 'Reason for Blocking')}</label>
+        <div className="ui-form__group">
+          <label className="ui-form__label">{t('admin.visits.ban_modal.reason_label', 'Reason for Blocking')}</label>
           <textarea
             rows={2}
-            className="admin-form__control admin-form__textarea"
+            className="ui-form__control ui-form__textarea"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={t('admin.visits.ban_modal.reason_placeholder', 'e.g., spammer botnet, brute force')}
@@ -118,9 +118,9 @@ export default function BanIPModal({
           />
         </div>
 
-        <div className="admin-form__group">
-          <label className="admin-form__label">{t('admin.visits.ban_modal.duration_label', 'Ban Duration')}</label>
-          <select className="admin-form__control admin-form__select" value={duration} onChange={(e) => setDuration(e.target.value)}>
+        <div className="ui-form__group">
+          <label className="ui-form__label">{t('admin.visits.ban_modal.duration_label', 'Ban Duration')}</label>
+          <select className="ui-form__control ui-form__select" value={duration} onChange={(e) => setDuration(e.target.value)}>
             <option value="permanent">{t('admin.visits.ban_modal.permanent', 'Permanent')}</option>
             <option value="24h">{t('admin.visits.ban_modal.one_day', '24 Hours')}</option>
             <option value="7d">{t('admin.visits.ban_modal.seven_days', '7 Days')}</option>

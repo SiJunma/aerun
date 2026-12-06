@@ -48,7 +48,6 @@ import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
 import '../components/admin/VisitsTab.css';
-import '../components/admin/admin.css';
 import AvatarUploader from '../components/common/AvatarUploader';
 import FaviconUploader from '../components/admin/FaviconUploader';
 import SpinnerUploader from '../components/admin/SpinnerUploader';
@@ -2016,8 +2015,8 @@ const AdminPage = () => {
 
   const renderSettings = () => (
     <div className="admin-settings-tab">
-      <div className="admin-card admin-card--spacing">
-        <div className="admin-card__body">
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
         <Form>
           <h5 className="mb-4 text-primary">{t('admin.settings.general')}</h5>
           <Row>
@@ -2050,12 +2049,12 @@ const AdminPage = () => {
           </Row>
 
           {/* No Bootstrap here on purpose: the spinner block is new code,
-              so it uses the shared admin classes (admin-form__group /
-              admin-form__label) instead of the Row/Col/Form.Group the
-              neighbouring pre-existing blocks still use. admin-card-spacing
+              so it uses the shared UI classes (ui-form__group /
+              ui-form__label) instead of the Row/Col/Form.Group the
+              neighbouring pre-existing blocks still use. ui-card-spacing
               carries the same 1.5rem bottom rhythm as their mb-4. */}
-          <div className="admin-form__group admin-card-spacing">
-            <label className="admin-form__label" htmlFor="spinnerUrl">
+          <div className="ui-form__group ui-card-spacing">
+            <label className="ui-form__label" htmlFor="spinnerUrl">
               {t('admin.settings.spinner_url')}
             </label>
             <SpinnerUploader
@@ -2421,8 +2420,8 @@ const AdminPage = () => {
 
     return (
       <div className="admin-users-tab">
-        <div className="admin-card">
-          <div className="admin-card__header">
+        <div className="ui-card">
+          <div className="ui-card__header">
             <InputGroup style={{ maxWidth: '400px' }}>
               <InputGroup.Text className="border-end-0 text-muted">
                 <Search size={18} />
@@ -2437,7 +2436,7 @@ const AdminPage = () => {
             </InputGroup>
           </div>
           {selectedUserIds.size > 0 && (
-            <div className="admin-card__header">
+            <div className="ui-card__header">
             <div className="d-flex flex-wrap align-items-center gap-2">
               <span className="fw-bold text-muted small">
                 {t('admin.users.bulk_selected', { count: selectedUserIds.size })}
@@ -2484,7 +2483,7 @@ const AdminPage = () => {
             </div>
           </div>
         )}
-        <div className="admin-card__body">
+        <div className="ui-card__body">
         <Table hover responsive className="mb-0 overflow-hidden">
           <thead>
             <tr>
@@ -2699,7 +2698,7 @@ const AdminPage = () => {
             one request renders one page, and `totalItems` is the count of the
             NARROWED set (the search filter applies before the page is cut).
             ForumPagination hides itself when there is a single page. */}
-        <div className="admin-card__footer">
+        <div className="ui-card__footer">
           <span className="text-muted small">{t('admin.users.total', { count: usersTotalItems })}</span>
           <ForumPagination
             currentPage={usersPage}
@@ -2714,8 +2713,8 @@ const AdminPage = () => {
 
   const renderRoles = () => (
     <div className="admin-roles-tab">
-      <div className="admin-card">
-        <div className="admin-card__body">
+      <div className="ui-card">
+        <div className="ui-card__body">
         <div className="d-flex justify-content-between mb-4">
           <h5 className="mb-0">{t('admin.roles.title')}</h5>
           {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
@@ -2843,8 +2842,8 @@ const AdminPage = () => {
 
     return (
       <div className="admin-categories-tab">
-        <div className="admin-card admin-card--spacing">
-          <div className="admin-card__body">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
             <div className="d-flex justify-content-between mb-4">
               <h5 className="mb-0">{t('admin.categories.groups_title')}</h5>
               {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
@@ -2899,8 +2898,8 @@ const AdminPage = () => {
           </div>
         </div>
 
-        <div className="admin-card">
-          <div className="admin-card__body">
+        <div className="ui-card">
+          <div className="ui-card__body">
             <div className="d-flex justify-content-between mb-4">
               <h5 className="mb-0">{t('admin.categories.title')}</h5>
             </div>
@@ -3084,8 +3083,8 @@ const AdminPage = () => {
 
     return (
       <div className="admin-audit-tab">
-        <div className="admin-card">
-          <div className="admin-card__body">
+        <div className="ui-card">
+          <div className="ui-card__body">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <h5 className="mb-0">{t('admin.audit.title')}</h5>
               <Button
@@ -3254,7 +3253,7 @@ const AdminPage = () => {
   };
 
   return (
-    <div id="admin-page" className="admin-dashboard-layout">
+    <div id="admin-page" className="ui-dashboard-layout">
       {/* Sidebar with Desktop Sticky and Mobile Offcanvas */}
       <AdminSidebar
         groups={visibleNavGroups}
@@ -3267,27 +3266,27 @@ const AdminPage = () => {
       />
 
       {/* Main Content Area */}
-      <div className="admin-dashboard-content">
+      <div className="ui-dashboard-content">
         {/* Mobile top toggle bar (visible only on < lg screens) */}
-        <div className="admin-mobile-toggle-bar">
+        <div className="ui-mobile-toggle-bar">
           <Button
             variant="outline-secondary"
             size="sm"
             onClick={() => setMobileSidebarOpen(true)}
             aria-label={t('admin.nav.toggleMenu') || 'Open admin navigation'}
           >
-            <Menu size={18} className="admin-mobile-toggle-icon" />
+            <Menu size={18} className="ui-mobile-toggle-icon" />
             <span>{t('admin.dashboard')}</span>
           </Button>
-          <span className="admin-mobile-toggle-current">
+          <span className="ui-mobile-toggle-current">
             {t(`admin.tabs.${activeTab}`)}
           </span>
         </div>
 
-        <div className="admin-dashboard-body">
-          {/* Per-tab scope for the shared admin classes: the same element
-              everywhere is .admin-btn, one element in one place is
-              .admin-tab[data-tab="<tab-id>"] ... */}
+        <div className="ui-dashboard-body">
+          {/* Per-tab scope for shared UI classes: the same element
+              everywhere is .ui-btn, one element in one place is
+              .admin-tab[data-tab="<tab-id>"] .ui-btn ... */}
           <div className="admin-tab" data-tab={activeTab}>
             {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
           {activeTab === 'push' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <PushSettingsTab />}

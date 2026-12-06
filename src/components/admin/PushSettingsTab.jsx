@@ -17,7 +17,7 @@ import FaviconUploader from './FaviconUploader';
 // viewer's live theme and locale (?theme= / ?lang=, see PwaManifestLink.jsx),
 // so one static pair can never drift away from the theme anyone has active.
 //
-// Theming: the shared admin classes from admin.css — no per-tab copies, no
+// Theming: the shared UI classes from src/styles/ui.css — no per-tab copies, no
 // react-bootstrap, no Bootstrap utility classes, no inline styles. The tab
 // itself has no CSS file of its own.
 
@@ -109,42 +109,42 @@ export default function PushSettingsTab() {
   };
 
   return (
-    <div className="admin-form">
-      <h2 className="admin-title">{t('admin.push.title')}</h2>
-      <div className="admin-form__hint">{t('admin.push.description')}</div>
+    <div className="ui-form">
+      <h2 className="ui-title">{t('admin.push.title')}</h2>
+      <div className="ui-form__hint">{t('admin.push.description')}</div>
 
-      {error && <div className="admin-form__error" role="alert">{error}</div>}
+      {error && <div className="ui-form__error" role="alert">{error}</div>}
 
-      <section className="admin-card">
-        <div className="admin-card__body admin-form">
-          <h3 className="admin-subtitle">{t('admin.push.section_push')}</h3>
-          <label className="admin-switch">
+      <section className="ui-card">
+        <div className="ui-card__body ui-form">
+          <h3 className="ui-subtitle">{t('admin.push.section_push')}</h3>
+          <label className="ui-switch">
             <input
               type="checkbox"
-              className="admin-switch__input"
+              className="ui-switch__input"
               checked={form.pushEnabled}
               disabled={!loaded || saving}
               onChange={(e) => setField('pushEnabled', e.target.checked)}
             />
             <span>{t('admin.push.push_enabled')}</span>
           </label>
-          <div className="admin-form__hint">{t('admin.push.push_enabled_help')}</div>
+          <div className="ui-form__hint">{t('admin.push.push_enabled_help')}</div>
         </div>
       </section>
 
-      <section className="admin-card">
-        <div className="admin-card__body admin-form">
-          <h3 className="admin-subtitle">{t('admin.push.section_manifest')}</h3>
-          <div className="admin-form__hint">{t('admin.push.manifest_help')}</div>
+      <section className="ui-card">
+        <div className="ui-card__body ui-form">
+          <h3 className="ui-subtitle">{t('admin.push.section_manifest')}</h3>
+          <div className="ui-form__hint">{t('admin.push.manifest_help')}</div>
           {TEXT_FIELDS.map((field) => (
-        <div className="admin-form__group" key={field.key}>
-          <label className="admin-form__label" htmlFor={`pwa-${field.key}`}>
+        <div className="ui-form__group" key={field.key}>
+          <label className="ui-form__label" htmlFor={`pwa-${field.key}`}>
             {t(`admin.push.${field.labelKey}`)}
           </label>
           {field.as === 'textarea' ? (
             <textarea
               id={`pwa-${field.key}`}
-              className="admin-form__control admin-form__textarea"
+              className="ui-form__control ui-form__textarea"
               rows={2}
               value={form[field.key]}
               placeholder={field.placeholderKey ? t(`admin.push.${field.placeholderKey}`) : ''}
@@ -154,7 +154,7 @@ export default function PushSettingsTab() {
           ) : (
             <input
               id={`pwa-${field.key}`}
-              className="admin-form__control"
+              className="ui-form__control"
               value={form[field.key]}
               placeholder={field.placeholderKey ? t(`admin.push.${field.placeholderKey}`) : ''}
               disabled={!loaded || saving}
@@ -162,20 +162,20 @@ export default function PushSettingsTab() {
             />
           )}
           {field.helpKey && (
-            <div className="admin-form__hint">{t(`admin.push.${field.helpKey}`)}</div>
+            <div className="ui-form__hint">{t(`admin.push.${field.helpKey}`)}</div>
           )}
         </div>
       ))}
         </div>
       </section>
 
-      <section className="admin-card">
-        <div className="admin-card__body admin-form">
-          <h3 className="admin-subtitle">{t('admin.push.section_icons')}</h3>
-          <div className="admin-form__hint">{t('admin.push.icons_help')}</div>
+      <section className="ui-card">
+        <div className="ui-card__body ui-form">
+          <h3 className="ui-subtitle">{t('admin.push.section_icons')}</h3>
+          <div className="ui-form__hint">{t('admin.push.icons_help')}</div>
           {ICON_FIELDS.map((field) => (
-        <div className="admin-form__group" key={field.kind}>
-          <label className="admin-form__label" htmlFor={`pwa-icon-${field.kind}`}>
+        <div className="ui-form__group" key={field.kind}>
+          <label className="ui-form__label" htmlFor={`pwa-icon-${field.kind}`}>
             {t(`admin.push.${field.labelKey}`)}
           </label>
           <FaviconUploader
@@ -186,17 +186,17 @@ export default function PushSettingsTab() {
             onUpload={(file, filename) => uploadPwaIcon(field.kind, file, filename)}
             onClear={() => setField(field.key, '')}
           />
-          <div className="admin-form__hint">{t(`admin.push.${field.helpKey}`)}</div>
+          <div className="ui-form__hint">{t(`admin.push.${field.helpKey}`)}</div>
         </div>
       ))}
         </div>
       </section>
 
-      <section className="admin-card">
-        <div className="admin-card__body admin-form">
-          <h3 className="admin-subtitle">{t('admin.push.section_diagnostics')}</h3>
-          <div className="admin-form__hint">{t('admin.push.diag_intro')}</div>
-          <div className="admin-stack admin-stack--xs">
+      <section className="ui-card">
+        <div className="ui-card__body ui-form">
+          <h3 className="ui-subtitle">{t('admin.push.section_diagnostics')}</h3>
+          <div className="ui-form__hint">{t('admin.push.diag_intro')}</div>
+          <div className="ui-stack ui-stack--xs">
             {DIAG_ITEMS.map((n) => (
               <div key={n}>
                 <strong>{t(`admin.push.diag_${n}_title`)}</strong>
@@ -208,10 +208,10 @@ export default function PushSettingsTab() {
         </div>
       </section>
 
-      <div className="admin-actions">
+      <div className="ui-actions">
         <button
           type="button"
-          className="admin-btn admin-btn--primary"
+          className="ui-btn ui-btn--primary"
           onClick={handleSave}
           disabled={!loaded || saving}
         >

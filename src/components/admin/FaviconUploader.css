@@ -51,7 +51,7 @@
 }
 
 .favicon-uploader__input {
-  /* Layout only — the look is the shared .admin-form__control. */
+  /* Layout only — the look is the shared .ui-form__control. */
   flex: 1 1 200px;
   min-width: 0;
 }

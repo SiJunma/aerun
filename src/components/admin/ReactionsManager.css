@@ -1,5 +1,5 @@
 /* Admin Reactions Manager (nested inside Forum Content -> Smiles & Reactions).
-   Shared admin primitives live in admin.css and two-column grid layout in
+   Shared UI primitives live in src/styles/ui.css and two-column grid layout in
    SmilesTab.css; only reaction-specific sub-tabs and item controls live here. */
 
 .reactions-admin-subtabs {

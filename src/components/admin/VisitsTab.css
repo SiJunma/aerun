@@ -1,5 +1,5 @@
 /* Visits & Activity Dashboard Styles
- * Pure semantic classes following .admin-card and .visits-... namespace
+ * Pure semantic classes following .ui-card and .visits-... namespace
  * Fully responsive (360px, 768px, 1280px+), Light & Dark theme compatible
  * Typography: strictly >= 14px font size
  */
@@ -602,10 +602,10 @@
   }
   /* Give the charts and tables more room on phones: the shared card
    * body padding (1.5rem) eats almost a third of a 360px screen. */
-  .visits-dashboard .admin-card__body {
+  .visits-dashboard .ui-card__body {
     padding: 1rem;
   }
-  .visits-dashboard .admin-card__header {
+  .visits-dashboard .ui-card__header {
     padding: 0.75rem 1rem;
   }
 }

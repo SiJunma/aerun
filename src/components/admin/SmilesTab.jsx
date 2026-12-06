@@ -626,15 +626,15 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
   };
 
   return (
-    <div className="admin-stack smiles-admin-tab">
-      <div className="admin-actions smiles-admin-header">
-        <div className="admin-stack admin-stack--xs">
-          <h3 className="admin-title">{t('admin.smiles.title')}</h3>
-          <span className="admin-muted">{t('admin.smiles.desc')}</span>
+    <div className="ui-stack smiles-admin-tab">
+      <div className="ui-actions smiles-admin-header">
+        <div className="ui-stack ui-stack--xs">
+          <h3 className="ui-title">{t('admin.smiles.title')}</h3>
+          <span className="ui-muted">{t('admin.smiles.desc')}</span>
         </div>
         <button
           type="button"
-          className="admin-btn admin-btn--primary"
+          className="ui-btn ui-btn--primary"
           onClick={handleOpenCreateGroup}
           disabled={busy}
         >
@@ -649,19 +649,19 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         />
       </div>
 
-      {error && <div className="admin-notice admin-notice--danger">{error}</div>}
+      {error && <div className="ui-notice ui-notice--danger">{error}</div>}
 
       {loading ? (
-        <p className="admin-muted">{t('admin.smiles.loading')}</p>
+        <p className="ui-muted">{t('admin.smiles.loading')}</p>
       ) : groups.length === 0 ? (
-        <p className="admin-muted">{t('admin.smiles.empty_groups')}</p>
+        <p className="ui-muted">{t('admin.smiles.empty_groups')}</p>
       ) : (
         <div className="smiles-admin-layout">
-          <section className="admin-card">
-            <div className="admin-card__header">
-              <h4 className="admin-subtitle">{t('admin.smiles.groups_title')}</h4>
+          <section className="ui-card">
+            <div className="ui-card__header">
+              <h4 className="ui-subtitle">{t('admin.smiles.groups_title')}</h4>
             </div>
-            <div className="admin-card__body smiles-admin-groups">
+            <div className="ui-card__body smiles-admin-groups">
               {groups.map((group, idx) => {
                 const isSelected = selectedGroup?.id === group.id;
                 const isLastEnabled = group.enabled && enabledGroupsCount <= 1;
@@ -682,14 +682,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                         onClick={() => setSelectedGroupId(group.id)}
                       >
                         <span className="smiles-admin-group-name">{group.name}</span>
-                        <span className="admin-muted">
+                        <span className="ui-muted">
                           {group.slug} · {t('admin.smiles.items_count', { count })}
                         </span>
                       </button>
-                      <div className="admin-actions">
+                      <div className="ui-actions">
                         <button
                           type="button"
-                          className="admin-btn admin-btn--ghost admin-btn--icon smiles-drag-handle"
+                          className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
                           draggable
                           onDragStart={(e) => handleGroupDragStart(e, group.id)}
                           onDragOver={(e) => handleGroupDragOver(e, idx)}
@@ -704,24 +704,24 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                       </div>
                     </div>
 
-                    <div className="admin-actions smiles-admin-group-controls">
+                    <div className="ui-actions smiles-admin-group-controls">
                       <label
-                        className={`admin-switch${isLastEnabled ? ' admin-switch--disabled' : ''}`}
+                        className={`ui-switch${isLastEnabled ? ' ui-switch--disabled' : ''}`}
                         title={isLastEnabled ? t('admin.smiles.min_enabled_hint') : undefined}
                       >
                         <input
                           type="checkbox"
-                          className="admin-switch__input"
+                          className="ui-switch__input"
                           checked={Boolean(group.enabled)}
                           disabled={busy || isLastEnabled}
                           onChange={() => handleToggleGroupEnabled(group)}
                         />
                         <span>{t('admin.smiles.enabled_label')}</span>
                       </label>
-                      <div className="admin-actions">
+                      <div className="ui-actions">
                         <button
                           type="button"
-                          className="admin-btn admin-btn--secondary admin-btn--icon"
+                          className="ui-btn ui-btn--secondary ui-btn--icon"
                           onClick={() => handleOpenRenameGroup(group)}
                           disabled={busy}
                           title={t('admin.smiles.rename')}
@@ -731,7 +731,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                         </button>
                         <button
                           type="button"
-                          className="admin-btn admin-btn--danger admin-btn--icon"
+                          className="ui-btn ui-btn--danger ui-btn--icon"
                           onClick={() => handleDeleteGroup(group)}
                           disabled={busy || isLastEnabled}
                           title={isLastEnabled ? t('admin.smiles.min_enabled_hint') : t('admin.smiles.delete')}
@@ -748,14 +748,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
           </section>
 
           {selectedGroup && (
-            <div className="admin-stack admin-stack--xs">
-              <section className="admin-card admin-card--spacing">
-                <div className="admin-card__header">
-                  <h4 className="admin-subtitle">
+            <div className="ui-stack ui-stack--xs">
+              <section className="ui-card ui-card--spacing">
+                <div className="ui-card__header">
+                  <h4 className="ui-subtitle">
                     {t('admin.smiles.upload_title')} — {selectedGroup.name}
                   </h4>
                 </div>
-                <div className="admin-card__body">
+                <div className="ui-card__body">
                   <form className="smiles-admin-upload-box" onSubmit={handleUploadSubmit}>
                     <input
                       ref={fileInputRef}
@@ -767,7 +767,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                     />
                     <button
                       type="button"
-                      className="admin-btn admin-btn--secondary"
+                      className="ui-btn ui-btn--secondary"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploading}
                     >
@@ -780,14 +780,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                         {pendingPreviews.map((previewUrl, idx) => (
                           <div key={idx} className="smiles-admin-upload-preview-wrapper">
                             <img src={previewUrl} alt="preview" />
-                            <div className="admin-form__group smiles-admin-upload-code">
-                              <label className="admin-form__label" htmlFor={`admin-smile-code-${idx}`}>
+                            <div className="ui-form__group smiles-admin-upload-code">
+                              <label className="ui-form__label" htmlFor={`admin-smile-code-${idx}`}>
                                 {t('admin.smiles.code_label')} {idx + 1}
                               </label>
                               <input
                                 id={`admin-smile-code-${idx}`}
                                 type="text"
-                                className="admin-form__control"
+                                className="ui-form__control"
                                 value={pendingCodes[pendingFiles[idx]?.name] || ''}
                                 onChange={(e) => {
                                   const fileName = pendingFiles[idx]?.name;
@@ -806,7 +806,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
 
                     <button
                       type="submit"
-                      className="admin-btn admin-btn--primary"
+                      className="ui-btn ui-btn--primary"
                       disabled={!pendingFiles.length || uploading}
                     >
                       <span>{uploading ? t('admin.smiles.uploading') : t('admin.smiles.upload_submit_btn')}</span>
@@ -815,15 +815,15 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                 </div>
               </section>
 
-              <section className="admin-card">
-                <div className="admin-card__header">
-                  <h4 className="admin-subtitle">
+              <section className="ui-card">
+                <div className="ui-card__header">
+                  <h4 className="ui-subtitle">
                     {selectedGroup.name} ({selectedGroup.items?.length || 0})
                   </h4>
                 </div>
-                <div className="admin-card__body">
+                <div className="ui-card__body">
                   {!selectedGroup.items || selectedGroup.items.length === 0 ? (
-                    <p className="admin-muted">{t('admin.smiles.empty_items')}</p>
+                    <p className="ui-muted">{t('admin.smiles.empty_items')}</p>
                   ) : (
                     <div className="smiles-admin-grid">
                       {selectedGroup.items.map((item, idx) => {
@@ -847,19 +847,19 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                             {item.code}
                           </span>
                           <div className="smiles-admin-item-footer">
-                            <label className="admin-switch">
+                            <label className="ui-switch">
                               <input
                                 type="checkbox"
-                                className="admin-switch__input"
+                                className="ui-switch__input"
                                 checked={Boolean(item.enabled)}
                                 onChange={() => handleToggleItemEnabled(item)}
                                 aria-label={t('admin.smiles.enabled_label')}
                               />
                             </label>
-                            <div className="admin-actions">
+                            <div className="ui-actions">
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--ghost admin-btn--icon smiles-drag-handle"
+                                className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
                                 draggable
                                 onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
                                 onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
@@ -873,7 +873,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                               </button>
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--secondary admin-btn--icon"
+                                className="ui-btn ui-btn--secondary ui-btn--icon"
                                 onClick={() => handleOpenEditItem(item)}
                                 title={t('admin.smiles.edit_code_btn')}
                                 aria-label={t('admin.smiles.edit_code_btn')}
@@ -883,7 +883,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                               {onAddSmileToReactions && (
                                 <button
                                   type="button"
-                                  className="admin-btn admin-btn--secondary admin-btn--icon"
+                                  className="ui-btn ui-btn--secondary ui-btn--icon"
                                   onClick={() => onAddSmileToReactions(item)}
                                   title={t('admin.smiles.add_to_reactions')}
                                   aria-label={t('admin.smiles.add_to_reactions')}
@@ -893,7 +893,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                               )}
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--danger admin-btn--icon"
+                                className="ui-btn ui-btn--danger ui-btn--icon"
                                 onClick={() => handleDeleteItem(item)}
                                 title={t('admin.smiles.delete')}
                                 aria-label={t('admin.smiles.delete')}
@@ -919,15 +919,15 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         onHide={() => setGroupModal((prev) => ({ ...prev, show: false }))}
         title={groupModal.mode === 'create' ? t('admin.smiles.create_group_btn') : t('admin.smiles.rename_group_title')}
       >
-        <form className="admin-form" onSubmit={handleSaveGroupModal}>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="smile-group-name">
+        <form className="ui-form" onSubmit={handleSaveGroupModal}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="smile-group-name">
               {t('admin.smiles.group_name_label')}
             </label>
             <input
               id="smile-group-name"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={groupModal.name}
               onChange={(e) => setGroupModal((prev) => ({ ...prev, name: e.target.value }))}
               placeholder={t('admin.smiles.group_name_placeholder')}
@@ -936,14 +936,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
               autoFocus
             />
           </div>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="smile-group-slug">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="smile-group-slug">
               {t('admin.smiles.group_slug_label')}
             </label>
             <input
               id="smile-group-slug"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={groupModal.slug}
               onChange={(e) => setGroupModal((prev) => ({ ...prev, slug: e.target.value }))}
               placeholder={t('admin.smiles.group_slug_placeholder')}
@@ -953,14 +953,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setGroupModal((prev) => ({ ...prev, show: false }))}
             >
               {t('admin.smiles.cancel_btn')}
             </button>
             <button
               type="submit"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               disabled={busy || !groupModal.name.trim()}
             >
               {t('admin.smiles.save_btn')}
@@ -974,15 +974,15 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         onHide={() => setItemModal((prev) => ({ ...prev, show: false }))}
         title={t('admin.smiles.edit_code_btn')}
       >
-        <form className="admin-form" onSubmit={handleSaveItemModal}>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="smile-item-code-edit">
+        <form className="ui-form" onSubmit={handleSaveItemModal}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="smile-item-code-edit">
               {t('admin.smiles.code_label')}
             </label>
             <input
               id="smile-item-code-edit"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={itemModal.code}
               onChange={(e) => setItemModal((prev) => ({ ...prev, code: e.target.value }))}
               maxLength={64}
@@ -993,14 +993,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setItemModal((prev) => ({ ...prev, show: false }))}
             >
               {t('admin.smiles.cancel_btn')}
             </button>
             <button
               type="submit"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               disabled={busy || !itemModal.code.trim()}
             >
               {t('admin.smiles.save_btn')}

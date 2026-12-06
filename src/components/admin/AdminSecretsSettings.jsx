@@ -132,15 +132,15 @@ export default function AdminSecretsSettings() {
   const mailDisabledByEnv = snapshot?.mail_mode === 'disabled';
 
   return (
-    <div className="admin-card admin-card--spacing">
-      <div className="admin-card__header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div className="ui-card ui-card--spacing">
+      <div className="ui-card__header d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div className="d-flex align-items-center gap-2">
           <KeyRound size={18} className="text-primary" />
           <h5 className="mb-0 text-primary">{t('admin.settings.secrets_section', 'Secrets & Integrations')}</h5>
         </div>
       </div>
 
-      <div className="admin-card__body">
+      <div className="ui-card__body">
         <p className="small text-muted mb-4">
           {t('admin.settings.secrets_help', 'API keys and credentials are stored securely in the database (admin-only). They are never exposed in public settings or env files.')}
         </p>

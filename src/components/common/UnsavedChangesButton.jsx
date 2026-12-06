@@ -26,7 +26,7 @@ export default function UnsavedChangesActions({ count, onSave, onDiscard, saving
     <div className="unsaved-changes-actions" role="group" aria-label={t('admin.smiles.unsaved_changes_title')}>
       <button
         type="button"
-        className={`admin-btn admin-btn--secondary unsaved-changes-btn${saving ? ' admin-btn--disabled' : ''}`}
+        className="ui-btn ui-btn--secondary unsaved-changes-btn"
         onClick={onDiscard}
         disabled={!count || saving}
         aria-label={btnDiscardLabel}
@@ -37,7 +37,7 @@ export default function UnsavedChangesActions({ count, onSave, onDiscard, saving
       </button>
       <button
         type="button"
-        className={`admin-btn admin-btn--primary unsaved-changes-btn${saving ? ' admin-btn--disabled' : ''}`}
+        className="ui-btn ui-btn--primary unsaved-changes-btn"
         onClick={onSave}
         disabled={!count || saving}
         aria-label={btnSaveLabel}

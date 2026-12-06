@@ -1,12 +1,10 @@
-// check-admin-shared-components.mjs — the shared-components principle, made unshippable.
+// check-shared-ui-components.mjs — the shared UI base + modifier layer principle, enforced.
 //
-// In 2026-11-27 the admin grew one themed CSS file per tab, each re-declaring
-// the same button, switch, input, hint and error rules under its own prefix
-// (designs-*, visits-*, push-*, favicon-uploader-*): twenty rule bodies were
-// byte-identical across files, so one visual change meant editing four files,
-// and the copies drifted. The shared primitives live once, in
-// src/components/admin/admin.css — see .agent/rules/ui_standards.md §
-// "Admin surfaces: shared components".
+// Shared primitives live once in src/styles/ui.css (imported from src/main.jsx).
+// Contexts (admin, modals, profile, common controls) use the neutral .ui-*
+// base classes and layer only their visual delta on top when needed — never
+// copying base rules into per-tab files, and never using a contextual class
+// (e.g. .admin-btn) without its .ui-* base class.
 //
 // Asserted here:
 //   1. no react-bootstrap import in a covered file (AdminSidebar is exempt:
@@ -16,23 +14,38 @@
 //   3. no Bootstrap utility class in a covered file's className values;
 //   4. no duplicated CSS rule body across the covered CSS files (a body
 //      counts when it has at least two declarations and at least one
-//      non-colour declaration — a pure colour set, e.g. the success triple
-//      on a badge and on a button hover, is a token application, not a
-//      copied component);
+//      non-colour declaration — a pure colour set is a token application,
+//      not a copied component);
 //   5. none of the removed per-tab copies of a shared class is back
-//      (denylist);
-//   6. every admin-* class a covered file uses is defined where it belongs:
-//      the shared families in admin.css, the rest in one of the covered
-//      CSS files or src/index.css (admin-tab is the pure data-tab hook and
-//      needs no rule);
-//   7. admin.css is imported once, from AdminPage, and every tab renders
-//      inside <div class="admin-tab" data-tab="...">.
+//      (denylist), and no standalone .ui-* base rule is declared in tab CSS;
+//   6. every ui-* class a covered file uses is defined in src/styles/ui.css
+//      (pure DOM hooks in PURE_HOOK_CLASSES excepted);
+//   7. src/styles/ui.css is imported once from src/main.jsx, AdminPage wraps
+//      every tab in <div className="admin-tab" data-tab={activeTab}>, and
+//      deleted legacy stylesheets (admin.css, AdminSidebar.css) stay gone;
+//   8. layer discipline across all of src/:
+//      - no contextual primitive class (e.g. admin-btn, admin-card, ...)
+//        appears in JSX without its matching ui-* base class in the same
+//        className attribute;
+//      - no standalone contextual selector (e.g. .admin-btn { ... }) appears
+//        in CSS without its .ui-* base class attached to the same element.
 //
-// Run: node scripts/check-admin-shared-components.mjs
-import { readFileSync } from 'node:fs';
+// Run: node scripts/check-shared-ui-components.mjs
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
+
+const walkSrc = (dir, extRe, out = []) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkSrc(full, extRe, out);
+    else if (extRe.test(entry.name)) out.push(full);
+  }
+  return out;
+};
 
 // The themed surfaces. The older Bootstrap-based surfaces (AdminPage inline
 // sections, AdminSecretsSettings, EmailTemplatesSettings) are exempt until
@@ -56,6 +69,7 @@ const JSX_FILES = [
   '../src/components/admin/HourlyDistributionChart.jsx',
   '../src/components/admin/WeeklyDistributionChart.jsx',
   '../src/components/admin/UserRecentIPsPanel.jsx',
+  '../src/components/common/UnsavedChangesButton.jsx',
   '../src/components/modals/AdminIPModal.jsx',
   '../src/components/modals/BanIPModal.jsx',
   // Sidebar: covered by checks 2-3, exempt from check 1 (Offcanvas/Tooltip).
@@ -64,17 +78,17 @@ const JSX_FILES = [
 const REACT_BOOTSTRAP_EXEMPT = new Set(['../src/components/admin/AdminSidebar.jsx']);
 
 const CSS_FILES = [
-  '../src/components/admin/admin.css',
+  '../src/styles/ui.css',
   '../src/components/admin/DesignsTab.css',
   '../src/components/admin/AssetsTab.css',
   '../src/components/admin/SmilesTab.css',
   '../src/components/admin/ReactionsManager.css',
   '../src/components/admin/VisitsTab.css',
   '../src/components/admin/FaviconUploader.css',
-  '../src/components/admin/AdminSidebar.css',
 ];
-const INDEX_CSS = '../src/index.css';
+const MAIN_JSX = '../src/main.jsx';
 const ADMIN_PAGE = '../src/pages/AdminPage.jsx';
+const ADMIN_SECRETS = '../src/components/admin/AdminSecretsSettings.jsx';
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -106,18 +120,22 @@ const classNameValues = (source) => {
   let m;
   while ((m = re.exec(source)) !== null) {
     const raw = m[1] ?? m[2] ?? m[3] ?? '';
-    values.push(raw.replace(/\$\{[^}]*\}/g, ' '));
+    // Replace ${...} expressions with spaces, preserving static string literals inside ternaries.
+    const staticText = raw.replace(/\$\{([^}]*)\}/g, (_, expr) => {
+      const literals = [...expr.matchAll(/['"]([^'"]*)['"]/g)].map((lm) => lm[1]);
+      return ` ${literals.join(' ')} `;
+    });
+    values.push(staticText);
   }
   return values;
 };
 
-const adminCss = read(CSS_FILES[0]);
-const allCss = CSS_FILES.map(read).join('\n') + '\n' + read(INDEX_CSS);
+const uiCss = read(CSS_FILES[0]);
 
 for (const file of JSX_FILES) {
   const source = read(file);
   if (!REACT_BOOTSTRAP_EXEMPT.has(file) && /from\s*'react-bootstrap'/.test(source)) {
-    fail(`${file}: imports from react-bootstrap — new admin code uses the shared classes in admin.css`);
+    fail(`${file}: imports from react-bootstrap — themed surfaces use the shared classes in src/styles/ui.css`);
   }
   if (/style=\{\{/.test(source)) {
     fail(`${file}: inline style={{...}} — put the rule in a CSS file`);
@@ -125,7 +143,7 @@ for (const file of JSX_FILES) {
   for (const value of classNameValues(source)) {
     for (const token of value.split(/\s+/).filter(Boolean)) {
       if (BOOTSTRAP_UTILITIES.has(token) || BOOTSTRAP_UTILITY_RE.test(token)) {
-        fail(`${file}: Bootstrap utility class "${token}" in className — use a shared admin class or a per-tab class`);
+        fail(`${file}: Bootstrap utility class "${token}" in className — use a shared .ui-* class or a per-tab class`);
       }
     }
   }
@@ -187,7 +205,7 @@ for (const file of CSS_FILES) {
     if (declCount < 2 || normalized.length <= 40 || isColourOnly(normalized)) continue;
     const prev = seenBodies.get(normalized);
     if (prev && prev.file !== file) {
-      fail(`${file}: rule "${selector}" duplicates ${prev.file} "${prev.selector}" — the rule lives once, in admin.css`);
+      fail(`${file}: rule "${selector}" duplicates ${prev.file} "${prev.selector}" — the rule lives once, in src/styles/ui.css`);
     } else if (!prev) {
       seenBodies.set(normalized, { file, selector });
     }
@@ -213,57 +231,113 @@ for (const file of CSS_FILES.slice(1)) {
     for (const part of selector.split(',')) {
       const base = part.trim().split(/[\s:>+~]/)[0];
       if (DENYLIST_EXCEPTIONS.has(base)) continue;
-      if (base === '.admin-card' || base.startsWith('.admin-card__') || base.startsWith('.admin-card-')) {
-        fail(`${file}: "${base}" lives in admin.css, not here`);
+      if (base.startsWith('.ui-')) {
+        fail(`${file}: standalone "${base}" lives in src/styles/ui.css, not here (scope under a surface container if overriding)`);
       }
       for (const denied of DENYLIST) {
         if (base === denied || base.startsWith(denied)) {
-          fail(`${file}: "${base}" is a removed per-tab copy of a shared class — use the admin-* class instead`);
+          fail(`${file}: "${base}" is a removed per-tab copy of a shared class — use the .ui-* class instead`);
         }
       }
       // .designs-form__* except the kept two-column row.
       if (base.startsWith('.designs-form__') && base !== '.designs-form__row') {
-        fail(`${file}: "${base}" is a removed per-tab copy of .admin-form__* — use the shared class instead`);
+        fail(`${file}: "${base}" is a removed per-tab copy of .ui-form__* — use the shared class instead`);
       }
     }
   }
 }
 
-// ── 6. Shared classes must be defined where they belong ───────────────────
+// ── 6. Shared .ui-* classes must be defined in src/styles/ui.css ──────────
 
-const SHARED_FAMILIES = [
-  'admin-btn', 'admin-switch', 'admin-field', 'admin-form', 'admin-actions',
-  'admin-card', 'admin-muted', 'admin-title', 'admin-subtitle', 'admin-notice',
-  'admin-stack', 'admin-truncate',
-];
+const PURE_HOOK_CLASSES = new Set(['ui-nav-item__label']);
+const UI_JSX_FILES = [...JSX_FILES, ADMIN_PAGE, ADMIN_SECRETS];
 
-for (const file of JSX_FILES) {
+for (const file of UI_JSX_FILES) {
   const source = read(file);
   for (const value of classNameValues(source)) {
     for (const token of value.split(/\s+/).filter(Boolean)) {
-      if (!token.startsWith('admin-')) continue;
-      if (token === 'admin-tab') continue; // Pure data-tab hook, needs no rule.
-      const family = SHARED_FAMILIES.find((f) => token === f || token.startsWith(`${f}__`) || token.startsWith(`${f}--`));
-      const haystack = family ? adminCss : allCss;
-      if (!haystack.includes(`.${token}`)) {
-        fail(`${file}: class "${token}" is used but not defined in ${family ? 'admin.css' : 'the admin CSS files or index.css'}`);
+      if (!token.startsWith('ui-')) continue;
+      if (PURE_HOOK_CLASSES.has(token)) continue;
+      if (!uiCss.includes(`.${token}`)) {
+        fail(`${file}: class "${token}" is used but not defined in src/styles/ui.css`);
       }
     }
   }
 }
 
-// ── 7. One import, one scope wrapper ───────────────────────────────────────
+// ── 7. One import, one scope wrapper, no legacy base stylesheets ──────────
+
+const mainJsx = read(MAIN_JSX);
+if (!mainJsx.includes("import './styles/ui.css'")) {
+  fail(`${MAIN_JSX}: ./styles/ui.css is not imported — shared UI classes must load once from main.jsx`);
+}
 
 const adminPage = read(ADMIN_PAGE);
-if (!adminPage.includes("import '../components/admin/admin.css';")) {
-  fail(`${ADMIN_PAGE}: admin.css is not imported — the shared classes must load once, from here`);
+if (adminPage.includes('admin.css')) {
+  fail(`${ADMIN_PAGE}: must not import removed admin.css — shared classes live in src/styles/ui.css`);
 }
 if (!adminPage.includes('data-tab={activeTab}')) {
   fail(`${ADMIN_PAGE}: tabs are not wrapped in <div className="admin-tab" data-tab={activeTab}> — per-tab targeting needs that hook`);
 }
 
+if (existsSync(path.join(ROOT, 'src/components/admin/admin.css'))) {
+  fail('src/components/admin/admin.css still exists — base rules belong in src/styles/ui.css');
+}
+if (existsSync(path.join(ROOT, 'src/components/admin/AdminSidebar.css'))) {
+  fail('src/components/admin/AdminSidebar.css still exists — base sidebar rules belong in src/styles/ui.css');
+}
+
+// ── 8. Layer discipline across all of src/ ────────────────────────────────
+
+// Shared primitive stems (matching exact base, __element, --modifier, or legacy -spacing/-header/-body/-footer).
+const SHARED_STEM_RE = /^admin-(btn|switch|form|actions|card|muted|title|subtitle|notice|stack|truncate|sidebar|nav-item|offcanvas|dashboard-layout|dashboard-content|dashboard-body|mobile-toggle-bar|mobile-toggle-icon|mobile-toggle-current)(?:(__[a-z0-9-]+)|(--[a-z0-9-]+)|(-(spacing|header|body|footer)))?$/;
+
+const requiredBaseForContextual = (token) => {
+  const match = SHARED_STEM_RE.exec(token);
+  if (!match) return null;
+  const [, stem, element, , legacySub] = match;
+  if (element) return `ui-${stem}${element}`;
+  if (legacySub) return `ui-${stem}${legacySub}`;
+  return `ui-${stem}`;
+};
+
+for (const absFile of walkSrc(path.join(ROOT, 'src'), /\.(jsx|js)$/)) {
+  const rel = path.relative(ROOT, absFile).replace(/\\/g, '/');
+  const source = readFileSync(absFile, 'utf8');
+  for (const value of classNameValues(source)) {
+    const tokens = value.split(/\s+/).filter(Boolean);
+    const tokenSet = new Set(tokens);
+    for (const token of tokens) {
+      const requiredBase = requiredBaseForContextual(token);
+      if (requiredBase && !tokenSet.has(requiredBase)) {
+        fail(`${rel}: contextual class "${token}" used without its base class "${requiredBase}" in className`);
+      }
+    }
+  }
+}
+
+for (const absFile of walkSrc(path.join(ROOT, 'src'), /\.css$/)) {
+  const rel = path.relative(ROOT, absFile).replace(/\\/g, '/');
+  const css = readFileSync(absFile, 'utf8');
+  for (const { selector } of parseCss(css)) {
+    for (const part of selector.split(',')) {
+      const segments = part.trim().split(/[\s>+~]+/).filter(Boolean);
+      for (const seg of segments) {
+        const classes = [...seg.matchAll(/\.([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
+        const classSet = new Set(classes);
+        for (const cls of classes) {
+          const requiredBase = requiredBaseForContextual(cls);
+          if (requiredBase && !classSet.has(requiredBase)) {
+            fail(`${rel}: standalone contextual selector ".${cls}" in "${part.trim()}" must attach its base ".${requiredBase}" (e.g. .${requiredBase}.${cls}) or scope ".${requiredBase}" under a context hook`);
+          }
+        }
+      }
+    }
+  }
+}
+
 if (failures.length > 0) {
-  console.error(`check-admin-shared-components: ${failures.length} problem(s):\n${failures.map((f) => `  - ${f}`).join('\n')}`);
+  console.error(`check-shared-ui-components: ${failures.length} problem(s):\n${failures.map((f) => `  - ${f}`).join('\n')}`);
   process.exit(1);
 }
-console.log('check-admin-shared-components: ok');
+console.log('check-shared-ui-components: ok');

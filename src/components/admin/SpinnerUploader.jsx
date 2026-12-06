@@ -143,11 +143,11 @@ const SpinnerUploader = ({
         </div>
 
         {mode === 'preview' ? (
-          <div className="admin-actions">
+          <div className="ui-actions">
             <button
               type="button"
               id={id}
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={disabled || uploading}
               onClick={() => fileInputRef.current?.click()}
             >
@@ -156,7 +156,7 @@ const SpinnerUploader = ({
             </button>
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={disabled || uploading}
               onClick={() => {
                 setError('');
@@ -170,7 +170,7 @@ const SpinnerUploader = ({
             {Boolean(value) && (
               <button
                 type="button"
-                className="admin-btn admin-btn--secondary admin-btn--danger"
+                className="ui-btn ui-btn--secondary ui-btn--danger"
                 disabled={disabled || uploading}
                 onClick={handleClearClick}
               >
@@ -184,7 +184,7 @@ const SpinnerUploader = ({
             <input
               id={id}
               type="url"
-              className="admin-form__control spinner-uploader__input"
+              className="ui-form__control spinner-uploader__input"
               value={urlInput}
               placeholder="https://..."
               disabled={disabled || uploading}
@@ -203,7 +203,7 @@ const SpinnerUploader = ({
             />
             <button
               type="button"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               disabled={disabled || uploading}
               onClick={handleUrlConfirm}
             >
@@ -211,7 +211,7 @@ const SpinnerUploader = ({
             </button>
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={disabled || uploading}
               onClick={() => {
                 setError('');
@@ -224,11 +224,11 @@ const SpinnerUploader = ({
         )}
       </div>
 
-      <div className="admin-form__hint">
+      <div className="ui-form__hint">
         {t('admin.settings.spinner_upload_help')}
       </div>
 
-      {error && <div className="admin-form__error">{error}</div>}
+      {error && <div className="ui-form__error">{error}</div>}
 
       <input
         ref={fileInputRef}

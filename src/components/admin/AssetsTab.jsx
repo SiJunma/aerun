@@ -13,7 +13,7 @@ import './AssetsTab.css';
 // has left, and every asset carries a copyable link to paste where the
 // image is needed.
 //
-// Theming: the shared admin classes from admin.css — no per-tab copies, no
+// Theming: the shared UI classes from src/styles/ui.css — no per-tab copies, no
 // react-bootstrap, no Bootstrap utility classes, no inline styles. The disk
 // bar is an SVG fill, like the ranked bars in VisitsTab, so no width has to
 // ride an inline style.
@@ -160,19 +160,19 @@ export default function AssetsTab() {
 
   return (
     <div className="assets-tab">
-      <div className="admin-card">
-        <div className="admin-card__body assets-stats">
+      <div className="ui-card">
+        <div className="ui-card__body assets-stats">
           <div className="assets-stat">
             <span className="assets-stat__value">{stats ? stats.count : '—'}</span>
-            <span className="admin-muted">{t('admin.assets.stat_files')}</span>
+            <span className="ui-muted">{t('admin.assets.stat_files')}</span>
           </div>
           <div className="assets-stat">
             <span className="assets-stat__value">{stats ? formatBytes(stats.totalBytes) : '—'}</span>
-            <span className="admin-muted">{t('admin.assets.stat_uploaded')}</span>
+            <span className="ui-muted">{t('admin.assets.stat_uploaded')}</span>
           </div>
           <div className="assets-stat">
             <span className="assets-stat__value">{stats ? formatBytes(stats.diskFreeBytes) : '—'}</span>
-            <span className="admin-muted">{t('admin.assets.stat_disk_free')}</span>
+            <span className="ui-muted">{t('admin.assets.stat_disk_free')}</span>
           </div>
           {stats && stats.diskTotalBytes > 0 && (
             <div className="assets-disk">
@@ -182,7 +182,7 @@ export default function AssetsTab() {
                   <rect x="0" y="0" width={`${diskUsedPercent}%`} height="10" rx="5" className="assets-bar__fill" />
                 </svg>
               </div>
-              <span className="admin-muted">
+              <span className="ui-muted">
                 {t('admin.assets.disk_used', { used: formatBytes(diskUsedBytes), total: formatBytes(stats.diskTotalBytes), percent: diskUsedPercent })}
               </span>
             </div>
@@ -190,17 +190,17 @@ export default function AssetsTab() {
         </div>
       </div>
 
-      <div className="admin-actions">
+      <div className="ui-actions">
         <button
           type="button"
-          className="admin-btn admin-btn--primary"
+          className="ui-btn ui-btn--primary"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
         >
           {uploading ? null : <Upload size={18} aria-hidden="true" />}
           <span>{uploading ? t('admin.assets.uploading') : t('admin.assets.upload_btn')}</span>
         </button>
-        <span className="admin-muted">{t('admin.assets.desc')}</span>
+        <span className="ui-muted">{t('admin.assets.desc')}</span>
       </div>
       <input
         ref={fileInputRef}
@@ -212,17 +212,17 @@ export default function AssetsTab() {
       />
 
       {error && (
-        <div className="admin-notice admin-notice--danger">{error}</div>
+        <div className="ui-notice ui-notice--danger">{error}</div>
       )}
 
       {loading ? (
-        <p className="admin-muted">{t('admin.assets.loading')}</p>
+        <p className="ui-muted">{t('admin.assets.loading')}</p>
       ) : assets.length === 0 ? (
-        <p className="admin-muted">{t('admin.assets.empty')}</p>
+        <p className="ui-muted">{t('admin.assets.empty')}</p>
       ) : (
         <div className="assets-grid">
           {assets.map((asset) => (
-            <article key={asset.id} className="admin-card assets-card">
+            <article key={asset.id} className="ui-card assets-card">
               {asset.url && (
                 <div className="assets-card__thumb">
                   <img src={resolveAvatarUrl(asset.url)} alt={asset.name} loading="lazy" />
@@ -230,21 +230,21 @@ export default function AssetsTab() {
               )}
               <div className="assets-card__body">
                 <span className="assets-card__name" title={asset.name}>{asset.name}</span>
-                <span className="admin-muted">
+                <span className="ui-muted">
                   {formatBytes(asset.size_bytes)}
                   {formatDate(asset.created_at) ? ` · ${formatDate(asset.created_at)}` : ''}
                 </span>
-                <div className="admin-actions">
+                <div className="ui-actions">
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary admin-btn--sm"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     onClick={() => handleCopy(asset)}
                   >
                     <Copy size={16} aria-hidden="true" />
                     <span>{t('admin.assets.copy_url')}</span>
                   </button>
                   <a
-                    className="admin-btn admin-btn--secondary admin-btn--sm"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     href={resolveAvatarUrl(asset.url)}
                     target="_blank"
                     rel="noreferrer"
@@ -254,7 +254,7 @@ export default function AssetsTab() {
                   </a>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--danger admin-btn--sm"
+                    className="ui-btn ui-btn--danger ui-btn--sm"
                     onClick={() => handleDelete(asset)}
                   >
                     <Trash2 size={16} aria-hidden="true" />

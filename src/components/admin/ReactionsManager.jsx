@@ -600,10 +600,10 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   if (loading && groups.length === 0) {
     return (
-      <div className="admin-card">
-        <div className="admin-card__body admin-actions">
+      <div className="ui-card">
+        <div className="ui-card__body ui-actions">
           <ForumSpinner size="sm" />
-          <span className="admin-muted">{t('common.loading')}</span>
+          <span className="ui-muted">{t('common.loading')}</span>
         </div>
       </div>
     );
@@ -611,11 +611,11 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   if (error && groups.length === 0) {
     return (
-      <div className="admin-card">
-        <div className="admin-card__body admin-stack admin-stack--xs">
-          <div className="admin-notice admin-notice--danger">{error}</div>
-          <div className="admin-actions">
-            <button type="button" className="admin-btn admin-btn--secondary" onClick={loadAll}>
+      <div className="ui-card">
+        <div className="ui-card__body ui-stack ui-stack--xs">
+          <div className="ui-notice ui-notice--danger">{error}</div>
+          <div className="ui-actions">
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={loadAll}>
               <RefreshCw size={15} aria-hidden="true" />
               <span>{t('post_voters.retry')}</span>
             </button>
@@ -626,12 +626,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   }
 
   return (
-    <div className="admin-stack smiles-admin-tab">
-      <div className="admin-actions smiles-admin-header">
-        <h3 className="admin-title">{t('admin.reactions.title')}</h3>
+    <div className="ui-stack smiles-admin-tab">
+      <div className="ui-actions smiles-admin-header">
+        <h3 className="ui-title">{t('admin.reactions.title')}</h3>
         <button
           type="button"
-          className="admin-btn admin-btn--primary"
+          className="ui-btn ui-btn--primary"
           onClick={openCreateGroup}
           disabled={busy}
         >
@@ -641,11 +641,11 @@ export default function ReactionsManager({ canManageSmiles = false }) {
       </div>
 
       <div className="smiles-admin-layout">
-        <section className="admin-card">
-          <div className="admin-card__header">
-            <h4 className="admin-subtitle">{t('admin.reactions.groups_title')}</h4>
+        <section className="ui-card">
+          <div className="ui-card__header">
+            <h4 className="ui-subtitle">{t('admin.reactions.groups_title')}</h4>
           </div>
-          <div className="admin-card__body">
+          <div className="ui-card__body">
             <div className="smiles-admin-groups">
               {groups.map((grp, idx) => {
                 const isSelected = selectedGroup?.id === grp.id;
@@ -668,27 +668,27 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                           <span className="reactions-admin-group-icon">{grp.icon || '✨'}</span>
                           <span className="smiles-admin-group-name">{grpTitle}</span>
                         </span>
-                        <span className="admin-muted">
+                        <span className="ui-muted">
                           {grp.slug} · {grp.items?.length || 0}
                         </span>
                       </button>
                     </div>
 
-                    <div className="admin-actions smiles-admin-group-controls">
-                      <label className="admin-switch">
+                    <div className="ui-actions smiles-admin-group-controls">
+                      <label className="ui-switch">
                         <input
                           type="checkbox"
-                          className="admin-switch__input"
+                          className="ui-switch__input"
                           checked={Boolean(grp.enabled)}
                           onChange={() => handleToggleGroupEnabled(grp)}
                           disabled={busy}
                           aria-label={t('admin.reactions.enabled_label')}
                         />
                       </label>
-                      <div className="admin-actions">
+                      <div className="ui-actions">
                         <button
                           type="button"
-                          className="admin-btn admin-btn--ghost admin-btn--icon"
+                          className="ui-btn ui-btn--ghost ui-btn--icon"
                           disabled={busy || idx === 0}
                           onClick={() => handleMoveGroup(idx, -1)}
                           title={t('admin.reactions.move_up')}
@@ -698,7 +698,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                         </button>
                         <button
                           type="button"
-                          className="admin-btn admin-btn--ghost admin-btn--icon"
+                          className="ui-btn ui-btn--ghost ui-btn--icon"
                           disabled={busy || idx === groups.length - 1}
                           onClick={() => handleMoveGroup(idx, 1)}
                           title={t('admin.reactions.move_down')}
@@ -708,7 +708,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                         </button>
                         <button
                           type="button"
-                          className="admin-btn admin-btn--secondary admin-btn--icon"
+                          className="ui-btn ui-btn--secondary ui-btn--icon"
                           disabled={busy}
                           onClick={() => openEditGroup(grp)}
                           title={t('common.edit')}
@@ -718,7 +718,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                         </button>
                         <button
                           type="button"
-                          className="admin-btn admin-btn--danger admin-btn--icon"
+                          className="ui-btn ui-btn--danger ui-btn--icon"
                           disabled={busy}
                           onClick={() => handleDeleteGroup(grp)}
                           title={t('common.delete')}
@@ -736,16 +736,16 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         </section>
 
         {selectedGroup && (
-          <section className="admin-card">
-            <div className="admin-card__header">
-              <div className="admin-actions smiles-admin-header">
-                <h4 className="admin-subtitle">
+          <section className="ui-card">
+            <div className="ui-card__header">
+              <div className="ui-actions smiles-admin-header">
+                <h4 className="ui-subtitle">
                   {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
                 </h4>
-                <div className="admin-actions">
+                <div className="ui-actions">
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary admin-btn--sm"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     onClick={() => setEmojiModal((prev) => ({ ...prev, show: true }))}
                     disabled={busy}
                   >
@@ -754,7 +754,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary admin-btn--sm"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     onClick={() => setImageModal({ show: true, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' })}
                     disabled={busy}
                   >
@@ -763,7 +763,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary admin-btn--sm"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     onClick={openPackModal}
                     disabled={busy}
                   >
@@ -772,7 +772,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                   </button>
                   <button
                     type="button"
-                    className="admin-btn admin-btn--secondary admin-btn--sm"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     onClick={openSmilePackModal}
                     disabled={busy}
                   >
@@ -783,9 +783,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               </div>
             </div>
 
-            <div className="admin-card__body">
+            <div className="ui-card__body">
               {!selectedGroup.items || selectedGroup.items.length === 0 ? (
-                <p className="admin-muted">{t('admin.reactions.empty_items')}</p>
+                <p className="ui-muted">{t('admin.reactions.empty_items')}</p>
               ) : (
                 <>
                   <div className="smiles-admin-grid">
@@ -807,25 +807,25 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                           <div className="reactions-admin-item-meta">
                             <span className="reactions-admin-item-label" title={label}>{label}</span>
                             <span className="smiles-admin-item-code" title={item.key}>{item.key}</span>
-                            <span className="admin-muted">
+                            <span className="ui-muted">
                               {t('admin.reactions.usage_count', { count: item.usage_count || 0 })}
                             </span>
                           </div>
                           <div className="smiles-admin-item-footer">
-                            <label className="admin-switch">
+                            <label className="ui-switch">
                               <input
                                 type="checkbox"
-                                className="admin-switch__input"
+                                className="ui-switch__input"
                                 checked={Boolean(item.enabled)}
                                 onChange={() => handleToggleItemEnabled(item)}
                                 disabled={busy}
                                 aria-label={t('admin.reactions.enabled_label')}
                               />
                             </label>
-                            <div className="admin-actions">
+                            <div className="ui-actions">
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--ghost admin-btn--icon"
+                                className="ui-btn ui-btn--ghost ui-btn--icon"
                                 disabled={busy || idx === 0}
                                 onClick={() => handleMoveItem(idx, -1)}
                                 title={t('admin.reactions.move_up')}
@@ -835,7 +835,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                               </button>
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--ghost admin-btn--icon"
+                                className="ui-btn ui-btn--ghost ui-btn--icon"
                                 disabled={busy || idx === selectedGroup.items.length - 1}
                                 onClick={() => handleMoveItem(idx, 1)}
                                 title={t('admin.reactions.move_down')}
@@ -845,7 +845,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                               </button>
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--secondary admin-btn--icon"
+                                className="ui-btn ui-btn--secondary ui-btn--icon"
                                 disabled={busy}
                                 onClick={() => openEditItem(item)}
                                 title={t('common.edit')}
@@ -855,7 +855,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                               </button>
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--danger admin-btn--icon"
+                                className="ui-btn ui-btn--danger ui-btn--icon"
                                 disabled={busy}
                                 onClick={() => handleDeleteItem(item)}
                                 title={t('common.delete')}
@@ -873,7 +873,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                     <div className="reactions-admin-show-more">
                       <button
                         type="button"
-                        className="admin-btn admin-btn--secondary"
+                        className="ui-btn ui-btn--secondary"
                         onClick={() => setVisibleAdminItemsCount((prev) => prev + ADMIN_ITEMS_PAGE_SIZE)}
                       >
                         {t('admin.reactions.show_more_items', {
@@ -896,16 +896,16 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         onHide={() => setGroupModal((prev) => ({ ...prev, show: false }))}
         title={groupModal.mode === 'create' ? t('admin.reactions.create_group_btn') : t('admin.reactions.edit_group_title')}
       >
-        <form className="admin-form" onSubmit={handleSaveGroupModal}>
+        <form className="ui-form" onSubmit={handleSaveGroupModal}>
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-group-slug">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-group-slug">
                 {t('admin.reactions.group_slug_label')}
               </label>
               <input
                 id="rx-group-slug"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={groupModal.slug}
                 onChange={(e) => setGroupModal((prev) => ({ ...prev, slug: e.target.value }))}
                 placeholder="emotions"
@@ -913,14 +913,14 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                 required
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-group-icon">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-group-icon">
                 {t('admin.reactions.group_icon_label')}
               </label>
               <input
                 id="rx-group-icon"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={groupModal.icon}
                 onChange={(e) => setGroupModal((prev) => ({ ...prev, icon: e.target.value }))}
                 maxLength={16}
@@ -929,27 +929,27 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           </div>
 
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-group-name-en">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-group-name-en">
                 {t('admin.reactions.label_en')}
               </label>
               <input
                 id="rx-group-name-en"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={groupModal.nameEn}
                 onChange={(e) => setGroupModal((prev) => ({ ...prev, nameEn: e.target.value }))}
                 required
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-group-name-ru">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-group-name-ru">
                 {t('admin.reactions.label_ru')}
               </label>
               <input
                 id="rx-group-name-ru"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={groupModal.nameRu}
                 onChange={(e) => setGroupModal((prev) => ({ ...prev, nameRu: e.target.value }))}
                 required
@@ -960,12 +960,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setGroupModal((prev) => ({ ...prev, show: false }))}
             >
               {t('common.cancel')}
             </button>
-            <button type="submit" className="admin-btn admin-btn--primary" disabled={busy}>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
               {t('common.save')}
             </button>
           </div>
@@ -978,9 +978,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         onHide={() => setEmojiModal((prev) => ({ ...prev, show: false }))}
         title={t('admin.reactions.add_emoji_btn')}
       >
-        <form className="admin-form" onSubmit={handleCreateEmoji}>
-          <div className="admin-form__group">
-            <span className="admin-form__label">{t('admin.reactions.emoji_presets')}</span>
+        <form className="ui-form" onSubmit={handleCreateEmoji}>
+          <div className="ui-form__group">
+            <span className="ui-form__label">{t('admin.reactions.emoji_presets')}</span>
             <div className="reactions-admin-preset-grid">
               {PRESET_UNICODE_EMOJIS.map((preset) => (
                 <button
@@ -1002,14 +1002,14 @@ export default function ReactionsManager({ canManageSmiles = false }) {
             </div>
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-emoji-char">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-emoji-char">
               {t('admin.reactions.emoji_char_label')}
             </label>
             <input
               id="rx-emoji-char"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={emojiModal.emoji}
               onChange={(e) => setEmojiModal((prev) => ({ ...prev, emoji: e.target.value }))}
               maxLength={16}
@@ -1018,40 +1018,40 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           </div>
 
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-emoji-en">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-emoji-en">
                 {t('admin.reactions.label_en')}
               </label>
               <input
                 id="rx-emoji-en"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={emojiModal.nameEn}
                 onChange={(e) => setEmojiModal((prev) => ({ ...prev, nameEn: e.target.value }))}
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-emoji-ru">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-emoji-ru">
                 {t('admin.reactions.label_ru')}
               </label>
               <input
                 id="rx-emoji-ru"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={emojiModal.nameRu}
                 onChange={(e) => setEmojiModal((prev) => ({ ...prev, nameRu: e.target.value }))}
               />
             </div>
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-emoji-kw">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-emoji-kw">
               {t('admin.reactions.keywords_label')}
             </label>
             <input
               id="rx-emoji-kw"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={emojiModal.keywords}
               onChange={(e) => setEmojiModal((prev) => ({ ...prev, keywords: e.target.value }))}
             />
@@ -1060,12 +1060,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setEmojiModal((prev) => ({ ...prev, show: false }))}
             >
               {t('common.cancel')}
             </button>
-            <button type="submit" className="admin-btn admin-btn--primary" disabled={busy || !emojiModal.emoji.trim()}>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy || !emojiModal.emoji.trim()}>
               {t('common.save')}
             </button>
           </div>
@@ -1078,20 +1078,20 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         onHide={() => setImageModal((prev) => ({ ...prev, show: false }))}
         title={t('admin.reactions.add_image_btn')}
       >
-        <form className="admin-form" onSubmit={handleUploadImageSubmit}>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-img-upload">
+        <form className="ui-form" onSubmit={handleUploadImageSubmit}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-img-upload">
               {t('admin.reactions.image_file_label')}
             </label>
             <input
               id="rx-img-upload"
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
-              className="admin-form__control"
+              className="ui-form__control"
               onChange={handlePickImageFile}
               required
             />
-            <span className="admin-form__hint">{t('admin.reactions.image_file_hint')}</span>
+            <span className="ui-form__hint">{t('admin.reactions.image_file_hint')}</span>
           </div>
 
           {imageModal.previewUrl && (
@@ -1101,40 +1101,40 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           )}
 
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-img-en">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-img-en">
                 {t('admin.reactions.label_en')}
               </label>
               <input
                 id="rx-img-en"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={imageModal.nameEn}
                 onChange={(e) => setImageModal((prev) => ({ ...prev, nameEn: e.target.value }))}
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-img-ru">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-img-ru">
                 {t('admin.reactions.label_ru')}
               </label>
               <input
                 id="rx-img-ru"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={imageModal.nameRu}
                 onChange={(e) => setImageModal((prev) => ({ ...prev, nameRu: e.target.value }))}
               />
             </div>
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-img-kw">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-img-kw">
               {t('admin.reactions.keywords_label')}
             </label>
             <input
               id="rx-img-kw"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={imageModal.keywords}
               onChange={(e) => setImageModal((prev) => ({ ...prev, keywords: e.target.value }))}
             />
@@ -1143,12 +1143,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setImageModal((prev) => ({ ...prev, show: false }))}
             >
               {t('common.cancel')}
             </button>
-            <button type="submit" className="admin-btn admin-btn--primary" disabled={busy || !imageModal.file}>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy || !imageModal.file}>
               {t('common.save')}
             </button>
           </div>
@@ -1163,9 +1163,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         }}
         title={t('admin.reactions.import_pack_title')}
       >
-        <form className="admin-form" onSubmit={handleImportPackSubmit}>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-pack-upload">
+        <form className="ui-form" onSubmit={handleImportPackSubmit}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-pack-upload">
               {t('admin.reactions.pack_file_label')}
             </label>
             <input
@@ -1173,19 +1173,19 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               id="rx-pack-upload"
               type="file"
               accept=".zip,application/zip"
-              className="admin-form__control"
+              className="ui-form__control"
               onChange={handlePickPackFile}
               disabled={busy}
               required
             />
-            <span className="admin-form__hint">{t('admin.reactions.pack_file_hint')}</span>
-            <span className="admin-form__hint">{t('admin.reactions.pack_docs_hint')}</span>
+            <span className="ui-form__hint">{t('admin.reactions.pack_file_hint')}</span>
+            <span className="ui-form__hint">{t('admin.reactions.pack_docs_hint')}</span>
           </div>
 
-          <div className="admin-actions">
+          <div className="ui-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary admin-btn--sm"
+              className="ui-btn ui-btn--secondary ui-btn--sm"
               onClick={handleDownloadExampleConfig}
               disabled={busy}
             >
@@ -1196,7 +1196,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
           {packModal.report && (
             <div className="reactions-admin-pack-report">
-              <h5 className="admin-subtitle">
+              <h5 className="ui-subtitle">
                 {t('admin.reactions.pack_report_title')}
               </h5>
               <div className="reactions-admin-pack-report__stats">
@@ -1238,7 +1238,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                       <span className="reactions-admin-pack-report__file">
                         {entry.file}{entry.key ? ` (${entry.key})` : ''}
                       </span>
-                      <span className="admin-muted">{entry.reason}</span>
+                      <span className="ui-muted">{entry.reason}</span>
                     </li>
                   ))}
                 </ul>
@@ -1249,7 +1249,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               disabled={busy}
               onClick={() => setPackModal((prev) => ({ ...prev, show: false }))}
             >
@@ -1257,7 +1257,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
             </button>
             <button
               type="submit"
-              className="admin-btn admin-btn--primary"
+              className="ui-btn ui-btn--primary"
               disabled={busy || !packModal.file}
             >
               {busy ? t('admin.reactions.import_pack_running') : t('admin.reactions.import_pack_submit')}
@@ -1273,9 +1273,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         title={t('admin.reactions.add_from_smiles_btn')}
         size="lg"
       >
-        <form className="admin-form" onSubmit={handleCreateSmileRef}>
-          <div className="admin-form__group">
-            <span className="admin-form__label">{t('admin.reactions.pick_smile_label')}</span>
+        <form className="ui-form" onSubmit={handleCreateSmileRef}>
+          <div className="ui-form__group">
+            <span className="ui-form__label">{t('admin.reactions.pick_smile_label')}</span>
             <div className="reactions-admin-smile-pick-grid">
               {smileModal.smileGroups.flatMap((grp) =>
                 (grp.items || []).map((sm) => {
@@ -1295,7 +1295,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                       }))}
                     >
                       <img src={resolveSmileUrl(sm.image_url)} alt={sm.code} loading="lazy" />
-                      <span className="admin-truncate">{cleanCode}</span>
+                      <span className="ui-truncate">{cleanCode}</span>
                     </button>
                   );
                 })
@@ -1304,40 +1304,40 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           </div>
 
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-smile-en">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-smile-en">
                 {t('admin.reactions.label_en')}
               </label>
               <input
                 id="rx-smile-en"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={smileModal.nameEn}
                 onChange={(e) => setSmileModal((prev) => ({ ...prev, nameEn: e.target.value }))}
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-smile-ru">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-smile-ru">
                 {t('admin.reactions.label_ru')}
               </label>
               <input
                 id="rx-smile-ru"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={smileModal.nameRu}
                 onChange={(e) => setSmileModal((prev) => ({ ...prev, nameRu: e.target.value }))}
               />
             </div>
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-smile-kw">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-smile-kw">
               {t('admin.reactions.keywords_label')}
             </label>
             <input
               id="rx-smile-kw"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={smileModal.keywords}
               onChange={(e) => setSmileModal((prev) => ({ ...prev, keywords: e.target.value }))}
             />
@@ -1346,12 +1346,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setSmileModal((prev) => ({ ...prev, show: false }))}
             >
               {t('common.cancel')}
             </button>
-            <button type="submit" className="admin-btn admin-btn--primary" disabled={busy || !smileModal.selectedSmile}>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy || !smileModal.selectedSmile}>
               {t('common.save')}
             </button>
           </div>
@@ -1364,14 +1364,14 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         onHide={() => setEditItemModal((prev) => ({ ...prev, show: false }))}
         title={t('admin.reactions.edit_item_title')}
       >
-        <form className="admin-form" onSubmit={handleSaveEditItem}>
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-edit-group">
+        <form className="ui-form" onSubmit={handleSaveEditItem}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-edit-group">
               {t('admin.reactions.group_label')}
             </label>
             <select
               id="rx-edit-group"
-              className="admin-form__select"
+              className="ui-form__select"
               value={editItemModal.groupId}
               onChange={(e) => setEditItemModal((prev) => ({ ...prev, groupId: e.target.value }))}
             >
@@ -1384,14 +1384,14 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           </div>
 
           {editItemModal.kind === 'unicode' ? (
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-edit-emoji">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-edit-emoji">
                 {t('admin.reactions.emoji_char_label')}
               </label>
               <input
                 id="rx-edit-emoji"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={editItemModal.emoji}
                 onChange={(e) => setEditItemModal((prev) => ({ ...prev, emoji: e.target.value }))}
                 maxLength={16}
@@ -1399,15 +1399,15 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               />
             </div>
           ) : (
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-edit-img">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-edit-img">
                 {t('admin.reactions.replace_image_label')}
               </label>
               <input
                 id="rx-edit-img"
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
-                className="admin-form__control"
+                className="ui-form__control"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
@@ -1426,27 +1426,27 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           )}
 
           <div className="reactions-admin-two-col">
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-edit-en">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-edit-en">
                 {t('admin.reactions.label_en')}
               </label>
               <input
                 id="rx-edit-en"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={editItemModal.nameEn}
                 onChange={(e) => setEditItemModal((prev) => ({ ...prev, nameEn: e.target.value }))}
                 required
               />
             </div>
-            <div className="admin-form__group">
-              <label className="admin-form__label" htmlFor="rx-edit-ru">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="rx-edit-ru">
                 {t('admin.reactions.label_ru')}
               </label>
               <input
                 id="rx-edit-ru"
                 type="text"
-                className="admin-form__control"
+                className="ui-form__control"
                 value={editItemModal.nameRu}
                 onChange={(e) => setEditItemModal((prev) => ({ ...prev, nameRu: e.target.value }))}
                 required
@@ -1454,14 +1454,14 @@ export default function ReactionsManager({ canManageSmiles = false }) {
             </div>
           </div>
 
-          <div className="admin-form__group">
-            <label className="admin-form__label" htmlFor="rx-edit-kw">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="rx-edit-kw">
               {t('admin.reactions.keywords_label')}
             </label>
             <input
               id="rx-edit-kw"
               type="text"
-              className="admin-form__control"
+              className="ui-form__control"
               value={editItemModal.keywords}
               onChange={(e) => setEditItemModal((prev) => ({ ...prev, keywords: e.target.value }))}
             />
@@ -1470,12 +1470,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
-              className="admin-btn admin-btn--secondary"
+              className="ui-btn ui-btn--secondary"
               onClick={() => setEditItemModal((prev) => ({ ...prev, show: false }))}
             >
               {t('common.cancel')}
             </button>
-            <button type="submit" className="admin-btn admin-btn--primary" disabled={busy}>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
               {t('common.save')}
             </button>
           </div>

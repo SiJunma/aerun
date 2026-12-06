@@ -258,7 +258,7 @@ export default function VisitsTab() {
     <div className="visits-dashboard">
       {/* Header controls */}
       <div className="visits-header-bar">
-        <div className="admin-actions">
+        <div className="ui-actions">
           {[
             { id: 'today', label: t('admin.visits.periods.today', 'Today') },
             { id: '7d', label: t('admin.visits.periods.seven_days', '7 Days') },
@@ -269,7 +269,7 @@ export default function VisitsTab() {
             <button
               key={p.id}
               type="button"
-              className={periodMode === p.id ? 'admin-btn admin-btn--primary admin-btn--sm' : 'admin-btn admin-btn--secondary admin-btn--sm'}
+              className={periodMode === p.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--secondary ui-btn--sm'}
               onClick={() => {
                 setPeriodMode(p.id);
                 setVisitsPage(1);
@@ -280,12 +280,12 @@ export default function VisitsTab() {
           ))}
 
           {periodMode === 'day' && (
-            <div className="admin-actions">
+            <div className="ui-actions">
               <label className="visits-date-field">
                 <span className="visits-date-label">{t('admin.visits.periods.date_label', 'Date')}:</span>
                 <input
                   type="date"
-                  className="admin-form__control visits-date-input"
+                  className="ui-form__control visits-date-input"
                   value={singleDate}
                   max={todayStr}
                   onChange={(e) => {
@@ -298,12 +298,12 @@ export default function VisitsTab() {
           )}
 
           {periodMode === 'custom' && (
-            <div className="admin-actions">
+            <div className="ui-actions">
               <label className="visits-date-field">
                 <span className="visits-date-label">{t('admin.visits.periods.from_label', 'From')}:</span>
                 <input
                   type="date"
-                  className="admin-form__control visits-date-input"
+                  className="ui-form__control visits-date-input"
                   value={rangeFrom}
                   max={rangeTo || todayStr}
                   onChange={(e) => {
@@ -316,7 +316,7 @@ export default function VisitsTab() {
                 <span className="visits-date-label">{t('admin.visits.periods.to_label', 'To')}:</span>
                 <input
                   type="date"
-                  className="admin-form__control visits-date-input"
+                  className="ui-form__control visits-date-input"
                   value={rangeTo}
                   min={rangeFrom || undefined}
                   max={todayStr}
@@ -336,7 +336,7 @@ export default function VisitsTab() {
           )}
         </div>
 
-        <div className="admin-actions admin-actions--wide">
+        <div className="ui-actions ui-actions--wide">
           {canManageBans && (
             <button
               type="button"
@@ -349,7 +349,7 @@ export default function VisitsTab() {
           )}
           <button
             type="button"
-            className="admin-btn admin-btn--secondary"
+            className="ui-btn ui-btn--secondary"
             onClick={refreshAll}
             disabled={loading}
           >
@@ -452,13 +452,13 @@ export default function VisitsTab() {
       </div>
 
       {/* 2. Recent Visits Table */}
-      <div className="admin-card">
-        <div className="admin-card__header">
+      <div className="ui-card">
+        <div className="ui-card__header">
           <h3 className="visits-card-title">
             {t('admin.visits.sections.recent_visits', 'Recent Visits Log')}
           </h3>
         </div>
-        <div className="admin-card__body">
+        <div className="ui-card__body">
           {visitsError ? (
             <ErrorCard error={visitsError} onRetry={fetchVisits} />
           ) : (
@@ -485,13 +485,13 @@ export default function VisitsTab() {
       </div>
 
       {/* 3. Daily Traffic Dynamics Chart */}
-      <div className="admin-card">
-        <div className="admin-card__header">
+      <div className="ui-card">
+        <div className="ui-card__header">
           <h3 className="visits-card-title">
             {t('admin.visits.charts.daily_dynamics', 'Daily Visits Dynamics')}
           </h3>
         </div>
-        <div className="admin-card__body">
+        <div className="ui-card__body">
           <DailyVisitsChart data={dashboardData?.daily_series || []} />
         </div>
       </div>
@@ -499,48 +499,48 @@ export default function VisitsTab() {
       {/* 4. Two-Column Grid: Left (Hourly, Weekly & Entry Paths), Right (Countries, Devices, Browsers, OS) */}
       <div className="visits-two-column-grid">
         <div className="visits-stack">
-          <div className="admin-card">
-            <div className="admin-card__header">
+          <div className="ui-card">
+            <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
                 {t('admin.visits.charts.hourly_distribution', '24h Visits by Hour')}
               </h3>
             </div>
-            <div className="admin-card__body">
+            <div className="ui-card__body">
               <HourlyDistributionChart data={dashboardData?.hourly_series || []} />
             </div>
           </div>
 
-          <div className="admin-card">
-            <div className="admin-card__header">
+          <div className="ui-card">
+            <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
                 {t('admin.visits.charts.dow_distribution', 'Visits by Day of Week')}
               </h3>
             </div>
-            <div className="admin-card__body">
+            <div className="ui-card__body">
               <WeeklyDistributionChart data={dashboardData?.dow_series || []} />
             </div>
           </div>
 
-          <div className="admin-card">
-            <div className="admin-card__header">
+          <div className="ui-card">
+            <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
                 {t('admin.visits.sections.top_entry_paths', 'Top Visit Entry Paths')}
               </h3>
             </div>
-            <div className="admin-card__body">
+            <div className="ui-card__body">
               <RankedBarList items={dashboardData?.top_entry_paths || []} />
             </div>
           </div>
         </div>
 
         <div className="visits-stack">
-          <div className="admin-card">
-            <div className="admin-card__header">
+          <div className="ui-card">
+            <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
                 {t('admin.visits.sections.top_countries', 'Top Countries')}
               </h3>
             </div>
-            <div className="admin-card__body">
+            <div className="ui-card__body">
               {dashboardData?.geoip_available === false ? (
                 <div className="visits-geoip-hint">
                   <p>{t('admin.visits.geoip.not_connected', 'GeoIP database is not connected')}</p>
@@ -556,13 +556,13 @@ export default function VisitsTab() {
             </div>
           </div>
 
-          <div className="admin-card">
-            <div className="admin-card__header">
+          <div className="ui-card">
+            <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
                 {t('admin.visits.sections.top_devices', 'Devices')} & {t('admin.visits.sections.top_browsers', 'Browsers')}
               </h3>
             </div>
-            <div className="admin-card__body visits-stack--md">
+            <div className="ui-card__body visits-stack--md">
               <div>
                 <h4 className="visits-sub-heading">
                   {t('admin.visits.sections.top_devices', 'Devices')}
@@ -587,25 +587,25 @@ export default function VisitsTab() {
       </div>
 
       {/* 5. Popular Topics Table */}
-      <div className="admin-card">
-        <div className="admin-card__header">
+      <div className="ui-card">
+        <div className="ui-card__header">
           <h3 className="visits-card-title">
             {t('admin.visits.sections.topic_visits', 'Popular Topics Readership')}
           </h3>
         </div>
-        <div className="admin-card__body">
+        <div className="ui-card__body">
           <TopTopicsTable topics={topicsData} />
         </div>
       </div>
 
       {/* 6. Suspicious Activity & Security Anomalies */}
-      <div className="admin-card">
-        <div className="admin-card__header">
+      <div className="ui-card">
+        <div className="ui-card__header">
           <h3 className="visits-card-title">
             {t('admin.visits.sections.suspicious', 'Security & Abuse Anomalies')}
           </h3>
         </div>
-        <div className="admin-card__body">
+        <div className="ui-card__body">
           <SuspiciousActivitySection
             anomalies={suspiciousData}
             onSelectIP={handleSelectIP}
@@ -615,8 +615,8 @@ export default function VisitsTab() {
 
       {/* 7. Active IP Bans Management (§6 / Sprint 4) */}
       {canManageBans && (
-        <div className="admin-card">
-          <div className="admin-card__header visits-card-header-flex">
+        <div className="ui-card">
+          <div className="ui-card__header visits-card-header-flex">
             <h3 className="visits-card-title">
               {t('admin.visits.sections.ip_bans', 'Blocked IP Addresses & Subnets')}
             </h3>
@@ -628,7 +628,7 @@ export default function VisitsTab() {
                 <button
                   key={st.id}
                   type="button"
-                  className={bansStatus === st.id ? 'admin-btn admin-btn--primary admin-btn--sm' : 'admin-btn admin-btn--secondary admin-btn--sm'}
+                  className={bansStatus === st.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--secondary ui-btn--sm'}
                   onClick={() => {
                     setBansStatus(st.id);
                     setBansPage(1);
@@ -639,7 +639,7 @@ export default function VisitsTab() {
               ))}
             </div>
           </div>
-          <div className="admin-card__body">
+          <div className="ui-card__body">
             {ipBans.length === 0 ? (
               <div className="visits-empty-state">
                 {t('admin.visits.ban_table.empty', 'No active IP bans.')}
@@ -664,10 +664,10 @@ export default function VisitsTab() {
                             <span className="visits-ip-badge">{b.ip_or_subnet}</span>
                           </td>
                           <td>{b.reason}</td>
-                          <td className="admin-muted visits-text-nowrap">
+                          <td className="ui-muted visits-text-nowrap">
                             {b.created_at ? new Date(b.created_at).toLocaleDateString() : '—'}
                           </td>
-                          <td className="admin-muted visits-text-nowrap">
+                          <td className="ui-muted visits-text-nowrap">
                             {b.expires_at
                               ? new Date(b.expires_at).toLocaleString()
                               : t('admin.visits.ban_table.permanent', 'Permanent')}
@@ -676,14 +676,14 @@ export default function VisitsTab() {
                             {b.is_active ? (
                               <button
                                 type="button"
-                                className="admin-btn admin-btn--secondary admin-btn--sm"
+                                className="ui-btn ui-btn--secondary ui-btn--sm"
                                 disabled={unbanningId === b.id}
                                 onClick={() => handleUnbanRow(b.id)}
                               >
                                 {t('admin.visits.ban_table.unban', 'Unban')}
                               </button>
                             ) : (
-                              <span className="admin-muted">—</span>
+                              <span className="ui-muted">—</span>
                             )}
                           </td>
                         </tr>
