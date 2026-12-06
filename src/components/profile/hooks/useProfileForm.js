@@ -1,0 +1,469 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useAuth } from '../../../contexts/AuthProvider';
+import { useI18n } from '../../../contexts/I18nProvider';
+import { useTheme } from '../../../contexts/ThemeProvider';
+import { useToast } from '../../../contexts/ToastProvider';
+import { checkNicknameExists } from '../../../api/forum';
+import { uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar } from '../../../api/avatars';
+import { invalidateAvatarCache } from '../../common/ForumAuthorAvatar';
+
+export const PROFILE_TAB_KEYS = [
+  'nickname',
+  'status_line',
+  'bio',
+  'location',
+  'birthday',
+  'occupation',
+  'interests',
+  'contacts',
+];
+export const PROFILE_TAB_SETTINGS_KEYS = ['signature'];
+export const PREFERENCES_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments'];
+export const NOTIFICATIONS_TAB_KEYS = [
+  'notif_topic_reply',
+  'notif_post_quoted',
+  'notif_reputation',
+  'notif_post_reaction',
+  'notif_new_registration',
+  'email_notif_dms',
+  'email_notif_topic_replies',
+  'soundEnabled',
+  'soundVolume',
+  'push_notifications_enabled',
+  'push_notifications_unfocused',
+];
+export const SETTINGS_TAB_KEYS = [...PREFERENCES_TAB_KEYS, ...NOTIFICATIONS_TAB_KEYS];
+
+/**
+ * useProfileForm — owns the account/preferences/notifications form state,
+ * snapshot seed matching (so background last_seen/heartbeat never overwrites
+ * unsaved edits), staged avatar handling, and tab-scoped atomic saves.
+ */
+export const useProfileForm = ({
+  uid,
+  isOwn,
+  viewedProfile,
+  setViewedProfile,
+  canEditAnyAccount,
+  onRequestConfirm,
+}) => {
+  const { t, lang, setLang } = useI18n();
+  const {
+    profile,
+    settings,
+    updateProfile,
+    applyOwnAvatarUrl,
+    recordActivity,
+    scheduleForumStateRefresh,
+  } = useAuth();
+  const { showToast } = useToast();
+  const { theme: liveTheme } = useTheme() || {};
+
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [accountFormData, setAccountFormData] = useState({
+    nickname: '',
+    status_line: '',
+    avatar_url: '',
+    theme: liveTheme || 'dark',
+    language: lang || 'en',
+    signature: '',
+    rep_show_history: true,
+    rep_show_comments: true,
+    bio: '',
+    location: '',
+    birthday: '',
+    occupation: '',
+    interests: '',
+    contacts: '',
+    notif_topic_reply: true,
+    notif_post_quoted: true,
+    notif_reputation: true,
+    notif_post_reaction: true,
+    notif_new_registration: true,
+    email_notif_dms: true,
+    email_notif_topic_replies: true,
+    soundEnabled: false,
+    soundVolume: 40,
+    push_notifications_enabled: true,
+    push_notifications_unfocused: false,
+  });
+
+  const lastInitRef = useRef(null);
+  const seedSnapshotRef = useRef(null);
+
+  const buildAccountForm = useCallback((source) => ({
+    nickname: source.nickname || source.displayName || '',
+    status_line: source.status_line || '',
+    avatar_url: source.avatar_url || '',
+    theme: source.settings?.theme || liveTheme || settings?.defaultDesignId || 'dark',
+    language: source.settings?.language || lang || 'en',
+    signature: source.settings?.signature || '',
+    rep_show_history: source.settings?.rep_show_history !== false,
+    rep_show_comments: source.settings?.rep_show_comments !== false,
+    bio: source.bio || '',
+    location: source.location || '',
+    birthday: source.birthday || '',
+    occupation: source.occupation || '',
+    interests: source.interests || '',
+    contacts: source.contacts || '',
+    notif_topic_reply: source.settings?.notifications?.topic_reply?.in_app !== false,
+    notif_post_quoted: source.settings?.notifications?.post_quoted?.in_app !== false,
+    notif_reputation: source.settings?.notifications?.reputation_change?.in_app !== false,
+    notif_post_reaction: source.settings?.notifications?.post_reaction?.in_app !== false,
+    notif_new_registration: source.settings?.notifications?.new_registration?.in_app !== false,
+    email_notif_dms: source.settings?.email_notifications?.dms !== false,
+    email_notif_topic_replies: source.settings?.email_notifications?.topic_replies !== false,
+    soundEnabled: source.settings?.sound?.enabled ?? false,
+    soundVolume: source.settings?.sound?.volume ?? 40,
+    push_notifications_enabled: source.settings?.push_notifications?.enabled !== false,
+    push_notifications_unfocused: source.settings?.push_notifications?.unfocused === true,
+  }), [liveTheme, settings, lang]);
+
+  const seedAccountForm = useCallback(
+    (source) => setAccountFormData(buildAccountForm(source)),
+    [buildAccountForm]
+  );
+
+  // Sync form data with profile only when seeded values actually change.
+  useEffect(() => {
+    const source = (profile?.uid === uid) ? profile : (canEditAnyAccount ? viewedProfile : null);
+    if (!source) return;
+
+    const next = buildAccountForm(source);
+    const key = JSON.stringify(next);
+    const last = lastInitRef.current;
+    if (last && last.uid === source.uid && last.key === key) return;
+
+    lastInitRef.current = { uid: source.uid, key };
+    seedSnapshotRef.current = next;
+    setAccountFormData(next);
+  }, [profile, viewedProfile, uid, canEditAnyAccount, buildAccountForm]);
+
+  const updateField = useCallback((key, value) => {
+    setAccountFormData((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  const diffTabFields = useCallback((keys) => {
+    const seed = seedSnapshotRef.current || {};
+    const diff = {};
+    for (const key of keys) {
+      if (JSON.stringify(accountFormData[key]) !== JSON.stringify(seed[key])) {
+        diff[key] = accountFormData[key];
+      }
+    }
+    return diff;
+  }, [accountFormData]);
+
+  const isDirtyForKeys = useCallback(
+    (keys) => Object.keys(diffTabFields(keys)).length > 0,
+    [diffTabFields]
+  );
+
+  const buildSettingsPatch = useCallback((diff) => {
+    const patch = {};
+    if (diff.theme !== undefined) patch.theme = diff.theme;
+    if (diff.language !== undefined) patch.language = diff.language;
+    if (diff.signature !== undefined) patch.signature = diff.signature;
+    if (diff.rep_show_history !== undefined) patch.rep_show_history = diff.rep_show_history;
+    if (diff.rep_show_comments !== undefined) patch.rep_show_comments = diff.rep_show_comments;
+    const notifMap = {
+      notif_topic_reply: 'topic_reply',
+      notif_post_quoted: 'post_quoted',
+      notif_reputation: 'reputation_change',
+      notif_post_reaction: 'post_reaction',
+      notif_new_registration: 'new_registration',
+    };
+    const notifPatch = {};
+    for (const [formKey, serverKey] of Object.entries(notifMap)) {
+      if (diff[formKey] !== undefined) notifPatch[serverKey] = { in_app: diff[formKey] };
+    }
+    if (Object.keys(notifPatch).length > 0) {
+      patch.notifications = { ...(profile?.settings?.notifications || {}), ...notifPatch };
+    }
+    const emailMap = {
+      email_notif_dms: 'dms',
+      email_notif_topic_replies: 'topic_replies',
+    };
+    const emailPatch = {};
+    for (const [formKey, serverKey] of Object.entries(emailMap)) {
+      if (diff[formKey] !== undefined) emailPatch[serverKey] = diff[formKey];
+    }
+    if (Object.keys(emailPatch).length > 0) {
+      patch.email_notifications = { ...(profile?.settings?.email_notifications || {}), ...emailPatch };
+    }
+    if (diff.soundEnabled !== undefined || diff.soundVolume !== undefined) {
+      patch.sound = {
+        enabled: diff.soundEnabled !== undefined ? diff.soundEnabled : accountFormData.soundEnabled,
+        volume: diff.soundVolume !== undefined ? diff.soundVolume : accountFormData.soundVolume,
+      };
+    }
+    if (diff.push_notifications_enabled !== undefined || diff.push_notifications_unfocused !== undefined) {
+      patch.push_notifications = {
+        ...(profile?.settings?.push_notifications || {}),
+        ...(diff.push_notifications_enabled !== undefined
+          ? { enabled: diff.push_notifications_enabled }
+          : {}),
+        ...(diff.push_notifications_unfocused !== undefined
+          ? { unfocused: diff.push_notifications_unfocused }
+          : {}),
+      };
+    }
+    return patch;
+  }, [profile?.settings, accountFormData.soundEnabled, accountFormData.soundVolume]);
+
+  // Staged account avatar state (Save-gated)
+  const [pendingMyAvatar, setPendingMyAvatar] = useState(null);
+  const [pendingAvatarUrl, setPendingAvatarUrl] = useState(null);
+  const [stagedAvatarPreview, setStagedAvatarPreview] = useState('');
+
+  useEffect(() => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setStagedAvatarPreview('');
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+
+  const clearStagedAvatar = useCallback(() => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setStagedAvatarPreview('');
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(null);
+  }, [stagedAvatarPreview]);
+
+  const stageMyAvatarFile = useCallback((blob, filename) => {
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setPendingAvatarUrl(null);
+    setPendingMyAvatar({ blob, filename });
+    setStagedAvatarPreview(URL.createObjectURL(blob));
+  }, [stagedAvatarPreview]);
+
+  const stageAvatarUrl = useCallback((rawUrl) => {
+    const url = (rawUrl || '').trim();
+    if (!url) return;
+    if (stagedAvatarPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedAvatarPreview);
+    }
+    setPendingMyAvatar(null);
+    setPendingAvatarUrl(url);
+    setStagedAvatarPreview(url);
+  }, [stagedAvatarPreview]);
+
+  const applyAvatarUrl = useCallback((nextUrl) => {
+    const next = nextUrl || '';
+    if (isOwn) applyOwnAvatarUrl(next);
+    setViewedProfile((prev) => (prev ? { ...prev, avatar_url: next } : prev));
+    invalidateAvatarCache(uid);
+    clearStagedAvatar();
+    const nextForm = { ...accountFormData, avatar_url: next };
+    setAccountFormData(nextForm);
+    seedSnapshotRef.current = nextForm;
+    const source = isOwn ? profile : viewedProfile;
+    if (source) {
+      lastInitRef.current = {
+        uid: source.uid,
+        key: JSON.stringify(buildAccountForm({ ...source, avatar_url: next })),
+      };
+    }
+  }, [isOwn, applyOwnAvatarUrl, setViewedProfile, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
+
+  const applyStagedAvatarFile = async () => {
+    if (!pendingMyAvatar) return '';
+    const { blob, filename } = pendingMyAvatar;
+    const url = isOwn
+      ? await uploadMyAvatar(blob, filename)
+      : await uploadUserAvatar(uid, blob, filename);
+    applyAvatarUrl(url);
+    return url;
+  };
+
+  const handleDeleteAvatar = useCallback((targetUid = null) => {
+    const isTargetOwn = !targetUid || targetUid === profile?.uid;
+    const targetName = isTargetOwn ? '' : (viewedProfile?.nickname || '');
+    const performDelete = async () => {
+      try {
+        const url = isTargetOwn ? await deleteMyAvatar() : await deleteUserAvatar(targetUid);
+        applyAvatarUrl(url);
+        showToast(
+          isTargetOwn
+            ? t('profile.avatar_deleted')
+            : t('profile.avatar_deleted_other', { name: targetName })
+        );
+      } catch (err) {
+        console.error(err);
+        showToast(t('profile.avatar_delete_error'), 'danger');
+      }
+    };
+    if (onRequestConfirm) {
+      onRequestConfirm({
+        title: t('profile.avatar_delete'),
+        message: isTargetOwn
+          ? t('profile.avatar_delete_confirm')
+          : t('profile.avatar_delete_other_confirm', { name: targetName }),
+        onConfirm: performDelete,
+      });
+    } else {
+      performDelete();
+    }
+  }, [profile?.uid, viewedProfile?.nickname, applyAvatarUrl, showToast, t, onRequestConfirm]);
+
+  const finishAccountSave = (savedProfile, nextLang) => {
+    if (savedProfile) {
+      seedAccountForm(savedProfile);
+      seedSnapshotRef.current = buildAccountForm(savedProfile);
+    }
+    scheduleForumStateRefresh();
+    if (uid === profile?.uid && nextLang && nextLang !== lang) {
+      setLang(nextLang, { persist: false });
+    }
+    showToast(t('profile.profile_updated'));
+  };
+
+  const saveAccountTab = async () => {
+    recordActivity();
+    setSavingAccount(true);
+
+    let appliedFileAvatarUrl = '';
+    let preAvatarSeed = null;
+    let profilePatchDone = false;
+
+    try {
+      const seed = seedSnapshotRef.current || {};
+      const diff = diffTabFields(PROFILE_TAB_KEYS);
+      const settingsDiff = diffTabFields(PROFILE_TAB_SETTINGS_KEYS);
+      const trimmedNickname =
+        (diff.nickname ?? seed.nickname ?? accountFormData.nickname ?? '').trim?.()
+        ?? diff.nickname
+        ?? accountFormData.nickname;
+
+      if (trimmedNickname !== undefined && !String(trimmedNickname).trim()) {
+        setSavingAccount(false);
+        return false;
+      }
+
+      if (diff.nickname !== undefined && trimmedNickname !== viewedProfile?.nickname) {
+        const isTaken = await checkNicknameExists(String(trimmedNickname).trim(), uid);
+        if (isTaken) {
+          showToast(t('common.error_nickname_taken') || t('auth.error_nickname_taken'), 'danger');
+          setSavingAccount(false);
+          return false;
+        }
+      }
+
+      const updates = {};
+      for (const key of PROFILE_TAB_KEYS) {
+        if (diff[key] === undefined) continue;
+        if (key === 'nickname') {
+          updates.nickname = String(trimmedNickname).trim();
+          continue;
+        }
+        if (key === 'avatar_url') continue;
+        updates[key] = typeof diff[key] === 'string' ? diff[key].trim() : diff[key];
+      }
+      const settingsPatch = buildSettingsPatch(settingsDiff);
+      if (Object.keys(settingsPatch).length > 0) updates.settings = settingsPatch;
+
+      const hasStagedAvatar = pendingMyAvatar !== null || pendingAvatarUrl !== null;
+      if (Object.keys(updates).length === 0 && !hasStagedAvatar) {
+        showToast(t('profile.no_changes'));
+        setSavingAccount(false);
+        return false;
+      }
+
+      if (pendingMyAvatar) {
+        preAvatarSeed = { ...(seedSnapshotRef.current || {}) };
+        try {
+          appliedFileAvatarUrl = await applyStagedAvatarFile();
+          showToast(t('profile.avatar_updated'));
+        } catch (avatarErr) {
+          console.error(avatarErr);
+          showToast(t('profile.avatar_upload_error'), 'danger');
+          setSavingAccount(false);
+          return false;
+        }
+      }
+
+      if (pendingAvatarUrl !== null) {
+        updates.avatar_url = pendingAvatarUrl;
+      }
+
+      const avatarOnlySave = pendingAvatarUrl !== null && Object.keys(updates).length === 1;
+      let savedProfile = null;
+      if (Object.keys(updates).length > 0) {
+        savedProfile = await updateProfile(updates, uid);
+        profilePatchDone = true;
+      }
+      if (pendingAvatarUrl !== null) {
+        applyAvatarUrl(pendingAvatarUrl);
+        showToast(t('profile.avatar_updated'));
+      }
+      if (Object.keys(updates).length > 0 && !avatarOnlySave) {
+        finishAccountSave(savedProfile, null);
+      }
+      if (appliedFileAvatarUrl) {
+        applyAvatarUrl(appliedFileAvatarUrl);
+      }
+      return true;
+    } catch (err) {
+      if (appliedFileAvatarUrl && !profilePatchDone && preAvatarSeed) {
+        seedSnapshotRef.current = preAvatarSeed;
+      }
+      console.error(err);
+      showToast(t('profile.profile_update_error'), 'danger');
+      return false;
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const saveScopedSettingsKeys = async (keys) => {
+    recordActivity();
+    setSavingAccount(true);
+    try {
+      const diff = diffTabFields(keys);
+      const settingsPatch = buildSettingsPatch(diff);
+      if (Object.keys(settingsPatch).length === 0) {
+        showToast(t('profile.no_changes'));
+        setSavingAccount(false);
+        return false;
+      }
+      const savedProfile = await updateProfile({ settings: settingsPatch }, uid);
+      finishAccountSave(savedProfile, settingsPatch.language);
+      return true;
+    } catch (err) {
+      console.error(err);
+      showToast(t('profile.settings_update_error'), 'danger');
+      return false;
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const savePreferencesTab = () => saveScopedSettingsKeys(PREFERENCES_TAB_KEYS);
+  const saveNotificationsTab = () => saveScopedSettingsKeys(NOTIFICATIONS_TAB_KEYS);
+  const saveSettingsTab = () => saveScopedSettingsKeys(SETTINGS_TAB_KEYS);
+
+  return {
+    accountFormData,
+    setAccountFormData,
+    updateField,
+    savingAccount,
+    stagedAvatarPreview,
+    hasStagedAvatar: pendingMyAvatar !== null || pendingAvatarUrl !== null,
+    stageMyAvatarFile,
+    stageAvatarUrl,
+    clearStagedAvatar,
+    handleDeleteAvatar,
+    isDirtyForKeys,
+    saveAccountTab,
+    savePreferencesTab,
+    saveNotificationsTab,
+    saveSettingsTab,
+  };
+};

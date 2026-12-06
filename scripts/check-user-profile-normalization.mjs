@@ -24,7 +24,14 @@ import fs from 'node:fs';
 
 const api = fs.readFileSync(new URL('../src/api/auth-resources.js', import.meta.url), 'utf8');
 const provider = fs.readFileSync(new URL('../src/contexts/AuthProvider.jsx', import.meta.url), 'utf8');
-const page = fs.readFileSync(new URL('../src/pages/ProfilePage.jsx', import.meta.url), 'utf8');
+const page = [
+  '../src/pages/ProfilePage.jsx',
+  '../src/components/profile/hooks/useProfileData.js',
+  '../src/components/profile/hooks/useProfilePosts.js',
+  '../src/components/profile/hooks/useProfileReputation.js',
+  '../src/components/profile/preview/tabs/ProfilePostsTab.jsx',
+  '../src/components/profile/preview/tabs/ProfileReputationTab.jsx',
+].map((rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')).join('\n');
 const badge = fs.readFileSync(new URL('../src/components/common/ForumRoleBadge.jsx', import.meta.url), 'utf8');
 
 // ── Exercise the real normalizer ─────────────────────────────────────────────

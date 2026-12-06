@@ -74,6 +74,29 @@ const JSX_FILES = [
   '../src/components/modals/BanIPModal.jsx',
   // Sidebar: covered by checks 2-3, exempt from check 1 (Offcanvas/Tooltip).
   '../src/components/admin/AdminSidebar.jsx',
+  // Profile (Stage 1 reorg + Stage 2 theming)
+  '../src/pages/ProfilePage.jsx',
+  '../src/components/profile/ProfileSkeleton.jsx',
+  '../src/components/profile/SecurityTab.jsx',
+  '../src/components/profile/preview/ProfilePreviewLayout.jsx',
+  '../src/components/profile/preview/ProfileUserCard.jsx',
+  '../src/components/profile/preview/ProfileHeaderActions.jsx',
+  '../src/components/profile/preview/tabs/ProfileAboutTab.jsx',
+  '../src/components/profile/preview/tabs/ProfileCharactersTab.jsx',
+  '../src/components/profile/preview/tabs/ProfileReputationTab.jsx',
+  '../src/components/profile/preview/tabs/ProfilePostsTab.jsx',
+  '../src/components/profile/dashboard/ProfileDashboardLayout.jsx',
+  '../src/components/profile/dashboard/ProfileEditSidebar.jsx',
+  '../src/components/profile/dashboard/ProfileDashboardHeader.jsx',
+  '../src/components/profile/dashboard/tabs/ProfilePreviewTabContent.jsx',
+  '../src/components/profile/dashboard/tabs/ProfileAccountCard.jsx',
+  '../src/components/profile/dashboard/tabs/ProfileCharactersManager.jsx',
+  '../src/components/profile/dashboard/tabs/ProfilePreferencesCard.jsx',
+  '../src/components/profile/dashboard/tabs/ProfileNotificationsCard.jsx',
+  '../src/components/profile/dashboard/tabs/ProfileSecurityCard.jsx',
+  '../src/components/profile/dashboard/tabs/ProfileModerationCard.jsx',
+  '../src/components/profile/modals/CharacterEditModal.jsx',
+  '../src/components/profile/modals/ReputationVoteModal.jsx',
 ];
 const REACT_BOOTSTRAP_EXEMPT = new Set(['../src/components/admin/AdminSidebar.jsx']);
 
@@ -85,6 +108,7 @@ const CSS_FILES = [
   '../src/components/admin/ReactionsManager.css',
   '../src/components/admin/VisitsTab.css',
   '../src/components/admin/FaviconUploader.css',
+  '../src/styles/profile.css',
 ];
 const MAIN_JSX = '../src/main.jsx';
 const ADMIN_PAGE = '../src/pages/AdminPage.jsx';
@@ -290,7 +314,7 @@ if (existsSync(path.join(ROOT, 'src/components/admin/AdminSidebar.css'))) {
 // ── 8. Layer discipline across all of src/ ────────────────────────────────
 
 // Shared primitive stems (matching exact base, __element, --modifier, or legacy -spacing/-header/-body/-footer).
-const SHARED_STEM_RE = /^admin-(btn|switch|form|actions|card|muted|title|subtitle|notice|stack|truncate|sidebar|nav-item|offcanvas|dashboard-layout|dashboard-content|dashboard-body|mobile-toggle-bar|mobile-toggle-icon|mobile-toggle-current)(?:(__[a-z0-9-]+)|(--[a-z0-9-]+)|(-(spacing|header|body|footer)))?$/;
+const SHARED_STEM_RE = /^(?:admin|profile)-(btn|switch|form|actions|card|muted|title|subtitle|notice|stack|truncate|sidebar|nav-item|offcanvas|dashboard-layout|dashboard-content|dashboard-body|mobile-toggle-bar|mobile-toggle-icon|mobile-toggle-current)(?:(__[a-z0-9-]+)|(--[a-z0-9-]+)|(-(spacing|header|body|footer)))?$/;
 
 const requiredBaseForContextual = (token) => {
   const match = SHARED_STEM_RE.exec(token);

@@ -1,22 +1,41 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import Navigation from './Navbar';
 import { Container } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import ConnectionStatusBanner from '../common/ConnectionStatusBanner';
 import EmailVerificationBanner from '../common/EmailVerificationBanner';
 import ScrollButtons from '../common/ScrollButtons';
 import RawHtml from '../common/RawHtml';
 import { resolveField } from '../../utils/text';
+import { canStaffModerateProfile } from '../../config/profileNavigation';
 
 const Layout = ({ children }) => {
-  const { settings, PERMISSIONS } = useAuth();
+  const { settings, profile, hasPermission } = useAuth();
   const { lang, t } = useI18n();
   const { resolvedDesign } = useDesign();
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+
+  const isProfileEditDashboard = useMemo(() => {
+    if (!location.pathname.startsWith('/profile/')) return false;
+    const uidFromPath = location.pathname.split('/')[2];
+    const isOwn = Boolean(profile && (uidFromPath === profile.uid || uidFromPath === 'me'));
+    const mode = new URLSearchParams(location.search).get('mode');
+
+    if (mode === 'preview') return false;
+    if (mode === 'edit') {
+      return isOwn || canStaffModerateProfile(hasPermission, {
+        enableCharacters: settings?.enableCharacters !== false,
+        enableReputation: Boolean(settings?.enableReputation),
+      });
+    }
+    return isOwn;
+  }, [location.pathname, location.search, profile, hasPermission, settings?.enableCharacters, settings?.enableReputation]);
+
+  const isFullWidthRoute = isAdminRoute || isProfileEditDashboard;
 
   // The header/footer HTML renders raw, without sanitization — see
   // RawHtml. Both fields are admin-only, and an admin can already run
@@ -50,7 +69,7 @@ const Layout = ({ children }) => {
             <RawHtml id="forum-banner" className="forum-banner" html={resolvedDesign?.headerHtml} />
           )}
 
-          {isAdminRoute ? (
+          {isFullWidthRoute ? (
             <main className="admin-main-fullwidth">
               <div className="admin-viewport-wrapper">
                 {children}
@@ -64,7 +83,7 @@ const Layout = ({ children }) => {
             </main>
           )}
         </div>
-        {!isAdminRoute && (
+        {!isFullWidthRoute && (
           <footer id="forum-about" className="forum-about footer-custom">
             <Container>
               <RawHtml className="forum-custom-footer" html={resolvedDesign?.footerHtml} />

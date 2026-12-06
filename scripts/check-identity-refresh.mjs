@@ -23,7 +23,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 
 const authProvider = read('../src/contexts/AuthProvider.jsx');
 const authResources = read('../src/api/auth-resources.js');
-const profilePage = read('../src/pages/ProfilePage.jsx');
+const profilePage = read('../src/components/profile/hooks/useProfileForm.js');
 const app = read('../src/App.jsx');
 const protectedRoute = read('../src/components/common/ProtectedRoute.jsx');
 const presence = read('../src/api/rtdb-presence.js');

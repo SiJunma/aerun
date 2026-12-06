@@ -1,0 +1,283 @@
+// @ts-check
+import { PERMISSIONS } from '../constants/permissions.js';
+
+/**
+ * Declarative navigation trees for the Profile Edit Dashboard (Owner & Staff).
+ *
+ * Plain JS + JSDoc (no React/JSX) so `scripts/check-profile-nav-config.mjs` can
+ * import and execute the exact filtering rules in Node.
+ *
+ * @typedef {Object} ProfileNavItem
+ * @property {string} id
+ * @property {string} path
+ * @property {string} title
+ * @property {string} icon
+ * @property {boolean} [hideIfDeleted]
+ * @property {boolean} [hideIfLimited]
+ * @property {'characters' | 'reputation'} [requiresFeature]
+ * @property {string[]} [anyOf]
+ * @property {string[][]} [anyOfGroups]
+ * @property {string[]} [deletedOnlyRequires]
+ *
+ * @typedef {Object} ProfileNavGroup
+ * @property {string} id
+ * @property {string} title
+ * @property {string} icon
+ * @property {ProfileNavItem[]} children
+ */
+
+/** @type {ProfileNavGroup[]} */
+export const OWNER_PROFILE_NAV_GROUPS = [
+  {
+    id: 'profileGeneral',
+    title: 'profile.nav.groupGeneral',
+    icon: 'User',
+    children: [
+      {
+        id: 'preview',
+        path: 'preview',
+        title: 'profile.nav.preview',
+        icon: 'Eye',
+      },
+      {
+        id: 'account',
+        path: 'account',
+        title: 'profile.nav.account',
+        icon: 'User',
+        hideIfDeleted: true,
+      },
+      {
+        id: 'characters',
+        path: 'characters',
+        title: 'profile.nav.characters',
+        icon: 'Users',
+        hideIfLimited: true,
+        requiresFeature: 'characters',
+      },
+    ],
+  },
+  {
+    id: 'profileSettings',
+    title: 'profile.nav.groupSettings',
+    icon: 'Settings',
+    children: [
+      {
+        id: 'preferences',
+        path: 'preferences',
+        title: 'profile.nav.preferences',
+        icon: 'Palette',
+      },
+      {
+        id: 'notifications',
+        path: 'notifications',
+        title: 'profile.nav.notifications',
+        icon: 'Bell',
+      },
+      {
+        id: 'security',
+        path: 'security',
+        title: 'profile.nav.security',
+        icon: 'ShieldCheck',
+        hideIfLimited: true,
+      },
+    ],
+  },
+];
+
+/** @type {ProfileNavGroup[]} */
+export const STAFF_PROFILE_NAV_GROUPS = [
+  {
+    id: 'profileGeneral',
+    title: 'profile.nav.groupGeneral',
+    icon: 'User',
+    children: [
+      {
+        id: 'preview',
+        path: 'preview',
+        title: 'profile.nav.preview',
+        icon: 'Eye',
+      },
+    ],
+  },
+  {
+    id: 'profileModeration',
+    title: 'profile.nav.groupModeration',
+    icon: 'ShieldAlert',
+    children: [
+      {
+        id: 'account',
+        path: 'account',
+        title: 'profile.nav.moderation_account',
+        icon: 'UserCheck',
+        hideIfDeleted: true,
+        anyOf: [
+          PERMISSIONS.EDIT_OTHERS_NICKNAMES,
+          PERMISSIONS.EDIT_OTHERS_AVATARS,
+          PERMISSIONS.EDIT_OTHERS_STATUSES,
+          PERMISSIONS.EDIT_OTHERS_SIGNATURES,
+          PERMISSIONS.EDIT_OTHERS_PROFILE,
+        ],
+      },
+      {
+        id: 'characters',
+        path: 'characters',
+        title: 'profile.nav.characters',
+        icon: 'Users',
+        hideIfLimited: true,
+        requiresFeature: 'characters',
+        anyOf: [
+          PERMISSIONS.CREATE_OTHERS_MASK,
+          PERMISSIONS.EDIT_OTHERS_MASK,
+          PERMISSIONS.DELETE_OTHERS_MASK,
+        ],
+      },
+      {
+        id: 'reputation',
+        path: 'reputation',
+        title: 'profile.nav.moderation_reputation',
+        icon: 'TrendingUp',
+        hideIfLimited: true,
+        requiresFeature: 'reputation',
+        anyOf: [
+          PERMISSIONS.DELETE_OTHERS_REPUTATION,
+          PERMISSIONS.EDIT_OTHERS_REPUTATION,
+        ],
+      },
+      {
+        id: 'moderation',
+        path: 'moderation',
+        title: 'profile.nav.moderation',
+        icon: 'ShieldAlert',
+        anyOfGroups: [
+          [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.CHANGE_ROLES],
+          [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.BAN_USERS],
+          [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.APPROVE_USERS],
+          [PERMISSIONS.DELETE_USERS],
+        ],
+        deletedOnlyRequires: [PERMISSIONS.DELETE_USERS],
+      },
+    ],
+  },
+];
+
+/**
+ * Legacy `?tab=` mapping to new Dashboard tabs (and preview sub-tabs).
+ * Preserves bookmarked or notification-linked URLs.
+ */
+export const LEGACY_PROFILE_TAB_MAP = {
+  overview: 'preview',
+  about: 'preview',
+  posts: 'preview',
+  settings: 'preferences',
+  account: 'account',
+  characters: 'characters',
+  reputation: 'reputation',
+  preferences: 'preferences',
+  notifications: 'notifications',
+  security: 'security',
+  moderation: 'moderation',
+  preview: 'preview',
+};
+
+export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];
+
+/**
+ * Filter a profile navigation tree by permissions, account state, and forum toggles.
+ *
+ * @param {ProfileNavGroup[]} groups
+ * @param {(permission: string) => boolean} hasPerm
+ * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean }} [ctx]
+ * @returns {ProfileNavGroup[]}
+ */
+export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
+  if (!Array.isArray(groups) || typeof hasPerm !== 'function') return [];
+  const {
+    isDeletedProfile = false,
+    isLimitedProfile = false,
+    enableCharacters = true,
+    enableReputation = false,
+  } = ctx;
+
+  return groups
+    .map((group) => ({
+      ...group,
+      children: (group.children || []).filter((item) => {
+        if (item.hideIfDeleted && isDeletedProfile) return false;
+        if (item.hideIfLimited && isLimitedProfile) return false;
+        if (item.requiresFeature === 'characters' && enableCharacters === false) return false;
+        if (item.requiresFeature === 'reputation' && !enableReputation) return false;
+
+        if (isDeletedProfile && Array.isArray(item.deletedOnlyRequires) && item.deletedOnlyRequires.length > 0) {
+          return item.deletedOnlyRequires.some((perm) => hasPerm(perm));
+        }
+
+        if (Array.isArray(item.anyOfGroups) && item.anyOfGroups.length > 0) {
+          const ok = item.anyOfGroups.some((grp) => grp.every((perm) => hasPerm(perm)));
+          if (!ok) return false;
+        }
+
+        if (Array.isArray(item.anyOf) && item.anyOf.length > 0) {
+          return item.anyOf.some((perm) => hasPerm(perm));
+        }
+
+        return true;
+      }),
+    }))
+    .filter((group) => group.children.length > 0);
+};
+
+/**
+ * @param {ProfileNavGroup[]} groups
+ * @param {string} path
+ * @returns {string | null}
+ */
+export const findGroupForProfileTab = (groups, path) => {
+  for (const group of groups || []) {
+    if ((group.children || []).some((child) => child.path === path)) {
+      return group.id;
+    }
+  }
+  return null;
+};
+
+/**
+ * @param {ProfileNavGroup[]} groups
+ * @returns {string[]}
+ */
+export const collectProfileTabPaths = (groups) =>
+  (groups || []).flatMap((group) => (group.children || []).map((child) => child.path));
+
+/**
+ * Returns true when a staff viewer has at least one moderation/edit section
+ * beyond read-only `preview`.
+ *
+ * @param {(permission: string) => boolean} hasPerm
+ * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean }} [ctx]
+ * @returns {boolean}
+ */
+export const canStaffModerateProfile = (hasPerm, ctx = {}) => {
+  const visible = collectProfileTabPaths(filterProfileNav(STAFF_PROFILE_NAV_GROUPS, hasPerm, ctx));
+  return visible.some((path) => path !== 'preview');
+};
+
+/**
+ * Resolve the active dashboard tab from `?tab=` + visible paths.
+ *
+ * @param {string | null} requestedTab
+ * @param {string[]} visiblePaths
+ * @param {{ isOwn?: boolean, isPendingProfile?: boolean }} [opts]
+ * @returns {string}
+ */
+export const resolveDashboardTab = (requestedTab, visiblePaths, { isOwn = false, isPendingProfile = false } = {}) => {
+  if (!Array.isArray(visiblePaths) || visiblePaths.length === 0) return 'preview';
+  if (requestedTab) {
+    if (visiblePaths.includes(requestedTab)) return requestedTab;
+    const mapped = LEGACY_PROFILE_TAB_MAP[requestedTab];
+    if (mapped && visiblePaths.includes(mapped)) return mapped;
+  }
+  if (isOwn && isPendingProfile && visiblePaths.includes('account')) {
+    return 'account';
+  }
+  if (visiblePaths.includes('preview')) return 'preview';
+  return visiblePaths[0];
+};

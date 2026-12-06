@@ -1,0 +1,147 @@
+// Regression test: profile dashboard navigation config (Owner vs Staff).
+// Run: node scripts/check-profile-nav-config.mjs
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  OWNER_PROFILE_NAV_GROUPS,
+  STAFF_PROFILE_NAV_GROUPS,
+  LEGACY_PROFILE_TAB_MAP,
+  filterProfileNav,
+  findGroupForProfileTab,
+  collectProfileTabPaths,
+  canStaffModerateProfile,
+  resolveDashboardTab,
+} from '../src/config/profileNavigation.js';
+import { PERMISSIONS } from '../src/constants/permissions.js';
+import { translations } from '../src/i18n/dictionary.js';
+
+const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
+const sidebarSource = read('../src/components/profile/dashboard/ProfileEditSidebar.jsx');
+const dashboardSource = read('../src/components/profile/dashboard/ProfileDashboardLayout.jsx');
+
+const failures = [];
+const fail = (message) => failures.push(message);
+
+// 1. Every permission named in the trees exists in PERMISSIONS
+const knownPermissions = new Set(Object.values(PERMISSIONS));
+for (const tree of [OWNER_PROFILE_NAV_GROUPS, STAFF_PROFILE_NAV_GROUPS]) {
+  for (const group of tree) {
+    for (const item of group.children) {
+      for (const perm of item.anyOf || []) {
+        if (!knownPermissions.has(perm)) fail(`unknown permission "${perm}" in "${item.id}"`);
+      }
+      for (const grp of item.anyOfGroups || []) {
+        for (const perm of grp) {
+          if (!knownPermissions.has(perm)) fail(`unknown permission "${perm}" in "${item.id}"`);
+        }
+      }
+      for (const perm of item.deletedOnlyRequires || []) {
+        if (!knownPermissions.has(perm)) fail(`unknown permission "${perm}" in "${item.id}"`);
+      }
+    }
+  }
+}
+
+// 2. Owner tree tabs & private isolation
+const ownerPaths = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableCharacters: true, enableReputation: true })
+);
+for (const expected of ['preview', 'account', 'characters', 'preferences', 'notifications', 'security']) {
+  if (!ownerPaths.includes(expected)) fail(`owner tree missing "${expected}"`);
+}
+if (ownerPaths.includes('moderation')) fail('owner tree must not expose staff moderation tab');
+
+// Staff tree never exposes owner-private tabs (preferences, notifications, security)
+const staffPaths = collectProfileTabPaths(
+  filterProfileNav(STAFF_PROFILE_NAV_GROUPS, () => true, { enableCharacters: true, enableReputation: true })
+);
+for (const privateTab of ['preferences', 'notifications', 'security']) {
+  if (staffPaths.includes(privateTab)) fail(`staff tree must hide private owner tab "${privateTab}"`);
+}
+for (const expected of ['preview', 'account', 'characters', 'reputation', 'moderation']) {
+  if (!staffPaths.includes(expected)) fail(`staff tree missing "${expected}"`);
+}
+
+// Ordinary viewer with no staff perms cannot enter staff edit mode
+if (canStaffModerateProfile(() => false, { enableCharacters: true, enableReputation: true })) {
+  fail('viewer without staff permissions must not see staff moderation entry');
+}
+
+// Moderator with CHANGE_ROLES but without ADMIN_ACCESS cannot reach PATCH /admin/users/{id}
+const modWithoutAdmin = collectProfileTabPaths(
+  filterProfileNav(STAFF_PROFILE_NAV_GROUPS, (p) => p === PERMISSIONS.CHANGE_ROLES, {
+    enableCharacters: true,
+    enableReputation: true,
+  })
+);
+if (modWithoutAdmin.includes('moderation')) {
+  fail('moderation tab requires ADMIN_ACCESS alongside CHANGE_ROLES/BAN_USERS/APPROVE_USERS');
+}
+
+// Deleted profile hides account/characters/reputation and requires DELETE_USERS for moderation
+const deletedStaff = collectProfileTabPaths(
+  filterProfileNav(STAFF_PROFILE_NAV_GROUPS, (p) => p === PERMISSIONS.DELETE_USERS, {
+    isDeletedProfile: true,
+    isLimitedProfile: true,
+    enableCharacters: true,
+    enableReputation: true,
+  })
+);
+if (deletedStaff.join() !== 'preview,moderation') {
+  fail(`deleted profile for DELETE_USERS holder expected preview,moderation, got ${deletedStaff.join()}`);
+}
+
+// Legacy ?tab=settings maps to preferences for owner
+if (LEGACY_PROFILE_TAB_MAP.settings !== 'preferences') {
+  fail('legacy ?tab=settings must map to preferences');
+}
+if (resolveDashboardTab('settings', ownerPaths, { isOwn: true }) !== 'preferences') {
+  fail('resolveDashboardTab("settings") must resolve to preferences for owner');
+}
+
+// 3. Dictionary keys exist in both EN and RU
+const labelKeys = [
+  ...OWNER_PROFILE_NAV_GROUPS,
+  ...STAFF_PROFILE_NAV_GROUPS,
+].flatMap((g) => [g.title, ...g.children.map((c) => c.title)]);
+for (const key of new Set(labelKeys)) {
+  for (const lang of ['en', 'ru']) {
+    const value = key.split('.').reduce((acc, part) => (acc ? acc[part] : undefined), translations[lang]);
+    if (typeof value !== 'string' || !value.trim()) {
+      fail(`missing "${key}" in "${lang}" dictionary`);
+    }
+  }
+}
+
+// 4. Shared .ui-* DOM contract in ProfileEditSidebar & ProfileDashboardLayout
+for (const [snippet, msg] of [
+  ['id="profile-sidebar"', 'sidebar must carry #profile-sidebar'],
+  ['data-tab={item.path}', 'nav items must carry data-tab'],
+  ['data-group={group.id}', 'groups must carry data-group'],
+  ['ui-sidebar--collapsed', 'collapsed sidebar modifier missing'],
+  ['ui-sidebar--expanded', 'expanded sidebar modifier missing'],
+  ['ui-nav-item--active', 'active nav item modifier missing'],
+  ['ui-offcanvas', 'mobile offcanvas class missing'],
+]) {
+  if (!sidebarSource.includes(snippet)) fail(`${msg} (ProfileEditSidebar.jsx)`);
+}
+for (const [snippet, msg] of [
+  ['id="profile-dashboard"', 'dashboard root must carry #profile-dashboard'],
+  ['ui-dashboard-layout', 'ui-dashboard-layout missing'],
+  ['ui-dashboard-content', 'ui-dashboard-content missing'],
+  ['ui-dashboard-body', 'ui-dashboard-body missing'],
+  ['ui-mobile-toggle-bar', 'ui-mobile-toggle-bar missing'],
+  ['data-tab={activeTab}', 'profile-tab wrapper must carry data-tab'],
+]) {
+  if (!dashboardSource.includes(snippet)) fail(`${msg} (ProfileDashboardLayout.jsx)`);
+}
+
+if (findGroupForProfileTab(OWNER_PROFILE_NAV_GROUPS, 'security') !== 'profileSettings') {
+  fail('findGroupForProfileTab must resolve security -> profileSettings');
+}
+
+if (failures.length > 0) {
+  console.error(`profile navigation contract broken (${failures.length}):\n${failures.map((f) => `  - ${f}`).join('\n')}`);
+  process.exit(1);
+}
+console.log('profile navigation OK - owner/staff trees, permissions, legacy mapping, i18n and DOM contract verified');

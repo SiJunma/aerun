@@ -152,11 +152,11 @@
 | Файл | Inline `style={` | Bootstrap (утилиты + RB-теги) | Таблицы | Статус |
 |---|---|---|---|---|
 | `pages/AdminPage.jsx` | 52 | 875 | 5 таблиц (81 тег) | не начато |
-| `pages/ProfilePage.jsx` | 35 | 763 | 1 (история репутации, 16) | не начато |
+| `pages/ProfilePage.jsx` (+ `components/profile/**`, `styles/profile.css`) | 0 | 0 | 0 (история репутации → CSS Grid) | готово (реорг + темизация) |
 | `components/common/RichEditor.jsx` | 20 | 510 | 1 (хоткеи, 4) | не начато, особый случай |
 | `pages/NotificationsPage.jsx` | 0 | 0 | — | готово |
 | `components/dm/DirectMessages.jsx` | 33 | 169 | — | не начато |
-| `components/profile/SecurityTab.jsx` | 3 | 171 | — | не начато |
+| `components/profile/SecurityTab.jsx` | 0 | 0 | — | готово |
 | `pages/MembersPage.jsx` | 11 | 149 | 1 (список участников, 20) | не начато |
 | `components/common/BBCode.jsx` | 28 | 92 | 1 (пользовательские `[table]`, 10) | особый случай |
 | `components/admin/EmailTemplatesSettings.jsx` | 4 | 114 | — | не начато |
@@ -688,81 +688,102 @@ SPEC: `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md` — governing docum
 
 # Спринт 6 — Profile (ProfilePage)
 
-## Мини-спецификация (нет отдельного markdown-файла)
+## Мини-спецификация (актуальный DOM после реорга и темизации)
 
-> СТАТУС 2026-11-18: описывает СТАРЫЙ DOM (один экран, табы overview / reputation / characters / posts / settings). По `SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md` страница перестраивается в два режима (Preview + Edit Dashboard) — после реорга этот раздел переписать под новый DOM; темизация (Спринт I) идёт по новому DOM, а не по этому. Цифра «1802 строки» тоже устарела (сейчас ~2228).
+Страница профиля (`src/pages/ProfilePage.jsx` — тонкий диспетчер) разделена на два режима (см. `SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md`):
+1. **Preview Mode (`ProfilePreviewLayout`)** — публичный предпросмотр (только чтение) внутри стандартного контейнера (`?mode=preview` или чужой профиль по умолчанию).
+2. **Edit Dashboard Mode (`ProfileDashboardLayout`)** — полноширинный двухколоночный дашборд (`.admin-main-fullwidth` / `.admin-viewport-wrapper` в `Layout.jsx`) для владельца (по умолчанию) или модератора (`?mode=edit`), на общей базе `.ui-dashboard-layout` / `.ui-sidebar` / `.ui-card` + модификаторы `.profile-*` в `src/styles/profile.css`.
 
-ProfilePage — вторая по сложности страница (1802 строки). Содержит множество табов: обзор, репутация, персонажи, посты, настройки, безопасность.
+### Целевой DOM: Preview Mode
 
-### Целевой DOM при `isThemeable`
-
-```
-<div id="profile-page" class="profile-page profile-{uid}" 
-     data-user-id="{uid}" data-group-id="{roleId}">
-  <nav id="profile-breadcrumbs-top">...</nav>
-  
-  <header id="profile-header">
-    <div class="profile-avatar"><img ...></div>
-    <div class="profile-info">
-      <h1 class="profile-name">{nickname}</h1>
-      <div class="profile-role">{role badge}</div>
-      <div class="profile-status-line">{status_line}</div>
-      <div class="profile-online-indicator [is-online] [is-offline]">...</div>
+```html
+<div class="profile-preview-page [profile-preview-page--embedded]">
+  <nav class="forum-breadcrumbs">...</nav>
+  <h1 class="profile-page-heading">...</h1>
+  <div class="profile-preview-grid [profile-preview-grid--centered]">
+    <div class="profile-preview-grid__sidebar">
+      <section class="ui-card profile-card">
+        <header class="ui-card__header profile-card__header">
+          <h2 class="ui-card__title">...</h2>
+        </header>
+        <div class="profile-user-card__body">
+          <div class="profile-user-card__avatar-wrap">
+            <img class="profile-user-card__avatar" ... />
+          </div>
+          <div class="profile-user-card__info">
+            <div class="profile-user-card__identity">
+              <h3 class="profile-user-card__nickname">...</h3>
+              <p class="profile-user-card__status">...</p>
+            </div>
+            <div class="profile-header-actions">...</div>
+            <div class="profile-user-card__stats">
+              <div class="profile-user-card__stat">...</div>
+              <div class="profile-user-card__stat profile-user-card__stat--end">
+                <div class="profile-user-card__rep-row">...</div>
+              </div>
+            </div>
+            <div class="profile-user-card__role">...</div>
+          </div>
+        </div>
+      </section>
     </div>
-    <div class="profile-stats">
-      <div class="profile-stat-posts">{post_count}</div>
-      <div class="profile-stat-topics">{topics_count}</div>
-      <div class="profile-stat-reputation">{reputation}</div>
-      <div class="profile-stat-registered"><time>...</time></div>
-      <div class="profile-stat-last-seen"><time>...</time></div>
-    </div>
-    <div class="profile-actions">
-      <!-- кнопки: написать сообщение, репутация, подписаться -->
-    </div>
-  </header>
-  
-  <div id="profile-content">
-    <nav class="profile-tabs">
-      <button class="profile-tab [is-active]" data-tab="overview">...</button>
-      <button class="profile-tab [is-active]" data-tab="reputation">...</button>
-      <button class="profile-tab [is-active]" data-tab="characters">...</button>
-      <button class="profile-tab [is-active]" data-tab="posts">...</button>
-      <button class="profile-tab [is-active]" data-tab="settings">...</button>
-    </nav>
-    <div class="profile-tab-content">
-      <!-- содержимое активного таба -->
+
+    <div class="profile-preview-grid__main">
+      <div class="profile-tabs" role="tablist">
+        <button class="profile-tabs__tab [is-active]" role="tab">...</button>
+      </div>
+      <!-- Активный таб: About / Characters (.profile-characters-grid > .profile-char-card)
+           / Reputation (.profile-rep-grid > .profile-rep-head + .profile-rep-row[.is-highlighted])
+           / Posts (.posts-history-list > .profile-post-item) -->
     </div>
   </div>
 </div>
 ```
 
-### State-классы
-- `.is-online` / `.is-offline` — на `#profile-page` или `.profile-online-indicator`
-- `.is-own-profile` — если пользователь смотрит свой профиль
-- `.is-banned` — если профиль заблокирован
+### Целевой DOM: Edit Dashboard Mode
 
-### Публичный Theme API
+```html
+<div id="profile-dashboard" class="ui-dashboard-layout profile-dashboard">
+  <aside id="profile-sidebar" class="ui-sidebar profile-sidebar [ui-sidebar--collapsed | ui-sidebar--expanded]">
+    <div class="ui-sidebar__header">...</div>
+    <nav class="ui-sidebar__nav">
+      <div class="ui-sidebar__group [is-collapsed | is-open]" data-group="{groupId}">
+        <button class="ui-sidebar__group-header">...</button>
+        <div class="ui-sidebar__group-items">
+          <button class="ui-nav-item [ui-nav-item--active is-active]" data-tab="{tabPath}">...</button>
+        </div>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- Мобильный drawer (<992px): .profile-offcanvas-backdrop + .ui-offcanvas.profile-offcanvas -->
+  <div class="ui-dashboard-content profile-dashboard__content">
+    <div class="ui-mobile-toggle-bar">...</div>
+    <div class="ui-dashboard-body">
+      <header class="profile-dashboard-header">...</header>
+      <div class="profile-tab" data-tab="{activeTab}">
+        <!-- Встроенный Preview (.profile-preview-embedded) либо атомарная карточка .ui-card.profile-card -->
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+### Публичный Theme API (`src/styles/profile.css`)
 
 ```
-#profile-page
-#profile-header
-#profile-content
-
-.profile-page
-.profile-avatar
-.profile-name
-.profile-role
-.profile-status-line
-.profile-stats
-.profile-stat-posts
-.profile-stat-topics
-.profile-stat-reputation
-.profile-stat-registered
-.profile-stat-last-seen
-.profile-actions
-.profile-tabs
-.profile-tab
-.profile-tab-content
+#profile-dashboard, #profile-sidebar
+.profile-preview-page, .profile-preview-grid, .profile-page-heading
+.profile-card, .profile-card__header, .profile-dirty-badge
+.profile-user-card__body, .profile-user-card__avatar, .profile-user-card__nickname,
+.profile-user-card__status, .profile-user-card__stats, .profile-user-card__rep-row,
+.profile-user-card__role, .profile-header-actions
+.profile-tabs, .profile-tabs__tab.is-active
+.profile-characters-grid, .profile-char-card[data-character-id]
+.profile-rep-grid, .profile-rep-head, .profile-rep-row.is-highlighted, .profile-rep-value-badge
+.profile-post-item, .profile-posts-filter
+.profile-dashboard, .profile-sidebar, .profile-offcanvas, .profile-tab[data-tab]
+.profile-security-providers, .profile-security-panel, .profile-device-row
 ```
 
 ---

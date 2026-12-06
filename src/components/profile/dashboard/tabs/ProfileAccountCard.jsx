@@ -1,0 +1,276 @@
+import React from 'react';
+import { Lock, Save, ClipboardList, MapPin, Cake, Briefcase, Heart, Share2, User } from 'lucide-react';
+import { useI18n } from '../../../../contexts/I18nProvider';
+import { useAuth } from '../../../../contexts/AuthProvider';
+import AvatarUploader from '../../../common/AvatarUploader';
+import ForumSpinner from '../../../common/ForumSpinner';
+import { PROFILE_TAB_KEYS, PROFILE_TAB_SETTINGS_KEYS } from '../../hooks/useProfileForm';
+
+const ACCOUNT_DIRTY_KEYS = [...PROFILE_TAB_KEYS, ...PROFILE_TAB_SETTINGS_KEYS];
+
+/**
+ * ProfileAccountCard — atomic card for editing nickname, status line, avatar,
+ * signature, biography, location, birthday, occupation, interests, and contacts.
+ */
+const ProfileAccountCard = ({
+  uid,
+  isOwn,
+  profileData,
+  formState,
+}) => {
+  const { t } = useI18n();
+  const { profile, settings, hasPermission, PERMISSIONS } = useAuth();
+
+  const {
+    canEditNickname,
+    canEditAvatar,
+    canEditStatus,
+    canEditSignature,
+    canEditBioProfile,
+  } = profileData;
+
+  const {
+    accountFormData,
+    updateField,
+    savingAccount,
+    stagedAvatarPreview,
+    hasStagedAvatar,
+    stageMyAvatarFile,
+    stageAvatarUrl,
+    clearStagedAvatar,
+    handleDeleteAvatar,
+    isDirtyForKeys,
+    saveAccountTab,
+  } = formState;
+
+  const isDirty = isDirtyForKeys(ACCOUNT_DIRTY_KEYS) || hasStagedAvatar;
+  const showReplyFields = isOwn ? hasPermission(PERMISSIONS.POST_REPLY) : true;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    saveAccountTab();
+  };
+
+  return (
+    <section className="ui-card profile-card">
+      <header className="ui-card__header profile-card__header">
+        <h2 className="ui-card__title">
+          {isOwn ? t('profile.nav.account') : t('profile.nav.moderation_account')}
+        </h2>
+        {isDirty && <span className="profile-dirty-badge">{t('profile.unsaved_changes')}</span>}
+      </header>
+      <div className="ui-card__body">
+        <form className="ui-form" onSubmit={handleSubmit}>
+          <div className="ui-form__group">
+            <label htmlFor="profile-nickname" className="ui-form__label profile-label-row">
+              <span>{t('profile.nickname')}</span>
+              {!canEditNickname && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
+            </label>
+            <input
+              id="profile-nickname"
+              type="text"
+              className="ui-form__control"
+              value={accountFormData.nickname}
+              onChange={(e) => updateField('nickname', e.target.value)}
+              disabled={!canEditNickname}
+            />
+          </div>
+
+          {showReplyFields && (
+            <div className="ui-form__group">
+              <div className="profile-split">
+                <label htmlFor="profile-status-line" className="ui-form__label profile-label-row">
+                  <span>{t('profile.status_line')}</span>
+                  {!canEditStatus && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
+                </label>
+                <span className="ui-muted">{(accountFormData.status_line || '').length}/30</span>
+              </div>
+              <input
+                id="profile-status-line"
+                type="text"
+                className="ui-form__control"
+                value={accountFormData.status_line}
+                onChange={(e) => updateField('status_line', e.target.value)}
+                maxLength={30}
+                disabled={!canEditStatus}
+              />
+            </div>
+          )}
+
+          {canEditAvatar && (
+            <div className="ui-form__group">
+              <AvatarUploader
+                label={<span className="ui-form__label">{t('profile.avatar')}</span>}
+                value={accountFormData.avatar_url}
+                name={accountFormData.nickname}
+                onStage={stageMyAvatarFile}
+                onStageUrl={stageAvatarUrl}
+                stagedPreview={stagedAvatarPreview}
+                onClearStaged={clearStagedAvatar}
+                allowGifs={settings?.allowGifAvatars !== false}
+                storagePath={`users/${uid}/avatar`}
+                size={100}
+                canUpload={profile?.role !== 'pending'}
+                disabled={false}
+              />
+              {accountFormData.avatar_url && (
+                <div>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--sm"
+                    onClick={() => handleDeleteAvatar(isOwn ? null : uid)}
+                  >
+                    {t('profile.avatar_delete')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {showReplyFields && (
+            <>
+              <hr className="profile-divider" />
+              <div className="ui-form__group">
+                <label htmlFor="profile-signature" className="ui-form__label profile-label-row">
+                  <span>{t('profile.signature')}</span>
+                  {!canEditSignature && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
+                </label>
+                <textarea
+                  id="profile-signature"
+                  rows={3}
+                  className="ui-form__textarea"
+                  value={accountFormData.signature}
+                  onChange={(e) => updateField('signature', e.target.value)}
+                  placeholder={t('profile.signature_help')}
+                  disabled={!canEditSignature || !isOwn}
+                />
+              </div>
+            </>
+          )}
+
+          <hr className="profile-divider" />
+          <div className="profile-section-heading">
+            <ClipboardList size={16} aria-hidden="true" />
+            <span>{t('profile.additional_info')}</span>
+            {!canEditBioProfile && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
+          </div>
+          <p className="ui-form__hint">{t('profile.info_visibility_desc')}</p>
+
+          <div className="profile-grid-2">
+            <div className="ui-form__group">
+              <label htmlFor="profile-location" className="ui-form__label profile-label-row">
+                <MapPin size={14} aria-hidden="true" />
+                <span>{t('profile.location')}</span>
+              </label>
+              <input
+                id="profile-location"
+                type="text"
+                className="ui-form__control"
+                value={accountFormData.location}
+                onChange={(e) => updateField('location', e.target.value)}
+                placeholder={t('profile.location_placeholder')}
+                disabled={!canEditBioProfile}
+              />
+            </div>
+
+            <div className="ui-form__group">
+              <label htmlFor="profile-birthday" className="ui-form__label profile-label-row">
+                <Cake size={14} aria-hidden="true" />
+                <span>{t('profile.birthday')}</span>
+              </label>
+              <input
+                id="profile-birthday"
+                type="text"
+                className="ui-form__control"
+                value={accountFormData.birthday}
+                onChange={(e) => updateField('birthday', e.target.value)}
+                placeholder="e.g. 15 June"
+                disabled={!canEditBioProfile}
+              />
+            </div>
+
+            <div className="ui-form__group">
+              <label htmlFor="profile-occupation" className="ui-form__label profile-label-row">
+                <Briefcase size={14} aria-hidden="true" />
+                <span>{t('profile.occupation')}</span>
+              </label>
+              <input
+                id="profile-occupation"
+                type="text"
+                className="ui-form__control"
+                value={accountFormData.occupation}
+                onChange={(e) => updateField('occupation', e.target.value)}
+                disabled={!canEditBioProfile}
+              />
+            </div>
+
+            <div className="ui-form__group">
+              <label htmlFor="profile-interests" className="ui-form__label profile-label-row">
+                <Heart size={14} aria-hidden="true" />
+                <span>{t('profile.interests')}</span>
+              </label>
+              <input
+                id="profile-interests"
+                type="text"
+                className="ui-form__control"
+                value={accountFormData.interests}
+                onChange={(e) => updateField('interests', e.target.value)}
+                disabled={!canEditBioProfile}
+              />
+            </div>
+          </div>
+
+          <div className="ui-form__group">
+            <label htmlFor="profile-contacts" className="ui-form__label profile-label-row">
+              <Share2 size={14} aria-hidden="true" />
+              <span>{t('profile.contacts')}</span>
+            </label>
+            <textarea
+              id="profile-contacts"
+              rows={2}
+              className="ui-form__textarea"
+              value={accountFormData.contacts}
+              onChange={(e) => updateField('contacts', e.target.value)}
+              placeholder={t('profile.contacts_help')}
+              disabled={!canEditBioProfile}
+            />
+          </div>
+
+          <div className="ui-form__group">
+            <label htmlFor="profile-bio" className="ui-form__label profile-label-row">
+              <User size={14} aria-hidden="true" />
+              <span>{t('profile.bio')}</span>
+            </label>
+            <textarea
+              id="profile-bio"
+              rows={4}
+              className="ui-form__textarea"
+              value={accountFormData.bio}
+              onChange={(e) => updateField('bio', e.target.value)}
+              placeholder={t('profile.bio_help')}
+              disabled={!canEditBioProfile}
+            />
+          </div>
+
+          <div className="ui-actions">
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={savingAccount}>
+              {savingAccount ? (
+                <>
+                  <ForumSpinner size="sm" />
+                  <span>{t('common.loading')}</span>
+                </>
+              ) : (
+                <>
+                  <Save size={16} />
+                  <span>{t('common.save')}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  );
+};
+
+export default ProfileAccountCard;

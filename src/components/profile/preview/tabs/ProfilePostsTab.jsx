@@ -1,0 +1,170 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { Trash2, MessageSquare } from 'lucide-react';
+import { useI18n } from '../../../../contexts/I18nProvider';
+import { useAuth } from '../../../../contexts/AuthProvider';
+import { resolveField } from '../../../../utils/text';
+import ForumEmptyState from '../../../common/ForumEmptyState';
+import ForumPagination from '../../../common/ForumPagination';
+import ForumCharacterBadge from '../../../common/ForumCharacterBadge';
+import Skeleton from '../../../common/Skeleton';
+import Timestamp from '../../../common/Timestamp';
+import BBCode from '../../../common/BBCode';
+
+/**
+ * ProfilePostsTab — paginated list of posts authored by the viewed profile,
+ * filterable by account or specific character mask.
+ */
+const ProfilePostsTab = ({
+  characters,
+  userPosts,
+  totalUserPosts,
+  currentPagePosts,
+  setCurrentPagePosts,
+  loadingUserPosts,
+  postFilter,
+  setPostFilter,
+  postsPerPage,
+  isDeletedProfile,
+  canDeleteUsers,
+  onDeleteAllPosts,
+}) => {
+  const { t, lang } = useI18n();
+  const { categories } = useAuth();
+
+  const totalPagesPosts = Math.ceil(totalUserPosts / postsPerPage);
+
+  return (
+    <section className="ui-card profile-card">
+      <header className="ui-card__header profile-card__header">
+        <h2 className="ui-card__title">{t('profile.tab_posts')}</h2>
+        <div className="profile-posts-controls">
+          <select
+            aria-label={t('profile.filter_all')}
+            className="ui-form__select profile-posts-filter"
+            value={postFilter}
+            onChange={(e) => setPostFilter(e.target.value)}
+          >
+            <option value="all">{t('profile.filter_all')}</option>
+            <option value="account">{t('profile.filter_account')}</option>
+            {characters.length > 0 && (
+              <optgroup label={t('profile.filter_masks')}>
+                {characters.map((c) => (
+                  <option key={c.id} value={`char_${c.id}`}>
+                    {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+
+          {isDeletedProfile && canDeleteUsers && totalUserPosts > 0 && (
+            <button
+              type="button"
+              className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--sm"
+              onClick={onDeleteAllPosts}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>{t('profile.delete_all_posts')}</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {userPosts.length === 0 && !loadingUserPosts ? (
+        <div className="profile-empty-wrap">
+          <ForumEmptyState
+            icon={MessageSquare}
+            title={
+              postFilter === 'all'
+                ? t('profile.no_posts_user', 'Этот пользователь еще ничего не опубликовал.')
+                : t('profile.no_posts_filtered', 'Нет сообщений по этому фильтру.')
+            }
+          />
+        </div>
+      ) : (
+        <div className="posts-history-list">
+          {totalPagesPosts > 1 && (
+            <div className="profile-rep-pagination">
+              <ForumPagination
+                currentPage={currentPagePosts}
+                totalPages={totalPagesPosts}
+                onPageChange={setCurrentPagePosts}
+              />
+            </div>
+          )}
+
+          {loadingUserPosts ? (
+            <div className="profile-skeleton-wrap">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="profile-skeleton-row">
+                  <Skeleton width="60%" height="1.5rem" />
+                  <Skeleton width="40%" height="0.8rem" />
+                  <Skeleton count={2} height="0.8rem" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            userPosts.map((post, idx) => {
+              const category = categories.find((c) => c.id === post.category_id);
+              const isLastItem = idx === userPosts.length - 1;
+              const showBorder = !isLastItem || totalPagesPosts > 1;
+
+              return (
+                <article
+                  key={post.id}
+                  className={`profile-post-item ${!showBorder ? 'profile-post-item--last' : ''}`}
+                >
+                  <div className="profile-post-item__top">
+                    <div className="profile-post-item__meta-col">
+                      <Link
+                        to={`/topic/${post.topic_id}?post=${post.id}`}
+                        className="profile-post-item__title line-clamp-2"
+                      >
+                        {post.topic_title || '...'}
+                      </Link>
+                      <div className="profile-post-item__sub">
+                        {category && (
+                          <span className="profile-badge profile-badge--muted">
+                            {resolveField(category.name || category.title, lang)}
+                          </span>
+                        )}
+                        <span className="ui-muted">
+                          {post.created_at ? <Timestamp date={post.created_at} /> : '...'}
+                        </span>
+                      </div>
+                    </div>
+                    {post.author?.is_character && (
+                      <ForumCharacterBadge
+                        characterName={post.author?.display_name}
+                        ownerName={post.author?.owner_name}
+                        size="sm"
+                      />
+                    )}
+                  </div>
+                  <div className="profile-post-item__excerpt line-clamp-4">
+                    <BBCode rolls={post.rolls} authorId={post.author?.user_id} authorRole={post.author?.role}>
+                      {post.content}
+                    </BBCode>
+                  </div>
+                </article>
+              );
+            })
+          )}
+
+          {!loadingUserPosts && totalPagesPosts > 1 && (
+            <div className="profile-rep-pagination profile-rep-pagination--bottom">
+              <ForumPagination
+                currentPage={currentPagePosts}
+                totalPages={totalPagesPosts}
+                onPageChange={setCurrentPagePosts}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default ProfilePostsTab;

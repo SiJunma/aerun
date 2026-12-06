@@ -565,7 +565,7 @@ describe('revision gates: banner placeholder and summary-driven UI', () => {
   });
 
   it('the theme picker renders from summaries and never fetches lists to apply a theme', () => {
-    const profilePage = read('../src/pages/ProfilePage.jsx');
+    const profilePage = read('../src/components/profile/hooks/useProfileData.js');
     assert.match(profilePage, /subscribeToDesigns\(setDesigns\)/, 'the picker still lists from the (summary) subscription');
     assert.doesNotMatch(profilePage, /getDesign\(|getDefaultDesign\(/, 'the picker never single-fetches a list to render');
     const designProvider = read('../src/contexts/DesignProvider.jsx');
