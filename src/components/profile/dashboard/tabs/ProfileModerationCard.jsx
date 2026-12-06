@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, ShieldAlert, Ban, CheckCircle, Trash2 } from 'lucide-react';
+import { Shield, ShieldAlert, Ban, CheckCircle } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import { useToast } from '../../../../contexts/ToastProvider';
@@ -9,14 +9,13 @@ import ForumSpinner from '../../../common/ForumSpinner'
 import { CustomSelect } from '../../../../components/common/CustomSelect';
 
 /**
- * ProfileModerationCard — staff-only role assignment, ban/unban/approve
- * sanctions, and deleted-user post purge, mirroring AdminPage's server matrix.
+ * ProfileModerationCard — staff-only role assignment and ban/unban/approve
+ * sanctions, mirroring AdminPage's server matrix.
  */
 const ProfileModerationCard = ({
   uid,
   profileData,
   onRequestConfirm,
-  onDeleteAllPosts,
 }) => {
   const { t } = useI18n();
   const { profile, hasPermission, PERMISSIONS } = useAuth();
@@ -30,7 +29,6 @@ const ProfileModerationCard = ({
     canChangeRoleOf,
     canSanctionTarget,
     assignableRoles,
-    canDeleteUsers,
   } = profileData;
 
   const [selectedRole, setSelectedRole] = useState(viewedProfile?.role || 'player');
@@ -110,7 +108,7 @@ const ProfileModerationCard = ({
           isDeleted={isDeletedProfile}
         />
       </header>
-      <div className="ui-card__body ui-stack">
+      <div className="ui-card__body ui-stack ui-stack--switch">
         {isDeletedProfile && (
           <div className="ui-notice ui-notice--warning">
             {t('profile.moderation_deleted_notice')}
@@ -168,7 +166,7 @@ const ProfileModerationCard = ({
         {(canApprove || canBan) && (
           <>
             {canEditRole && <hr className="profile-divider" />}
-            <div className="ui-stack">
+            <div className="ui-stack ui-stack--switch">
               <div className="profile-section-heading">
                 <ShieldAlert size={16} aria-hidden="true" />
                 <span>{t('profile.moderation_sanctions_section')}</span>
@@ -238,22 +236,6 @@ const ProfileModerationCard = ({
           </>
         )}
 
-        {canDeleteUsers && (
-          <>
-            <hr className="profile-divider" />
-            <div className="ui-actions">
-              <button
-                type="button"
-                className="ui-btn ui-btn--ghost ui-btn--danger"
-                disabled={busy}
-                onClick={onDeleteAllPosts}
-              >
-                <Trash2 size={16} />
-                <span>{t('profile.delete_all_posts')}</span>
-              </button>
-            </div>
-          </>
-        )}
       </div>
     </section>
   );
