@@ -3188,7 +3188,7 @@ export const translations = {
       mode: {
         enterEdit: "Редактировать профиль",
         enterModerate: "Модерировать профиль",
-        exitToPreview: "Обычный вид форума",
+        exitToPreview: "Публичный профиль",
         backToPreview: "Назад к просмотру",
         previewBanner: "Публичный предпросмотр",
       },
