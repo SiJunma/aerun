@@ -1,6 +1,7 @@
 import React from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumPagination from '../common/ForumPagination';
+import { entryDisplayLabel } from '../../utils/visits';
 
 export default function RecentVisitsTable({
   visits = [],
@@ -130,7 +131,7 @@ export default function RecentVisitsTable({
                         className="visits-topic-link"
                         title={v.entry_path}
                       >
-                        {v.entry_title || (v.entry_path === '/' ? t('admin.visits.table.home_entry', 'Home') : (v.entry_path || '/'))}
+                        {entryDisplayLabel(v.entry_path, v.entry_title, t('admin.visits.table.home_entry', 'Home'))}
                       </a>
                     </td>
                     <td className="visits-entry-cell">

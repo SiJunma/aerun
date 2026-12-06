@@ -4,8 +4,10 @@ import { useI18n } from '../../contexts/I18nProvider';
 /**
  * Reusable ranked bar list for countries, devices, browsers, OS, and entry paths.
  * Uses SVG bar fill so zero inline styles are needed.
+ * renderName, when given, renders the row label instead of the default
+ * truncated span — the top-entry-paths list uses it to link by topic title.
  */
-export default function RankedBarList({ items = [], maxCount = 0 }) {
+export default function RankedBarList({ items = [], maxCount = 0, renderName = null }) {
   const { t } = useI18n();
 
   if (!items || items.length === 0) {
@@ -26,11 +28,16 @@ export default function RankedBarList({ items = [], maxCount = 0 }) {
         const widthPercent = Math.max(3, Math.round((count / computedMax) * 100));
         const sharePercent = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
         const name = item.name || 'Unknown';
+        const label = renderName ? (
+          renderName(item, name)
+        ) : (
+          <span className="ui-truncate" title={name}>{name}</span>
+        );
 
         return (
           <div key={idx} className="ui-stack ui-stack--xs">
             <div className="visits-ranked-header">
-              <span className="ui-truncate" title={name}>{name}</span>
+              {label}
               <span className="visits-text-nowrap">
                 {count.toLocaleString()} ({sharePercent}%)
               </span>

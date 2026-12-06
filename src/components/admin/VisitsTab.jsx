@@ -21,6 +21,7 @@ import WeeklyDistributionChart from './WeeklyDistributionChart';
 import RankedBarList from './RankedBarList';
 import TopTopicsTable from './TopTopicsTable';
 import RecentVisitsTable from './RecentVisitsTable';
+import { entryDisplayLabel } from '../../utils/visits';
 import SuspiciousActivitySection from './SuspiciousActivitySection';
 import AdminIPModal from '../modals/AdminIPModal';
 import BanIPModal from '../modals/BanIPModal';
@@ -528,7 +529,20 @@ export default function VisitsTab() {
               </h3>
             </div>
             <div className="ui-card__body">
-              <RankedBarList items={dashboardData?.top_entry_paths || []} />
+              <RankedBarList
+                items={dashboardData?.top_entry_paths || []}
+                renderName={(item, name) => (
+                  <a
+                    href={item.name || '/'}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ui-truncate visits-topic-link"
+                    title={name}
+                  >
+                    {entryDisplayLabel(item.name, item.entry_title, t('admin.visits.table.home_entry', 'Home'))}
+                  </a>
+                )}
+              />
             </div>
           </div>
         </div>

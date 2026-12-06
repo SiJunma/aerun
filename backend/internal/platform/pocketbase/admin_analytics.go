@@ -299,6 +299,7 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 	topBrowsers := queryRankedList("browser", 10)
 	topOS := queryRankedList("os", 10)
 	topEntryPaths := queryRankedList("entry_path", 10)
+	enrichTopEntryPathsWithTitles(e.App, topEntryPaths)
 	geoipAvailable := geoIPDatabaseExists(e.App.DataDir())
 
 	return e.JSON(http.StatusOK, map[string]any{
@@ -443,6 +444,35 @@ func topicIDFromEntryPath(entryPath string) (string, bool) {
 	return rest, true
 }
 
+// enrichTopEntryPathsWithTitles adds entry_title to each ranked entry path
+// that points at a topic, so the dashboard can link entries by topic title
+// instead of showing raw "/topic/<id>" paths. Non-topic paths ("/",
+// "/new-replies", "/profile/...") get an empty title and the frontend falls
+// back to a friendly label.
+func enrichTopEntryPathsWithTitles(app core.App, items []map[string]any) {
+	topicIDs := make([]string, 0, len(items))
+	seen := make(map[string]struct{})
+	for _, item := range items {
+		if name, ok := item["name"].(string); ok {
+			if id, ok := topicIDFromEntryPath(name); ok {
+				if _, dup := seen[id]; !dup {
+					seen[id] = struct{}{}
+					topicIDs = append(topicIDs, id)
+				}
+			}
+		}
+	}
+	titles := loadTopicTitles(app, topicIDs)
+	for _, item := range items {
+		name, _ := item["name"].(string)
+		title := ""
+		if id, ok := topicIDFromEntryPath(name); ok {
+			title = titles[id]
+		}
+		item["entry_title"] = title
+	}
+}
+
 func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	canViewRawIP := auth.Has(acc.Permissions, auth.PermViewRawIP)
@@ -566,19 +596,7 @@ func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 			}
 		}
 	}
-
-	topicTitleMap := make(map[string]string)
-	if len(topicIDs) > 0 {
-		topicsCol, err := e.App.FindCollectionByNameOrId(topicsCollectionName)
-		if err == nil {
-			tRecords, err := e.App.FindRecordsByIds(topicsCol, topicIDs)
-			if err == nil {
-				for _, tr := range tRecords {
-					topicTitleMap[tr.Id] = tr.GetString("title")
-				}
-			}
-		}
-	}
+	topicTitleMap := loadTopicTitles(e.App, topicIDs)
 
 	items := make([]map[string]any, 0, len(records))
 	for _, r := range records {
