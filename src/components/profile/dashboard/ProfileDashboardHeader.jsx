@@ -26,12 +26,6 @@ const ProfileDashboardHeader = ({
         ]}
       />
       <div className="profile-dashboard-header__row">
-        <div className="profile-dashboard-header__titles">
-          <h1 className="ui-title">{displayName}</h1>
-          <span className="ui-muted">
-            {isOwn ? t('profile.nav.dashboardTitle') : t('profile.nav.moderationTitle')}
-          </span>
-        </div>
         <button
           type="button"
           className="ui-btn ui-btn--secondary ui-btn--sm"

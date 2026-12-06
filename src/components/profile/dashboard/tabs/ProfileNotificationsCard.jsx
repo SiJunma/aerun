@@ -62,7 +62,7 @@ const ProfileNotificationsCard = ({ formState }) => {
           </div>
           <p className="ui-form__hint">{t('profile.notif_section_desc')}</p>
 
-          <div className="ui-stack ui-stack--xs">
+          <div className="ui-stack ui-stack--switch">
             {[
               ['notif_topic_reply', 'notif-topic-reply-switch', 'profile.notif_topic_reply'],
               ['notif_post_quoted', 'notif-post-quoted-switch', 'profile.notif_post_quoted'],
@@ -92,7 +92,7 @@ const ProfileNotificationsCard = ({ formState }) => {
           </div>
           <p className="ui-form__hint">{t('profile.email_notif_desc')}</p>
 
-          <div className="ui-stack ui-stack--xs">
+          <div className="ui-stack ui-stack--switch">
             <label className="ui-switch" htmlFor="email-notif-dms-switch">
               <input
                 id="email-notif-dms-switch"
@@ -175,7 +175,7 @@ const ProfileNotificationsCard = ({ formState }) => {
           </div>
           <p className="ui-form__hint">{t('profile.push_notifications_desc')}</p>
 
-          <div className="ui-stack ui-stack--xs">
+          <div className="ui-stack ui-stack--switch">
             <label className="ui-switch" htmlFor="push-notifications-enabled-switch">
               <input
                 id="push-notifications-enabled-switch"

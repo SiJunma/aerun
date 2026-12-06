@@ -41,7 +41,7 @@ export default function RecentVisitsTable({
 
         <input
           type="text"
-          className="visits-search-input"
+          className="ui-form__control ui-form__control--search"
           placeholder={t('admin.visits.table.search_placeholder', 'Search by nickname, IP, city, or path...')}
           value={query}
           onChange={(e) => onSearchChange && onSearchChange(e.target.value)}

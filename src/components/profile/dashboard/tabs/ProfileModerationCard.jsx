@@ -5,7 +5,8 @@ import { useAuth } from '../../../../contexts/AuthProvider';
 import { useToast } from '../../../../contexts/ToastProvider';
 import { updateUserRole, banUser, unbanUser, approveUser } from '../../../../api/admin';
 import ForumRoleBadge from '../../../common/ForumRoleBadge';
-import ForumSpinner from '../../../common/ForumSpinner';
+import ForumSpinner from '../../../common/ForumSpinner'
+import { CustomSelect } from '../../../../components/common/CustomSelect';
 
 /**
  * ProfileModerationCard — staff-only role assignment, ban/unban/approve
@@ -132,19 +133,14 @@ const ProfileModerationCard = ({
               <label htmlFor="moderation-role-select" className="ui-form__label">
                 {t('profile.account_role')}
               </label>
-              <select
+              <CustomSelect
                 id="moderation-role-select"
-                className="ui-form__select"
+                ariaLabel={t('profile.account_role')}
                 value={selectedRole}
-                onChange={(e) => setSelectedRole(e.target.value)}
+                onChange={setSelectedRole}
+                options={assignableRoles.map((r) => ({ value: r.id, label: r.name }))}
                 disabled={busy}
-              >
-                {assignableRoles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <label className="ui-switch" htmlFor="moderation-notify-role">
               <input

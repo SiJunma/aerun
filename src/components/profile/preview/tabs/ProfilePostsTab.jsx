@@ -10,6 +10,7 @@ import ForumCharacterBadge from '../../../common/ForumCharacterBadge';
 import Skeleton from '../../../common/Skeleton';
 import Timestamp from '../../../common/Timestamp';
 import BBCode from '../../../common/BBCode';
+import { CustomSelect } from '../../../../components/common/CustomSelect';
 
 /**
  * ProfilePostsTab — paginated list of posts authored by the viewed profile,
@@ -39,24 +40,26 @@ const ProfilePostsTab = ({
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">{t('profile.tab_posts')}</h2>
         <div className="profile-posts-controls">
-          <select
-            aria-label={t('profile.filter_all')}
-            className="ui-form__select profile-posts-filter"
+          <CustomSelect
+            id="profile-posts-filter"
+            ariaLabel={t('profile.filter_all')}
             value={postFilter}
-            onChange={(e) => setPostFilter(e.target.value)}
-          >
-            <option value="all">{t('profile.filter_all')}</option>
-            <option value="account">{t('profile.filter_account')}</option>
-            {characters.length > 0 && (
-              <optgroup label={t('profile.filter_masks')}>
-                {characters.map((c) => (
-                  <option key={c.id} value={`char_${c.id}`}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+            onChange={setPostFilter}
+            options={[
+              { value: 'all', label: t('profile.filter_all') },
+              { value: 'account', label: t('profile.filter_account') },
+              ...(characters.length > 0
+                ? [{
+                    group: true,
+                    label: t('profile.filter_masks'),
+                    options: characters.map((c) => ({
+                      value: `char_${c.id}`,
+                      label: c.name,
+                    })),
+                  }]
+                : []),
+            ]}
+          />
 
           {isDeletedProfile && canDeleteUsers && totalUserPosts > 0 && (
             <button

@@ -356,16 +356,6 @@
   flex-wrap: wrap;
 }
 
-.visits-search-input {
-  padding: 0.45rem 0.85rem;
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  color: var(--text-color);
-  font-size: 14px;
-  min-width: 220px;
-}
-
 .visits-pagination-row {
   display: flex;
   justify-content: center;
@@ -595,10 +585,6 @@
   }
   .visits-kpi-grid {
     grid-template-columns: 1fr;
-  }
-  .visits-search-input {
-    width: 100%;
-    min-width: 0;
   }
   /* Give the charts and tables more room on phones: the shared card
    * body padding (1.5rem) eats almost a third of a 360px screen. */

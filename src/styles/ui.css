@@ -76,6 +76,7 @@
 
 .ui-btn--primary:hover:not(:disabled) {
   opacity: 0.9;
+  color: var(--topic-btn-primary-text, var(--bg-color));
 }
 
 .ui-btn--secondary {
@@ -180,6 +181,17 @@
   border-color: var(--danger-border);
 }
 
+.ui-form__control--search {
+  min-width: 220px;
+}
+
+@media (max-width: 768px) {
+  .ui-form__control--search {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 .ui-form__textarea {
   resize: vertical;
 }
@@ -188,6 +200,10 @@
   font-size: 14px;
   line-height: 1.4;
   color: var(--secondary-color);
+}
+
+.ui-form .ui-form__hint {
+  margin-bottom: 0;
 }
 
 .ui-form__error {
@@ -292,6 +308,10 @@
 
 .ui-stack--xs {
   gap: 0.25rem;
+}
+
+.ui-stack--switch {
+  gap: 0.75rem;
 }
 
 .ui-truncate {

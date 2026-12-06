@@ -4,6 +4,7 @@ import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import { SUPPORTED_LANGUAGES } from '../../../../i18n/languages';
 import ForumSpinner from '../../../common/ForumSpinner';
+import { CustomSelect } from '../../../../components/common/CustomSelect';
 import { PREFERENCES_TAB_KEYS } from '../../hooks/useProfileForm';
 
 /**
@@ -43,45 +44,44 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
               <label htmlFor="profile-language" className="ui-form__label">
                 {t('profile.language')}
               </label>
-              <select
+              <CustomSelect
                 id="profile-language"
-                className="ui-form__select"
                 value={accountFormData.language}
-                onChange={(e) => updateField('language', e.target.value)}
-              >
-                {SUPPORTED_LANGUAGES.map((lng) => (
-                  <option key={lng.code} value={lng.code}>
-                    {t(lng.labelKey)}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => updateField('language', val)}
+                options={SUPPORTED_LANGUAGES.map((lng) => ({
+                  value: lng.code,
+                  label: t(lng.labelKey),
+                }))}
+                ariaLabel={t('profile.language')}
+              />
             </div>
 
             <div className="ui-form__group">
               <label htmlFor="profile-theme" className="ui-form__label">
                 {t('profile.theme')}
               </label>
-              <select
+              <CustomSelect
                 id="profile-theme"
-                className="ui-form__select"
                 value={accountFormData.theme}
-                onChange={(e) => updateField('theme', e.target.value)}
-              >
-                {['light', 'dark', 'neutral'].filter(builtinThemeVisible).map((key) => (
-                  <option key={key} value={key}>
-                    {builtinThemeLabel(key)}
-                  </option>
-                ))}
-                {settings?.allowUserCustomDesign && customDesigns.length > 0 && (
-                  <optgroup label={t('profile.custom_designs')}>
-                    {customDesigns.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+                onChange={(val) => updateField('theme', val)}
+                options={[
+                  ...(['light', 'dark', 'neutral'].filter(builtinThemeVisible).map((key) => ({
+                    value: key,
+                    label: builtinThemeLabel(key),
+                  }))),
+                  ...(settings?.allowUserCustomDesign && customDesigns.length > 0
+                    ? [{
+                      group: true,
+                      label: t('profile.custom_designs'),
+                      options: customDesigns.map((d) => ({
+                        value: d.id,
+                        label: d.name,
+                      }))}
+                    ]
+                    : []),
+                ]}
+                ariaLabel={t('profile.theme')}
+              />
             </div>
           </div>
 
@@ -91,7 +91,7 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
               <div className="profile-section-heading">
                 <span>{t('profile.rep_privacy_title')}</span>
               </div>
-              <div className="ui-stack ui-stack--xs">
+              <div className="ui-stack ui-stack--switch">
                 <label className="ui-switch" htmlFor="rep-history-switch">
                   <input
                     id="rep-history-switch"
