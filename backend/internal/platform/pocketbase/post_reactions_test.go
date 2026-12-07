@@ -236,14 +236,32 @@ func TestPostReactionsTogglePermissionsAndAntiSpam(t *testing.T) {
 		t.Fatalf("anti-spam violated: expected 2 notifications after re-toggle, got %d", notifCount)
 	}
 
-	// 9. Player adds a DIFFERENT reaction ❤️ on the same post -> creates 1 new notification (total 3).
+	// 9. Player adds a DIFFERENT reaction ❤️ on the same post within the
+	// grouping window -> joins the existing notification (still 2 total),
+	// and the card's payload carries both reactions.
 	status, _ = doJSON(t, ts.URL, http.MethodPost, fmt.Sprintf("/api/aerun/posts/%s/reactions", modPostID), tokens["player"], "idem-p4", `{"reaction_key":"u_2764"}`)
 	if status != http.StatusOK {
 		t.Fatalf("player add heart = %d", status)
 	}
 	notifCount, _ = app.CountRecords(notificationsCollectionName, dbx.HashExp{"recipient_id": fixModeratorID, "type": "post_reaction"})
-	if notifCount != 3 {
-		t.Fatalf("expected 3 notifications after new reaction key, got %d", notifCount)
+	if notifCount != 2 {
+		t.Fatalf("expected 2 notifications after grouped reaction, got %d", notifCount)
+	}
+	if payloads := postReactionNotificationPayloads(t, app, fixModeratorID); len(payloads) != 2 {
+		t.Fatalf("expected 2 post_reaction payloads, got %d", len(payloads))
+	} else {
+		var playerPayload map[string]any
+		for _, p := range payloads {
+			if p["reactor_id"] == fixPlayerID {
+				playerPayload = p
+			}
+		}
+		if playerPayload == nil {
+			t.Fatalf("no post_reaction notification from player found: %v", payloads)
+		}
+		if reactions, _ := playerPayload["reactions"].([]any); len(reactions) != 2 {
+			t.Fatalf("expected grouped notification to carry 2 reactions, got %d: %v", len(reactions), playerPayload)
+		}
 	}
 
 	// 10. Guest post reactions are allowed and emit 0 notifications.
@@ -287,6 +305,138 @@ func TestPostReactionsTogglePermissionsAndAntiSpam(t *testing.T) {
 	sigCount, _ := app.CountRecords(realtimeSignalsCollection, dbx.HashExp{"topic": realtimeSignalTopicReaction, "entity_id": topicID})
 	if sigCount == 0 {
 		t.Fatalf("expected at least one %s signal for public topic %s", realtimeSignalTopicReaction, topicID)
+	}
+}
+
+// postReactionNotificationPayloads reads the post_reaction notification
+// payloads of one recipient, oldest first.
+func postReactionNotificationPayloads(t *testing.T, app *tests.TestApp, recipientID string) []map[string]any {
+	t.Helper()
+	var rows []struct {
+		Payload string `db:"payload"`
+	}
+	if err := app.DB().NewQuery(
+		"SELECT payload FROM " + notificationsCollectionName +
+			" WHERE recipient_id = {:uid} AND type = 'post_reaction' ORDER BY created ASC",
+	).Bind(dbx.Params{"uid": recipientID}).All(&rows); err != nil {
+		t.Fatalf("read post_reaction payloads: %v", err)
+	}
+	payloads := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+			t.Fatalf("decode post_reaction payload: %v", err)
+		}
+		payloads = append(payloads, payload)
+	}
+	return payloads
+}
+
+func postReactionNotificationCount(t *testing.T, app *tests.TestApp, recipientID string) int {
+	t.Helper()
+	cnt, err := app.CountRecords(notificationsCollectionName, dbx.HashExp{"recipient_id": recipientID, "type": "post_reaction"})
+	if err != nil {
+		t.Fatalf("count post_reaction notifications: %v", err)
+	}
+	return int(cnt)
+}
+
+func TestPostReactionsNotificationGrouping(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	_, _, _, _, _, modPostID, _, _ := seedReactionForumFixture(t, app)
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	react := func(idem, key string) {
+		t.Helper()
+		status, raw := doJSON(t, ts.URL, http.MethodPost, fmt.Sprintf("/api/aerun/posts/%s/reactions", modPostID), tokens["player"], idem, fmt.Sprintf(`{"reaction_key":%q}`, key))
+		if status != http.StatusOK || raw["action"] != "added" {
+			t.Fatalf("react %s = %d %v, want added", key, status, raw)
+		}
+	}
+
+	// 1. First reaction creates one notification with one reaction.
+	react("grp-1", "u_1f525")
+	if cnt := postReactionNotificationCount(t, app, fixModeratorID); cnt != 1 {
+		t.Fatalf("expected 1 notification after first reaction, got %d", cnt)
+	}
+	payloads := postReactionNotificationPayloads(t, app, fixModeratorID)
+	if reactions, _ := payloads[0]["reactions"].([]any); len(reactions) != 1 {
+		t.Fatalf("expected 1 reaction in payload, got %d: %v", len(reactions), payloads[0])
+	}
+
+	// 2. Second reaction inside the window joins the same notification.
+	react("grp-2", "u_2764")
+	if cnt := postReactionNotificationCount(t, app, fixModeratorID); cnt != 1 {
+		t.Fatalf("expected still 1 notification after grouped reaction, got %d", cnt)
+	}
+	payloads = postReactionNotificationPayloads(t, app, fixModeratorID)
+	reactions, _ := payloads[0]["reactions"].([]any)
+	if len(reactions) != 2 {
+		t.Fatalf("expected 2 reactions in grouped payload, got %d: %v", len(reactions), payloads[0])
+	}
+	if keys := []string{reactions[0].(map[string]any)["reaction_key"].(string), reactions[1].(map[string]any)["reaction_key"].(string)}; keys[0] != "u_1f525" || keys[1] != "u_2764" {
+		t.Fatalf("unexpected grouped reaction keys: %v", keys)
+	}
+
+	// 3. A reaction after the card was read joins the group and unread it.
+	if _, err := app.DB().NewQuery(
+		"UPDATE " + notificationsCollectionName + " SET read = true WHERE recipient_id = {:uid} AND type = 'post_reaction'",
+	).Bind(dbx.Params{"uid": fixModeratorID}).Execute(); err != nil {
+		t.Fatalf("mark notification read: %v", err)
+	}
+	react("grp-3", "u_1f60d")
+	if cnt := postReactionNotificationCount(t, app, fixModeratorID); cnt != 1 {
+		t.Fatalf("expected still 1 notification after read + regroup, got %d", cnt)
+	}
+	var readFlag struct {
+		Read bool `db:"read"`
+	}
+	if err := app.DB().NewQuery(
+		"SELECT read FROM " + notificationsCollectionName + " WHERE recipient_id = {:uid} AND type = 'post_reaction'",
+	).Bind(dbx.Params{"uid": fixModeratorID}).One(&readFlag); err != nil {
+		t.Fatalf("read notification read flag: %v", err)
+	}
+	if readFlag.Read {
+		t.Fatalf("grouped reaction did not unread the notification")
+	}
+	payloads = postReactionNotificationPayloads(t, app, fixModeratorID)
+	if reactions, _ := payloads[0]["reactions"].([]any); len(reactions) != 3 {
+		t.Fatalf("expected 3 reactions in grouped payload, got %d: %v", len(reactions), payloads[0])
+	}
+
+	// 4. Past the window, a new reaction starts a fresh notification.
+	if _, err := app.DB().NewQuery(
+		"UPDATE " + postReactionNotificationsCollectionName + " SET created = {:t} WHERE post_id = {:post} AND actor_id = {:actor}",
+	).Bind(dbx.Params{
+		"t":     time.Now().UTC().Add(-3 * time.Minute).Format("2006-01-02 15:04:05.000Z"),
+		"post":  modPostID,
+		"actor": fixPlayerID,
+	}).Execute(); err != nil {
+		t.Fatalf("backdate dedupe rows: %v", err)
+	}
+	react("grp-4", "u_1f44d")
+	if cnt := postReactionNotificationCount(t, app, fixModeratorID); cnt != 2 {
+		t.Fatalf("expected 2 notifications after window expiry, got %d", cnt)
+	}
+	payloads = postReactionNotificationPayloads(t, app, fixModeratorID)
+	sizes := make([]int, 0, len(payloads))
+	for _, p := range payloads {
+		reactions, _ := p["reactions"].([]any)
+		sizes = append(sizes, len(reactions))
+	}
+	// Old group keeps its 3 reactions; the fresh notification carries 1
+	// (either order — created ties can flip the listing).
+	found := map[int]bool{}
+	for _, s := range sizes {
+		found[s] = true
+	}
+	if len(sizes) != 2 || !found[3] || !found[1] {
+		t.Fatalf("expected grouped sizes {3, 1}, got %v", sizes)
 	}
 }
 

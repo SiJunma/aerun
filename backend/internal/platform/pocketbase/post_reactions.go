@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -29,6 +30,12 @@ const (
 	maxReactionFeedUsers              = 15
 	maxReactionRecentKeys             = 24
 	maxReactionModalRows              = 2000
+
+	// reactionNotificationGroupWindow is the sliding window inside which
+	// reactions from one user on one post share a single notification: a new
+	// reaction joins the open group when the previous reaction in that group
+	// is younger than this. Past the window, a new notification is created.
+	reactionNotificationGroupWindow = 2 * time.Minute
 )
 
 func viewerIDFromEvent(e *core.RequestEvent) string {
@@ -643,6 +650,160 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// reactionNotificationEntry is one reaction inside a grouped
+// post_reaction notification payload: the `reactions` array carries the full
+// group, while the legacy top-level reaction_* fields keep the first reaction
+// for readers that predate grouping.
+func reactionNotificationEntry(itemRec *core.Record) map[string]any {
+	labelMap := decodeLocalizedJSON(itemRec.Get("label"))
+	label := make(map[string]any, len(labelMap))
+	for k, v := range labelMap {
+		label[k] = v
+	}
+	return map[string]any{
+		"reaction_key":       itemRec.GetString("key"),
+		"reaction_emoji":     itemRec.GetString("emoji"),
+		"reaction_image_url": itemRec.GetString("image_url"),
+		"reaction_label":     label,
+	}
+}
+
+// reactionEntryDisplay is the short display of one grouped reaction for the
+// notification title: emoji, else English label, else key.
+func reactionEntryDisplay(entry map[string]any) string {
+	if s, _ := entry["reaction_emoji"].(string); s != "" {
+		return s
+	}
+	if label, ok := entry["reaction_label"].(map[string]any); ok {
+		if s, _ := label["en"].(string); s != "" {
+			return s
+		}
+	}
+	if s, _ := entry["reaction_key"].(string); s != "" {
+		return s
+	}
+	return ""
+}
+
+func groupedReactionTitle(nickname string, entries []any) string {
+	displays := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if entry, ok := e.(map[string]any); ok {
+			if d := reactionEntryDisplay(entry); d != "" {
+				displays = append(displays, d)
+			}
+		}
+	}
+	return fmt.Sprintf("%s reacted %s to your post", nickname, strings.Join(displays, " "))
+}
+
+// decodeNotificationPayload unmarshals a notification record's payload into a
+// map, mirroring notificationPayload: the stored value is usually JSONRaw.
+func decodeNotificationPayload(rec *core.Record) map[string]any {
+	raw := rec.Get("payload")
+	if raw == nil {
+		return map[string]any{}
+	}
+	switch p := raw.(type) {
+	case types.JSONRaw:
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(p), &payload); err == nil && payload != nil {
+			return payload
+		}
+	case string:
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(p), &payload); err == nil && payload != nil {
+			return payload
+		}
+	case map[string]any:
+		return p
+	}
+	return map[string]any{}
+}
+
+// findOpenReactionNotificationGroup returns the notification id of the open
+// group for (post, actor): the latest dedupe row carrying a notification id
+// whose reaction is still inside the sliding window. Empty when there is no
+// open group — the caller then creates a fresh notification.
+func findOpenReactionNotificationGroup(txApp core.App, postID, actorID string) string {
+	since := time.Now().UTC().Add(-reactionNotificationGroupWindow).Format("2006-01-02 15:04:05")
+	var group struct {
+		NotificationID string `db:"notification_id"`
+	}
+	err := txApp.DB().NewQuery(
+		"SELECT notification_id FROM " + postReactionNotificationsCollectionName +
+			" WHERE post_id = {:post} AND actor_id = {:actor} AND notification_id != '' AND created >= {:since}" +
+			" ORDER BY created DESC LIMIT 1",
+	).Bind(dbx.Params{"post": postID, "actor": actorID, "since": since}).One(&group)
+	if err != nil || group.NotificationID == "" {
+		return ""
+	}
+	return group.NotificationID
+}
+
+// linkReactionDedupeRow points a dedupe row at the notification it belongs
+// to, so later reactions from the same actor on the same post find the open
+// group. A failure only degrades grouping (the next reaction starts a new
+// notification instead of joining), never the reaction itself.
+func linkReactionDedupeRow(txApp core.App, dedupeID, notificationID string) {
+	row, err := txApp.FindRecordById(postReactionNotificationsCollectionName, dedupeID)
+	if err != nil || row == nil {
+		txApp.Logger().Warn("failed to link post_reaction_notifications row to notification",
+			"error", err, "dedupe_id", dedupeID, "notification_id", notificationID)
+		return
+	}
+	row.Set("notification_id", notificationID)
+	if err := txApp.Save(row); err != nil {
+		txApp.Logger().Warn("failed to link post_reaction_notifications row to notification",
+			"error", err, "dedupe_id", dedupeID, "notification_id", notificationID)
+	}
+}
+
+// appendReactionToNotification adds one reaction to an existing grouped
+// notification: the entry joins the payload's `reactions` array, the title
+// is rebuilt from the whole group, and the notification is unread again, so
+// a reaction that lands after the recipient already read the card is still
+// seen. Notifications written before grouping have no `reactions` array —
+// the array is seeded from their legacy top-level fields. Returns false when
+// the notification is gone (deleted by the recipient), and the caller then
+// creates a fresh one.
+func appendReactionToNotification(txApp core.App, notificationID string, entry map[string]any, nickname string) bool {
+	rec, err := txApp.FindRecordById(notificationsCollectionName, notificationID)
+	if err != nil || rec == nil {
+		return false
+	}
+	payload := decodeNotificationPayload(rec)
+	entries, _ := payload["reactions"].([]any)
+	if entries == nil {
+		if key, _ := payload["reaction_key"].(string); key != "" {
+			entries = []any{map[string]any{
+				"reaction_key":       key,
+				"reaction_emoji":     payload["reaction_emoji"],
+				"reaction_image_url": payload["reaction_image_url"],
+				"reaction_label":     payload["reaction_label"],
+			}}
+		}
+	}
+	for _, e := range entries {
+		if m, ok := e.(map[string]any); ok && m["reaction_key"] == entry["reaction_key"] {
+			return true
+		}
+	}
+	entries = append(entries, entry)
+	payload["reactions"] = entries
+	rec.Set("title", groupedReactionTitle(nickname, entries))
+	rec.Set("read", false)
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false
+	}
+	rec.Set("payload", types.JSONRaw(raw))
+	if err := txApp.Save(rec); err != nil {
+		return false
+	}
+	return true
+}
+
 func maybeNotifyPostReaction(txApp core.App, post, topic, actor *core.Record, itemRec *core.Record) {
 	authorID := post.GetString("author_id")
 	if authorID == "" || actor == nil || authorID == actor.Id {
@@ -654,12 +815,13 @@ func maybeNotifyPostReaction(txApp core.App, post, topic, actor *core.Record, it
 	}
 
 	reactionKey := itemRec.GetString("key")
+	dedupeID := security.RandomString(15)
 	res, err := txApp.DB().NewQuery(
 		"INSERT OR IGNORE INTO " + postReactionNotificationsCollectionName +
 			" (id, post_id, topic_id, actor_id, reaction_key, created)" +
 			" VALUES ({:id}, {:post}, {:topic}, {:actor}, {:key}, {:now})",
 	).Bind(dbx.Params{
-		"id":    security.RandomString(15),
+		"id":    dedupeID,
 		"post":  post.Id,
 		"topic": topic.Id,
 		"actor": actor.Id,
@@ -681,16 +843,20 @@ func maybeNotifyPostReaction(txApp core.App, post, topic, actor *core.Record, it
 			reactorNickname = actorRec.GetString("nickname")
 		}
 	}
-	emoji := itemRec.GetString("emoji")
-	labelMap := decodeLocalizedJSON(itemRec.Get("label"))
-	display := emoji
-	if display == "" {
-		display = labelMap["en"]
-		if display == "" {
-			display = reactionKey
+	entry := reactionNotificationEntry(itemRec)
+
+	// Same user, same post, inside the window: join the open group instead
+	// of a new notification. The update is silent — no new push, no new
+	// realtime signal — the point of grouping is not to buzz the recipient
+	// again two minutes later.
+	if groupID := findOpenReactionNotificationGroup(txApp, post.Id, actor.Id); groupID != "" {
+		if appendReactionToNotification(txApp, groupID, entry, reactorNickname) {
+			linkReactionDedupeRow(txApp, dedupeID, groupID)
+			return
 		}
+		// The group notification is gone (deleted) — fall through and
+		// create a fresh one below.
 	}
-	title := fmt.Sprintf("%s reacted %s to your post", reactorNickname, display)
 
 	payload := map[string]any{
 		"topic_id":           topic.Id,
@@ -699,13 +865,20 @@ func maybeNotifyPostReaction(txApp core.App, post, topic, actor *core.Record, it
 		"reactor_id":         actor.Id,
 		"reactor_nickname":   reactorNickname,
 		"reaction_key":       reactionKey,
-		"reaction_emoji":     emoji,
-		"reaction_image_url": itemRec.GetString("image_url"),
-		"reaction_label":     labelMap,
+		"reaction_emoji":     entry["reaction_emoji"],
+		"reaction_image_url": entry["reaction_image_url"],
+		"reaction_label":     entry["reaction_label"],
+		"reactions":          []any{entry},
 	}
-	if _, err := createNotification(txApp, authorID, actor.Id, "post_reaction", title, payload); err != nil {
+	title := groupedReactionTitle(reactorNickname, []any{entry})
+	rec, err := createNotification(txApp, authorID, actor.Id, "post_reaction", title, payload)
+	if err != nil {
 		txApp.Logger().Warn("post reaction notification failed; the reaction itself succeeded",
 			"error", err, "recipientId", authorID, "actorId", actor.Id)
+		return
+	}
+	if rec != nil {
+		linkReactionDedupeRow(txApp, dedupeID, rec.Id)
 	}
 }
 

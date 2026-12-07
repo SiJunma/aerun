@@ -266,6 +266,15 @@
   line-height: 1;
 }
 
+/* Grouped reaction notification: the reactions of one card in a row. */
+.notif-reaction-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 0.5rem;
+  align-items: center;
+}
+
 /* Card body: nickname and topic in bold accent colour. */
 .notif-card-body {
   position: relative;

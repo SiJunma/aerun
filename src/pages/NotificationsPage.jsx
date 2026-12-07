@@ -311,7 +311,13 @@ const NotificationsPage = () => {
                 {n.type === 'reputation_change' ? (
                   payload?.value > 0 ? <TrendingUp size={18} className="notif-trend-up" /> : <TrendingDown size={18} className="notif-trend-down" />
                 ) : n.type === 'post_reaction' ? (
-                  payload?.reaction_image_url ? (
+                  // Grouped notification: several reactions from one user on
+                  // one post share a card — the circle keeps a generic mark
+                  // and the reactions themselves render as a strip below the
+                  // text (see the post_reaction body below).
+                  Array.isArray(payload?.reactions) && payload.reactions.length > 1 ? (
+                    <Smile size={18} />
+                  ) : payload?.reaction_image_url ? (
                     <img
                       src={resolveReactionUrl(payload.reaction_image_url)}
                       alt={payload.reaction_key || 'reaction'}
@@ -494,6 +500,24 @@ const NotificationsPage = () => {
                       payload.reactor_nickname || t('post_voters.user')
                     )}
                   </div>
+                  {Array.isArray(payload.reactions) && payload.reactions.length > 1 && (
+                    <div className="notif-reaction-strip">
+                      {payload.reactions.map((r, i) => (
+                        r?.reaction_image_url ? (
+                          <img
+                            key={r.reaction_key || i}
+                            src={resolveReactionUrl(r.reaction_image_url)}
+                            alt={r.reaction_key || 'reaction'}
+                            className="notif-reaction-thumb"
+                          />
+                        ) : r?.reaction_emoji ? (
+                          <span key={r.reaction_key || i} className="notif-reaction-emoji">
+                            {r.reaction_emoji}
+                          </span>
+                        ) : null
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               <div className="notif-meta">
