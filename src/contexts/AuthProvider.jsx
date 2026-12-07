@@ -1513,6 +1513,11 @@ export const AuthProvider = ({ children }) => {
   // genuine edge case rather than the normal path, which is what makes it safe to
   // trim the matrix out of GET /roles.
   const hasPermission = useCallback((perm, { category } = {}) => {
+    // Global forum switch sits above role permissions and per-category overrides.
+    if (perm === PERMISSIONS.USE_DICE && settings?.enableDice === false) {
+      return false;
+    }
+
     // The unverified-write-rights architecture (plan PLAN_UNVERIFIED_WRITE_RIGHTS_2026-10-21):
     // an account that cannot post globally (pending or unverified, non-staff)
     // may write ONLY where the category explicitly opens its override to `guest`.
@@ -1585,7 +1590,7 @@ export const AuthProvider = ({ children }) => {
 
     const userRole = roles.find(r => r.id === effectiveRoleId) || DEFAULT_ROLES.find(r => r.id === effectiveRoleId);
     return !!normalizePermissions(userRole?.permissions).includes(perm);
-  }, [user, profile, roles, effectivePermissions, categories, canPostGlobally]);
+  }, [user, profile, roles, effectivePermissions, categories, canPostGlobally, settings?.enableDice]);
 
   const isUserOnline = useCallback((uid) => {
     if (!uid) return false;

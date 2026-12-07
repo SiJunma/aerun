@@ -24,6 +24,7 @@ export const PostInlineEditor = ({
   characters = [],
   user,
   profile,
+  settings,
   editContent = '',
   setEditContent,
   computedMaxChars,
@@ -37,7 +38,7 @@ export const PostInlineEditor = ({
 }) => {
   const editorRef = useRef(null);
   const canUseMasks = user && hasPermission?.(PERMISSIONS.USE_MASKS, { category });
-  const canUseDice = hasPermission?.(PERMISSIONS.USE_DICE, { category });
+  const canUseDice = settings?.enableDice !== false && hasPermission?.(PERMISSIONS.USE_DICE, { category });
 
   return (
     <div className="topic-post-editor topic-post-editor--with-spacing">

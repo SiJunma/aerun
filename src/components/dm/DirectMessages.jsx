@@ -1409,7 +1409,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                   autoResize={true}
                   hideFooter={true}
                   maxLength={computedMaxChars}
-                  showDice={hasPermission && hasPermission(PERMISSIONS.USE_DICE)}
+                  showDice={settings?.enableDice !== false && hasPermission && hasPermission(PERMISSIONS.USE_DICE)}
                   hideDiceType={true}
                   isEdit={false}
                   showHide={false}

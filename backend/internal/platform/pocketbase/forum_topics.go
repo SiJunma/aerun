@@ -171,6 +171,9 @@ func createTopicHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot create topics in this category")
 		}
+		if err := ensureForumDiceAllowed(txApp, acc, form.CategoryID, content); err != nil {
+			return 0, nil, err
+		}
 
 		topicsCol, err := txApp.FindCollectionByNameOrId(topicsCollectionName)
 		if err != nil {

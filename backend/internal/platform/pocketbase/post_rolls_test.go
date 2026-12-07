@@ -33,6 +33,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
@@ -246,6 +247,104 @@ func TestEditingAPostWithoutRollsKeepsThem(t *testing.T) {
 	}
 	if _, ok := rolls[rollID].(map[string]any); !ok {
 		t.Fatalf("the stored throw %q disappeared after edit: %#v", rollID, rolls)
+	}
+}
+
+// TestEnableDiceSettingEnforced verifies that disabling forum_settings.enable_dice
+// rejects new topics/replies carrying [dice=...] tags, keeps edits from rolling
+// newly typed [dice=...] tags, and overrides per-category use_dice permissions.
+func TestEnableDiceSettingEnforced(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	catID := getGeneralCategoryID(t, app)
+
+	// Explicitly grant use_dice to player in the category to verify global enable_dice sits above it.
+	cat, err := app.FindRecordById(categoriesCollectionName, catID)
+	if err != nil || cat == nil {
+		t.Fatalf("category missing: %v", err)
+	}
+	cat.Set("permissions", map[string]any{
+		"use_dice": []string{"player", "moderator", "admin"},
+	})
+	if err := app.Save(cat); err != nil {
+		t.Fatalf("save category: %v", err)
+	}
+
+	// Create a normal topic while dice are still enabled.
+	topicID := createTopic(t, server, tokens["player"], catID, "Dice toggle topic", "plain opener", "")
+
+	// Disable enable_dice globally.
+	fs, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || fs == nil {
+		t.Fatalf("forum_settings missing: %v", err)
+	}
+	fs.Set("enable_dice", false)
+	if err := app.Save(fs); err != nil {
+		t.Fatalf("save forum_settings: %v", err)
+	}
+
+	// 1. Creating a topic with [dice=20] is rejected.
+	resTopic := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Blocked dice","content":"roll [dice=20]"}`, catID),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-dice-off-topic"})
+	if resTopic.StatusCode != http.StatusForbidden {
+		t.Fatalf("create topic with dice disabled = %d, want 403, body %s", resTopic.StatusCode, readBody(t, resTopic))
+	}
+	resTopic.Body.Close()
+
+	// 2. Creating a reply with [dice=20] is rejected.
+	resPost := requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts",
+		`{"content":"reply [dice=20]"}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-dice-off-reply"})
+	if resPost.StatusCode != http.StatusForbidden {
+		t.Fatalf("create post with dice disabled = %d, want 403, body %s", resPost.StatusCode, readBody(t, resPost))
+	}
+	resPost.Body.Close()
+
+	// 3. Editing an existing post with literal [dice=20] does not roll it.
+	postRec, err := app.FindFirstRecordByFilter(postsCollectionName, "topic_id = {:t}", dbx.Params{"t": topicID})
+	if err != nil || postRec == nil {
+		t.Fatalf("post missing: %v", err)
+	}
+	resEdit := requestJSON(t, server, http.MethodPatch, "/api/aerun/posts/"+postRec.Id,
+		`{"content":"edited [dice=20]"}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-dice-off-edit"})
+	if resEdit.StatusCode != http.StatusOK {
+		t.Fatalf("edit post with literal [dice=20] = %d, body %s", resEdit.StatusCode, readBody(t, resEdit))
+	}
+	var edited struct {
+		Post map[string]any `json:"post"`
+	}
+	decodeJSON(t, resEdit, &edited)
+	if edited.Post["content"] != "edited [dice=20]" {
+		t.Errorf("edited content = %v, want literal [dice=20] unrolled", edited.Post["content"])
+	}
+	if _, hasRolls := edited.Post["rolls"]; hasRolls {
+		t.Errorf("expected no rolls minted on edit while enable_dice is false, got %#v", edited.Post["rolls"])
+	}
+
+	// 4. Re-enabling enable_dice restores category-permitted rolling.
+	fs.Set("enable_dice", true)
+	if err := app.Save(fs); err != nil {
+		t.Fatalf("re-enable forum_settings: %v", err)
+	}
+	resReplyOn := requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts",
+		`{"content":"now allowed [dice=20]"}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-dice-on-reply"})
+	if resReplyOn.StatusCode != http.StatusCreated {
+		t.Fatalf("reply with dice re-enabled = %d, body %s", resReplyOn.StatusCode, readBody(t, resReplyOn))
+	}
+	var created struct {
+		Post map[string]any `json:"post"`
+	}
+	decodeJSON(t, resReplyOn, &created)
+	if rolls, ok := created.Post["rolls"].(map[string]any); !ok || len(rolls) == 0 {
+		t.Errorf("expected rolls when enable_dice re-enabled, got %#v", created.Post["rolls"])
 	}
 }
 

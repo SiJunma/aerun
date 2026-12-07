@@ -1078,7 +1078,10 @@ export default function TopicPage() {
     // The optimistic card gets the rewritten [roll=id] shape + provisional
     // rolls; the REAL throw is drawn server-side (SEC-08), so the card's
     // `rolls` is short-lived and never becomes the request body.
-    const { content: processedContent, rolls } = processDiceRolls(replyContent.trim());
+    const diceAllowed = settings?.enableDice !== false && hasPermission(PERMISSIONS.USE_DICE, { category });
+    const { content: processedContent, rolls } = diceAllowed
+      ? processDiceRolls(replyContent.trim())
+      : { content: replyContent.trim(), rolls: {} };
     const authorDTO = buildAuthorDTO(selectedCharacterId);
 
     const optimisticPost = buildPostData(tempId, processedContent, rolls, authorDTO);
@@ -2009,6 +2012,7 @@ export default function TopicPage() {
                   canChangeMask={pinnedFirstPost.author?.user_id === user?.uid}
                   user={user}
                   profile={profile}
+                  settings={settings}
                   editContent={modalState.editContent}
                   setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
                   computedMaxChars={computedMaxChars}
@@ -2153,6 +2157,7 @@ export default function TopicPage() {
                   characters={characters}
                   user={user}
                   profile={profile}
+                  settings={settings}
                   editContent={modalState.editContent}
                   setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
                   computedMaxChars={computedMaxChars}

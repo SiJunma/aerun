@@ -119,6 +119,9 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot write in this category")
 		}
+		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+			return 0, nil, err
+		}
 
 		existing, _ := txApp.FindFirstRecordByFilter(
 			postsCollectionName,
@@ -360,6 +363,9 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot write in this category")
 		}
+		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+			return 0, nil, err
+		}
 		// Same rule as createPostHandler: `close_topics` bypasses the lock, and
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
@@ -384,7 +390,10 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// at publication, server-side, exactly once. Promoting the row
 		// verbatim without this pass would publish a post whose
 		// [dice=...] tags render as "pending" forever.
-		if content := post.GetString("content"); forum.DiceTagPattern.MatchString(content) {
+		if content := post.GetString("content"); forum.HasDiceTags(content) {
+			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+				return 0, nil, err
+			}
 			rolledContent, freshRolls := forum.RollDraftDice(content)
 			// The draft body may also carry INHERITED [roll=<id>] references (a
 			// draft saved under the older roll-at-save semantics, or a throw moved

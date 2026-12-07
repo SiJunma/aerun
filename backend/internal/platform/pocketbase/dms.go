@@ -240,6 +240,9 @@ func editDMMessageHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		msg, err := txApp.FindRecordById(dmMessagesCollectionName, id)
 		if err != nil || msg == nil {
 			return 0, nil, notFoundError("message not found")
@@ -260,6 +263,13 @@ func editDMMessageHandler(e *core.RequestEvent) error {
 		// On edit the freeze applies the same way as for forum posts.
 		if form.Rolls != nil {
 			stored := storedRolls(msg)
+			if !loadForumSettings(txApp).EnableDice {
+				for rollID := range *form.Rolls {
+					if _, exists := stored[rollID]; !exists {
+						return 0, nil, forbiddenError("dice rolls are disabled on this forum")
+					}
+				}
+			}
 			if err := writeRollsFrozen(msg, cleanText, *form.Rolls, stored); err != nil {
 				return 0, nil, validationError(err.Error())
 			}
@@ -307,6 +317,9 @@ func deleteDMMessageHandler(e *core.RequestEvent) error {
 	id := e.Request.PathValue("id")
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		msg, err := txApp.FindRecordById(dmMessagesCollectionName, id)
 		if err != nil || msg == nil {
 			return 0, nil, notFoundError("message not found")
@@ -533,6 +546,9 @@ func createDMHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		// Verify recipients exist, are active, and may actually be messaged.
 		//
 		// THE RECIPIENT'S RIGHT IS CHECKED, NOT ONLY THE SENDER'S. The route already
@@ -1007,6 +1023,9 @@ func sendDMMessageHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		// Verify caller is a member of this conversation
 		member, err := txApp.FindFirstRecordByFilter(
 			dmMembersCollectionName,
@@ -1020,6 +1039,9 @@ func sendDMMessageHandler(e *core.RequestEvent) error {
 		conv, err := txApp.FindRecordById(dmConversationsCollectionName, convID)
 		if err != nil || conv == nil {
 			return 0, nil, notFoundError("conversation not found")
+		}
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
 		}
 
 		// The whole append — the removed/banned/permission re-checks, the
@@ -1691,9 +1713,15 @@ func eraseConversationHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		conv, err := txApp.FindRecordById(dmConversationsCollectionName, convID)
 		if err != nil || conv == nil {
 			return 0, nil, notFoundError("conversation not found")
+		}
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
 		}
 		total := conv.GetInt("messages_count")
 

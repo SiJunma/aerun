@@ -343,7 +343,7 @@ const TopicFormPage = () => {
               onChange={(e) => setContent(e.target.value)}
               maxLength={LIMITS.content}
               disabled={submitting}
-              showDice={hasPermission(PERMISSIONS.USE_DICE, { category })}
+              showDice={settings?.enableDice !== false && hasPermission(PERMISSIONS.USE_DICE, { category })}
               isEdit={false}
               onSubmit={() => handleSubmit({ preventDefault: () => {} })}
             />

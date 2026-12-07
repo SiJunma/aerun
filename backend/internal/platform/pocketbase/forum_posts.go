@@ -175,6 +175,9 @@ func createPostHandler(e *core.RequestEvent) error {
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
 		}
+		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+			return 0, nil, err
+		}
 
 		postsCol, err := txApp.FindCollectionByNameOrId(postsCollectionName)
 		if err != nil {
@@ -764,6 +767,9 @@ func editPostHandler(e *core.RequestEvent) error {
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
 		}
+		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+			return 0, nil, err
+		}
 
 		post.Set("content", content)
 		post.Set("edited", types.NowDateTime())
@@ -785,6 +791,13 @@ func editPostHandler(e *core.RequestEvent) error {
 		// holds, not what the request claims.
 		if form.Rolls != nil {
 			stored := storedRolls(post)
+			if !loadForumSettings(txApp).EnableDice {
+				for rollID := range *form.Rolls {
+					if _, exists := stored[rollID]; !exists {
+						return 0, nil, forbiddenError("dice rolls are disabled on this forum")
+					}
+				}
+			}
 			if err := writeRollsFrozen(post, content, *form.Rolls, stored); err != nil {
 				return 0, nil, validationError(err.Error())
 			}

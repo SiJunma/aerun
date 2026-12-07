@@ -887,6 +887,9 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return <div key={index} className="bbcode-align-left">{content}</div>;
       }
       case 'dice': {
+        if (settings?.enableDice === false) {
+          return <React.Fragment key={index}>{node.rawTag || `[dice=${params.default || ''}]`}</React.Fragment>;
+        }
         const sides = params.default || '20';
         return (
           <div

@@ -248,7 +248,7 @@ export const TopicReplyComposer = React.forwardRef(({
                 minHeight="210px"
                 rows={6}
                 maxLength={computedMaxChars}
-                showDice={hasPermission(PERMISSIONS.USE_DICE, { category })}
+                showDice={settings?.enableDice !== false && hasPermission(PERMISSIONS.USE_DICE, { category })}
                 isEdit={false}
                 hideHotkeysButton={true}
                 onSubmit={() => handleReply()}
