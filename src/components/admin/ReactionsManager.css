@@ -1,41 +1,8 @@
 /* Admin Reactions Manager (nested inside Forum Content -> Smiles & Reactions).
    Shared UI primitives live in src/styles/ui.css and two-column grid layout in
-   SmilesTab.css; only reaction-specific sub-tabs and item controls live here. */
-
-.reactions-admin-subtabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.reactions-admin-subtab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background-color: transparent;
-  color: var(--text-color);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.reactions-admin-subtab:hover {
-  background-color: var(--block-bg);
-  border-color: var(--primary-color);
-}
-
-.reactions-admin-subtab.is-active {
-  background-color: var(--forum-view-btn-primary-bg, var(--primary-color));
-  border-color: var(--forum-view-btn-primary-border, var(--primary-color));
-  color: var(--topic-btn-primary-text, var(--bg-color));
-}
+   SmilesTab.css; only reaction-specific item controls live here. The old
+   top sub-tab buttons moved into the sidebar (`.ui-subnav`), so their
+   rules are gone with them. */
 
 .reactions-admin-group-title {
   display: inline-flex;

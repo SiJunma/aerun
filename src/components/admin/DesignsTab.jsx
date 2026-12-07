@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft } from 'lucide-react';
+import SpoilerCard from '../common/SpoilerCard';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -208,6 +209,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const [pendingPlaceholders, setPendingPlaceholders] = useState({});
   const [s1Validity, setS1Validity] = useState({});
   const [s1Saving, setS1Saving] = useState(false);
+  // Which Default Settings spoiler cards are open (id -> bool). All start
+  // closed: the admin sees every available setting at once and opens only
+  // the card they need, instead of scrolling a long page.
+  const [openCards, setOpenCards] = useState({});
+  const toggleDefaultsCard = useCallback((id) => {
+    setOpenCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
 
   const setValidity = useCallback((field) => (valid) => {
     setFieldValidity((prev) => (prev[field] === valid ? prev : { ...prev, [field]: valid }));
@@ -776,21 +784,32 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
   // ── Surface 1: default settings (the fallback for every card) ──────────
   // Edits write straight into AdminPage's settings draft (the same pattern
-  // as the Settings tab); Save PATCHes the whole snapshot via updateSettings.
-  // The footer preview renders through the same RawHtml component as the
-  // live footer in Layout, so what the admin sees is what visitors get
-  // (raw HTML, scripts executing).
+  // as the Settings tab); each spoiler card PATCHes only its own fields via
+  // updateSettings. The header/footer previews render through the same
+  // RawHtml component as the live header/footer in Layout, so what the
+  // admin sees is what visitors get (raw HTML, scripts executing).
 
-  const handleSaveDefaults = async () => {
-    const headerError = validateCode('html', settings?.headerHtml || '', t);
-    const footerError = validateCode('html', settings?.customFooterHtml || '', t);
-    if (headerError || footerError || s1Validity.header === false || s1Validity.footer === false) {
-      showToast(t('admin.designs.validation_save_blocked'), 'danger');
-      return;
+  // Per-card save: `patch` holds only this card's fields, so saving one
+  // card never sends — or loses — another card's staged edits. `field`
+  // adds the HTML validation for the header/footer cards.
+  const saveDefaultsCard = async (patch, { field } = {}) => {
+    if (field === 'header') {
+      const headerError = validateCode('html', settings?.headerHtml || '', t);
+      if (headerError || s1Validity.header === false) {
+        showToast(t('admin.designs.validation_save_blocked'), 'danger');
+        return;
+      }
+    }
+    if (field === 'footer') {
+      const footerError = validateCode('html', settings?.customFooterHtml || '', t);
+      if (footerError || s1Validity.footer === false) {
+        showToast(t('admin.designs.validation_save_blocked'), 'danger');
+        return;
+      }
     }
     setS1Saving(true);
     try {
-      await updateSettings(settings);
+      await updateSettings(patch);
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       console.error(err);
@@ -910,9 +929,17 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       {/* Cards exactly like PushSettingsTab: a section is a card, the form
           lives in the card body — and there is no outer .ui-form wrapper
           (the tab itself stacks the cards with its own gap), so no
-          ui-form sits inside another ui-form. */}
-      <section className="ui-card">
-        <div className="ui-card__body ui-form">
+          ui-form sits inside another ui-form. Each card is a spoiler:
+          the title row is always visible, the body opens on demand, and
+          the card saves only its own fields. */}
+      <SpoilerCard
+        id="title"
+        title={t('admin.designs.modal_title')}
+        open={!!openCards.title}
+        onToggle={() => toggleDefaultsCard('title')}
+        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '' })}
+        saving={s1Saving}
+      >
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="defaults-forum-title">
             {t('admin.designs.modal_title')}
@@ -925,141 +952,19 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
           />
         </div>
-      </div>
-        </section>
+      </SpoilerCard>
 
-        <section className="ui-card">
-        <div className="ui-card__body ui-form">
-        <CodeEditorField
-          id="defaults-header"
-          language="html"
-          label={t('admin.designs.modal_header')}
-          value={settings?.headerHtml || ''}
-          onChange={(val) => setSettings((prev) => ({ ...prev, headerHtml: val }))}
-          onValidityChange={setS1ValidityFor('header')}
-          minHeight="120px"
-        />
-      </div>
-        </section>
-
-        <section className="ui-card">
-        <div className="ui-card__body ui-form">
-        <CodeEditorField
-          id="defaults-footer"
-          language="html"
-          label={t('admin.designs.modal_footer')}
-          value={settings?.customFooterHtml || ''}
-          onChange={(val) => setSettings((prev) => ({ ...prev, customFooterHtml: val }))}
-          onValidityChange={setS1ValidityFor('footer')}
-          minHeight="120px"
-        />
-        <div className="ui-form__group">
-          <span className="ui-form__label">{t('admin.designs.footer_preview')}</span>
-          {settings?.customFooterHtml?.trim() ? (
-            <RawHtml className="designs-preview" html={settings.customFooterHtml} />
-          ) : (
-            <div className="designs-preview designs-preview--empty">{t('admin.designs.footer_preview_empty')}</div>
-          )}
-        </div>
-      </div>
-        </section>
-
-        <section className="ui-card">
-        <div className="ui-card__body ui-form">
-        <div className="ui-form__group">
-          <label className="ui-form__label" htmlFor="defaults-favicon">
-            {t('admin.designs.modal_favicon')}
-          </label>
-          <FaviconUploader
-            id="defaults-favicon"
-            value={settings?.faviconUrl || ''}
-            onUpload={handleUploadSettingsFavicon}
-            onChange={(url) => setSettings((prev) => ({ ...prev, faviconUrl: url }))}
-            onClear={handleClearSettingsFavicon}
-            disabled={s1Saving}
-          />
-        </div>
-      </div>
-        </section>
-
-        <section className="ui-card">
-        <div className="ui-card__body ui-form">
-        <div className="ui-form__group">
-          <label className="ui-form__label" htmlFor="defaults-spinner">
-            {t('admin.designs.modal_spinner')}
-          </label>
-          <SpinnerUploader
-            id="defaults-spinner"
-            value={settings?.spinnerUrl || ''}
-            onUpload={handleUploadSettingsSpinner}
-            onChange={(url) => setSettings((prev) => ({ ...prev, spinnerUrl: url }))}
-            onClear={handleClearSettingsSpinner}
-            disabled={s1Saving}
-          />
-        </div>
-      </div>
-        </section>
-
-        <section className="ui-card">
-        <div className="ui-card__body ui-form">
-          <h3 className="ui-subtitle">{t('admin.settings.identity_placeholders')}</h3>
-          <div className="ui-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
-          <div className="designs-form__row">
-          <div className="ui-form__group">
-            <label className="ui-form__label" htmlFor="defaults-placeholder-no-avatar">
-              {t('admin.settings.placeholder_no_avatar')}
-            </label>
-            <AvatarUploader
-              value={settings?.noAvatarAvatar || ''}
-              onChange={(url) => setSettings((prev) => ({ ...prev, noAvatarAvatar: url }))}
-              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('no-avatar', blob, filename)}
-              allowGifs={settings?.allowGifAvatars !== false}
-              size={80}
-              canUpload
-              disabled={s1Saving}
-            />
-            {settings?.noAvatarAvatar && (
-              <button
-                type="button"
-                className="ui-btn ui-btn--secondary ui-btn--sm"
-                onClick={() => handleResetSettingsPlaceholder('no-avatar')}
-                disabled={s1Saving}
-              >
-                {t('admin.settings.placeholder_reset')}
-              </button>
-            )}
-          </div>
-          <div className="ui-form__group">
-            <label className="ui-form__label" htmlFor="defaults-placeholder-guest">
-              {t('admin.settings.placeholder_guest')}
-            </label>
-            <AvatarUploader
-              value={settings?.guestAvatar || ''}
-              onChange={(url) => setSettings((prev) => ({ ...prev, guestAvatar: url }))}
-              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('guest', blob, filename)}
-              allowGifs={settings?.allowGifAvatars !== false}
-              size={80}
-              canUpload
-              disabled={s1Saving}
-            />
-            {settings?.guestAvatar && (
-              <button
-                type="button"
-                className="ui-btn ui-btn--secondary ui-btn--sm"
-                onClick={() => handleResetSettingsPlaceholder('guest')}
-                disabled={s1Saving}
-              >
-                {t('admin.settings.placeholder_reset')}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-        </section>
-
-        <section className="ui-card">
-        <div className="ui-card__body ui-form">
-          <h3 className="ui-subtitle">{t('admin.designs.default_design')}</h3>
+      <SpoilerCard
+        id="default-design"
+        title={t('admin.designs.default_design')}
+        open={!!openCards['default-design']}
+        onToggle={() => toggleDefaultsCard('default-design')}
+        onSave={() => saveDefaultsCard({
+          allowUserCustomDesign: settings?.allowUserCustomDesign ?? true,
+          defaultDesignId: settings?.defaultDesignId || '',
+        })}
+        saving={s1Saving}
+      >
         <div className="ui-form__group">
           <label className="ui-switch" htmlFor="defaults-allow-custom">
             <input
@@ -1115,20 +1020,173 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <div className="ui-form__hint">{t('admin.designs.force_toggle_help')}</div>
           {forceToggleHint && <div className="ui-form__hint">{forceToggleHint}</div>}
         </div>
+      </SpoilerCard>
 
-      </div>
-        </section>
-
-        <div className="ui-actions">
-          <button
-            type="button"
-            className="ui-btn ui-btn--primary"
-            onClick={handleSaveDefaults}
-            disabled={s1Saving || s1Validity.header === false || s1Validity.footer === false}
-          >
-            {s1Saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
-          </button>
+      <SpoilerCard
+        id="header"
+        title={t('admin.designs.modal_header')}
+        open={!!openCards.header}
+        onToggle={() => toggleDefaultsCard('header')}
+        onSave={() => saveDefaultsCard({ headerHtml: settings?.headerHtml || '' }, { field: 'header' })}
+        saving={s1Saving}
+        saveDisabled={s1Validity.header === false}
+      >
+        <CodeEditorField
+          id="defaults-header"
+          language="html"
+          label={t('admin.designs.modal_header')}
+          value={settings?.headerHtml || ''}
+          onChange={(val) => setSettings((prev) => ({ ...prev, headerHtml: val }))}
+          onValidityChange={setS1ValidityFor('header')}
+          minHeight="120px"
+        />
+        <div className="ui-form__group">
+          <span className="ui-form__label">{t('admin.designs.header_preview')}</span>
+          {settings?.headerHtml?.trim() ? (
+            <RawHtml className="designs-preview" html={settings.headerHtml} />
+          ) : (
+            <div className="designs-preview designs-preview--empty">{t('admin.designs.header_preview_empty')}</div>
+          )}
         </div>
+      </SpoilerCard>
+
+      <SpoilerCard
+        id="footer"
+        title={t('admin.designs.modal_footer')}
+        open={!!openCards.footer}
+        onToggle={() => toggleDefaultsCard('footer')}
+        onSave={() => saveDefaultsCard({ customFooterHtml: settings?.customFooterHtml || '' }, { field: 'footer' })}
+        saving={s1Saving}
+        saveDisabled={s1Validity.footer === false}
+      >
+        <CodeEditorField
+          id="defaults-footer"
+          language="html"
+          label={t('admin.designs.modal_footer')}
+          value={settings?.customFooterHtml || ''}
+          onChange={(val) => setSettings((prev) => ({ ...prev, customFooterHtml: val }))}
+          onValidityChange={setS1ValidityFor('footer')}
+          minHeight="120px"
+        />
+        <div className="ui-form__group">
+          <span className="ui-form__label">{t('admin.designs.footer_preview')}</span>
+          {settings?.customFooterHtml?.trim() ? (
+            <RawHtml className="designs-preview" html={settings.customFooterHtml} />
+          ) : (
+            <div className="designs-preview designs-preview--empty">{t('admin.designs.footer_preview_empty')}</div>
+          )}
+        </div>
+      </SpoilerCard>
+
+      <SpoilerCard
+        id="favicon"
+        title={t('admin.designs.modal_favicon')}
+        open={!!openCards.favicon}
+        onToggle={() => toggleDefaultsCard('favicon')}
+        onSave={() => saveDefaultsCard({ faviconUrl: settings?.faviconUrl || '' })}
+        saving={s1Saving}
+      >
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-favicon">
+            {t('admin.designs.modal_favicon')}
+          </label>
+          <FaviconUploader
+            id="defaults-favicon"
+            value={settings?.faviconUrl || ''}
+            onUpload={handleUploadSettingsFavicon}
+            onChange={(url) => setSettings((prev) => ({ ...prev, faviconUrl: url }))}
+            onClear={handleClearSettingsFavicon}
+            disabled={s1Saving}
+          />
+        </div>
+      </SpoilerCard>
+
+      <SpoilerCard
+        id="spinner"
+        title={t('admin.designs.modal_spinner')}
+        open={!!openCards.spinner}
+        onToggle={() => toggleDefaultsCard('spinner')}
+        onSave={() => saveDefaultsCard({ spinnerUrl: settings?.spinnerUrl || '' })}
+        saving={s1Saving}
+      >
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-spinner">
+            {t('admin.designs.modal_spinner')}
+          </label>
+          <SpinnerUploader
+            id="defaults-spinner"
+            value={settings?.spinnerUrl || ''}
+            onUpload={handleUploadSettingsSpinner}
+            onChange={(url) => setSettings((prev) => ({ ...prev, spinnerUrl: url }))}
+            onClear={handleClearSettingsSpinner}
+            disabled={s1Saving}
+          />
+        </div>
+      </SpoilerCard>
+
+      <SpoilerCard
+        id="placeholders"
+        title={t('admin.settings.identity_placeholders')}
+        open={!!openCards.placeholders}
+        onToggle={() => toggleDefaultsCard('placeholders')}
+        onSave={() => saveDefaultsCard({
+          noAvatarAvatar: settings?.noAvatarAvatar || '',
+          guestAvatar: settings?.guestAvatar || '',
+        })}
+        saving={s1Saving}
+      >
+        <div className="ui-form__hint">{t('admin.settings.identity_placeholders_help')}</div>
+        <div className="designs-form__row">
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="defaults-placeholder-no-avatar">
+              {t('admin.settings.placeholder_no_avatar')}
+            </label>
+            <AvatarUploader
+              value={settings?.noAvatarAvatar || ''}
+              onChange={(url) => setSettings((prev) => ({ ...prev, noAvatarAvatar: url }))}
+              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('no-avatar', blob, filename)}
+              allowGifs={settings?.allowGifAvatars !== false}
+              size={80}
+              canUpload
+              disabled={s1Saving}
+            />
+            {settings?.noAvatarAvatar && (
+              <button
+                type="button"
+                className="ui-btn ui-btn--secondary ui-btn--sm"
+                onClick={() => handleResetSettingsPlaceholder('no-avatar')}
+                disabled={s1Saving}
+              >
+                {t('admin.settings.placeholder_reset')}
+              </button>
+            )}
+          </div>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="defaults-placeholder-guest">
+              {t('admin.settings.placeholder_guest')}
+            </label>
+            <AvatarUploader
+              value={settings?.guestAvatar || ''}
+              onChange={(url) => setSettings((prev) => ({ ...prev, guestAvatar: url }))}
+              onUpload={(blob, filename) => handleUploadSettingsPlaceholder('guest', blob, filename)}
+              allowGifs={settings?.allowGifAvatars !== false}
+              size={80}
+              canUpload
+              disabled={s1Saving}
+            />
+            {settings?.guestAvatar && (
+              <button
+                type="button"
+                className="ui-btn ui-btn--secondary ui-btn--sm"
+                onClick={() => handleResetSettingsPlaceholder('guest')}
+                disabled={s1Saving}
+              >
+                {t('admin.settings.placeholder_reset')}
+              </button>
+            )}
+          </div>
+        </div>
+      </SpoilerCard>
   </>
   );
 

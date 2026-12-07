@@ -371,6 +371,67 @@
   color: var(--text-color);
 }
 
+/* ── Spoiler card (`.ui-spoiler-card`) ───────────────────────────────────── */
+/* A `.ui-card` whose title row is always visible and whose body opens on
+   demand. The header is a button (the whole row toggles); the chevron
+   points down when open. The body hides with `display: none` when closed —
+   no height animation, so a closed card costs no layout. */
+
+.ui-spoiler-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem 1.5rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-spoiler-card__header:hover {
+  background-color: var(--block-bg);
+}
+
+.ui-spoiler-card.is-open .ui-spoiler-card__header {
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.ui-spoiler-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.ui-spoiler-card__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-spoiler-card__chevron {
+  flex-shrink: 0;
+  color: var(--secondary-color);
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
+}
+
+.ui-spoiler-card.is-open .ui-spoiler-card__chevron {
+  transform: rotate(0deg);
+}
+
+.ui-spoiler-card:not(.is-open) .ui-spoiler-card__body {
+  display: none;
+}
+
 /* ── Two-column fluid dashboard layout ───────────────────────────────────── */
 
 .ui-dashboard-layout {
@@ -631,6 +692,28 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* ── Third-level navigation (`.ui-subnav`) ──────────────────────────────── */
+/* Universal: the tabs of a section that is open, rendered under it in the
+   sidebar. An item is a `.ui-nav-item` with only the subnav delta on top,
+   so a theme that styles nav items gets the sub-items for free; `data-subtab`
+   scopes per-tab rules the same way `data-tab` scopes sections. Reusable
+   outside the admin sidebar — a profile sub-navigation, for example. */
+
+.ui-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0.125rem 0 0.375rem 1.375rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border-color);
+}
+
+.ui-subnav__item {
+  font-size: 0.875rem;
+  padding: 0.375rem 0.625rem;
+  gap: 0.5rem;
 }
 
 /* ── Mobile offcanvas drawer ─────────────────────────────────────────────── */
