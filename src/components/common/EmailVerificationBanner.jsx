@@ -100,6 +100,16 @@ const EmailVerificationBanner = () => {
     }
   };
 
+  // After all hooks: a non-member never sees the banner, and a member with
+  // a confirmed address and nothing pending never does either. The guard
+  // stands BEFORE the banner text below — bannerDesc reads user.email, and
+  // on a cold boot user is still null until the session restore (an async
+  // authRefresh) finishes, while the 600ms preloader timer can already let
+  // Layout mount. Reading user.email before this guard threw
+  // "Cannot read properties of null (reading 'email')" and, with no error
+  // boundary above the banner, unmounted the whole app into a blank page.
+  if (!user || (!emailUnverified && !pendingEmail)) return null;
+
   // Two reasons to show, one banner. The verification case wins when both
   // are true (an unverified account cannot have confirmed anything yet);
   // the pending case is the requested email change whose letter is unopened.
@@ -120,10 +130,6 @@ const EmailVerificationBanner = () => {
     : (t('auth.verification_email_failed') || 'Could not send the verification email');
   const handleResendBanner = isPendingChange ? handleResendChange : handleResend;
   const resendingBanner = isPendingChange ? resendingChange : resending;
-
-  // After all hooks: a non-member never sees the banner, and a member with
-  // a confirmed address and nothing pending never does either.
-  if (!user || (!emailUnverified && !pendingEmail)) return null;
 
   return (
     <Container className="email-verification-banner-wrapper py-2">
