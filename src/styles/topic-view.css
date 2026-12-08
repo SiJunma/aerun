@@ -3626,6 +3626,10 @@
   font-family: inherit;
 }
 
+.post-char-chip__icon {
+  display: none;
+}
+
 .post-char-chip__popover {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -3647,5 +3651,9 @@
 @media (max-width: 768px) {
   .post-char-chip__label {
     display: none;
+  }
+
+  .post-char-chip__icon {
+    display: inline-flex;
   }
 }

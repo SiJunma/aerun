@@ -1946,11 +1946,21 @@ const AdminPage = () => {
       message: t('admin.roles.confirm_delete_message'),
       onConfirm: async () => {
         try {
-          await deleteRole(id, isSystem, user.uid);
+          const result = await deleteRole(id, isSystem, user.uid);
           // Same as the save path: the public registry no longer carries the fields
           // this table renders, so the admin list is what has to be re-read.
           await reloadAdminRoles();
-          showToast(t('admin.roles.toast_deleted'), 'success');
+          const topicsUpdated = result?.topics_updated || 0;
+          const categoriesUpdated = result?.categories_updated || 0;
+          let toastMessage = t('admin.roles.toast_deleted');
+          if (topicsUpdated > 0 && categoriesUpdated > 0) {
+            toastMessage = t('admin.roles.toast_deleted_both', { topics: topicsUpdated, categories: categoriesUpdated });
+          } else if (topicsUpdated > 0) {
+            toastMessage = t('admin.roles.toast_deleted_topics', { count: topicsUpdated });
+          } else if (categoriesUpdated > 0) {
+            toastMessage = t('admin.roles.toast_deleted_categories', { count: categoriesUpdated });
+          }
+          showToast(toastMessage, 'success');
         } catch (err) {
           console.error(err);
           // A deletion is refused for a reason the admin must act on — a

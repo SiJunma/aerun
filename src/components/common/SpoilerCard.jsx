@@ -3,8 +3,10 @@ import { ChevronDown } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 
 // A collapsible settings card: the title row is always visible, the body
-// opens on demand, and the card saves only its own fields (`onSave`
-// receives nothing — the caller closes over its patch).
+// opens on demand. When `onSave` is given, the card saves only its own
+// fields (`onSave` receives nothing — the caller closes over its patch)
+// and renders its own Save button; without `onSave` there is no Save button
+// and the caller saves the card's fields together with the surrounding form.
 //
 // Universal: the same card carries Default Settings and Secrets &
 // Integrations, and any later settings surface that wants per-card saves.
@@ -40,16 +42,18 @@ export default function SpoilerCard({
       </button>
       <div id={`spoiler-card-${id}`} className="ui-card__body ui-form ui-spoiler-card__body">
         {children}
-        <div className="ui-actions">
-          <button
-            type="button"
-            className="ui-btn ui-btn--primary"
-            onClick={onSave}
-            disabled={saving || saveDisabled}
-          >
-            {saving ? t('admin.settings.saving') : (saveLabel || t('common.save'))}
-          </button>
-        </div>
+        {onSave && (
+          <div className="ui-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              onClick={onSave}
+              disabled={saving || saveDisabled}
+            >
+              {saving ? t('admin.settings.saving') : (saveLabel || t('common.save'))}
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -69,8 +69,6 @@ export const useTopicModalState = ({
     editPinFirstPost: false,
     savingEdit: false,
   });
-  const [savingDisplaySettings, setSavingDisplaySettings] = useState(false);
-  const [savingSpecialSettings, setSavingSpecialSettings] = useState(false);
 
   const handleStartEdit = useCallback((post, isFirst = false) => {
     setModalState((prev) => ({
@@ -98,7 +96,7 @@ export const useTopicModalState = ({
     }));
   }, [setModalState]);
 
-  const handleSaveEdit = useCallback(async (postId) => {
+  const handleSaveEdit = useCallback(async (postId, extraTopicUpdates) => {
     if (modalState.savingEdit) return;
     const trimmedContent = modalState.editContent.trim();
     if (!trimmedContent) {
@@ -182,6 +180,10 @@ export const useTopicModalState = ({
         const topicUpdates = {};
         if (modalState.editTopicTitle) topicUpdates.title = modalState.editTopicTitle;
         if (modalState.editTopicDescription !== undefined) topicUpdates.description = modalState.editTopicDescription;
+        // The settings spoilers (first post only) have no Save of their own:
+        // their values arrive here with the form's single Save and ride in
+        // the same updateTopic call as the title/description.
+        Object.assign(topicUpdates, extraTopicUpdates || {});
 
         if (Object.keys(topicUpdates).length > 0) {
           await updateTopic(topicId, topicUpdates, currentUser?.uid);
@@ -443,41 +445,12 @@ export const useTopicModalState = ({
     }
   }, [modalState, setModalState, showToast, isMountedRef, setMyVotes, t]);
 
-  const saveTopicSection = useCallback(async (payload, setSavingFlag) => {
-    if (!topicId) return;
-    setSavingFlag(true);
-    try {
-      const res = await updateTopic(topicId, payload, currentUser?.uid);
-      const serverTopic = res?.topic;
-      setTopic((prev) => (prev ? { ...prev, ...payload, ...(serverTopic || {}) } : prev));
-      scheduleForumStateRefresh?.();
-      showToast(t('forum.topic_settings_saved'), 'success');
-    } catch (err) {
-      console.error('[update topic settings error]', err);
-      showToast(err?.message || t('forum.topic_settings_save_error'), 'danger');
-    } finally {
-      if (isMountedRef.current) setSavingFlag(false);
-    }
-  }, [topicId, currentUser?.uid, setTopic, scheduleForumStateRefresh, showToast, t, isMountedRef]);
-
-  const handleSaveDisplaySettings = useCallback((displayPayload) => {
-    return saveTopicSection(displayPayload, setSavingDisplaySettings);
-  }, [saveTopicSection]);
-
-  const handleSaveSpecialSettings = useCallback((specialPayload) => {
-    return saveTopicSection(specialPayload, setSavingSpecialSettings);
-  }, [saveTopicSection]);
-
   return {
     modalState,
     setModalState,
     handleStartEdit,
     handleCancelEdit,
     handleSaveEdit,
-    handleSaveDisplaySettings,
-    handleSaveSpecialSettings,
-    savingDisplaySettings,
-    savingSpecialSettings,
     handleConfirmDeleteTopic,
     handleConfirmMoveTopic,
     handleConfirmMovePosts,

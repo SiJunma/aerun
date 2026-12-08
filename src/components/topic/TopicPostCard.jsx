@@ -568,7 +568,7 @@ export const TopicPostCard = ({
                     onClick={() => setShowCharTip((prev) => !prev)}
                     onBlur={() => setShowCharTip(false)}
                   >
-                    <Type size={14} aria-hidden="true" />
+                    <Type size={14} aria-hidden="true" className="post-char-chip__icon" />
                     <span className="post-char-chip__label">{t('forum.chars')}</span>
                     <span className="post-char-chip__value">{charCount}</span>
                     {showCharTip && (

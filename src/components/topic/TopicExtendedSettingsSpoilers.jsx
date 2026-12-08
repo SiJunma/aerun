@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
 import SpoilerCard from '../common/SpoilerCard';
 import UserMultiSelect from '../common/UserMultiSelect';
+import { useAuth } from '../../contexts/AuthProvider';
 
 /**
  * Two collapsed-by-default spoiler sections ("Display" and "Special") rendered
- * inside the opening-post inline editor. Each section has its own Save button
- * and submits only its own fields via PATCH /api/aerun/topics/{id}.
+ * inside the opening-post inline editor, ABOVE the form's Save/Cancel buttons.
+ * The sections have no Save buttons of their own: the form's single Save
+ * collects both sections via the `collectSettings()` ref method and saves
+ * everything — post, title/description, and all settings — in one go.
  */
-export default function TopicExtendedSettingsSpoilers({
+const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsSpoilers({
   topic,
   category,
   user,
@@ -16,13 +19,9 @@ export default function TopicExtendedSettingsSpoilers({
   hasPermission,
   PERMISSIONS,
   availableProfileFields = [],
-  onSaveDisplaySettings,
-  onSaveSpecialSettings,
-  savingDisplay = false,
-  savingSpecial = false,
-  showToast,
   t,
-}) {
+}, ref) {
+  const { roles } = useAuth();
   const [openDisplay, setOpenDisplay] = useState(false);
   const [openSpecial, setOpenSpecial] = useState(false);
 
@@ -60,6 +59,9 @@ export default function TopicExtendedSettingsSpoilers({
 
   const [allowedPostersEnabled, setAllowedPostersEnabled] = useState(!!topic?.allowed_posters_enabled);
   const [allowedPostersUsers, setAllowedPostersUsers] = useState(buildInitialAllowedUsers);
+  const [allowedRoles, setAllowedRoles] = useState(
+    Array.isArray(topic?.allowed_roles) ? topic.allowed_roles : []
+  );
   const [isGameTopic, setIsGameTopic] = useState(!!topic?.is_game_topic);
   const [replyMinChars, setReplyMinChars] = useState(
     topic?.reply_min_chars > 0 ? String(topic.reply_min_chars) : ''
@@ -78,6 +80,7 @@ export default function TopicExtendedSettingsSpoilers({
     setForbidDice(!!topic?.forbid_dice);
     setAllowedPostersEnabled(!!topic?.allowed_posters_enabled);
     setAllowedPostersUsers(buildInitialAllowedUsers());
+    setAllowedRoles(Array.isArray(topic?.allowed_roles) ? topic.allowed_roles : []);
     setIsGameTopic(!!topic?.is_game_topic);
     setReplyMinChars(topic?.reply_min_chars > 0 ? String(topic.reply_min_chars) : '');
     setReplyMaxChars(topic?.reply_max_chars > 0 ? String(topic.reply_max_chars) : '');
@@ -104,35 +107,40 @@ export default function TopicExtendedSettingsSpoilers({
     ));
   };
 
-  const handleSaveDisplay = () => {
-    onSaveDisplaySettings?.({
-      first_post_pinned: Boolean(firstPostPinned),
-      show_char_count_chips: Boolean(showCharCountChips),
-      show_edited_note: Boolean(showEditedNote),
-      show_profile_fields: showProfileFields,
-      forbid_mask_posts: Boolean(forbidMaskPosts),
-      forbid_dice: Boolean(forbidDice),
-    });
+  const handleToggleRole = (roleId) => {
+    setAllowedRoles((prev) => (
+      prev.includes(roleId)
+        ? prev.filter((id) => id !== roleId)
+        : [...prev, roleId]
+    ));
   };
 
-  const handleSaveSpecial = () => {
+  const collectDisplay = () => ({
+    first_post_pinned: Boolean(firstPostPinned),
+    show_char_count_chips: Boolean(showCharCountChips),
+    show_edited_note: Boolean(showEditedNote),
+    show_profile_fields: showProfileFields,
+    forbid_mask_posts: Boolean(forbidMaskPosts),
+    forbid_dice: Boolean(forbidDice),
+  });
+
+  const collectSpecial = () => {
     const parsedMin = replyMinChars.trim() === '' ? 0 : Number.parseInt(replyMinChars, 10);
     const parsedMax = replyMaxChars.trim() === '' ? 0 : Number.parseInt(replyMaxChars, 10);
     if (
       !Number.isFinite(parsedMin) || parsedMin < 0 || parsedMin > 65536 ||
       !Number.isFinite(parsedMax) || parsedMax < 0 || parsedMax > 65536
     ) {
-      showToast?.(t('forum.topic_settings_invalid_bounds'), 'danger');
-      return;
+      return { error: 'topic_settings_invalid_bounds' };
     }
     if (parsedMax > 0 && parsedMin > parsedMax) {
-      showToast?.(t('forum.topic_settings_min_gt_max'), 'danger');
-      return;
+      return { error: 'topic_settings_min_gt_max' };
     }
 
     const payload = {
       allowed_posters_enabled: Boolean(allowedPostersEnabled),
       allowed_posters: allowedPostersUsers.map((u) => u.id),
+      allowed_roles: allowedRoles,
       reply_min_chars: parsedMin,
       reply_max_chars: parsedMax,
       forbid_delete_posts: Boolean(forbidDeletePosts),
@@ -140,8 +148,21 @@ export default function TopicExtendedSettingsSpoilers({
     if (settings?.enableGameTopics) {
       payload.is_game_topic = Boolean(isGameTopic);
     }
-    onSaveSpecialSettings?.(payload);
+    return { payload };
   };
+
+  // The form's single Save reads both sections through this method.
+  // `special` is null when the Special section is not editable for this
+  // viewer — the main save then leaves the special fields untouched.
+  useImperativeHandle(ref, () => ({
+    collectSettings: () => {
+      const display = collectDisplay();
+      if (!canEditSpecial) return { display, special: null };
+      const special = collectSpecial();
+      if (special.error) return { error: special.error };
+      return { display, special: special.payload };
+    },
+  }));
 
   return (
     <div className="topic-settings-spoilers">
@@ -151,9 +172,6 @@ export default function TopicExtendedSettingsSpoilers({
           title={t('forum.topic_settings_display_title')}
           open={openDisplay}
           onToggle={() => setOpenDisplay((prev) => !prev)}
-          onSave={handleSaveDisplay}
-          saving={savingDisplay}
-          saveLabel={t('forum.topic_settings_save_display')}
         >
           <label className="ui-switch" htmlFor="topic-setting-pin-first-post">
             <input
@@ -241,9 +259,6 @@ export default function TopicExtendedSettingsSpoilers({
             title={t('forum.topic_settings_special_title')}
             open={openSpecial}
             onToggle={() => setOpenSpecial((prev) => !prev)}
-            onSave={handleSaveSpecial}
-            saving={savingSpecial}
-            saveLabel={t('forum.topic_settings_save_special')}
           >
             <div className="ui-form__group">
               <label className="ui-switch" htmlFor="topic-setting-allowed-posters-enabled">
@@ -257,14 +272,36 @@ export default function TopicExtendedSettingsSpoilers({
                 <span>{t('forum.topic_setting_allowed_posters')}</span>
               </label>
               {allowedPostersEnabled && (
-                <UserMultiSelect
-                  inputId="topic-allowed-posters-search"
-                  selectedUsers={allowedPostersUsers}
-                  onChange={setAllowedPostersUsers}
-                  lockedUserIds={topicAuthorId ? [topicAuthorId] : []}
-                  placeholder={t('forum.topic_setting_allowed_posters_placeholder')}
-                  t={t}
-                />
+                <>
+                  <UserMultiSelect
+                    inputId="topic-allowed-posters-search"
+                    selectedUsers={allowedPostersUsers}
+                    onChange={setAllowedPostersUsers}
+                    lockedUserIds={topicAuthorId ? [topicAuthorId] : []}
+                    placeholder={t('forum.topic_setting_allowed_posters_placeholder')}
+                    t={t}
+                  />
+                  {roles.length > 0 && (
+                    <div className="ui-form__group">
+                      <span className="ui-form__label">{t('forum.topic_setting_allowed_roles')}</span>
+                      <div className="topic-settings-field-list">
+                        {roles.map((role) => (
+                          <label key={role.id} className="ui-switch" htmlFor={`topic-role-${role.id}`}>
+                            <input
+                              type="checkbox"
+                              id={`topic-role-${role.id}`}
+                              className="ui-switch__input"
+                              checked={allowedRoles.includes(role.id)}
+                              onChange={() => handleToggleRole(role.id)}
+                            />
+                            <span>{role.name || role.id}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <p className="ui-form__hint">{t('forum.topic_setting_allowed_roles_hint')}</p>
+                    </div>
+                  )}
+                </>
               )}
               <p className="ui-form__hint">{t('forum.topic_setting_allowed_posters_hint')}</p>
             </div>
@@ -335,4 +372,6 @@ export default function TopicExtendedSettingsSpoilers({
       )}
     </div>
   );
-}
+});
+
+export default TopicExtendedSettingsSpoilers;

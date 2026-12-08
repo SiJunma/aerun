@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
 func TestTopicExtendedSettings_PermissionsAndGates(t *testing.T) {
@@ -211,4 +214,117 @@ func TestHideServerRedactionAndNotifications(t *testing.T) {
 	if len(rootNotifs) != 1 {
 		t.Errorf("root notification count = %d, want 1", len(rootNotifs))
 	}
+}
+
+func TestTopicExtendedSettings_AllowedRoles(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	catID := getGeneralCategoryID(t, app)
+
+	// Custom role "vip" with the player's permissions: a member who can post
+	// in general, so a 403 in the restricted topic proves the topic gate and
+	// not a missing global permission.
+	rolesCol, err := app.FindCollectionByNameOrId(rolesCollectionName)
+	if err != nil {
+		t.Fatalf("roles collection missing: %v", err)
+	}
+	playerPerms := auth.DefaultPermissions(auth.RolePlayer)
+	permStrings := make([]string, 0, len(playerPerms))
+	for _, p := range playerPerms {
+		permStrings = append(permStrings, string(p))
+	}
+	vip := core.NewRecord(rolesCol)
+	vip.Set("role_id", "vip")
+	vip.Set("name", "VIP")
+	vip.Set("rank", 450)
+	vip.Set("color", "primary")
+	vip.Set("is_system", false)
+	vip.Set("base_role_id", "player")
+	vip.Set("max_characters_limit", 0)
+	vip.Set("permissions", permStrings)
+	if err := app.Save(vip); err != nil {
+		t.Fatalf("failed to create vip role: %v", err)
+	}
+
+	vipToken := createTestUser(t, app, "uservip00000001", "vip@example.com", "VipOne", auth.Role("vip"), auth.StatusActive)
+	plainToken := createTestUser(t, app, "userplayer00002", "player2@example.com", "PlayerTwo", auth.RolePlayer, auth.StatusActive)
+
+	topicID, _ := createTopicWithDiceAndID(t, server, tokens["player"], catID, "Role restricted topic", "opening post text", "")
+
+	reply := func(token, key, content string) *http.Response {
+		return requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts",
+			fmt.Sprintf(`{"content":%q}`, content),
+			map[string]string{"Authorization": token, "Idempotency-Key": key})
+	}
+
+	// 1. Moderator restricts the topic to the vip role.
+	resRestrict := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+topicID,
+		`{"allowed_posters_enabled":true,"allowed_roles":["vip"]}`,
+		map[string]string{"Authorization": tokens["moderator"], "Idempotency-Key": "idem-roles-restrict"})
+	if resRestrict.StatusCode != http.StatusOK {
+		t.Fatalf("restrict to vip role = %d, body %s", resRestrict.StatusCode, readBody(t, resRestrict))
+	}
+	var restricted struct {
+		Topic map[string]any `json:"topic"`
+	}
+	decodeJSON(t, resRestrict, &restricted)
+	roles, _ := restricted.Topic["allowed_roles"].([]any)
+	if len(roles) != 1 || roles[0] != "vip" {
+		t.Fatalf("topic allowed_roles = %#v, want [vip]", restricted.Topic["allowed_roles"])
+	}
+
+	// 2. A holder of the allowed role can post.
+	resVip := reply(vipToken, "idem-roles-vip-1", "hello from vip")
+	if resVip.StatusCode != http.StatusCreated {
+		t.Fatalf("vip reply = %d, want 201, body %s", resVip.StatusCode, readBody(t, resVip))
+	}
+	resVip.Body.Close()
+
+	// 3. A plain player — post-capable in general — cannot.
+	resPlain := reply(plainToken, "idem-roles-plain-1", "hello from player two")
+	if resPlain.StatusCode != http.StatusForbidden {
+		t.Fatalf("plain player reply = %d, want 403, body %s", resPlain.StatusCode, readBody(t, resPlain))
+	}
+	resPlain.Body.Close()
+
+	// 4. Granting the role later admits the member with no topic change.
+	plainUser, _ := app.FindRecordById(usersCollectionName, "userplayer00002")
+	if plainUser == nil {
+		t.Fatalf("plain player record missing")
+	}
+	plainUser.Set("role", "vip")
+	if err := app.Save(plainUser); err != nil {
+		t.Fatalf("failed to grant vip role: %v", err)
+	}
+	resPlainAfter := reply(plainToken, "idem-roles-plain-2", "hello again, now vip")
+	if resPlainAfter.StatusCode != http.StatusCreated {
+		t.Fatalf("reply after role grant = %d, want 201, body %s", resPlainAfter.StatusCode, readBody(t, resPlainAfter))
+	}
+	resPlainAfter.Body.Close()
+
+	// 5. Author and staff still pass.
+	resAuthor := reply(tokens["player"], "idem-roles-author-1", "author reply")
+	if resAuthor.StatusCode != http.StatusCreated {
+		t.Fatalf("author reply = %d, want 201, body %s", resAuthor.StatusCode, readBody(t, resAuthor))
+	}
+	resAuthor.Body.Close()
+	resMod := reply(tokens["moderator"], "idem-roles-mod-1", "moderator reply")
+	if resMod.StatusCode != http.StatusCreated {
+		t.Fatalf("moderator reply = %d, want 201, body %s", resMod.StatusCode, readBody(t, resMod))
+	}
+	resMod.Body.Close()
+
+	// 6. An unknown role is a 400, not a silently dropped entry.
+	resUnknown := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+topicID,
+		`{"allowed_roles":["no-such-role"]}`,
+		map[string]string{"Authorization": tokens["moderator"], "Idempotency-Key": "idem-roles-unknown"})
+	if resUnknown.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown role update = %d, want 400, body %s", resUnknown.StatusCode, readBody(t, resUnknown))
+	}
+	resUnknown.Body.Close()
 }

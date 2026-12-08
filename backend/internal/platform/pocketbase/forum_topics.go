@@ -87,6 +87,7 @@ type updateTopicForm struct {
 	// Extended special settings
 	AllowedPostersEnabled *bool       `json:"allowed_posters_enabled"`
 	AllowedPosters        *[]string   `json:"allowed_posters"`
+	AllowedRoles          *[]string   `json:"allowed_roles"`
 	IsGameTopic           *bool       `json:"is_game_topic"`
 	ReplyMinChars         optionalInt `json:"reply_min_chars"`
 	ReplyMaxChars         optionalInt `json:"reply_max_chars"`
@@ -237,6 +238,13 @@ func canPostInTopic(acc AccessContext, topic *core.Record, viewerID string) bool
 	if topic.GetString("author_id") == viewerID {
 		return true
 	}
+	// Role half of the restriction: a holder of one of the topic's allowed
+	// roles passes without being listed by UID. The role is resolved per
+	// request into acc.Role, so granting the role later admits the member
+	// with no topic change.
+	if slices.Contains(decodeRoleIDList(topic.Get("allowed_roles")), string(acc.Role)) {
+		return true
+	}
 	return slices.Contains(effectiveAllowedPosters(topic), viewerID)
 }
 
@@ -265,6 +273,7 @@ func decorateTopicViewerFields(app core.App, acc AccessContext, payload map[stri
 	if canSpecial {
 		uids := effectiveAllowedPosters(topic)
 		payload["allowed_posters"] = uids
+		payload["allowed_roles"] = decodeRoleIDList(topic.Get("allowed_roles"))
 		displays := loadAuthorDisplays(app, uids)
 		users := make([]map[string]any, 0, len(uids))
 		for _, uid := range uids {
@@ -385,6 +394,7 @@ func createTopicHandler(e *core.RequestEvent) error {
 		} else {
 			topic.Set("allowed_posters", []string{})
 		}
+		topic.Set("allowed_roles", []string{})
 		isGameTopic := loadForumSettings(txApp).EnableGameTopics && category.GetBool("default_game_topic")
 		topic.Set("is_game_topic", isGameTopic)
 		topic.Set("reply_min_chars", 0)
@@ -1144,6 +1154,7 @@ func updateTopicHandler(e *core.RequestEvent) error {
 		// Special settings: staff always, or topic author when category allows `show_special_settings`.
 		hasSpecialUpdate := form.AllowedPostersEnabled != nil ||
 			form.AllowedPosters != nil ||
+			form.AllowedRoles != nil ||
 			form.IsGameTopic != nil ||
 			form.ReplyMinChars.set ||
 			form.ReplyMaxChars.set ||
@@ -1184,6 +1195,20 @@ func updateTopicHandler(e *core.RequestEvent) error {
 					nextList = append(nextList, uid)
 				}
 				topic.Set("allowed_posters", nextList)
+			}
+			if form.AllowedRoles != nil {
+				// The category inherit marker means "follow the global role
+				// settings" for category visibility; it has no meaning on a
+				// topic, where the list is only a grant, so it is rejected
+				// rather than stored as a role that can never match.
+				if slices.Contains(*form.AllowedRoles, auth.CategoryInheritMarker) {
+					return 0, nil, validationError("the inherit marker cannot be used as a topic role")
+				}
+				roles, err := validateAllowedRoles(txApp, *form.AllowedRoles)
+				if err != nil {
+					return 0, nil, err
+				}
+				topic.Set("allowed_roles", roles)
 			}
 			if form.ReplyMinChars.set || form.ReplyMaxChars.set {
 				nextMin := topic.GetInt("reply_min_chars")

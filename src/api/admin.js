@@ -515,11 +515,12 @@ export const deleteRole = async (id, isSystem, performerId) => {
     throw new Error('System roles cannot be deleted');
   }
   try {
-    await sendApi(`/api/aerun/roles/${id}`, {
+    const result = await sendApi(`/api/aerun/roles/${id}`, {
       method: 'DELETE'
     });
     await logAdminAction('role_deleted', performerId, { targetId: id });
     await refreshRoles();
+    return result;
   } catch (err) {
     console.warn('[deleteRole err]', err);
     // A refusal (a category still grants this role, or holders have no base

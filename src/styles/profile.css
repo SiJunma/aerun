@@ -187,6 +187,15 @@
   text-align: left;
 }
 
+/* Post counters stack vertically: messages on top, game posts under them.
+   Reputation stays a separate item, so it keeps its place — and a future
+   currency line will go under reputation, not under the counters. */
+.profile-user-card__stat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 .profile-user-card__stat--end {
   text-align: left;
 }

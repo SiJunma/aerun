@@ -459,6 +459,119 @@ func TestDeleteRoleRefusesWhileReferenced(t *testing.T) {
 		}
 	})
 
+	t.Run("deleting a role strips it from topics and reports the count", func(t *testing.T) {
+		status, payload, _ := categoryCall(t, http.MethodPost,
+			ts.URL+"/api/aerun/roles",
+			`{"role_id":"topicgate","name":"Topic Gate","rank":250,"base_role_id":"player","permissions":["view_forum"]}`,
+			tokens["root"], "test-idem-role-topicgate")
+		if status != http.StatusCreated {
+			t.Fatalf("failed to create the topicgate role: %d %s", status, payload)
+		}
+		var gate struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(payload, &gate); err != nil {
+			t.Fatal(err)
+		}
+
+		catID := getGeneralCategoryID(t, app)
+		topicID, _ := createTopicWithDiceAndID(t, ts, tokens["player"], catID, "Gated topic", "opening post text", "")
+		// Root, not the moderator: the earlier subtest reverted the moderator
+		// fixture to player when its held role was deleted.
+		status, payload, _ = categoryCall(t, http.MethodPatch,
+			ts.URL+"/api/aerun/topics/"+topicID,
+			`{"allowed_posters_enabled":true,"allowed_roles":["topicgate"]}`,
+			tokens["root"], "test-idem-topic-gate")
+		if status != http.StatusOK {
+			t.Fatalf("failed to restrict the topic: %d %s", status, payload)
+		}
+
+		// The role is also named in a category's action toggles — not in
+		// its allowed_roles (that would refuse the delete), only in the
+		// permissions map, e.g. USE_DICE for this role in the category.
+		groupID := seedTestCategoryGroup(t, app)
+		status, payload, _ = categoryCall(t, http.MethodPost,
+			ts.URL+"/api/aerun/categories",
+			`{"name":"Gated category","group_id":"`+groupID+`","allowed_roles":["player"],"permissions":{"USE_DICE":["topicgate"]}}`,
+			tokens["root"], "test-idem-cat-gate")
+		if status != http.StatusCreated {
+			t.Fatalf("failed to create the gated category: %d %s", status, payload)
+		}
+		var gatedCat struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(payload, &gatedCat); err != nil {
+			t.Fatal(err)
+		}
+
+		status, payload, _ = categoryCall(t, http.MethodDelete,
+			ts.URL+"/api/aerun/roles/"+gate.ID, "", tokens["root"], "test-idem-role-del-topicgate")
+		if status != http.StatusOK {
+			t.Fatalf("expected 200 deleting a role named by a topic, got %d: %s", status, payload)
+		}
+		var deleted struct {
+			TopicsUpdated     int `json:"topics_updated"`
+			CategoriesUpdated int `json:"categories_updated"`
+		}
+		if err := json.Unmarshal(payload, &deleted); err != nil {
+			t.Fatal(err)
+		}
+		if deleted.TopicsUpdated != 1 {
+			t.Fatalf("topics_updated = %d, want 1", deleted.TopicsUpdated)
+		}
+		if deleted.CategoriesUpdated != 1 {
+			t.Fatalf("categories_updated = %d, want 1", deleted.CategoriesUpdated)
+		}
+
+		// The topic no longer names the deleted role.
+		status, payload, _ = categoryCall(t, http.MethodGet,
+			ts.URL+"/api/aerun/topics/"+topicID, "", tokens["root"], "")
+		if status != http.StatusOK {
+			t.Fatalf("failed to read the topic after the delete: %d %s", status, payload)
+		}
+		var topic struct {
+			Topic map[string]any `json:"topic"`
+		}
+		if err := json.Unmarshal(payload, &topic); err != nil {
+			t.Fatal(err)
+		}
+		roles, _ := topic.Topic["allowed_roles"].([]any)
+		if len(roles) != 0 {
+			t.Fatalf("topic allowed_roles = %#v, want empty after the role delete", topic.Topic["allowed_roles"])
+		}
+
+		// The category's USE_DICE toggle no longer names the deleted role.
+		status, payload, _ = categoryCall(t, http.MethodGet,
+			ts.URL+"/api/aerun/admin/categories", "", tokens["root"], "")
+		if status != http.StatusOK {
+			t.Fatalf("failed to read the admin category list after the delete: %d %s", status, payload)
+		}
+		var catList struct {
+			Items []struct {
+				ID          string              `json:"id"`
+				Permissions map[string][]string `json:"permissions"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(payload, &catList); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, item := range catList.Items {
+			if item.ID != gatedCat.ID {
+				continue
+			}
+			found = true
+			for _, roleID := range item.Permissions["USE_DICE"] {
+				if roleID == "topicgate" {
+					t.Fatalf("category USE_DICE still names the deleted role: %#v", item.Permissions["USE_DICE"])
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("gated category %s missing from the admin list", gatedCat.ID)
+		}
+	})
+
 	t.Run("a system role still cannot be deleted", func(t *testing.T) {
 		status, payload, _ := categoryCall(t, http.MethodDelete,
 			ts.URL+"/api/aerun/roles/root", "", tokens["root"], "test-idem-role-del-root")

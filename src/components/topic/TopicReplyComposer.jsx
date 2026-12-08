@@ -84,11 +84,14 @@ export const TopicReplyComposer = React.forwardRef(({
         <div className="topic-reply-notice" ref={ref}>
           <div className="topic-reply-notice__stack">
             <div className="topic-reply-notice__icon">
-              <Lock size={48} />
+              <Lock size={48} className="opacity-25" />
             </div>
             <h4 className="topic-reply-notice__title">
               {t?.('forum.topic_posting_restricted') || 'Posting in this topic is restricted'}
             </h4>
+            <p className="topic-reply-notice__text">
+              {t?.('forum.topic_posting_restricted_desc') || 'Only the topic author and invited members can post here.'}
+            </p>
           </div>
         </div>
       );

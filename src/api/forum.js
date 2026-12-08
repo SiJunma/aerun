@@ -539,8 +539,8 @@ export const fetchUserPosts = async (targetUid, page = 1, pageSize = 20, postFil
     return { posts: [], total: 0, page: 1, totalPages: 0 };
   }
   // A key the dropdown cannot produce would be a silent no-op again, so only the
-  // two non-default axes are sent; 'all' stays absent to keep the URL clean.
-  const filter = postFilter === 'account' || /^char_[A-Za-z0-9_-]+$/.test(postFilter)
+  // non-default axes are sent; 'all' stays absent to keep the URL clean.
+  const filter = postFilter === 'account' || postFilter === 'game' || /^char_[A-Za-z0-9_-]+$/.test(postFilter)
     ? `&filter=${encodeURIComponent(postFilter)}`
     : '';
   try {

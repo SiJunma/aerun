@@ -35,17 +35,26 @@ export const PostInlineEditor = ({
   onSave,
   onCancel,
   isSaving = false,
-  onSaveDisplaySettings,
-  onSaveSpecialSettings,
-  savingDisplaySettings = false,
-  savingSpecialSettings = false,
   showToast,
   t,
 }) => {
   const editorRef = useRef(null);
+  const spoilersRef = useRef(null);
   const canUseMasks = user && hasPermission?.(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
   const masksForbiddenByTopic = Boolean(topic?.forbid_mask_posts);
   const canUseDice = settings?.enableDice !== false && !topic?.forbid_dice && hasPermission?.(PERMISSIONS.USE_DICE, { category });
+
+  // One Save for the whole form: the settings spoilers (first post only)
+  // have no Save buttons of their own — their values are collected here
+  // and handed to onSave together with the post edit.
+  const handleSaveAll = () => {
+    const collected = spoilersRef.current?.collectSettings?.();
+    if (collected?.error) {
+      showToast?.(t(`forum.${collected.error}`), 'danger');
+      return;
+    }
+    onSave(collected ? { ...collected.display, ...(collected.special || {}) } : undefined);
+  };
 
   return (
     <div className="topic-post-editor topic-post-editor--with-spacing">
@@ -133,15 +142,29 @@ export const PostInlineEditor = ({
           showDice={canUseDice}
           isEdit={true}
           hideHotkeysButton={true}
-          onSubmit={onSave}
+          onSubmit={handleSaveAll}
         />
       </div>
+
+      {isFirstPost && !isDraft && topic && (
+        <TopicExtendedSettingsSpoilers
+          ref={spoilersRef}
+          topic={topic}
+          category={category}
+          user={user}
+          profile={profile}
+          settings={settings}
+          hasPermission={hasPermission}
+          PERMISSIONS={PERMISSIONS}
+          t={t}
+        />
+      )}
 
       <div className="topic-post-editor__actions">
         <Button
           type="button"
           variant="primary"
-          onClick={onSave}
+          onClick={handleSaveAll}
           disabled={isSaving}
         >
           {isSaving
@@ -159,24 +182,6 @@ export const PostInlineEditor = ({
           {t('common.cancel')}
         </Button>
       </div>
-
-      {isFirstPost && !isDraft && topic && (
-        <TopicExtendedSettingsSpoilers
-          topic={topic}
-          category={category}
-          user={user}
-          profile={profile}
-          settings={settings}
-          hasPermission={hasPermission}
-          PERMISSIONS={PERMISSIONS}
-          onSaveDisplaySettings={onSaveDisplaySettings}
-          onSaveSpecialSettings={onSaveSpecialSettings}
-          savingDisplay={savingDisplaySettings}
-          savingSpecial={savingSpecialSettings}
-          showToast={showToast}
-          t={t}
-        />
-      )}
     </div>
   );
 };

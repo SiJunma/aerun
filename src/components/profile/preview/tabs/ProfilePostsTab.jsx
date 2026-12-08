@@ -14,7 +14,7 @@ import { CustomSelect } from '../../../../components/common/CustomSelect';
 
 /**
  * ProfilePostsTab — paginated list of posts authored by the viewed profile,
- * filterable by account or specific character mask.
+ * filterable by account, specific character mask, or game topics.
  */
 const ProfilePostsTab = ({
   characters,
@@ -31,7 +31,7 @@ const ProfilePostsTab = ({
   onDeleteAllPosts,
 }) => {
   const { t, lang } = useI18n();
-  const { categories } = useAuth();
+  const { categories, settings } = useAuth();
 
   const totalPagesPosts = Math.ceil(totalUserPosts / postsPerPage);
 
@@ -47,6 +47,9 @@ const ProfilePostsTab = ({
             onChange={setPostFilter}
             options={[
               { value: 'all', label: t('profile.filter_all') },
+              ...(settings?.enableGameTopics
+                ? [{ value: 'game', label: t('profile.filter_game') }]
+                : []),
               { value: 'account', label: t('profile.filter_account') },
               ...(characters.length > 0
                 ? [{

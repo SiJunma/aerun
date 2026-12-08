@@ -297,10 +297,6 @@ export default function TopicPage() {
     handleStartEdit,
     handleCancelEdit,
     handleSaveEdit,
-    handleSaveDisplaySettings,
-    handleSaveSpecialSettings,
-    savingDisplaySettings,
-    savingSpecialSettings,
     handleConfirmDeleteTopic,
     handleConfirmMoveTopic,
     handleConfirmMovePosts,
@@ -2061,13 +2057,9 @@ export default function TopicPage() {
                   hasPermission={hasPermission}
                   PERMISSIONS={PERMISSIONS}
                   category={category}
-                  onSave={() => handleSaveEdit(pinnedFirstPost.id)}
+                  onSave={(settings) => handleSaveEdit(pinnedFirstPost.id, settings)}
                   onCancel={handleCancelEdit}
                   isSaving={modalState.savingEdit}
-                  onSaveDisplaySettings={handleSaveDisplaySettings}
-                  onSaveSpecialSettings={handleSaveSpecialSettings}
-                  savingDisplaySettings={savingDisplaySettings}
-                  savingSpecialSettings={savingSpecialSettings}
                   showToast={showToast}
                   lang={lang}
                   t={t}
@@ -2142,13 +2134,9 @@ export default function TopicPage() {
                     hasPermission={hasPermission}
                     PERMISSIONS={PERMISSIONS}
                     category={category}
-                    onSave={() => handleSaveEdit(post.id)}
+                    onSave={(settings) => handleSaveEdit(post.id, settings)}
                     onCancel={handleCancelEdit}
                     isSaving={modalState.savingEdit}
-                    onSaveDisplaySettings={handleSaveDisplaySettings}
-                    onSaveSpecialSettings={handleSaveSpecialSettings}
-                    savingDisplaySettings={savingDisplaySettings}
-                    savingSpecialSettings={savingSpecialSettings}
                     showToast={showToast}
                     lang={lang}
                     t={t}

@@ -479,6 +479,24 @@ func deleteRoleHandler(e *core.RequestEvent) error {
 					"; remove it from their allowed_roles first")
 		}
 
+		// Topics, by contrast, get the role stripped instead of a refusal:
+		// a topic restriction is a posting grant, not visibility, so
+		// removing the id only narrows who may post there, and the admin
+		// gets the count back instead of hunting the topics down.
+		topicsUpdated, err := stripRoleFromTopics(txApp, roleID)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		// The category action toggles get the same treatment: a role named
+		// in a category's permissions map would dangle there, and the next
+		// save of that category would 400 on the unknown role. Stripping
+		// it only narrows who holds that action in the category.
+		categoriesUpdated, err := stripRoleFromCategoryPermissions(txApp, roleID)
+		if err != nil {
+			return 0, nil, err
+		}
+
 		for _, holder := range holders {
 			holder.Set("role", baseRoleID)
 			// custom_role_id names the system role behind a holder's CUSTOM
@@ -497,17 +515,21 @@ func deleteRoleHandler(e *core.RequestEvent) error {
 		}
 
 		_ = recordAuditLog(txApp, "role_deleted", e.Auth.Id, map[string]any{
-			"target_id":        targetID,
-			"role_id":          roleID,
-			"reassigned_to":    baseRoleID,
-			"reassigned_users": len(holders),
+			"target_id":          targetID,
+			"role_id":            roleID,
+			"reassigned_to":      baseRoleID,
+			"reassigned_users":   len(holders),
+			"topics_updated":     topicsUpdated,
+			"categories_updated": categoriesUpdated,
 		})
 
 		return http.StatusOK, map[string]any{
-			"ok":               true,
-			"target_id":        targetID,
-			"reassigned_to":    baseRoleID,
-			"reassigned_users": len(holders),
+			"ok":                 true,
+			"target_id":          targetID,
+			"reassigned_to":      baseRoleID,
+			"reassigned_users":   len(holders),
+			"topics_updated":     topicsUpdated,
+			"categories_updated": categoriesUpdated,
 		}, nil
 	})
 	return writeCommandResult(e, outcome, err)
@@ -539,6 +561,84 @@ func categoriesGrantingRole(app core.App, roleID string) ([]string, error) {
 	}
 	sort.Strings(slugs)
 	return slugs, nil
+}
+
+// stripRoleFromTopics removes the role from the allowed_roles of every topic
+// that names it and returns how many topics were updated.
+//
+// The scan reads each row and parses its JSON rather than using a SQL LIKE:
+// the collection is small (tens of rows), and matching inside a JSON document
+// with LIKE is exactly the shortcut that later reports a role as unreferenced
+// when it is referenced — a substring match on `player` also hits `player_two`.
+// Correctness here is worth the full scan.
+func stripRoleFromTopics(app core.App, roleID string) (int, error) {
+	records, err := app.FindAllRecords(topicsCollectionName, nil)
+	if err != nil {
+		return 0, internalError("failed to query topics", err)
+	}
+
+	updated := 0
+	for _, rec := range records {
+		roles := decodeRoleIDList(rec.Get("allowed_roles"))
+		if !slices.Contains(roles, roleID) {
+			continue
+		}
+		kept := make([]string, 0, len(roles))
+		for _, r := range roles {
+			if r != roleID {
+				kept = append(kept, r)
+			}
+		}
+		rec.Set("allowed_roles", kept)
+		if err := app.Save(rec); err != nil {
+			return 0, internalError("failed to strip role from topic", err)
+		}
+		updated++
+	}
+	return updated, nil
+}
+
+// stripRoleFromCategoryPermissions removes the role from every permission
+// list of every category's permissions map and returns how many categories
+// were updated.
+//
+// A permission whose list empties out keeps the empty list: an empty list is
+// legal (no per-category override), and keeping the key preserves the shape
+// the admin saved. The scan reads each row and parses its JSON rather than
+// using a SQL LIKE, for the same substring reason as stripRoleFromTopics.
+func stripRoleFromCategoryPermissions(app core.App, roleID string) (int, error) {
+	records, err := app.FindAllRecords(categoriesCollectionName, nil)
+	if err != nil {
+		return 0, internalError("failed to query categories", err)
+	}
+
+	updated := 0
+	for _, rec := range records {
+		permissions := decodePermissionsMap(rec.Get("permissions"))
+		changed := false
+		for perm, roleIDs := range permissions {
+			if !slices.Contains(roleIDs, roleID) {
+				continue
+			}
+			kept := make([]string, 0, len(roleIDs))
+			for _, r := range roleIDs {
+				if r != roleID {
+					kept = append(kept, r)
+				}
+			}
+			permissions[perm] = kept
+			changed = true
+		}
+		if !changed {
+			continue
+		}
+		rec.Set("permissions", permissions)
+		if err := app.Save(rec); err != nil {
+			return 0, internalError("failed to strip role from category permissions", err)
+		}
+		updated++
+	}
+	return updated, nil
 }
 
 // validateBaseRole checks that a base role id names a real, non-deleted role.
