@@ -1,5 +1,4 @@
 import React from 'react';
-import { Breadcrumb } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../../contexts/I18nProvider';
 
@@ -11,21 +10,20 @@ const ForumBreadcrumbs = ({ items = [], className = '' }) => {
   const { t } = useI18n();
 
   return (
-    <Breadcrumb className={`forum-breadcrumbs ${className}`.trim()}>
-      <Breadcrumb.Item linkAs={Link} linkProps={{ to: '/' }}>
-        {t('nav.home')}
-      </Breadcrumb.Item>
+    <ol className={`forum-breadcrumbs ${className}`.trim()}>
+      <li className="breadcrumb-item">
+        <Link to="/">{t('nav.home')}</Link>
+      </li>
       {items.map((item, index) => (
-        <Breadcrumb.Item
+        <li
           key={index}
-          linkAs={item.active ? undefined : Link}
-          linkProps={item.active ? undefined : { to: item.to }}
-          active={item.active}
+          className={`breadcrumb-item${item.active ? ' active' : ''}`}
+          aria-current={item.active ? 'page' : undefined}
         >
-          {item.label}
-        </Breadcrumb.Item>
+          {item.active ? item.label : <Link to={item.to}>{item.label}</Link>}
+        </li>
       ))}
-    </Breadcrumb>
+    </ol>
   );
 };
 

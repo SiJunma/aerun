@@ -20,6 +20,10 @@
   margin: var(--topic-page-margin);
 }
 
+#topic-breadcrumbs-top {
+  margin-bottom: 1rem;
+}
+
 #topic-breadcrumbs-bottom {
   margin-top: var(--topic-reply-margin-top);
   margin-bottom: var(--topic-reply-margin-top);
@@ -706,7 +710,7 @@
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
-  margin-top: 1rem;
+  margin-top: 2rem;
 }
 
 .topic-back-link:hover,
