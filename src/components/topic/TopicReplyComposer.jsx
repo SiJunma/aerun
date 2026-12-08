@@ -30,6 +30,7 @@ export const TopicReplyComposer = React.forwardRef(({
   hasPermission,
   PERMISSIONS,
   computedMaxChars,
+  computedMinChars = 0,
   t,
   placement,
   onResetToBottom,
@@ -68,6 +69,25 @@ export const TopicReplyComposer = React.forwardRef(({
             </div>
             <h4 className="topic-reply-notice__title">
               {t?.('forum.spectator_mode') || 'Spectator mode'}
+            </h4>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  // Topic restricted by allowed_posters
+  if (topic?.viewer_can_post === false) {
+    if (profile?.role !== 'pending' && profile?.role !== 'banned') {
+      return (
+        <div className="topic-reply-notice" ref={ref}>
+          <div className="topic-reply-notice__stack">
+            <div className="topic-reply-notice__icon">
+              <Lock size={48} />
+            </div>
+            <h4 className="topic-reply-notice__title">
+              {t?.('forum.topic_posting_restricted') || 'Posting in this topic is restricted'}
             </h4>
           </div>
         </div>
@@ -115,6 +135,7 @@ export const TopicReplyComposer = React.forwardRef(({
   }
 
   const canUseMasks = user && hasPermission(PERMISSIONS.USE_MASKS, { category }) && (settings?.enableCharacters !== false);
+  const masksForbiddenByTopic = Boolean(topic?.forbid_mask_posts);
 
   const isInline = placement?.mode === 'inline';
   const isCollapsed = placement?.isCollapsed === true;
@@ -212,7 +233,7 @@ export const TopicReplyComposer = React.forwardRef(({
               </div>
             )}
             <div className="topic-reply__field topic-reply__mask-row">
-              {canUseMasks && (
+              {canUseMasks && !masksForbiddenByTopic && (
                 <MaskPicker
                   value={selectedCharacterId}
                   onChange={setSelectedCharacterId}
@@ -223,6 +244,11 @@ export const TopicReplyComposer = React.forwardRef(({
                   t={t}
                   aria-label={t('forum.post_as')}
                 />
+              )}
+              {canUseMasks && masksForbiddenByTopic && (
+                <span className="topic-mask-disabled-hint">
+                  {t?.('forum.masks_forbidden_in_topic')}
+                </span>
               )}
               <Button
                 type="button"
@@ -248,7 +274,8 @@ export const TopicReplyComposer = React.forwardRef(({
                 minHeight="210px"
                 rows={6}
                 maxLength={computedMaxChars}
-                showDice={settings?.enableDice !== false && hasPermission(PERMISSIONS.USE_DICE, { category })}
+                minLength={computedMinChars}
+                showDice={settings?.enableDice !== false && !topic?.forbid_dice && hasPermission(PERMISSIONS.USE_DICE, { category })}
                 isEdit={false}
                 hideHotkeysButton={true}
                 onSubmit={() => handleReply()}

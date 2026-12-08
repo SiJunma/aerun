@@ -528,20 +528,36 @@ func listForumStatsHandler(e *core.RequestEvent) error {
 
 	daily, dailyCount := dailyActiveMembers(e.App, time.Now())
 
+	stats := map[string]any{
+		// camelCase: these keys are the AuthProvider context shape
+		// (forumStats.totalTopics etc.), not the retired snake_case cache.
+		"totalTopics": int(topics),
+		"totalPosts":  int(posts),
+		"totalUsers":  int(users),
+		"newestUser":  newest,
+		// The names are capped for rendering; the count beside them is the
+		// exact number of members seen in the window, so a forum with more
+		// daily visitors than the cap still reports a true headline.
+		"dailyActiveUsers":     daily,
+		"dailyActiveUserCount": dailyCount,
+	}
+
+	if loadForumSettings(e.App).EnableGameTopics {
+		var gamePosts int64
+		if err := e.App.DB().NewQuery(
+			"WITH ranked AS (" +
+				"SELECT p.id, ROW_NUMBER() OVER (PARTITION BY p.topic_id ORDER BY p.created ASC, p.id ASC) AS rn " +
+				"FROM " + postsCollectionName + " p " +
+				"JOIN " + topicsCollectionName + " t ON t.id = p.topic_id " +
+				"WHERE t.is_game_topic = true AND (p.is_draft = false OR p.is_draft IS NULL)" +
+				") SELECT COUNT(*) FROM ranked WHERE rn > 1",
+		).Row(&gamePosts); err == nil {
+			stats["totalGamePosts"] = int(gamePosts)
+		}
+	}
+
 	return e.JSON(http.StatusOK, map[string]any{
-		"stats": map[string]any{
-			// camelCase: these keys are the AuthProvider context shape
-			// (forumStats.totalTopics etc.), not the retired snake_case cache.
-			"totalTopics": int(topics),
-			"totalPosts":  int(posts),
-			"totalUsers":  int(users),
-			"newestUser":  newest,
-			// The names are capped for rendering; the count beside them is the
-			// exact number of members seen in the window, so a forum with more
-			// daily visitors than the cap still reports a true headline.
-			"dailyActiveUsers":     daily,
-			"dailyActiveUserCount": dailyCount,
-		},
+		"stats":      stats,
 		"request_id": requestIDFrom(e),
 	})
 }
@@ -581,13 +597,15 @@ func listCategoriesHandler(e *core.RequestEvent) error {
 			continue
 		}
 		item := map[string]any{
-			"id":          c.Id,
-			"name":        labelFromRecord(c, "name_i18n", "name"),
-			"slug":        c.GetString("slug"),
-			"description": labelFromRecord(c, "description_i18n", "description"),
-			"group_id":    c.GetString("group_id"),
-			"sort_order":  c.GetInt("sort_order"),
-			"permissions": decodePermissionsMap(c.Get("permissions")),
+			"id":                    c.Id,
+			"name":                  labelFromRecord(c, "name_i18n", "name"),
+			"slug":                  c.GetString("slug"),
+			"description":           labelFromRecord(c, "description_i18n", "description"),
+			"group_id":              c.GetString("group_id"),
+			"sort_order":            c.GetInt("sort_order"),
+			"permissions":           decodePermissionsMap(c.Get("permissions")),
+			"default_game_topic":    c.GetBool("default_game_topic"),
+			"show_special_settings": c.GetBool("show_special_settings"),
 		}
 		// Counters default to zero so a category that never held a topic still
 		// renders "0" rather than a blank cell, while the last_post_* keys stay
@@ -660,13 +678,15 @@ func listForumIndexHandler(e *core.RequestEvent) error {
 			continue
 		}
 		item := map[string]any{
-			"id":          c.Id,
-			"name":        labelFromRecord(c, "name_i18n", "name"),
-			"slug":        c.GetString("slug"),
-			"description": labelFromRecord(c, "description_i18n", "description"),
-			"group_id":    c.GetString("group_id"),
-			"sort_order":  c.GetInt("sort_order"),
-			"permissions": decodePermissionsMap(c.Get("permissions")),
+			"id":                    c.Id,
+			"name":                  labelFromRecord(c, "name_i18n", "name"),
+			"slug":                  c.GetString("slug"),
+			"description":           labelFromRecord(c, "description_i18n", "description"),
+			"group_id":              c.GetString("group_id"),
+			"sort_order":            c.GetInt("sort_order"),
+			"permissions":           decodePermissionsMap(c.Get("permissions")),
+			"default_game_topic":    c.GetBool("default_game_topic"),
+			"show_special_settings": c.GetBool("show_special_settings"),
 		}
 		// Counters default to zero so a category that never held a topic still
 		// renders "0" rather than a blank cell, while the last_post_* keys stay

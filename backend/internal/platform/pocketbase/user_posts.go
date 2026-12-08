@@ -297,6 +297,7 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	// Same per-reader redaction the topic feed applies — a master throw must not
 	// be readable through a profile just because it sits behind a different URL.
 	redactPostRolls(items, AccessFrom(e))
+	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// THE TOPIC TITLE, which the card links to.
 	//

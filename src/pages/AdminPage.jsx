@@ -6,7 +6,7 @@ import {
   getGlobalSettings, updateGlobalSettings, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
 } from '../api/admin';
-import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
+import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, makeCategoryTopicsGame, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
 import { toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { resolveAvatarUrl } from '../api/avatars';
 import { identityAvatar } from '../utils/identity';
@@ -293,8 +293,11 @@ const AdminPage = () => {
     description: { en: '', ru: '' },
     order: 0,
     group_id: '',
-    permissions: {}
+    permissions: {},
+    default_game_topic: false,
+    show_special_settings: false,
   });
+  const [makingGameTopics, setMakingGameTopics] = useState(false);
 
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
@@ -915,6 +918,7 @@ const AdminPage = () => {
     reputationStyle: 'both',
     enableCharacters: true,
     enableDice: true,
+    enableGameTopics: false,
     enableReactions: true,
     allowGifAvatars: true,
     allowGifInPosts: true,
@@ -973,6 +977,7 @@ const AdminPage = () => {
           requireApproval: data.requireApproval ?? true,
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
+          enableGameTopics: data.enableGameTopics ?? false,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
           reputationStyle: data.reputationStyle || 'both',
@@ -1236,7 +1241,9 @@ const AdminPage = () => {
         description: typeof cat.description === 'object' ? { ...cat.description } : { en: cat.description, ru: cat.description },
         order: cat.order || 0,
         group_id: cat.group_id || '',
-        permissions: initialPermissions
+        permissions: initialPermissions,
+        default_game_topic: Boolean(cat.default_game_topic),
+        show_special_settings: Boolean(cat.show_special_settings),
       });
     } else {
       setEditingCat(null);
@@ -1269,7 +1276,9 @@ const AdminPage = () => {
         // object rather than an explicit empty array: `[]` would mean
         // root-only (ADR-1) and would render as an override that is switched
         // ON with no roles ticked — the exact state this bug produced.
-        permissions: {}
+        permissions: {},
+        default_game_topic: false,
+        show_special_settings: false,
       });
     }
     setShowCatModal(true);
@@ -1396,6 +1405,29 @@ const AdminPage = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleMakeAllTopicsGame = () => {
+    if (!editingCat || makingGameTopics) return;
+    setConfirmState({
+      show: true,
+      title: t('admin.categories.make_all_game_title'),
+      message: t('admin.categories.make_all_game_confirm'),
+      onConfirm: async () => {
+        setMakingGameTopics(true);
+        try {
+          const res = await makeCategoryTopicsGame(editingCat);
+          await refreshForumState?.(true);
+          await reloadCategories();
+          showToast(t('admin.categories.make_all_game_done', { count: res?.updated_count ?? 0 }), 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || t('admin.categories.error_save'), 'danger');
+        } finally {
+          setMakingGameTopics(false);
+        }
+      },
+    });
   };
 
   const handleDeleteCategory = (id) => {
@@ -1948,7 +1980,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -1986,6 +2018,17 @@ const AdminPage = () => {
               checked={settings.enableDice}
               onChange={(e) => setSettings({ ...settings, enableDice: e.target.checked })}
             />
+            <Form.Check
+              type="switch"
+              id="game-topics-switch"
+              label={t('admin.settings.enable_game_topics')}
+              className="mb-3 fw-bold"
+              checked={settings.enableGameTopics}
+              onChange={(e) => setSettings({ ...settings, enableGameTopics: e.target.checked })}
+            />
+            <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
+              {t('admin.settings.enable_game_topics_help')}
+            </div>
             <Form.Check
               type="switch"
               id="reactions-switch"
@@ -3463,6 +3506,46 @@ const AdminPage = () => {
               </Form.Group>
             </Col>
           </Row>
+
+          <hr className="my-3" />
+
+          <div className="mb-3">
+            <Form.Check
+              type="switch"
+              id="cat-show-special-settings"
+              label={<span className="fw-bold">{t('admin.categories.show_special_settings')}</span>}
+              checked={Boolean(catForm.show_special_settings)}
+              onChange={(e) => setCatForm({ ...catForm, show_special_settings: e.target.checked })}
+              className="mb-1"
+            />
+            <p className="text-muted small mb-2">{t('admin.categories.show_special_settings_help')}</p>
+
+            {settings.enableGameTopics && (
+              <>
+                <Form.Check
+                  type="switch"
+                  id="cat-default-game-topic"
+                  label={<span className="fw-bold">{t('admin.categories.default_game_topic')}</span>}
+                  checked={Boolean(catForm.default_game_topic)}
+                  onChange={(e) => setCatForm({ ...catForm, default_game_topic: e.target.checked })}
+                  className="mb-1"
+                />
+                <p className="text-muted small mb-2">{t('admin.categories.default_game_topic_help')}</p>
+
+                {editingCat && (
+                  <Button
+                    type="button"
+                    variant="outline-primary"
+                    size="sm"
+                    disabled={makingGameTopics}
+                    onClick={handleMakeAllTopicsGame}
+                  >
+                    {makingGameTopics ? t('common.loading') : t('admin.categories.make_all_game_btn')}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
 
           <hr className="my-3" />
 

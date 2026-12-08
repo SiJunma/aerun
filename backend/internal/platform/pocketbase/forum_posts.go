@@ -168,6 +168,14 @@ func createPostHandler(e *core.RequestEvent) error {
 			return 0, nil, forbiddenError("you cannot post in this category")
 		}
 
+		if !canPostInTopic(acc, topic, viewerIDFromEvent(e)) {
+			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+
+		if err := validateTopicReplyBounds(txApp, acc, topic, content); err != nil {
+			return 0, nil, err
+		}
+
 		// Replying into a locked topic is bypassed by `close_topics`, the same
 		// key that grants the right to close a topic in the first place: one
 		// capability, not two. The post limit is NOT bypassed by it — that is a
@@ -175,8 +183,12 @@ func createPostHandler(e *core.RequestEvent) error {
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
 		}
-		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
-			return 0, nil, err
+		if !topic.GetBool("forbid_dice") {
+			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+				return 0, nil, err
+			}
+		} else if forum.HasDiceTags(content) && !loadForumSettings(txApp).EnableDice {
+			return 0, nil, forbiddenError("dice rolls are disabled on this forum")
 		}
 
 		postsCol, err := txApp.FindCollectionByNameOrId(postsCollectionName)
@@ -221,23 +233,22 @@ func createPostHandler(e *core.RequestEvent) error {
 		// The client sends the RAW content with [dice=N] tags intact:
 		// ProcessDiceRolls rewrote them into [roll=id] references only
 		// on the optimistic card, never on the wire.
-		serverContent, serverRolls, err := forum.MintDice(content)
-		if err != nil {
-			return 0, nil, internalError("dice generation failed", err)
+		if topic.GetBool("forbid_dice") {
+			post.Set("rolls", map[string]any{})
+		} else {
+			serverContent, serverRolls, err := forum.MintDice(content)
+			if err != nil {
+				return 0, nil, internalError("dice generation failed", err)
+			}
+			if err := writeRolls(post, serverContent, serverRolls); err != nil {
+				return 0, nil, validationError(err.Error())
+			}
+			post.Set("content", serverContent)
 		}
-		if err := writeRolls(post, serverContent, serverRolls); err != nil {
-			return 0, nil, validationError(err.Error())
-		}
-		post.Set("content", serverContent)
 
-		// The mask is resolved HERE, inside the transaction, so the post and the
-		// profile it was chosen from cannot disagree. A reply never carries a
-		// pinned flag: pinning is a property of a topic's opening message, and
-		// letting it ride on an arbitrary reply would produce a second banner
-		// that the unique index then rejects as a 500.
 		var characterID string
 		if e.Auth != nil {
-			characterID, err = resolveAuthorCharacter(txApp, e.Auth.Id, form.CharacterID)
+			characterID, err = resolveAuthorCharacterInTopic(txApp, e.Auth.Id, form.CharacterID, topic.GetBool("forbid_mask_posts"))
 			if err != nil {
 				return 0, nil, err
 			}
@@ -265,6 +276,11 @@ func createPostHandler(e *core.RequestEvent) error {
 		if e.Auth != nil {
 			if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 				return 0, nil, err
+			}
+			if topic.GetBool("is_game_topic") {
+				if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
+					return 0, nil, err
+				}
 			}
 		}
 
@@ -294,6 +310,7 @@ func createPostHandler(e *core.RequestEvent) error {
 		decoratePostAuthors(txApp, []map[string]any{postOut})
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, acc)
+		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		resp := map[string]any{
 			"post": postOut,
@@ -389,6 +406,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 	// the payload: a master throw's value must not survive into a guest's
 	// response, and this is the route guests read the forum through.
 	redactPostRolls(items, AccessFrom(e))
+	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// The pinned first post rides ALONGSIDE the page rather than inside it. It is
 	// the topic's EARLIEST post, so on page 1 it is already in `items` and
@@ -655,6 +673,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerU
 	decoratePostAuthors(app, []map[string]any{payload})
 	decoratePostReactions(app, []map[string]any{payload}, viewerUserID)
 	redactPostRolls([]map[string]any{payload}, acc)
+	redactPostHides(app, []map[string]any{payload}, acc, viewerUserID)
 	return payload
 }
 
@@ -692,6 +711,7 @@ func getPostHandler(e *core.RequestEvent) error {
 	// This is a PUBLIC deep-link route, so the single-post answer redacts too:
 	// a permalink to a post with a master throw must not be the way around it.
 	redactPostRolls([]map[string]any{payload}, AccessFrom(e))
+	redactPostHides(e.App, []map[string]any{payload}, AccessFrom(e), viewerIDFromEvent(e))
 	return e.JSON(http.StatusOK, map[string]any{
 		"post":       payload,
 		"request_id": requestIDFrom(e),
@@ -767,10 +787,18 @@ func editPostHandler(e *core.RequestEvent) error {
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
 		}
-		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
-			return 0, nil, err
+
+		isOpening, err := isTopicOpeningPost(txApp, topic.Id, post.Id)
+		if err != nil {
+			return 0, nil, internalError("failed to check opening post", err)
+		}
+		if !isOpening {
+			if err := validateTopicReplyBounds(txApp, acc, topic, content); err != nil {
+				return 0, nil, err
+			}
 		}
 
+		oldContent := post.GetString("content")
 		post.Set("content", content)
 		post.Set("edited", types.NowDateTime())
 
@@ -824,7 +852,7 @@ func editPostHandler(e *core.RequestEvent) error {
 			if strings.TrimSpace(*form.CharacterID) == "" {
 				characterID = ""
 			} else {
-				resolved, err := resolveAuthorCharacter(txApp, e.Auth.Id, *form.CharacterID)
+				resolved, err := resolveAuthorCharacterInTopic(txApp, e.Auth.Id, *form.CharacterID, topic.GetBool("forbid_mask_posts"))
 				if err != nil {
 					return 0, nil, err
 				}
@@ -847,6 +875,10 @@ func editPostHandler(e *core.RequestEvent) error {
 
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to update post", err)
+		}
+
+		if e.Auth != nil {
+			dispatchNewHideNotificationsForEdit(txApp, e.Auth.Id, post, topic.GetString("title"), oldContent)
 		}
 
 		if isModerated {
@@ -881,6 +913,7 @@ func editPostHandler(e *core.RequestEvent) error {
 		// carries are the ones the page will show — and they go through the same
 		// redaction as the list route.
 		redactPostRolls([]map[string]any{postOut}, acc)
+		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		return http.StatusOK, map[string]any{
 			"post":       postOut,
@@ -963,6 +996,13 @@ func deletePostHandler(e *core.RequestEvent) error {
 			return 0, nil, conflictError("cannot delete a topic's first post here - delete the topic instead")
 		}
 
+		if topic.GetBool("forbid_delete_posts") {
+			isTopicAuthor := e.Auth != nil && topic.GetString("author_id") == e.Auth.Id
+			if !byModeration && !(isTopicAuthor && isAuthor) && !isTopicStaff(acc) {
+				return 0, nil, forbiddenError("deleting posts is forbidden in this topic")
+			}
+		}
+
 		// Everything below reads state that the delete invalidates, so it is
 		// captured BEFORE the row goes. Rule 3 of the incident doc: aggregate
 		// first, then mutate — a loop that reads after its parent is gone is how
@@ -1011,6 +1051,11 @@ func deletePostHandler(e *core.RequestEvent) error {
 		if isAccountAuthor {
 			if err := adjustUserPostCount(txApp, authorID, -1); err != nil {
 				return 0, nil, err
+			}
+			if topic.GetBool("is_game_topic") {
+				if err := adjustUserGamePostCount(txApp, authorID, -1); err != nil {
+					return 0, nil, err
+				}
 			}
 		}
 
@@ -1131,6 +1176,14 @@ func movePostsHandler(e *core.RequestEvent) error {
 			return 0, nil, notFoundError("target topic not found")
 		}
 
+		var affectedGameAuthors []string
+		if sourceTopic.GetBool("is_game_topic") || targetTopic.GetBool("is_game_topic") {
+			srcAuthors, _ := topicPublishedAuthorIDs(txApp, sourceTopic.Id)
+			tgtAuthors, _ := topicPublishedAuthorIDs(txApp, targetTopic.Id)
+			affectedGameAuthors = append(affectedGameAuthors, srcAuthors...)
+			affectedGameAuthors = append(affectedGameAuthors, tgtAuthors...)
+		}
+
 		// No sequence renumbering: `created` travels with the post, so a moved
 		// post keeps its original arrival time and lands in the target thread at
 		// the position that time earned. Renumbering would have been the only
@@ -1192,6 +1245,11 @@ func movePostsHandler(e *core.RequestEvent) error {
 		}
 		if err := rebuildTopicProjection(txApp, targetTopic); err != nil {
 			return 0, nil, internalError("failed to rebuild target topic projection", err)
+		}
+		if len(affectedGameAuthors) > 0 {
+			if err := recomputeGamePostCountsForUsers(txApp, affectedGameAuthors); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		if err := recordAuditLog(txApp, "posts_move", e.Auth.Id, map[string]any{

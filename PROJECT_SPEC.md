@@ -1,6 +1,6 @@
 # PROJECT_SPEC.md — функциональная спецификация Aerun
 
-> **Статус:** актуально (создан 2026-11-02, обновлено 2026-12-02, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
+> **Статус:** актуально (создан 2026-11-02, обновлено 2026-12-07, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
 > При изменении схемы, API или модели доступа обновляйте этот файл в том же коммите (правила: `.agent/rules/documentation_maintenance.md`).
 
 ---
@@ -13,11 +13,11 @@
 
 | Коллекция | Назначение | Ключевые поля (не исчерпывающе) |
 |-----------|-----------|--------------------------------|
-| `users` | аккаунты | `nickname` (без CRLF), `nickname_normalized` (уник.), `role_id`, `status` (`pending`/`active`/`banned`), `is_deleted` (soft-delete), `avatar`, `avatar_url`, `settings`, `post_count`, `topics_count`, `reputation`, `last_seen`, `email` (опц.), `legacy_firebase_uid` (историч.); чтение superuser-only (`ViewRule=nil`, `ListRule=nil`) |
+| `users` | аккаунты | `nickname` (без CRLF), `nickname_normalized` (уник.), `role_id`, `status` (`pending`/`active`/`banned`), `is_deleted` (soft-delete), `avatar`, `avatar_url`, `settings`, `post_count`, `game_post_count` (ответы в игровых темах, кроме заглавного поста), `topics_count`, `reputation`, `last_seen`, `email` (опц.), `legacy_firebase_uid` (историч.); чтение superuser-only (`ViewRule=nil`, `ListRule=nil`) |
 | `roles` | роли и права | `role_id`, `name`, `rank` (ранг-матрица), `permissions` (JSON-список ключей), `is_system`, `color` |
-| `categories` | категории форума | `name`, `slug` (уник.), `description`, `sort_order`, `allowed_roles`, права по постам/темам, bilingual-названия |
+| `categories` | категории форума | `name`, `slug` (уник.), `description`, `sort_order`, `allowed_roles`, права по постам/темам, bilingual-названия, `default_game_topic`, `show_special_settings` |
 | `category_groups` | группы категорий | `name`, `sort_order` |
-| `topics` | темы | `category_id`, `author_id`, `title` (без CRLF), `slug`, `description`, `locked`, `pinned`, `posts_count`, `last_post_id`, `last_post_created`, `last_post_author_id` |
+| `topics` | темы | `category_id`, `author_id`, `title` (без CRLF), `slug`, `description`, `locked`, `pinned`, `first_post_pinned`, `posts_count`, `last_post_id`, `last_post_created`, `last_post_author_id`, настройки отображения (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`) и особые настройки (`allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) |
 | `posts` | посты И черновики | `topic_id`, `author_id`, `content`, `sequence` (порядковый номер в теме), `is_draft` (черновик = пост с этим флагом), `edited`, `editor_id`, автор-маска (`author_ref`), `rolls`, гостевой `nickname` |
 | `characters` | маски/персонажи | владелец, имя, аватар, статус/подпись; лимит масок — настройка |
 | `designs` | темы оформления | CSS/настройки темы, `default_design_id` |
@@ -32,7 +32,7 @@
 | `dm_messages` | сообщения ЛС | `conversation_id`, отправитель, `content`, tombstone-удаление |
 | `guest_principals` | cookie-идентичность гостей | гостевой ID, аватар/имя |
 | `guest_presence` | присутствие гостей | `first_seen`, `last_seen` = момент последнего клика (15-мин окно онлайна), TTL, чистится кроном |
-| `forum_settings` | глобальные настройки | название, темы/дизайн, `email_templates`, `topics_per_page`, флаги dice/reputation/characters/masks/reactions (`enable_reactions`), админские секреты (`maxmind_license_key`, `geoip_updated_at`, `google_client_id`, `google_client_secret`, `ip_hash_salt`; правила закрыты, не отдаются в публичный `/settings`) |
+| `forum_settings` | глобальные настройки | название, темы/дизайн, `email_templates`, `topics_per_page`, флаги dice/reputation/characters/masks/reactions (`enable_reactions`)/game topics (`enable_game_topics`, default `false`), админские секреты (`maxmind_license_key`, `geoip_updated_at`, `google_client_id`, `google_client_secret`, `ip_hash_salt`; правила закрыты, не отдаются в публичный `/settings`) |
 | `idempotency_keys` | идемпотентность | `actor`, `key`, `request_hash`, `response_json`, `status`; UNIQUE(actor, key); автоочистка кроном (старше 48ч) |
 | `visits` | сессии/визиты | `occurred_at`, `user_id`, `guest_id`, `session_id`, `ip` (90 дней retention), `ip_hash`, `country`, `city`, `device`, `browser`, `os`, `entry_path`, `referrer`, `is_bot`; правила закрыты |
 | `topic_visits` | просмотры тем | `topic_id`, `occurred_at`, `user_id`, `guest_id`, `session_id`; правила закрыты |
@@ -46,7 +46,7 @@
 | `post_reactions` | поставленные реакции | `post_id`, `topic_id`, `user_id`, `reaction_key`, `created`; `UNIQUE(post_id, user_id, reaction_key)`; правила закрыты |
 | `post_reaction_notifications` | анти-спам журнал уведомлений о реакциях | `post_id`, `topic_id`, `actor_id`, `reaction_key`, `created`; `UNIQUE(post_id, actor_id, reaction_key)`; правила закрыты |
 
-> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1796500000_enable_reactions_setting.go`).
+> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1797100000_enable_game_topics_setting.go`).
 
 > **Поле `favicon_url` и файл `favicon`** в коллекции `designs` (`1781000006`, `1781000008`) и в `forum_settings` (`1781000007`, `1781000008`) заменяют упразднённый `logo_url`. Загруженный файл хранится в FileField `favicon` (до 2 МБ на эндпоинте, PNG/JPEG/WebP/GIF/ICO/SVG, `Protected=false`), а `favicon_url` получает `/api/files/...`-путь. Новые дизайны создаются неактивными (`is_active: false`, `show_in_list: false`).
 
@@ -90,8 +90,8 @@
 - Реакции на посты: `GET /reactions/catalog` (публично: активные группы/элементы + `recent_keys` пользователя), `GET /admin/reactions` (`manage_reactions`, с `usage_count`), `POST|PATCH|DELETE /admin/reaction-groups[...]`, `POST /admin/reaction-groups/reorder`, `POST|PATCH /admin/reaction-items[...]` (поддерживает JSON и multipart до 5 МБ без idempotency), `POST /admin/reaction-items/import` (multipart ZIP-пак до 100 МБ с `reactions.json` в корне, до 500 элементов, без idempotency; спецификация: `markdowns/REACTIONS_PACK_FORMAT.md`), `DELETE /admin/reaction-items/{id}`, `POST /admin/reaction-items/reorder` (`manage_reactions`, все мутации с `audit_logs`).
 
 ### 3.5 Категории и форум-обзор
-- `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories).
-- `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — totals.
+- `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories), `POST /categories/{id}/make-game-topics` (`manage_categories`, массово переводит существующие темы категории в `is_game_topic=true` и пересчитывает `game_post_count`).
+- `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — totals (при включённом `enableGameTopics` включает `totalGamePosts`).
 
 ### 3.6 Пользователи и маски
 - `GET /users`, `GET /users/search`, `GET /nicknames/check`, `GET /users/{id}` — публичный DTO профиля (без `settings`).
@@ -103,10 +103,10 @@
 - `POST /guest/principal` — выдача/подтверждение гостевой cookie-идентичности (`aerun_guest_cap`, с флагом `Secure` при HTTPS).
 
 ### 3.8 Темы и посты
-- `POST|GET /topics`, `GET /topics/{id}`, `GET /topics/{id}/stats`, `GET /topics/{id}/context`, `PATCH|DELETE /topics/{id}`, `POST /topics/{id}/move` (move_topics).
+- `POST|GET /topics`, `GET /topics/{id}`, `GET /topics/{id}/stats`, `GET /topics/{id}/context`, `PATCH|DELETE /topics/{id}`, `POST /topics/{id}/move` (move_topics). Расширенные настройки темы (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`, а также особые: `allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) редактируются через `PATCH /topics/{id}`: display-поля доступны любому с правом редактирования первого поста (`edit_self_topic`/`edit_others_topics`/`moderate_content`), special-поля — модераторам/админам всегда и автору темы при `category.show_special_settings=true` (кроме `reply_min_chars`/`reply_max_chars` для первого поста).
 - `POST|GET /topics/{id}/posts`, `GET|PATCH|DELETE /posts/{id}`, `POST /topics/{id}/posts/move` (move_topics).
-- `getPostHandler` проверяет `canViewTopic`, возвращая 404 для недоступных постов; `listUserPostsHandler` фильтрует сообщения по `allowedCategoryIDs`.
-- Серверная генерация кубиков (`crypto/rand`) при публикации по тегам `[dice=N]`; заморозка существующих бросков при редактировании (`ValidateRollsFreeze`), отказ при конфликте `roll_id`. Ролевой AST-санитизатор HTML: админам разрешены script/style/iframe, обычным пользователям — строгий whitelist тегов/атрибутов без внешних зависимостей.
+- `getPostHandler` проверяет `canViewTopic`, возвращая 404 для недоступных постов; `listUserPostsHandler` фильтрует сообщения по `allowedCategoryIDs`. Все read/return-пути постов прогоняют тело поста через серверное редактирование `[hide]`/`[hide_secured]` (`redactPostHides` по текущему читателю), а адресация `@uid1,@uid2` рассылает уведомления `post_hide_addressed` (при создании и при первом добавлении адресата в редактировании).
+- Серверная генерация кубиков (`crypto/rand`) при публикации по тегам `[dice=N]` при активном `enable_dice` и отсутствии запрета `topic.forbid_dice` (при нарушении теги `[dice]` не бросаются, а при `!enable_dice` также блокируются в черновиках и ЛС); заморозка существующих бросков при редактировании (`ValidateRollsFreeze`), отказ при конфликте `roll_id`. Ролевой AST-санитизатор HTML: админам разрешены script/style/iframe, обычным пользователям — строгий whitelist тегов/атрибутов без внешних зависимостей.
 
 ### 3.9 Черновики
 - `GET /me/drafts`, `GET|PUT /topics/{id}/draft`, `DELETE /drafts/{id}`, `POST /drafts/{id}/publish`.

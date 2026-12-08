@@ -79,7 +79,7 @@ export const useTopicPageCore = ({
     isTopicLoading,
     setTopic,
     prevTopicStatsRef,
-  } = useTopicData(topicId);
+  } = useTopicData(topicId, user?.uid || null);
 
   useEffect(() => {
     topicRef.current = topic;

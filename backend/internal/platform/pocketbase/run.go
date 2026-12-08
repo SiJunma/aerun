@@ -522,6 +522,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/forum-stats", listForumStatsHandler)
 	group.POST("/categories", createCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.PATCH("/categories/{id}", updateCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
+	group.POST("/categories/{id}/make-game-topics", makeCategoryTopicsGameHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.DELETE("/categories/{id}", deleteCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 
 	// The public profile DTO and the public member board. The browser used to

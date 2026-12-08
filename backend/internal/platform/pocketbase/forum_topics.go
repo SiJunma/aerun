@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -44,6 +46,26 @@ type createTopicForm struct {
 	Description string `json:"description"`
 }
 
+type optionalInt struct {
+	set   bool
+	value int
+}
+
+func (o *optionalInt) UnmarshalJSON(data []byte) error {
+	o.set = true
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		o.value = 0
+		return nil
+	}
+	var v int
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	o.value = v
+	return nil
+}
+
 type updateTopicForm struct {
 	Title  *string `json:"title"`
 	Locked *bool   `json:"locked"`
@@ -56,6 +78,19 @@ type updateTopicForm struct {
 	// input of the first-post editor). POINTER: an absent key means "the edit
 	// did not touch it" — same shape as Title.
 	Description *string `json:"description"`
+	// Extended display settings
+	ShowCharCountChips *bool     `json:"show_char_count_chips"`
+	ShowEditedNote     *bool     `json:"show_edited_note"`
+	ShowProfileFields  *[]string `json:"show_profile_fields"`
+	ForbidMaskPosts    *bool     `json:"forbid_mask_posts"`
+	ForbidDice         *bool     `json:"forbid_dice"`
+	// Extended special settings
+	AllowedPostersEnabled *bool       `json:"allowed_posters_enabled"`
+	AllowedPosters        *[]string   `json:"allowed_posters"`
+	IsGameTopic           *bool       `json:"is_game_topic"`
+	ReplyMinChars         optionalInt `json:"reply_min_chars"`
+	ReplyMaxChars         optionalInt `json:"reply_max_chars"`
+	ForbidDeletePosts     *bool       `json:"forbid_delete_posts"`
 }
 
 type moveTopicForm struct {
@@ -110,7 +145,142 @@ func topicPayload(record *core.Record) map[string]any {
 	// flag is a first-class part of the topic read model — not something the
 	// client should have to infer from whichever posts it happens to have loaded.
 	payload["first_post_pinned"] = record.GetBool("first_post_pinned")
+	payload["show_char_count_chips"] = record.GetBool("show_char_count_chips")
+	payload["show_edited_note"] = topicShowEditedNote(record)
+	payload["show_profile_fields"] = decodeStringList(record.Get("show_profile_fields"))
+	payload["forbid_mask_posts"] = record.GetBool("forbid_mask_posts")
+	payload["forbid_dice"] = record.GetBool("forbid_dice")
+	payload["allowed_posters_enabled"] = record.GetBool("allowed_posters_enabled")
+	payload["is_game_topic"] = record.GetBool("is_game_topic")
+	payload["reply_min_chars"] = record.GetInt("reply_min_chars")
+	payload["reply_max_chars"] = record.GetInt("reply_max_chars")
+	payload["forbid_delete_posts"] = record.GetBool("forbid_delete_posts")
 	return payload
+}
+
+func topicShowEditedNote(record *core.Record) bool {
+	if record == nil {
+		return true
+	}
+	if record.Collection() != nil && record.Collection().Fields.GetByName("show_edited_note") == nil {
+		return true
+	}
+	return record.GetBool("show_edited_note")
+}
+
+func decodeStringList(raw any) []string {
+	list := decodeRoleIDList(raw)
+	if list == nil {
+		return []string{}
+	}
+	return list
+}
+
+func isTopicStaff(acc AccessContext) bool {
+	return isStaff(acc) ||
+		auth.Has(acc.Permissions, auth.PermEditOthersTopics) ||
+		auth.Has(acc.Permissions, auth.PermModerateContent)
+}
+
+func canEditTopicSpecialSettings(app core.App, acc AccessContext, topic *core.Record, viewerID string) bool {
+	if topic == nil {
+		return false
+	}
+	if isTopicStaff(acc) {
+		return true
+	}
+	if viewerID == "" || topic.GetString("author_id") != viewerID {
+		return false
+	}
+	if !auth.Has(acc.Permissions, auth.PermEditSelfTopic) {
+		return false
+	}
+	cat, err := app.FindRecordById(categoriesCollectionName, topic.GetString("category_id"))
+	if err != nil || cat == nil {
+		return false
+	}
+	return cat.GetBool("show_special_settings")
+}
+
+func effectiveAllowedPosters(topic *core.Record) []string {
+	if topic == nil {
+		return []string{}
+	}
+	rawList := decodeStringList(topic.Get("allowed_posters"))
+	out := make([]string, 0, len(rawList)+1)
+	seen := make(map[string]bool, len(rawList)+1)
+	if authorID := topic.GetString("author_id"); authorID != "" {
+		seen[authorID] = true
+		out = append(out, authorID)
+	}
+	for _, uid := range rawList {
+		uid = strings.TrimSpace(uid)
+		if uid == "" || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		out = append(out, uid)
+	}
+	return out
+}
+
+func canPostInTopic(acc AccessContext, topic *core.Record, viewerID string) bool {
+	if topic == nil || !topic.GetBool("allowed_posters_enabled") {
+		return true
+	}
+	if isTopicStaff(acc) {
+		return true
+	}
+	if viewerID == "" {
+		return false
+	}
+	if topic.GetString("author_id") == viewerID {
+		return true
+	}
+	return slices.Contains(effectiveAllowedPosters(topic), viewerID)
+}
+
+func validateTopicReplyBounds(app core.App, acc AccessContext, topic *core.Record, content string) error {
+	if topic == nil || isTopicStaff(acc) {
+		return nil
+	}
+	charCount := utf8.RuneCountInString(content)
+	if minChars := topic.GetInt("reply_min_chars"); minChars > 0 && charCount < minChars {
+		return validationError(fmt.Sprintf("post content must be at least %d characters", minChars))
+	}
+	maxChars := topic.GetInt("reply_max_chars")
+	if maxChars == 0 {
+		maxChars = loadForumSettings(app).MaxCharsPerPost
+	}
+	if maxChars > 0 && charCount > maxChars {
+		return validationError(fmt.Sprintf("post content must not exceed %d characters", maxChars))
+	}
+	return nil
+}
+
+func decorateTopicViewerFields(app core.App, acc AccessContext, payload map[string]any, topic *core.Record, viewerID string) {
+	canSpecial := canEditTopicSpecialSettings(app, acc, topic, viewerID)
+	payload["can_edit_special_settings"] = canSpecial
+	payload["viewer_can_post"] = canPostInTopic(acc, topic, viewerID)
+	if canSpecial {
+		uids := effectiveAllowedPosters(topic)
+		payload["allowed_posters"] = uids
+		displays := loadAuthorDisplays(app, uids)
+		users := make([]map[string]any, 0, len(uids))
+		for _, uid := range uids {
+			entry := map[string]any{
+				"id":       uid,
+				"nickname": uid,
+			}
+			if d, ok := displays[uid]; ok {
+				entry["nickname"] = d.Nickname
+				entry["avatar_url"] = d.AvatarURL
+				entry["role"] = d.Role
+			}
+			users = append(users, entry)
+		}
+		payload["allowed_posters_users"] = users
+	}
 }
 
 // createTopicHandler creates a new topic along with its initial post in one transaction.
@@ -204,6 +374,22 @@ func createTopicHandler(e *core.RequestEvent) error {
 		topic.Set("posts_count", 1)
 		topic.Set("locked", false)
 		topic.Set("pinned", false)
+		topic.Set("show_char_count_chips", false)
+		topic.Set("show_edited_note", true)
+		topic.Set("show_profile_fields", []string{})
+		topic.Set("forbid_mask_posts", false)
+		topic.Set("forbid_dice", false)
+		topic.Set("allowed_posters_enabled", false)
+		if e.Auth != nil {
+			topic.Set("allowed_posters", []string{e.Auth.Id})
+		} else {
+			topic.Set("allowed_posters", []string{})
+		}
+		isGameTopic := loadForumSettings(txApp).EnableGameTopics && category.GetBool("default_game_topic")
+		topic.Set("is_game_topic", isGameTopic)
+		topic.Set("reply_min_chars", 0)
+		topic.Set("reply_max_chars", 0)
+		topic.Set("forbid_delete_posts", false)
 
 		// Resolved before the first Save so a forbidden mask aborts the whole
 		// command rather than leaving a half-written topic behind.
@@ -293,9 +479,11 @@ func createTopicHandler(e *core.RequestEvent) error {
 		topicOut := topicPayload(topic)
 		postOut := postPayload(post)
 		decorateTopicAuthors(txApp, []map[string]any{topicOut})
+		decorateTopicViewerFields(txApp, acc, topicOut, topic, viewerIDFromEvent(e))
 		decoratePostAuthors(txApp, []map[string]any{postOut})
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
+		redactPostHides(txApp, []map[string]any{postOut}, AccessFrom(e), viewerIDFromEvent(e))
 
 		resp := map[string]any{
 			"topic":      topicOut,
@@ -780,6 +968,7 @@ func getTopicHandler(e *core.RequestEvent) error {
 
 	payload := topicPayload(topic)
 	decorateTopicAuthors(e.App, []map[string]any{payload})
+	decorateTopicViewerFields(e.App, acc, payload, topic, viewerIDFromEvent(e))
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"topic":      payload,
@@ -901,17 +1090,158 @@ func updateTopicHandler(e *core.RequestEvent) error {
 			}
 		}
 
-		// The in-topic pin of the OPENING post is the AUTHOR's decision
-		// (same gate class as the mask re-file above).
-		if form.FirstPostPinned != nil && isAuthor {
+		// Display settings: available to any topic editor (author or staff).
+		if form.FirstPostPinned != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change first post pin for this topic")
+			}
 			topic.Set("first_post_pinned", *form.FirstPostPinned)
 		}
+		if form.ShowCharCountChips != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change display settings for this topic")
+			}
+			topic.Set("show_char_count_chips", *form.ShowCharCountChips)
+		}
+		if form.ShowEditedNote != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change display settings for this topic")
+			}
+			topic.Set("show_edited_note", *form.ShowEditedNote)
+		}
+		if form.ShowProfileFields != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change display settings for this topic")
+			}
+			fields := make([]string, 0, len(*form.ShowProfileFields))
+			seen := map[string]bool{}
+			for _, f := range *form.ShowProfileFields {
+				key := strings.TrimSpace(f)
+				if key == "" || seen[key] {
+					continue
+				}
+				seen[key] = true
+				fields = append(fields, key)
+				if len(fields) >= 50 {
+					break
+				}
+			}
+			topic.Set("show_profile_fields", fields)
+		}
+		if form.ForbidMaskPosts != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change display settings for this topic")
+			}
+			topic.Set("forbid_mask_posts", *form.ForbidMaskPosts)
+		}
+		if form.ForbidDice != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change display settings for this topic")
+			}
+			topic.Set("forbid_dice", *form.ForbidDice)
+		}
+
+		// Special settings: staff always, or topic author when category allows `show_special_settings`.
+		hasSpecialUpdate := form.AllowedPostersEnabled != nil ||
+			form.AllowedPosters != nil ||
+			form.IsGameTopic != nil ||
+			form.ReplyMinChars.set ||
+			form.ReplyMaxChars.set ||
+			form.ForbidDeletePosts != nil
+
+		var gameTopicAuthorsToRecompute []string
+		if hasSpecialUpdate {
+			viewerID := viewerIDFromEvent(e)
+			if !canEditTopicSpecialSettings(txApp, acc, topic, viewerID) {
+				return 0, nil, forbiddenError("you cannot change special settings for this topic")
+			}
+			if form.AllowedPostersEnabled != nil {
+				topic.Set("allowed_posters_enabled", *form.AllowedPostersEnabled)
+				if *form.AllowedPostersEnabled && len(decodeStringList(topic.Get("allowed_posters"))) == 0 && form.AllowedPosters == nil {
+					if authorID := topic.GetString("author_id"); authorID != "" {
+						topic.Set("allowed_posters", []string{authorID})
+					}
+				}
+			}
+			if form.AllowedPosters != nil {
+				authorID := topic.GetString("author_id")
+				nextList := make([]string, 0, len(*form.AllowedPosters)+1)
+				seen := map[string]bool{}
+				if authorID != "" {
+					seen[authorID] = true
+					nextList = append(nextList, authorID)
+				}
+				for _, rawUID := range *form.AllowedPosters {
+					uid := strings.TrimSpace(rawUID)
+					if uid == "" || seen[uid] {
+						continue
+					}
+					uRec, uErr := txApp.FindRecordById(usersCollectionName, uid)
+					if uErr != nil || uRec == nil || isUserDeleted(uRec) {
+						return 0, nil, validationError(fmt.Sprintf("unknown user in allowed_posters: %s", uid))
+					}
+					seen[uid] = true
+					nextList = append(nextList, uid)
+				}
+				topic.Set("allowed_posters", nextList)
+			}
+			if form.ReplyMinChars.set || form.ReplyMaxChars.set {
+				nextMin := topic.GetInt("reply_min_chars")
+				nextMax := topic.GetInt("reply_max_chars")
+				if form.ReplyMinChars.set {
+					nextMin = form.ReplyMinChars.value
+				}
+				if form.ReplyMaxChars.set {
+					nextMax = form.ReplyMaxChars.value
+				}
+				if nextMin < 0 || nextMax < 0 {
+					return 0, nil, validationError("character limits cannot be negative")
+				}
+				if nextMin > forum.MaxPostContentLen || nextMax > forum.MaxPostContentLen {
+					return 0, nil, validationError(fmt.Sprintf("character limits cannot exceed %d", forum.MaxPostContentLen))
+				}
+				if nextMax > 0 && nextMin > nextMax {
+					return 0, nil, validationError("minimum characters cannot exceed maximum characters")
+				}
+				topic.Set("reply_min_chars", nextMin)
+				topic.Set("reply_max_chars", nextMax)
+			}
+			if form.ForbidDeletePosts != nil {
+				topic.Set("forbid_delete_posts", *form.ForbidDeletePosts)
+			}
+			if form.IsGameTopic != nil {
+				if !loadForumSettings(txApp).EnableGameTopics {
+					return 0, nil, forbiddenError("game topics feature is disabled")
+				}
+				prevGame := topic.GetBool("is_game_topic")
+				nextGame := *form.IsGameTopic
+				topic.Set("is_game_topic", nextGame)
+				if prevGame != nextGame {
+					authors, aErr := topicPublishedAuthorIDs(txApp, topic.Id)
+					if aErr != nil {
+						return 0, nil, internalError("failed to collect topic authors", aErr)
+					}
+					gameTopicAuthorsToRecompute = authors
+				}
+			}
+		}
+
 		if err := txApp.Save(topic); err != nil {
 			return 0, nil, internalError("failed to update topic", err)
 		}
 
+		if len(gameTopicAuthorsToRecompute) > 0 {
+			if err := recomputeGamePostCountsForUsers(txApp, gameTopicAuthorsToRecompute); err != nil {
+				return 0, nil, err
+			}
+		}
+
+		topicOut := topicPayload(topic)
+		decorateTopicAuthors(txApp, []map[string]any{topicOut})
+		decorateTopicViewerFields(txApp, acc, topicOut, topic, viewerIDFromEvent(e))
+
 		return http.StatusOK, map[string]any{
-			"topic":      topicPayload(topic),
+			"topic":      topicOut,
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -1081,11 +1411,24 @@ func deleteTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 
+		var gameAuthors []string
+		if topic.GetBool("is_game_topic") {
+			gameAuthors, err = topicPublishedAuthorIDs(txApp, topic.Id)
+			if err != nil {
+				return 0, nil, internalError("failed to collect game topic authors", err)
+			}
+		}
+
 		if err := deleteTopicPosts(txApp, topic); err != nil {
 			return 0, nil, err
 		}
 		if err := txApp.Delete(topic); err != nil {
 			return 0, nil, internalError("failed to delete topic", err)
+		}
+		if len(gameAuthors) > 0 {
+			if err := recomputeGamePostCountsForUsers(txApp, gameAuthors); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		return http.StatusOK, map[string]any{

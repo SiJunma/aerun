@@ -107,6 +107,12 @@ const ProfileUserCard = ({
                 <span className="profile-user-card__stat-label">{t('profile.posts_count')}</span>
                 <div className="profile-user-card__stat-value">{viewedProfile?.post_count || 0}</div>
               </div>
+              {settings?.enableGameTopics && (
+                <div className="profile-user-card__stat">
+                  <span className="profile-user-card__stat-label">{t('profile.game_posts_count')}</span>
+                  <div className="profile-user-card__stat-value">{viewedProfile?.game_post_count || 0}</div>
+                </div>
+              )}
               <div className="profile-user-card__stat profile-user-card__stat--end">
                 <span className="profile-user-card__stat-label">{t('profile.reputation')}</span>
                 <div className="profile-user-card__rep-row">

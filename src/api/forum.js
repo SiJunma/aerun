@@ -23,6 +23,7 @@ export const normalizeTopic = (t) => {
     posts_count: t.posts_count || 1,
     is_pinned: !!(t.pinned || t.is_pinned),
     is_locked: !!(t.locked || t.is_locked),
+    show_edited_note: t.show_edited_note !== false,
     created_at: createdDate,
     last_post_at: lastPostDate,
     created_at_ms: createdDate ? toMillis(createdDate) : 0,
@@ -793,6 +794,17 @@ export const updateTopic = async (topicId, data, _performerId, _authorId) => {
   // edits it together with the title. The server validates and stores it
   // (topics.description, max 200); dropped by the whitelist until Session 37.
   if (data.description !== undefined) body.description = data.description;
+  if (data.show_char_count_chips !== undefined) body.show_char_count_chips = Boolean(data.show_char_count_chips);
+  if (data.show_edited_note !== undefined) body.show_edited_note = Boolean(data.show_edited_note);
+  if (data.show_profile_fields !== undefined) body.show_profile_fields = data.show_profile_fields;
+  if (data.forbid_mask_posts !== undefined) body.forbid_mask_posts = Boolean(data.forbid_mask_posts);
+  if (data.forbid_dice !== undefined) body.forbid_dice = Boolean(data.forbid_dice);
+  if (data.allowed_posters_enabled !== undefined) body.allowed_posters_enabled = Boolean(data.allowed_posters_enabled);
+  if (data.allowed_posters !== undefined) body.allowed_posters = data.allowed_posters;
+  if (data.is_game_topic !== undefined) body.is_game_topic = Boolean(data.is_game_topic);
+  if (data.reply_min_chars !== undefined) body.reply_min_chars = data.reply_min_chars;
+  if (data.reply_max_chars !== undefined) body.reply_max_chars = data.reply_max_chars;
+  if (data.forbid_delete_posts !== undefined) body.forbid_delete_posts = Boolean(data.forbid_delete_posts);
 
   const result = await sendApi(`/api/aerun/topics/${topicId}`, {
     method: 'PATCH',

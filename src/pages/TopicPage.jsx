@@ -181,6 +181,23 @@ export default function TopicPage() {
   const paginationTotalPages = paginationReady ? totalPages : 0;
   const canDeleteCurrentTopic = topic ? canDeleteTopic({ topic, user, hasPermission }) : false;
 
+  const activeCategory = topic ? (topic.category || categories.find((c) => c.id === topic.category_id)) : null;
+  const isStaffMember = Boolean(
+    hasPermission(PERMISSIONS.EDIT_ANY_POST, { category: activeCategory }) ||
+    hasPermission(PERMISSIONS.DELETE_ANY_POST, { category: activeCategory }) ||
+    hasPermission(PERMISSIONS.CLOSE_TOPICS, { category: activeCategory }) ||
+    hasPermission(PERMISSIONS.MODERATE_FORUM)
+  );
+  // Legacy parity: the max-chars cap falls back to 15000 when unset and is
+  // disabled entirely when <= 0 — maxLength={0} would silently block all
+  // keyboard input in the editors.
+  const MAX_CHARS = settings?.maxCharsPerPost ?? 15000;
+  const computedMaxChars = MAX_CHARS > 0 ? MAX_CHARS : undefined;
+  const topicReplyMax = Number(topic?.reply_max_chars || 0);
+  const topicReplyMin = Number(topic?.reply_min_chars || 0);
+  const effectiveMaxChars = isStaffMember ? computedMaxChars : (topicReplyMax > 0 ? topicReplyMax : computedMaxChars);
+  const effectiveMinChars = isStaffMember ? 0 : (topicReplyMin > 0 ? topicReplyMin : 0);
+
   // 2. Author DTO builder (defined early to prevent TDZ ReferenceErrors)
   const buildAuthorDTO = useCallback((charId) => {
     const selChar = characters.find((c) => c.id === charId);
@@ -280,6 +297,10 @@ export default function TopicPage() {
     handleStartEdit,
     handleCancelEdit,
     handleSaveEdit,
+    handleSaveDisplaySettings,
+    handleSaveSpecialSettings,
+    savingDisplaySettings,
+    savingSpecialSettings,
     handleConfirmDeleteTopic,
     handleConfirmMoveTopic,
     handleConfirmMovePosts,
@@ -318,6 +339,9 @@ export default function TopicPage() {
     navigate,
     isMountedRef,
     enableReactions: reactionsEnabled,
+    isStaffMember,
+    effectiveMinChars,
+    effectiveMaxChars,
   });
 
   // 6. Navigation and Jump Scroll (contract: check-golast-overlay.mjs)
@@ -708,7 +732,7 @@ export default function TopicPage() {
       content: processedContent || replyContent.trim(),
       author_id: user?.uid || null,
       guest_nickname: !user ? guestNickname.trim() : undefined,
-      character_id: selectedCharacterId || '',
+      character_id: topic?.forbid_mask_posts ? '' : (selectedCharacterId || ''),
       rolls: rolls && Object.keys(rolls).length > 0 ? rolls : null,
       karma: 0,
       id: optimisticId,
@@ -732,9 +756,13 @@ export default function TopicPage() {
       // long as the draft is. processDiceRolls runs at PUBLICATION (server
       // side, RollDraftDice) — rolling here would freeze a value the author
       // can still change.
-      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId);
+      const saved = await saveTopicDraft(
+        id,
+        replyContent.trim(),
+        topic?.forbid_mask_posts ? '' : selectedCharacterId
+      );
       if (isMountedRef.current) {
-        setMyDraft(decorateDraft(saved, selectedCharacterId));
+        setMyDraft(decorateDraft(saved, topic?.forbid_mask_posts ? '' : selectedCharacterId));
         setReplyContent('');
       }
       showToast(t('forum.draft_saved') || 'Draft saved');
@@ -800,6 +828,17 @@ export default function TopicPage() {
     }
     const publishedDraft = myDraft;
     if (!publishedDraft) return;
+    const draftLen = (publishedDraft.content || '').trim().length;
+    if (!isStaffMember) {
+      if (effectiveMinChars > 0 && draftLen < effectiveMinChars) {
+        showToast(t('forum.post_too_short', { min: effectiveMinChars }), 'danger');
+        return;
+      }
+      if (effectiveMaxChars && draftLen > effectiveMaxChars) {
+        showToast(t('forum.post_too_long', { max: effectiveMaxChars }), 'danger');
+        return;
+      }
+    }
 
     isSubmittingReplyRef.current = true;
     draftJustPublishedRef.current = true;
@@ -868,7 +907,7 @@ export default function TopicPage() {
       updateLocalTopicLastPost?.(id);
     }
 
-    const pubAuthorDTO = buildAuthorDTO(publishedDraft?.author_character_id);
+    const pubAuthorDTO = buildAuthorDTO(topic?.forbid_mask_posts ? '' : publishedDraft?.author_character_id);
     const optimisticPost = {
       topic_id: id,
       author_id: user?.uid || null,
@@ -1059,9 +1098,20 @@ export default function TopicPage() {
   }, [setAlreadyJumped, setSearchParams]);
 
   const submitReply = async () => {
-    if (!replyContent.trim()) {
+    const trimmedReply = replyContent.trim();
+    if (!trimmedReply) {
       showToast(t('topic_page.enter_content'), 'danger');
       return;
+    }
+    if (!isStaffMember) {
+      if (effectiveMinChars > 0 && trimmedReply.length < effectiveMinChars) {
+        showToast(t('forum.post_too_short', { min: effectiveMinChars }), 'danger');
+        return;
+      }
+      if (effectiveMaxChars && trimmedReply.length > effectiveMaxChars) {
+        showToast(t('forum.post_too_long', { max: effectiveMaxChars }), 'danger');
+        return;
+      }
     }
     if (!user && !guestNickname.trim()) {
       showToast(t('topic_page.enter_nickname'), 'danger');
@@ -1078,11 +1128,12 @@ export default function TopicPage() {
     // The optimistic card gets the rewritten [roll=id] shape + provisional
     // rolls; the REAL throw is drawn server-side (SEC-08), so the card's
     // `rolls` is short-lived and never becomes the request body.
-    const diceAllowed = settings?.enableDice !== false && hasPermission(PERMISSIONS.USE_DICE, { category });
+    const diceAllowed = settings?.enableDice !== false && !topic?.forbid_dice && hasPermission(PERMISSIONS.USE_DICE, { category });
     const { content: processedContent, rolls } = diceAllowed
-      ? processDiceRolls(replyContent.trim())
-      : { content: replyContent.trim(), rolls: {} };
-    const authorDTO = buildAuthorDTO(selectedCharacterId);
+      ? processDiceRolls(trimmedReply)
+      : { content: trimmedReply, rolls: {} };
+    const effectiveCharId = topic?.forbid_mask_posts ? '' : selectedCharacterId;
+    const authorDTO = buildAuthorDTO(effectiveCharId);
 
     const optimisticPost = buildPostData(tempId, processedContent, rolls, authorDTO);
 
@@ -1158,7 +1209,7 @@ export default function TopicPage() {
     try {
       await mutationSubmitReply({
         content: savedReplyContent,
-        selectedCharacterId,
+        selectedCharacterId: effectiveCharId,
         guestNickname: savedGuestNickname,
         // The SAME temp id the optimistic card was appended under — the
         // hook's onSuccess reconcile must address THAT card. A hook-local
@@ -1912,14 +1963,8 @@ export default function TopicPage() {
     );
   }
 
-  const category = topic.category || categories.find((c) => c.id === topic.category_id);
+  const category = activeCategory;
   const categoryTitle = category ? resolveField(category.title, lang) : '...';
-
-  // Legacy parity: the max-chars cap falls back to 15000 when unset and is
-  // disabled entirely when <= 0 — maxLength={0} would silently block all
-  // keyboard input in the editors.
-  const MAX_CHARS = settings?.maxCharsPerPost ?? 15000;
-  const computedMaxChars = MAX_CHARS > 0 ? MAX_CHARS : undefined;
 
   const topicStateClasses = [
     topic.is_pinned ? 'is-pinned' : null,
@@ -1979,6 +2024,7 @@ export default function TopicPage() {
             postNumber={1}
             topicId={id}
             topic={topic}
+            settings={settings}
             canDeleteTopic={canDeleteCurrentTopic}
             isPinnedFirstPost
             user={user}
@@ -2004,8 +2050,6 @@ export default function TopicPage() {
                   setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
                   editTopicDescription={modalState.editTopicDescription}
                   setEditTopicDescription={(v) => setModalState((prev) => ({ ...prev, editTopicDescription: v }))}
-                  editPinFirstPost={modalState.editPinFirstPost}
-                  setEditPinFirstPost={(v) => setModalState((prev) => ({ ...prev, editPinFirstPost: v }))}
                   editCharacterId={modalState.editCharacterId}
                   setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
                   characters={characters}
@@ -2013,15 +2057,22 @@ export default function TopicPage() {
                   user={user}
                   profile={profile}
                   settings={settings}
+                  topic={topic}
                   editContent={modalState.editContent}
                   setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
                   computedMaxChars={computedMaxChars}
+                  minChars={0}
                   hasPermission={hasPermission}
                   PERMISSIONS={PERMISSIONS}
                   category={category}
                   onSave={() => handleSaveEdit(pinnedFirstPost.id)}
                   onCancel={handleCancelEdit}
                   isSaving={modalState.savingEdit}
+                  onSaveDisplaySettings={handleSaveDisplaySettings}
+                  onSaveSpecialSettings={handleSaveSpecialSettings}
+                  savingDisplaySettings={savingDisplaySettings}
+                  savingSpecialSettings={savingSpecialSettings}
+                  showToast={showToast}
                   lang={lang}
                   t={t}
                 />
@@ -2054,6 +2105,7 @@ export default function TopicPage() {
               postNumber={postNum}
               topicId={id}
               topic={topic}
+              settings={settings}
               canDeleteTopic={canDeleteCurrentTopic}
               user={user}
               profile={profile}
@@ -2079,23 +2131,29 @@ export default function TopicPage() {
                     setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
                     editTopicDescription={modalState.editTopicDescription}
                     setEditTopicDescription={(v) => setModalState((prev) => ({ ...prev, editTopicDescription: v }))}
-                    editPinFirstPost={modalState.editPinFirstPost}
-                    setEditPinFirstPost={(v) => setModalState((prev) => ({ ...prev, editPinFirstPost: v }))}
                     editCharacterId={modalState.editCharacterId}
                     setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
                     characters={characters}
                     canChangeMask={post.author?.user_id === user?.uid}
                     user={user}
                     profile={profile}
+                    settings={settings}
+                    topic={topic}
                     editContent={modalState.editContent}
                     setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
-                    computedMaxChars={computedMaxChars}
+                    computedMaxChars={isPostFirst ? computedMaxChars : effectiveMaxChars}
+                    minChars={isPostFirst ? 0 : effectiveMinChars}
                     hasPermission={hasPermission}
                     PERMISSIONS={PERMISSIONS}
                     category={category}
                     onSave={() => handleSaveEdit(post.id)}
                     onCancel={handleCancelEdit}
                     isSaving={modalState.savingEdit}
+                    onSaveDisplaySettings={handleSaveDisplaySettings}
+                    onSaveSpecialSettings={handleSaveSpecialSettings}
+                    savingDisplaySettings={savingDisplaySettings}
+                    savingSpecialSettings={savingSpecialSettings}
+                    showToast={showToast}
                     lang={lang}
                     t={t}
                   />
@@ -2122,6 +2180,7 @@ export default function TopicPage() {
             postNumber={0}
             topicId={id}
             topic={topic}
+            settings={settings}
             canDeleteTopic={false}
             isDraft
             user={user}
@@ -2158,9 +2217,11 @@ export default function TopicPage() {
                   user={user}
                   profile={profile}
                   settings={settings}
+                  topic={topic}
                   editContent={modalState.editContent}
                   setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
-                  computedMaxChars={computedMaxChars}
+                  computedMaxChars={effectiveMaxChars}
+                  minChars={effectiveMinChars}
                   hasPermission={hasPermission}
                   PERMISSIONS={PERMISSIONS}
                   category={category}
@@ -2225,7 +2286,8 @@ export default function TopicPage() {
           handleSaveDraft={handleSaveDraft}
           hasPermission={hasPermission}
           PERMISSIONS={PERMISSIONS}
-          computedMaxChars={computedMaxChars}
+          computedMaxChars={effectiveMaxChars}
+          computedMinChars={effectiveMinChars}
           lang={lang}
           t={t}
           placement={replyPlacement}

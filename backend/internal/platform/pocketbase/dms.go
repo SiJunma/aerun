@@ -317,9 +317,6 @@ func deleteDMMessageHandler(e *core.RequestEvent) error {
 	id := e.Request.PathValue("id")
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
-			return 0, nil, err
-		}
 		msg, err := txApp.FindRecordById(dmMessagesCollectionName, id)
 		if err != nil || msg == nil {
 			return 0, nil, notFoundError("message not found")
@@ -1713,15 +1710,9 @@ func eraseConversationHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
-			return 0, nil, err
-		}
 		conv, err := txApp.FindRecordById(dmConversationsCollectionName, convID)
 		if err != nil || conv == nil {
 			return 0, nil, notFoundError("conversation not found")
-		}
-		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
-			return 0, nil, err
 		}
 		total := conv.GetInt("messages_count")
 

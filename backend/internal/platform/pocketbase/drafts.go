@@ -119,8 +119,18 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot write in this category")
 		}
-		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
-			return 0, nil, err
+		if !canPostInTopic(acc, topic, e.Auth.Id) {
+			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+		if topic.GetBool("forbid_mask_posts") && strings.TrimSpace(form.CharacterID) != "" {
+			return 0, nil, forbiddenError("mask posts are forbidden in this topic")
+		}
+		if !topic.GetBool("forbid_dice") {
+			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+				return 0, nil, err
+			}
+		} else if forum.HasDiceTags(content) && !loadForumSettings(txApp).EnableDice {
+			return 0, nil, forbiddenError("dice rolls are disabled on this forum")
 		}
 
 		existing, _ := txApp.FindFirstRecordByFilter(
@@ -363,8 +373,14 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot write in this category")
 		}
-		if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+		if !canPostInTopic(acc, topic, e.Auth.Id) {
+			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+		if err := validateTopicReplyBounds(txApp, acc, topic, post.GetString("content")); err != nil {
 			return 0, nil, err
+		}
+		if topic.GetBool("forbid_mask_posts") && post.GetString("author_character_id") != "" {
+			return 0, nil, forbiddenError("mask posts are forbidden in this topic")
 		}
 		// Same rule as createPostHandler: `close_topics` bypasses the lock, and
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
@@ -391,34 +407,32 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// verbatim without this pass would publish a post whose
 		// [dice=...] tags render as "pending" forever.
 		if content := post.GetString("content"); forum.HasDiceTags(content) {
-			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
-				return 0, nil, err
+			if !loadForumSettings(txApp).EnableDice {
+				return 0, nil, forbiddenError("dice rolls are disabled on this forum")
 			}
-			rolledContent, freshRolls := forum.RollDraftDice(content)
-			// The draft body may also carry INHERITED [roll=<id>] references (a
-			// draft saved under the older roll-at-save semantics, or a throw moved
-			// between drafts). Their entries live in the stored map — merge the
-			// freshly generated throws with them instead of replacing the map,
-			// or the inherited tags would lose their throws and render raw.
-			storedRolls, err := decodeRolls(post.Get("rolls"))
-			if err != nil {
-				storedRolls = map[string]any{}
-			}
-			mergedRolls := map[string]any{}
-			for rollID, rollEntry := range storedRolls {
-				mergedRolls[rollID] = rollEntry
-			}
-			for rollID, rollEntry := range freshRolls {
-				mergedRolls[rollID] = rollEntry
-			}
-			if rolledContent == "" {
-				// crypto/rand failure surface — refuse rather than publish
-				// unresolved tags.
-				return 0, nil, internalError("dice generation failed", fmt.Errorf("entropy source failed"))
-			}
-			post.Set("content", rolledContent)
-			if err := writeRolls(post, rolledContent, mergedRolls); err != nil {
-				return 0, nil, validationError(err.Error())
+			if !topic.GetBool("forbid_dice") {
+				if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+					return 0, nil, err
+				}
+				rolledContent, freshRolls := forum.RollDraftDice(content)
+				storedRolls, err := decodeRolls(post.Get("rolls"))
+				if err != nil {
+					storedRolls = map[string]any{}
+				}
+				mergedRolls := map[string]any{}
+				for rollID, rollEntry := range storedRolls {
+					mergedRolls[rollID] = rollEntry
+				}
+				for rollID, rollEntry := range freshRolls {
+					mergedRolls[rollID] = rollEntry
+				}
+				if rolledContent == "" {
+					return 0, nil, internalError("dice generation failed", fmt.Errorf("entropy source failed"))
+				}
+				post.Set("content", rolledContent)
+				if err := writeRolls(post, rolledContent, mergedRolls); err != nil {
+					return 0, nil, validationError(err.Error())
+				}
 			}
 		}
 		// The mask lives on the draft row, so publishing keeps the identity the
@@ -456,6 +470,11 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 			return 0, nil, err
 		}
+		if topic.GetBool("is_game_topic") {
+			if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
+				return 0, nil, err
+			}
+		}
 
 		// The nudge for the topic itself, in the same transaction as the
 		// publication — the same call createPostHandler makes. Without it a
@@ -476,6 +495,7 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// moment the answer needs the same per-reader redaction the list route
 		// applies — the stored throws are promoted verbatim, master dice included.
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
+		redactPostHides(txApp, []map[string]any{postOut}, AccessFrom(e), viewerIDFromEvent(e))
 
 		return http.StatusOK, map[string]any{
 			"post":    postOut,

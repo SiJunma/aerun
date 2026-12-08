@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, FileText, MessageSquare, TrendingUp, History } from 'lucide-react';
+import { Users, FileText, MessageSquare, TrendingUp, History, Gamepad2 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { subscribeToActiveGuestsRtdb } from '../../api/rtdb-presence';
@@ -8,7 +8,7 @@ import { CHIEF_ADMIN_ID } from '../../constants/permissions';
 
 const ForumStats = () => {
   const { t } = useI18n();
-  const { categories, activeUsers, forumStats, dailyActiveUsers: contextDailyUsers } = useAuth();
+  const { categories, activeUsers, forumStats, dailyActiveUsers: contextDailyUsers, settings } = useAuth();
 
   const [activeGuestsRaw, setActiveGuestsRaw] = useState([]);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
@@ -98,6 +98,16 @@ const ForumStats = () => {
                   <span className="stat-label">{t('stats.posts')}</span>
                 </div>
               </div>
+
+              {settings?.enableGameTopics && (
+                <div className="stats-item stat-game-posts">
+                  <Gamepad2 size={14} className="stats-item-icon" />
+                  <div className="stats-item-text-group">
+                    <span className="stat-count">{(forumStats?.totalGamePosts ?? 0).toLocaleString()}</span>
+                    <span className="stat-label">{t('stats.game_posts')}</span>
+                  </div>
+                </div>
+              )}
 
               <div className="stats-item stat-members">
                 <Users size={14} className="stats-item-icon" />

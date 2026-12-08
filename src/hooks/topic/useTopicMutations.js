@@ -121,9 +121,11 @@ export const useTopicMutations = ({
       // server freezes existing values and throws each fresh [dice=N]
       // tag with crypto/rand. Client-side merging of optimistic maps
       // was the forgery shape this step removes.
-      const updated = await updatePost(postId, content.trim(), {
-        author_character_id: characterId || ''
-      });
+      const metadata = {};
+      if (characterId !== undefined) {
+        metadata.author_character_id = characterId || '';
+      }
+      const updated = await updatePost(postId, content.trim(), metadata);
 
       // Toasts belong to the caller (useTopicModalState.handleSaveEdit) —
       // toasting here AND there produced duplicate "Post updated" toasts.

@@ -10,21 +10,16 @@ import {
 import { useI18n } from '../../contexts/I18nProvider';
 import SmilesPicker from './SmilesPicker';
 import { sendApi } from '../../api/pocketbase';
-import { resolveAvatarUrl } from '../../api/avatars';
-import { identityAvatar } from '../../utils/identity';
-import { useDesign } from '../../contexts/DesignProvider';
 import Button from './Button';
+import UserMultiSelect from './UserMultiSelect';
 
 const RichEditor = forwardRef(({
   value, onChange, placeholder, rows = 6, minHeight, maxHeight, id = 'rich-editor',
-  maxLength, autoFocus, showDice = false, isEdit = false, hideDiceType = false,
+  maxLength, minLength = 0, autoFocus, showDice = false, isEdit = false, hideDiceType = false,
   showHide = true, _smilesDropDirection = "up", _smilesFullWidth = true, onSubmit,
   _hideHotkeysButton = false, hideFooter = false, autoResize = false
 }, ref) => {
   const { t } = useI18n();
-  // Active design for the user-search dropdown: a member without a photo
-  // draws the no-avatar placeholder or shapes, never their initial.
-  const { resolvedDesign } = useDesign();
 
   const textareaRef = useRef(null);
   const containerRef = useRef(null);
@@ -43,9 +38,7 @@ const RichEditor = forwardRef(({
   const [showDiceModal, setShowDiceModal] = useState(false);
   const [diceData, setDiceData] = useState({ sides: 6, type: 'normal' });
   const [showHideModal, setShowHideModal] = useState(false);
-  const [hideData, setHideData] = useState({ threshold: '10', type: 'posts', uid: '', username: '' });
-  const [userSearchResults, setUserSearchResults] = useState([]);
-  const [isSearchingUsers, setIsSearchingUsers] = useState(false);
+  const [hideData, setHideData] = useState({ threshold: '10', type: 'posts', users: [] });
   const [showColumnsModal, setShowColumnsModal] = useState(false);
   const [columnsData, setColumnsData] = useState({ count: 2, stack: '768' });
   const [showTableModal, setShowTableModal] = useState(false);
@@ -460,13 +453,14 @@ const RichEditor = forwardRef(({
     e.preventDefault();
     let bbcode;
     if (hideData.type === 'user') {
-      if (!hideData.uid) return;
-      // Addressed hides need the '@': without it the renderer reads the
-      // bare uid as a post-count threshold, parseInt gives NaN, and the
-      // fallback shows the content to everyone. The nick feeds the
-      // placeholder hint (params.nick).
-      const nick = hideData.username.replace(/[\]\r\n]/g, '').trim();
-      bbcode = `[hide=@${hideData.uid}${nick ? ` nick="${nick}"` : ''}]`;
+      const selected = Array.isArray(hideData.users) ? hideData.users : [];
+      if (selected.length === 0) return;
+      const uids = selected.map((u) => `@${u.id}`).join(',');
+      const nicks = selected
+        .map((u) => (u.nickname || '').replace(/[\]\r\n"]/g, '').trim())
+        .filter(Boolean)
+        .join(', ');
+      bbcode = `[hide=${uids}${nicks ? ` nick="${nicks}"` : ''}]`;
     } else if (hideData.type === 'posts') {
       bbcode = `[hide=${hideData.threshold}]`;
     } else {
@@ -474,7 +468,7 @@ const RichEditor = forwardRef(({
     }
     insertText(bbcode, '[/hide]');
     setShowHideModal(false);
-    setHideData({ threshold: '10', type: 'posts', uid: '', username: '' });
+    setHideData({ threshold: '10', type: 'posts', users: [] });
   };
 
   const handleColumnsSubmit = (e) => {
@@ -522,26 +516,10 @@ const RichEditor = forwardRef(({
     setShowTableModal(false);
   };
 
-  const handleUserSearch = async (queryText) => {
-    setHideData(prev => ({ ...prev, username: queryText, uid: '' })); // clear uid when typing
-    if (!queryText || queryText.length < 2) {
-      setUserSearchResults([]);
-      return;
-    }
-    setIsSearchingUsers(true);
-    try {
-      const res = await sendApi(`/api/aerun/users/search?q=${encodeURIComponent(queryText)}`);
-      setUserSearchResults(res?.items || []);
-    } catch (err) {
-      console.error(err);
-      setUserSearchResults([]);
-    }
-    setIsSearchingUsers(false);
-  };
-
-  const selectUser = (user) => {
-    setHideData(prev => ({ ...prev, uid: user.id, username: user.nickname }));
-  };
+  const searchHideUsers = useCallback(async (queryText) => {
+    const res = await sendApi(`/api/aerun/users/search?q=${encodeURIComponent(queryText)}`);
+    return res?.items || [];
+  }, []);
 
   const openAbbrModal = useCallback(() => {
     setShowAbbrModal(true);
@@ -1130,8 +1108,17 @@ const RichEditor = forwardRef(({
       {!hideFooter && (
         <div className="editor-footer">
           <span className="editor-footer__hint">{t('forum.bbcode_supported')}</span>
-          <span className={maxLength > 0 && value?.length >= maxLength ? 'editor-footer__counter editor-footer__counter--danger' : 'editor-footer__counter'}>
-            {maxLength > 0
+          <span className={
+            (maxLength > 0 && (value?.length || 0) >= maxLength) ||
+            (minLength > 0 && (value?.length || 0) > 0 && (value?.length || 0) < minLength)
+              ? 'editor-footer__counter editor-footer__counter--danger'
+              : 'editor-footer__counter'
+          }>
+            {minLength > 0 && maxLength > 0
+              ? `${value?.length || 0} / ${minLength}–${maxLength}`
+              : minLength > 0
+              ? `${value?.length || 0} (${t('forum.min_chars_short', { min: minLength })})`
+              : maxLength > 0
               ? `${value?.length || 0} / ${maxLength}`
               : `${t('forum.chars')} ${value?.length || 0}`}
           </span>
@@ -1420,50 +1407,14 @@ const RichEditor = forwardRef(({
           </label>
           {hideData.type === 'user' && (
             <div className="editor-modal-field editor-modal-field--indented editor-modal-field--relative">
-              <input
-                type="text"
-                id="hideUsername"
-                className="form-control"
+              <UserMultiSelect
+                inputId="hideUsername"
+                selectedUsers={hideData.users}
+                onChange={(users) => setHideData((prev) => ({ ...prev, users }))}
                 placeholder={t('editor.hide_username_placeholder')}
-                value={hideData.username}
-                onChange={(e) => handleUserSearch(e.target.value)}
-                autoComplete="off"
+                searchUsers={searchHideUsers}
+                t={t}
               />
-              {isSearchingUsers && <small className="editor-modal-hint">{t('editor.hide_searching')}</small>}
-              {!isSearchingUsers && userSearchResults.length > 0 && (
-                <div className="editor-modal-dropdown">
-                  {userSearchResults.map(u => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      className="editor-modal-dropdown-item"
-                      onClick={() => selectUser(u)}
-                    >
-                      <div className="editor-modal-avatar">
-                        {u.avatar_url ? (
-                          <img src={resolveAvatarUrl(u.avatar_url)} alt="avatar" />
-                        ) : (
-                          <img
-                            src={identityAvatar({
-                              name: u.nickname || '',
-                              avatar: '',
-                              customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-                              size: 24,
-                            })}
-                            alt="avatar"
-                          />
-                        )}
-                      </div>
-                      <span>{u.nickname}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {hideData.uid && (
-                <small className="editor-modal-hint editor-modal-hint--success">
-                  {t('editor.hide_user_selected')}
-                </small>
-              )}
             </div>
           )}
 

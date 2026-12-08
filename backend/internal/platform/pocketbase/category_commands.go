@@ -70,16 +70,18 @@ func categoryRecordPayload(r *core.Record) map[string]any {
 		roles = []string{}
 	}
 	return map[string]any{
-		"id":            r.Id,
-		"name":          labelFromRecord(r, "name_i18n", "name"),
-		"slug":          r.GetString("slug"),
-		"description":   labelFromRecord(r, "description_i18n", "description"),
-		"group_id":      r.GetString("group_id"),
-		"sort_order":    r.GetInt("sort_order"),
-		"allowed_roles": roles,
-		"permissions":   decodePermissionsMap(r.Get("permissions")),
-		"created":       r.GetDateTime("created").String(),
-		"updated":       r.GetDateTime("updated").String(),
+		"id":                    r.Id,
+		"name":                  labelFromRecord(r, "name_i18n", "name"),
+		"slug":                  r.GetString("slug"),
+		"description":           labelFromRecord(r, "description_i18n", "description"),
+		"group_id":              r.GetString("group_id"),
+		"sort_order":            r.GetInt("sort_order"),
+		"allowed_roles":         roles,
+		"permissions":           decodePermissionsMap(r.Get("permissions")),
+		"default_game_topic":    r.GetBool("default_game_topic"),
+		"show_special_settings": r.GetBool("show_special_settings"),
+		"created":               r.GetDateTime("created").String(),
+		"updated":               r.GetDateTime("updated").String(),
 	}
 }
 
@@ -280,12 +282,14 @@ func nextGroupSortOrder(app core.App, provided *int) int {
 // ---------------------------------------------------------------------------
 
 type categoryForm struct {
-	Name         labelInput          `json:"name"`
-	Description  labelInput          `json:"description"`
-	GroupID      *string             `json:"group_id"`
-	SortOrder    *int                `json:"sort_order"`
-	AllowedRoles []string            `json:"allowed_roles"`
-	Permissions  map[string][]string `json:"permissions"`
+	Name                labelInput          `json:"name"`
+	Description         labelInput          `json:"description"`
+	GroupID             *string             `json:"group_id"`
+	SortOrder           *int                `json:"sort_order"`
+	AllowedRoles        []string            `json:"allowed_roles"`
+	Permissions         map[string][]string `json:"permissions"`
+	DefaultGameTopic    *bool               `json:"default_game_topic"`
+	ShowSpecialSettings *bool               `json:"show_special_settings"`
 }
 
 func createCategoryHandler(e *core.RequestEvent) error {
@@ -380,6 +384,12 @@ func createCategoryHandler(e *core.RequestEvent) error {
 		rec.Set("allowed_roles", roles)
 		if len(permissions) > 0 {
 			rec.Set("permissions", permissions)
+		}
+		if form.DefaultGameTopic != nil {
+			rec.Set("default_game_topic", *form.DefaultGameTopic)
+		}
+		if form.ShowSpecialSettings != nil {
+			rec.Set("show_special_settings", *form.ShowSpecialSettings)
 		}
 
 		if err := txApp.Save(rec); err != nil {
@@ -483,6 +493,12 @@ func updateCategoryHandler(e *core.RequestEvent) error {
 			}
 			rec.Set("permissions", permissions)
 		}
+		if form.DefaultGameTopic != nil {
+			rec.Set("default_game_topic", *form.DefaultGameTopic)
+		}
+		if form.ShowSpecialSettings != nil {
+			rec.Set("show_special_settings", *form.ShowSpecialSettings)
+		}
 
 		if err := txApp.Save(rec); err != nil {
 			return 0, nil, internalError("failed to update category", err)
@@ -497,6 +513,74 @@ func updateCategoryHandler(e *core.RequestEvent) error {
 		}
 
 		return http.StatusOK, categoryRecordPayload(rec), nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// makeCategoryTopicsGameHandler marks every topic in a category as a game topic
+// (`is_game_topic = true`) and recomputes `users.game_post_count` for affected
+// authors inside the same transaction. Idempotent: repeating on a category
+// whose topics are already game topics changes nothing.
+func makeCategoryTopicsGameHandler(e *core.RequestEvent) error {
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+
+	id := e.Request.PathValue("id")
+	if id == "" {
+		return validationError("category identifier is required")
+	}
+
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if !loadForumSettings(txApp).EnableGameTopics {
+			return 0, nil, forbiddenError("game topics feature is disabled")
+		}
+		cat, err := txApp.FindRecordById(categoriesCollectionName, id)
+		if err != nil || cat == nil {
+			return 0, nil, notFoundError("category not found")
+		}
+
+		var targetTopics []*core.Record
+		if err := txApp.RecordQuery(topicsCollectionName).
+			AndWhere(dbx.HashExp{"category_id": cat.Id}).
+			AndWhere(dbx.NewExp("(is_game_topic = false OR is_game_topic IS NULL)")).
+			All(&targetTopics); err != nil {
+			return 0, nil, internalError("failed to query category topics", err)
+		}
+
+		updatedCount := 0
+		affectedAuthors := make([]string, 0)
+		for _, t := range targetTopics {
+			t.Set("is_game_topic", true)
+			if err := txApp.Save(t); err != nil {
+				return 0, nil, internalError("failed to mark topic as game topic", err)
+			}
+			updatedCount++
+			authors, aErr := topicPublishedAuthorIDs(txApp, t.Id)
+			if aErr != nil {
+				return 0, nil, internalError("failed to collect topic authors", aErr)
+			}
+			affectedAuthors = append(affectedAuthors, authors...)
+		}
+
+		if err := recomputeGamePostCountsForUsers(txApp, affectedAuthors); err != nil {
+			return 0, nil, err
+		}
+
+		if err := recordAuditLog(txApp, "category_make_game_topics", e.Auth.Id, map[string]any{
+			"target_id":            cat.Id,
+			"name":                 cat.GetString("name"),
+			"updated_topics_count": updatedCount,
+		}); err != nil {
+			return 0, nil, err
+		}
+
+		return http.StatusOK, map[string]any{
+			"category_id":   cat.Id,
+			"updated_count": updatedCount,
+			"request_id":    requestIDFrom(e),
+		}, nil
 	})
 	return writeCommandResult(e, outcome, err)
 }

@@ -67,6 +67,7 @@ type forumSettings struct {
 	EnableCharacters      bool
 	EnableDice            bool
 	EnableReactions       bool
+	EnableGameTopics      bool
 	AllowGifAvatars       bool
 	AllowGifInPosts       bool
 	AllowUserCustomDesign bool
@@ -243,6 +244,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableCharacters = record.GetBool("enable_characters")
 	settings.EnableDice = record.GetBool("enable_dice")
 	settings.EnableReactions = record.GetBool("enable_reactions")
+	settings.EnableGameTopics = record.GetBool("enable_game_topics")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")

@@ -154,6 +154,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"enableCharacters":      settings.EnableCharacters,
 		"enableDice":            settings.EnableDice,
 		"enableReactions":       settings.EnableReactions,
+		"enableGameTopics":      settings.EnableGameTopics,
 		"allowGifAvatars":       settings.AllowGifAvatars,
 		"allowGifInPosts":       settings.AllowGifInPosts,
 		"allowUserCustomDesign": settings.AllowUserCustomDesign,
@@ -236,6 +237,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableCharacters      *bool   `json:"enableCharacters"`
 			EnableDice            *bool   `json:"enableDice"`
 			EnableReactions       *bool   `json:"enableReactions"`
+			EnableGameTopics      *bool   `json:"enableGameTopics"`
 			AllowGifAvatars       *bool   `json:"allowGifAvatars"`
 			AllowGifInPosts       *bool   `json:"allowGifInPosts"`
 			AllowUserCustomDesign *bool   `json:"allowUserCustomDesign"`
@@ -384,6 +386,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnableReactions != nil {
 				v := *body.EnableReactions
 				set("enableReactions", func() { record.Set("enable_reactions", v) })
+			}
+			if body.EnableGameTopics != nil {
+				v := *body.EnableGameTopics
+				set("enableGameTopics", func() { record.Set("enable_game_topics", v) })
 			}
 			if body.AllowGifAvatars != nil {
 				v := *body.AllowGifAvatars

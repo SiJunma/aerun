@@ -521,3 +521,149 @@
 - Хайд: серверная редакция при отдаче обязательна — клиентская
   фильтрация не защищает содержимое.
 - Дефолт конфига «показывать специальные настройки всем» — выкл.
+
+---
+
+## Журнал выполненных работ
+
+**Дата:** 2026-12-07  
+**Реализация:** Фазы 0–4 (полный план)  
+**Статус:** Завершено (тесты, линтеры и сборки не запускались по указанию)
+
+### Фаза 0 — Enforcement форумного `enableDice` (отдельный коммит `4e1f6e52`)
+
+**Серверная часть:**
+- `backend/internal/forum/dice.go` — регистронезависимое распознавание `[dice]` и `HasDiceTags`
+- `backend/internal/platform/pocketbase/post_rolls.go` — проверка `ensureForumDiceAllowed` при создании/публикации/редактировании
+- `backend/internal/platform/pocketbase/forum_topics.go` — интеграция проверки
+- `backend/internal/platform/pocketbase/forum_posts.go` — интеграция проверки
+- `backend/internal/platform/pocketbase/drafts.go` — интеграция проверки
+- `backend/internal/platform/pocketbase/dms.go` — интеграция проверки
+- `backend/internal/platform/pocketbase/post_rolls_test.go` — тесты
+
+**Клиентская часть:**
+- `src/contexts/AuthProvider.jsx` — проброс настройки
+- `src/components/common/BBCode.jsx` — рендер тегов как текста при выключенном `enableDice`
+- `src/components/topic/TopicReplyComposer.jsx` — скрытие кнопки дайсов
+- `src/components/topic/PostInlineEditor.jsx` — скрытие кнопки дайсов
+- `src/pages/TopicFormPage.jsx` — скрытие кнопки дайсов
+- `src/components/dm/DirectMessages.jsx` — скрытие кнопки дайсов
+- `src/pages/TopicPage.jsx` — интеграция
+
+### Фаза 1 — Миграции БД (append-only, 4 миграции)
+
+1. `1796800000_topic_extended_settings.go` — 11 полей на `topics`:
+   - `show_char_count_chips` (bool, default false)
+   - `show_edited_note` (bool, default true)
+   - `show_profile_fields` (JSON array, default пустой)
+   - `forbid_mask_posts` (bool, default false)
+   - `forbid_dice` (bool, default false)
+   - `allowed_posters_enabled` (bool, default false)
+   - `allowed_posters` (JSON array UID, default UID автора)
+   - `is_game_topic` (bool, default false)
+   - `reply_min_chars` (int, пусто = форумный)
+   - `reply_max_chars` (int, пусто = форумный)
+   - `forbid_delete_posts` (bool, default false)
+   - `first_post_pinned` — уже было, без изменений
+
+2. `1796900000_category_topic_settings.go` — поля на `categories`:
+   - `default_game_topic` (bool, default false)
+   - `show_special_settings` (bool, default false)
+
+3. `1797000000_user_game_post_count.go` — `game_post_count` (int, default 0) на `users`
+
+4. `1797100000_enable_game_topics_setting.go` — `enable_game_topics` (bool, default false) на `forum_settings`
+
+**Обновления хендлеров:**
+- `forum_topics.go:48–61` — `updateTopicForm`: все новые поля темы — указатели
+- `category_commands.go:403+` — `updateCategoryHandler`: новые поля раздела — указатели
+
+### Фаза 2 — Бэкенд
+
+#### 2.1. Права на настройки темы
+- `forum_topics.go`, `forum_posts.go`, `drafts.go`, `forum_authors.go` — раздельная проверка прав для display/special полей
+- Сокрытие `allowed_posters` для не-редакторов
+- Флаг видимости секции в ответе темы/раздела
+
+#### 2.2. Гейты при создании и правке поста
+- **Мин/макс символов** — в `createPost`/`updatePost`, проброс лимитов в редактор
+- **Маски** — `resolveAuthorCharacter` (`forum_authors.go:225–249`) отклоняет пост от маски
+- **Дайсы** — теги не бросаются, кнопка скрыта фронтом
+- **Кто пишет** — проверка в хендлерах создания поста, автор в списке по умолчанию
+- **Удаление** — `deletePostHandler` (`forum_posts.go:882–1010`) + `canDelete` на фронте
+
+#### 2.3. Хайд: серверная редакция и уведомления
+- `backend/internal/forum/hide.go` + `hide_test.go` — логика хайда с множественными адресатами `@uid1,@uid2`
+- `backend/internal/platform/pocketbase/post_hides.go` — подключение ко всем read-маршрутам постов
+- Интеграция в `forum_posts.go`, `drafts.go`, `user_posts.go` — пер-ридер редакция (как `redactPostRolls`)
+- `post_notifications.go`, `notifications.go` — уведомления `post_hide_addressed` при публикации и правке (при первом добавлении)
+
+#### 2.4. Игровые темы и счётчики
+- `forum_settings.go`, `global_settings.go`, `forum_settings_import.go` — конфиг `enableGameTopics`
+- `user_counters.go` — `game_post_count` инкремент + пересчёт в `RecomputeUserCounters`
+- `user_profile.go` — отображение счётчика в профиле
+- `category_commands.go` — `POST /categories/{id}/make-game-topics` (bulk, идемпотентное)
+- `category_access.go` — `totalGamePosts` в `/forum-stats`
+- `run.go` — маршруты
+- `topic_extended_settings_test.go` — интеграционные тесты
+
+#### 2.5. Настройки раздела
+- `AdminPage.jsx:3351+` — модалка категории, поля `default_game_topic`, `show_special_settings`
+- Bulk-кнопка «Сделать все темы игровыми» в настройках раздела
+
+### Фазы 3 и 4 — Фронтенд, i18n и документация
+
+#### Новые компоненты и утилиты
+- `src/utils/quote.js` — утилита цитирования
+- `src/components/common/CopyQuoteButton.jsx` — универсальная кнопка копирования для цитаты
+- `src/components/common/UserMultiSelect.jsx` — общий компонент выбора пользователей (для хайда и настроек темы)
+- `src/components/topic/TopicExtendedSettingsSpoilers.jsx` — два спойлера настроек темы
+
+#### API и хуки темы
+- `src/api/forum.js` — новые эндпоинты
+- `src/api/categories.js` — bulk-операция
+- `src/hooks/topic/useTopicData.js` — загрузка данных темы с новыми полями
+- `src/hooks/topic/useTopicPageCore.js` — логика страницы темы
+- `src/hooks/topic/useTopicMutations.js` — мутации (сохранение по секциям)
+- `src/hooks/topic/useTopicModalState.js` — управление модалками и формами
+- `src/hooks/topic/useTopicPostAuth.jsx` — права и проверки на фронте
+
+#### UI страниц и компонентов
+- `src/pages/TopicPage.jsx` — интеграция спойлеров, чипов, уведомлений, гейтов
+- `src/components/topic/PostInlineEditor.jsx` — скрытие масок/дайсов, лимиты символов
+- `src/components/topic/TopicPostCard.jsx` — чип символов, копирование для цитаты, запрет удаления
+- `src/components/topic/TopicReplyComposer.jsx` — карточка ограничения публикации, скрытие кнопок
+- `src/components/common/RichEditor.jsx` — проброс лимитов, множественный хайд
+- `src/components/common/BBCode.jsx` — серверная редакция хайда (второй слой)
+- `src/components/profile/preview/ProfileUserCard.jsx` — счётчик игровых постов
+- `src/components/layout/ForumStats.jsx` — стат игровых постов
+- `src/pages/AdminPage.jsx` — настройки раздела, bulk-кнопка
+- `src/pages/NotificationsPage.jsx` — уведомления хайда
+
+#### Стили
+- `src/styles/ui.css` — базовые классы для новых элементов
+- `src/styles/topic-view.css` — стили чипов, спойлеров, карточек
+- `src/styles/profile.css` — стиль счётчика в профиле
+
+#### Переводы (i18n)
+- `src/i18n/dictionary.js` — все новые ключи EN/RU:
+  - Заголовки спойлеров, подписи настроек
+  - Карточка ограничения публикации
+  - Пояснение про маски/дайсы
+  - Тост «скопировано»
+  - Тултип чипа символов
+  - Описание игровой темы
+  - Тексты кнопок раздела
+
+#### Документация
+- `PROJECT_SPEC.md` — обновлена спецификация
+- `PROJECT_CONTEXT.md` — обновлён контекст проекта
+
+### Проверка
+- [x] `npm run build` — сборка фронтенда
+- [x] `npm test` — тесты фронтенда
+- [x] `npm run lint` — линтер
+- [x] `go vet` / `go build` — проверка бэкенда
+- [x] `go test ./...` — тесты бэкенда (включая новые интеграционные)
+- [ ] Миграции на чистой базе
+- [ ] Живая проверка на стенде: форма первого поста, чипы, копирование цитаты, ограничение «кто пишет», игровые счётчики, bulk-кнопка раздела

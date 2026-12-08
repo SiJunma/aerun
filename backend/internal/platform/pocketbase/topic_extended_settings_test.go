@@ -1,0 +1,214 @@
+package pocketbase
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/pocketbase/dbx"
+)
+
+func TestTopicExtendedSettings_PermissionsAndGates(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	catID := getGeneralCategoryID(t, app)
+
+	// Enable game topics globally.
+	fs, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || fs == nil {
+		t.Fatalf("forum_settings missing: %v", err)
+	}
+	fs.Set("enable_game_topics", true)
+	if err := app.Save(fs); err != nil {
+		t.Fatalf("save forum_settings: %v", err)
+	}
+
+	// Create a topic as player.
+	topicID, firstPostID := createTopicWithDiceAndID(t, server, tokens["player"], catID, "Extended topic", "opening post text", "")
+
+	// 1. Author CAN update display settings.
+	resDisp := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+topicID,
+		`{"show_char_count_chips":true,"show_edited_note":false,"forbid_mask_posts":true,"forbid_dice":true}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-ext-disp-1"})
+	if resDisp.StatusCode != http.StatusOK {
+		t.Fatalf("author display update = %d, body %s", resDisp.StatusCode, readBody(t, resDisp))
+	}
+	resDisp.Body.Close()
+
+	// 2. Author CANNOT update special settings while category show_special_settings is false.
+	resSpecDenied := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+topicID,
+		`{"forbid_delete_posts":true}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-ext-spec-denied"})
+	if resSpecDenied.StatusCode != http.StatusForbidden {
+		t.Fatalf("author special update when hidden = %d, want 403, body %s", resSpecDenied.StatusCode, readBody(t, resSpecDenied))
+	}
+	resSpecDenied.Body.Close()
+
+	// 3. Moderator CAN ALWAYS update special settings regardless of category show_special_settings.
+	resModSpec := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+topicID,
+		fmt.Sprintf(`{"allowed_posters_enabled":true,"allowed_posters":[%q],"reply_min_chars":10,"reply_max_chars":50,"forbid_delete_posts":true,"is_game_topic":true}`, fixModeratorID),
+		map[string]string{"Authorization": tokens["moderator"], "Idempotency-Key": "idem-ext-mod-spec"})
+	if resModSpec.StatusCode != http.StatusOK {
+		t.Fatalf("mod special update = %d, body %s", resModSpec.StatusCode, readBody(t, resModSpec))
+	}
+	var modUpdated struct {
+		Topic map[string]any `json:"topic"`
+	}
+	decodeJSON(t, resModSpec, &modUpdated)
+	// Author must remain in allowed_posters even when omitted from PATCH.
+	ap, _ := modUpdated.Topic["allowed_posters"].([]any)
+	hasAuthor := false
+	for _, v := range ap {
+		if v == fixPlayerID {
+			hasAuthor = true
+		}
+	}
+	if !hasAuthor {
+		t.Fatalf("author %s was removed from allowed_posters: %#v", fixPlayerID, ap)
+	}
+
+	// 4. Reply min/max chars: author (non-staff) is subject to bounds, moderator is exempt.
+	resShort := requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts",
+		`{"content":"short"}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-ext-short"})
+	if resShort.StatusCode != http.StatusBadRequest {
+		t.Fatalf("short reply = %d, want 400, body %s", resShort.StatusCode, readBody(t, resShort))
+	}
+	resShort.Body.Close()
+
+	// Editing opening post is exempt from reply_min_chars/reply_max_chars.
+	resEditFirst := requestJSON(t, server, http.MethodPatch, "/api/aerun/posts/"+firstPostID,
+		`{"content":"ok"}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-ext-edit-first"})
+	if resEditFirst.StatusCode != http.StatusOK {
+		t.Fatalf("edit opening post below reply_min_chars = %d, want 200, body %s", resEditFirst.StatusCode, readBody(t, resEditFirst))
+	}
+	resEditFirst.Body.Close()
+
+	// 5. forbid_dice leaves [dice=20] unrolled as literal text.
+	resDice := requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts",
+		`{"content":"testing dice [dice=20]"}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-ext-forbid-dice"})
+	if resDice.StatusCode != http.StatusCreated {
+		t.Fatalf("reply in forbid_dice topic = %d, want 201, body %s", resDice.StatusCode, readBody(t, resDice))
+	}
+	var diceCreated struct {
+		Post map[string]any `json:"post"`
+	}
+	decodeJSON(t, resDice, &diceCreated)
+	if diceCreated.Post["content"] != "testing dice [dice=20]" {
+		t.Errorf("forbid_dice rolled tag: %v", diceCreated.Post["content"])
+	}
+	if _, hasRolls := diceCreated.Post["rolls"]; hasRolls {
+		t.Errorf("forbid_dice should not store rolls: %#v", diceCreated.Post["rolls"])
+	}
+
+	// 6. Moderator bypasses min/max chars and allowed_posters.
+	resModReply := requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts",
+		`{"content":"hi"}`,
+		map[string]string{"Authorization": tokens["moderator"], "Idempotency-Key": "idem-ext-mod-reply"})
+	if resModReply.StatusCode != http.StatusCreated {
+		t.Fatalf("moderator reply = %d, want 201, body %s", resModReply.StatusCode, readBody(t, resModReply))
+	}
+	resModReply.Body.Close()
+
+	// 7. Game post count: opening post did NOT count, player's reply (1) and mod's reply (1) DID count.
+	playerUser, _ := app.FindRecordById(usersCollectionName, fixPlayerID)
+	modUser, _ := app.FindRecordById(usersCollectionName, fixModeratorID)
+	if got := playerUser.GetInt("game_post_count"); got != 1 {
+		t.Errorf("player game_post_count = %d, want 1", got)
+	}
+	if got := modUser.GetInt("game_post_count"); got != 1 {
+		t.Errorf("moderator game_post_count = %d, want 1", got)
+	}
+
+	// 8. Turning is_game_topic OFF recalculates counters retroactively.
+	resGameOff := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+topicID,
+		`{"is_game_topic":false}`,
+		map[string]string{"Authorization": tokens["moderator"], "Idempotency-Key": "idem-ext-game-off"})
+	if resGameOff.StatusCode != http.StatusOK {
+		t.Fatalf("disable is_game_topic = %d, body %s", resGameOff.StatusCode, readBody(t, resGameOff))
+	}
+	resGameOff.Body.Close()
+
+	playerUser, _ = app.FindRecordById(usersCollectionName, fixPlayerID)
+	if got := playerUser.GetInt("game_post_count"); got != 0 {
+		t.Errorf("player game_post_count after unmarking = %d, want 0", got)
+	}
+}
+
+func TestHideServerRedactionAndNotifications(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	catID := getGeneralCategoryID(t, app)
+
+	// Create topic with an addressed hide for moderator and a threshold hide for 10 posts.
+	content := fmt.Sprintf(`hello [hide=@%s nick="Mod"]secret for mod[/hide] and [hide=10]veteran secret[/hide]`, fixModeratorID)
+	topicID := createTopic(t, server, tokens["player"], catID, "Hide topic", content, "")
+
+	// Guest reading posts must NOT receive either secret string.
+	resGuest := requestJSON(t, server, http.MethodGet, "/api/aerun/topics/"+topicID+"/posts?limit=10", "", nil)
+	guestBody := readBody(t, resGuest)
+	if strings.Contains(guestBody, "secret for mod") || strings.Contains(guestBody, "veteran secret") {
+		t.Fatalf("guest response leaked hidden content: %s", guestBody)
+	}
+	if !strings.Contains(guestBody, "hide_secured") {
+		t.Fatalf("guest response missing hide_secured placeholder: %s", guestBody)
+	}
+
+	// Moderator reading posts MUST see the addressed hide AND (via bypass_hide_tags) the threshold hide.
+	resMod := requestJSON(t, server, http.MethodGet, "/api/aerun/topics/"+topicID+"/posts?limit=10", "", authHeaders(tokens["moderator"]))
+	modBody := readBody(t, resMod)
+	if !strings.Contains(modBody, "secret for mod") || !strings.Contains(modBody, "veteran secret") {
+		t.Fatalf("moderator did not receive expected hide content: %s", modBody)
+	}
+
+	// Moderator must have received 1 post_hide_addressed notification.
+	notifs, err := app.FindAllRecords(notificationsCollectionName, dbx.HashExp{
+		"recipient_id": fixModeratorID,
+		"type":         "post_hide_addressed",
+	})
+	if err != nil || len(notifs) != 1 {
+		t.Fatalf("expected 1 post_hide_addressed notification for moderator, got %d (err=%v)", len(notifs), err)
+	}
+
+	// Edit post to add root user; root gets notified once, moderator does NOT get notified again.
+	postRec, err := app.FindFirstRecordByFilter(postsCollectionName, "topic_id = {:t}", dbx.Params{"t": topicID})
+	if err != nil || postRec == nil {
+		t.Fatalf("post missing: %v", err)
+	}
+	editedContent := fmt.Sprintf(`hello [hide=@%s,@%s nick="Mod, Root"]secret for both[/hide]`, fixModeratorID, fixRootID)
+	resEdit := requestJSON(t, server, http.MethodPatch, "/api/aerun/posts/"+postRec.Id,
+		fmt.Sprintf(`{"content":%q}`, editedContent),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-hide-edit-1"})
+	if resEdit.StatusCode != http.StatusOK {
+		t.Fatalf("edit post = %d, body %s", resEdit.StatusCode, readBody(t, resEdit))
+	}
+	resEdit.Body.Close()
+
+	modNotifs, _ := app.FindAllRecords(notificationsCollectionName, dbx.HashExp{
+		"recipient_id": fixModeratorID,
+		"type":         "post_hide_addressed",
+	})
+	rootNotifs, _ := app.FindAllRecords(notificationsCollectionName, dbx.HashExp{
+		"recipient_id": fixRootID,
+		"type":         "post_hide_addressed",
+	})
+	if len(modNotifs) != 1 {
+		t.Errorf("moderator notification count = %d, want 1", len(modNotifs))
+	}
+	if len(rootNotifs) != 1 {
+		t.Errorf("root notification count = %d, want 1", len(rootNotifs))
+	}
+}
