@@ -732,7 +732,7 @@ export default function TopicPage() {
       content: processedContent || replyContent.trim(),
       author_id: user?.uid || null,
       guest_nickname: !user ? guestNickname.trim() : undefined,
-      character_id: topic?.forbid_mask_posts ? '' : (selectedCharacterId || ''),
+      character_id: selectedCharacterId || '',
       rolls: rolls && Object.keys(rolls).length > 0 ? rolls : null,
       karma: 0,
       id: optimisticId,
@@ -756,13 +756,9 @@ export default function TopicPage() {
       // long as the draft is. processDiceRolls runs at PUBLICATION (server
       // side, RollDraftDice) — rolling here would freeze a value the author
       // can still change.
-      const saved = await saveTopicDraft(
-        id,
-        replyContent.trim(),
-        topic?.forbid_mask_posts ? '' : selectedCharacterId
-      );
+      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId);
       if (isMountedRef.current) {
-        setMyDraft(decorateDraft(saved, topic?.forbid_mask_posts ? '' : selectedCharacterId));
+        setMyDraft(decorateDraft(saved, selectedCharacterId));
         setReplyContent('');
       }
       showToast(t('forum.draft_saved') || 'Draft saved');

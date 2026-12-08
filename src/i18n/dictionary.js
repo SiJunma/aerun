@@ -1928,6 +1928,7 @@ export const translations = {
           category_created: "Category Created",
           category_updated: "Category Updated",
           category_deleted: "Category Deleted",
+          category_make_game_topics: "Topics Marked as Game Topics",
           category_group_created: "Category Group Created",
           category_group_updated: "Category Group Updated",
           category_group_deleted: "Category Group Deleted",
@@ -2462,6 +2463,7 @@ export const translations = {
     forum: {
       topics: "Темы",
       posts: "Посты",
+      game_posts: "Игровых постов",
       last_post: "Последнее сообщение",
       no_posts: "Сообщений нет",
       no_categories: "Нет доступных категорий",
@@ -4222,6 +4224,7 @@ export const translations = {
           category_created: "Категория создана",
           category_updated: "Категория обновлена",
           category_deleted: "Раздел удален",
+          category_make_game_topics: "Темы отмечены игровыми",
           category_group_created: "Группа разделов создана",
           category_group_updated: "Группа разделов обновлена",
           category_group_deleted: "Группа разделов удалена",

@@ -1272,13 +1272,13 @@ const AdminPage = () => {
         description: { en: '', ru: '' },
         order: initialOrder,
         group_id: initialGroupId,
+        default_game_topic: false,
+        show_special_settings: false,
         // No keys at all, so every permission reads as "inherit". An empty
         // object rather than an explicit empty array: `[]` would mean
         // root-only (ADR-1) and would render as an override that is switched
         // ON with no roles ticked — the exact state this bug produced.
-        permissions: {},
-        default_game_topic: false,
-        show_special_settings: false,
+        permissions: {}
       });
     }
     setShowCatModal(true);

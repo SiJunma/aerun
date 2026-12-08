@@ -84,20 +84,20 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 	// "no masks at all" rather than "no answer", and the counter is better
 	// absent than wrong.
 	payload := map[string]any{
-		"id":             record.Id,
-		"nickname":       record.GetString("nickname"),
-		"role":           profileRole(record),
-		"custom_role_id": record.GetString("custom_role_id"),
-		"status":         record.GetString("status"),
-		"deleted":        isUserDeleted(record),
-		"verified":       record.GetBool("verified"),
-		"avatar":         record.GetString("avatar"),
-		"avatar_url":     record.GetString("avatar_url"),
-		"status_line":    record.GetString("status_line"),
+		"id":              record.Id,
+		"nickname":        record.GetString("nickname"),
+		"role":            profileRole(record),
+		"custom_role_id":  record.GetString("custom_role_id"),
+		"status":          record.GetString("status"),
+		"deleted":         isUserDeleted(record),
+		"verified":        record.GetBool("verified"),
+		"avatar":          record.GetString("avatar"),
+		"avatar_url":      record.GetString("avatar_url"),
+		"status_line":     record.GetString("status_line"),
 		"posts_count":     record.GetInt("posts_count"),
 		"game_post_count": record.GetInt("game_post_count"),
 		"topics_count":    record.GetInt("topics_count"),
-		"reputation":     record.GetInt("reputation"),
+		"reputation":      record.GetInt("reputation"),
 		// `created_at` IS the account's registration, reduced to a UTC calendar
 		// day: "2026-04-17", never "2026-04-17 22:45:57.744Z".
 		//
