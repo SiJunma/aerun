@@ -752,10 +752,14 @@ export default function TopicPage() {
       // long as the draft is. processDiceRolls runs at PUBLICATION (server
       // side, RollDraftDice) — rolling here would freeze a value the author
       // can still change.
-      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId);
+      const postSettings = replyRef.current?.collectPostSettings?.();
+      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId, undefined, postSettings);
       if (isMountedRef.current) {
         setMyDraft(decorateDraft(saved, selectedCharacterId));
         setReplyContent('');
+        // The draft is saved with the flags, so the composer's toggles
+        // reset — they must not carry into the next reply.
+        replyRef.current?.resetPostSettings?.();
       }
       showToast(t('forum.draft_saved') || 'Draft saved');
       const lastPage = Math.max(1, totalPages);
@@ -768,7 +772,9 @@ export default function TopicPage() {
     }
   };
 
-  const handleUpdateDraft = async () => {
+  // PostInlineEditor hands the collected settings as { topic, post };
+  // the draft edit only carries the post half (chip / game exclusion).
+  const handleUpdateDraft = async ({ post: postSettings } = {}) => {
     if (draftSaving) return;
     const { editCharacterId, editContent } = modalState;
     if (!editContent.trim()) {
@@ -786,7 +792,8 @@ export default function TopicPage() {
         id,
         editContent.trim(),
         editCharacterId,
-        myDraft?.rolls || undefined
+        myDraft?.rolls || undefined,
+        postSettings
       );
       if (isMountedRef.current) {
         setMyDraft(decorateDraft(saved, editCharacterId));
@@ -1129,6 +1136,14 @@ export default function TopicPage() {
 
     const optimisticPost = buildPostData(tempId, processedContent, rolls, authorDTO);
 
+    // Moderation-only per-post settings from the reply composer's spoiler.
+    // Collected BEFORE the editor is cleared; the optimistic card carries
+    // them so the chip hides at once, and the spoiler is reset after a
+    // successful send so the toggles do not leak into the next reply.
+    const postSettings = replyRef.current?.collectPostSettings?.();
+    if (postSettings?.hide_char_count_chip) optimisticPost.hide_char_count_chip = true;
+    if (postSettings?.exclude_from_game_count) optimisticPost.exclude_from_game_count = true;
+
     // 2. Client-side own-stats updates (optimistic, legacy parity): the reply
     // author card and the profile header show the incremented counts before
     // the server confirms.
@@ -1203,6 +1218,7 @@ export default function TopicPage() {
         content: savedReplyContent,
         selectedCharacterId: effectiveCharId,
         guestNickname: savedGuestNickname,
+        postSettings,
         // The SAME temp id the optimistic card was appended under — the
         // hook's onSuccess reconcile must address THAT card. A hook-local
         // second id made the replacement miss and duplicated the post.
@@ -1315,6 +1331,9 @@ export default function TopicPage() {
       });
       // A successful send means the text reached the topic, so there is
       // nothing left to rescue and no draft to keep (legacy parity).
+      // The composer's post-settings toggles reset here too — the send
+      // cleared the text, and the flags must not carry into the next reply.
+      replyRef.current?.resetPostSettings?.();
       try {
         localStorage.removeItem(DRAFT_KEY);
         localStorage.removeItem(`reply_draft_${id}`);
@@ -2037,6 +2056,7 @@ export default function TopicPage() {
             editingChildren={
               modalState.editingPostId === pinnedFirstPost.id ? (
                 <PostInlineEditor
+                  post={pinnedFirstPost}
                   isFirstPost
                   editTopicTitle={modalState.editTopicTitle}
                   setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
@@ -2114,6 +2134,7 @@ export default function TopicPage() {
               editingChildren={
                 isThisEditing ? (
                   <PostInlineEditor
+                    post={post}
                     isFirstPost={isPostFirst}
                     editTopicTitle={modalState.editTopicTitle}
                     setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
@@ -2194,6 +2215,7 @@ export default function TopicPage() {
             editingChildren={
               modalState.editingPostId === myDraft.id ? (
                 <PostInlineEditor
+                  post={myDraft}
                   isDraft
                   editCharacterId={modalState.editCharacterId}
                   setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}

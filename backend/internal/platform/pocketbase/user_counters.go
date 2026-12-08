@@ -231,6 +231,7 @@ func countGamePostsByAuthor(app core.App) (map[string]int, error) {
 		"FROM " + postsCollectionName + " p " +
 		"JOIN " + topicsCollectionName + " t ON t.id = p.topic_id " +
 		"WHERE t.is_game_topic = true AND (p.is_draft = false OR p.is_draft IS NULL)" +
+		" AND (p.exclude_from_game_count = false OR p.exclude_from_game_count IS NULL)" +
 		") SELECT author_id, COUNT(*) AS cnt FROM ranked WHERE rn > 1 AND author_id != '' GROUP BY author_id"
 	if err := app.DB().NewQuery(query).All(&rows); err != nil {
 		return nil, err

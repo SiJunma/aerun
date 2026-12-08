@@ -3,6 +3,7 @@ import { User, Keyboard, FilePen, Lock, MessageSquareOff, Minimize2, ArrowDownTo
 import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
+import PostSettingsSpoiler from './PostSettingsSpoiler';
 
 /**
  * TopicReplyComposer: Reply composer card including character/mask selection,
@@ -37,10 +38,16 @@ export const TopicReplyComposer = React.forwardRef(({
   onToggleCollapse,
 }, ref) => {
   const replyEditorRef = React.useRef(null);
+  const postSpoilersRef = React.useRef(null);
 
-  // Expose focus method to parent via ref
+  // Expose focus method to parent via ref, plus the post-settings
+  // collection/reset: the parent (TopicPage) reads the spoiler values
+  // when sending or saving a draft, and resets them after a send so the
+  // toggles do not leak into the next reply.
   useImperativeHandle(ref, () => ({
     focus: () => replyEditorRef.current?.focus(),
+    collectPostSettings: () => postSpoilersRef.current?.collectSettings?.(),
+    resetPostSettings: () => postSpoilersRef.current?.resetSettings?.(),
   }));
 
   // Auto-focus editor when form moves to inline mode (e.g., after clicking "Quote")
@@ -284,6 +291,22 @@ export const TopicReplyComposer = React.forwardRef(({
                 onSubmit={() => handleReply()}
               />
             </div>
+
+            {/* Moderation-only per-post settings (chip / game exclusion).
+                Renders nothing for non-staff or when neither topic
+                condition applies — see PostSettingsSpoiler. */}
+            <PostSettingsSpoiler
+              ref={postSpoilersRef}
+              post={null}
+              topic={topic}
+              settings={settings}
+              profile={profile}
+              hasPermission={hasPermission}
+              PERMISSIONS={PERMISSIONS}
+              isFirstPost={false}
+              isDraft={false}
+              t={t}
+            />
 
             <div className="topic-reply__actions">
               {user && !hasDraft && (

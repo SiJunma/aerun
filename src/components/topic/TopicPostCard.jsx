@@ -368,7 +368,7 @@ export const TopicPostCard = ({
                     <Timestamp date={post.created_at} className="post-date" />
                   </a>
                 )}
-                {post.edited_at && !post._isOptimistic && settings?.showEditedNote !== false && topic?.show_edited_note !== false && (
+                {post.edited_at && !post._isOptimistic && settings?.showEditedNote !== false && topic?.show_edited_note !== false && !post.hide_edited_note && (
                   <span className="post-edited-badge">
                     {`(${t('forum.edited_label')} `}<Timestamp date={post.edited_at} />)
                   </span>
@@ -559,7 +559,10 @@ export const TopicPostCard = ({
               </div>
               <div className="post-footer__spacer" />
               <div className="post-footer__actions">
-                {topic?.show_char_count_chips && !isDraft && (
+                {/* The chip never renders on the opening post (postNumber
+                    1 — including the pinned opening post on pages 2+), and
+                    a moderator can hide it per post as well. */}
+                {topic?.show_char_count_chips && !isDraft && !isFirstPost && !post.hide_char_count_chip && (
                   <button
                     type="button"
                     className="post-char-chip"

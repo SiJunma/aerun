@@ -4,6 +4,7 @@ import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
 import TopicExtendedSettingsSpoilers from './TopicExtendedSettingsSpoilers';
+import PostSettingsSpoiler from './PostSettingsSpoiler';
 
 /**
  * PostInlineEditor: Inline editor for editing existing posts and drafts.
@@ -11,6 +12,7 @@ import TopicExtendedSettingsSpoilers from './TopicExtendedSettingsSpoilers';
  * rich formatting, dice roller, and keyboard shortcuts.
  */
 export const PostInlineEditor = ({
+  post = null,
   isFirstPost = false,
   isDraft = false,
   canChangeMask = true,
@@ -40,20 +42,28 @@ export const PostInlineEditor = ({
 }) => {
   const editorRef = useRef(null);
   const spoilersRef = useRef(null);
+  const postSpoilersRef = useRef(null);
   const canUseMasks = user && hasPermission?.(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
   const masksForbiddenByTopic = Boolean(topic?.forbid_mask_posts);
   const canUseDice = settings?.enableDice !== false && !topic?.forbid_dice && hasPermission?.(PERMISSIONS.USE_DICE, { category });
 
   // One Save for the whole form: the settings spoilers (first post only)
-  // have no Save buttons of their own — their values are collected here
-  // and handed to onSave together with the post edit.
+  // and the post-settings spoiler have no Save buttons of their own —
+  // their values are collected here and handed to onSave together with
+  // the post edit, as { topic, post }. Either half is undefined when its
+  // spoiler did not render (topic settings only exist on the first post;
+  // post settings only for staff, see PostSettingsSpoiler).
   const handleSaveAll = () => {
     const collected = spoilersRef.current?.collectSettings?.();
     if (collected?.error) {
       showToast?.(t(`forum.${collected.error}`), 'danger');
       return;
     }
-    onSave(collected ? { ...collected.display, ...(collected.special || {}) } : undefined);
+    const postCollected = postSpoilersRef.current?.collectSettings?.();
+    onSave({
+      topic: collected ? { ...collected.display, ...(collected.special || {}) } : undefined,
+      post: postCollected && Object.keys(postCollected).length > 0 ? postCollected : undefined,
+    });
   };
 
   return (
@@ -159,6 +169,19 @@ export const PostInlineEditor = ({
           t={t}
         />
       )}
+
+      <PostSettingsSpoiler
+        ref={postSpoilersRef}
+        post={post}
+        topic={topic}
+        settings={settings}
+        profile={profile}
+        hasPermission={hasPermission}
+        PERMISSIONS={PERMISSIONS}
+        isFirstPost={isFirstPost}
+        isDraft={isDraft}
+        t={t}
+      />
 
       <div className="topic-post-editor__actions">
         <Button

@@ -34,10 +34,28 @@ type createPostForm struct {
 	// GuestNickname is the display name a guest picks when posting without an
 	// account. Empty for authenticated users.
 	GuestNickname string `json:"guest_nickname"`
+	// HideCharCountChip hides the character-count chip on this post. Only
+	// staff may set it (canEditPostSettings); a non-staff caller sending
+	// true is refused, not silently ignored.
+	HideCharCountChip bool `json:"hide_char_count_chip"`
+	// ExcludeFromGameCount excludes this reply from the game-post counter,
+	// the "game only" profile filter and the forum game stat. Only staff
+	// may set it, and only in a game topic: in a non-game topic setting it
+	// is a validation error, so a stale form cannot plant a flag that would
+	// silently revive if the topic later becomes a game topic.
+	ExcludeFromGameCount bool `json:"exclude_from_game_count"`
 }
 
 type editPostForm struct {
 	Content string `json:"content"`
+	// HideEditedNote hides the "(edited …)" mark on this post only. A
+	// POINTER like CharacterID: absent = untouched, so an edit that never
+	// opened the post-settings spoiler leaves the stored value alone.
+	HideEditedNote *bool `json:"hide_edited_note"`
+	// HideCharCountChip hides the character-count chip on this post only.
+	HideCharCountChip *bool `json:"hide_char_count_chip"`
+	// ExcludeFromGameCount excludes this post from the game-post counter.
+	ExcludeFromGameCount *bool `json:"exclude_from_game_count"`
 	// Rolls follows the same reasoning as createPostForm.Rolls. A POINTER for
 	// the same reason CharacterID is one: an edit that never touched the dice
 	// must leave the stored throws alone, and an absent key is the only way to
@@ -97,6 +115,14 @@ func postPayload(record *core.Record) map[string]any {
 	// invites a branch that can never be true.
 	payload["content"] = record.GetString("content")
 
+	// Per-post settings (migration 1797400000). All three default to false
+	// (current behaviour) and only narrow what the forum and topic settings
+	// allow. `GetBool` yields false for a row that predates the columns,
+	// which is exactly the correct empty value.
+	payload["hide_edited_note"] = record.GetBool("hide_edited_note")
+	payload["hide_char_count_chip"] = record.GetBool("hide_char_count_chip")
+	payload["exclude_from_game_count"] = record.GetBool("exclude_from_game_count")
+
 	// `karma` is the post's vote score (the JSON field is named `karma` — NOT
 	// `reputation` — because `reputation` on a profile is the member's aggregate
 	// score, and the two were constantly confused on the wire). The command layer
@@ -117,6 +143,17 @@ func postPayload(record *core.Record) map[string]any {
 		payload["editor_id"] = editorID
 	}
 	return payload
+}
+
+// canEditPostSettings reports whether the caller may change the per-post
+// settings (hide_edited_note, hide_char_count_chip,
+// exclude_from_game_count). Moderation-only: root/admin/moderator roles,
+// or a custom role granted edit_others_posts. The frontend hides the
+// spoiler from everyone else, but the handlers enforce this — a hidden
+// spoiler must never be the only thing standing between a plain author and
+// a flag they may not set.
+func canEditPostSettings(acc AccessContext) bool {
+	return isStaff(acc) || auth.Has(acc.Permissions, auth.PermEditOthersPosts)
 }
 
 // createPostHandler creates a new post inside a topic and advances topic sequence/projections atomically.
@@ -170,6 +207,15 @@ func createPostHandler(e *core.RequestEvent) error {
 
 		if !canPostInTopic(acc, topic, viewerIDFromEvent(e)) {
 			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+
+		// Per-post settings are moderation-only, and the game exclusion only
+		// makes sense in a game topic (see createPostForm).
+		if (form.HideCharCountChip || form.ExcludeFromGameCount) && !canEditPostSettings(acc) {
+			return 0, nil, forbiddenError("you cannot change post settings")
+		}
+		if form.ExcludeFromGameCount && !topic.GetBool("is_game_topic") {
+			return 0, nil, validationError("post can only be excluded from the game count in a game topic")
 		}
 
 		if err := validateTopicReplyBounds(txApp, acc, topic, content); err != nil {
@@ -226,6 +272,11 @@ func createPostHandler(e *core.RequestEvent) error {
 		}
 		post.Set("content", content)
 
+		// Per-post settings, gated above: only staff may set them, and the
+		// game exclusion only in a game topic.
+		post.Set("hide_char_count_chip", form.HideCharCountChip)
+		post.Set("exclude_from_game_count", form.ExcludeFromGameCount)
+
 		// The dice results are server-generated (SEC-08). The client only
 		// submits the BODY, which still carries the RAW `[dice=N]` tags.
 		// The server throws them and stores the companion map.
@@ -277,7 +328,9 @@ func createPostHandler(e *core.RequestEvent) error {
 			if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 				return 0, nil, err
 			}
-			if topic.GetBool("is_game_topic") {
+			// An excluded post never counted, so creating it moves no game
+			// counter.
+			if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
 				if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
 					return 0, nil, err
 				}
@@ -798,6 +851,28 @@ func editPostHandler(e *core.RequestEvent) error {
 			}
 		}
 
+		// Per-post settings are moderation-only (see canEditPostSettings),
+		// and the game exclusion only makes sense in a game topic. The
+		// pointer fields mean "absent = untouched", so an edit that never
+		// opened the post-settings spoiler leaves the stored values alone.
+		hasPostSettings := form.HideEditedNote != nil || form.HideCharCountChip != nil || form.ExcludeFromGameCount != nil
+		if hasPostSettings && !canEditPostSettings(acc) {
+			return 0, nil, forbiddenError("you cannot change post settings")
+		}
+		if form.ExcludeFromGameCount != nil && *form.ExcludeFromGameCount && !topic.GetBool("is_game_topic") {
+			return 0, nil, validationError("post can only be excluded from the game count in a game topic")
+		}
+		prevExcluded := post.GetBool("exclude_from_game_count")
+		if form.HideEditedNote != nil {
+			post.Set("hide_edited_note", *form.HideEditedNote)
+		}
+		if form.HideCharCountChip != nil {
+			post.Set("hide_char_count_chip", *form.HideCharCountChip)
+		}
+		if form.ExcludeFromGameCount != nil {
+			post.Set("exclude_from_game_count", *form.ExcludeFromGameCount)
+		}
+
 		oldContent := post.GetString("content")
 		post.Set("content", content)
 		post.Set("edited", types.NowDateTime())
@@ -875,6 +950,21 @@ func editPostHandler(e *core.RequestEvent) error {
 
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to update post", err)
+		}
+
+		// Flipping the game exclusion moves the author's game counter by
+		// exactly one — but only for a reply in a game topic. The opening
+		// post never counted, so flipping its flag (which the UI never
+		// offers) moves nothing. A full recompute for the author, rather
+		// than a +/-1, keeps the counter exact even if the topic flag or
+		// the post's place in it changed underneath.
+		if topic.GetBool("is_game_topic") && !isOpening &&
+			form.ExcludeFromGameCount != nil && *form.ExcludeFromGameCount != prevExcluded {
+			if authorID := post.GetString("author_id"); authorID != "" {
+				if err := recomputeGamePostCountsForUsers(txApp, []string{authorID}); err != nil {
+					return 0, nil, err
+				}
+			}
 		}
 
 		if e.Auth != nil {
@@ -1047,12 +1137,13 @@ func deletePostHandler(e *core.RequestEvent) error {
 
 		// The post's AUTHOR loses a post, not the caller: a moderator deleting
 		// someone else's post must not move their own counter. The row is about
-		// to stop existing, so the count drops by exactly one.
+		// to stop existing, so the count drops by exactly one. An excluded
+		// post never counted, so deleting it drops no game counter.
 		if isAccountAuthor {
 			if err := adjustUserPostCount(txApp, authorID, -1); err != nil {
 				return 0, nil, err
 			}
-			if topic.GetBool("is_game_topic") {
+			if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
 				if err := adjustUserGamePostCount(txApp, authorID, -1); err != nil {
 					return 0, nil, err
 				}

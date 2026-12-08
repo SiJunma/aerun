@@ -609,6 +609,11 @@ export const createPost = async (postData, idempotencyKey) => {
       // Guests post without an account; their display name travels here so the
       // server can store it on the post row (guest_nickname column).
       guest_nickname: postData.guest_nickname || '',
+      // Moderation-only per-post settings (reply composer's spoiler).
+      // Only sent when set — the server refuses them from non-staff and
+      // rejects the game exclusion outside a game topic.
+      ...(postData.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+      ...(postData.exclude_from_game_count ? { exclude_from_game_count: true } : {})
     }
   });
 
@@ -659,7 +664,7 @@ export const getTopicDraft = async (topicId) => {
 // stores it on the draft row (ownership-checked there) and publish promotes the
 // row verbatim. Sending the text alone filed every draft under the account, so
 // publishing it produced a post with no mask — the reported "маска слетела".
-export const saveTopicDraft = async (topicId, content, characterId = '', rolls = null) => {
+export const saveTopicDraft = async (topicId, content, characterId = '', rolls = null, postSettings = null) => {
   const res = await sendApi(`/api/aerun/topics/${topicId}/draft`, {
     method: 'PUT',
     body: {
@@ -668,7 +673,12 @@ export const saveTopicDraft = async (topicId, content, characterId = '', rolls =
       // Publishing promotes the draft row verbatim, so the throws have to be on
       // it — a draft saved with dice and published without them produced a post
       // carrying `[roll=…]` tags nobody could resolve.
-      ...(rolls && Object.keys(rolls).length > 0 ? { rolls } : {})
+      ...(rolls && Object.keys(rolls).length > 0 ? { rolls } : {}),
+      // Moderation-only per-post settings (reply composer's / draft editor's
+      // spoiler). Only sent when set — the server refuses them from
+      // non-staff and rejects the game exclusion outside a game topic.
+      ...(postSettings?.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+      ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {})
     },
   });
   return res?.draft || null;
@@ -764,6 +774,20 @@ export const updatePost = async (postId, content, metadata = {}, _performerId, _
   // edited post, including edits that never touched the picker.
   if (metadata && Object.prototype.hasOwnProperty.call(metadata, 'author_character_id')) {
     body.character_id = metadata.author_character_id || '';
+  }
+
+  // Moderation-only per-post settings (post editor's spoiler), carried as
+  // metadata.post_settings by the edit hook. Only the toggles the spoiler
+  // actually showed are present, and only a `true` value is sent — an
+  // absent key means "untouched" on the server, so an edit that never
+  // opened the spoiler leaves the stored flags alone. The server refuses
+  // the flags from non-staff and rejects the game exclusion outside a
+  // game topic.
+  if (metadata?.post_settings) {
+    for (const key of ['hide_edited_note', 'hide_char_count_chip', 'exclude_from_game_count']) {
+      if (metadata.post_settings[key] === true) body[key] = true;
+      else if (metadata.post_settings[key] === false) body[key] = false;
+    }
   }
 
   const res = await sendApi(`/api/aerun/posts/${postId}`, {

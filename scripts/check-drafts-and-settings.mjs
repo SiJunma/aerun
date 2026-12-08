@@ -113,7 +113,7 @@ check(
 // picked mask is the second-to-last thing sent, not which local variable holds
 // the text.
 check(
-  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId\);[\s\S]{0,400}setMyDraft\(decorateDraft\(saved/.test(code.topicPage),
+  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, postSettings\);[\s\S]{0,400}setMyDraft\(decorateDraft\(saved/.test(code.topicPage),
   'handleSaveDraft must call setMyDraft after saving — the card renders from this state, so a ' +
     'silent write leaves the page claiming the draft does not exist until a manual reload'
 );
@@ -169,12 +169,12 @@ check(
     'let the others drift)'
 );
 check(
-  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId\)/.test(code.topicPage),
+  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, postSettings\)/.test(code.topicPage),
   'handleSaveDraft must send the picked mask — the composer already knows it and the server needs ' +
     'it to stamp the draft row'
 );
 check(
-  /await saveTopicDraft\(\s*id,\s*editContent\.trim\(\),\s*editCharacterId,\s*myDraft\?\.rolls \|\| undefined\s*\)/.test(code.topicPage),
+  /await saveTopicDraft\(\s*id,\s*editContent\.trim\(\),\s*editCharacterId,\s*myDraft\?\.rolls \|\| undefined,\s*postSettings\s*\)/.test(code.topicPage),
   'handleUpdateDraft must send the edited mask — editing a draft under a different identity and ' +
     'keeping the previous one is the same bug on the update path'
 );
@@ -186,7 +186,7 @@ check(
 // them exactly once, inside the publish command (forum.RollDraftDice).
 // Rolling at save-time froze a value the author was still allowed to change.
 check(
-  /const saved = await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId\)/.test(code.topicPage),
+  /const saved = await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, postSettings\)/.test(code.topicPage),
   'handleSaveDraft must store the RAW body (no client-side throw) — the ' +
     'dice roll happens at publication, server-side'
 );

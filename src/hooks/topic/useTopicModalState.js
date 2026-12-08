@@ -96,7 +96,11 @@ export const useTopicModalState = ({
     }));
   }, [setModalState]);
 
-  const handleSaveEdit = useCallback(async (postId, extraTopicUpdates) => {
+  // PostInlineEditor hands the collected settings as one object,
+  // { topic, post }: the topic half (display + special settings, first
+  // post only) rides in updateTopic below, the post half (per-post
+  // settings) rides in the post edit itself.
+  const handleSaveEdit = useCallback(async (postId, { topic: extraTopicUpdates, post: postSettings } = {}) => {
     if (modalState.savingEdit) return;
     const trimmedContent = modalState.editContent.trim();
     if (!trimmedContent) {
@@ -122,6 +126,7 @@ export const useTopicModalState = ({
         postId,
         content: trimmedContent,
         characterId: topic?.forbid_mask_posts ? undefined : modalState.editCharacterId,
+        postSettings,
         existingRolls: post?.rolls || {},
       });
 

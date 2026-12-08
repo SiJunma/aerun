@@ -36,6 +36,7 @@ export const useTopicMutations = ({
     _selectedChar,
     guestNickname,
     tempId: providedTempId,
+    postSettings,
     onSuccess,
     onError
   }) => {
@@ -66,7 +67,12 @@ export const useTopicMutations = ({
         topic_id: topicId,
         content: savedReplyContent,
         character_id: selectedCharacterId || null,
-        guest_nickname: !currentUser ? (guestNickname?.trim() || undefined) : undefined
+        guest_nickname: !currentUser ? (guestNickname?.trim() || undefined) : undefined,
+        // Moderation-only per-post settings, collected from the reply
+        // composer's spoiler. Absent for non-staff — the server refuses
+        // them from anyone else.
+        ...(postSettings?.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+        ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {})
       };
 
       const serverPost = await createPost(payload, idempotencyKey);
@@ -113,6 +119,7 @@ export const useTopicMutations = ({
     postId,
     content,
     characterId,
+    postSettings,
     existingRolls: _existingRolls
   }) => {
     if (!content?.trim()) return null;
@@ -124,6 +131,12 @@ export const useTopicMutations = ({
       const metadata = {};
       if (characterId !== undefined) {
         metadata.author_character_id = characterId || '';
+      }
+      // Moderation-only per-post settings, collected from the editor's
+      // spoiler. Only the shown toggles are present; an absent key means
+      // "untouched" on the server.
+      if (postSettings) {
+        metadata.post_settings = postSettings;
       }
       const updated = await updatePost(postId, content.trim(), metadata);
 

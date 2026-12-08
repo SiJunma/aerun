@@ -184,8 +184,13 @@ func (f userPostFilter) expr() dbx.Expression {
 	switch {
 	case f.game:
 		// Same spelling as the game counters (`is_game_topic = true`): a NULL
-		// (a topic predating the field) is not a game topic.
-		return dbx.NewExp("topic_id IN (SELECT id FROM " + topicsCollectionName + " WHERE is_game_topic = true)")
+		// (a topic predating the field) is not a game topic. Unlike the
+		// counter, the filter DOES include the opening post — it is a
+		// message in a game topic. But a post excluded from the game count
+		// (`exclude_from_game_count`) is excluded here too, so the filter
+		// and the counter never disagree about a post.
+		return dbx.NewExp("topic_id IN (SELECT id FROM " + topicsCollectionName + " WHERE is_game_topic = true)" +
+			" AND (exclude_from_game_count = false OR exclude_from_game_count IS NULL)")
 	case f.characterID != "":
 		return dbx.HashExp{"author_character_id": f.characterID}
 	case f.account:

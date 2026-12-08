@@ -53,6 +53,10 @@ func draftPayload(r *core.Record) map[string]any {
 	if rolls, err := decodeRolls(r.Get("rolls")); err == nil && len(rolls) > 0 {
 		payload["rolls"] = rolls
 	}
+	// Per-post settings, so the draft editor can pre-fill its toggles with
+	// the stored values. No hide_edited_note: a draft has no edited mark.
+	payload["hide_char_count_chip"] = r.GetBool("hide_char_count_chip")
+	payload["exclude_from_game_count"] = r.GetBool("exclude_from_game_count")
 	return payload
 }
 
@@ -91,6 +95,14 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		// A draft is published by promoting the row verbatim, so a throw lost
 		// here is a throw lost for good.
 		Rolls map[string]any `json:"rolls"`
+		// HideCharCountChip hides the character-count chip on this post once
+		// published. ExcludeFromGameCount excludes it from the game-post
+		// counter. Both are moderation-only (canEditPostSettings); a
+		// non-staff caller sending true is refused, not silently ignored.
+		// The exclusion is only accepted in a game topic — see
+		// createPostForm for why a stale flag must never be planted.
+		HideCharCountChip    bool `json:"hide_char_count_chip"`
+		ExcludeFromGameCount bool `json:"exclude_from_game_count"`
 	}
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("invalid JSON body")
@@ -124,6 +136,14 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		}
 		if topic.GetBool("forbid_mask_posts") && strings.TrimSpace(form.CharacterID) != "" {
 			return 0, nil, forbiddenError("mask posts are forbidden in this topic")
+		}
+		// Per-post settings are moderation-only, and the game exclusion only
+		// makes sense in a game topic (see createPostForm).
+		if (form.HideCharCountChip || form.ExcludeFromGameCount) && !canEditPostSettings(acc) {
+			return 0, nil, forbiddenError("you cannot change post settings")
+		}
+		if form.ExcludeFromGameCount && !topic.GetBool("is_game_topic") {
+			return 0, nil, validationError("post can only be excluded from the game count in a game topic")
 		}
 		if !topic.GetBool("forbid_dice") {
 			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
@@ -178,6 +198,11 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 			characterID = resolved
 		}
 		post.Set("author_character_id", characterID)
+
+		// Per-post settings, gated above: a draft is a post row, so the
+		// flags ride on it and survive publication verbatim.
+		post.Set("hide_char_count_chip", form.HideCharCountChip)
+		post.Set("exclude_from_game_count", form.ExcludeFromGameCount)
 
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to save draft", err)
@@ -467,10 +492,12 @@ func publishDraftHandler(e *core.RequestEvent) error {
 
 		// Publishing turns a draft into a real post, so the author's post count
 		// moves now — the draft was deliberately not counted before this.
+		// An excluded draft never counted, so publishing it moves no game
+		// counter.
 		if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 			return 0, nil, err
 		}
-		if topic.GetBool("is_game_topic") {
+		if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
 			if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
 				return 0, nil, err
 			}

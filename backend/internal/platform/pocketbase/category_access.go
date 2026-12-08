@@ -550,6 +550,7 @@ func listForumStatsHandler(e *core.RequestEvent) error {
 				"FROM " + postsCollectionName + " p " +
 				"JOIN " + topicsCollectionName + " t ON t.id = p.topic_id " +
 				"WHERE t.is_game_topic = true AND (p.is_draft = false OR p.is_draft IS NULL)" +
+				" AND (p.exclude_from_game_count = false OR p.exclude_from_game_count IS NULL)" +
 				") SELECT COUNT(*) FROM ranked WHERE rn > 1",
 		).Row(&gamePosts); err == nil {
 			stats["totalGamePosts"] = int(gamePosts)
