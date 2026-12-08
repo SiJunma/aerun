@@ -1108,7 +1108,6 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
             key={index}
             src={url}
             alt={code}
-            title={code}
             loading="lazy"
             className="bbcode-smile"
             onError={(e) => {
