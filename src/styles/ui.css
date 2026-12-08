@@ -750,6 +750,208 @@
   padding: 0;
 }
 
+/* ── Dropdown menu (`.ui-dropdown`) ────────────────────────────────────────── */
+/* Universal dropdown primitive, reused by every surface that renders a
+   button + menu (navbar user/guest menus first). The base carries the full
+   look as actually rendered by the old Bootstrap markup (index.css
+   .dropdown-menu/.dropdown-item overrides, dark glass panel in every
+   theme); contexts layer only their delta on top (`.ui-dropdown.forum-*`).
+   Open state is `.is-open` on the wrapper. */
+
+.ui-dropdown {
+  position: relative;
+}
+
+.ui-dropdown__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  /* A native <button> does not inherit font-size/line-height from body the
+     way the old .nav-link anchor did — pin the values. */
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ui-dropdown__toggle:hover,
+.ui-dropdown__toggle:focus {
+  color: #f8f9fa;
+  text-decoration: none;
+}
+
+/* Caret: Bootstrap .dropdown-toggle::after, with the index.css caret
+   visibility fix that forces it white on dark navbars. Toggles that must
+   not show one carry .no-caret (index.css hides their ::after). */
+.ui-dropdown__toggle::after {
+  display: inline-block;
+  margin-left: 0.255em;
+  vertical-align: 0.255em;
+  content: "";
+  border-top: 0.3em solid;
+  border-right: 0.3em solid transparent;
+  border-bottom: 0;
+  border-left: 0.3em solid transparent;
+}
+
+.ui-dropdown__toggle:not(.no-caret)::after {
+  border-top-color: rgba(255, 255, 255, 0.7);
+}
+
+[data-theme='dark'] .ui-dropdown__toggle:not(.no-caret)::after {
+  border-top-color: rgba(255, 255, 255, 0.55);
+}
+
+.ui-dropdown__menu {
+  position: absolute;
+  top: 100%;
+  margin-top: 0.125rem;
+  right: 0;
+  left: auto;
+  z-index: 1000;
+  display: none;
+  min-width: 170px;
+  padding: 0.35rem;
+  margin-right: 0;
+  margin-bottom: 0;
+  margin-left: 0;
+  font-size: 1rem;
+  color: var(--text-color);
+  text-align: left;
+  list-style: none;
+  background-color: var(--nav-bg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.ui-dropdown.is-open .ui-dropdown__menu {
+  display: block;
+}
+
+.ui-dropdown__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.9rem;
+  clear: both;
+  font-weight: 400;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  background-color: transparent;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 0.5rem;
+  transition: all 0.15s ease;
+}
+
+.ui-dropdown__item:hover,
+.ui-dropdown__item:focus {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
+}
+
+.ui-dropdown__item.is-selected {
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.ui-dropdown__divider {
+  height: 0;
+  margin: 0.35rem 0.5rem;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  opacity: 1;
+}
+
+.ui-dropdown__check {
+  width: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+/* ── Count badge (`.ui-badge`) ─────────────────────────────────────────────── */
+/* Small pill counter that sits on an icon link. Variants: --dot (empty dot).
+   Colours are the Bootstrap danger values as actually rendered. */
+
+.ui-badge {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  display: inline-block;
+  padding: 2px 4px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--nav-badge-danger-text);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 50rem;
+  background-color: var(--nav-badge-danger-bg);
+  min-width: 16px;
+}
+
+.ui-badge--dot {
+  top: 3px;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  min-width: 0;
+  padding: 0;
+  font-size: 0.75em;
+  line-height: 1;
+  background-color: var(--nav-badge-danger-bg);
+}
+
+/* ── Avatar (`.ui-avatar`) ─────────────────────────────────────────────────── */
+/* Round-cropped user image. Sizes are contextual deltas on top of this base
+   (the navbar uses 32px). */
+
+.ui-avatar {
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* ── Icon link (`.ui-icon-link`) ───────────────────────────────────────────── */
+/* Icon-only link/button on a dark surface: 75% opacity, brightens on hover
+   (the index.css .hover-opacity-100 filter, copied literally). */
+
+.ui-icon-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0.25rem;
+  color: #f8f9fa;
+  text-decoration: none;
+  opacity: 0.75;
+  transition: opacity 0.2s ease;
+}
+
+.ui-icon-link:hover,
+.ui-icon-link:focus {
+  color: #f8f9fa;
+  text-decoration: none;
+  filter: brightness(1.2);
+}
+
 /* Pack import report (shared by the stickers and reactions admin tabs) */
 .ui-pack-report {
   display: flex;

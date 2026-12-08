@@ -24,6 +24,19 @@ body {
    --forum-header-border: rgba(255, 255, 255, 0.1);
    --forum-name-color: var(--forum-header-text);
    --nav-admin-color: #ffc107;
+   /* Navbar badge / maintenance colors (Sprint B step 8): warning yellow is
+      --nav-admin-color reused, danger is Bootstrap's #dc3545 (constant in all
+      themes), and the maintenance text/dot is the Bootstrap dark text #212529
+      — the black that always sat on the yellow, in every theme. */
+   --nav-badge-danger-bg: #dc3545;
+   --nav-badge-danger-text: #ffffff;
+   --nav-maintenance-text: #212529;
+   /* Bootstrap .border-secondary .border-opacity-25 as actually rendered
+      (index.css utilities over the light Bootstrap variables in every
+      theme): rgba(var(--bs-secondary-rgb), 0.25), --bs-secondary-rgb is
+      108,117,125 in :root. Used for the header bottom border and the
+      mobile guest-section divider. */
+   --nav-border-secondary-25: rgba(108, 117, 125, 0.25);
    --nav-link-color: rgba(255, 255, 255, 0.55);
    --nav-link-hover-color: #ffffff;
    --nav-link-active-color: #ffffff;
