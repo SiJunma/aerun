@@ -137,24 +137,27 @@ func forumName(app core.App, lang string) string {
 func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 	settings := loadForumSettings(app)
 	snapshot := map[string]any{
-		"forumName":             forumName(app, ""),
-		"headerHtml":            readPlainString(app, "header_html"),
-		"customFooterHtml":      readPlainString(app, "custom_footer_html"),
-		"registrationEnabled":   !settings.MaintenanceMode && settings.RegistrationEnabled,
-		"maintenanceMode":       settings.MaintenanceMode,
-		"requireApproval":       settings.RequireApproval,
-		"whitelistMode":         settings.WhitelistMode,
-		"maxCharsPerPost":       settings.MaxCharsPerPost,
-		"postsPerPage":          settings.PostsPerPage,
-		"topicsPerPage":         settings.TopicsPerPage,
-		"maxPostsPerTopic":      settings.MaxPostsPerTopic,
-		"maxCharactersPerUser":  settings.MaxCharactersPerUser,
-		"enableReputation":      settings.EnableReputation,
-		"reputationStyle":       settings.ReputationStyle,
-		"enableCharacters":      settings.EnableCharacters,
-		"enableDice":            settings.EnableDice,
-		"enableReactions":       settings.EnableReactions,
-		"enableGameTopics":      settings.EnableGameTopics,
+		"forumName":            forumName(app, ""),
+		"headerHtml":           readPlainString(app, "header_html"),
+		"customFooterHtml":     readPlainString(app, "custom_footer_html"),
+		"registrationEnabled":  !settings.MaintenanceMode && settings.RegistrationEnabled,
+		"maintenanceMode":      settings.MaintenanceMode,
+		"requireApproval":      settings.RequireApproval,
+		"whitelistMode":        settings.WhitelistMode,
+		"maxCharsPerPost":      settings.MaxCharsPerPost,
+		"postsPerPage":         settings.PostsPerPage,
+		"topicsPerPage":        settings.TopicsPerPage,
+		"maxPostsPerTopic":     settings.MaxPostsPerTopic,
+		"maxCharactersPerUser": settings.MaxCharactersPerUser,
+		"enableReputation":     settings.EnableReputation,
+		"reputationStyle":      settings.ReputationStyle,
+		"enableCharacters":     settings.EnableCharacters,
+		"enableDice":           settings.EnableDice,
+		"enableReactions":      settings.EnableReactions,
+		"enableGameTopics":     settings.EnableGameTopics,
+		// Global gate for the "(edited …)" mark: when false, the mark is
+		// hidden everywhere, whatever the topic's own setting says.
+		"showEditedNote":        settings.ShowEditedNote,
 		"allowGifAvatars":       settings.AllowGifAvatars,
 		"allowGifInPosts":       settings.AllowGifInPosts,
 		"allowUserCustomDesign": settings.AllowUserCustomDesign,
@@ -238,6 +241,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableDice            *bool   `json:"enableDice"`
 			EnableReactions       *bool   `json:"enableReactions"`
 			EnableGameTopics      *bool   `json:"enableGameTopics"`
+			ShowEditedNote        *bool   `json:"showEditedNote"`
 			AllowGifAvatars       *bool   `json:"allowGifAvatars"`
 			AllowGifInPosts       *bool   `json:"allowGifInPosts"`
 			AllowUserCustomDesign *bool   `json:"allowUserCustomDesign"`
@@ -390,6 +394,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnableGameTopics != nil {
 				v := *body.EnableGameTopics
 				set("enableGameTopics", func() { record.Set("enable_game_topics", v) })
+			}
+			if body.ShowEditedNote != nil {
+				v := *body.ShowEditedNote
+				set("showEditedNote", func() { record.Set("show_edited_note", v) })
 			}
 			if body.AllowGifAvatars != nil {
 				v := *body.AllowGifAvatars

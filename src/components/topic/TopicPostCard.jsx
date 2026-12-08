@@ -368,7 +368,7 @@ export const TopicPostCard = ({
                     <Timestamp date={post.created_at} className="post-date" />
                   </a>
                 )}
-                {post.edited_at && !post._isOptimistic && topic?.show_edited_note !== false && (
+                {post.edited_at && !post._isOptimistic && settings?.showEditedNote !== false && topic?.show_edited_note !== false && (
                   <span className="post-edited-badge">
                     {`(${t('forum.edited_label')} `}<Timestamp date={post.edited_at} />)
                   </span>

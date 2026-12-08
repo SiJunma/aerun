@@ -57,17 +57,21 @@ type forumSettings struct {
 	// than in a second struct so there is exactly one read of the settings row:
 	// the access guards, the API snapshot and the mail templates all take their
 	// answer from this one function.
-	RegistrationEnabled   bool
-	RequireApproval       bool
-	WhitelistMode         bool
-	MaintenanceMode       bool
-	MaxCharsPerPost       int
-	EnableReputation      bool
-	ReputationStyle       string
-	EnableCharacters      bool
-	EnableDice            bool
-	EnableReactions       bool
-	EnableGameTopics      bool
+	RegistrationEnabled bool
+	RequireApproval     bool
+	WhitelistMode       bool
+	MaintenanceMode     bool
+	MaxCharsPerPost     int
+	EnableReputation    bool
+	ReputationStyle     string
+	EnableCharacters    bool
+	EnableDice          bool
+	EnableReactions     bool
+	EnableGameTopics    bool
+	// ShowEditedNote is the global gate for the "(edited …)" mark on posts:
+	// when it is off, the mark is hidden everywhere, even in topics whose
+	// own show_edited_note allows it.
+	ShowEditedNote        bool
 	AllowGifAvatars       bool
 	AllowGifInPosts       bool
 	AllowUserCustomDesign bool
@@ -206,14 +210,17 @@ func loadForumSettings(app core.App) forumSettings {
 		// after the move. Registration and every feature stay ON: defaulting a
 		// feature OFF would silently delete it from every deployment that
 		// upgraded without anyone opening the panel.
-		RegistrationEnabled:   true,
-		RequireApproval:       true,
-		MaxCharsPerPost:       defaultMaxCharsPerPost,
-		EnableReputation:      true,
-		ReputationStyle:       "both",
-		EnableCharacters:      true,
-		EnableDice:            true,
-		EnableReactions:       true,
+		RegistrationEnabled: true,
+		RequireApproval:     true,
+		MaxCharsPerPost:     defaultMaxCharsPerPost,
+		EnableReputation:    true,
+		ReputationStyle:     "both",
+		EnableCharacters:    true,
+		EnableDice:          true,
+		EnableReactions:     true,
+		// The "(edited …)" mark shows by default, as it always did; the
+		// admin turns it off explicitly, it is never off by upgrade.
+		ShowEditedNote:        true,
 		AllowGifAvatars:       true,
 		AllowGifInPosts:       true,
 		AllowUserCustomDesign: true,
@@ -245,6 +252,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableDice = record.GetBool("enable_dice")
 	settings.EnableReactions = record.GetBool("enable_reactions")
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
+	settings.ShowEditedNote = record.GetBool("show_edited_note")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")

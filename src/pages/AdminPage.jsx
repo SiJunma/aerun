@@ -919,6 +919,7 @@ const AdminPage = () => {
     enableCharacters: true,
     enableDice: true,
     enableGameTopics: false,
+    showEditedNote: true,
     enableReactions: true,
     allowGifAvatars: true,
     allowGifInPosts: true,
@@ -978,6 +979,7 @@ const AdminPage = () => {
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
           enableGameTopics: data.enableGameTopics ?? false,
+          showEditedNote: data.showEditedNote ?? true,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
           reputationStyle: data.reputationStyle || 'both',
@@ -1991,7 +1993,7 @@ const AdminPage = () => {
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
     'enableCharacters', 'enableDice', 'enableGameTopics', 'enableReactions', 'enableReputation',
-    'reputationStyle', 'allowGifAvatars', 'allowGifInPosts',
+    'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
   ];
   const SECURITY_SETTINGS_KEYS = [
     'maxCharsPerPost', 'postsPerPage', 'topicsPerPage', 'maxCharactersPerUser',
@@ -2038,6 +2040,17 @@ const AdminPage = () => {
             />
             <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
               {t('admin.settings.enable_game_topics_help')}
+            </div>
+            <Form.Check
+              type="switch"
+              id="edited-note-switch"
+              label={t('admin.settings.show_edited_note')}
+              className="mb-3 fw-bold"
+              checked={settings.showEditedNote}
+              onChange={(e) => setSettings({ ...settings, showEditedNote: e.target.checked })}
+            />
+            <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
+              {t('admin.settings.show_edited_note_help')}
             </div>
             <Form.Check
               type="switch"

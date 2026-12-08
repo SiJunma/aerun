@@ -40,6 +40,12 @@ func TestGetGlobalSettingsPublic(t *testing.T) {
 		if _, ok := resp.Settings["postsPerPage"]; !ok {
 			t.Fatalf("%q: settings must contain postsPerPage", who)
 		}
+		// The "(edited …)" mark shows by default: the global gate ships
+		// ON, an admin turns it off explicitly, it is never off by
+		// upgrade — so the public snapshot must carry it as true here.
+		if v, ok := resp.Settings["showEditedNote"]; !ok || v != true {
+			t.Fatalf("%q: settings must contain showEditedNote=true, got %v", who, resp.Settings["showEditedNote"])
+		}
 	}
 }
 
