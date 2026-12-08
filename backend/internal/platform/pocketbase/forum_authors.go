@@ -284,6 +284,23 @@ func resolveAuthorCharacter(app core.App, ownerID string, requested string) (str
 	return stored, nil
 }
 
+// resolveAuthorCharacterInTopic applies topic-level `forbid_mask_posts` on top
+// of resolveAuthorCharacter. A caller that explicitly submitted a mask (e.g.
+// from a stale open tab) is refused; an empty request resolves to account ("")
+// without falling back to `users.last_selected_character_id`.
+func resolveAuthorCharacterInTopic(app core.App, ownerID, requested string, forbidMaskPosts bool) (string, error) {
+	if !loadForumSettings(app).EnableCharacters {
+		return "", nil
+	}
+	if forbidMaskPosts {
+		if strings.TrimSpace(requested) != "" {
+			return "", forbiddenError("mask posts are forbidden in this topic")
+		}
+		return "", nil
+	}
+	return resolveAuthorCharacter(app, ownerID, requested)
+}
+
 // collectAuthorIDs returns the non-empty user_id values of the nested
 // AuthorRef DTO across payloads, which is the input loadAuthorDisplays wants.
 // loadAuthorDisplays deduplicates.

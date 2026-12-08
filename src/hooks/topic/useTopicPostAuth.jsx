@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+import React, { useCallback } from 'react';
 import ForumCharacterBadge from '../../components/common/ForumCharacterBadge';
 import ForumRoleBadge from '../../components/common/ForumRoleBadge';
+import { buildPostQuoteText } from '../../utils/quote';
 
 /**
  * useTopicPostAuth: Custom hook for author-related helpers and post quoting.
@@ -20,30 +21,6 @@ export const useTopicPostAuth = ({
   setReplyPlacement,
   _lang,
 }) => {
-  const stripQuotes = useCallback((text) => {
-    if (!text) return '';
-    let result = '';
-    let depth = 0;
-    const regex = /\[(\/?)(quote)(?:[\s=][^\]]*)?\]/gi;
-    let match;
-    let lastIndex = 0;
-    while ((match = regex.exec(text)) !== null) {
-      if (depth === 0) {
-        result += text.substring(lastIndex, match.index);
-      }
-      if (match[1] === '/') {
-        depth = Math.max(0, depth - 1);
-      } else {
-        depth++;
-      }
-      lastIndex = regex.lastIndex;
-    }
-    if (depth === 0) {
-      result += text.substring(lastIndex);
-    }
-    return result.trim();
-  }, []);
-
   const getLiveAuthorDisplayName = useCallback((post) => {
     if (!post) return '';
     if (post.author?.user_id === currentUser?.uid) {
@@ -136,28 +113,8 @@ export const useTopicPostAuth = ({
   }, [currentUser, hasPermission, PERMISSIONS]);
 
   const handleQuote = useCallback((post) => {
-    const selectedText = window.getSelection().toString().trim();
     const author = getLiveAuthorDisplayName(post) || post.author?.display_name || 'User';
-    let content = selectedText || post.content;
-
-    if (post.rolls) {
-      content = content.replace(/\[roll=([a-z0-9_]+)\]/gi, (match, rId) => {
-        const r = post.rolls[rId];
-        if (r) {
-          // The stored throw shape is {id, sides, value, type} — value/sides,
-          // not the nonexistent notation/total pair.
-          return `[b]🎲 ${r.comment ? r.comment + ': ' : ''}${r.value} из ${r.sides}[/b]`;
-        }
-        return match;
-      });
-    }
-
-    const cleanContent = stripQuotes(content);
-    // The author sits inside the quoted positional value: a `]` would cut
-    // the tag short and an `=` would make the parser read the whole value
-    // as named params, losing the author (and the post link) entirely.
-    const safeAuthor = author.replace(/[\]\r\n=]/g, '');
-    const quote = `[quote="#p${post.id},t${topicId},${safeAuthor}"]\n${cleanContent}\n[/quote]\n`;
+    const quote = buildPostQuoteText({ post, topicId, authorName: author });
 
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';
@@ -172,7 +129,7 @@ export const useTopicPostAuth = ({
         isCollapsed: false,
       });
     }
-  }, [getLiveAuthorDisplayName, setReplyContent, setReplyPlacement, topicId, stripQuotes]);
+  }, [getLiveAuthorDisplayName, setReplyContent, setReplyPlacement, topicId]);
 
   const handleQuoteAuthor = useCallback((authorName, postId) => {
     if (!authorName) return;

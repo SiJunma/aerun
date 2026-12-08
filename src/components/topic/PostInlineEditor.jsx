@@ -1,8 +1,10 @@
 import React, { useRef } from 'react';
-import { User, Keyboard } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
 import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
+import TopicExtendedSettingsSpoilers from './TopicExtendedSettingsSpoilers';
+import PostSettingsSpoiler from './PostSettingsSpoiler';
 
 /**
  * PostInlineEditor: Inline editor for editing existing posts and drafts.
@@ -10,6 +12,7 @@ import Button from '../common/Button';
  * rich formatting, dice roller, and keyboard shortcuts.
  */
 export const PostInlineEditor = ({
+  post = null,
   isFirstPost = false,
   isDraft = false,
   canChangeMask = true,
@@ -17,27 +20,51 @@ export const PostInlineEditor = ({
   setEditTopicTitle,
   editTopicDescription = '',
   setEditTopicDescription,
-  editPinFirstPost = false,
-  setEditPinFirstPost,
   editCharacterId = '',
   setEditCharacterId,
   characters = [],
   user,
   profile,
+  settings,
+  topic,
   editContent = '',
   setEditContent,
   computedMaxChars,
+  minChars = 0,
   hasPermission,
   PERMISSIONS,
   category,
   onSave,
   onCancel,
   isSaving = false,
+  showToast,
   t,
 }) => {
   const editorRef = useRef(null);
-  const canUseMasks = user && hasPermission?.(PERMISSIONS.USE_MASKS, { category });
-  const canUseDice = hasPermission?.(PERMISSIONS.USE_DICE, { category });
+  const spoilersRef = useRef(null);
+  const postSpoilersRef = useRef(null);
+  const canUseMasks = user && hasPermission?.(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
+  const masksForbiddenByTopic = Boolean(topic?.forbid_mask_posts);
+  const canUseDice = settings?.enableDice !== false && !topic?.forbid_dice && hasPermission?.(PERMISSIONS.USE_DICE, { category });
+
+  // One Save for the whole form: the settings spoilers (first post only)
+  // and the post-settings spoiler have no Save buttons of their own —
+  // their values are collected here and handed to onSave together with
+  // the post edit, as { topic, post }. Either half is undefined when its
+  // spoiler did not render (topic settings only exist on the first post;
+  // post settings only for staff, see PostSettingsSpoiler).
+  const handleSaveAll = () => {
+    const collected = spoilersRef.current?.collectSettings?.();
+    if (collected?.error) {
+      showToast?.(t(`forum.${collected.error}`), 'danger');
+      return;
+    }
+    const postCollected = postSpoilersRef.current?.collectSettings?.();
+    onSave({
+      topic: collected ? { ...collected.display, ...(collected.special || {}) } : undefined,
+      post: postCollected && Object.keys(postCollected).length > 0 ? postCollected : undefined,
+    });
+  };
 
   return (
     <div className="topic-post-editor topic-post-editor--with-spacing">
@@ -71,20 +98,6 @@ export const PostInlineEditor = ({
               placeholder={t('forum.short_description_placeholder')}
             />
           </div>
-          {setEditPinFirstPost && (
-            <div className="topic-post-editor__pin">
-              <input
-                type="checkbox"
-                id="editPinFirstPost"
-                className="topic-select-input"
-                checked={editPinFirstPost}
-                onChange={(e) => setEditPinFirstPost(e.target.checked)}
-              />
-              <label htmlFor="editPinFirstPost">
-                {t('forum.pin_first_post')}
-              </label>
-            </div>
-          )}
         </div>
       )}
 
@@ -93,7 +106,7 @@ export const PostInlineEditor = ({
           {/* Mask re-filing is the AUTHOR's decision: the server ignores the
               character_id of a non-author edit, so the picker is hidden for
               moderated edits of other members' posts. */}
-          {canUseMasks && canChangeMask && (
+          {canUseMasks && canChangeMask && !masksForbiddenByTopic && (
             <MaskPicker
               value={editCharacterId}
               onChange={setEditCharacterId}
@@ -105,6 +118,11 @@ export const PostInlineEditor = ({
               className="topic-mask-picker--inline"
               aria-label={t('forum.post_as')}
             />
+          )}
+          {canUseMasks && canChangeMask && masksForbiddenByTopic && (
+            <span className="topic-mask-disabled-hint">
+              {t('forum.masks_forbidden_in_topic')}
+            </span>
           )}
 
           <Button
@@ -129,19 +147,47 @@ export const PostInlineEditor = ({
           rows={6}
           minHeight="210px"
           maxLength={computedMaxChars}
+          minLength={!isFirstPost ? minChars : 0}
           autoFocus={true}
           showDice={canUseDice}
           isEdit={true}
           hideHotkeysButton={true}
-          onSubmit={onSave}
+          onSubmit={handleSaveAll}
         />
       </div>
+
+      {isFirstPost && !isDraft && topic && (
+        <TopicExtendedSettingsSpoilers
+          ref={spoilersRef}
+          topic={topic}
+          category={category}
+          user={user}
+          profile={profile}
+          settings={settings}
+          hasPermission={hasPermission}
+          PERMISSIONS={PERMISSIONS}
+          t={t}
+        />
+      )}
+
+      <PostSettingsSpoiler
+        ref={postSpoilersRef}
+        post={post}
+        topic={topic}
+        settings={settings}
+        profile={profile}
+        hasPermission={hasPermission}
+        PERMISSIONS={PERMISSIONS}
+        isFirstPost={isFirstPost}
+        isDraft={isDraft}
+        t={t}
+      />
 
       <div className="topic-post-editor__actions">
         <Button
           type="button"
           variant="primary"
-          onClick={onSave}
+          onClick={handleSaveAll}
           disabled={isSaving}
         >
           {isSaving

@@ -116,10 +116,10 @@ func loadReadableTopicTitles(app core.App, topicIDs []string, allowedCategoryIDs
 
 // userPostFilter is the parsed form of the `filter` parameter on this endpoint.
 //
-// The dropdown offers three axes — everything, the account itself, and one mask
-// — and the client used to send the chosen one as a parameter that fetchUserPosts
-// dropped on the floor (`_postFilter`), so picking a mask relabelled an
-// identical list.
+// The dropdown offers four axes — everything, the account itself, one mask,
+// and game topics — and the client used to send the chosen one as a parameter
+// that fetchUserPosts dropped on the floor (`_postFilter`), so picking a mask
+// relabelled an identical list.
 //
 // The filter has to be applied HERE rather than in the browser, for the same
 // reason the topic title is resolved here: this endpoint is PAGINATED. Filtering
@@ -132,6 +132,10 @@ type userPostFilter struct {
 	account bool
 	// characterID restricts the read to posts written under that one mask.
 	characterID string
+	// game restricts the read to posts in topics flagged as game topics.
+	// The opening post counts: the filter lists messages written in game
+	// topics, it is not the game-post counter (which counts replies only).
+	game bool
 }
 
 // parseUserPostFilter validates the raw `filter` parameter.
@@ -146,6 +150,8 @@ func parseUserPostFilter(raw string) (userPostFilter, error) {
 		return userPostFilter{}, nil
 	case raw == "account":
 		return userPostFilter{account: true}, nil
+	case raw == "game":
+		return userPostFilter{game: true}, nil
 	case strings.HasPrefix(raw, "char_"):
 		id := strings.TrimSpace(strings.TrimPrefix(raw, "char_"))
 		// isValidDerivedID is this package's record-id shape check (exactly 15
@@ -168,8 +174,23 @@ func parseUserPostFilter(raw string) (userPostFilter, error) {
 // else's at write time. Naming another member's mask therefore matches nothing
 // on this profile — an empty list, which discloses less than a 404 would, and
 // cannot be turned into a probe for whether that mask exists.
+//
+// The game filter is an extra AND on top of the caller's readable-category
+// scope in listUserPostsHandler, never a replacement for it: a game post in a
+// category the viewer may not read stays invisible, and its title stays
+// unresolved, exactly as in the unfiltered list. The same scope feeds the
+// count, so `total` never advertises hidden game posts either.
 func (f userPostFilter) expr() dbx.Expression {
 	switch {
+	case f.game:
+		// Same spelling as the game counters (`is_game_topic = true`): a NULL
+		// (a topic predating the field) is not a game topic. Unlike the
+		// counter, the filter DOES include the opening post — it is a
+		// message in a game topic. But a post excluded from the game count
+		// (`exclude_from_game_count`) is excluded here too, so the filter
+		// and the counter never disagree about a post.
+		return dbx.NewExp("topic_id IN (SELECT id FROM " + topicsCollectionName + " WHERE is_game_topic = true)" +
+			" AND (exclude_from_game_count = false OR exclude_from_game_count IS NULL)")
 	case f.characterID != "":
 		return dbx.HashExp{"author_character_id": f.characterID}
 	case f.account:
@@ -297,6 +318,7 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	// Same per-reader redaction the topic feed applies — a master throw must not
 	// be readable through a profile just because it sits behind a different URL.
 	redactPostRolls(items, AccessFrom(e))
+	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// THE TOPIC TITLE, which the card links to.
 	//

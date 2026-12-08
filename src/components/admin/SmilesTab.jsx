@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Download,
+  PackagePlus,
   Pencil,
   Plus,
   SmilePlus,
@@ -21,6 +23,7 @@ import {
   adminUpdateSmileGroup,
   adminUpdateSmileItem,
   adminUploadSmileItem,
+  importSmilePack,
   resolveSmileUrl,
 } from '../../api/smiles';
 import ConfirmModal from '../common/ConfirmModal';
@@ -28,6 +31,7 @@ import ForumModal from '../common/ForumModal';
 import './SmilesTab.css';
 
 const MAX_SMILE_BYTES = 5 * 1024 * 1024;
+const MAX_SMILE_PACK_BYTES = 100 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -35,6 +39,30 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/gif',
 ]);
 const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
+
+const EXAMPLE_PACK_CONFIG = {
+  pack: 'Owls — Sample',
+  version: 1,
+  groups: [
+    {
+      slug: 'owls',
+      name: 'Owls',
+    },
+  ],
+  items: [
+    {
+      file: 'owls/owl_001.webp',
+      code: 'owl_001',
+      group: 'owls',
+      sort_order: 0,
+      enabled: true,
+    },
+    {
+      file: 'owls/owl_002.webp',
+      group: 'owls',
+    },
+  ],
+};
 
 const isValidSmileFile = (file) => {
   if (!file) return false;
@@ -60,6 +88,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
   const { showToast } = useToast();
   const { refreshDefaultSmiles } = useSmiles() || {};
   const fileInputRef = useRef(null);
+  const packInputRef = useRef(null);
 
   const [groups, setGroups] = useState([]);
   const [originalGroups, setOriginalGroups] = useState([]);
@@ -92,12 +121,19 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
     show: false,
     itemId: '',
     code: '',
+    groupId: '',
   });
   const [confirmState, setConfirmState] = useState({
     show: false,
     title: '',
     message: '',
     onConfirm: null,
+  });
+
+  const [packModal, setPackModal] = useState({
+    show: false,
+    file: null,
+    report: null,
   });
 
   const loadAll = useCallback(async () => {
@@ -422,6 +458,70 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
     }
   };
 
+  const openPackModal = () => {
+    setPackModal({ show: true, file: null, report: null });
+  };
+
+  const handlePickPackFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_SMILE_PACK_BYTES || !/\.zip$/i.test(file.name)) {
+      showToast(t('admin.smiles.error_pack_file'), 'danger');
+      e.target.value = '';
+      return;
+    }
+    setPackModal((prev) => ({
+      ...prev,
+      file,
+      report: null,
+    }));
+  };
+
+  const handleDownloadExampleConfig = () => {
+    const blob = new Blob([JSON.stringify(EXAMPLE_PACK_CONFIG, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'smiles.example.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportPackSubmit = async (e) => {
+    e.preventDefault();
+    if (!packModal.file) return;
+    // A pack import writes to the server at once, so it cannot merge with
+    // unsaved local edits — save or discard them first, or the reload below
+    // would wipe them.
+    if (pendingChanges > 0) {
+      showToast(t('admin.smiles.error_unsaved_changes'), 'danger');
+      return;
+    }
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('pack', packModal.file);
+      const report = await importSmilePack(fd);
+      setPackModal((prev) => ({ ...prev, file: null, report }));
+      if (packInputRef.current) {
+        packInputRef.current.value = '';
+      }
+      showToast(
+        t('admin.smiles.toast_pack_imported', { count: report?.imported?.length || 0 }),
+        'success'
+      );
+      await loadAll();
+    } catch (err) {
+      showToast(err?.message || t('admin.smiles.error_generic'), 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleToggleItemEnabled = (item) => {
     setGroups((prev) =>
       prev.map((g) =>
@@ -445,27 +545,61 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
       show: true,
       itemId: item.id,
       code: item.code,
+      groupId: item.group_id || item.group || selectedGroup?.id || '',
     });
   };
 
   const handleSaveItemModal = (e) => {
     e.preventDefault();
     const code = itemModal.code.trim();
-    if (!code) return;
-    setGroups((prev) =>
-      prev.map((g) =>
-        g.id === selectedGroup?.id
-          ? {
-              ...g,
-              items: (g.items || []).map((it) =>
-                it.id === itemModal.itemId
-                  ? { ...it, code, updated_at: new Date().toISOString() }
-                  : it
-              ),
-            }
-          : g
-      )
-    );
+    if (!code || !itemModal.groupId) return;
+    const targetGroupId = itemModal.groupId;
+    setGroups((prev) => {
+      let currentGroupId = null;
+      for (const g of prev) {
+        if ((g.items || []).some((it) => it.id === itemModal.itemId)) {
+          currentGroupId = g.id;
+          break;
+        }
+      }
+      const moving =
+        currentGroupId && currentGroupId !== targetGroupId
+          ? (prev.find((g) => g.id === currentGroupId)?.items || []).find(
+              (it) => it.id === itemModal.itemId
+            )
+          : null;
+      return prev.map((g) => {
+        if (g.id === currentGroupId && g.id === targetGroupId) {
+          return {
+            ...g,
+            items: (g.items || []).map((it) =>
+              it.id === itemModal.itemId
+                ? { ...it, code, updated_at: new Date().toISOString() }
+                : it
+            ),
+          };
+        }
+        if (g.id === currentGroupId) {
+          return { ...g, items: (g.items || []).filter((it) => it.id !== itemModal.itemId) };
+        }
+        if (g.id === targetGroupId && moving) {
+          return {
+            ...g,
+            items: [
+              ...(g.items || []),
+              {
+                ...moving,
+                code,
+                group: targetGroupId,
+                group_id: targetGroupId,
+                updated_at: new Date().toISOString(),
+              },
+            ],
+          };
+        }
+        return g;
+      });
+    });
     setItemModal((prev) => ({ ...prev, show: false }));
     setPendingChanges((c) => c + 1);
     showToast(t('admin.smiles.toast_item_updated'), 'success');
@@ -516,7 +650,11 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         }
       }
 
-      // 2. Новые группы
+      // 2. Новые группы (запоминаем local id -> реальный id для связок ниже).
+      // Раньше шаг 4 пропускал такие группы целиком (if (cg._local) continue),
+      // поэтому стикеры, загруженные в только что созданную группу, терялись
+      // при сохранении: группа создавалась, а её items никуда не уходили.
+      const idMap = new Map();
       for (const cg of groups) {
         if (cg._local) {
           const created = await adminCreateSmileGroup({
@@ -524,40 +662,69 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
             slug: cg.slug,
             enabled: cg.enabled,
           });
-          // Заменяем локальный id на реальный, чтобы последующие item-связки работали
-          setGroups((prev) =>
-            prev.map((g) =>
-              g.id === cg.id ? { ...g, id: created?.id || cg.id, _local: false } : g
-            )
-          );
-          if (created?.id) origById.set(created.id, cg);
+          if (created?.id) {
+            idMap.set(cg.id, created.id);
+            origById.set(created.id, cg);
+          }
         }
       }
+      const realGroupId = (gid) => idMap.get(gid) || gid;
 
-      // 3. Порядок групп (по id, исключая локальные без реального id)
-      const currOrder = groups
-        .filter((g) => !g._local)
-        .map((g) => g.id);
+      // 3. Порядок групп (по id, включая новые — с реальными id)
+      const currOrder = groups.map((g) => realGroupId(g.id));
       const origOrder = originalGroups
         .filter((g) => !g._local)
         .map((g) => g.id);
-      if (JSON.stringify(currOrder) !== JSON.stringify(origOrder)) {
+      if (
+        !currOrder.some((id) => String(id).startsWith('local-')) &&
+        JSON.stringify(currOrder) !== JSON.stringify(origOrder)
+      ) {
         await adminReorderSmileGroups(currOrder);
       }
 
-      // 4. Изменения внутри групп (name/slug/enabled + items)
+      // 4. Перенос items между группами: PATCH group_id (плюс code/enabled,
+      // если их тоже поменяли) — до пересчёта порядка, иначе reorder
+      // target-группы упадёт на проверке принадлежности item группе.
+      const origItemGroup = new Map();
+      const currItemIds = new Set();
+      for (const og of originalGroups) {
+        for (const it of og.items || []) origItemGroup.set(it.id, og.id);
+      }
       for (const cg of groups) {
-        if (cg._local) continue;
-        const og = origById.get(cg.id);
+        for (const it of cg.items || []) currItemIds.add(it.id);
+      }
+      for (const cg of groups) {
+        for (const ci of cg.items || []) {
+          if (ci._local) continue;
+          const origGid = origItemGroup.get(ci.id);
+          if (!origGid || origGid === cg.id) continue;
+          const oi = (originalGroups
+            .find((g) => g.id === origGid)?.items || []
+          ).find((it) => it.id === ci.id);
+          if (!oi) continue;
+          const patch = { group_id: realGroupId(cg.id) };
+          if (ci.code !== oi.code) patch.code = ci.code;
+          if (ci.enabled !== oi.enabled) patch.enabled = ci.enabled;
+          await adminUpdateSmileItem(ci.id, patch);
+        }
+      }
+
+      // 5. Изменения внутри групп (name/slug/enabled + items)
+      for (const cg of groups) {
+        const groupId = realGroupId(cg.id);
+        const isNewGroup = cg._local;
+        const og = origById.get(groupId);
         if (!og) continue;
 
-        // name / slug / enabled
+        // name / slug / enabled — только для существующих групп (новые уже
+        // созданы с этими значениями)
         if (
-          cg.name !== og.name ||
-          cg.slug !== og.slug ||
-          cg.enabled !== og.enabled
+          !isNewGroup &&
+          (cg.name !== og.name ||
+            cg.slug !== og.slug ||
+            cg.enabled !== og.enabled)
         ) {
-          await adminUpdateSmileGroup(cg.id, {
+          await adminUpdateSmileGroup(groupId, {
             name: cg.name,
             slug: cg.slug,
             enabled: cg.enabled,
@@ -568,18 +735,21 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         const origItems = new Map((og.items || []).map((it) => [it.id, it]));
         const currItems = new Map((cg.items || []).map((it) => [it.id, it]));
 
-        // Удалённые items
-        for (const [iid, oi] of origItems) {
-          if (!currItems.has(iid) && !oi._local) {
-            await adminDeleteSmileItem(iid);
+        // Удалённые items (в новой группе удалять нечего — их нет на сервере;
+        // перенесённые в другую группу — не удалять, их увёл шаг 4)
+        if (!isNewGroup) {
+          for (const [iid, oi] of origItems) {
+            if (!currItems.has(iid) && !oi._local && !currItemIds.has(iid)) {
+              await adminDeleteSmileItem(iid);
+            }
           }
         }
 
-        // Новые items (с файлом)
+        // Новые items (с файлом) — с реальным id группы
         for (const ci of cg.items || []) {
           if (ci._local && ci._file) {
             await adminUploadSmileItem({
-              group_id: cg.id,
+              group_id: groupId,
               code: ci.code.trim(),
               enabled: ci.enabled,
               file: ci._file,
@@ -594,8 +764,8 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         const origItemOrder = (og.items || [])
           .filter((it) => !it._local)
           .map((it) => it.id);
-        if (JSON.stringify(currItemOrder) !== JSON.stringify(origItemOrder)) {
-          await adminReorderSmileItems(cg.id, currItemOrder);
+        if (!isNewGroup && JSON.stringify(currItemOrder) !== JSON.stringify(origItemOrder)) {
+          await adminReorderSmileItems(groupId, currItemOrder);
         }
 
         // Изменённые items (enabled / code)
@@ -612,8 +782,12 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         }
       }
 
-      setPendingChanges(0);
-      setOriginalGroups(JSON.parse(JSON.stringify(groups)));
+      // Перечитываем с сервера: у новых групп и items теперь реальные id,
+      // локальная копия (stale closure) для этого не годится. loadAll сбрасывает
+      // pendingChanges в 0 только при успехе — при ошибке Save можно повторить.
+      const mappedSelectedId = realGroupId(selectedGroupId);
+      await loadAll();
+      if (mappedSelectedId) setSelectedGroupId(mappedSelectedId);
       showToast(t('admin.smiles.toast_saved'), 'success');
       if (refreshDefaultSmiles) {
         await refreshDefaultSmiles();
@@ -751,9 +925,22 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
             <div className="ui-stack ui-stack--xs">
               <section className="ui-card ui-card--spacing">
                 <div className="ui-card__header">
-                  <h4 className="ui-subtitle">
-                    {t('admin.smiles.upload_title')} — {selectedGroup.name}
-                  </h4>
+                  <div className="ui-actions smiles-admin-header">
+                    <h4 className="ui-subtitle">
+                      {t('admin.smiles.upload_title')} — {selectedGroup.name}
+                    </h4>
+                    <div className="ui-actions">
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={openPackModal}
+                        disabled={busy}
+                      >
+                        <PackagePlus size={15} aria-hidden="true" />
+                        <span>{t('admin.smiles.import_pack_btn')}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
                 <div className="ui-card__body">
                   <form className="smiles-admin-upload-box" onSubmit={handleUploadSubmit}>
@@ -875,8 +1062,8 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                                 type="button"
                                 className="ui-btn ui-btn--secondary ui-btn--icon"
                                 onClick={() => handleOpenEditItem(item)}
-                                title={t('admin.smiles.edit_code_btn')}
-                                aria-label={t('admin.smiles.edit_code_btn')}
+                                title={t('admin.smiles.edit_item_title')}
+                                aria-label={t('admin.smiles.edit_item_title')}
                               >
                                 <Pencil size={14} aria-hidden="true" />
                               </button>
@@ -972,7 +1159,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
       <ForumModal
         show={itemModal.show}
         onHide={() => setItemModal((prev) => ({ ...prev, show: false }))}
-        title={t('admin.smiles.edit_code_btn')}
+        title={t('admin.smiles.edit_item_title')}
       >
         <form className="ui-form" onSubmit={handleSaveItemModal}>
           <div className="ui-form__group">
@@ -990,6 +1177,24 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
               autoFocus
             />
           </div>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="smile-item-group-edit">
+              {t('admin.smiles.group_label')}
+            </label>
+            <select
+              id="smile-item-group-edit"
+              className="ui-form__select"
+              value={itemModal.groupId}
+              onChange={(e) => setItemModal((prev) => ({ ...prev, groupId: e.target.value }))}
+              required
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} · {g.slug}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="smiles-admin-modal-actions">
             <button
               type="button"
@@ -1004,6 +1209,117 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
               disabled={busy || !itemModal.code.trim()}
             >
               {t('admin.smiles.save_btn')}
+            </button>
+          </div>
+        </form>
+      </ForumModal>
+
+      {/* Import Sticker Pack Modal */}
+      <ForumModal
+        show={packModal.show}
+        onHide={() => {
+          if (!busy) setPackModal((prev) => ({ ...prev, show: false }));
+        }}
+        title={t('admin.smiles.import_pack_title')}
+      >
+        <form className="ui-form" onSubmit={handleImportPackSubmit}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="smiles-pack-upload">
+              {t('admin.smiles.pack_file_label')}
+            </label>
+            <input
+              ref={packInputRef}
+              id="smiles-pack-upload"
+              type="file"
+              accept=".zip,application/zip"
+              className="ui-form__control"
+              onChange={handlePickPackFile}
+              disabled={busy}
+              required
+            />
+            <span className="ui-form__hint">{t('admin.smiles.pack_file_hint')}</span>
+            <span className="ui-form__hint">{t('admin.smiles.pack_docs_hint')}</span>
+          </div>
+
+          <div className="ui-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary ui-btn--sm"
+              onClick={handleDownloadExampleConfig}
+              disabled={busy}
+            >
+              <Download size={15} aria-hidden="true" />
+              <span>{t('admin.smiles.download_example_config')}</span>
+            </button>
+          </div>
+
+          {packModal.report && (
+            <div className="ui-pack-report">
+              <h5 className="ui-subtitle">
+                {t('admin.smiles.pack_report_title')}
+              </h5>
+              <div className="ui-pack-report__stats">
+                {packModal.report.pack && (
+                  <span>{t('admin.smiles.pack_report_name', { name: packModal.report.pack })}</span>
+                )}
+                <span>
+                  {t('admin.smiles.pack_report_imported', {
+                    count: packModal.report.imported?.length || 0,
+                  })}
+                </span>
+                <span>
+                  {packModal.report.groups_created?.length > 0
+                    ? t('admin.smiles.pack_report_groups_created', {
+                        count: packModal.report.groups_created.length,
+                        slugs: packModal.report.groups_created.join(', '),
+                      })
+                    : t('admin.smiles.pack_report_groups_created_none')}
+                </span>
+                <span>
+                  {t('admin.smiles.pack_report_skipped', {
+                    count: packModal.report.skipped?.length || 0,
+                  })}
+                </span>
+                <span>
+                  {t('admin.smiles.pack_report_unreferenced', {
+                    count: packModal.report.unreferenced?.length || 0,
+                  })}
+                </span>
+              </div>
+
+              {packModal.report.skipped?.length > 0 && (
+                <ul className="ui-pack-report__list">
+                  {packModal.report.skipped.map((entry, idx) => (
+                    <li
+                      key={`${entry.file || 'skip'}-${entry.code || idx}-${idx}`}
+                      className="ui-pack-report__skip-item"
+                    >
+                      <span className="ui-pack-report__file">
+                        {entry.file}{entry.code ? ` (${entry.code})` : ''}
+                      </span>
+                      <span className="ui-muted">{entry.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="smiles-admin-modal-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              disabled={busy}
+              onClick={() => setPackModal((prev) => ({ ...prev, show: false }))}
+            >
+              {t('common.close')}
+            </button>
+            <button
+              type="submit"
+              className="ui-btn ui-btn--primary"
+              disabled={busy || !packModal.file}
+            >
+              {busy ? t('admin.smiles.import_pack_running') : t('admin.smiles.import_pack_submit')}
             </button>
           </div>
         </form>

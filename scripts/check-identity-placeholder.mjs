@@ -33,7 +33,7 @@ const identity = read('../src/utils/identity.js');
 const forumAuthorAvatar = read('../src/components/common/ForumAuthorAvatar.jsx');
 const directMessages = read('../src/components/dm/DirectMessages.jsx');
 const adminApi = read('../src/api/admin.js');
-const adminPage = read('../src/pages/AdminPage.jsx');
+const designsTab = read('../src/components/admin/DesignsTab.jsx');
 const dictionary = read('../src/i18n/dictionary.js');
 
 const failures = [];
@@ -90,13 +90,16 @@ check(
 );
 
 // ── The admin upload plumbing is present ─────────────────────────────────────
+// The form lives in Default Settings (DesignsTab surface 1), not in the
+// Settings tab: the placeholders are display settings, and Settings no
+// longer duplicates them.
 check(
   /export const uploadIdentityPlaceholder = async/.test(adminApi),
   'admin.js must export uploadIdentityPlaceholder — the multipart PUT the settings form calls'
 );
 check(
-  /uploadIdentityPlaceholder/.test(adminPage) && /AvatarUploader/.test(adminPage),
-  'AdminPage must wire the placeholder upload form (AvatarUploader + uploadIdentityPlaceholder)'
+  /uploadIdentityPlaceholder/.test(designsTab) && /AvatarUploader/.test(designsTab),
+  'DesignsTab must wire the placeholder upload form (AvatarUploader + uploadIdentityPlaceholder)'
 );
 
 // ── The settings form is translated in BOTH languages ────────────────────────

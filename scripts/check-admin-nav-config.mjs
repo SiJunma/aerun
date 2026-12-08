@@ -83,6 +83,29 @@ for (const group of ADMIN_NAV_GROUPS) {
         );
       }
     }
+    // A third-level tab is filtered by its own rights, so its permissions
+    // need the same existence check as a section's.
+    for (const child of item.children || []) {
+      for (const permission of child.anyOf || []) {
+        if (!knownPermissions.has(permission)) {
+          fail(
+            `the "${child.id}" sub-tab names the permission "${permission}", which does not exist ` +
+            'in src/constants/permissions.js - nobody could ever open it'
+          );
+        }
+      }
+    }
+  }
+}
+
+// A `?sub=` value must mean one child per section: two children sharing a
+// sub would make the URL ambiguous.
+for (const group of ADMIN_NAV_GROUPS) {
+  for (const item of group.children) {
+    const subs = (item.children || []).map((child) => child.sub);
+    if (new Set(subs).size !== subs.length) {
+      fail(`the "${item.id}" section names the same ?sub= value twice`);
+    }
   }
 }
 
@@ -111,6 +134,36 @@ if (onlyCategories.length !== 1 || onlyCategories[0].id !== 'forumContent') {
 }
 if (collectVisibleTabPaths(onlyCategories).join() !== 'categories') {
   fail('a viewer who may only manage categories must see exactly the categories section');
+}
+
+// A third-level tab is filtered by its own rights, independently of its
+// section: a viewer who may manage reactions but not the forum sees the
+// smiles section with only the Reactions child, and vice versa.
+const onlyReactions = filterNavByPermissions(
+  ADMIN_NAV_GROUPS,
+  (permission) => permission === PERMISSIONS.MANAGE_REACTIONS
+);
+const smilesOnlyReactions = onlyReactions
+  .flatMap((g) => g.children)
+  .find((item) => item.path === 'smiles');
+if (!smilesOnlyReactions || smilesOnlyReactions.children?.map((c) => c.sub).join() !== 'reactions') {
+  fail('a viewer who may only manage reactions must see the smiles section with only the Reactions sub-tab');
+}
+const onlyForum = filterNavByPermissions(
+  ADMIN_NAV_GROUPS,
+  (permission) => permission === PERMISSIONS.MANAGE_FORUM
+);
+const smilesOnlyForum = onlyForum
+  .flatMap((g) => g.children)
+  .find((item) => item.path === 'smiles');
+if (!smilesOnlyForum || smilesOnlyForum.children?.map((c) => c.sub).join() !== 'smiles') {
+  fail('a viewer who may only manage the forum must see the smiles section with only the Stickers sub-tab');
+}
+const settingsOnlyForum = onlyForum
+  .flatMap((g) => g.children)
+  .find((item) => item.path === 'settings');
+if (!settingsOnlyForum || settingsOnlyForum.children?.length !== 4) {
+  fail('a viewer who may manage the forum must see all four Settings sub-tabs');
 }
 
 // -- 3. The users section keeps its three rights, one at a time --------------
@@ -214,6 +267,9 @@ if (!fallbackMatch) {
 const labelPaths = [
   ...ADMIN_NAV_GROUPS.map((group) => group.title),
   ...ADMIN_NAV_GROUPS.flatMap((group) => group.children.map((item) => item.title)),
+  ...ADMIN_NAV_GROUPS.flatMap((group) =>
+    group.children.flatMap((item) => (item.children || []).map((child) => child.title))
+  ),
 ];
 for (const key of labelPaths) {
   for (const language of ['en', 'ru']) {
@@ -252,6 +308,9 @@ for (const [snippet, what] of [
   ['ui-nav-item--active', 'nav item active modifier must be present'],
   ['ui-nav-item__icon', 'nav item icon container class must be present'],
   ['ui-nav-item__label', 'nav item label class must be present'],
+  ['ui-subnav', 'third-level nav container class must be present'],
+  ['ui-subnav__item', 'third-level nav item class must be present'],
+  ['data-subtab={child.sub}', 'a third-level tab must be marked with its data-subtab'],
   ['ui-offcanvas', 'mobile offcanvas class must be present'],
 ]) {
   if (!sidebarSource.includes(snippet)) {
@@ -291,7 +350,10 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
+const subTabCount = ADMIN_NAV_GROUPS.flatMap((g) => g.children).flatMap(
+  (item) => item.children || []
+).length;
 console.log(
-  `admin navigation OK - ${ADMIN_NAV_GROUPS.length} groups, ${TABS.length} sections, ` +
+  `admin navigation OK - ${ADMIN_NAV_GROUPS.length} groups, ${TABS.length} sections, ${subTabCount} sub-tabs, ` +
   'permissions, i18n and the themeable contract verified'
 );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign, Smile } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign, Smile, EyeOff } from 'lucide-react';
 import { resolveReactionUrl } from '../api/reactions';
 import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
@@ -62,6 +62,11 @@ const TYPE_META = {
   POST_MENTIONED: {
     icon: <AtSign size={18} />,
     labelKey: 'notifications.types.post_mentioned',
+    color: 'secondary'
+  },
+  post_hide_addressed: {
+    icon: <EyeOff size={18} />,
+    labelKey: 'notifications.types.post_hide_addressed',
     color: 'secondary'
   }
 };
@@ -136,6 +141,7 @@ const NotificationsPage = () => {
     if (n.type === 'topic_reply'       && notifSettings?.topic_reply?.in_app       === false) return false;
     if (n.type === 'post_quoted'       && notifSettings?.post_quoted?.in_app       === false) return false;
     if (isMention                      && notifSettings?.post_quoted?.in_app       === false) return false; // Reuse post_quoted setting for mentions
+    if (n.type === 'post_hide_addressed' && notifSettings?.post_quoted?.in_app     === false) return false;
     if (n.type === 'reputation_change' && notifSettings?.reputation_change?.in_app === false) return false;
     if (n.type === 'post_reaction'     && notifSettings?.post_reaction?.in_app     === false) return false;
     if (n.type === 'new_registration'  && notifSettings?.new_registration?.in_app  === false) return false;
@@ -279,7 +285,7 @@ const NotificationsPage = () => {
       if (!payload) return null;
       if (n.type === 'new_registration') return { to: '/admin?tab=users', label: t('notifications.manage_users') };
       if (n.type === 'topic_reply') return { to: `/topic/${payload.topic_id}?post=${payload.first_post_id}`, label: t('notifications.view_post') };
-      if (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED') return { to: `/topic/${payload.topic_id}?post=${payload.post_id}`, label: t('notifications.view_post') };
+      if (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED' || n.type === 'post_hide_addressed') return { to: `/topic/${payload.topic_id}?post=${payload.post_id}`, label: t('notifications.view_post') };
       if (n.type === 'role_change') return { to: `/profile/${profile?.uid}`, label: t('notifications.view_profile') };
       if (n.type === 'reputation_change') {
         return payload.post_id
@@ -311,7 +317,13 @@ const NotificationsPage = () => {
                 {n.type === 'reputation_change' ? (
                   payload?.value > 0 ? <TrendingUp size={18} className="notif-trend-up" /> : <TrendingDown size={18} className="notif-trend-down" />
                 ) : n.type === 'post_reaction' ? (
-                  payload?.reaction_image_url ? (
+                  // Grouped notification: several reactions from one user on
+                  // one post share a card — the circle keeps a generic mark
+                  // and the reactions themselves render as a strip below the
+                  // text (see the post_reaction body below).
+                  Array.isArray(payload?.reactions) && payload.reactions.length > 1 ? (
+                    <Smile size={18} />
+                  ) : payload?.reaction_image_url ? (
                     <img
                       src={resolveReactionUrl(payload.reaction_image_url)}
                       alt={payload.reaction_key || 'reaction'}
@@ -348,9 +360,13 @@ const NotificationsPage = () => {
                           </>
                         );
                       })()
-                    ) : (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED') ? (
+                    ) : (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED' || n.type === 'post_hide_addressed') ? (
                       (() => {
-                        const typeKey = n.type === 'post_quoted' ? 'post_quoted' : 'post_mentioned';
+                        const typeKey = n.type === 'post_quoted'
+                          ? 'post_quoted'
+                          : n.type === 'post_hide_addressed'
+                            ? 'post_hide_addressed'
+                            : 'post_mentioned';
                         const fullText = t(`notifications.types.${typeKey}`, { topic: '|||TOPIC|||' });
                         const parts = fullText.split('|||TOPIC|||');
                         return (
@@ -494,6 +510,24 @@ const NotificationsPage = () => {
                       payload.reactor_nickname || t('post_voters.user')
                     )}
                   </div>
+                  {Array.isArray(payload.reactions) && payload.reactions.length > 1 && (
+                    <div className="notif-reaction-strip">
+                      {payload.reactions.map((r, i) => (
+                        r?.reaction_image_url ? (
+                          <img
+                            key={r.reaction_key || i}
+                            src={resolveReactionUrl(r.reaction_image_url)}
+                            alt={r.reaction_key || 'reaction'}
+                            className="notif-reaction-thumb"
+                          />
+                        ) : r?.reaction_emoji ? (
+                          <span key={r.reaction_key || i} className="notif-reaction-emoji">
+                            {r.reaction_emoji}
+                          </span>
+                        ) : null
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               <div className="notif-meta">

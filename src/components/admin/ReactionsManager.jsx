@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Download,
+  GripVertical,
   ImagePlus,
   PackagePlus,
   Pencil,
@@ -11,6 +10,7 @@ import {
   Smile,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -34,6 +34,7 @@ import { adminFetchSmiles, resolveSmileUrl } from '../../api/smiles';
 import ConfirmModal from '../common/ConfirmModal';
 import ForumModal from '../common/ForumModal';
 import ForumSpinner from '../common/ForumSpinner';
+import UnsavedChangesActions from '../common/UnsavedChangesButton';
 import './ReactionsManager.css';
 
 const PRESET_UNICODE_EMOJIS = [
@@ -109,10 +110,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   const { defaultGroups: publicSmileGroups = [] } = useSmiles() || {};
 
   const [groups, setGroups] = useState([]);
+  const [originalGroups, setOriginalGroups] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState(0);
 
   const [groupModal, setGroupModal] = useState({
     show: false,
@@ -150,6 +153,19 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   const packInputRef = useRef(null);
   const [visibleAdminItemsCount, setVisibleAdminItemsCount] = useState(ADMIN_ITEMS_PAGE_SIZE);
 
+  // Drag & drop state (same pattern as SmilesTab)
+  const [draggingGroupId, setDraggingGroupId] = useState(null);
+  const [dragOverGroupIndex, setDragOverGroupIndex] = useState(null);
+  const [draggingItemId, setDraggingItemId] = useState(null);
+  const [dragOverItemIndex, setDragOverItemIndex] = useState(null);
+  const [dragOverGroupId, setDragOverGroupId] = useState(null);
+
+  // Bulk image upload state (same pattern as the SmilesTab upload box)
+  const bulkFileInputRef = useRef(null);
+  const [bulkFiles, setBulkFiles] = useState([]);
+  const [bulkPreviews, setBulkPreviews] = useState([]);
+  const [bulkNames, setBulkNames] = useState({});
+
   const [smileModal, setSmileModal] = useState({
     show: false,
     smileGroups: [],
@@ -185,10 +201,13 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     try {
       const data = await fetchAdminReactions();
       setGroups(data.groups);
+      setOriginalGroups(JSON.parse(JSON.stringify(data.groups)));
       setSelectedGroupId((prev) => {
         if (prev && data.groups.some((g) => g.id === prev)) return prev;
         return data.groups[0]?.id || '';
       });
+      setError('');
+      setPendingChanges(0);
     } catch (err) {
       console.error('[ReactionsManager] Failed to load reactions:', err);
       setError(t('admin.reactions.error_load'));
@@ -200,6 +219,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    return () => {
+      bulkPreviews.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [bulkPreviews]);
 
   const selectedGroup = useMemo(
     () => groups.find((g) => g.id === selectedGroupId) || groups[0] || null,
@@ -235,7 +260,10 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     });
   };
 
-  const handleSaveGroupModal = async (e) => {
+  // ── Deferred save (same principle as SmilesTab): every edit below only ──
+  // changes local state and bumps pendingChanges; handleSaveAll persists it.
+
+  const handleSaveGroupModal = (e) => {
     e.preventDefault();
     const slug = groupModal.slug.trim().toLowerCase();
     const name = { en: groupModal.nameEn.trim(), ru: groupModal.nameRu.trim() };
@@ -243,61 +271,86 @@ export default function ReactionsManager({ canManageSmiles = false }) {
       showToast(t('admin.reactions.error_group_fields'), 'danger');
       return;
     }
-    setBusy(true);
-    try {
-      if (groupModal.mode === 'create') {
-        const created = await createReactionGroup({
-          slug,
-          name,
-          icon: groupModal.icon.trim() || '✨',
-        });
-        if (created?.id) setSelectedGroupId(created.id);
-        showToast(t('admin.reactions.toast_group_created'), 'success');
-      } else {
-        await updateReactionGroup(groupModal.id, {
-          slug,
-          name,
-          icon: groupModal.icon.trim() || '✨',
-        });
-        showToast(t('admin.reactions.toast_group_updated'), 'success');
-      }
-      setGroupModal((prev) => ({ ...prev, show: false }));
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
+    const icon = groupModal.icon.trim() || '✨';
+
+    if (groupModal.mode === 'create') {
+      const newGroup = {
+        id: `local-${Date.now()}`,
+        slug,
+        name,
+        icon,
+        enabled: true,
+        items: [],
+        _local: true,
+      };
+      setGroups((prev) => [newGroup, ...prev]);
+      setSelectedGroupId(newGroup.id);
+      setPendingChanges((c) => c + 1);
+    } else {
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === groupModal.id ? { ...g, slug, name, icon } : g
+        )
+      );
+      setPendingChanges((c) => c + 1);
     }
+    setGroupModal((prev) => ({ ...prev, show: false }));
+    showToast(
+      groupModal.mode === 'create'
+        ? t('admin.reactions.toast_group_created')
+        : t('admin.reactions.toast_group_updated'),
+      'success'
+    );
   };
 
-  const handleToggleGroupEnabled = async (grp) => {
-    setBusy(true);
-    try {
-      await updateReactionGroup(grp.id, { enabled: !grp.enabled });
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
-    }
+  const handleToggleGroupEnabled = (grp) => {
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === grp.id ? { ...g, enabled: !grp.enabled } : g
+      )
+    );
+    setPendingChanges((c) => c + 1);
   };
 
-  const handleMoveGroup = async (idx, dir) => {
-    const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= groups.length) return;
+  // ── Drag & drop for groups (same pattern as SmilesTab) ───────────────────
+
+  const handleGroupDragStart = useCallback((e, groupId) => {
+    setDraggingGroupId(groupId);
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  const handleGroupDragOver = useCallback((e, index) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverGroupIndex(index);
+  }, []);
+
+  const handleGroupDragLeave = useCallback(() => {
+    setDragOverGroupIndex(null);
+  }, []);
+
+  const handleGroupDrop = useCallback((e, targetIndex) => {
+    e.preventDefault();
+    if (draggingGroupId === null) return;
+    const sourceIndex = groups.findIndex((g) => g.id === draggingGroupId);
+    if (sourceIndex === -1 || sourceIndex === targetIndex) {
+      setDraggingGroupId(null);
+      setDragOverGroupIndex(null);
+      return;
+    }
     const reordered = [...groups];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(targetIdx, 0, moved);
-    setBusy(true);
-    try {
-      await reorderReactionGroups(reordered.map((g) => g.id));
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
-    }
-  };
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setGroups(reordered);
+    setPendingChanges((c) => c + 1);
+    setDraggingGroupId(null);
+    setDragOverGroupIndex(null);
+  }, [groups, draggingGroupId]);
+
+  const handleGroupDragEnd = useCallback(() => {
+    setDraggingGroupId(null);
+    setDragOverGroupIndex(null);
+  }, []);
 
   const handleDeleteGroup = (grp) => {
     const count = grp.items?.length || 0;
@@ -306,47 +359,52 @@ export default function ReactionsManager({ canManageSmiles = false }) {
       show: true,
       title: t('admin.reactions.delete_group_title'),
       message: t('admin.reactions.delete_group_confirm', { name: grpTitle, count }),
-      onConfirm: async () => {
+      onConfirm: () => {
         setConfirmState((prev) => ({ ...prev, show: false }));
-        setBusy(true);
-        try {
-          await deleteReactionGroup(grp.id);
-          showToast(t('admin.reactions.toast_group_deleted'), 'success');
-          await syncAfterMutation();
-        } catch (err) {
-          showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-        } finally {
-          setBusy(false);
-        }
+        setGroups((prev) => {
+          const next = prev.filter((g) => g.id !== grp.id);
+          if (selectedGroupId === grp.id) {
+            setSelectedGroupId(next[0]?.id || '');
+          }
+          return next;
+        });
+        setPendingChanges((c) => c + 1);
+        showToast(t('admin.reactions.toast_group_deleted'), 'success');
       },
     });
   };
 
-  const handleCreateEmoji = async (e) => {
+  const handleCreateEmoji = (e) => {
     e.preventDefault();
     if (!selectedGroup) return;
     const emoji = emojiModal.emoji.trim();
     if (!emoji) return;
-    setBusy(true);
-    try {
-      await createReactionItem({
-        group_id: selectedGroup.id,
-        kind: 'unicode',
-        emoji,
-        label: {
-          en: emojiModal.nameEn.trim() || emoji,
-          ru: emojiModal.nameRu.trim() || emojiModal.nameEn.trim() || emoji,
-        },
-        keywords: emojiModal.keywords.trim(),
-      });
-      setEmojiModal((prev) => ({ ...prev, show: false }));
-      showToast(t('admin.reactions.toast_item_created'), 'success');
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
-    }
+    const newItem = {
+      id: `local-item-${Date.now()}`,
+      group_id: selectedGroup.id,
+      kind: 'unicode',
+      emoji,
+      label: {
+        en: emojiModal.nameEn.trim() || emoji,
+        ru: emojiModal.nameRu.trim() || emojiModal.nameEn.trim() || emoji,
+      },
+      keywords: emojiModal.keywords.trim(),
+      image_url: '',
+      enabled: true,
+      usage_count: 0,
+      sort_order: (selectedGroup.items?.length || 0),
+      _local: true,
+    };
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup.id
+          ? { ...g, items: [...(g.items || []), newItem] }
+          : g
+      )
+    );
+    setEmojiModal((prev) => ({ ...prev, show: false }));
+    setPendingChanges((c) => c + 1);
+    showToast(t('admin.reactions.toast_item_created'), 'success');
   };
 
   const handlePickImageFile = (e) => {
@@ -367,26 +425,114 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     }));
   };
 
-  const handleUploadImageSubmit = async (e) => {
+  const handleUploadImageSubmit = (e) => {
     e.preventDefault();
     if (!selectedGroup || !imageModal.file) return;
-    setBusy(true);
-    try {
-      const fd = new FormData();
-      fd.append('image', imageModal.file);
-      fd.append('group_id', selectedGroup.id);
-      fd.append('label_en', imageModal.nameEn.trim() || 'Custom');
-      fd.append('label_ru', imageModal.nameRu.trim() || imageModal.nameEn.trim() || 'Кастомная');
-      fd.append('keywords', imageModal.keywords.trim());
-      await uploadReactionImage(fd);
-      setImageModal({ show: false, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' });
-      showToast(t('admin.reactions.toast_item_created'), 'success');
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
+    const file = imageModal.file;
+    const newItem = {
+      id: `local-item-${Date.now()}`,
+      group_id: selectedGroup.id,
+      kind: 'image',
+      emoji: '',
+      label: {
+        en: imageModal.nameEn.trim() || 'Custom',
+        ru: imageModal.nameRu.trim() || imageModal.nameEn.trim() || 'Кастомная',
+      },
+      keywords: imageModal.keywords.trim(),
+      image_url: URL.createObjectURL(file),
+      enabled: true,
+      usage_count: 0,
+      sort_order: (selectedGroup.items?.length || 0),
+      _local: true,
+      _file: file,
+    };
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup.id
+          ? { ...g, items: [...(g.items || []), newItem] }
+          : g
+      )
+    );
+    setImageModal({ show: false, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' });
+    setPendingChanges((c) => c + 1);
+    showToast(t('admin.reactions.toast_item_created'), 'success');
+  };
+
+  // ── Bulk image upload (same pattern as the SmilesTab upload box) ──────────
+
+  const bulkNameFromFilename = (filename) =>
+    (filename || '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim();
+
+  const handleBulkFilePick = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+
+    const validFiles = [];
+    const newPreviews = [];
+    const newNames = { ...bulkNames };
+    let skipped = 0;
+    for (const file of files) {
+      if (file.size > MAX_REACTION_IMAGE_BYTES || !ALLOWED_EXT_RE.test(file.name)) {
+        skipped += 1;
+        continue;
+      }
+      validFiles.push(file);
+      newPreviews.push(URL.createObjectURL(file));
+      if (!newNames[file.name]) {
+        newNames[file.name] = bulkNameFromFilename(file.name);
+      }
     }
+    if (skipped > 0) {
+      showToast(t('admin.reactions.error_image_file'), 'danger');
+    }
+    if (!validFiles.length) return;
+    setBulkFiles((prev) => [...prev, ...validFiles]);
+    setBulkPreviews((prev) => [...prev, ...newPreviews]);
+    setBulkNames(newNames);
+  };
+
+  const handleBulkUploadSubmit = (e) => {
+    e.preventDefault();
+    if (!selectedGroup || !bulkFiles.length) return;
+
+    // Staging only, like SmilesTab: files are uploaded on Save. A separate
+    // object URL per item, so revoking the pick previews cannot break thumbs.
+    const newItems = bulkFiles.map((file, idx) => {
+      const name = (bulkNames[file.name] || bulkNameFromFilename(file.name)).trim();
+      return {
+        id: `local-item-${Date.now()}-${idx}`,
+        group_id: selectedGroup.id,
+        kind: 'image',
+        emoji: '',
+        label: {
+          en: name || 'Custom',
+          ru: name || 'Кастомная',
+        },
+        keywords: name.toLowerCase(),
+        image_url: URL.createObjectURL(file),
+        enabled: true,
+        usage_count: 0,
+        sort_order: (selectedGroup.items?.length || 0) + idx,
+        _local: true,
+        _file: file,
+      };
+    });
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup.id
+          ? { ...g, items: [...(g.items || []), ...newItems] }
+          : g
+      )
+    );
+    setBulkFiles([]);
+    setBulkPreviews([]);
+    setBulkNames({});
+    setPendingChanges((c) => c + newItems.length);
+    showToast(t('admin.reactions.toast_items_uploaded', { count: newItems.length }), 'success');
   };
 
   const openPackModal = () => {
@@ -425,6 +571,13 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   const handleImportPackSubmit = async (e) => {
     e.preventDefault();
     if (!packModal.file) return;
+    // A pack import writes to the server at once, so it cannot merge with
+    // unsaved local edits — save or discard them first, or the reload below
+    // would wipe them.
+    if (pendingChanges > 0) {
+      showToast(t('admin.reactions.error_unsaved_changes'), 'danger');
+      return;
+    }
     setBusy(true);
     try {
       const fd = new FormData();
@@ -465,32 +618,38 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     });
   };
 
-  const handleCreateSmileRef = async (e) => {
+  const handleCreateSmileRef = (e) => {
     e.preventDefault();
     if (!selectedGroup || !smileModal.selectedSmile) return;
     const sm = smileModal.selectedSmile;
     const cleanCode = (sm.code || '').replace(/^\[|\]$/g, '');
-    setBusy(true);
-    try {
-      await createReactionItem({
-        group_id: selectedGroup.id,
-        kind: 'smile_ref',
-        smile_item_id: sm.id,
-        image_url: sm.image_url,
-        label: {
-          en: smileModal.nameEn.trim() || cleanCode,
-          ru: smileModal.nameRu.trim() || smileModal.nameEn.trim() || cleanCode,
-        },
-        keywords: smileModal.keywords.trim() || cleanCode.toLowerCase(),
-      });
-      setSmileModal((prev) => ({ ...prev, show: false }));
-      showToast(t('admin.reactions.toast_item_created'), 'success');
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
-    }
+    const newItem = {
+      id: `local-item-${Date.now()}`,
+      group_id: selectedGroup.id,
+      kind: 'smile_ref',
+      emoji: '',
+      smile_item_id: sm.id,
+      image_url: sm.image_url,
+      label: {
+        en: smileModal.nameEn.trim() || cleanCode,
+        ru: smileModal.nameRu.trim() || smileModal.nameEn.trim() || cleanCode,
+      },
+      keywords: smileModal.keywords.trim() || cleanCode.toLowerCase(),
+      enabled: true,
+      usage_count: 0,
+      sort_order: (selectedGroup.items?.length || 0),
+      _local: true,
+    };
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup.id
+          ? { ...g, items: [...(g.items || []), newItem] }
+          : g
+      )
+    );
+    setSmileModal((prev) => ({ ...prev, show: false }));
+    setPendingChanges((c) => c + 1);
+    showToast(t('admin.reactions.toast_item_created'), 'success');
   };
 
   const openEditItem = (item) => {
@@ -508,70 +667,131 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     });
   };
 
-  const handleSaveEditItem = async (e) => {
+  const handleSaveEditItem = (e) => {
     e.preventDefault();
-    setBusy(true);
-    try {
-      if (editItemModal.replaceFile) {
-        const fd = new FormData();
-        fd.append('image', editItemModal.replaceFile);
-        fd.append('label', JSON.stringify({
-          en: editItemModal.nameEn.trim(),
-          ru: editItemModal.nameRu.trim(),
-        }));
-        fd.append('keywords', editItemModal.keywords.trim());
-        await updateReactionItem(editItemModal.id, fd);
-      } else {
-        await updateReactionItem(editItemModal.id, {
-          group_id: editItemModal.groupId,
-          emoji: editItemModal.kind === 'unicode' ? editItemModal.emoji.trim() : undefined,
-          label: {
-            en: editItemModal.nameEn.trim(),
-            ru: editItemModal.nameRu.trim(),
-          },
-          keywords: editItemModal.keywords.trim(),
-        });
+    const targetGroupId = editItemModal.groupId;
+    const updates = {
+      label: {
+        en: editItemModal.nameEn.trim(),
+        ru: editItemModal.nameRu.trim(),
+      },
+      keywords: editItemModal.keywords.trim(),
+    };
+    if (editItemModal.kind === 'unicode') {
+      updates.emoji = editItemModal.emoji.trim();
+    }
+    if (editItemModal.replaceFile) {
+      updates._replaceFile = editItemModal.replaceFile;
+      updates.image_url = editItemModal.replacePreviewUrl;
+    }
+    setGroups((prev) => {
+      let currentGroupId = null;
+      for (const g of prev) {
+        if ((g.items || []).some((it) => it.id === editItemModal.id)) {
+          currentGroupId = g.id;
+          break;
+        }
       }
-      setEditItemModal((prev) => ({ ...prev, show: false }));
-      showToast(t('admin.reactions.toast_item_updated'), 'success');
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
-    }
+      const moving =
+        currentGroupId && currentGroupId !== targetGroupId
+          ? (prev.find((g) => g.id === currentGroupId)?.items || []).find(
+              (it) => it.id === editItemModal.id
+            )
+          : null;
+      return prev.map((g) => {
+        if (g.id === currentGroupId && g.id === targetGroupId) {
+          return {
+            ...g,
+            items: (g.items || []).map((it) =>
+              it.id === editItemModal.id ? { ...it, ...updates } : it
+            ),
+          };
+        }
+        if (g.id === currentGroupId) {
+          return { ...g, items: (g.items || []).filter((it) => it.id !== editItemModal.id) };
+        }
+        if (g.id === targetGroupId && moving) {
+          return {
+            ...g,
+            items: [...(g.items || []), { ...moving, ...updates, group_id: targetGroupId }],
+          };
+        }
+        return g;
+      });
+    });
+    setEditItemModal((prev) => ({ ...prev, show: false }));
+    setPendingChanges((c) => c + 1);
+    showToast(t('admin.reactions.toast_item_updated'), 'success');
   };
 
-  const handleToggleItemEnabled = async (item) => {
-    setBusy(true);
-    try {
-      await updateReactionItem(item.id, { enabled: !item.enabled });
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
-    }
+  const handleToggleItemEnabled = (item) => {
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup?.id
+          ? {
+              ...g,
+              items: (g.items || []).map((it) =>
+                it.id === item.id ? { ...it, enabled: !item.enabled } : it
+              ),
+            }
+          : g
+      )
+    );
+    setPendingChanges((c) => c + 1);
   };
 
-  const handleMoveItem = async (idx, dir) => {
-    if (!selectedGroup) return;
-    const list = selectedGroup.items || [];
-    const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= list.length) return;
-    const reordered = [...list];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(targetIdx, 0, moved);
-    setBusy(true);
-    try {
-      await reorderReactionItems(selectedGroup.id, reordered.map((it) => it.id));
-      await syncAfterMutation();
-    } catch (err) {
-      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-    } finally {
-      setBusy(false);
+  // ── Drag & drop for items (same pattern as SmilesTab) ─────────────────────
+
+  const handleItemDragStart = useCallback((e, itemId, groupId) => {
+    setDraggingItemId(itemId);
+    setDragOverGroupId(groupId);
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  const handleItemDragOver = useCallback((e, index, groupId) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverGroupId !== groupId) {
+      setDragOverGroupId(groupId);
     }
-  };
+    setDragOverItemIndex(index);
+  }, [dragOverGroupId]);
+
+  const handleItemDragLeave = useCallback(() => {
+    setDragOverItemIndex(null);
+  }, []);
+
+  const handleItemDrop = useCallback((e, targetIndex, targetGroupId) => {
+    e.preventDefault();
+    if (draggingItemId === null) return;
+    const sourceGroupId = selectedGroup?.id;
+    const sourceItems = selectedGroup?.items || [];
+    const sourceIndex = sourceItems.findIndex((it) => it.id === draggingItemId);
+    if (sourceGroupId !== targetGroupId) {
+      setDraggingItemId(null);
+      setDragOverItemIndex(null);
+      return;
+    }
+    if (sourceIndex === -1 || sourceIndex === targetIndex) {
+      setDraggingItemId(null);
+      setDragOverItemIndex(null);
+      return;
+    }
+    const reordered = [...sourceItems];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setGroups((prev) =>
+      prev.map((g) => (g.id === targetGroupId ? { ...g, items: reordered } : g))
+    );
+    setPendingChanges((c) => c + 1);
+    setDraggingItemId(null);
+    setDragOverItemIndex(null);
+  }, [selectedGroup, draggingItemId]);
+
+  const handleItemDragEnd = useCallback(() => {
+    setDraggingItemId(null);
+    setDragOverItemIndex(null);
+  }, []);
 
   const handleDeleteItem = (item) => {
     const label = localizedLabel(item.label, lang) || item.key;
@@ -582,20 +802,208 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         label,
         count: item.usage_count || 0,
       }),
-      onConfirm: async () => {
+      onConfirm: () => {
         setConfirmState((prev) => ({ ...prev, show: false }));
-        setBusy(true);
-        try {
-          await deleteReactionItem(item.id);
-          showToast(t('admin.reactions.toast_item_deleted'), 'success');
-          await syncAfterMutation();
-        } catch (err) {
-          showToast(err?.message || t('admin.reactions.error_save'), 'danger');
-        } finally {
-          setBusy(false);
-        }
+        setGroups((prev) =>
+          prev.map((g) =>
+            g.id === selectedGroup?.id
+              ? { ...g, items: (g.items || []).filter((it) => it.id !== item.id) }
+              : g
+          )
+        );
+        setPendingChanges((c) => c + 1);
+        showToast(t('admin.reactions.toast_item_deleted'), 'success');
       },
     });
+  };
+
+  // ── Отложенное сохранение (batch) — зеркало SmilesTab.handleSaveAll ───────
+
+  const handleDiscardAll = useCallback(() => {
+    if (pendingChanges === 0) return;
+    setGroups(JSON.parse(JSON.stringify(originalGroups)));
+    setBulkFiles([]);
+    setBulkPreviews([]);
+    setBulkNames({});
+    setPendingChanges(0);
+  }, [pendingChanges, originalGroups]);
+
+  const handleSaveAll = async () => {
+    if (busy || pendingChanges === 0) return;
+
+    setBusy(true);
+    try {
+      const origGroupsById = new Map(originalGroups.map((g) => [g.id, g]));
+      const idMap = new Map();
+
+      // 1. Удалённые группы
+      for (const [gid, og] of origGroupsById) {
+        if (!groups.some((g) => g.id === gid) && !og._local) {
+          await deleteReactionGroup(gid);
+        }
+      }
+      const deletedGroupIds = new Set(
+        [...origGroupsById.keys()].filter((gid) => !groups.some((g) => g.id === gid))
+      );
+
+      // 2. Новые группы (запоминаем local id -> реальный id для связок ниже)
+      for (const cg of groups) {
+        if (cg._local) {
+          const created = await createReactionGroup({
+            slug: cg.slug,
+            name: cg.name,
+            icon: cg.icon,
+            enabled: cg.enabled,
+          });
+          if (created?.id) idMap.set(cg.id, created.id);
+        }
+      }
+      const realGroupId = (gid) => idMap.get(gid) || gid;
+
+      // 3. Порядок групп (включая новые — с реальными id)
+      const currGroupOrder = groups.map((g) => realGroupId(g.id));
+      const origGroupOrder = originalGroups.map((g) => g.id);
+      if (
+        !currGroupOrder.some((id) => String(id).startsWith('local-')) &&
+        JSON.stringify(currGroupOrder) !== JSON.stringify(origGroupOrder)
+      ) {
+        await reorderReactionGroups(currGroupOrder);
+      }
+
+      // 4. Изменения групп (slug / name / icon / enabled)
+      for (const cg of groups) {
+        if (cg._local) continue;
+        const og = origGroupsById.get(cg.id);
+        if (!og) continue;
+        if (
+          cg.slug !== og.slug ||
+          cg.icon !== og.icon ||
+          cg.enabled !== og.enabled ||
+          JSON.stringify(cg.name) !== JSON.stringify(og.name)
+        ) {
+          await updateReactionGroup(cg.id, {
+            slug: cg.slug,
+            name: cg.name,
+            icon: cg.icon,
+            enabled: cg.enabled,
+          });
+        }
+      }
+
+      // 5. Items: общий diff по id (учитывает перенос между группами)
+      const origItems = new Map();
+      for (const og of originalGroups) {
+        for (const it of og.items || []) {
+          origItems.set(it.id, { item: it, groupId: og.id });
+        }
+      }
+      const currItems = new Map();
+      for (const cg of groups) {
+        for (const it of cg.items || []) {
+          currItems.set(it.id, { item: it, groupId: realGroupId(cg.id) });
+        }
+      }
+
+      // 5a. Удалённые items (кроме items из удалённых групп — их уже нет)
+      for (const [iid, { groupId }] of origItems) {
+        if (!currItems.has(iid) && !deletedGroupIds.has(groupId)) {
+          await deleteReactionItem(iid);
+        }
+      }
+
+      // 5b. Новые items
+      for (const [, { item, groupId }] of currItems) {
+        if (!item._local) continue;
+        if (item.kind === 'unicode') {
+          await createReactionItem({
+            group_id: groupId,
+            kind: 'unicode',
+            emoji: item.emoji,
+            label: item.label,
+            keywords: item.keywords || '',
+          });
+        } else if (item.kind === 'smile_ref') {
+          await createReactionItem({
+            group_id: groupId,
+            kind: 'smile_ref',
+            smile_item_id: item.smile_item_id,
+            image_url: item.image_url,
+            label: item.label,
+            keywords: item.keywords || '',
+          });
+        } else if (item._file) {
+          const fd = new FormData();
+          fd.append('image', item._replaceFile || item._file);
+          fd.append('group_id', groupId);
+          fd.append('label_en', item.label?.en || 'Custom');
+          fd.append('label_ru', item.label?.ru || item.label?.en || 'Кастомная');
+          fd.append('keywords', item.keywords || '');
+          await uploadReactionImage(fd);
+        }
+      }
+
+      // 5c. Изменённые items (enabled / label / keywords / emoji / группа / файл)
+      for (const [iid, { item, groupId }] of currItems) {
+        if (item._local) continue;
+        const orig = origItems.get(iid);
+        if (!orig) continue;
+        const oi = orig.item;
+        if (item._replaceFile) {
+          const fd = new FormData();
+          fd.append('image', item._replaceFile);
+          fd.append('label', JSON.stringify({
+            en: item.label?.en || '',
+            ru: item.label?.ru || '',
+          }));
+          fd.append('keywords', item.keywords || '');
+          await updateReactionItem(iid, fd);
+          if (groupId !== orig.groupId || item.enabled !== oi.enabled) {
+            await updateReactionItem(iid, { group_id: groupId, enabled: item.enabled });
+          }
+        } else if (
+          item.enabled !== oi.enabled ||
+          groupId !== orig.groupId ||
+          item.emoji !== oi.emoji ||
+          JSON.stringify(item.label) !== JSON.stringify(oi.label) ||
+          (item.keywords || '') !== (oi.keywords || '')
+        ) {
+          const payload = {
+            group_id: groupId,
+            label: item.label,
+            keywords: item.keywords || '',
+            enabled: item.enabled,
+          };
+          if (item.kind === 'unicode') payload.emoji = item.emoji || '';
+          await updateReactionItem(iid, payload);
+        }
+      }
+
+      // 5d. Порядок items в каждой группе (без локальных — их порядок задаёт
+      // порядок загрузки)
+      for (const cg of groups) {
+        if (cg._local) continue;
+        const og = origGroupsById.get(cg.id);
+        if (!og) continue;
+        const currItemOrder = (cg.items || [])
+          .filter((it) => !it._local)
+          .map((it) => it.id);
+        const origItemOrder = (og.items || []).map((it) => it.id);
+        if (JSON.stringify(currItemOrder) !== JSON.stringify(origItemOrder)) {
+          await reorderReactionItems(cg.id, currItemOrder);
+        }
+      }
+
+      const mappedSelectedId = realGroupId(selectedGroupId);
+      // loadAll inside syncAfterMutation resets pendingChanges to 0 on success;
+      // on failure it stays, so Save can be retried.
+      await syncAfterMutation();
+      if (mappedSelectedId) setSelectedGroupId(mappedSelectedId);
+      showToast(t('admin.reactions.toast_saved'), 'success');
+    } catch (err) {
+      showToast(err?.message || t('admin.reactions.error_save'), 'danger');
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (loading && groups.length === 0) {
@@ -638,6 +1046,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <Plus size={16} aria-hidden="true" />
           <span>{t('admin.reactions.create_group_btn')}</span>
         </button>
+        <UnsavedChangesActions
+          count={pendingChanges}
+          onSave={handleSaveAll}
+          onDiscard={handleDiscardAll}
+          saving={busy}
+        />
       </div>
 
       <div className="smiles-admin-layout">
@@ -653,7 +1067,10 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                 return (
                   <div
                     key={grp.id}
-                    className={`smiles-admin-group-row${isSelected ? ' is-selected' : ''}${!grp.enabled ? ' is-disabled' : ''}`}
+                    className={`smiles-admin-group-row${isSelected ? ' is-selected' : ''}${!grp.enabled ? ' is-disabled' : ''}${dragOverGroupIndex === idx && draggingGroupId !== null ? ' drag-over' : ''}`}
+                    onDragOver={(e) => handleGroupDragOver(e, idx)}
+                    onDragLeave={handleGroupDragLeave}
+                    onDrop={(e) => handleGroupDrop(e, idx)}
                   >
                     <div className="smiles-admin-group-main">
                       <button
@@ -672,6 +1089,23 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                           {grp.slug} · {grp.items?.length || 0}
                         </span>
                       </button>
+                      <div className="ui-actions">
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
+                          draggable
+                          onDragStart={(e) => handleGroupDragStart(e, grp.id)}
+                          onDragOver={(e) => handleGroupDragOver(e, idx)}
+                          onDragLeave={handleGroupDragLeave}
+                          onDrop={(e) => handleGroupDrop(e, idx)}
+                          onDragEnd={handleGroupDragEnd}
+                          disabled={busy}
+                          title={t('admin.reactions.drag_to_reorder')}
+                          aria-label={t('admin.reactions.drag_to_reorder')}
+                        >
+                          <GripVertical size={16} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="ui-actions smiles-admin-group-controls">
@@ -686,26 +1120,6 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                         />
                       </label>
                       <div className="ui-actions">
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--ghost ui-btn--icon"
-                          disabled={busy || idx === 0}
-                          onClick={() => handleMoveGroup(idx, -1)}
-                          title={t('admin.reactions.move_up')}
-                          aria-label={t('admin.reactions.move_up')}
-                        >
-                          <ArrowUp size={14} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--ghost ui-btn--icon"
-                          disabled={busy || idx === groups.length - 1}
-                          onClick={() => handleMoveGroup(idx, 1)}
-                          title={t('admin.reactions.move_down')}
-                          aria-label={t('admin.reactions.move_down')}
-                        >
-                          <ArrowDown size={14} aria-hidden="true" />
-                        </button>
                         <button
                           type="button"
                           className="ui-btn ui-btn--secondary ui-btn--icon"
@@ -736,51 +1150,118 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         </section>
 
         {selectedGroup && (
-          <section className="ui-card">
-            <div className="ui-card__header">
-              <div className="ui-actions smiles-admin-header">
-                <h4 className="ui-subtitle">
-                  {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
-                </h4>
-                <div className="ui-actions">
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => setEmojiModal((prev) => ({ ...prev, show: true }))}
-                    disabled={busy}
-                  >
-                    <Smile size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.add_emoji_btn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => setImageModal({ show: true, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' })}
-                    disabled={busy}
-                  >
-                    <ImagePlus size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.add_image_btn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={openPackModal}
-                    disabled={busy}
-                  >
-                    <PackagePlus size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.import_pack_btn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={openSmilePackModal}
-                    disabled={busy}
-                  >
-                    <Sparkles size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.add_from_smiles_btn')}</span>
-                  </button>
+          <div className="ui-stack ui-stack--xs">
+            <section className="ui-card ui-card--spacing">
+              <div className="ui-card__header">
+                <div className="ui-actions smiles-admin-header">
+                  <h4 className="ui-subtitle">
+                    {t('admin.reactions.upload_title')} — {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug}
+                  </h4>
+                  <div className="ui-actions">
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setEmojiModal((prev) => ({ ...prev, show: true }))}
+                      disabled={busy}
+                    >
+                      <Smile size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.add_emoji_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setImageModal({ show: true, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' })}
+                      disabled={busy}
+                    >
+                      <ImagePlus size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.add_image_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={openPackModal}
+                      disabled={busy}
+                    >
+                      <PackagePlus size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.import_pack_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={openSmilePackModal}
+                      disabled={busy}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.add_from_smiles_btn')}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
+              <div className="ui-card__body">
+                <form className="smiles-admin-upload-box" onSubmit={handleBulkUploadSubmit}>
+                  <input
+                    ref={bulkFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    hidden
+                    onChange={handleBulkFilePick}
+                  />
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary"
+                    onClick={() => bulkFileInputRef.current?.click()}
+                    disabled={busy}
+                  >
+                    <Upload size={16} aria-hidden="true" />
+                    <span>{t('admin.reactions.upload_file_btn')}</span>
+                  </button>
+
+                  {bulkPreviews.length > 0 && (
+                    <div className="smiles-admin-upload-previews">
+                      {bulkPreviews.map((previewUrl, idx) => (
+                        <div key={idx} className="smiles-admin-upload-preview-wrapper">
+                          <img src={previewUrl} alt="preview" />
+                          <div className="ui-form__group smiles-admin-upload-code">
+                            <label className="ui-form__label" htmlFor={`admin-reaction-name-${idx}`}>
+                              {t('admin.reactions.upload_name_label')} {idx + 1}
+                            </label>
+                            <input
+                              id={`admin-reaction-name-${idx}`}
+                              type="text"
+                              className="ui-form__control"
+                              value={bulkNames[bulkFiles[idx]?.name] || ''}
+                              onChange={(e) => {
+                                const fileName = bulkFiles[idx]?.name;
+                                if (fileName) {
+                                  setBulkNames((prev) => ({ ...prev, [fileName]: e.target.value }));
+                                }
+                              }}
+                              placeholder={t('admin.reactions.upload_name_placeholder')}
+                              disabled={busy}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="ui-btn ui-btn--primary"
+                    disabled={!bulkFiles.length || busy}
+                  >
+                    <span>{t('admin.reactions.upload_submit_btn')}</span>
+                  </button>
+                </form>
+              </div>
+            </section>
+
+            <section className="ui-card">
+            <div className="ui-card__header">
+              <h4 className="ui-subtitle">
+                {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
+              </h4>
             </div>
 
             <div className="ui-card__body">
@@ -795,7 +1276,10 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                       return (
                         <article
                           key={item.id}
-                          className={`smiles-admin-item-card${!item.enabled ? ' is-disabled' : ''}`}
+                          className={`smiles-admin-item-card${!item.enabled ? ' is-disabled' : ''}${dragOverItemIndex === idx && dragOverGroupId === selectedGroup?.id && draggingItemId !== null ? ' drag-over' : ''}`}
+                          onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
+                          onDragLeave={handleItemDragLeave}
+                          onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
                         >
                           <div className="smiles-admin-item-thumb">
                             {imgUrl ? (
@@ -825,23 +1309,18 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                             <div className="ui-actions">
                               <button
                                 type="button"
-                                className="ui-btn ui-btn--ghost ui-btn--icon"
-                                disabled={busy || idx === 0}
-                                onClick={() => handleMoveItem(idx, -1)}
-                                title={t('admin.reactions.move_up')}
-                                aria-label={t('admin.reactions.move_up')}
+                                className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
+                                draggable
+                                onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
+                                onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
+                                onDragLeave={handleItemDragLeave}
+                                onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
+                                onDragEnd={handleItemDragEnd}
+                                disabled={busy}
+                                title={t('admin.reactions.drag_to_reorder')}
+                                aria-label={t('admin.reactions.drag_to_reorder')}
                               >
-                                <ArrowUp size={14} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--ghost ui-btn--icon"
-                                disabled={busy || idx === selectedGroup.items.length - 1}
-                                onClick={() => handleMoveItem(idx, 1)}
-                                title={t('admin.reactions.move_down')}
-                                aria-label={t('admin.reactions.move_down')}
-                              >
-                                <ArrowDown size={14} aria-hidden="true" />
+                                <GripVertical size={16} aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
@@ -886,7 +1365,8 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                 </>
               )}
             </div>
-          </section>
+            </section>
+          </div>
         )}
       </div>
 
@@ -1195,11 +1675,11 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           </div>
 
           {packModal.report && (
-            <div className="reactions-admin-pack-report">
+            <div className="ui-pack-report">
               <h5 className="ui-subtitle">
                 {t('admin.reactions.pack_report_title')}
               </h5>
-              <div className="reactions-admin-pack-report__stats">
+              <div className="ui-pack-report__stats">
                 {packModal.report.pack && (
                   <span>{t('admin.reactions.pack_report_name', { name: packModal.report.pack })}</span>
                 )}
@@ -1229,13 +1709,13 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               </div>
 
               {packModal.report.skipped?.length > 0 && (
-                <ul className="reactions-admin-pack-report__list">
+                <ul className="ui-pack-report__list">
                   {packModal.report.skipped.map((entry, idx) => (
                     <li
                       key={`${entry.file || 'skip'}-${entry.key || idx}-${idx}`}
-                      className="reactions-admin-pack-report__skip-item"
+                      className="ui-pack-report__skip-item"
                     >
-                      <span className="reactions-admin-pack-report__file">
+                      <span className="ui-pack-report__file">
                         {entry.file}{entry.key ? ` (${entry.key})` : ''}
                       </span>
                       <span className="ui-muted">{entry.reason}</span>

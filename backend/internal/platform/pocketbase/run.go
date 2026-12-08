@@ -140,6 +140,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 			return err
 		}
 		registerAuthMailHooks(se.App)
+		registerEmailChangeConfirmHook(se.App)
 		registerRoutes(se, cfg)
 		// Records every completed identity-provider sign-in, so the chief-admin
 		// handover can accept "sign in with Google again" as proof of identity
@@ -411,6 +412,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/me/auth", listMyAuthMethodsHandler)
 	group.PUT("/me/password", changeMyPasswordHandler).BindFunc(enforceIdempotency)
 	group.PATCH("/me/email", changeMyEmailHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/email/resend", resendEmailChangeHandler).BindFunc(enforceIdempotency)
 	group.DELETE("/me/auth/{provider}", unlinkMyAuthProviderHandler).BindFunc(enforceIdempotency)
 
 	// Sprint 2 identity commands.
@@ -475,6 +477,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/admin/smiles/groups/{id}", adminUpdateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/smiles/groups/{id}", adminDeleteSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.POST("/admin/smiles/items", adminUploadSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.POST("/admin/smiles/import", adminImportSmilePackHandler).Bind(apis.BodyLimit(smilePackUploadMaxBytes + 64*1024)).BindFunc(RequirePermission(auth.PermManageForum))
 	group.PUT("/admin/smiles/items/reorder", adminReorderSmileItemsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/smiles/items/{id}", adminUpdateSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/smiles/items/{id}", adminDeleteSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
@@ -520,6 +523,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/forum-stats", listForumStatsHandler)
 	group.POST("/categories", createCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.PATCH("/categories/{id}", updateCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
+	group.POST("/categories/{id}/make-game-topics", makeCategoryTopicsGameHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.DELETE("/categories/{id}", deleteCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 
 	// The public profile DTO and the public member board. The browser used to

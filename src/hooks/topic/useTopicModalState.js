@@ -40,6 +40,9 @@ export const useTopicModalState = ({
   loadPosts,
   scheduleForumStateRefresh,
   enableReactions = true,
+  isStaffMember = false,
+  effectiveMinChars = 0,
+  effectiveMaxChars,
 }) => {
   const [modalState, setModalState] = useState({
     deletingPost: null,
@@ -93,19 +96,37 @@ export const useTopicModalState = ({
     }));
   }, [setModalState]);
 
-  const handleSaveEdit = useCallback(async (postId) => {
+  // PostInlineEditor hands the collected settings as one object,
+  // { topic, post }: the topic half (display + special settings, first
+  // post only) rides in updateTopic below, the post half (per-post
+  // settings) rides in the post edit itself.
+  const handleSaveEdit = useCallback(async (postId, { topic: extraTopicUpdates, post: postSettings } = {}) => {
     if (modalState.savingEdit) return;
-    if (!modalState.editContent.trim()) {
+    const trimmedContent = modalState.editContent.trim();
+    if (!trimmedContent) {
       showToast(t('forum.enter_post_content'), 'danger');
       return;
     }
+    const post = posts.find((p) => p.id === postId) || (pinnedFirstPost?.id === postId ? pinnedFirstPost : null);
+    const isPinnedCard = Boolean(pinnedFirstPost && pinnedFirstPost.id === postId);
+    const isFirst = isPinnedCard || isTopicFirstPost({ id: postId }, posts, currentPage, ITEMS_PER_PAGE);
+    if (!isFirst && !isStaffMember) {
+      if (effectiveMinChars > 0 && trimmedContent.length < effectiveMinChars) {
+        showToast(t('forum.post_too_short', { min: effectiveMinChars }), 'danger');
+        return;
+      }
+      if (effectiveMaxChars && trimmedContent.length > effectiveMaxChars) {
+        showToast(t('forum.post_too_long', { max: effectiveMaxChars }), 'danger');
+        return;
+      }
+    }
     setModalState((prev) => ({ ...prev, savingEdit: true }));
     try {
-      const post = posts.find((p) => p.id === postId) || (pinnedFirstPost?.id === postId ? pinnedFirstPost : null);
       const updated = await mutationEditPost({
         postId,
-        content: modalState.editContent.trim(),
-        characterId: modalState.editCharacterId,
+        content: trimmedContent,
+        characterId: topic?.forbid_mask_posts ? undefined : modalState.editCharacterId,
+        postSettings,
         existingRolls: post?.rolls || {},
       });
 
@@ -160,26 +181,18 @@ export const useTopicModalState = ({
       // being mistaken for the whole-topic first post — so it alone returned
       // false for the pinned-card edit, and the save silently dropped the
       // topic fields (title/description/pin) on pages 2+.
-      const isPinnedCard = Boolean(pinnedFirstPost && pinnedFirstPost.id === postId);
-      const isFirst = isPinnedCard || isTopicFirstPost({ id: postId }, posts, currentPage, ITEMS_PER_PAGE);
       if (isFirst && topic) {
         const topicUpdates = {};
         if (modalState.editTopicTitle) topicUpdates.title = modalState.editTopicTitle;
         if (modalState.editTopicDescription !== undefined) topicUpdates.description = modalState.editTopicDescription;
-        // Always send a boolean for the opening post: the server's
-        // updateTopicForm carries first_post_pinned and an absent key would
-        // leave the checkbox state ambiguous.
-        topicUpdates.first_post_pinned = Boolean(modalState.editPinFirstPost);
+        // The settings spoilers (first post only) have no Save of their own:
+        // their values arrive here with the form's single Save and ride in
+        // the same updateTopic call as the title/description.
+        Object.assign(topicUpdates, extraTopicUpdates || {});
 
         if (Object.keys(topicUpdates).length > 0) {
           await updateTopic(topicId, topicUpdates, currentUser?.uid);
           setTopic((prev) => (prev ? { ...prev, ...topicUpdates } : prev));
-          // The topic page now shows the new title, but the forum index
-          // (AuthProvider's categories) still carries the old
-          // last_post_topic_title: a rename emits no realtime signal, so
-          // the index would otherwise re-read only on its 60s poll and the
-          // main page keeps showing the old title until then. Refresh it
-          // the same way the delete/move handlers in this file do.
           scheduleForumStateRefresh?.();
         }
       }
@@ -197,11 +210,11 @@ export const useTopicModalState = ({
       }, 100);
     } catch (err) {
       console.error('[update post error]', err);
-      showToast(t('forum.edit_post_error'), 'danger');
+      showToast(err?.message || t('forum.edit_post_error'), 'danger');
     } finally {
       if (isMountedRef.current) setModalState((prev) => ({ ...prev, savingEdit: false }));
     }
-  }, [topicId, currentUser, showToast, posts, pinnedFirstPost, currentPage, ITEMS_PER_PAGE, isTopicFirstPost, buildAuthorDTO, mutationEditPost, setPosts, setPinnedFirstPost, setTopic, topic, isMountedRef, modalState, scheduleForumStateRefresh, t]);
+  }, [topicId, currentUser, showToast, posts, pinnedFirstPost, currentPage, ITEMS_PER_PAGE, isTopicFirstPost, buildAuthorDTO, mutationEditPost, setPosts, setPinnedFirstPost, setTopic, topic, isMountedRef, modalState, scheduleForumStateRefresh, isStaffMember, effectiveMinChars, effectiveMaxChars, t]);
 
 
   const handleConfirmDeleteTopic = async () => {

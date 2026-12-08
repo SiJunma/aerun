@@ -1,6 +1,8 @@
 import { resolveAvatarUrl } from '../api/avatars';
 import { translations } from '../i18n/dictionary.js';
 
+export { resolveAvatarUrl };
+
 // identity.js — the single source for a MISSING identity's placeholder display.
 //
 // Deletion is SOFT: a removed account keeps its nickname and its avatar, so

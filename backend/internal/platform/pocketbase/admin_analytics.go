@@ -299,6 +299,7 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 	topBrowsers := queryRankedList("browser", 10)
 	topOS := queryRankedList("os", 10)
 	topEntryPaths := queryRankedList("entry_path", 10)
+	enrichTopEntryPaths(e.App, topEntryPaths)
 	geoipAvailable := geoIPDatabaseExists(e.App.DataDir())
 
 	return e.JSON(http.StatusOK, map[string]any{
@@ -443,6 +444,96 @@ func topicIDFromEntryPath(entryPath string) (string, bool) {
 	return rest, true
 }
 
+// userIDFromEntryPath extracts the user id from a "/profile/<id>..." entry
+// path (query strings like ?tab=... are ignored). It reports false for any
+// other path, including a bare "/profile" with no id.
+func userIDFromEntryPath(entryPath string) (string, bool) {
+	const prefix = "/profile/"
+	if !strings.HasPrefix(entryPath, prefix) {
+		return "", false
+	}
+	rest := entryPath[len(prefix):]
+	if i := strings.IndexAny(rest, "?#/"); i >= 0 {
+		rest = rest[:i]
+	}
+	if rest == "" {
+		return "", false
+	}
+	return rest, true
+}
+
+// loadUserNicknames resolves user id -> nickname for every id given, in ONE
+// query. A missing user is simply ABSENT from the map rather than mapped to
+// an empty string.
+func loadUserNicknames(app core.App, userIDs []string) map[string]string {
+	ids := make([]string, 0, len(userIDs))
+	seen := make(map[string]struct{})
+	for _, id := range userIDs {
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; !dup {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	out := make(map[string]string)
+	if len(ids) == 0 {
+		return out
+	}
+	usersCol, err := app.FindCollectionByNameOrId(usersCollectionName)
+	if err != nil {
+		return out
+	}
+	records, err := app.FindRecordsByIds(usersCol, ids)
+	if err != nil {
+		return out
+	}
+	for _, rec := range records {
+		out[rec.Id] = rec.GetString("nickname")
+	}
+	return out
+}
+
+// enrichTopEntryPaths adds entry_title to each ranked entry path that points
+// at a topic (its title) or a profile (the user's nickname), so the dashboard
+// can link entries by a readable name instead of showing raw "/topic/<id>" or
+// "/profile/<id>" paths. Other paths ("/", "/new-replies", ...) get an empty
+// title and the frontend falls back to a friendly label.
+func enrichTopEntryPaths(app core.App, items []map[string]any) {
+	topicIDs := make([]string, 0, len(items))
+	seenTopicIDs := make(map[string]struct{})
+	userIDs := make([]string, 0, len(items))
+	seenUserIDs := make(map[string]struct{})
+	for _, item := range items {
+		name, _ := item["name"].(string)
+		if id, ok := topicIDFromEntryPath(name); ok {
+			if _, dup := seenTopicIDs[id]; !dup {
+				seenTopicIDs[id] = struct{}{}
+				topicIDs = append(topicIDs, id)
+			}
+		}
+		if id, ok := userIDFromEntryPath(name); ok {
+			if _, dup := seenUserIDs[id]; !dup {
+				seenUserIDs[id] = struct{}{}
+				userIDs = append(userIDs, id)
+			}
+		}
+	}
+	titles := loadTopicTitles(app, topicIDs)
+	nicknames := loadUserNicknames(app, userIDs)
+	for _, item := range items {
+		name, _ := item["name"].(string)
+		title := ""
+		if id, ok := topicIDFromEntryPath(name); ok {
+			title = titles[id]
+		} else if id, ok := userIDFromEntryPath(name); ok {
+			title = nicknames[id]
+		}
+		item["entry_title"] = title
+	}
+}
+
 func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	canViewRawIP := auth.Has(acc.Permissions, auth.PermViewRawIP)
@@ -566,19 +657,21 @@ func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 			}
 		}
 	}
+	topicTitleMap := loadTopicTitles(e.App, topicIDs)
 
-	topicTitleMap := make(map[string]string)
-	if len(topicIDs) > 0 {
-		topicsCol, err := e.App.FindCollectionByNameOrId(topicsCollectionName)
-		if err == nil {
-			tRecords, err := e.App.FindRecordsByIds(topicsCol, topicIDs)
-			if err == nil {
-				for _, tr := range tRecords {
-					topicTitleMap[tr.Id] = tr.GetString("title")
-				}
+	// Collect profile user IDs from entry paths ("/profile/<id>?tab=...")
+	// for nickname enrichment, so the table can link the entry by nickname.
+	profileIDs := make([]string, 0, len(records))
+	seenProfileIDs := make(map[string]struct{})
+	for _, r := range records {
+		if id, ok := userIDFromEntryPath(r.GetString("entry_path")); ok {
+			if _, seen := seenProfileIDs[id]; !seen {
+				seenProfileIDs[id] = struct{}{}
+				profileIDs = append(profileIDs, id)
 			}
 		}
 	}
+	profileNicknameMap := loadUserNicknames(e.App, profileIDs)
 
 	items := make([]map[string]any, 0, len(records))
 	for _, r := range records {
@@ -591,6 +684,8 @@ func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 		entryTitle := ""
 		if tid, ok := topicIDFromEntryPath(r.GetString("entry_path")); ok {
 			entryTitle = topicTitleMap[tid]
+		} else if uid, ok := userIDFromEntryPath(r.GetString("entry_path")); ok {
+			entryTitle = profileNicknameMap[uid]
 		}
 
 		uid := r.GetString("user_id")

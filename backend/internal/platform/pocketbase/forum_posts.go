@@ -34,10 +34,28 @@ type createPostForm struct {
 	// GuestNickname is the display name a guest picks when posting without an
 	// account. Empty for authenticated users.
 	GuestNickname string `json:"guest_nickname"`
+	// HideCharCountChip hides the character-count chip on this post. Only
+	// staff may set it (canEditPostSettings); a non-staff caller sending
+	// true is refused, not silently ignored.
+	HideCharCountChip bool `json:"hide_char_count_chip"`
+	// ExcludeFromGameCount excludes this reply from the game-post counter,
+	// the "game only" profile filter and the forum game stat. Only staff
+	// may set it, and only in a game topic: in a non-game topic setting it
+	// is a validation error, so a stale form cannot plant a flag that would
+	// silently revive if the topic later becomes a game topic.
+	ExcludeFromGameCount bool `json:"exclude_from_game_count"`
 }
 
 type editPostForm struct {
 	Content string `json:"content"`
+	// HideEditedNote hides the "(edited …)" mark on this post only. A
+	// POINTER like CharacterID: absent = untouched, so an edit that never
+	// opened the post-settings spoiler leaves the stored value alone.
+	HideEditedNote *bool `json:"hide_edited_note"`
+	// HideCharCountChip hides the character-count chip on this post only.
+	HideCharCountChip *bool `json:"hide_char_count_chip"`
+	// ExcludeFromGameCount excludes this post from the game-post counter.
+	ExcludeFromGameCount *bool `json:"exclude_from_game_count"`
 	// Rolls follows the same reasoning as createPostForm.Rolls. A POINTER for
 	// the same reason CharacterID is one: an edit that never touched the dice
 	// must leave the stored throws alone, and an absent key is the only way to
@@ -97,6 +115,14 @@ func postPayload(record *core.Record) map[string]any {
 	// invites a branch that can never be true.
 	payload["content"] = record.GetString("content")
 
+	// Per-post settings (migration 1797400000). All three default to false
+	// (current behaviour) and only narrow what the forum and topic settings
+	// allow. `GetBool` yields false for a row that predates the columns,
+	// which is exactly the correct empty value.
+	payload["hide_edited_note"] = record.GetBool("hide_edited_note")
+	payload["hide_char_count_chip"] = record.GetBool("hide_char_count_chip")
+	payload["exclude_from_game_count"] = record.GetBool("exclude_from_game_count")
+
 	// `karma` is the post's vote score (the JSON field is named `karma` — NOT
 	// `reputation` — because `reputation` on a profile is the member's aggregate
 	// score, and the two were constantly confused on the wire). The command layer
@@ -117,6 +143,17 @@ func postPayload(record *core.Record) map[string]any {
 		payload["editor_id"] = editorID
 	}
 	return payload
+}
+
+// canEditPostSettings reports whether the caller may change the per-post
+// settings (hide_edited_note, hide_char_count_chip,
+// exclude_from_game_count). Moderation-only: root/admin/moderator roles,
+// or a custom role granted edit_others_posts. The frontend hides the
+// spoiler from everyone else, but the handlers enforce this — a hidden
+// spoiler must never be the only thing standing between a plain author and
+// a flag they may not set.
+func canEditPostSettings(acc AccessContext) bool {
+	return isStaff(acc) || auth.Has(acc.Permissions, auth.PermEditOthersPosts)
 }
 
 // createPostHandler creates a new post inside a topic and advances topic sequence/projections atomically.
@@ -168,12 +205,36 @@ func createPostHandler(e *core.RequestEvent) error {
 			return 0, nil, forbiddenError("you cannot post in this category")
 		}
 
+		if !canPostInTopic(acc, topic, viewerIDFromEvent(e)) {
+			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+
+		// Per-post settings are moderation-only, and the game exclusion only
+		// makes sense in a game topic (see createPostForm).
+		if (form.HideCharCountChip || form.ExcludeFromGameCount) && !canEditPostSettings(acc) {
+			return 0, nil, forbiddenError("you cannot change post settings")
+		}
+		if form.ExcludeFromGameCount && !topic.GetBool("is_game_topic") {
+			return 0, nil, validationError("post can only be excluded from the game count in a game topic")
+		}
+
+		if err := validateTopicReplyBounds(txApp, acc, topic, content); err != nil {
+			return 0, nil, err
+		}
+
 		// Replying into a locked topic is bypassed by `close_topics`, the same
 		// key that grants the right to close a topic in the first place: one
 		// capability, not two. The post limit is NOT bypassed by it — that is a
 		// separate global ceiling checked below.
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
+		}
+		if !topic.GetBool("forbid_dice") {
+			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+				return 0, nil, err
+			}
+		} else if forum.HasDiceTags(content) && !loadForumSettings(txApp).EnableDice {
+			return 0, nil, forbiddenError("dice rolls are disabled on this forum")
 		}
 
 		postsCol, err := txApp.FindCollectionByNameOrId(postsCollectionName)
@@ -211,6 +272,11 @@ func createPostHandler(e *core.RequestEvent) error {
 		}
 		post.Set("content", content)
 
+		// Per-post settings, gated above: only staff may set them, and the
+		// game exclusion only in a game topic.
+		post.Set("hide_char_count_chip", form.HideCharCountChip)
+		post.Set("exclude_from_game_count", form.ExcludeFromGameCount)
+
 		// The dice results are server-generated (SEC-08). The client only
 		// submits the BODY, which still carries the RAW `[dice=N]` tags.
 		// The server throws them and stores the companion map.
@@ -218,23 +284,22 @@ func createPostHandler(e *core.RequestEvent) error {
 		// The client sends the RAW content with [dice=N] tags intact:
 		// ProcessDiceRolls rewrote them into [roll=id] references only
 		// on the optimistic card, never on the wire.
-		serverContent, serverRolls, err := forum.MintDice(content)
-		if err != nil {
-			return 0, nil, internalError("dice generation failed", err)
+		if topic.GetBool("forbid_dice") {
+			post.Set("rolls", map[string]any{})
+		} else {
+			serverContent, serverRolls, err := forum.MintDice(content)
+			if err != nil {
+				return 0, nil, internalError("dice generation failed", err)
+			}
+			if err := writeRolls(post, serverContent, serverRolls); err != nil {
+				return 0, nil, validationError(err.Error())
+			}
+			post.Set("content", serverContent)
 		}
-		if err := writeRolls(post, serverContent, serverRolls); err != nil {
-			return 0, nil, validationError(err.Error())
-		}
-		post.Set("content", serverContent)
 
-		// The mask is resolved HERE, inside the transaction, so the post and the
-		// profile it was chosen from cannot disagree. A reply never carries a
-		// pinned flag: pinning is a property of a topic's opening message, and
-		// letting it ride on an arbitrary reply would produce a second banner
-		// that the unique index then rejects as a 500.
 		var characterID string
 		if e.Auth != nil {
-			characterID, err = resolveAuthorCharacter(txApp, e.Auth.Id, form.CharacterID)
+			characterID, err = resolveAuthorCharacterInTopic(txApp, e.Auth.Id, form.CharacterID, topic.GetBool("forbid_mask_posts"))
 			if err != nil {
 				return 0, nil, err
 			}
@@ -262,6 +327,13 @@ func createPostHandler(e *core.RequestEvent) error {
 		if e.Auth != nil {
 			if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 				return 0, nil, err
+			}
+			// An excluded post never counted, so creating it moves no game
+			// counter.
+			if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
+				if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
+					return 0, nil, err
+				}
 			}
 		}
 
@@ -291,6 +363,7 @@ func createPostHandler(e *core.RequestEvent) error {
 		decoratePostAuthors(txApp, []map[string]any{postOut})
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, acc)
+		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		resp := map[string]any{
 			"post": postOut,
@@ -386,6 +459,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 	// the payload: a master throw's value must not survive into a guest's
 	// response, and this is the route guests read the forum through.
 	redactPostRolls(items, AccessFrom(e))
+	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// The pinned first post rides ALONGSIDE the page rather than inside it. It is
 	// the topic's EARLIEST post, so on page 1 it is already in `items` and
@@ -652,6 +726,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerU
 	decoratePostAuthors(app, []map[string]any{payload})
 	decoratePostReactions(app, []map[string]any{payload}, viewerUserID)
 	redactPostRolls([]map[string]any{payload}, acc)
+	redactPostHides(app, []map[string]any{payload}, acc, viewerUserID)
 	return payload
 }
 
@@ -689,6 +764,7 @@ func getPostHandler(e *core.RequestEvent) error {
 	// This is a PUBLIC deep-link route, so the single-post answer redacts too:
 	// a permalink to a post with a master throw must not be the way around it.
 	redactPostRolls([]map[string]any{payload}, AccessFrom(e))
+	redactPostHides(e.App, []map[string]any{payload}, AccessFrom(e), viewerIDFromEvent(e))
 	return e.JSON(http.StatusOK, map[string]any{
 		"post":       payload,
 		"request_id": requestIDFrom(e),
@@ -765,6 +841,39 @@ func editPostHandler(e *core.RequestEvent) error {
 			return 0, nil, conflictError("topic is locked")
 		}
 
+		isOpening, err := isTopicOpeningPost(txApp, topic.Id, post.Id)
+		if err != nil {
+			return 0, nil, internalError("failed to check opening post", err)
+		}
+		if !isOpening {
+			if err := validateTopicReplyBounds(txApp, acc, topic, content); err != nil {
+				return 0, nil, err
+			}
+		}
+
+		// Per-post settings are moderation-only (see canEditPostSettings),
+		// and the game exclusion only makes sense in a game topic. The
+		// pointer fields mean "absent = untouched", so an edit that never
+		// opened the post-settings spoiler leaves the stored values alone.
+		hasPostSettings := form.HideEditedNote != nil || form.HideCharCountChip != nil || form.ExcludeFromGameCount != nil
+		if hasPostSettings && !canEditPostSettings(acc) {
+			return 0, nil, forbiddenError("you cannot change post settings")
+		}
+		if form.ExcludeFromGameCount != nil && *form.ExcludeFromGameCount && !topic.GetBool("is_game_topic") {
+			return 0, nil, validationError("post can only be excluded from the game count in a game topic")
+		}
+		prevExcluded := post.GetBool("exclude_from_game_count")
+		if form.HideEditedNote != nil {
+			post.Set("hide_edited_note", *form.HideEditedNote)
+		}
+		if form.HideCharCountChip != nil {
+			post.Set("hide_char_count_chip", *form.HideCharCountChip)
+		}
+		if form.ExcludeFromGameCount != nil {
+			post.Set("exclude_from_game_count", *form.ExcludeFromGameCount)
+		}
+
+		oldContent := post.GetString("content")
 		post.Set("content", content)
 		post.Set("edited", types.NowDateTime())
 
@@ -785,6 +894,13 @@ func editPostHandler(e *core.RequestEvent) error {
 		// holds, not what the request claims.
 		if form.Rolls != nil {
 			stored := storedRolls(post)
+			if !loadForumSettings(txApp).EnableDice {
+				for rollID := range *form.Rolls {
+					if _, exists := stored[rollID]; !exists {
+						return 0, nil, forbiddenError("dice rolls are disabled on this forum")
+					}
+				}
+			}
 			if err := writeRollsFrozen(post, content, *form.Rolls, stored); err != nil {
 				return 0, nil, validationError(err.Error())
 			}
@@ -811,7 +927,7 @@ func editPostHandler(e *core.RequestEvent) error {
 			if strings.TrimSpace(*form.CharacterID) == "" {
 				characterID = ""
 			} else {
-				resolved, err := resolveAuthorCharacter(txApp, e.Auth.Id, *form.CharacterID)
+				resolved, err := resolveAuthorCharacterInTopic(txApp, e.Auth.Id, *form.CharacterID, topic.GetBool("forbid_mask_posts"))
 				if err != nil {
 					return 0, nil, err
 				}
@@ -834,6 +950,25 @@ func editPostHandler(e *core.RequestEvent) error {
 
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to update post", err)
+		}
+
+		// Flipping the game exclusion moves the author's game counter by
+		// exactly one — but only for a reply in a game topic. The opening
+		// post never counted, so flipping its flag (which the UI never
+		// offers) moves nothing. A full recompute for the author, rather
+		// than a +/-1, keeps the counter exact even if the topic flag or
+		// the post's place in it changed underneath.
+		if topic.GetBool("is_game_topic") && !isOpening &&
+			form.ExcludeFromGameCount != nil && *form.ExcludeFromGameCount != prevExcluded {
+			if authorID := post.GetString("author_id"); authorID != "" {
+				if err := recomputeGamePostCountsForUsers(txApp, []string{authorID}); err != nil {
+					return 0, nil, err
+				}
+			}
+		}
+
+		if e.Auth != nil {
+			dispatchNewHideNotificationsForEdit(txApp, e.Auth.Id, post, topic.GetString("title"), oldContent)
 		}
 
 		if isModerated {
@@ -868,6 +1003,7 @@ func editPostHandler(e *core.RequestEvent) error {
 		// carries are the ones the page will show — and they go through the same
 		// redaction as the list route.
 		redactPostRolls([]map[string]any{postOut}, acc)
+		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		return http.StatusOK, map[string]any{
 			"post":       postOut,
@@ -950,6 +1086,13 @@ func deletePostHandler(e *core.RequestEvent) error {
 			return 0, nil, conflictError("cannot delete a topic's first post here - delete the topic instead")
 		}
 
+		if topic.GetBool("forbid_delete_posts") {
+			isTopicAuthor := e.Auth != nil && topic.GetString("author_id") == e.Auth.Id
+			if !byModeration && !(isTopicAuthor && isAuthor) && !isTopicStaff(acc) {
+				return 0, nil, forbiddenError("deleting posts is forbidden in this topic")
+			}
+		}
+
 		// Everything below reads state that the delete invalidates, so it is
 		// captured BEFORE the row goes. Rule 3 of the incident doc: aggregate
 		// first, then mutate — a loop that reads after its parent is gone is how
@@ -994,10 +1137,16 @@ func deletePostHandler(e *core.RequestEvent) error {
 
 		// The post's AUTHOR loses a post, not the caller: a moderator deleting
 		// someone else's post must not move their own counter. The row is about
-		// to stop existing, so the count drops by exactly one.
+		// to stop existing, so the count drops by exactly one. An excluded
+		// post never counted, so deleting it drops no game counter.
 		if isAccountAuthor {
 			if err := adjustUserPostCount(txApp, authorID, -1); err != nil {
 				return 0, nil, err
+			}
+			if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
+				if err := adjustUserGamePostCount(txApp, authorID, -1); err != nil {
+					return 0, nil, err
+				}
 			}
 		}
 
@@ -1118,6 +1267,14 @@ func movePostsHandler(e *core.RequestEvent) error {
 			return 0, nil, notFoundError("target topic not found")
 		}
 
+		var affectedGameAuthors []string
+		if sourceTopic.GetBool("is_game_topic") || targetTopic.GetBool("is_game_topic") {
+			srcAuthors, _ := topicPublishedAuthorIDs(txApp, sourceTopic.Id)
+			tgtAuthors, _ := topicPublishedAuthorIDs(txApp, targetTopic.Id)
+			affectedGameAuthors = append(affectedGameAuthors, srcAuthors...)
+			affectedGameAuthors = append(affectedGameAuthors, tgtAuthors...)
+		}
+
 		// No sequence renumbering: `created` travels with the post, so a moved
 		// post keeps its original arrival time and lands in the target thread at
 		// the position that time earned. Renumbering would have been the only
@@ -1179,6 +1336,11 @@ func movePostsHandler(e *core.RequestEvent) error {
 		}
 		if err := rebuildTopicProjection(txApp, targetTopic); err != nil {
 			return 0, nil, internalError("failed to rebuild target topic projection", err)
+		}
+		if len(affectedGameAuthors) > 0 {
+			if err := recomputeGamePostCountsForUsers(txApp, affectedGameAuthors); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		if err := recordAuditLog(txApp, "posts_move", e.Auth.Id, map[string]any{

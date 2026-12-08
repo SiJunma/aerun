@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useMemo, useState } from 'react';
 import { Offcanvas, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import {
   Users,
@@ -16,6 +16,10 @@ import {
   Bell,
   Image,
   Smile,
+  SmilePlus,
+  ToggleLeft,
+  KeyRound,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -35,6 +39,9 @@ import {
  * - `.ui-sidebar__nav`, `.ui-sidebar__group`, `.ui-sidebar__group-header`
  * - `.ui-sidebar__group-chevron`, `.ui-sidebar__group-items`
  * - `.ui-nav-item`, `.ui-nav-item--active`, `.ui-nav-item__icon`, `.ui-nav-item__label`
+ * - `.ui-subnav`, `.ui-subnav__item` — third-level tabs under the open section
+ *   (universal: the same classes can carry a profile sub-navigation later),
+ *   `data-subtab`, `.is-active`, `.is-collapsed`
  * - `.ui-offcanvas`, `.ui-offcanvas__header`, `.ui-offcanvas__title`, `.ui-offcanvas__body`
  * - `data-group`, `data-tab`, `.is-active`, `.is-collapsed`
  */
@@ -56,6 +63,10 @@ const ICON_MAP = {
   Bell,
   Image,
   Smile,
+  SmilePlus,
+  ToggleLeft,
+  KeyRound,
+  Mail,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */
@@ -69,6 +80,8 @@ const AdminSidebar = ({
   groups,
   activeTab,
   onSelectTab,
+  activeSubTab,
+  onSelectSubTab,
   onSelect,
   collapsed = false,
   onToggleCollapse,
@@ -116,6 +129,14 @@ const AdminSidebar = ({
     [onSelectTab, onSelect, onCloseMobile]
   );
 
+  const handleSubItemClick = useCallback(
+    (sub) => {
+      if (onSelectSubTab) onSelectSubTab(sub);
+      if (onCloseMobile) onCloseMobile();
+    },
+    [onSelectSubTab, onCloseMobile]
+  );
+
   const renderNavList = (isCollapsedMode = false) => (
     <nav className="ui-sidebar__nav" aria-label={t('admin.nav.menuLabel')}>
       {navGroups.map((group) => {
@@ -154,10 +175,14 @@ const AdminSidebar = ({
                 {group.children.map((item) => {
                   const isActive = activeTab === item.path || activeTab === item.id;
                   const itemTitle = t(item.title);
+                  const subTabs = item.children || [];
+                  // Third-level tabs live under the open section only: the
+                  // sidebar stays compact, and the parent keeps its own
+                  // active state while one of its children is current.
+                  const showSubNav = !isCollapsedMode && isActive && subTabs.length > 0;
 
                   const buttonNode = (
                     <button
-                      key={item.id}
                       type="button"
                       className={`ui-nav-item ${
                         isActive ? 'ui-nav-item--active is-active' : ''
@@ -165,6 +190,7 @@ const AdminSidebar = ({
                       data-tab={item.path}
                       onClick={() => handleItemClick(item.path)}
                       aria-current={isActive ? 'page' : undefined}
+                      aria-expanded={subTabs.length > 0 ? showSubNav : undefined}
                     >
                       <span className="ui-nav-item__icon">
                         <NavIcon name={item.icon} size={18} />
@@ -174,6 +200,32 @@ const AdminSidebar = ({
                       )}
                     </button>
                   );
+
+                  const subNavNode = showSubNav ? (
+                    <div className="ui-subnav" aria-label={itemTitle}>
+                      {subTabs.map((child) => {
+                        const isSubActive = activeSubTab === child.sub;
+                        return (
+                          <button
+                            key={child.id}
+                            type="button"
+                            className={`ui-nav-item ui-subnav__item ${
+                              isSubActive ? 'ui-nav-item--active is-active' : ''
+                            }`}
+                            data-tab={item.path}
+                            data-subtab={child.sub}
+                            onClick={() => handleSubItemClick(child.sub)}
+                            aria-current={isSubActive ? 'page' : undefined}
+                          >
+                            <span className="ui-nav-item__icon">
+                              <NavIcon name={child.icon} size={16} />
+                            </span>
+                            <span className="ui-truncate ui-nav-item__label">{t(child.title)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null;
 
                   if (isCollapsedMode) {
                     return (
@@ -187,7 +239,12 @@ const AdminSidebar = ({
                     );
                   }
 
-                  return buttonNode;
+                  return (
+                    <Fragment key={item.id}>
+                      {buttonNode}
+                      {subNavNode}
+                    </Fragment>
+                  );
                 })}
               </div>
             )}

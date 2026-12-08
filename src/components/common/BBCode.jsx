@@ -456,7 +456,7 @@ const CodeBlock = ({ rawText, t, showToast }) => {
   );
 };
 
-const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) => {
+const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disableDice = false }) => {
   const navigate = useNavigate();
   const { user, profile, hasPermission, PERMISSIONS, settings } = useAuth() || {};
   const { smilesMap = {} } = useSmiles() || {};
@@ -887,6 +887,9 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return <div key={index} className="bbcode-align-left">{content}</div>;
       }
       case 'dice': {
+        if (settings?.enableDice === false || disableDice) {
+          return <React.Fragment key={index}>{node.rawTag || `[dice=${params.default || ''}]`}</React.Fragment>;
+        }
         const sides = params.default || '20';
         return (
           <div
@@ -1037,8 +1040,11 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           if (threshold === 'hidden') {
             isVisible = false;
           } else if (threshold.startsWith('@')) {
-            const targetUid = threshold.substring(1).trim();
-            if (user && user.uid === targetUid) isVisible = true;
+            const targetUids = threshold
+              .split(',')
+              .map((s) => s.trim().replace(/^@/, ''))
+              .filter(Boolean);
+            if (user && targetUids.includes(user.uid)) isVisible = true;
           } else {
             thresholdNum = parseInt(threshold, 10);
             if (!isNaN(thresholdNum)) {
@@ -1102,25 +1108,11 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
             key={index}
             src={url}
             alt={code}
-            title={code}
             loading="lazy"
             className="bbcode-smile"
             onError={(e) => {
               e.currentTarget.onerror = null;
               e.currentTarget.hidden = true;
-            }}
-            style={{
-              height: 'auto',
-              width: 'auto',
-              maxWidth: 'none',
-              margin: '0 2px',
-              verticalAlign: 'middle',
-              border: 'none',
-              boxShadow: 'none',
-              outline: 'none',
-              borderRadius: '0',
-              padding: '0',
-              background: 'transparent'
             }}
           />
         );

@@ -3568,3 +3568,105 @@
     min-height: 0;
   }
 }
+
+/* ── Topic extended settings & post character count chip ─────────────────── */
+
+.topic-settings-spoilers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  /* The Save/Cancel row follows with no margin of its own: without this
+     the last spoiler card sits flush against the buttons. */
+  margin-bottom: 1rem;
+}
+
+/* The post-settings spoiler stands on its own in the post editor
+   (PostInlineEditor): unlike the topic spoilers it has no plural
+   wrapper carrying the bottom margin, so without this the card sits
+   flush against the Save/Cancel row. Scoped to the editor on purpose —
+   the reply composer is untouched, its actions row already carries its
+   own top margin. */
+.topic-post-editor > .topic-settings-spoiler {
+  margin-bottom: 1rem;
+}
+
+.topic-settings-spoiler .ui-spoiler-card__header {
+  padding: 0.75rem 1rem;
+  font-size: 14px;
+}
+
+.topic-settings-spoiler .ui-card__body {
+  padding: 1rem;
+}
+
+.topic-settings-bounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 576px) {
+  .topic-settings-bounds {
+    grid-template-columns: 1fr;
+  }
+}
+
+.topic-settings-field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.topic-mask-disabled-hint {
+  font-size: 14px;
+  color: var(--secondary-color);
+}
+
+.post-char-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background-color: var(--block-bg);
+  color: var(--secondary-color);
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: help;
+  font-family: inherit;
+}
+
+.post-char-chip__icon {
+  display: none;
+}
+
+.post-char-chip__popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 190px;
+  max-width: 260px;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-color);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+@media (max-width: 768px) {
+  .post-char-chip__label {
+    display: none;
+  }
+
+  .post-char-chip__icon {
+    display: inline-flex;
+  }
+}

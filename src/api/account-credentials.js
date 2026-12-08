@@ -27,6 +27,7 @@ export const fetchMyAuthState = async () => {
   return {
     email: res?.email || '',
     emailVerified: !!res?.email_verified,
+    pendingEmail: res?.pending_email || '',
     hasPassword: !!res?.has_password,
     // mailEnabled is the server's own statement that SMTP is reconciled and on.
     // The "forgot password" disclosure branches on it: a real reset request
@@ -58,10 +59,30 @@ export const changeMyPassword = async ({ currentPassword, newPassword }) => {
   await sendApi('/api/aerun/me/password', { method: 'PUT', body });
 };
 
+/**
+ * resendEmailChange re-sends the confirmation letter for the pending email
+ * change — the banner's Resend button. The address comes from the stored
+ * pending request, never from a body field; the server answers mail_sent=true
+ * only after a real send.
+ */
+export const resendEmailChange = async () => {
+  return await sendApi('/api/aerun/me/email/resend', { method: 'POST', body: {} });
+};
+
+/**
+ * changeMyEmail requests an email change.
+ *
+ * With mail on, the server only SENDS the confirmation letter to the new
+ * address — the login address stays as it is until the member confirms it
+ * from the letter (see confirmEmailChange). The response reports the request
+ * as `email_change_pending` with the `pending_email`. With mail off, there is
+ * no letter to confirm from, so the server applies the new address at once
+ * and the response is the plain credential state.
+ */
 export const changeMyEmail = async ({ email, currentPassword }) => {
   const body = { email };
   if (currentPassword) body.current_password = currentPassword;
-  await sendApi('/api/aerun/me/email', { method: 'PATCH', body });
+  return await sendApi('/api/aerun/me/email', { method: 'PATCH', body });
 };
 
 /**
@@ -97,6 +118,15 @@ export const unlinkGoogle = async (currentPassword) => {
  */
 export const confirmEmailVerification = async (token) => {
   return await pb.collection('users').confirmVerification(token);
+};
+
+/**
+ * confirmEmailChange confirms a requested email change with the token from
+ * the confirmation letter and the current password — PocketBase's confirm
+ * requires the password, so a letter alone cannot re-point the login.
+ */
+export const confirmEmailChange = async ({ token, password }) => {
+  return await pb.collection('users').confirmEmailChange(token, password);
 };
 
 /**

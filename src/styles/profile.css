@@ -174,8 +174,9 @@
 
 .profile-user-card__stats {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-start;
-  gap: 1.5rem;
+  gap: 0.75rem 1.25rem;
   align-items: center;
   border-top: 1px solid var(--border-color);
   padding-top: 0.5rem;
@@ -184,6 +185,15 @@
 
 .profile-user-card__stat {
   text-align: left;
+}
+
+/* Post counters stack vertically: messages on top, game posts under them.
+   Reputation stays a separate item, so it keeps its place — and a future
+   currency line will go under reputation, not under the counters. */
+.profile-user-card__stat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .profile-user-card__stat--end {
@@ -1028,6 +1038,10 @@
 
 .profile-security-panel:last-child {
   margin-bottom: 0;
+}
+
+.profile-security-notice {
+  margin-bottom: 0.75rem;
 }
 
 .profile-security-forgot {

@@ -583,7 +583,6 @@ const SmilesPicker = ({ onSelect }) => {
                       if (effectiveEditMode) return;
                       onSelect(smile.code);
                     }}
-                    title={isConflict ? `${smile.code} — ${t('smiles.conflict_badge_title')}` : smile.code}
                     aria-disabled={effectiveEditMode ? true : undefined}
                   >
                     <img

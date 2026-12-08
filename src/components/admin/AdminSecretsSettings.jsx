@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Row, Col, Form, Button, Badge, Alert } from 'react-bootstrap';
-import { KeyRound, RefreshCw, Save } from 'lucide-react';
+import { KeyRound, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { fetchAdminSecrets, updateAdminSecrets, downloadGeoIPDatabase } from '../../api/admin';
 import ErrorCard from '../common/ErrorCard';
 import ForumSpinner from '../common/ForumSpinner';
+import SpoilerCard from '../common/SpoilerCard';
 
 export default function AdminSecretsSettings() {
   const { t } = useI18n();
@@ -15,6 +16,13 @@ export default function AdminSecretsSettings() {
   const [fetchError, setFetchError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [downloadingGeoIP, setDownloadingGeoIP] = useState(false);
+  // Which spoiler cards are open (id -> bool). All start closed, like
+  // Default Settings: the admin sees every section at once and opens only
+  // the one they need.
+  const [openCards, setOpenCards] = useState({});
+  const toggleCard = useCallback((id) => {
+    setOpenCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
 
   const [snapshot, setSnapshot] = useState(null);
   const [maxmindKey, setMaxmindKey] = useState('');
@@ -66,31 +74,16 @@ export default function AdminSecretsSettings() {
     loadSecrets();
   }, [loadSecrets]);
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  // Per-section save: only this card's payload is sent, and only the
+  // snapshot refreshes — staged secret inputs in OTHER cards stay as
+  // typed. (The old whole-form save reset every secret input at once,
+  // which would have wiped a key typed in another card.)
+  const saveSecrets = async (payload, clear) => {
     setSaving(true);
     try {
-      const payload = {
-        google_client_id: googleClientId.trim(),
-      };
-      if (maxmindKey.trim()) payload.maxmind_license_key = maxmindKey.trim();
-      if (googleClientSecret.trim()) payload.google_client_secret = googleClientSecret.trim();
-      if (ipHashSalt.trim()) payload.ip_hash_salt = ipHashSalt.trim();
-
-      if (snapshot?.mail_mode !== 'disabled') {
-        payload.smtp_enabled = smtpEnabled;
-        payload.smtp_host = smtpHost.trim();
-        payload.smtp_port = smtpPort ? parseInt(smtpPort, 10) || 0 : 0;
-        payload.smtp_username = smtpUsername.trim();
-        payload.smtp_auth_method = smtpAuthMethod || 'PLAIN';
-        payload.smtp_tls = smtpTls;
-        payload.mail_sender_address = mailSenderAddress.trim();
-        payload.mail_sender_name = mailSenderName.trim();
-        if (smtpPassword) payload.smtp_password = smtpPassword;
-      }
-
       const res = await updateAdminSecrets(payload);
-      applySnapshot(res?.secrets);
+      if (res?.secrets) setSnapshot(res.secrets);
+      clear?.();
       showToast(t('admin.settings.secrets_saved', 'Secrets & integration settings saved!'), 'success');
     } catch (err) {
       showToast(err.message || t('admin.settings.error', 'Error saving settings'), 'danger');
@@ -99,18 +92,7 @@ export default function AdminSecretsSettings() {
     }
   };
 
-  const handleClearField = async (clearPayload) => {
-    setSaving(true);
-    try {
-      const res = await updateAdminSecrets(clearPayload);
-      applySnapshot(res?.secrets);
-      showToast(t('admin.settings.secrets_saved', 'Secrets & integration settings saved!'), 'success');
-    } catch (err) {
-      showToast(err.message || t('admin.settings.error', 'Error saving settings'), 'danger');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const handleClearField = (clearPayload, clear) => saveSecrets(clearPayload, clear);
 
   const handleDownloadGeoIP = async () => {
     setDownloadingGeoIP(true);
@@ -153,31 +135,27 @@ export default function AdminSecretsSettings() {
         ) : fetchError ? (
           <ErrorCard error={fetchError} onRetry={loadSecrets} />
         ) : (
-          <Form onSubmit={handleSave}>
+          <div className="ui-stack">
             {/* 1. MaxMind GeoIP */}
-            <div className="mb-4">
-              <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                <h6 className="fw-bold mb-0">{t('admin.settings.maxmind_title', 'GeoIP (MaxMind GeoLite2-City)')}</h6>
-                <div className="d-flex align-items-center gap-2">
-                  <Badge bg={snapshot?.has_maxmind_license_key ? 'success' : 'secondary'}>
-                    {snapshot?.has_maxmind_license_key
-                      ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.maxmind_license_key_masked}`
-                      : t('admin.settings.secrets_not_set', 'Not set')}
-                  </Badge>
-                  {snapshot?.has_maxmind_license_key && (
-                    <Button
-                      type="button"
-                      variant="outline-secondary"
-                      size="sm"
-                      disabled={saving}
-                      onClick={() => handleClearField({ clear_maxmind_license_key: true })}
-                    >
-                      {t('admin.settings.secrets_clear_btn', 'Clear')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-
+            <SpoilerCard
+              id="maxmind"
+              title={t('admin.settings.maxmind_title', 'GeoIP (MaxMind GeoLite2-City)')}
+              open={!!openCards.maxmind}
+              onToggle={() => toggleCard('maxmind')}
+              onSave={() => saveSecrets(
+                { maxmind_license_key: maxmindKey.trim() },
+                () => setMaxmindKey('')
+              )}
+              saving={saving}
+              saveDisabled={!maxmindKey.trim()}
+              headerExtra={(
+                <Badge bg={snapshot?.has_maxmind_license_key ? 'success' : 'secondary'}>
+                  {snapshot?.has_maxmind_license_key
+                    ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.maxmind_license_key_masked}`
+                    : t('admin.settings.secrets_not_set', 'Not set')}
+                </Badge>
+              )}
+            >
               <Form.Group className="mb-2" controlId="maxmindLicenseKey">
                 <Form.Label className="small fw-bold">{t('admin.settings.maxmind_key_label', 'MaxMind License Key')}</Form.Label>
                 <Form.Control
@@ -191,6 +169,20 @@ export default function AdminSecretsSettings() {
                   {t('admin.settings.maxmind_key_help', 'Used exclusively on the server to download and update GeoLite2-City.mmdb. To get a key: sign up for GeoLite in your MaxMind account, then open Manage License Keys, generate a new key, and copy it immediately — it is shown only once.')}
                 </div>
               </Form.Group>
+
+              {snapshot?.has_maxmind_license_key && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline-secondary"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => handleClearField({ clear_maxmind_license_key: true })}
+                  >
+                    {t('admin.settings.secrets_clear_btn', 'Clear')}
+                  </Button>
+                </div>
+              )}
 
               <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2">
                 <div className="small text-muted">
@@ -219,33 +211,32 @@ export default function AdminSecretsSettings() {
                     : t('admin.settings.geoip_download_btn', 'Update GeoIP DB')}
                 </Button>
               </div>
-            </div>
-
-            <hr className="my-4" />
+            </SpoilerCard>
 
             {/* 2. Google OAuth2 */}
-            <div className="mb-4">
-              <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                <h6 className="fw-bold mb-0">{t('admin.settings.google_oauth_title', 'Google OAuth2 Sign-In')}</h6>
-                <div className="d-flex align-items-center gap-2">
-                  <Badge bg={snapshot?.has_google_client_secret && snapshot?.google_client_id ? 'success' : 'secondary'}>
-                    {snapshot?.has_google_client_secret && snapshot?.google_client_id
-                      ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.google_client_secret_masked}`
-                      : t('admin.settings.secrets_not_set', 'Not set')}
-                  </Badge>
-                  {(snapshot?.google_client_id || snapshot?.has_google_client_secret) && (
-                    <Button
-                      type="button"
-                      variant="outline-secondary"
-                      size="sm"
-                      disabled={saving}
-                      onClick={() => handleClearField({ clear_google_oauth: true })}
-                    >
-                      {t('admin.settings.secrets_clear_btn', 'Clear')}
-                    </Button>
-                  )}
-                </div>
-              </div>
+            <SpoilerCard
+              id="google-oauth"
+              title={t('admin.settings.google_oauth_title', 'Google OAuth2 Sign-In')}
+              open={!!openCards['google-oauth']}
+              onToggle={() => toggleCard('google-oauth')}
+              onSave={() => saveSecrets(
+                {
+                  google_client_id: googleClientId.trim(),
+                  ...(googleClientSecret.trim()
+                    ? { google_client_secret: googleClientSecret.trim() }
+                    : {}),
+                },
+                () => setGoogleClientSecret('')
+              )}
+              saving={saving}
+              headerExtra={(
+                <Badge bg={snapshot?.has_google_client_secret && snapshot?.google_client_id ? 'success' : 'secondary'}>
+                  {snapshot?.has_google_client_secret && snapshot?.google_client_id
+                    ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.google_client_secret_masked}`
+                    : t('admin.settings.secrets_not_set', 'Not set')}
+                </Badge>
+              )}
+            >
               <Row>
                 <Col md={6}>
                   <Form.Group className="mb-3" controlId="googleClientId">
@@ -270,19 +261,52 @@ export default function AdminSecretsSettings() {
                   </Form.Group>
                 </Col>
               </Row>
-            </div>
-
-            <hr className="my-4" />
+              {(snapshot?.google_client_id || snapshot?.has_google_client_secret) && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline-secondary"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => handleClearField(
+                      { clear_google_oauth: true },
+                      () => { setGoogleClientId(''); setGoogleClientSecret(''); }
+                    )}
+                  >
+                    {t('admin.settings.secrets_clear_btn', 'Clear')}
+                  </Button>
+                </div>
+              )}
+            </SpoilerCard>
 
             {/* 3. SMTP Relay */}
-            <div className="mb-4">
-              <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                <h6 className="fw-bold mb-0">{t('admin.settings.smtp_title', 'SMTP Mail Relay')}</h6>
+            <SpoilerCard
+              id="smtp"
+              title={t('admin.settings.smtp_title', 'SMTP Mail Relay')}
+              open={!!openCards.smtp}
+              onToggle={() => toggleCard('smtp')}
+              onSave={() => saveSecrets(
+                {
+                  smtp_enabled: smtpEnabled,
+                  smtp_host: smtpHost.trim(),
+                  smtp_port: smtpPort ? parseInt(smtpPort, 10) || 0 : 0,
+                  smtp_username: smtpUsername.trim(),
+                  smtp_auth_method: smtpAuthMethod || 'PLAIN',
+                  smtp_tls: smtpTls,
+                  mail_sender_address: mailSenderAddress.trim(),
+                  mail_sender_name: mailSenderName.trim(),
+                  ...(smtpPassword ? { smtp_password: smtpPassword } : {}),
+                },
+                () => setSmtpPassword('')
+              )}
+              saving={saving}
+              saveDisabled={mailDisabledByEnv}
+              headerExtra={(
                 <Badge bg={mailDisabledByEnv ? 'warning' : 'info'}>
                   {t('admin.settings.smtp_mode_label', 'Mail Mode')}: {snapshot?.mail_mode || 'dashboard'}
                 </Badge>
-              </div>
-
+              )}
+            >
               {mailDisabledByEnv && (
                 <Alert variant="warning" className="small">
                   {t('admin.settings.smtp_disabled_hint', 'Outgoing mail is disabled by server environment (AERUN_MAIL_MODE=disabled).')}
@@ -397,20 +421,28 @@ export default function AdminSecretsSettings() {
                 checked={smtpTls}
                 onChange={(e) => setSmtpTls(e.target.checked)}
               />
-            </div>
-
-            <hr className="my-4" />
+            </SpoilerCard>
 
             {/* 4. Telemetry IP Hash Salt */}
-            <div className="mb-4">
-              <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                <h6 className="fw-bold mb-0">{t('admin.settings.ip_hash_salt_title', 'Telemetry IP Hash Salt')}</h6>
+            <SpoilerCard
+              id="ip-hash-salt"
+              title={t('admin.settings.ip_hash_salt_title', 'Telemetry IP Hash Salt')}
+              open={!!openCards['ip-hash-salt']}
+              onToggle={() => toggleCard('ip-hash-salt')}
+              onSave={() => saveSecrets(
+                { ip_hash_salt: ipHashSalt.trim() },
+                () => setIpHashSalt('')
+              )}
+              saving={saving}
+              saveDisabled={!ipHashSalt.trim()}
+              headerExtra={(
                 <Badge bg={snapshot?.has_ip_hash_salt ? 'success' : 'secondary'}>
                   {snapshot?.has_ip_hash_salt
                     ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.ip_hash_salt_masked}`
                     : t('admin.settings.secrets_not_set', 'Not set')}
                 </Badge>
-              </div>
+              )}
+            >
               <Form.Group controlId="ipHashSalt">
                 <Form.Label className="small fw-bold">{t('admin.settings.ip_hash_salt_label', 'Custom IP Hash Salt (optional)')}</Form.Label>
                 <Form.Control
@@ -424,13 +456,8 @@ export default function AdminSecretsSettings() {
                   {t('admin.settings.ip_hash_salt_help', 'Optional HMAC salt for IP anonymization hashes. Leave blank to keep existing.')}
                 </div>
               </Form.Group>
-            </div>
-
-            <Button type="submit" variant="primary" className="d-inline-flex align-items-center gap-2 px-4" disabled={saving}>
-              <Save size={16} />
-              {saving ? t('admin.settings.saving', 'Saving...') : t('admin.settings.secrets_save_btn', 'Save Secrets')}
-            </Button>
-          </Form>
+            </SpoilerCard>
+          </div>
         )}
       </div>
     </div>

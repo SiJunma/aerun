@@ -3,10 +3,10 @@ import { Row, Col, Form, Button, Table, Badge, Dropdown } from 'react-bootstrap'
 import { useI18n } from '../contexts/I18nProvider';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
-  getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, uploadSettingsFavicon, uploadSettingsSpinner, approveUser, rejectUser, deleteUser, banUser, unbanUser,
+  getGlobalSettings, updateGlobalSettings, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
 } from '../api/admin';
-import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
+import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, makeCategoryTopicsGame, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
 import { toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { resolveAvatarUrl } from '../api/avatars';
 import { identityAvatar } from '../utils/identity';
@@ -30,6 +30,7 @@ import {
   ADMIN_NAV_GROUPS,
   filterNavByPermissions,
   collectVisibleTabPaths,
+  collectVisibleSubTabs,
 } from '../config/adminNavigation';
 import { useAuth } from '../contexts/AuthProvider';
 import { useDesign } from '../contexts/DesignProvider';
@@ -48,12 +49,7 @@ import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
 import '../components/admin/VisitsTab.css';
-import AvatarUploader from '../components/common/AvatarUploader';
-import FaviconUploader from '../components/admin/FaviconUploader';
-import SpinnerUploader from '../components/admin/SpinnerUploader';
 import ForumSpinner from '../components/common/ForumSpinner';
-import CodeEditorField from '../components/admin/CodeEditorField';
-import { validateCode } from '../components/admin/codeValidation';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 // Every permission key the server knows about.
@@ -186,6 +182,22 @@ const AdminPage = () => {
     ? normalizedTab
     : (visibleTabPaths[0] ?? 'settings');
   const setActiveTab = useCallback((k) => setSearchParams({ tab: k }, { replace: true }), [setSearchParams]);
+  // Third-level tab (`?sub=`): only meaningful for sections that declare
+  // children in the navigation config. An unknown or forbidden value falls
+  // back to the section's first visible child, so a bookmark never lands
+  // on a blank panel; a section without children has no sub-tab at all.
+  const visibleSubTabs = useMemo(
+    () => collectVisibleSubTabs(visibleNavGroups, activeTab),
+    [visibleNavGroups, activeTab]
+  );
+  const requestedSub = searchParams.get('sub');
+  const activeSubTab = visibleSubTabs.some((child) => child.sub === requestedSub)
+    ? requestedSub
+    : (visibleSubTabs[0]?.sub ?? null);
+  const setActiveSubTab = useCallback(
+    (sub) => setSearchParams({ tab: activeTab, sub }, { replace: true }),
+    [setSearchParams, activeTab]
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -268,10 +280,6 @@ const AdminPage = () => {
   const [userSearch, setUserSearch] = useState('');
   const [designs, setDesigns] = useState([]);
   const [defaultDesigns, setDefaultDesigns] = useState([]);
-  const [settingsHeaderValid, setSettingsHeaderValid] = useState(null);
-  const handleSettingsHeaderValidity = useCallback((valid) => {
-    setSettingsHeaderValid(valid);
-  }, []);
 
   useEffect(() => {
     setPageTitle(t('admin.title', 'Admin Panel'));
@@ -285,8 +293,11 @@ const AdminPage = () => {
     description: { en: '', ru: '' },
     order: 0,
     group_id: '',
-    permissions: {}
+    permissions: {},
+    default_game_topic: false,
+    show_special_settings: false,
   });
+  const [makingGameTopics, setMakingGameTopics] = useState(false);
 
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
@@ -907,6 +918,8 @@ const AdminPage = () => {
     reputationStyle: 'both',
     enableCharacters: true,
     enableDice: true,
+    enableGameTopics: false,
+    showEditedNote: true,
     enableReactions: true,
     allowGifAvatars: true,
     allowGifInPosts: true,
@@ -965,6 +978,8 @@ const AdminPage = () => {
           requireApproval: data.requireApproval ?? true,
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
+          enableGameTopics: data.enableGameTopics ?? false,
+          showEditedNote: data.showEditedNote ?? true,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
           reputationStyle: data.reputationStyle || 'both',
@@ -1188,94 +1203,15 @@ const AdminPage = () => {
     return () => clearInterval(interval);
   }, [activeTab, hasPermission, auditPage, loadAuditLogs]);
 
-  const handleSaveSettings = async (e) => {
-    e.preventDefault();
-    if (settingsHeaderValid === false || validateCode('html', settings.headerHtml || '', t)) {
-      showToast(t('admin.designs.validation_save_blocked'), 'danger');
-      return;
-    }
+  // Per-sub-tab save: each third-level Settings tab PATCHes only its own
+  // keys (updateGlobalSettings is a merge, never a replace), so an edit
+  // staged in another sub-tab is never sent — or lost — by this one.
+  const handleSaveSettingsSection = async (keys) => {
+    const patch = {};
+    for (const key of keys) patch[key] = settings[key];
     setSaving(true);
     try {
-      await updateGlobalSettings(settings, user.uid);
-      showToast(t('admin.settings.success'), 'success');
-    } catch (err) {
-      console.error(err);
-      showToast(t('admin.settings.error'), 'danger');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Identity placeholder upload (plan I5/D2). The bytes go straight to the
-  // dedicated upload endpoint, which owns the FileField and rewrites the
-  // *_avatar_url reference — the same split the user avatar uses, so the URL
-  // column never holds image data. uploadIdentityPlaceholder already refreshes
-  // the shared settings cache and notifies subscribers, so the whole forum sees
-  // the new image at once; we mirror it into local state for the preview.
-  const handleUploadPlaceholder = async (kind, blob, filename) => {
-    const url = await uploadIdentityPlaceholder(kind, blob, filename);
-    if (url) {
-      setSettings(prev => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: url }));
-    }
-    return url;
-  };
-
-  // Reset a placeholder to the neutral default: an empty reference, sent through
-  // the same PATCH the rest of the settings use (an empty string clears it, just
-  // like faviconUrl). This only clears the reference — the stored file is left for
-  // the schema, harmless and never served once the reference is empty.
-  const handleResetPlaceholder = async (kind) => {
-    const key = kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar';
-    setSaving(true);
-    try {
-      await updateGlobalSettings({ [key]: '' }, user.uid);
-      setSettings(prev => ({ ...prev, [key]: '' }));
-      showToast(t('admin.settings.success'), 'success');
-    } catch (err) {
-      console.error(err);
-      showToast(t('admin.settings.error'), 'danger');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleUploadFavicon = async (blob, filename) => {
-    const url = await uploadSettingsFavicon(blob, filename);
-    if (url) {
-      setSettings(prev => ({ ...prev, faviconUrl: url }));
-      showToast(t('admin.settings.success'), 'success');
-    }
-    return url;
-  };
-
-  const handleClearFavicon = async () => {
-    setSaving(true);
-    try {
-      await updateGlobalSettings({ faviconUrl: '' }, user.uid);
-      setSettings(prev => ({ ...prev, faviconUrl: '' }));
-      showToast(t('admin.settings.success'), 'success');
-    } catch (err) {
-      console.error(err);
-      showToast(t('admin.settings.error'), 'danger');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleUploadSpinner = async (blob, filename) => {
-    const url = await uploadSettingsSpinner(blob, filename);
-    if (url) {
-      setSettings(prev => ({ ...prev, spinnerUrl: url }));
-      showToast(t('admin.settings.success'), 'success');
-    }
-    return url;
-  };
-
-  const handleClearSpinner = async () => {
-    setSaving(true);
-    try {
-      await updateGlobalSettings({ spinnerUrl: '' }, user.uid);
-      setSettings(prev => ({ ...prev, spinnerUrl: '' }));
+      await updateGlobalSettings(patch, user.uid);
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       console.error(err);
@@ -1307,7 +1243,9 @@ const AdminPage = () => {
         description: typeof cat.description === 'object' ? { ...cat.description } : { en: cat.description, ru: cat.description },
         order: cat.order || 0,
         group_id: cat.group_id || '',
-        permissions: initialPermissions
+        permissions: initialPermissions,
+        default_game_topic: Boolean(cat.default_game_topic),
+        show_special_settings: Boolean(cat.show_special_settings),
       });
     } else {
       setEditingCat(null);
@@ -1336,6 +1274,8 @@ const AdminPage = () => {
         description: { en: '', ru: '' },
         order: initialOrder,
         group_id: initialGroupId,
+        default_game_topic: false,
+        show_special_settings: false,
         // No keys at all, so every permission reads as "inherit". An empty
         // object rather than an explicit empty array: `[]` would mean
         // root-only (ADR-1) and would render as an override that is switched
@@ -1467,6 +1407,29 @@ const AdminPage = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleMakeAllTopicsGame = () => {
+    if (!editingCat || makingGameTopics) return;
+    setConfirmState({
+      show: true,
+      title: t('admin.categories.make_all_game_title'),
+      message: t('admin.categories.make_all_game_confirm'),
+      onConfirm: async () => {
+        setMakingGameTopics(true);
+        try {
+          const res = await makeCategoryTopicsGame(editingCat);
+          await refreshForumState?.(true);
+          await reloadCategories();
+          showToast(t('admin.categories.make_all_game_done', { count: res?.updated_count ?? 0 }), 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || t('admin.categories.error_save'), 'danger');
+        } finally {
+          setMakingGameTopics(false);
+        }
+      },
+    });
   };
 
   const handleDeleteCategory = (id) => {
@@ -1985,17 +1948,32 @@ const AdminPage = () => {
       message: t('admin.roles.confirm_delete_message'),
       onConfirm: async () => {
         try {
-          await deleteRole(id, isSystem, user.uid);
+          const result = await deleteRole(id, isSystem, user.uid);
           // Same as the save path: the public registry no longer carries the fields
           // this table renders, so the admin list is what has to be re-read.
           await reloadAdminRoles();
-          showToast(t('admin.roles.toast_deleted'), 'success');
+          const topicsUpdated = result?.topics_updated || 0;
+          const categoriesUpdated = result?.categories_updated || 0;
+          const visibilityUpdated = result?.visibility_updated || 0;
+          const visibilityRootOnly = result?.visibility_root_only || [];
+          // Parts, not one template per combination: the delete reports three
+          // independent counts now (topics, category action toggles, category
+          // visibility lists), and a category left with no roles at all is
+          // root-only — that slug list is the one thing the admin must see.
+          const parts = [];
+          if (topicsUpdated > 0) parts.push(t('admin.roles.toast_part_topics', { count: topicsUpdated }));
+          if (categoriesUpdated > 0) parts.push(t('admin.roles.toast_part_categories', { count: categoriesUpdated }));
+          if (visibilityUpdated > 0) parts.push(t('admin.roles.toast_part_visibility', { count: visibilityUpdated }));
+          let toastMessage = t('admin.roles.toast_deleted');
+          if (parts.length > 0) toastMessage += ', ' + parts.join(', ');
+          if (visibilityRootOnly.length > 0) toastMessage += '. ' + t('admin.roles.toast_root_only', { categories: visibilityRootOnly.join(', ') });
+          showToast(toastMessage, 'success');
         } catch (err) {
           console.error(err);
-          // A deletion is refused for a reason the admin must act on — a
-          // category still grants the role, or its holders have no base role
-          // to fall back to. Showing the generic 'error_delete' hid which one,
-          // and deleteRole used to swallow the server's message entirely.
+          // A deletion is refused for a reason the admin must act on — its
+          // holders have no base role to fall back to. Showing the generic
+          // 'error_delete' hid which one, and deleteRole used to swallow the
+          // server's message entirely.
           showToast(err?.message || t('admin.roles.error_delete'), 'danger');
         }
       }
@@ -2013,77 +1991,26 @@ const AdminPage = () => {
     });
   };
 
-  const renderSettings = () => (
+  // Settings (System) is four third-level tabs now (see the navigation
+  // config): each renders only its own group and saves only its own keys.
+  // The display fields that used to live here — forum title, favicon,
+  // spinner, header, identity placeholders — are gone: Default Settings
+  // (Appearance) owns them, and this tab no longer duplicates them.
+  const FEATURE_SETTINGS_KEYS = [
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableReactions', 'enableReputation',
+    'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
+  ];
+  const SECURITY_SETTINGS_KEYS = [
+    'maxCharsPerPost', 'postsPerPage', 'topicsPerPage', 'maxCharactersPerUser',
+    'maxPostsPerTopic', 'registrationEnabled', 'requireApproval', 'whitelistMode',
+    'maintenanceMode', 'showMaintenanceMessage', 'maintenanceMessage',
+  ];
+
+  const renderSettingsFeatures = () => (
     <div className="admin-settings-tab">
       <div className="ui-card ui-card--spacing">
         <div className="ui-card__body">
         <Form>
-          <h5 className="mb-4 text-primary">{t('admin.settings.general')}</h5>
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="forumName">
-                <Form.Label className="fw-bold">{t('admin.settings.forum_name')}</Form.Label>
-                <Form.Control
-                  type="text"
-                  value={settings.forumName || ''}
-                  onChange={(e) => setSettings({ ...settings, forumName: e.target.value })}
-                />
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="faviconUrl">
-                <Form.Label className="fw-bold">{t('admin.settings.favicon_url')}</Form.Label>
-                <FaviconUploader
-                  id="faviconUrl"
-                  value={settings.faviconUrl || ''}
-                  onChange={(url) => setSettings(prev => ({ ...prev, faviconUrl: url }))}
-                  onUpload={handleUploadFavicon}
-                  onClear={handleClearFavicon}
-                  disabled={saving}
-                />
-              </Form.Group>
-            </Col>
-          </Row>
-
-          {/* No Bootstrap here on purpose: the spinner block is new code,
-              so it uses the shared UI classes (ui-form__group /
-              ui-form__label) instead of the Row/Col/Form.Group the
-              neighbouring pre-existing blocks still use. ui-card-spacing
-              carries the same 1.5rem bottom rhythm as their mb-4. */}
-          <div className="ui-form__group ui-card-spacing">
-            <label className="ui-form__label" htmlFor="spinnerUrl">
-              {t('admin.settings.spinner_url')}
-            </label>
-            <SpinnerUploader
-              id="spinnerUrl"
-              value={settings.spinnerUrl || ''}
-              onChange={(url) => setSettings(prev => ({ ...prev, spinnerUrl: url }))}
-              onUpload={handleUploadSpinner}
-              onClear={handleClearSpinner}
-              disabled={saving}
-            />
-          </div>
-
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="headerHtml">
-                <CodeEditorField
-                  id="settings-header"
-                  language="html"
-                  label={t('admin.settings.header_msg')}
-                  value={settings.headerHtml || ''}
-                  onChange={(val) => setSettings({ ...settings, headerHtml: val })}
-                  onValidityChange={handleSettingsHeaderValidity}
-                  minHeight="120px"
-                />
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <hr className="my-5" />
           <h5 className="mb-4 text-primary">{t('admin.settings.features')}</h5>
           <div className="ms-2">
             <Form.Check
@@ -2108,6 +2035,28 @@ const AdminPage = () => {
               checked={settings.enableDice}
               onChange={(e) => setSettings({ ...settings, enableDice: e.target.checked })}
             />
+            <Form.Check
+              type="switch"
+              id="game-topics-switch"
+              label={t('admin.settings.enable_game_topics')}
+              className="mb-3 fw-bold"
+              checked={settings.enableGameTopics}
+              onChange={(e) => setSettings({ ...settings, enableGameTopics: e.target.checked })}
+            />
+            <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
+              {t('admin.settings.enable_game_topics_help')}
+            </div>
+            <Form.Check
+              type="switch"
+              id="edited-note-switch"
+              label={t('admin.settings.show_edited_note')}
+              className="mb-3 fw-bold"
+              checked={settings.showEditedNote}
+              onChange={(e) => setSettings({ ...settings, showEditedNote: e.target.checked })}
+            />
+            <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
+              {t('admin.settings.show_edited_note_help')}
+            </div>
             <Form.Check
               type="switch"
               id="reactions-switch"
@@ -2159,63 +2108,27 @@ const AdminPage = () => {
             />
           </div>
 
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.identity_placeholders')}</h5>
-          <p className="small text-muted mb-3">{t('admin.settings.identity_placeholders_help')}</p>
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-3" controlId="noAvatarAvatar">
-                <Form.Label className="fw-bold">{t('admin.settings.placeholder_no_avatar')}</Form.Label>
-                <AvatarUploader
-                  value={settings.noAvatarAvatar || ''}
-                  onChange={(url) => setSettings({ ...settings, noAvatarAvatar: url })}
-                  onUpload={(blob, filename) => handleUploadPlaceholder('no-avatar', blob, filename)}
-                  allowGifs={settings.allowGifAvatars !== false}
-                  size={80}
-                  canUpload={true}
-                  disabled={saving}
-                />
-                {settings.noAvatarAvatar && (
-                  <Button
-                    variant="outline-secondary"
-                    size="sm"
-                    className="mt-2"
-                    onClick={() => handleResetPlaceholder('no-avatar')}
-                    disabled={saving}
-                  >
-                    {t('admin.settings.placeholder_reset')}
-                  </Button>
-                )}
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3" controlId="guestAvatar">
-                <Form.Label className="fw-bold">{t('admin.settings.placeholder_guest')}</Form.Label>
-                <AvatarUploader
-                  value={settings.guestAvatar || ''}
-                  onChange={(url) => setSettings({ ...settings, guestAvatar: url })}
-                  onUpload={(blob, filename) => handleUploadPlaceholder('guest', blob, filename)}
-                  allowGifs={settings.allowGifAvatars !== false}
-                  size={80}
-                  canUpload={true}
-                  disabled={saving}
-                />
-                {settings.guestAvatar && (
-                  <Button
-                    variant="outline-secondary"
-                    size="sm"
-                    className="mt-2"
-                    onClick={() => handleResetPlaceholder('guest')}
-                    disabled={saving}
-                  >
-                    {t('admin.settings.placeholder_reset')}
-                  </Button>
-                )}
-              </Form.Group>
-            </Col>
-          </Row>
+          <div className="ui-actions">
+            <Button
+              variant="primary"
+              className="px-5"
+              onClick={() => handleSaveSettingsSection(FEATURE_SETTINGS_KEYS)}
+              disabled={saving}
+            >
+              {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
+            </Button>
+          </div>
+        </Form>
+        </div>
+      </div>
+    </div>
+  );
 
-          <hr className="my-5" />
+  const renderSettingsSecurity = () => (
+    <div className="admin-settings-tab">
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
+        <Form>
           <h5 className="mb-4 text-primary">{t('admin.settings.security')}</h5>
           <Row>
             <Col md={12}>
@@ -2387,25 +2300,40 @@ const AdminPage = () => {
             )}
           </div>
 
-          <Button
-            variant="primary"
-            className="px-5"
-            onClick={handleSaveSettings}
-            disabled={saving || settingsHeaderValid === false}
-          >
-            {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
-          </Button>
+          <div className="ui-actions">
+            <Button
+              variant="primary"
+              className="px-5"
+              onClick={() => handleSaveSettingsSection(SECURITY_SETTINGS_KEYS)}
+              disabled={saving}
+            >
+              {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
+            </Button>
+          </div>
         </Form>
         </div>
       </div>
+    </div>
+  );
 
-    <AdminSecretsSettings />
-
-    <EmailTemplatesSettings
-      forumName={settings.forumName || 'Aerun'}
-    />
-  </div>
-);
+  const renderSettings = () => {
+    if (activeSubTab === 'security') return renderSettingsSecurity();
+    if (activeSubTab === 'secrets') {
+      return (
+        <div className="admin-settings-tab">
+          <AdminSecretsSettings />
+        </div>
+      );
+    }
+    if (activeSubTab === 'email') {
+      return (
+        <div className="admin-settings-tab">
+          <EmailTemplatesSettings forumName={settings.forumName || 'Aerun'} />
+        </div>
+      );
+    }
+    return renderSettingsFeatures();
+  };
 
 
 
@@ -3259,6 +3187,8 @@ const AdminPage = () => {
         groups={visibleNavGroups}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        activeSubTab={activeSubTab}
+        onSelectSubTab={setActiveSubTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
@@ -3333,6 +3263,7 @@ const AdminPage = () => {
             <SmilesReactionsTab
               canManageSmiles={hasPermission(PERMISSIONS.MANAGE_FORUM)}
               canManageReactions={hasPermission(PERMISSIONS.MANAGE_REACTIONS)}
+              subTab={activeSubTab}
             />
           )}
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
@@ -3603,6 +3534,46 @@ const AdminPage = () => {
               </Form.Group>
             </Col>
           </Row>
+
+          <hr className="my-3" />
+
+          <div className="mb-3">
+            <Form.Check
+              type="switch"
+              id="cat-show-special-settings"
+              label={<span className="fw-bold">{t('admin.categories.show_special_settings')}</span>}
+              checked={Boolean(catForm.show_special_settings)}
+              onChange={(e) => setCatForm({ ...catForm, show_special_settings: e.target.checked })}
+              className="mb-1"
+            />
+            <p className="text-muted small mb-2">{t('admin.categories.show_special_settings_help')}</p>
+
+            {settings.enableGameTopics && (
+              <>
+                <Form.Check
+                  type="switch"
+                  id="cat-default-game-topic"
+                  label={<span className="fw-bold">{t('admin.categories.default_game_topic')}</span>}
+                  checked={Boolean(catForm.default_game_topic)}
+                  onChange={(e) => setCatForm({ ...catForm, default_game_topic: e.target.checked })}
+                  className="mb-1"
+                />
+                <p className="text-muted small mb-2">{t('admin.categories.default_game_topic_help')}</p>
+
+                {editingCat && (
+                  <Button
+                    type="button"
+                    variant="outline-primary"
+                    size="sm"
+                    disabled={makingGameTopics}
+                    onClick={handleMakeAllTopicsGame}
+                  >
+                    {makingGameTopics ? t('common.loading') : t('admin.categories.make_all_game_btn')}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
 
           <hr className="my-3" />
 

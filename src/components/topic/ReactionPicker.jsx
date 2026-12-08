@@ -215,7 +215,6 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
             key={item.key}
             type="button"
             className="reaction-picker__item"
-            title={title}
             aria-label={title}
             onClick={() => handlePick(item)}
           >

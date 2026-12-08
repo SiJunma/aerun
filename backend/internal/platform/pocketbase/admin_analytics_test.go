@@ -245,6 +245,110 @@ func TestAdminAnalyticsDashboardHandler(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("top_entry_paths carry topic titles", func(t *testing.T) {
+		catID := getGeneralCategoryID(t, app)
+		topicRec := seedTopicIn(t, app, "dashboard-entry-title-topic", catID, fixPlayerID, time.Now())
+		topicID := topicRec.Id
+		topicPath := "/topic/" + topicID + "?goLast=1"
+
+		col, _ := app.FindCollectionByNameOrId(visitsCollectionName)
+		rec := core.NewRecord(col)
+		rec.Set("occurred_at", time.Now().UTC().Format(pbDateFormat))
+		rec.Set("user_id", "")
+		rec.Set("guest_id", "")
+		rec.Set("session_id", "sess_dashboard_entry_title_1")
+		rec.Set("ip", "127.0.0.1")
+		rec.Set("ip_hash", hashIP("127.0.0.1"))
+		rec.Set("country", "XX")
+		rec.Set("city", "Local Network")
+		rec.Set("device", "desktop")
+		rec.Set("browser", "Chrome")
+		rec.Set("os", "Windows")
+		rec.Set("entry_path", topicPath)
+		rec.Set("is_bot", false)
+		if err := app.Save(rec); err != nil {
+			t.Fatalf("failed to seed visit: %v", err)
+		}
+
+		status, body := getAerunAnalytics(t, ts.URL+"/api/aerun/admin/analytics/dashboard?period=7d", tokens["root"])
+		if status != http.StatusOK {
+			t.Fatalf("root should get 200, got %d", status)
+		}
+		var resp map[string]any
+		if err := json.Unmarshal(body, &resp); err != nil {
+			t.Fatalf("unreadable response: %v", err)
+		}
+		paths, ok := resp["top_entry_paths"].([]any)
+		if !ok {
+			t.Fatal("missing top_entry_paths in response")
+		}
+		byName := make(map[string]map[string]any)
+		for _, it := range paths {
+			m := it.(map[string]any)
+			byName[m["name"].(string)] = m
+		}
+		topicItem, ok := byName[topicPath]
+		if !ok {
+			t.Fatalf("seeded topic entry path %q not in top_entry_paths", topicPath)
+		}
+		if topicItem["entry_title"] != "dashboard-entry-title-topic" {
+			t.Fatalf("entry_title = %v, want %q", topicItem["entry_title"], "dashboard-entry-title-topic")
+		}
+		if home, ok := byName["/"]; !ok {
+			t.Fatal("home entry path missing from top_entry_paths")
+		} else if home["entry_title"] != "" {
+			t.Fatalf("home entry_title = %v, want empty", home["entry_title"])
+		}
+	})
+
+	t.Run("top_entry_paths carry profile nicknames", func(t *testing.T) {
+		profilePath := "/profile/" + fixPlayerID + "?tab=settings"
+
+		col, _ := app.FindCollectionByNameOrId(visitsCollectionName)
+		rec := core.NewRecord(col)
+		rec.Set("occurred_at", time.Now().UTC().Format(pbDateFormat))
+		rec.Set("user_id", "")
+		rec.Set("guest_id", "")
+		rec.Set("session_id", "sess_dashboard_entry_profile_1")
+		rec.Set("ip", "127.0.0.1")
+		rec.Set("ip_hash", hashIP("127.0.0.1"))
+		rec.Set("country", "XX")
+		rec.Set("city", "Local Network")
+		rec.Set("device", "desktop")
+		rec.Set("browser", "Chrome")
+		rec.Set("os", "Windows")
+		rec.Set("entry_path", profilePath)
+		rec.Set("is_bot", false)
+		if err := app.Save(rec); err != nil {
+			t.Fatalf("failed to seed visit: %v", err)
+		}
+
+		status, body := getAerunAnalytics(t, ts.URL+"/api/aerun/admin/analytics/dashboard?period=7d", tokens["root"])
+		if status != http.StatusOK {
+			t.Fatalf("root should get 200, got %d", status)
+		}
+		var resp map[string]any
+		if err := json.Unmarshal(body, &resp); err != nil {
+			t.Fatalf("unreadable response: %v", err)
+		}
+		paths, ok := resp["top_entry_paths"].([]any)
+		if !ok {
+			t.Fatal("missing top_entry_paths in response")
+		}
+		byName := make(map[string]map[string]any)
+		for _, it := range paths {
+			m := it.(map[string]any)
+			byName[m["name"].(string)] = m
+		}
+		profileItem, ok := byName[profilePath]
+		if !ok {
+			t.Fatalf("seeded profile entry path %q not in top_entry_paths", profilePath)
+		}
+		if profileItem["entry_title"] != "PlayerOne" {
+			t.Fatalf("entry_title = %v, want %q", profileItem["entry_title"], "PlayerOne")
+		}
+	})
 }
 
 // TestAdminAnalyticsTopicsHandler tests the topics analytics endpoint.
@@ -436,6 +540,53 @@ func TestAdminAnalyticsVisitsHandler(t *testing.T) {
 			t.Fatalf("entry_title = %v, want %q", found["entry_title"], "entry-title-topic")
 		}
 	})
+
+	t.Run("entry_title resolves profile nicknames", func(t *testing.T) {
+		profilePath := "/profile/" + fixPlayerID
+
+		col, _ := app.FindCollectionByNameOrId(visitsCollectionName)
+		rec := core.NewRecord(col)
+		rec.Set("occurred_at", time.Now().UTC().Format(pbDateFormat))
+		rec.Set("user_id", "")
+		rec.Set("guest_id", "")
+		rec.Set("session_id", "sess_entry_profile_1")
+		rec.Set("ip", "127.0.0.1")
+		rec.Set("ip_hash", hashIP("127.0.0.1"))
+		rec.Set("country", "XX")
+		rec.Set("city", "Local Network")
+		rec.Set("device", "desktop")
+		rec.Set("browser", "Chrome")
+		rec.Set("os", "Windows")
+		rec.Set("entry_path", profilePath)
+		rec.Set("is_bot", false)
+		if err := app.Save(rec); err != nil {
+			t.Fatalf("failed to seed visit: %v", err)
+		}
+
+		status, body := getAerunAnalytics(t, ts.URL+"/api/aerun/admin/analytics/visits?limit=10", tokens["root"])
+		if status != http.StatusOK {
+			t.Fatalf("admin should get 200, got %d", status)
+		}
+		var resp map[string]any
+		if err := json.Unmarshal(body, &resp); err != nil {
+			t.Fatalf("unreadable response: %v", err)
+		}
+		items := resp["items"].([]any)
+		var found map[string]any
+		for _, it := range items {
+			m := it.(map[string]any)
+			if m["entry_path"] == profilePath {
+				found = m
+				break
+			}
+		}
+		if found == nil {
+			t.Fatal("seeded profile visit not found in the list")
+		}
+		if found["entry_title"] != "PlayerOne" {
+			t.Fatalf("entry_title = %v, want %q", found["entry_title"], "PlayerOne")
+		}
+	})
 }
 
 func TestAdminAnalyticsCustomDateRangeAndAdminPathExclusion(t *testing.T) {
@@ -572,6 +723,32 @@ func TestTopicIDFromEntryPath(t *testing.T) {
 			id, ok := topicIDFromEntryPath(tc.path)
 			if id != tc.id || ok != tc.ok {
 				t.Fatalf("topicIDFromEntryPath(%q) = (%q, %v), want (%q, %v)", tc.path, id, ok, tc.id, tc.ok)
+			}
+		})
+	}
+}
+
+// TestUserIDFromEntryPath covers the entry-path parsing used for the
+// entry_title enrichment of profile visits.
+func TestUserIDFromEntryPath(t *testing.T) {
+	cases := []struct {
+		path string
+		id   string
+		ok   bool
+	}{
+		{"/profile/abc123?tab=settings", "abc123", true},
+		{"/profile/abc123", "abc123", true},
+		{"/", "", false},
+		{"/profile", "", false},
+		{"/profile/", "", false},
+		{"/topic/abc123", "", false},
+		{"/category/general", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.path, func(t *testing.T) {
+			id, ok := userIDFromEntryPath(tc.path)
+			if id != tc.id || ok != tc.ok {
+				t.Fatalf("userIDFromEntryPath(%q) = (%q, %v), want (%q, %v)", tc.path, id, ok, tc.id, tc.ok)
 			}
 		})
 	}

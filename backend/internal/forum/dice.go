@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -157,10 +158,11 @@ func MintDice(content string) (string, map[string]any, error) {
 		}
 		kind := RollTypeNormal
 		if sub[2] != "" {
-			if sub[2] != RollTypeNormal && sub[2] != RollTypeMaster {
+			lowerType := strings.ToLower(sub[2])
+			if lowerType != RollTypeNormal && lowerType != RollTypeMaster {
 				kind = RollTypeNormal
 			} else {
-				kind = sub[2]
+				kind = lowerType
 			}
 		}
 		value, err := rollValue(sides)
@@ -214,10 +216,13 @@ func ReferencedRollIDs(content string) map[string]bool {
 // fail the render or store a die that lies. An empty result means "no rolls",
 // which callers store as an empty object — see writeRolls.
 
-// DraftDicePattern finds the client's unrolled `[dice=N type=T]` tag in a
-// draft body. Drafts are stored with the tag RAW — the throw must happen at
-// publication, not while the throw is still editable.
-var DiceTagPattern = regexp.MustCompile(`\[dice=(\d+)(?:\s+type=([a-z]+))?\]`)
+// DiceTagPattern finds unrolled `[dice=N type=T]` tags (case-insensitive).
+var DiceTagPattern = regexp.MustCompile(`(?i)\[dice=(\d+)(?:\s+type=([a-z]+))?\]`)
+
+// HasDiceTags reports whether content contains at least one unrolled `[dice=...]` tag.
+func HasDiceTags(content string) bool {
+	return DiceTagPattern.MatchString(content)
+}
 
 // RollDice draws one server-side throw for a tag body and returns the value,
 // sides, type and the new [roll=] id minted for it. It is the single entry
@@ -254,10 +259,11 @@ func RollDraftDice(content string) (string, map[string]any) {
 		}
 		rollType := RollTypeNormal
 		if sub[2] != "" {
-			if sub[2] != RollTypeNormal && sub[2] != RollTypeMaster {
+			lowerType := strings.ToLower(sub[2])
+			if lowerType != RollTypeNormal && lowerType != RollTypeMaster {
 				rollType = RollTypeNormal
 			} else {
-				rollType = sub[2]
+				rollType = lowerType
 			}
 		}
 		counter++

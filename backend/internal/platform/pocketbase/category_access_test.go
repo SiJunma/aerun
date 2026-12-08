@@ -337,6 +337,14 @@ func TestListCategoriesCarriesAllowedRoles(t *testing.T) {
 
 	tokens := seedIdentityFixtures(t, app)
 	cat := newTestCategory(t, app, "audited", []string{"admin", "moderator"})
+	// The two topic-settings flags are on, so the admin list must carry them:
+	// without them the editor modal renders both toggles off on every reopen,
+	// even though the save stored true.
+	cat.Set("default_game_topic", true)
+	cat.Set("show_special_settings", true)
+	if err := app.Save(cat); err != nil {
+		t.Fatalf("failed to set category flags: %v", err)
+	}
 
 	ts := newTestServer(t, app)
 	defer ts.Close()
@@ -399,6 +407,8 @@ func TestListCategoriesCarriesAllowedRoles(t *testing.T) {
 			`"allowed_roles":["admin","moderator"]`,
 			`"slug":"` + cat.GetString("slug") + `"`,
 			`"group_id":""`,
+			`"default_game_topic":true`,
+			`"show_special_settings":true`,
 		} {
 			if !bytes.Contains(body, []byte(expected)) {
 				t.Fatalf("admin category payload missing %s: %s", expected, body)

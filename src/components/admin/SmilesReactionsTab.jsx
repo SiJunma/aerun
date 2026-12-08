@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Smile, SmilePlus } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useReactions } from '../../contexts/ReactionsProvider';
@@ -10,15 +9,21 @@ import SmilesTab from './SmilesTab';
 import ReactionsManager from './ReactionsManager';
 import './ReactionsManager.css';
 
+// The stickers/reactions switch lives in the sidebar now, as third-level
+// tabs (`?tab=smiles&sub=reactions|stickers`). The tab is controlled from
+// AdminPage; the internal state is only a fallback for a standalone use.
 export default function SmilesReactionsTab({
   canManageSmiles = true,
   canManageReactions = true,
+  subTab: controlledSubTab,
 }) {
   const { t, lang } = useI18n();
   const { showToast } = useToast();
   const { refreshReactionsCatalog } = useReactions() || {};
 
-  const [subTab, setSubTab] = useState(() => (canManageReactions ? 'reactions' : 'smiles'));
+  // Controlled from AdminPage (`?sub=`); without a controller the default is
+  // reactions when the viewer may manage them, stickers otherwise.
+  const subTab = controlledSubTab ?? (canManageReactions ? 'reactions' : 'smiles');
   const [quickAdd, setQuickAdd] = useState({
     show: false,
     smile: null,
@@ -78,31 +83,6 @@ export default function SmilesReactionsTab({
 
   return (
     <div className="ui-stack">
-      {canManageSmiles && canManageReactions && (
-        <div className="reactions-admin-subtabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'reactions'}
-            className={`reactions-admin-subtab${subTab === 'reactions' ? ' is-active' : ''}`}
-            onClick={() => setSubTab('reactions')}
-          >
-            <SmilePlus size={16} aria-hidden="true" />
-            <span>{t('admin.reactions.subtab_reactions')}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'smiles'}
-            className={`reactions-admin-subtab${subTab === 'smiles' ? ' is-active' : ''}`}
-            onClick={() => setSubTab('smiles')}
-          >
-            <Smile size={16} aria-hidden="true" />
-            <span>{t('admin.reactions.subtab_smiles')}</span>
-          </button>
-        </div>
-      )}
-
       {subTab === 'reactions' && canManageReactions && (
         <ReactionsManager canManageSmiles={canManageSmiles} />
       )}

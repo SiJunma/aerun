@@ -1,11 +1,12 @@
 import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type } from 'lucide-react';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
 import Skeleton from '../common/Skeleton';
+import CopyQuoteButton from '../common/CopyQuoteButton';
 import PostReactionsBar from './PostReactionsBar';
 import { useReactions } from '../../contexts/ReactionsProvider';
 import { copyLink } from '../../utils/share';
@@ -30,6 +31,7 @@ export const TopicPostCard = ({
   isEditing = false,
   user,
   profile,
+  settings,
   hasPermission,
   PERMISSIONS,
   category,
@@ -61,6 +63,7 @@ export const TopicPostCard = ({
 }) => {
   // Reaction picker state (moved from PostReactionsBar) — must be before early returns
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [showCharTip, setShowCharTip] = useState(false);
   const addBtnRef = useRef(null);
   const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
   const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
@@ -158,21 +161,35 @@ export const TopicPostCard = ({
   const topicLocked = !!(topic?.is_locked);
   const canModerateLocked = hasPermission?.(PERMISSIONS.CLOSE_TOPICS);
 
-  // Delete rights: respect topic lock, self/other delete permissions, and never
-  // allow deleting the topic's first post unless the user can delete the topic.
+  // Delete rights: respect topic lock, self/other delete permissions, topic
+  // forbid_delete_posts (role denial still takes priority, topic author
+  // bypasses for own posts, moderators/admins bypass), and never allow
+  // deleting the topic's first post unless the user can delete the topic.
   const isFirstPost = postNumber === 1;
+  const isOwnPost = !!(post.author?.user_id && post.author.user_id === user?.uid);
   const canDeleteSelf = hasPermission?.(PERMISSIONS.DELETE_SELF_POST);
   const canDeleteOthers = hasPermission?.(PERMISSIONS.DELETE_OTHERS_POSTS);
+  const isTopicAuthor = !!(user?.uid && (topic?.author?.user_id || topic?.author_id) === user.uid);
+  const isTopicStaff = !!(
+    hasPermission?.(PERMISSIONS.EDIT_OTHERS_TOPICS)
+    || hasPermission?.(PERMISSIONS.MODERATE_CONTENT)
+    || canDeleteOthers
+  );
+  const blockedByTopicDeleteBan = !post.is_draft
+    && !isFirstPost
+    && Boolean(topic?.forbid_delete_posts)
+    && !(isTopicAuthor && isOwnPost)
+    && !isTopicStaff;
   const canDelete = (!topicLocked || canModerateLocked)
     && (post.is_draft
       || (authorId === user?.uid ? canDeleteSelf : canDeleteOthers))
-    && !(isFirstPost && !canDeleteTopic);
+    && !(isFirstPost && !canDeleteTopic)
+    && !blockedByTopicDeleteBan;
 
   const canEdit = canEditPost?.(post) && (!topicLocked || canModerateLocked);
 
   // Reputation voting is gated on authentication and the USE_REPUTATION permission.
   const canVote = user && hasPermission?.(PERMISSIONS.USE_REPUTATION);
-  const isOwnPost = !!(post.author?.user_id && post.author.user_id === user?.uid);
   const canReact = reactionsFeatureEnabled && !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS));
   const reactions = reactionsFeatureEnabled && Array.isArray(post.reactions) ? post.reactions : [];
   const postReactionsTotal = reactions.reduce((sum, rx) => sum + (rx.count || 0), 0);
@@ -183,7 +200,14 @@ export const TopicPostCard = ({
   const postRepValue = post.karma || 0;
   const postRepVotesCount = post.reputation_votes_count || 0;
   const userVote = post.my_vote ?? myVotes[post.id];
-  const canReply = hasPermission?.(PERMISSIONS.POST_REPLY, { category });
+  const maxPostsPerTopic = settings?.maxPostsPerTopic ?? 1000;
+  const canReply = Boolean(
+    hasPermission?.(PERMISSIONS.POST_REPLY, { category })
+    && (!topicLocked || canModerateLocked)
+    && topic?.viewer_can_post !== false
+    && (topic?.posts_count ?? 0) < maxPostsPerTopic
+  );
+  const charCount = (post.content || '').length;
 
   const authorDataForDm = authorId === user?.uid ? profile : authorStats[authorId];
   const isDeletedAuthor = authorDataForDm === null || post.author?.deleted === true || post.author?.deleted === true;
@@ -344,7 +368,7 @@ export const TopicPostCard = ({
                     <Timestamp date={post.created_at} className="post-date" />
                   </a>
                 )}
-                {post.edited_at && !post._isOptimistic && (
+                {post.edited_at && !post._isOptimistic && settings?.showEditedNote !== false && topic?.show_edited_note !== false && !post.hide_edited_note && (
                   <span className="post-edited-badge">
                     {`(${t('forum.edited_label')} `}<Timestamp date={post.edited_at} />)
                   </span>
@@ -368,7 +392,7 @@ export const TopicPostCard = ({
             <div className="post-editor">{editingChildren}</div>
           ) : (
             <div className="post-content">
-              <BBCode rolls={post.rolls} authorId={authorId} authorRole={post.author?.role}>
+              <BBCode rolls={post.rolls} authorId={authorId} authorRole={post.author?.role} disableDice={Boolean(topic?.forbid_dice)}>
                 {post.content}
               </BBCode>
 
@@ -535,6 +559,28 @@ export const TopicPostCard = ({
               </div>
               <div className="post-footer__spacer" />
               <div className="post-footer__actions">
+                {/* The chip never renders on the opening post (postNumber
+                    1 — including the pinned opening post on pages 2+), and
+                    a moderator can hide it per post as well. */}
+                {topic?.show_char_count_chips && !isDraft && !isFirstPost && !post.hide_char_count_chip && (
+                  <button
+                    type="button"
+                    className="post-char-chip"
+                    title={t('forum.char_count_tooltip')}
+                    aria-label={t('forum.char_count_tooltip')}
+                    onClick={() => setShowCharTip((prev) => !prev)}
+                    onBlur={() => setShowCharTip(false)}
+                  >
+                    <Type size={14} aria-hidden="true" className="post-char-chip__icon" />
+                    <span className="post-char-chip__label">{t('forum.chars')}</span>
+                    <span className="post-char-chip__value">{charCount}</span>
+                    {showCharTip && (
+                      <span className="post-char-chip__popover" role="tooltip">
+                        {t('forum.char_count_tooltip')}
+                      </span>
+                    )}
+                  </button>
+                )}
                 {canDelete && onDeletePost && (
                   <button
                     type="button"
@@ -565,7 +611,7 @@ export const TopicPostCard = ({
                     <Send size={16} />
                     <span className="footer-link__label">{t('forum.publish_action')}</span>
                   </button>
-                ) : canReply && onQuote && (
+                ) : canReply && onQuote ? (
                   <button
                     type="button"
                     className="footer-link footer-link--quote footer-link--icon"
@@ -574,6 +620,14 @@ export const TopicPostCard = ({
                     <Quote size={16} />
                     <span className="footer-link__label">{t('forum.quote_action')}</span>
                   </button>
+                ) : (
+                  <CopyQuoteButton
+                    post={post}
+                    topicId={topicId}
+                    authorName={post.author?.display_name || 'User'}
+                    showToast={showToast}
+                    t={t}
+                  />
                 )}
               </div>
             </footer>

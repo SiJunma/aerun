@@ -36,6 +36,7 @@ export const useTopicMutations = ({
     _selectedChar,
     guestNickname,
     tempId: providedTempId,
+    postSettings,
     onSuccess,
     onError
   }) => {
@@ -66,7 +67,12 @@ export const useTopicMutations = ({
         topic_id: topicId,
         content: savedReplyContent,
         character_id: selectedCharacterId || null,
-        guest_nickname: !currentUser ? (guestNickname?.trim() || undefined) : undefined
+        guest_nickname: !currentUser ? (guestNickname?.trim() || undefined) : undefined,
+        // Moderation-only per-post settings, collected from the reply
+        // composer's spoiler. Absent for non-staff — the server refuses
+        // them from anyone else.
+        ...(postSettings?.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+        ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {})
       };
 
       const serverPost = await createPost(payload, idempotencyKey);
@@ -113,6 +119,7 @@ export const useTopicMutations = ({
     postId,
     content,
     characterId,
+    postSettings,
     existingRolls: _existingRolls
   }) => {
     if (!content?.trim()) return null;
@@ -121,9 +128,17 @@ export const useTopicMutations = ({
       // server freezes existing values and throws each fresh [dice=N]
       // tag with crypto/rand. Client-side merging of optimistic maps
       // was the forgery shape this step removes.
-      const updated = await updatePost(postId, content.trim(), {
-        author_character_id: characterId || ''
-      });
+      const metadata = {};
+      if (characterId !== undefined) {
+        metadata.author_character_id = characterId || '';
+      }
+      // Moderation-only per-post settings, collected from the editor's
+      // spoiler. Only the shown toggles are present; an absent key means
+      // "untouched" on the server.
+      if (postSettings) {
+        metadata.post_settings = postSettings;
+      }
+      const updated = await updatePost(postId, content.trim(), metadata);
 
       // Toasts belong to the caller (useTopicModalState.handleSaveEdit) —
       // toasting here AND there produced duplicate "Post updated" toasts.

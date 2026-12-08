@@ -3,6 +3,7 @@ import { User, Keyboard, FilePen, Lock, MessageSquareOff, Minimize2, ArrowDownTo
 import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
+import PostSettingsSpoiler from './PostSettingsSpoiler';
 
 /**
  * TopicReplyComposer: Reply composer card including character/mask selection,
@@ -30,16 +31,23 @@ export const TopicReplyComposer = React.forwardRef(({
   hasPermission,
   PERMISSIONS,
   computedMaxChars,
+  computedMinChars = 0,
   t,
   placement,
   onResetToBottom,
   onToggleCollapse,
 }, ref) => {
   const replyEditorRef = React.useRef(null);
+  const postSpoilersRef = React.useRef(null);
 
-  // Expose focus method to parent via ref
+  // Expose focus method to parent via ref, plus the post-settings
+  // collection/reset: the parent (TopicPage) reads the spoiler values
+  // when sending or saving a draft, and resets them after a send so the
+  // toggles do not leak into the next reply.
   useImperativeHandle(ref, () => ({
     focus: () => replyEditorRef.current?.focus(),
+    collectPostSettings: () => postSpoilersRef.current?.collectSettings?.(),
+    resetPostSettings: () => postSpoilersRef.current?.resetSettings?.(),
   }));
 
   // Auto-focus editor when form moves to inline mode (e.g., after clicking "Quote")
@@ -69,6 +77,28 @@ export const TopicReplyComposer = React.forwardRef(({
             <h4 className="topic-reply-notice__title">
               {t?.('forum.spectator_mode') || 'Spectator mode'}
             </h4>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  // Topic restricted by allowed_posters
+  if (topic?.viewer_can_post === false) {
+    if (profile?.role !== 'pending' && profile?.role !== 'banned') {
+      return (
+        <div className="topic-reply-notice" ref={ref}>
+          <div className="topic-reply-notice__stack">
+            <div className="topic-reply-notice__icon">
+              <Lock size={48} className="opacity-25" />
+            </div>
+            <h4 className="topic-reply-notice__title">
+              {t?.('forum.topic_posting_restricted') || 'Posting in this topic is restricted'}
+            </h4>
+            <p className="topic-reply-notice__text">
+              {t?.('forum.topic_posting_restricted_desc') || 'Only the topic author and invited members can post here.'}
+            </p>
           </div>
         </div>
       );
@@ -115,6 +145,7 @@ export const TopicReplyComposer = React.forwardRef(({
   }
 
   const canUseMasks = user && hasPermission(PERMISSIONS.USE_MASKS, { category }) && (settings?.enableCharacters !== false);
+  const masksForbiddenByTopic = Boolean(topic?.forbid_mask_posts);
 
   const isInline = placement?.mode === 'inline';
   const isCollapsed = placement?.isCollapsed === true;
@@ -212,7 +243,7 @@ export const TopicReplyComposer = React.forwardRef(({
               </div>
             )}
             <div className="topic-reply__field topic-reply__mask-row">
-              {canUseMasks && (
+              {canUseMasks && !masksForbiddenByTopic && (
                 <MaskPicker
                   value={selectedCharacterId}
                   onChange={setSelectedCharacterId}
@@ -223,6 +254,11 @@ export const TopicReplyComposer = React.forwardRef(({
                   t={t}
                   aria-label={t('forum.post_as')}
                 />
+              )}
+              {canUseMasks && masksForbiddenByTopic && (
+                <span className="topic-mask-disabled-hint">
+                  {t?.('forum.masks_forbidden_in_topic')}
+                </span>
               )}
               <Button
                 type="button"
@@ -248,12 +284,29 @@ export const TopicReplyComposer = React.forwardRef(({
                 minHeight="210px"
                 rows={6}
                 maxLength={computedMaxChars}
-                showDice={hasPermission(PERMISSIONS.USE_DICE, { category })}
+                minLength={computedMinChars}
+                showDice={settings?.enableDice !== false && !topic?.forbid_dice && hasPermission(PERMISSIONS.USE_DICE, { category })}
                 isEdit={false}
                 hideHotkeysButton={true}
                 onSubmit={() => handleReply()}
               />
             </div>
+
+            {/* Moderation-only per-post settings (chip / game exclusion).
+                Renders nothing for non-staff or when neither topic
+                condition applies — see PostSettingsSpoiler. */}
+            <PostSettingsSpoiler
+              ref={postSpoilersRef}
+              post={null}
+              topic={topic}
+              settings={settings}
+              profile={profile}
+              hasPermission={hasPermission}
+              PERMISSIONS={PERMISSIONS}
+              isFirstPost={false}
+              isDraft={false}
+              t={t}
+            />
 
             <div className="topic-reply__actions">
               {user && !hasDraft && (
