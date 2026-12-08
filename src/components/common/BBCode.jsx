@@ -1115,19 +1115,6 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
               e.currentTarget.onerror = null;
               e.currentTarget.hidden = true;
             }}
-            style={{
-              height: 'auto',
-              width: 'auto',
-              maxWidth: 'none',
-              margin: '0 2px',
-              verticalAlign: 'middle',
-              border: 'none',
-              boxShadow: 'none',
-              outline: 'none',
-              borderRadius: '0',
-              padding: '0',
-              background: 'transparent'
-            }}
           />
         );
       }
