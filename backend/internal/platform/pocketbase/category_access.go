@@ -775,8 +775,13 @@ func listAdminCategoriesHandler(e *core.RequestEvent) error {
 			"sort_order":    c.GetInt("sort_order"),
 			"allowed_roles": roles,
 			"permissions":   decodePermissionsMap(c.Get("permissions")),
-			"created":       c.GetDateTime("created").String(),
-			"updated":       c.GetDateTime("updated").String(),
+			// The editor modal reads its toggles from this list: without
+			// these two keys every reopen renders them off, whatever the
+			// category actually stores — the save works, the read drops it.
+			"default_game_topic":    c.GetBool("default_game_topic"),
+			"show_special_settings": c.GetBool("show_special_settings"),
+			"created":               c.GetDateTime("created").String(),
+			"updated":               c.GetDateTime("updated").String(),
 		}
 		for key, value := range projections[c.Id] {
 			item[key] = value
