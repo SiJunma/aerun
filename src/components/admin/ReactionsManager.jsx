@@ -1153,9 +1153,49 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           <div className="ui-stack ui-stack--xs">
             <section className="ui-card ui-card--spacing">
               <div className="ui-card__header">
-                <h4 className="ui-subtitle">
-                  {t('admin.reactions.upload_title')} — {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug}
-                </h4>
+                <div className="ui-actions smiles-admin-header">
+                  <h4 className="ui-subtitle">
+                    {t('admin.reactions.upload_title')} — {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug}
+                  </h4>
+                  <div className="ui-actions">
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setEmojiModal((prev) => ({ ...prev, show: true }))}
+                      disabled={busy}
+                    >
+                      <Smile size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.add_emoji_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setImageModal({ show: true, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' })}
+                      disabled={busy}
+                    >
+                      <ImagePlus size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.add_image_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={openPackModal}
+                      disabled={busy}
+                    >
+                      <PackagePlus size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.import_pack_btn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={openSmilePackModal}
+                      disabled={busy}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.add_from_smiles_btn')}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
               <div className="ui-card__body">
                 <form className="smiles-admin-upload-box" onSubmit={handleBulkUploadSubmit}>
@@ -1219,49 +1259,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
             <section className="ui-card">
             <div className="ui-card__header">
-              <div className="ui-actions smiles-admin-header">
-                <h4 className="ui-subtitle">
-                  {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
-                </h4>
-                <div className="ui-actions">
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => setEmojiModal((prev) => ({ ...prev, show: true }))}
-                    disabled={busy}
-                  >
-                    <Smile size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.add_emoji_btn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => setImageModal({ show: true, file: null, previewUrl: '', nameEn: '', nameRu: '', keywords: '' })}
-                    disabled={busy}
-                  >
-                    <ImagePlus size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.add_image_btn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={openPackModal}
-                    disabled={busy}
-                  >
-                    <PackagePlus size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.import_pack_btn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={openSmilePackModal}
-                    disabled={busy}
-                  >
-                    <Sparkles size={15} aria-hidden="true" />
-                    <span>{t('admin.reactions.add_from_smiles_btn')}</span>
-                  </button>
-                </div>
-              </div>
+              <h4 className="ui-subtitle">
+                {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
+              </h4>
             </div>
 
             <div className="ui-card__body">
@@ -1675,11 +1675,11 @@ export default function ReactionsManager({ canManageSmiles = false }) {
           </div>
 
           {packModal.report && (
-            <div className="reactions-admin-pack-report">
+            <div className="ui-pack-report">
               <h5 className="ui-subtitle">
                 {t('admin.reactions.pack_report_title')}
               </h5>
-              <div className="reactions-admin-pack-report__stats">
+              <div className="ui-pack-report__stats">
                 {packModal.report.pack && (
                   <span>{t('admin.reactions.pack_report_name', { name: packModal.report.pack })}</span>
                 )}
@@ -1709,13 +1709,13 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               </div>
 
               {packModal.report.skipped?.length > 0 && (
-                <ul className="reactions-admin-pack-report__list">
+                <ul className="ui-pack-report__list">
                   {packModal.report.skipped.map((entry, idx) => (
                     <li
                       key={`${entry.file || 'skip'}-${entry.key || idx}-${idx}`}
-                      className="reactions-admin-pack-report__skip-item"
+                      className="ui-pack-report__skip-item"
                     >
-                      <span className="reactions-admin-pack-report__file">
+                      <span className="ui-pack-report__file">
                         {entry.file}{entry.key ? ` (${entry.key})` : ''}
                       </span>
                       <span className="ui-muted">{entry.reason}</span>

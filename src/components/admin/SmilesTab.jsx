@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Download,
+  PackagePlus,
   Pencil,
   Plus,
   SmilePlus,
@@ -21,6 +23,7 @@ import {
   adminUpdateSmileGroup,
   adminUpdateSmileItem,
   adminUploadSmileItem,
+  importSmilePack,
   resolveSmileUrl,
 } from '../../api/smiles';
 import ConfirmModal from '../common/ConfirmModal';
@@ -28,6 +31,7 @@ import ForumModal from '../common/ForumModal';
 import './SmilesTab.css';
 
 const MAX_SMILE_BYTES = 5 * 1024 * 1024;
+const MAX_SMILE_PACK_BYTES = 100 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -35,6 +39,30 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/gif',
 ]);
 const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
+
+const EXAMPLE_PACK_CONFIG = {
+  pack: 'Owls — Sample',
+  version: 1,
+  groups: [
+    {
+      slug: 'owls',
+      name: 'Owls',
+    },
+  ],
+  items: [
+    {
+      file: 'owls/owl_001.webp',
+      code: 'owl_001',
+      group: 'owls',
+      sort_order: 0,
+      enabled: true,
+    },
+    {
+      file: 'owls/owl_002.webp',
+      group: 'owls',
+    },
+  ],
+};
 
 const isValidSmileFile = (file) => {
   if (!file) return false;
@@ -60,6 +88,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
   const { showToast } = useToast();
   const { refreshDefaultSmiles } = useSmiles() || {};
   const fileInputRef = useRef(null);
+  const packInputRef = useRef(null);
 
   const [groups, setGroups] = useState([]);
   const [originalGroups, setOriginalGroups] = useState([]);
@@ -99,6 +128,12 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
     title: '',
     message: '',
     onConfirm: null,
+  });
+
+  const [packModal, setPackModal] = useState({
+    show: false,
+    file: null,
+    report: null,
   });
 
   const loadAll = useCallback(async () => {
@@ -420,6 +455,70 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
       showToast(msg, 'danger');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const openPackModal = () => {
+    setPackModal({ show: true, file: null, report: null });
+  };
+
+  const handlePickPackFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_SMILE_PACK_BYTES || !/\.zip$/i.test(file.name)) {
+      showToast(t('admin.smiles.error_pack_file'), 'danger');
+      e.target.value = '';
+      return;
+    }
+    setPackModal((prev) => ({
+      ...prev,
+      file,
+      report: null,
+    }));
+  };
+
+  const handleDownloadExampleConfig = () => {
+    const blob = new Blob([JSON.stringify(EXAMPLE_PACK_CONFIG, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'smiles.example.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportPackSubmit = async (e) => {
+    e.preventDefault();
+    if (!packModal.file) return;
+    // A pack import writes to the server at once, so it cannot merge with
+    // unsaved local edits — save or discard them first, or the reload below
+    // would wipe them.
+    if (pendingChanges > 0) {
+      showToast(t('admin.smiles.error_unsaved_changes'), 'danger');
+      return;
+    }
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('pack', packModal.file);
+      const report = await importSmilePack(fd);
+      setPackModal((prev) => ({ ...prev, file: null, report }));
+      if (packInputRef.current) {
+        packInputRef.current.value = '';
+      }
+      showToast(
+        t('admin.smiles.toast_pack_imported', { count: report?.imported?.length || 0 }),
+        'success'
+      );
+      await loadAll();
+    } catch (err) {
+      showToast(err?.message || t('admin.smiles.error_generic'), 'danger');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -826,9 +925,22 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
             <div className="ui-stack ui-stack--xs">
               <section className="ui-card ui-card--spacing">
                 <div className="ui-card__header">
-                  <h4 className="ui-subtitle">
-                    {t('admin.smiles.upload_title')} — {selectedGroup.name}
-                  </h4>
+                  <div className="ui-actions smiles-admin-header">
+                    <h4 className="ui-subtitle">
+                      {t('admin.smiles.upload_title')} — {selectedGroup.name}
+                    </h4>
+                    <div className="ui-actions">
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={openPackModal}
+                        disabled={busy}
+                      >
+                        <PackagePlus size={15} aria-hidden="true" />
+                        <span>{t('admin.smiles.import_pack_btn')}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
                 <div className="ui-card__body">
                   <form className="smiles-admin-upload-box" onSubmit={handleUploadSubmit}>
@@ -1097,6 +1209,117 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
               disabled={busy || !itemModal.code.trim()}
             >
               {t('admin.smiles.save_btn')}
+            </button>
+          </div>
+        </form>
+      </ForumModal>
+
+      {/* Import Sticker Pack Modal */}
+      <ForumModal
+        show={packModal.show}
+        onHide={() => {
+          if (!busy) setPackModal((prev) => ({ ...prev, show: false }));
+        }}
+        title={t('admin.smiles.import_pack_title')}
+      >
+        <form className="ui-form" onSubmit={handleImportPackSubmit}>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="smiles-pack-upload">
+              {t('admin.smiles.pack_file_label')}
+            </label>
+            <input
+              ref={packInputRef}
+              id="smiles-pack-upload"
+              type="file"
+              accept=".zip,application/zip"
+              className="ui-form__control"
+              onChange={handlePickPackFile}
+              disabled={busy}
+              required
+            />
+            <span className="ui-form__hint">{t('admin.smiles.pack_file_hint')}</span>
+            <span className="ui-form__hint">{t('admin.smiles.pack_docs_hint')}</span>
+          </div>
+
+          <div className="ui-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary ui-btn--sm"
+              onClick={handleDownloadExampleConfig}
+              disabled={busy}
+            >
+              <Download size={15} aria-hidden="true" />
+              <span>{t('admin.smiles.download_example_config')}</span>
+            </button>
+          </div>
+
+          {packModal.report && (
+            <div className="ui-pack-report">
+              <h5 className="ui-subtitle">
+                {t('admin.smiles.pack_report_title')}
+              </h5>
+              <div className="ui-pack-report__stats">
+                {packModal.report.pack && (
+                  <span>{t('admin.smiles.pack_report_name', { name: packModal.report.pack })}</span>
+                )}
+                <span>
+                  {t('admin.smiles.pack_report_imported', {
+                    count: packModal.report.imported?.length || 0,
+                  })}
+                </span>
+                <span>
+                  {packModal.report.groups_created?.length > 0
+                    ? t('admin.smiles.pack_report_groups_created', {
+                        count: packModal.report.groups_created.length,
+                        slugs: packModal.report.groups_created.join(', '),
+                      })
+                    : t('admin.smiles.pack_report_groups_created_none')}
+                </span>
+                <span>
+                  {t('admin.smiles.pack_report_skipped', {
+                    count: packModal.report.skipped?.length || 0,
+                  })}
+                </span>
+                <span>
+                  {t('admin.smiles.pack_report_unreferenced', {
+                    count: packModal.report.unreferenced?.length || 0,
+                  })}
+                </span>
+              </div>
+
+              {packModal.report.skipped?.length > 0 && (
+                <ul className="ui-pack-report__list">
+                  {packModal.report.skipped.map((entry, idx) => (
+                    <li
+                      key={`${entry.file || 'skip'}-${entry.code || idx}-${idx}`}
+                      className="ui-pack-report__skip-item"
+                    >
+                      <span className="ui-pack-report__file">
+                        {entry.file}{entry.code ? ` (${entry.code})` : ''}
+                      </span>
+                      <span className="ui-muted">{entry.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="smiles-admin-modal-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              disabled={busy}
+              onClick={() => setPackModal((prev) => ({ ...prev, show: false }))}
+            >
+              {t('common.close')}
+            </button>
+            <button
+              type="submit"
+              className="ui-btn ui-btn--primary"
+              disabled={busy || !packModal.file}
+            >
+              {busy ? t('admin.smiles.import_pack_running') : t('admin.smiles.import_pack_submit')}
             </button>
           </div>
         </form>
