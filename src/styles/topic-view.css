@@ -3581,6 +3581,16 @@
   margin-bottom: 1rem;
 }
 
+/* The post-settings spoiler stands on its own in the post editor
+   (PostInlineEditor): unlike the topic spoilers it has no plural
+   wrapper carrying the bottom margin, so without this the card sits
+   flush against the Save/Cancel row. Scoped to the editor on purpose —
+   the reply composer is untouched, its actions row already carries its
+   own top margin. */
+.topic-post-editor > .topic-settings-spoiler {
+  margin-bottom: 1rem;
+}
+
 .topic-settings-spoiler .ui-spoiler-card__header {
   padding: 0.75rem 1rem;
   font-size: 14px;

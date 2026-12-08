@@ -96,9 +96,6 @@ const PostSettingsSpoiler = forwardRef(function PostSettingsSpoiler({
         title={t('forum.post_settings_title')}
         open={open}
         onToggle={() => setOpen((prev) => !prev)}
-        headerExtra={post ? (
-          <span className="ui-muted">{t('forum.post_settings_for_this_post')}</span>
-        ) : undefined}
       >
         {showEditedNoteToggle && (
           <label className="ui-switch" htmlFor="post-setting-hide-edited-note">
