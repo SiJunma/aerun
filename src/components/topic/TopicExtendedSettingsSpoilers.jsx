@@ -1,7 +1,18 @@
-import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import SpoilerCard from '../common/SpoilerCard';
 import UserMultiSelect from '../common/UserMultiSelect';
+import RoleMultiSelect from '../common/RoleMultiSelect';
+import { refreshRoles } from '../../api/admin';
 import { useAuth } from '../../contexts/AuthProvider';
+
+// The system roles the server always lets reply (isTopicStaff: root /
+// admin / moderator, plus any role holding EDIT_OTHERS_TOPICS or
+// MODERATE_CONTENT). Only the three system ids can be named here — the
+// badge-only role list carries no permissions — but a custom role with
+// those permissions passes server-side regardless of this list, exactly
+// as the staff toggles used to behave. These three stay in the picker
+// as locked chips: removing them would lie about who can post here.
+const STAFF_ROLE_IDS = ['root', 'admin', 'moderator'];
 
 /**
  * Two collapsed-by-default spoiler sections ("Display" and "Special") rendered
@@ -62,6 +73,40 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   const [allowedRoles, setAllowedRoles] = useState(
     Array.isArray(topic?.allowed_roles) ? topic.allowed_roles : []
   );
+
+  // Staff roles are always in the allowed set and cannot be removed (see
+  // STAFF_ROLE_IDS): the picker shows them as locked chips, and the save
+  // sends them along with the picked roles.
+  const lockedRoleIds = roles
+    .filter((r) => STAFF_ROLE_IDS.includes(r?.id))
+    .map((r) => r.id);
+  const effectiveAllowedRoles = [...new Set([...allowedRoles, ...lockedRoleIds])];
+
+  // The role list is fetched once per app load and refreshed only after a
+  // panel mutation in the same tab — a role deleted in another tab would
+  // otherwise keep showing here. Re-read the registry the first time the
+  // Special section opens, so a deleted role is gone from the options.
+  //
+  // The re-read also arms the save guard in collectSpecial: ids the fresh
+  // registry no longer knows are dropped from the payload instead of
+  // failing the whole save with the server's unknown-role 400. The guard
+  // only trusts a list that contains 'root': a failed read falls back to
+  // DEFAULT_ROLES, which has no root, so without this check a failed
+  // re-read could silently strip live custom roles from the topic.
+  const specialRefreshedRef = useRef(false);
+  const freshRoleIdsRef = useRef(null);
+  useEffect(() => {
+    if (openSpecial && !specialRefreshedRef.current) {
+      specialRefreshedRef.current = true;
+      refreshRoles()
+        .then((list) => {
+          if (Array.isArray(list) && list.some((r) => r?.id === 'root')) {
+            freshRoleIdsRef.current = new Set(list.map((r) => r.id));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [openSpecial]);
   const [isGameTopic, setIsGameTopic] = useState(!!topic?.is_game_topic);
   const [replyMinChars, setReplyMinChars] = useState(
     topic?.reply_min_chars > 0 ? String(topic.reply_min_chars) : ''
@@ -107,14 +152,6 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     ));
   };
 
-  const handleToggleRole = (roleId) => {
-    setAllowedRoles((prev) => (
-      prev.includes(roleId)
-        ? prev.filter((id) => id !== roleId)
-        : [...prev, roleId]
-    ));
-  };
-
   const collectDisplay = () => ({
     first_post_pinned: Boolean(firstPostPinned),
     show_char_count_chips: Boolean(showCharCountChips),
@@ -140,7 +177,13 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     const payload = {
       allowed_posters_enabled: Boolean(allowedPostersEnabled),
       allowed_posters: allowedPostersUsers.map((u) => u.id),
-      allowed_roles: allowedRoles,
+      // A role deleted after this topic was saved stays in the stored list
+      // until the next save; sending it would fail the whole save with the
+      // server's unknown-role 400. Drop ids the freshly read registry no
+      // longer knows — when the re-read has not landed yet, send as-is.
+      allowed_roles: freshRoleIdsRef.current
+        ? effectiveAllowedRoles.filter((id) => freshRoleIdsRef.current.has(id))
+        : effectiveAllowedRoles,
       reply_min_chars: parsedMin,
       reply_max_chars: parsedMax,
       forbid_delete_posts: Boolean(forbidDeletePosts),
@@ -284,20 +327,15 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
                   {roles.length > 0 && (
                     <div className="ui-form__group">
                       <span className="ui-form__label">{t('forum.topic_setting_allowed_roles')}</span>
-                      <div className="topic-settings-field-list">
-                        {roles.map((role) => (
-                          <label key={role.id} className="ui-switch" htmlFor={`topic-role-${role.id}`}>
-                            <input
-                              type="checkbox"
-                              id={`topic-role-${role.id}`}
-                              className="ui-switch__input"
-                              checked={allowedRoles.includes(role.id)}
-                              onChange={() => handleToggleRole(role.id)}
-                            />
-                            <span>{role.name || role.id}</span>
-                          </label>
-                        ))}
-                      </div>
+                      <RoleMultiSelect
+                        inputId="topic-allowed-roles-search"
+                        roles={roles}
+                        selectedRoleIds={effectiveAllowedRoles}
+                        onChange={setAllowedRoles}
+                        lockedRoleIds={lockedRoleIds}
+                        placeholder={t('forum.topic_setting_allowed_roles_placeholder')}
+                        t={t}
+                      />
                       <p className="ui-form__hint">{t('forum.topic_setting_allowed_roles_hint')}</p>
                     </div>
                   )}
