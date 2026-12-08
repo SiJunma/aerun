@@ -1,5 +1,4 @@
 import React from 'react';
-import { Pagination } from 'react-bootstrap';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 
 /**
@@ -30,40 +29,84 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
   // Only show first/prev arrows if current range doesn't include 1
   // Only show next/last arrows if current range doesn't include last
 
+  const firstDisabled = currentPage === 1;
+  const lastDisabled = currentPage === totalPages;
+
   return (
-    <Pagination className={`forum-pagination ${centered ? 'forum-pagination-centered' : ''} ${className}`}>
-      <Pagination.First
-        className="first"
-        onClick={() => onPageChange(1)}
-        disabled={currentPage === 1}
-      >
-        <ChevronsLeft size={16} />
-      </Pagination.First>
+    <ul className={`forum-pagination ${centered ? 'forum-pagination-centered' : ''} ${className}`}>
+      <li className={`page-item first${firstDisabled ? ' disabled' : ''}`}>
+        {firstDisabled ? (
+          <span className="page-link">
+            <span aria-hidden="true"><ChevronsLeft size={16} /></span>
+            <span className="visually-hidden">First</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="page-link"
+            onClick={() => onPageChange(1)}
+          >
+            <span aria-hidden="true"><ChevronsLeft size={16} /></span>
+            <span className="visually-hidden">First</span>
+          </button>
+        )}
+      </li>
 
-
-      {startPage > 1 && <Pagination.Ellipsis disabled />}
+      {startPage > 1 && (
+        <li className="page-item disabled">
+          <span className="page-link">
+            <span aria-hidden="true">…</span>
+            <span className="visually-hidden">More</span>
+          </span>
+        </li>
+      )}
 
       {pages.map((p) => (
-        <Pagination.Item
-          key={p}
-          active={p === currentPage}
-          onClick={() => onPageChange(p)}
-        >
-          {p}
-        </Pagination.Item>
+        <li key={p} className={`page-item${p === currentPage ? ' active' : ''}`}>
+          {p === currentPage ? (
+            <span className="page-link" aria-current="page">
+              {p}
+              <span className="visually-hidden">(current)</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="page-link"
+              onClick={() => onPageChange(p)}
+            >
+              {p}
+            </button>
+          )}
+        </li>
       ))}
 
-      {endPage < totalPages && <Pagination.Ellipsis disabled />}
+      {endPage < totalPages && (
+        <li className="page-item disabled">
+          <span className="page-link">
+            <span aria-hidden="true">…</span>
+            <span className="visually-hidden">More</span>
+          </span>
+        </li>
+      )}
 
-
-      <Pagination.Last
-        className="last"
-        onClick={() => onPageChange(totalPages)}
-        disabled={currentPage === totalPages}
-      >
-        <ChevronsRight size={16} />
-      </Pagination.Last>
-    </Pagination>
+      <li className={`page-item last${lastDisabled ? ' disabled' : ''}`}>
+        {lastDisabled ? (
+          <span className="page-link">
+            <span aria-hidden="true"><ChevronsRight size={16} /></span>
+            <span className="visually-hidden">Last</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="page-link"
+            onClick={() => onPageChange(totalPages)}
+          >
+            <span aria-hidden="true"><ChevronsRight size={16} /></span>
+            <span className="visually-hidden">Last</span>
+          </button>
+        )}
+      </li>
+    </ul>
   );
 };
 

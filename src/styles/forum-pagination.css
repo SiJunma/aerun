@@ -105,6 +105,14 @@
   background: transparent;
 }
 
+/* Disabled First/Last were Bootstrap <a> elements: pointer cursor, click
+   changed nothing. The native span keeps that affordance; a disabled
+   <button> would report the default cursor instead. */
+.forum-pagination .page-item.first.disabled .page-link,
+.forum-pagination .page-item.last.disabled .page-link {
+  cursor: pointer;
+}
+
 .forum-pagination .page-item.disabled:not(.prev):not(.next):not(.first):not(.last) .page-link {
   border: none;
   background: transparent;
