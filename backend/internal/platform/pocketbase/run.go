@@ -477,6 +477,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/admin/smiles/groups/{id}", adminUpdateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/smiles/groups/{id}", adminDeleteSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.POST("/admin/smiles/items", adminUploadSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.POST("/admin/smiles/import", adminImportSmilePackHandler).Bind(apis.BodyLimit(smilePackUploadMaxBytes + 64*1024)).BindFunc(RequirePermission(auth.PermManageForum))
 	group.PUT("/admin/smiles/items/reorder", adminReorderSmileItemsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/smiles/items/{id}", adminUpdateSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/smiles/items/{id}", adminDeleteSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)

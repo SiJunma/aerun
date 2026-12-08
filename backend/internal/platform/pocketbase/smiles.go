@@ -1,9 +1,12 @@
 package pocketbase
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path"
@@ -28,6 +31,9 @@ const (
 	userSmilesCollectionName  = "user_smiles"
 
 	smileItemUploadMaxBytes    int64 = 5 << 20
+	smilePackUploadMaxBytes    int64 = 100 << 20
+	smilePackConfigMaxBytes    int64 = 1 << 20
+	smilePackMaxItems                = 500
 	userSmilesMaxTotal               = 10000
 	userSmilesMaxPerGroup            = 10000
 	smileImageURLMaxLen              = 2048
@@ -737,6 +743,383 @@ func adminUploadSmileItemHandler(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{
 		"item":       smileItemPayload(rec),
 		"request_id": requestIDFrom(e),
+	})
+}
+
+// ── Bulk pack import (ZIP + smiles.json) ─────────────────────────────────────
+// Mirrors the reactions pack import (post_reactions_admin.go): a ZIP archive
+// with smiles.json at the root and the image files it references. Groups
+// declared in the config are created when their slug does not exist yet;
+// an already existing group is reused without overwriting its name.
+
+type smilePackGroupConfig struct {
+	Slug    string `json:"slug"`
+	Name    string `json:"name"`
+	Enabled *bool  `json:"enabled"`
+}
+
+type smilePackItemConfig struct {
+	File      string `json:"file"`
+	Code      string `json:"code"`
+	Group     string `json:"group"`
+	SortOrder *int   `json:"sort_order"`
+	Enabled   *bool  `json:"enabled"`
+}
+
+type smilePackConfig struct {
+	Pack    string                 `json:"pack"`
+	Version int                    `json:"version"`
+	Groups  []smilePackGroupConfig `json:"groups"`
+	Items   []smilePackItemConfig  `json:"items"`
+}
+
+type smilePackSkippedItem struct {
+	File   string `json:"file"`
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
+}
+
+func parseSmilePackFromZip(zipBytes []byte) (smilePackConfig, map[string]*zip.File, error) {
+	var cfg smilePackConfig
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		return cfg, nil, validationError("uploaded file is not a valid ZIP archive")
+	}
+
+	zipFiles := make(map[string]*zip.File, len(zr.File))
+	var configFile *zip.File
+	for _, zf := range zr.File {
+		if zf.FileInfo().IsDir() || strings.HasSuffix(zf.Name, "/") || strings.HasSuffix(zf.Name, "\\") {
+			continue
+		}
+		cleaned, ok := cleanZipPath(zf.Name)
+		if !ok || isIgnoredZipPath(cleaned) {
+			continue
+		}
+		if cleaned == "smiles.json" {
+			configFile = zf
+			continue
+		}
+		zipFiles[cleaned] = zf
+	}
+	if configFile == nil {
+		return cfg, nil, validationError("smiles.json is missing at the ZIP root")
+	}
+
+	cfgBytes, tooLarge, err := readZipEntryLimited(configFile, smilePackConfigMaxBytes)
+	if tooLarge {
+		return cfg, nil, validationError("smiles.json exceeds the 1 MB maximum allowed size")
+	}
+	if err != nil {
+		return cfg, nil, validationError("smiles.json could not be read")
+	}
+	if err := json.Unmarshal(cfgBytes, &cfg); err != nil {
+		return cfg, nil, validationError("smiles.json is not valid JSON")
+	}
+	if cfg.Version != 1 {
+		return cfg, nil, validationError("smiles.json version must be 1")
+	}
+	if len(cfg.Items) == 0 {
+		return cfg, nil, validationError("smiles.json must contain at least one item")
+	}
+	if len(cfg.Items) > smilePackMaxItems {
+		return cfg, nil, validationError(fmt.Sprintf("smile pack cannot contain more than %d items", smilePackMaxItems))
+	}
+	return cfg, zipFiles, nil
+}
+
+func saveSmilePackItem(app core.App, itemsCol *core.Collection, actorID, groupID, code string, data []byte, ext string, sortOrder int, enabled bool) (map[string]any, error) {
+	file, err := filesystem.NewFileFromBytes(data, "smile"+ext)
+	if err != nil {
+		return nil, internalError("failed to read uploaded smile", err)
+	}
+
+	now := time.Now()
+	rec := core.NewRecord(itemsCol)
+	rec.Set("group", groupID)
+	rec.Set("code", code)
+	rec.Set("image", file)
+	rec.Set("sort_order", sortOrder)
+	rec.Set("enabled", enabled)
+	rec.Set("created_at", now)
+	rec.Set("updated_at", now)
+	if err := app.Save(rec); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			return nil, conflictErrorWithReason("code_exists_default", "a smile with this code already exists")
+		}
+		return nil, internalError("failed to store smile", err)
+	}
+
+	rec.Set("image_url", AvatarFilePath(itemsCol.Id, rec.Id, rec.GetString("image")))
+	if err := app.Save(rec); err != nil {
+		return nil, internalError("failed to update smile image reference", err)
+	}
+
+	_ = recordAuditLog(app, "smile_item_created", actorID, map[string]any{
+		"target_id": rec.Id,
+		"group_id":  groupID,
+		"code":      code,
+	})
+
+	return smileItemPayload(rec), nil
+}
+
+// adminImportSmilePackHandler serves POST /api/aerun/admin/smiles/import.
+// Accepts multipart/form-data with a `pack` ZIP archive containing smiles.json
+// at the ZIP root and image files referenced by the config.
+func adminImportSmilePackHandler(e *core.RequestEvent) error {
+	if err := requireManageForum(e); err != nil {
+		return err
+	}
+
+	zipBytes, err := readImageUploadMaxField(e, "smile pack", "pack", smilePackUploadMaxBytes)
+	if err != nil {
+		return err
+	}
+
+	cfg, zipFiles, err := parseSmilePackFromZip(zipBytes)
+	if err != nil {
+		return err
+	}
+
+	existingGroups, err := e.App.FindAllRecords(smileGroupsCollectionName)
+	if err != nil {
+		return internalError("failed to inspect smile groups", err)
+	}
+	groupBySlug := make(map[string]*core.Record, len(existingGroups))
+	nextGroupOrder := 0
+	for _, g := range existingGroups {
+		groupBySlug[g.GetString("slug")] = g
+		if o := g.GetInt("sort_order"); o >= nextGroupOrder {
+			nextGroupOrder = o + 1
+		}
+	}
+
+	type validatedGroup struct {
+		slug    string
+		name    string
+		enabled bool
+	}
+	seenConfigSlugs := make(map[string]bool, len(cfg.Groups))
+	groupsToCreate := make([]validatedGroup, 0, len(cfg.Groups))
+	for _, g := range cfg.Groups {
+		name := strings.TrimSpace(g.Name)
+		if name == "" || len([]rune(name)) > 64 {
+			return validationError("smile pack group name is required and must not exceed 64 characters")
+		}
+		slug, err := normalizeSmileGroupSlug(g.Slug, name)
+		if err != nil {
+			return err
+		}
+		if groupBySlug[slug] != nil || seenConfigSlugs[slug] {
+			continue
+		}
+		seenConfigSlugs[slug] = true
+		enabled := true
+		if g.Enabled != nil {
+			enabled = *g.Enabled
+		}
+		groupsToCreate = append(groupsToCreate, validatedGroup{slug: slug, name: name, enabled: enabled})
+	}
+
+	groupsCol, err := e.App.FindCachedCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil {
+		return internalError("smile_groups collection unavailable", err)
+	}
+	itemsCol, err := e.App.FindCachedCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil {
+		return internalError("smile_items collection unavailable", err)
+	}
+
+	existingItems, err := e.App.FindAllRecords(smileItemsCollectionName)
+	if err != nil {
+		return internalError("failed to inspect smile items", err)
+	}
+	usedCodes := make(map[string]bool, len(existingItems)+len(cfg.Items))
+	for _, it := range existingItems {
+		if c := it.GetString("code"); c != "" {
+			usedCodes[c] = true
+		}
+	}
+
+	groupsCreated := make([]string, 0, len(groupsToCreate))
+	for _, g := range groupsToCreate {
+		now := time.Now()
+		rec := core.NewRecord(groupsCol)
+		rec.Set("name", g.name)
+		rec.Set("slug", g.slug)
+		rec.Set("sort_order", nextGroupOrder)
+		rec.Set("enabled", g.enabled)
+		rec.Set("created_at", now)
+		rec.Set("updated_at", now)
+		if err := e.App.Save(rec); err != nil {
+			return internalError("failed to create smile group", err)
+		}
+		nextGroupOrder++
+		groupBySlug[g.slug] = rec
+		groupsCreated = append(groupsCreated, g.slug)
+		_ = recordAuditLog(e.App, "smile_group_created", e.Auth.Id, map[string]any{
+			"target_id": rec.Id,
+			"name":      g.name,
+			"slug":      g.slug,
+		})
+	}
+
+	imported := make([]map[string]any, 0, len(cfg.Items))
+	skipped := make([]smilePackSkippedItem, 0)
+	referencedPaths := make(map[string]bool, len(cfg.Items))
+	nextOrderByGroupID := make(map[string]int, len(groupBySlug))
+
+	for _, it := range cfg.Items {
+		cleanFile, ok := cleanZipPath(it.File)
+		if ok {
+			referencedPaths[cleanFile] = true
+		}
+		rawCode := strings.TrimSpace(it.Code)
+		var zf *zip.File
+		if ok {
+			zf = zipFiles[cleanFile]
+		}
+		if zf == nil {
+			skipped = append(skipped, smilePackSkippedItem{
+				File:   it.File,
+				Code:   rawCode,
+				Reason: "file not found in ZIP",
+			})
+			continue
+		}
+
+		groupSlug := strings.ToLower(strings.TrimSpace(it.Group))
+		groupRec := groupBySlug[groupSlug]
+		if groupRec == nil {
+			skipped = append(skipped, smilePackSkippedItem{
+				File:   it.File,
+				Code:   rawCode,
+				Reason: "unknown group",
+			})
+			continue
+		}
+
+		var code string
+		if rawCode != "" {
+			code, err = normalizeSmileCode(rawCode)
+			if err != nil {
+				skipped = append(skipped, smilePackSkippedItem{
+					File:   it.File,
+					Code:   rawCode,
+					Reason: err.Error(),
+				})
+				continue
+			}
+			if usedCodes[code] {
+				skipped = append(skipped, smilePackSkippedItem{
+					File:   it.File,
+					Code:   code,
+					Reason: "code_exists",
+				})
+				continue
+			}
+		} else {
+			code = deriveCodeFromFilename(path.Base(cleanFile))
+			if usedCodes[code] {
+				skipped = append(skipped, smilePackSkippedItem{
+					File:   it.File,
+					Code:   code,
+					Reason: "code_exists",
+				})
+				continue
+			}
+		}
+
+		data, tooLarge, err := readZipEntryLimited(zf, smileItemUploadMaxBytes)
+		if tooLarge {
+			skipped = append(skipped, smilePackSkippedItem{
+				File:   it.File,
+				Code:   code,
+				Reason: "smile exceeds the maximum allowed size",
+			})
+			continue
+		}
+		if err != nil || len(data) == 0 {
+			skipped = append(skipped, smilePackSkippedItem{
+				File:   it.File,
+				Code:   code,
+				Reason: "the uploaded smile could not be read",
+			})
+			continue
+		}
+		ext := avatarExtension(data)
+		if ext == ".bin" {
+			skipped = append(skipped, smilePackSkippedItem{
+				File:   it.File,
+				Code:   code,
+				Reason: "smile image must be a PNG, JPEG, WebP or GIF file",
+			})
+			continue
+		}
+
+		nextOrder, initialized := nextOrderByGroupID[groupRec.Id]
+		if !initialized {
+			groupItems, err := e.App.FindAllRecords(smileItemsCollectionName, dbx.HashExp{"group": groupRec.Id})
+			if err != nil {
+				return internalError("failed to inspect group smiles", err)
+			}
+			nextOrder = 0
+			for _, git := range groupItems {
+				if o := git.GetInt("sort_order"); o >= nextOrder {
+					nextOrder = o + 1
+				}
+			}
+		}
+		sortOrder := nextOrder
+		if it.SortOrder != nil {
+			sortOrder = *it.SortOrder
+			if sortOrder >= nextOrder {
+				nextOrder = sortOrder + 1
+			}
+		} else {
+			nextOrder++
+		}
+		nextOrderByGroupID[groupRec.Id] = nextOrder
+
+		enabled := true
+		if it.Enabled != nil {
+			enabled = *it.Enabled
+		}
+
+		p, err := saveSmilePackItem(
+			e.App,
+			itemsCol,
+			e.Auth.Id,
+			groupRec.Id,
+			code,
+			data,
+			ext,
+			sortOrder,
+			enabled,
+		)
+		if err != nil {
+			return err
+		}
+		usedCodes[code] = true
+		imported = append(imported, p)
+	}
+
+	unreferenced := make([]string, 0)
+	for p := range zipFiles {
+		if !referencedPaths[p] {
+			unreferenced = append(unreferenced, p)
+		}
+	}
+	sort.Strings(unreferenced)
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"pack":           strings.TrimSpace(cfg.Pack),
+		"imported":       imported,
+		"skipped":        skipped,
+		"groups_created": groupsCreated,
+		"unreferenced":   unreferenced,
+		"request_id":     requestIDFrom(e),
 	})
 }
 

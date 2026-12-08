@@ -211,6 +211,13 @@ export async function adminUploadSmileItem({ group_id, code, enabled = true, fil
   return res?.item || null;
 }
 
+export async function importSmilePack(formData) {
+  return await sendApi('/api/aerun/admin/smiles/import', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
 export async function adminUpdateSmileItem(id, patch) {
   const res = await sendApi(`/api/aerun/admin/smiles/items/${encodeURIComponent(id)}`, {
     method: 'PATCH',
