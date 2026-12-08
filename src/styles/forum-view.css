@@ -3,7 +3,7 @@
  *
  * DOM (SPEC_forum-and-members-theme-dom.md §2-§3):
  *   <main id="forum-view" class="forum-view" data-forum-id="{id}">
- *     <nav id="forum-breadcrumbs-top">…</nav>
+ *     <nav id="topic-breadcrumbs-top" class="forum-view-breadcrumbs">…</nav>
  *     <header id="forum-view-header" class="category-header">
  *       <div class="category-header-heading">
  *         <h1 class="category-header-title">…</h1>
@@ -36,6 +36,12 @@
 #forum-view,
 .forum-view {
   width: 100%;
+}
+
+/* Top breadcrumbs share the topic page's landmark id (topic-breadcrumbs-top);
+   the page-specific class only carries this surface's placement. */
+.forum-view-breadcrumbs {
+  margin-bottom: 1rem;
 }
 
 /* ── Page header (.category-header) ───────────────────────────

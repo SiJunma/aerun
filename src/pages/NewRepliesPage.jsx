@@ -172,7 +172,7 @@ const NewRepliesPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="new-replies">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('stats.latest_replies', 'Активные темы'), active: true }]}
         />

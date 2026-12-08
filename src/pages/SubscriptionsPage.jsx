@@ -107,7 +107,7 @@ const SubscriptionsPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="subscriptions">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('nav.subscriptions', 'Подписки'), active: true }]}
         />
