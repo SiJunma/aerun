@@ -3576,6 +3576,9 @@
   flex-direction: column;
   gap: 0.75rem;
   margin-top: 1rem;
+  /* The Save/Cancel row follows with no margin of its own: without this
+     the last spoiler card sits flush against the buttons. */
+  margin-bottom: 1rem;
 }
 
 .topic-settings-spoiler .ui-spoiler-card__header {

@@ -465,18 +465,21 @@ func deleteRoleHandler(e *core.RequestEvent) error {
 					"set a base role or move them to another role first")
 		}
 
-		// A category that lists the role keeps the entry removed below only if
-		// the admin asked for it, so this stays a refusal: dropping the id from
-		// allowed_roles would silently hide the category from everyone it was
-		// granting to, which is a visibility change nobody asked for.
-		categories, err := categoriesGrantingRole(txApp, roleID)
+		// Category visibility lists get the same treatment as topics and
+		// action toggles: the role is stripped from every allowed_roles
+		// that names it, and the admin gets the count back instead of
+		// hunting the categories down by hand.
+		//
+		// The one case that needs surfacing, not refusing, is a category
+		// left with NO roles at all: an empty allowed_roles is root-only
+		// (ADR-1), so that category goes invisible to everyone but root.
+		// Those slugs come back in visibility_root_only, so the change is
+		// reported rather than silent — but the delete itself still goes
+		// through, because the role is gone either way and its grants die
+		// with it.
+		visibilityUpdated, visibilityRootOnly, err := stripRoleFromCategoryVisibility(txApp, roleID)
 		if err != nil {
 			return 0, nil, err
-		}
-		if len(categories) > 0 {
-			return 0, nil, conflictError(
-				"this role grants visibility of category(ies) " + strings.Join(categories, ", ") +
-					"; remove it from their allowed_roles first")
 		}
 
 		// Topics, by contrast, get the role stripped instead of a refusal:
@@ -515,52 +518,79 @@ func deleteRoleHandler(e *core.RequestEvent) error {
 		}
 
 		_ = recordAuditLog(txApp, "role_deleted", e.Auth.Id, map[string]any{
-			"target_id":          targetID,
-			"role_id":            roleID,
-			"reassigned_to":      baseRoleID,
-			"reassigned_users":   len(holders),
-			"topics_updated":     topicsUpdated,
-			"categories_updated": categoriesUpdated,
+			"target_id":            targetID,
+			"role_id":              roleID,
+			"reassigned_to":        baseRoleID,
+			"reassigned_users":     len(holders),
+			"topics_updated":       topicsUpdated,
+			"categories_updated":   categoriesUpdated,
+			"visibility_updated":   visibilityUpdated,
+			"visibility_root_only": visibilityRootOnly,
 		})
 
 		return http.StatusOK, map[string]any{
-			"ok":                 true,
-			"target_id":          targetID,
-			"reassigned_to":      baseRoleID,
-			"reassigned_users":   len(holders),
-			"topics_updated":     topicsUpdated,
-			"categories_updated": categoriesUpdated,
+			"ok":                   true,
+			"target_id":            targetID,
+			"reassigned_to":        baseRoleID,
+			"reassigned_users":     len(holders),
+			"topics_updated":       topicsUpdated,
+			"categories_updated":   categoriesUpdated,
+			"visibility_updated":   visibilityUpdated,
+			"visibility_root_only": visibilityRootOnly,
 		}, nil
 	})
 	return writeCommandResult(e, outcome, err)
 }
 
-// categoriesGrantingRole returns the slugs of categories whose allowed_roles
-// name the given role.
+// stripRoleFromCategoryVisibility removes the role from the allowed_roles of
+// every category that names it and returns how many categories were updated
+// plus the slugs of categories left with no roles at all.
 //
-// The scan reads each row and parses its JSON rather than using a SQL LIKE: the
-// collection is small (tens of rows), and matching inside a JSON document with
-// LIKE is exactly the shortcut that later reports a role as unreferenced when it
-// is referenced — a substring match on `player` also hits `player_two`.
+// An empty allowed_roles is root-only (ADR-1), so a category whose list was
+// exactly this role goes invisible to everyone but root. That is the honest
+// outcome of deleting the only role that could see it — the role is gone
+// either way — but the caller must be told, so the slugs come back for the
+// toast and the audit log instead of hiding in a refusal.
+//
+// The scan reads each row and parses its JSON rather than using a SQL LIKE:
+// the collection is small (tens of rows), and matching inside a JSON document
+// with LIKE is exactly the shortcut that later reports a role as unreferenced
+// when it is referenced — a substring match on `player` also hits `player_two`.
 // Correctness here is worth the full scan.
-func categoriesGrantingRole(app core.App, roleID string) ([]string, error) {
+func stripRoleFromCategoryVisibility(app core.App, roleID string) (int, []string, error) {
 	records, err := app.FindAllRecords(categoriesCollectionName, nil)
 	if err != nil {
-		return nil, internalError("failed to query categories", err)
+		return 0, nil, internalError("failed to query categories", err)
 	}
 
-	var slugs []string
+	updated := 0
+	rootOnly := []string{}
 	for _, rec := range records {
-		if slices.Contains(decodeRoleIDList(rec.Get("allowed_roles")), roleID) {
+		roles := decodeRoleIDList(rec.Get("allowed_roles"))
+		if !slices.Contains(roles, roleID) {
+			continue
+		}
+		kept := make([]string, 0, len(roles))
+		for _, r := range roles {
+			if r != roleID {
+				kept = append(kept, r)
+			}
+		}
+		rec.Set("allowed_roles", kept)
+		if err := app.Save(rec); err != nil {
+			return 0, nil, internalError("failed to strip role from category visibility", err)
+		}
+		updated++
+		if len(kept) == 0 {
 			slug := rec.GetString("slug")
 			if slug == "" {
 				slug = rec.Id
 			}
-			slugs = append(slugs, slug)
+			rootOnly = append(rootOnly, slug)
 		}
 	}
-	sort.Strings(slugs)
-	return slugs, nil
+	sort.Strings(rootOnly)
+	return updated, rootOnly, nil
 }
 
 // stripRoleFromTopics removes the role from the allowed_roles of every topic

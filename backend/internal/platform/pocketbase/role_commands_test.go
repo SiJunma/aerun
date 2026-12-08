@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -486,13 +487,15 @@ func TestDeleteRoleRefusesWhileReferenced(t *testing.T) {
 			t.Fatalf("failed to restrict the topic: %d %s", status, payload)
 		}
 
-		// The role is also named in a category's action toggles — not in
-		// its allowed_roles (that would refuse the delete), only in the
-		// permissions map, e.g. USE_DICE for this role in the category.
+		// The role is also named in a category's action toggles AND in its
+		// allowed_roles (visibility): the gated category lists it next to
+		// player, and a second category lists ONLY it — so deleting the
+		// role must strip it from both visibility lists, and the solo
+		// category is left with no roles at all (root-only).
 		groupID := seedTestCategoryGroup(t, app)
 		status, payload, _ = categoryCall(t, http.MethodPost,
 			ts.URL+"/api/aerun/categories",
-			`{"name":"Gated category","group_id":"`+groupID+`","allowed_roles":["player"],"permissions":{"USE_DICE":["topicgate"]}}`,
+			`{"name":"Gated category","group_id":"`+groupID+`","allowed_roles":["player","topicgate"],"permissions":{"USE_DICE":["topicgate"]}}`,
 			tokens["root"], "test-idem-cat-gate")
 		if status != http.StatusCreated {
 			t.Fatalf("failed to create the gated category: %d %s", status, payload)
@@ -504,14 +507,30 @@ func TestDeleteRoleRefusesWhileReferenced(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		status, payload, _ = categoryCall(t, http.MethodPost,
+			ts.URL+"/api/aerun/categories",
+			`{"name":"Solo category","group_id":"`+groupID+`","allowed_roles":["topicgate"],"permissions":{}}`,
+			tokens["root"], "test-idem-cat-solo")
+		if status != http.StatusCreated {
+			t.Fatalf("failed to create the solo category: %d %s", status, payload)
+		}
+		var soloCat struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(payload, &soloCat); err != nil {
+			t.Fatal(err)
+		}
+
 		status, payload, _ = categoryCall(t, http.MethodDelete,
 			ts.URL+"/api/aerun/roles/"+gate.ID, "", tokens["root"], "test-idem-role-del-topicgate")
 		if status != http.StatusOK {
 			t.Fatalf("expected 200 deleting a role named by a topic, got %d: %s", status, payload)
 		}
 		var deleted struct {
-			TopicsUpdated     int `json:"topics_updated"`
-			CategoriesUpdated int `json:"categories_updated"`
+			TopicsUpdated      int      `json:"topics_updated"`
+			CategoriesUpdated  int      `json:"categories_updated"`
+			VisibilityUpdated  int      `json:"visibility_updated"`
+			VisibilityRootOnly []string `json:"visibility_root_only"`
 		}
 		if err := json.Unmarshal(payload, &deleted); err != nil {
 			t.Fatal(err)
@@ -521,6 +540,9 @@ func TestDeleteRoleRefusesWhileReferenced(t *testing.T) {
 		}
 		if deleted.CategoriesUpdated != 1 {
 			t.Fatalf("categories_updated = %d, want 1", deleted.CategoriesUpdated)
+		}
+		if deleted.VisibilityUpdated != 2 {
+			t.Fatalf("visibility_updated = %d, want 2", deleted.VisibilityUpdated)
 		}
 
 		// The topic no longer names the deleted role.
@@ -540,7 +562,10 @@ func TestDeleteRoleRefusesWhileReferenced(t *testing.T) {
 			t.Fatalf("topic allowed_roles = %#v, want empty after the role delete", topic.Topic["allowed_roles"])
 		}
 
-		// The category's USE_DICE toggle no longer names the deleted role.
+		// The category's USE_DICE toggle no longer names the deleted role,
+		// and both visibility lists lost it too: the gated category keeps
+		// player, the solo category is left with no roles at all — and its
+		// slug is the one the delete reported as root-only.
 		status, payload, _ = categoryCall(t, http.MethodGet,
 			ts.URL+"/api/aerun/admin/categories", "", tokens["root"], "")
 		if status != http.StatusOK {
@@ -548,27 +573,50 @@ func TestDeleteRoleRefusesWhileReferenced(t *testing.T) {
 		}
 		var catList struct {
 			Items []struct {
-				ID          string              `json:"id"`
-				Permissions map[string][]string `json:"permissions"`
+				ID           string              `json:"id"`
+				Slug         string              `json:"slug"`
+				AllowedRoles []string            `json:"allowed_roles"`
+				Permissions  map[string][]string `json:"permissions"`
 			} `json:"items"`
 		}
 		if err := json.Unmarshal(payload, &catList); err != nil {
 			t.Fatal(err)
 		}
-		found := false
+		foundGated, foundSolo := false, false
+		soloSlug := ""
 		for _, item := range catList.Items {
-			if item.ID != gatedCat.ID {
-				continue
+			if item.ID == gatedCat.ID {
+				foundGated = true
+				for _, roleID := range item.Permissions["USE_DICE"] {
+					if roleID == "topicgate" {
+						t.Fatalf("category USE_DICE still names the deleted role: %#v", item.Permissions["USE_DICE"])
+					}
+				}
+				for _, roleID := range item.AllowedRoles {
+					if roleID == "topicgate" {
+						t.Fatalf("gated category allowed_roles still names the deleted role: %#v", item.AllowedRoles)
+					}
+				}
+				if len(item.AllowedRoles) != 1 || item.AllowedRoles[0] != "player" {
+					t.Fatalf("gated category allowed_roles = %#v, want [player]", item.AllowedRoles)
+				}
 			}
-			found = true
-			for _, roleID := range item.Permissions["USE_DICE"] {
-				if roleID == "topicgate" {
-					t.Fatalf("category USE_DICE still names the deleted role: %#v", item.Permissions["USE_DICE"])
+			if item.ID == soloCat.ID {
+				foundSolo = true
+				soloSlug = item.Slug
+				if len(item.AllowedRoles) != 0 {
+					t.Fatalf("solo category allowed_roles = %#v, want empty after the role delete", item.AllowedRoles)
 				}
 			}
 		}
-		if !found {
+		if !foundGated {
 			t.Fatalf("gated category %s missing from the admin list", gatedCat.ID)
+		}
+		if !foundSolo {
+			t.Fatalf("solo category %s missing from the admin list", soloCat.ID)
+		}
+		if !slices.Contains(deleted.VisibilityRootOnly, soloSlug) {
+			t.Fatalf("visibility_root_only = %#v, want it to name the solo category %q", deleted.VisibilityRootOnly, soloSlug)
 		}
 	})
 

@@ -1954,21 +1954,26 @@ const AdminPage = () => {
           await reloadAdminRoles();
           const topicsUpdated = result?.topics_updated || 0;
           const categoriesUpdated = result?.categories_updated || 0;
+          const visibilityUpdated = result?.visibility_updated || 0;
+          const visibilityRootOnly = result?.visibility_root_only || [];
+          // Parts, not one template per combination: the delete reports three
+          // independent counts now (topics, category action toggles, category
+          // visibility lists), and a category left with no roles at all is
+          // root-only — that slug list is the one thing the admin must see.
+          const parts = [];
+          if (topicsUpdated > 0) parts.push(t('admin.roles.toast_part_topics', { count: topicsUpdated }));
+          if (categoriesUpdated > 0) parts.push(t('admin.roles.toast_part_categories', { count: categoriesUpdated }));
+          if (visibilityUpdated > 0) parts.push(t('admin.roles.toast_part_visibility', { count: visibilityUpdated }));
           let toastMessage = t('admin.roles.toast_deleted');
-          if (topicsUpdated > 0 && categoriesUpdated > 0) {
-            toastMessage = t('admin.roles.toast_deleted_both', { topics: topicsUpdated, categories: categoriesUpdated });
-          } else if (topicsUpdated > 0) {
-            toastMessage = t('admin.roles.toast_deleted_topics', { count: topicsUpdated });
-          } else if (categoriesUpdated > 0) {
-            toastMessage = t('admin.roles.toast_deleted_categories', { count: categoriesUpdated });
-          }
+          if (parts.length > 0) toastMessage += ', ' + parts.join(', ');
+          if (visibilityRootOnly.length > 0) toastMessage += '. ' + t('admin.roles.toast_root_only', { categories: visibilityRootOnly.join(', ') });
           showToast(toastMessage, 'success');
         } catch (err) {
           console.error(err);
-          // A deletion is refused for a reason the admin must act on — a
-          // category still grants the role, or its holders have no base role
-          // to fall back to. Showing the generic 'error_delete' hid which one,
-          // and deleteRole used to swallow the server's message entirely.
+          // A deletion is refused for a reason the admin must act on — its
+          // holders have no base role to fall back to. Showing the generic
+          // 'error_delete' hid which one, and deleteRole used to swallow the
+          // server's message entirely.
           showToast(err?.message || t('admin.roles.error_delete'), 'danger');
         }
       }
