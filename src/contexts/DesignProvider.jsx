@@ -285,6 +285,17 @@ export const DesignProvider = ({ children }) => {
   );
 
   useEffect(() => {
+    // Sprint 6 hole 1: a null activeDesign BEFORE the settings snapshot
+    // lands (initial literal has no defaultDesignId/activeDesign keys, so
+    // settingsReady is false) is a PENDING resolution, not a settled one.
+    // Announcing it here released the preloader before the bootstrap card
+    // arrived, and the wrapper unmounted before injecting it. Behind the
+    // wall (gateMode === true) null IS settled — the bootstrap decided and
+    // carried no card — but while gateMode is still null (bootstrap in
+    // flight) nothing may announce either.
+    if (!settingsReady && gateMode !== true) return undefined;
+    if (gateMode === null) return undefined;
+
     let cancelled = false;
 
     const announceReady = async () => {
@@ -332,16 +343,18 @@ export const DesignProvider = ({ children }) => {
       }
     } else {
       document.body.removeAttribute('data-theme-engine');
-      // Cleanup. The null state is also a settled resolution (built-in
-      // theme, or a failed design fetch): announce it after the cleanup
-      // so AuthProvider releases the preloader either way.
+      // Cleanup. A null design HERE is settled (the gate above held the
+      // announce back until settingsReady / a decided gate): built-in
+      // theme, a failed design fetch, or no bootstrap card behind the
+      // wall. Announce after the cleanup so AuthProvider releases the
+      // preloader either way — with the CSS already out of the DOM.
       document.getElementById('custom-design-style')?.remove();
       document.getElementById('custom-design-script')?.remove();
     }
 
     void announceReady();
     return () => { cancelled = true; };
-  }, [activeDesign]);
+  }, [activeDesign, settingsReady, gateMode]);
 
   return (
     <DesignContext.Provider value={{ activeDesign, resolvedDesign, previewDesignId: previewId || null }}>

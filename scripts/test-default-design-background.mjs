@@ -45,7 +45,8 @@ import {
 // (Vite serves the page at :5173, PocketBase serves files at :8090).
 // designs.js imports sendApi from ./pocketbase.js and resolveAvatarUrl from
 // ./avatars.js, which imports { pb, pbUrl, sendApi } from ./pocketbase.js —
-// the mock must provide all three names. pocketbase.js itself reads
+// the mock must provide all three names (plus ApiError: the ZIP transfer
+// helpers in designs.js import it since 4f4b2ffd). pocketbase.js itself reads
 // import.meta.env (Vite-only) and constructs a PocketBase client at module
 // scope, neither of which works in plain node; the resolver under test is
 // pure, so the transport is stubbed and nothing under test ever calls it
@@ -114,10 +115,27 @@ const singleRecords = {
     overwrite_placeholder_guest: false,
   },
 };
+// Same contract as the real ApiError (pocketbase.js): message + status/code/
+// retryable/requestId/data, name pinned. designs.js throws it from the raw
+// fetch helpers (ZIP transfer); nothing under test here throws it for real,
+// but the module link must resolve.
+class FakeApiError extends Error {
+  constructor(message, { status = 0, code = 'unknown', retryable = false, requestId = null, data = null } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
+    this.requestId = requestId;
+    this.data = data;
+  }
+}
+
 mock.module('../src/api/pocketbase.js', {
   namedExports: {
     pb: { files: { getURL: () => '' } },
     pbUrl: 'http://127.0.0.1:8090',
+    ApiError: FakeApiError,
     sendApi: async (path) => {
       sendApiCalls.push(path);
       const record = singleRecords[path];

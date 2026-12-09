@@ -725,13 +725,6 @@
 
 /* ── Posts History Tab ───────────────────────────────────────────────────── */
 
-.profile-posts-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
 .profile-preview-page .ui-form__select.profile-posts-filter,
 #profile-dashboard .ui-form__select.profile-posts-filter {
   width: auto;

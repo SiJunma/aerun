@@ -39,7 +39,7 @@ const ProfilePostsTab = ({
     <section className="ui-card profile-card">
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">{t('profile.tab_posts')}</h2>
-        <div className="profile-posts-controls">
+        <div className="ui-actions ui-actions--wide profile-posts-controls">
           <CustomSelect
             id="profile-posts-filter"
             ariaLabel={t('profile.filter_all')}

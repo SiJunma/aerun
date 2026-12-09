@@ -1285,7 +1285,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <span>{surfaceTitle}</span>
         </h4>
         {(surface === 'custom' || surface === 'all') && (
-          <span className="designs-header__actions">
+          <span className="ui-actions ui-actions--wide designs-header__actions">
             <button
               type="button"
               className="ui-btn ui-btn--secondary"
