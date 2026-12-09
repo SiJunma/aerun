@@ -62,8 +62,10 @@ check(
   'the presence effect must not depend on the whole profile object — that re-beats on every profile write'
 );
 check(
-  /\[user\?\.\uid, restored, getOrCreateGuestId\]/.test(authProvider),
-  'the presence effect must depend only on uid, restored and the stable guest-id getter'
+  /\[user\?\.\uid, restored, getOrCreateGuestId, gateMode\]/.test(authProvider),
+  'the presence effect must depend only on uid, restored, the stable guest-id getter ' +
+    'and gateMode (Sprint 2: entering/leaving gate mode starts/stops the beat — ' +
+    'profile itself still comes from profileRef, never the deps)'
 );
 check(
   /initRtdbPresence\(user\.uid, profileRef\.current/.test(authProvider),
@@ -116,8 +118,9 @@ check(
     'changes what /categories returns without changing who is asking'
 );
 check(
-  /\[identityKey, refreshForumState, restored\]/.test(authProvider),
-  'the refresh effect must depend on identityKey AND the restored gate — without identityKey it ' +
+  /\[identityKey, refreshForumState, restored, gateMode\]/.test(authProvider),
+  'the refresh effect must depend on identityKey AND the restored gate AND gateMode ' +
+    '(Sprint 2: behind the wall the refresh is skipped entirely) — without identityKey it ' +
     'runs on mount only and the forum state is frozen at whichever identity was signed in when ' +
     'the provider mounted, and without restored it fires once for the pre-restore guest key ' +
     "('|') and again for the member key, doubling forum-index and forum-stats on every cold start"

@@ -37,10 +37,13 @@ import { sendTelemetryVisit } from './utils/telemetrySession';
  */
 const ActivityTracker = () => {
   const location = useLocation();
-  const { user, recordActivity } = useAuth();
+  const { user, recordActivity, gateMode } = useAuth();
   const mountedRef = React.useRef(false);
 
   useEffect(() => {
+    // No wall visits (plan, decision 3): behind the gate this tracker
+    // sends nothing — no telemetry row, no activity beat.
+    if (gateMode === true) return;
     sendTelemetryVisit({
       entryPath: location.pathname + location.search,
       userId: user?.uid || '',
@@ -50,7 +53,7 @@ const ActivityTracker = () => {
       return;
     }
     if (recordActivity) recordActivity();
-  }, [location.pathname, location.search, user?.uid, recordActivity]);
+  }, [location.pathname, location.search, user?.uid, recordActivity, gateMode]);
 
   return null;
 };

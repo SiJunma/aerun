@@ -30,6 +30,7 @@ import { makeStorageKey, migrateLegacyGuestStorage } from '../utils/storageScope
 import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
+import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 const AuthContext = createContext();
@@ -84,6 +85,21 @@ export const AuthProvider = ({ children }) => {
   // a returning member — a guest heartbeat, a guest /me resource and a guest
   // forum read that the member phase then has to duplicate or cancel.
   const [restored, setRestored] = useState(false);
+  // Gate admission (Sprint 2). null = bootstrap not decided yet — nothing
+  // may render the gate/full branch and no forum read may fire. true =
+  // behind the wall: ONLY the /gate bootstrap ran; full settings, forum
+  // state, presence, unread and realtime subscriptions all stay off.
+  // false = admitted: the full init (existing behaviour, unchanged).
+  const [gateMode, setGateMode] = useState(null);
+  // The fetched /gate payload, kept for the gate pages (Sprint 3/4 render
+  // from it: forum name, design card, gatePages config, providers).
+  const [gate, setGate] = useState(null);
+  // Mirror of gateMode for callbacks/effects that must read the latest
+  // value without re-subscribing (presence beat, recordActivity guards).
+  const gateModeRef = useRef(null);
+  gateModeRef.current = gateMode;
+  const gateRef = useRef(null);
+  gateRef.current = gate;
 
   // Refresh the unread counters right away, with NO debounce of our own.
   // The 250ms debounce that used to stand here pushed the mark-read refresh
@@ -324,8 +340,10 @@ export const AuthProvider = ({ children }) => {
       setPendingEmail(rec.pending_email || '');
       setIsPendingApproval(rec.status === 'pending');
       // …and the snapshot is corrected against the server, so nothing here is
-      // read-only for the rest of the session.
-      refreshOwnProfile(rec.id);
+      // read-only for the rest of the session. Behind the wall that refresh
+      // is a forum read (GET /users/{id}) the gate refuses — the one-shot
+      // /me at bootstrap already answered who this caller is.
+      if (gateModeRef.current !== true) refreshOwnProfile(rec.id);
     } else {
       setUser(null);
       setProfile(null);
@@ -393,15 +411,86 @@ export const AuthProvider = ({ children }) => {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // Load global settings
-    const unsubSettings = getGlobalSettings(data => {
-      if (data) setSettings(prev => ({ ...prev, ...data }));
-    });
-
-    // Subscribe to roles
-    const unsubRoles = subscribeToRoles(r => {
-      if (r && r.length > 0) setRoles(r);
-    });
+    // Gate bootstrap FIRST (Sprint 2): one /gate read decides admission.
+    // A caller behind the wall must never trigger the full snapshot fetch
+    // (the server would 403 it now — and a retry loop is worse than not
+    // asking), so the /settings + /roles subscriptions start only once
+    // admission is known. Failure of the bootstrap REQUEST itself falls
+    // back to the full subscription: a dead /gate route must not brick an
+    // open forum, and the full path is what every older server speaks.
+    let unsubSettings = () => {};
+    let unsubRoles = () => {};
+    let cancelled = false;
+    const startFullInit = () => {
+      if (cancelled) return;
+      unsubSettings = getGlobalSettings(data => {
+        if (data) setSettings(prev => ({ ...prev, ...data }));
+      });
+      unsubRoles = subscribeToRoles(r => {
+        if (r && r.length > 0) setRoles(r);
+      });
+    };
+    startFullInitRef.current = startFullInit;
+    (async () => {
+      let boot = null;
+      try {
+        boot = await fetchGateBootstrap();
+      } catch (err) {
+        console.warn('[AuthProvider] gate bootstrap failed; falling back to full settings', err);
+      }
+      if (cancelled) return;
+      if (!boot) {
+        setGateMode(false);
+        startFullInit();
+        return;
+      }
+      setGate(boot);
+      // The design card rides the bootstrap so gate pages paint in the
+      // forum design; keep it in settings.activeDesign until the full
+      // snapshot (with its own card) replaces it after admission.
+      if (boot.activeDesign) {
+        setSettings(prev => ({ ...prev, activeDesign: boot.activeDesign }));
+      }
+      // One /me read when the wall is up (or maintenance on) and a session
+      // exists: admission for a signed-in caller needs their status +
+      // permissions, which the auth-store snapshot alone cannot vouch
+      // for (it can be stale about a ban/approval that landed elsewhere).
+      // A guest needs no /me — the bootstrap says it all.
+      let admitted;
+      if (boot.whitelistMode || boot.maintenanceMode) {
+        const rec = pb.authStore.record;
+        if (rec?.id) {
+          let me = null;
+          try {
+            me = await sendApi('/api/aerun/me');
+          } catch {
+            me = null;
+          }
+          if (cancelled) return;
+          admitted = isAdmittedClient({
+            gate: boot,
+            status: me?.status || rec.status || '',
+            permissions: me?.permissions || [],
+          });
+          if (me) {
+            setEffectivePermissions(me.permissions || []);
+            setMeRole(me.role || '');
+          }
+        } else {
+          admitted = isAdmittedClient({ gate: boot });
+        }
+      } else {
+        // Open forum, no maintenance: everyone is admitted (pending
+        // spectates). Banned/deleted still are not — the snapshot status
+        // is enough for that one bit, and /me would only repeat it.
+        const rec = pb.authStore.record;
+        const status = rec?.status || '';
+        admitted = !(status === 'banned' || status === 'deleted');
+      }
+      if (cancelled) return;
+      setGateMode(!admitted);
+      if (admitted) startFullInit();
+    })();
 
     // Finish preloader
     const timer = setTimeout(() => {
@@ -409,6 +498,7 @@ export const AuthProvider = ({ children }) => {
     }, 600);
 
     return () => {
+      cancelled = true;
       unsubAuth();
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -431,6 +521,10 @@ export const AuthProvider = ({ children }) => {
     // settles is what made a returning member read /me twice (guest resource,
     // then the member one).
     if (!restored) return;
+    // Behind the wall the ONE-SHOT /me at bootstrap already answered; a
+    // 30s poll from the wall serves nobody and its guest branch would
+    // re-decide admission the gate already settled.
+    if (gateMode === true) return;
     const unsubscribe = subscribeToEffectivePermissions(user?.uid, (me) => {
       // null is the "not asked yet" value from the poll: keep whatever the
       // previous state was rather than locking every control.
@@ -439,7 +533,7 @@ export const AuthProvider = ({ children }) => {
       setMeRole(me.role || '');
     });
     return unsubscribe;
-  }, [user?.uid, restored]);
+  }, [user?.uid, restored, gateMode]);
 
   // Legacy localStorage migration: once the session is settled and we have a uid,
   // move any data from the old unscoped key `aerun_readmap_${uid}` onto the new
@@ -450,6 +544,28 @@ export const AuthProvider = ({ children }) => {
     if (!restored || !user?.uid) return;
     migrateLegacyReadMap(user.uid);
   }, [restored, user?.uid]);
+
+  // One transition into full init (Sprint 2 step 4): a caller who was
+  // behind the wall at boot (guest on /login, pending on /pending) and
+  // gets admitted by a login/approval must enter the SAME full init as a
+  // cold open forum — full settings subscription included — without a
+  // reload and without re-fetching /gate. Re-deciding from the live
+  // identity + the cached bootstrap keeps one code path for boot and for
+  // the transition; startFullInitRef is the mount effect's starter.
+  const startFullInitRef = useRef(null);
+  useEffect(() => {
+    if (gateMode !== true) return;
+    const boot = gateRef.current;
+    if (!boot) return;
+    const admitted = isAdmittedClient({
+      gate: boot,
+      status: profile?.status || '',
+      permissions: effectivePermissions.length ? effectivePermissions : undefined,
+    });
+    if (!admitted) return;
+    setGateMode(false);
+    startFullInitRef.current?.();
+  }, [gateMode, user?.uid, profile?.status, effectivePermissions]);
 
   // Legacy guest-storage migration: once the session has settled, copy any
   // values left under the old unscoped keys (guest_id, guest_theme, language,
@@ -472,6 +588,10 @@ export const AuthProvider = ({ children }) => {
   const guestPresenceStartedRef = useRef(false);
   useEffect(() => {
     if (!restored) return;
+    // No presence behind the wall at all (plan, decision 3): no member
+    // beat, no guest beat, no anonymous counter. The server refuses both
+    // anyway; not sending is the client half of the same rule.
+    if (gateMode === true) return;
     if (user?.uid) {
       // A member beats as a member. The profile may still be null while the
       // first /me read is in flight — that must NOT fall through to the
@@ -483,7 +603,7 @@ export const AuthProvider = ({ children }) => {
     }
     guestPresenceStartedRef.current = true;
     return initRtdbGuestPresence(getOrCreateGuestId());
-  }, [user?.uid, restored, getOrCreateGuestId]);
+  }, [user?.uid, restored, getOrCreateGuestId, gateMode]);
 
   // Logging in ends the guest session: the guest_presence row goes, so a visitor
   // who registers or signs in is never counted as a guest (the heartbeat
@@ -534,8 +654,11 @@ export const AuthProvider = ({ children }) => {
   }, [user?.uid, restored]);
 
   useEffect(() => {
+    // The online list is forum data: behind the wall there is no one to
+    // list and /status no longer carries presence for this caller.
+    if (gateMode === true) return undefined;
     return subscribeToOnlineUsers(setActiveUsers);
-  }, []);
+  }, [gateMode]);
 
     // ONE counters subscription feeds four pieces of state: the DM totals, the
     // per-conversation detail TitleProvider also wants, the unread-topic badge, and
@@ -546,7 +669,9 @@ export const AuthProvider = ({ children }) => {
   // already carried, or two subscribers to one resource — which is the same
   // duplicate this module was built to make impossible.
   useEffect(() => {
-    if (!user?.uid) {
+    // Behind the wall there are no counters to read (and /me/unread-counts
+    // is the caller's own data the gate does not serve in this mode).
+    if (gateMode === true || !user?.uid) {
       setDmUnread({ total: 0, conversations: {}, topics: 0, notifications: 0 });
       setUnreadTopicsCount(0);
       return;
@@ -555,7 +680,7 @@ export const AuthProvider = ({ children }) => {
       setDmUnread(counts);
       setUnreadTopicsCount(counts.topics || 0);
     });
-  }, [user?.uid]);
+  }, [user?.uid, gateMode]);
 
   // Readmap subscription
   useEffect(() => {
@@ -1180,8 +1305,11 @@ export const AuthProvider = ({ children }) => {
     // The restore gate keeps the '||' pre-restore key from firing a read that
     // the real identity then has to repeat.
     if (!restored) return;
+    // Behind the wall the forum index/stats are refused server-side; do
+    // not ask at all (a 403 here would only paint an error state).
+    if (gateMode === true) return;
     refreshForumState(true);
-  }, [identityKey, refreshForumState, restored]);
+  }, [identityKey, refreshForumState, restored, gateMode]);
 
   // Members leaving the online list are the OTHER half of the sign-out symptom,
   // and they arrive through a different channel: `activeUsers` is fed by the
@@ -1221,6 +1349,10 @@ export const AuthProvider = ({ children }) => {
   const needsForumRefreshOnVisibleRef = useRef(false);
 
   useEffect(() => {
+    // Behind the wall there is no realtime stream to listen to and no
+    // forum state to refresh: subscribing would only open the signals
+    // socket (and its first poll) for a caller the gate refuses anyway.
+    if (gateMode === true) return undefined;
     const triggerDebouncedForumRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         needsForumRefreshOnVisibleRef.current = true;
@@ -1328,7 +1460,7 @@ export const AuthProvider = ({ children }) => {
       stopFallbackPolling();
       unsubRealtime?.();
     };
-  }, [user?.uid, refreshForumState]);
+  }, [user?.uid, refreshForumState, gateMode]);
 
   const applyForumState = useCallback((data) => {
     if (!data) return;
@@ -1614,6 +1746,8 @@ export const AuthProvider = ({ children }) => {
     categoryGroups,
     forumStateLoading,
     forumStateError,
+    gateMode,
+    gate,
     unreadTopicsCount,
     dmUnread,
     activeDmConvId,
@@ -1653,7 +1787,7 @@ export const AuthProvider = ({ children }) => {
     PERMISSIONS,
     DEFAULT_ROLES
   }), [
-    user, profile, meRole, authError, isRootAdmin, settings, loading, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
+    user, profile, meRole, authError, isRootAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,
@@ -1664,7 +1798,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={value}>
-      {loading ? <LoadingPreloader /> : children}
+      {loading || gateMode === null ? <LoadingPreloader /> : children}
     </AuthContext.Provider>
   );
 };

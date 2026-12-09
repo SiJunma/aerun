@@ -19,7 +19,7 @@ const SmilesContext = createContext(null);
 export const useSmiles = () => useContext(SmilesContext);
 
 export const SmilesProvider = ({ children }) => {
-  const { user, profile } = useAuth() || {};
+  const { user, profile, gateMode } = useAuth() || {};
   const uid = user?.uid || '';
   const status = profile?.status || '';
   const canLoadUserSmiles = Boolean(uid) && status !== 'banned' && status !== 'deleted';
@@ -79,8 +79,11 @@ export const SmilesProvider = ({ children }) => {
   }, [canLoadUserSmiles]);
 
   useEffect(() => {
+    // Behind the wall the sticker catalog is forum data the gate refuses;
+    // the gate pages render no picker, so do not ask at all.
+    if (gateMode === true) return;
     refreshDefaultSmiles();
-  }, [refreshDefaultSmiles]);
+  }, [refreshDefaultSmiles, gateMode]);
 
   useEffect(() => {
     if (!canLoadUserSmiles) {

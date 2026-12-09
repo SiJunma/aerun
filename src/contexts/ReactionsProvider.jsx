@@ -47,7 +47,7 @@ function mergeRecentKeys(localKeys, serverKeys, validKeysSet) {
 }
 
 export const ReactionsProvider = ({ children }) => {
-  const { user, globalSettings } = useAuth() || {};
+  const { user, globalSettings, gateMode } = useAuth() || {};
   const uid = user?.uid || '';
   const reactionsEnabled = globalSettings?.enableReactions !== false;
 
@@ -92,8 +92,11 @@ export const ReactionsProvider = ({ children }) => {
   }, [reactionsEnabled]);
 
   useEffect(() => {
+    // Behind the wall the catalog is refused server-side and no gate page
+    // renders reactions: skip the fetch entirely in gate mode.
+    if (gateMode === true) return;
     refreshReactionsCatalog();
-  }, [uid, reactionsEnabled, refreshReactionsCatalog]);
+  }, [uid, reactionsEnabled, refreshReactionsCatalog, gateMode]);
 
   const reactionsByKey = useMemo(() => {
     const map = {};

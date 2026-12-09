@@ -29,7 +29,7 @@ const isSelectableCard = (card) => {
 };
 
 export const DesignProvider = ({ children }) => {
-  const { settings, profile } = useAuth();
+  const { settings, profile, gateMode } = useAuth();
   // The one full card fetched on demand (preview, or a target the embedded
   // card cannot answer), together with the target it was resolved for.
   // No full lists live here anymore: the list endpoints return summaries
@@ -113,6 +113,11 @@ export const DesignProvider = ({ children }) => {
   // New guests (no stored theme) need nothing: the default applies already.
   useEffect(() => {
     if (!settingsReady || profile || previewId) return;
+    // Behind the wall nothing rewrites the guest theme either: the gate
+    // has no defaultDesignId to force from, and a rewrite keyed on the
+    // bootstrap-without-snapshot would fight the stored choice for
+    // nothing (Sprint 2: guest theme writes stay out of gate mode).
+    if (gateMode === true) return;
     const defaultId = settings?.defaultDesignId;
     if (!defaultId || !guestTheme) return;
     const rewriteGuestTheme = (version) => {
@@ -144,10 +149,17 @@ export const DesignProvider = ({ children }) => {
     if (settings.allowUserCustomDesign === false && isCustomId(guestTheme) && guestTheme !== defaultId) {
       rewriteGuestTheme(null);
     }
-  }, [settingsReady, profile, previewId, settings?.designForceEnabled, settings?.designForceVersion, settings?.defaultDesignId, settings?.allowUserCustomDesign, guestTheme]);
+  }, [settingsReady, profile, previewId, settings?.designForceEnabled, settings?.designForceVersion, settings?.defaultDesignId, settings?.allowUserCustomDesign, guestTheme, gateMode]);
 
   // Target id, as before: member theme > guest local choice > forum default.
   const targetId = useMemo(() => {
+    // Gate mode: the bootstrap card IS the target. Reading the member's
+    // saved theme or the guest's local choice here would name a design
+    // the gate must not fetch — and the server resolved the bootstrap
+    // card already (visitor theme, else default, else built-in).
+    if (gateMode === true) {
+      return embeddedIdentity;
+    }
     if (profile?.settings?.theme) {
       // Авторизованный: серверная настройка — источник истины.
       return profile.settings.theme;
@@ -163,7 +175,7 @@ export const DesignProvider = ({ children }) => {
       return settings.defaultDesignId;
     }
     return null;
-  }, [profile, settings, guestTheme]);
+  }, [profile, settings, guestTheme, gateMode, embeddedIdentity]);
 
   // The single target that needs one GET, or null when the embedded card
   // already answers it: a preview (explicit, needs any card by id), a
@@ -175,12 +187,16 @@ export const DesignProvider = ({ children }) => {
   // cache in api/designs makes that one fetch, and neither list is ever
   // used to resolve the active design.
   const fetchTarget = useMemo(() => {
+    // Behind the wall the ONLY design source is the card embedded in the
+    // /gate bootstrap (settings.activeDesign): a single-design GET is a
+    // forum read the gate refuses, and preview is a forum feature.
+    if (gateMode === true) return null;
     if (previewId) return previewId;
     if (!settingsReady) return null;
     if (targetId && targetId !== embeddedIdentity) return targetId;
     if (!embeddedDesign) return targetId || settings?.defaultDesignId || null;
     return null;
-  }, [previewId, settingsReady, targetId, embeddedIdentity, embeddedDesign, settings?.defaultDesignId]);
+  }, [previewId, settingsReady, targetId, embeddedIdentity, embeddedDesign, settings?.defaultDesignId, gateMode]);
 
   const defaultDesignId = settings?.defaultDesignId || null;
 
@@ -223,6 +239,11 @@ export const DesignProvider = ({ children }) => {
   }, [fetchTarget, previewId, defaultDesignId]);
 
   const activeDesign = useMemo(() => {
+    // Gate mode: only the bootstrap card, nothing else (no preview, no
+    // single fetch). null until it lands — the gate shell waits on this.
+    if (gateMode === true) {
+      return embeddedDesign;
+    }
     if (previewId) {
       // Preview is explicit: the single fetch above, and only it, answers.
       return single.for === previewId ? single.card : null;
@@ -244,7 +265,7 @@ export const DesignProvider = ({ children }) => {
     if (embeddedDesign) return embeddedDesign;
     if (single.for === defaultDesignId) return single.card;
     return null;
-  }, [previewId, targetId, embeddedDesign, embeddedIdentity, single, defaultDesignId]);
+  }, [previewId, targetId, embeddedDesign, embeddedIdentity, single, defaultDesignId, gateMode]);
 
   // Effective values of the active card with the overwrite toggles and the
   // surface-1 fallback applied (see resolveActiveDesign). Every chrome
