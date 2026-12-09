@@ -2,9 +2,14 @@
 //
 // The preloader must wait for a real readiness signal — active design
 // resolved, its CSS/JS nodes injected or removed, and fonts settled —
-// not for a fixed 600ms guess. DesignProvider is the only dispatcher;
-// AuthProvider only listens and keeps a 5000ms fail-open ceiling with a
-// console.warn, so a broken font/design request can never hang the app.
+// not for a fixed 600ms guess. DesignProvider dispatches after it mounts
+// and injects; AuthProvider ALSO dispatches for the bootstrap card,
+// because DesignProvider is its child and is not mounted while the
+// preloader holds — without that second announce every cold boot burned
+// the full 5000ms fail-open ceiling. Both use the one event name and the
+// same fonts-settled chain. AuthProvider keeps the 5000ms fail-open
+// ceiling with a console.warn, so a broken font/design request can never
+// hang the app.
 //
 // Run: node scripts/check-no-flash.mjs
 import { readFileSync } from 'node:fs';
@@ -75,6 +80,10 @@ check(
   /custom-design-script'\)\?\.remove\(\)/.test(design) &&
     /custom-design-style'\)\?\.remove\(\)/.test(design),
   'the null-design path must remove stale design nodes before announcing settled readiness',
+);
+check(
+  /if \(boot\.activeDesign\) \{[\s\S]{0,1200}?await document\.fonts\.ready[\s\S]{0,600}?window\.dispatchEvent\(new CustomEvent\(DESIGN_READY_EVENT\)\)/.test(auth),
+  'AuthProvider must announce bootstrap-design readiness itself (fonts settled, then the event) — DesignProvider is not mounted while the preloader holds, so waiting for its announce burned the whole fail-open ceiling on every cold boot',
 );
 
 if (failures.length > 0) {

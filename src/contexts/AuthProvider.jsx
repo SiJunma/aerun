@@ -457,6 +457,24 @@ export const AuthProvider = ({ children }) => {
       // snapshot (with its own card) replaces it after admission.
       if (boot.activeDesign) {
         setSettings(prev => ({ ...prev, activeDesign: boot.activeDesign }));
+        // The preloader waits for DESIGN_READY_EVENT, but DesignProvider
+        // is a CHILD of this provider and is not mounted while the
+        // preloader holds — its own announce could never arrive in time
+        // (every cold boot burned the full 5000ms fail-open ceiling and
+        // warned). The bootstrap card is already the resolved design
+        // (the server picked it), so announce here with the same chain
+        // DesignProvider uses: fonts settled, then the event. A fonts
+        // rejection is still settled — fallback fonts take over.
+        try {
+          if (typeof document !== 'undefined' && document.fonts?.ready) {
+            await document.fonts.ready;
+          }
+        } catch {
+          // Fonts failed; readiness must not hang on them.
+        }
+        if (!cancelled && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(DESIGN_READY_EVENT));
+        }
       }
       // One /me read when the wall is up (or maintenance on) and a session
       // exists: admission for a signed-in caller needs their status +
