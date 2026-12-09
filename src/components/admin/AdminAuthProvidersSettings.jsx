@@ -290,7 +290,7 @@ function ProviderCard({ entry, state, pending, draft, setDraft, open, onToggle, 
       </div>
 
       {entry.extraNote && (
-        <div className="ui-notice ui-notice--info auth-providers__notice">{entry.extraNote}</div>
+        <div className="ui-notice ui-notice--info auth-providers__notice">{t(entry.extraNote, entry.extraNoteFallback || entry.extraNote)}</div>
       )}
       {entry.kind !== 'telegram' && redirectUrl && (
         <div className="auth-providers__redirect-line ui-muted">
@@ -316,7 +316,7 @@ function ProviderCard({ entry, state, pending, draft, setDraft, open, onToggle, 
             disabled={busy}
             onChange={(e) => setDraft({ [field.key]: e.target.value })}
           />
-          {field.hint && <div className="ui-form__hint">{field.hint}</div>}
+          {field.hint && <div className="ui-form__hint">{t(field.hint, field.hintFallback || field.hint)}</div>}
         </div>
       ))}
 

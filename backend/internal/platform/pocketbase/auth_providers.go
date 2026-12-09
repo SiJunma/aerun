@@ -33,24 +33,31 @@ import (
 
 // providerFieldDef is one input field of a catalog card. The admin UI renders
 // cards from these definitions instead of hardcoding field names per provider.
+// Hint is the dictionary key (admin.settings.providers.hints.*); HintFallback
+// is the English text the client uses when the key is missing. The server
+// carries no localized copy of its own.
 type providerFieldDef struct {
-	Key      string `json:"key"`
-	Label    string `json:"label"`
-	Hint     string `json:"hint,omitempty"`
-	Type     string `json:"type"` // "text" | "password"
-	Required bool   `json:"required"`
+	Key          string `json:"key"`
+	Label        string `json:"label"`
+	Hint         string `json:"hint,omitempty"`
+	HintFallback string `json:"hintFallback,omitempty"`
+	Type         string `json:"type"` // "text" | "password"
+	Required     bool   `json:"required"`
 }
 
 // providerCatalogEntry is one row of the server-side catalog. Kind selects
 // the runtime: "oauth2" (named PocketBase provider), "oidc" (generic OIDC)
-// or "telegram" (custom flow, no PocketBase provider).
+// or "telegram" (custom flow, no PocketBase provider). ExtraNote is a
+// dictionary key (admin.settings.providers.notes.*); ExtraNoteFallback is
+// the English text for a missing key.
 type providerCatalogEntry struct {
-	ID        string             `json:"id"`
-	Name      string             `json:"name"`
-	Kind      string             `json:"kind"`
-	DocsURL   string             `json:"docsUrl"`
-	Fields    []providerFieldDef `json:"fields"`
-	ExtraNote string             `json:"extraNote,omitempty"`
+	ID               string             `json:"id"`
+	Name             string             `json:"name"`
+	Kind             string             `json:"kind"`
+	DocsURL          string             `json:"docsUrl"`
+	Fields           []providerFieldDef `json:"fields"`
+	ExtraNote        string             `json:"extraNote,omitempty"`
+	ExtraNoteFallback string            `json:"extraNoteFallback,omitempty"`
 }
 
 // storedProvider is one record of forum_settings.auth_providers.
@@ -83,30 +90,30 @@ const (
 var oauthPairFields = []providerFieldDef{
 	{Key: "clientId", Label: "Client ID", Type: "text", Required: true},
 	{Key: "clientSecret", Label: "Client Secret", Type: "password", Required: true,
-		Hint: "Пусто при сохранении = оставить сохранённый секрет."},
+		Hint: "admin.settings.providers.hints.keep_secret", HintFallback: "Leave empty on save to keep the stored secret."},
 }
 
 var oidcFields = []providerFieldDef{
 	{Key: "clientId", Label: "Client ID", Type: "text", Required: true},
 	{Key: "clientSecret", Label: "Client Secret", Type: "password", Required: true,
-		Hint: "Пусто при сохранении = оставить сохранённый секрет."},
+		Hint: "admin.settings.providers.hints.keep_secret", HintFallback: "Leave empty on save to keep the stored secret."},
 	{Key: "authUrl", Label: "Authorization URL", Type: "text", Required: true},
 	{Key: "tokenUrl", Label: "Token URL", Type: "text", Required: true},
 	{Key: "userInfoUrl", Label: "UserInfo URL", Type: "text", Required: true,
-		Hint: "Если пусто, профиль читается из claims id_token."},
+		Hint: "admin.settings.providers.hints.claims_fallback", HintFallback: "If empty, the profile is read from the id_token claims."},
 	{Key: "displayName", Label: "Display Name", Type: "text",
-		Hint: "Необязательно: имя кнопки на страницах входа."},
+		Hint: "admin.settings.providers.hints.display_name", HintFallback: "Optional: the sign-in button label on the gate pages."},
 	{Key: "jwksUrl", Label: "JWKS URL (extra.jwksURL)", Type: "text",
-		Hint: "Необязательно: URL ключей для проверки подписи id_token."},
+		Hint: "admin.settings.providers.hints.jwks", HintFallback: "Optional: the key URL used to verify the id_token signature."},
 	{Key: "issuers", Label: "Issuers (extra.issuers)", Type: "text",
-		Hint: "Необязательно: допустимые iss через запятую."},
+		Hint: "admin.settings.providers.hints.issuers", HintFallback: "Optional: allowed issuers, comma-separated."},
 }
 
 var telegramFields = []providerFieldDef{
 	{Key: "botToken", Label: "Bot Token", Type: "password", Required: true,
-		Hint: "Токен бота от @BotFather. Никогда не возвращается клиенту — только маска."},
+		Hint: "admin.settings.providers.hints.bot_token", HintFallback: "Bot token from @BotFather. Never returned to the client — only a mask."},
 	{Key: "botUsername", Label: "Bot Username", Type: "text", Required: true,
-		Hint: "Username бота без @ (нужен виджету входа)."},
+		Hint: "admin.settings.providers.hints.bot_username", HintFallback: "Bot username without @ (needed by the sign-in widget)."},
 }
 
 // providerCatalog is the Sprint 7 catalog: the plan's priority list (google,
@@ -119,16 +126,18 @@ var providerCatalog = []providerCatalogEntry{
 		DocsURL: "https://developers.google.com/identity/protocols/oauth2", Fields: oauthPairFields},
 	{ID: "apple", Name: "Apple", Kind: providerKindOAuth2,
 		DocsURL: "https://developer.apple.com/documentation/signinwithapple", Fields: oauthPairFields,
-		ExtraNote: "Client Secret — это готовый JWT (ES256, ключ .p8, kid=Key ID, iss=Team ID, " +
-			"aud=https://appleid.apple.com, sub=Services ID = Client ID, exp ≤ 6 мес.). " +
-			"PocketBase сам секрет не генерирует — только проверяет id_token."},
+		ExtraNote:        "admin.settings.providers.notes.apple_jwt",
+		ExtraNoteFallback: "Client Secret is a ready-made JWT (ES256, .p8 key, kid=Key ID, iss=Team ID, " +
+			"aud=https://appleid.apple.com, sub=Services ID = Client ID, exp ≤ 6 months). " +
+			"PocketBase does not generate the secret itself — it only verifies the id_token."},
 	{ID: "microsoft", Name: "Microsoft", Kind: providerKindOAuth2,
 		DocsURL: "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app", Fields: oauthPairFields},
 	{ID: "discord", Name: "Discord", Kind: providerKindOAuth2,
 		DocsURL: "https://discord.com/developers/docs/topics/oauth2", Fields: oauthPairFields},
 	{ID: "telegram", Name: "Telegram", Kind: providerKindTelegram,
 		DocsURL: "https://core.telegram.org/widgets/login", Fields: telegramFields,
-		ExtraNote: "Виджет работает только на зарегистрированном домене (@BotFather, /setdomain); на localhost виджета нет."},
+		ExtraNote:        "admin.settings.providers.notes.telegram_domain",
+		ExtraNoteFallback: "The widget works only on the registered domain (@BotFather, /setdomain); there is no widget on localhost."},
 	{ID: "vk", Name: "VK", Kind: providerKindOAuth2,
 		DocsURL: "https://dev.vk.com/api/access-token/oauth", Fields: oauthPairFields},
 	{ID: "yandex", Name: "Yandex", Kind: providerKindOAuth2,
@@ -140,7 +149,8 @@ var providerCatalog = []providerCatalogEntry{
 	{ID: "instagram2", Name: "Instagram", Kind: providerKindOAuth2,
 		DocsURL:   "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login",
 		Fields:    oauthPairFields,
-		ExtraNote: "В реестре PocketBase провайдер называется instagram2 (старая версия помечена deprecated)."},
+		ExtraNote:        "admin.settings.providers.notes.instagram2",
+		ExtraNoteFallback: "In the PocketBase registry this provider is named instagram2 (the older name is deprecated)."},
 	{ID: "twitch", Name: "Twitch", Kind: providerKindOAuth2,
 		DocsURL: "https://dev.twitch.tv/docs/authentication", Fields: oauthPairFields},
 	{ID: "twitter", Name: "Twitter (X)", Kind: providerKindOAuth2,
@@ -151,10 +161,11 @@ var providerCatalog = []providerCatalogEntry{
 		DocsURL: "https://docs.gitlab.com/ee/api/oauth2.html", Fields: oauthPairFields},
 	{ID: "kakao", Name: "Kakao", Kind: providerKindOAuth2,
 		DocsURL: "https://developers.kakao.com/docs/latest/en/kakao-login/common", Fields: oauthPairFields},
-	{ID: "oidc", Name: "Другой провайдер (OIDC)", Kind: providerKindOIDC,
+	{ID: "oidc", Name: "Other provider (OIDC)", Kind: providerKindOIDC,
 		DocsURL: "https://openid.net/specs/openid-connect-core-1_0.html", Fields: oidcFields,
-		ExtraNote: "Generic OIDC: у провайдера PocketBase нет дефолтных URL — auth/token/userInfo обязательны. " +
-			"Extra: jwksURL (подпись id_token), issuers (проверка iss; несколько — через запятую)."},
+		ExtraNote:        "admin.settings.providers.notes.oidc_generic",
+		ExtraNoteFallback: "Generic OIDC: PocketBase has no default URLs for this provider — auth/token/userInfo are required. " +
+			"Extra: jwksURL (id_token signature), issuers (iss check; several — comma-separated)."},
 }
 
 // catalogEntryByID resolves a catalog id; unknown ids return false so the
