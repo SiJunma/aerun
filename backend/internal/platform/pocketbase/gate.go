@@ -1,0 +1,128 @@
+package pocketbase
+
+import (
+	"net/http"
+
+	"github.com/pocketbase/pocketbase/core"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
+)
+
+// Server-side admission gate (PLAN_Gate_Pages_Whitelist_Leak, Sprint 1).
+//
+// `whitelistMode` used to be a client flag plus page redirects: the server
+// could not tell a guest BEHIND the white wall from a guest on an open forum,
+// so every public read answered the same who-ever-asked. This file is the
+// one place that answers "may this caller see the forum at all", and the
+// route table binds it (requireAdmitted) to every public read of forum data.
+// Handlers stay permission-shaped; admission is orthogonal to permission —
+// a pending member is ADMITTED to read when the wall is off and still holds
+// almost no permissions (NarrowForStatus), which is exactly the spectator
+// model the plan fixes.
+//
+// The rule, in priority order:
+//
+//   - banned (and deleted) accounts are never admitted, in either mode;
+//   - maintenance closes the forum to everyone without ADMIN_ACCESS,
+//     regardless of the whitelist — admins always pass;
+//   - with the whitelist off, everyone else is admitted (guests are the
+//     spectator audience the open forum already serves);
+//   - with the whitelist on, only an authenticated ACTIVE account passes:
+//     a guest has no account, a pending one must first verify its mail and
+//     be approved (or auto-promoted when approval is off — the activation
+//     hook owns that transition, admission only reads the result).
+//
+// `verified` is deliberately NOT an admission criterion for reading: it
+// gates writing (CanPostGlobally, requireVerified), never spectating.
+
+// isAdmitted reports whether acc may read forum data under settings.
+func isAdmitted(acc AccessContext, settings forumSettings) bool {
+	if acc.Role == auth.RoleGuest {
+		// An unauthenticated caller: admitted only to an open forum that
+		// is not under maintenance.
+		return !settings.WhitelistMode && !settings.MaintenanceMode
+	}
+	if acc.Status == auth.StatusBanned || acc.Status == auth.StatusDeleted {
+		return false
+	}
+	if settings.MaintenanceMode {
+		return auth.Has(acc.Permissions, auth.PermAdminAccess)
+	}
+	if !settings.WhitelistMode {
+		return true
+	}
+	return acc.Status == auth.StatusActive
+}
+
+// gateClosedError is the single refusal shape for a caller behind the wall.
+// The code rides in the error data map (`gate_closed: true`) next to the
+// contract's `kind`, so the client can tell "the wall is up" apart from an
+// empty forum — an empty 200 would render as a broken, empty forum instead
+// of the login page (plan Sprint 1 step 2).
+func gateClosedError() error {
+	apiErr := newContractError(http.StatusForbidden, errKindForbidden,
+		"this forum is closed to you right now; sign in or wait for an administrator", nil)
+	apiErr.Data["gate_closed"] = true
+	return apiErr
+}
+
+// requireAdmitted is the route middleware form of isAdmitted. It is bound
+// per-route in registerRoutes (never as a group middleware: /health, /gate,
+// /me and the auth commands must stay reachable from behind the wall).
+func requireAdmitted(e *core.RequestEvent) error {
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return gateClosedError()
+	}
+	return e.Next()
+}
+
+// gateAuthProviders lists the enabled sign-in providers for the gate pages'
+// buttons. Sprint 1 knows only Google (the only provider the reconcile
+// wires today — see oauth2.go); Sprint 7 generalises the list. Only board-
+// safe fields travel: id + display name. No client ids, no secrets.
+func gateAuthProviders(app core.App) []map[string]any {
+	providers := []map[string]any{}
+	if rec, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID); err == nil && rec != nil {
+		if rec.GetString("google_client_id") != "" && rec.GetString("google_client_secret") != "" {
+			providers = append(providers, map[string]any{"id": "google", "name": "Google"})
+		}
+	}
+	return providers
+}
+
+// gateHandler serves GET /api/aerun/gate — the ONE bootstrap a gate page
+// (and the client's gate-mode init) is allowed to fetch from behind the
+// wall. The payload is a strict allowlist, built field by field for the
+// same reason profilePayload is: a field nobody listed here can never leak
+// by accident, however the settings row grows later.
+//
+// Deliberately absent (Sprint 1 step 4): headerHtml, customFooterHtml, the
+// feature toggles, post limits, designForce, defaultDesignId, placeholder
+// avatars, PWA fields. `activeDesign` rides along because the gate page must
+// paint in the forum's design without a second round trip (Sprint 3's
+// no-flash rule needs the CSS before the first frame). `gatePages` is the
+// Sprint 4 customisation config — `{}` until the migration lands it; the
+// key exists now so the client shape does not change under it.
+// `showMaintenanceMessage` / `maintenanceMessage` are fixed false/empty for
+// the same sprint: the server never had those columns (see the Sprint 0
+// journal entry) — Sprint 4 wires the real fallback.
+func gateHandler(e *core.RequestEvent) error {
+	settings := loadForumSettings(e.App)
+	payload := map[string]any{
+		"forumName":              forumName(e.App, ""),
+		"faviconUrl":             settings.FaviconURL,
+		"whitelistMode":          settings.WhitelistMode,
+		"maintenanceMode":        settings.MaintenanceMode,
+		"registrationEnabled":    !settings.MaintenanceMode && settings.RegistrationEnabled,
+		"requireApproval":        settings.RequireApproval,
+		"showMaintenanceMessage": false,
+		"maintenanceMessage":     "",
+		"gatePages":              map[string]any{},
+		"authProviders":          gateAuthProviders(e.App),
+		"request_id":             requestIDFrom(e),
+	}
+	if card := resolveActiveDesignCard(e.App, e.Auth); card != nil {
+		payload["activeDesign"] = card
+	}
+	return e.JSON(http.StatusOK, payload)
+}

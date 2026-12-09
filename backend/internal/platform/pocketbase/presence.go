@@ -505,6 +505,11 @@ func presenceActivityTime(member userPresence) time.Time {
 //     body is ignored, so a visitor who logs in can never be counted twice.
 //   - Anonymous: validate, rate limit and upsert the guest row.
 func heartbeatHandler(e *core.RequestEvent) error {
+	// Behind the wall there is no anonymous counter (plan, decision 3):
+	// a caller the gate does not admit records nothing, member or guest.
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return gateClosedError()
+	}
 	var form heartbeatForm
 	if e.Request.Body != nil {
 		_ = json.NewDecoder(e.Request.Body).Decode(&form)
