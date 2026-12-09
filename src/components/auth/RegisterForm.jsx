@@ -9,16 +9,18 @@ import { makeStorageKey } from '../../utils/storageScope';
 import { isEligibleCarriedTheme } from '../../utils/carriedTheme';
 import ForumSpinner from '../common/ForumSpinner';
 import TermsConsent from './TermsConsent';
+import ProviderButtons from './ProviderButtons';
 
 /**
  * RegisterForm — the ONE two-step registration machine (Sprint 5).
  * Step 1 collects identity; step 2 authenticates. Returning to step 1
  * preserves nickname, admin message and terms consent. The same form is
  * used by RegisterPage and AuthModal inside the shared GateFormShell.
- * OAuth still uses loginWithGoogle until Sprint 7 generalises providers.
+ * Provider buttons come from the /gate catalog (Sprint 7): OAuth2 via
+ * loginWithProvider, Telegram via its widget + loginWithTelegram.
  */
 const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
-  const { loginWithGoogle, registerWithEmail, settings, gate } = useAuth();
+  const { loginWithProvider, loginWithTelegram, registerWithEmail, settings, gate } = useAuth();
   const { t, lang } = useI18n();
 
   const [step, setStep] = useState(1);
@@ -32,7 +34,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
   const [authError, setAuthError] = useState(null);
   const [checkingNickname, setCheckingNickname] = useState(false);
   const [loadingEmail, setLoadingEmail] = useState(false);
-  const [loadingGoogle, setLoadingGoogle] = useState(false);
+  const [loadingProvider, setLoadingProvider] = useState(null);
   const [termsChecked, setTermsChecked] = useState(false);
 
   const gatePages = gate?.gatePages || settings?.gatePages || {};
@@ -107,7 +109,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
 
   const handleNextStep = async (event) => {
     event.preventDefault();
-    if (checkingNickname || loadingEmail || loadingGoogle) return;
+    if (checkingNickname || loadingEmail || loadingProvider) return;
     setAuthError(null);
     setNicknameError('');
     if (hasTerms && !termsAccepted) return;
@@ -131,20 +133,41 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
     }
   };
 
-  const handleGoogleRegister = async () => {
+  const handleProviderRegister = async (provider) => {
     try {
-      setLoadingGoogle(true);
+      setLoadingProvider(provider.id);
       setAuthError(null);
       const isOk = await prepareSession();
       if (!isOk) {
-        setLoadingGoogle(false);
+        setLoadingProvider(null);
         return;
       }
-      await loginWithGoogle();
-      setLoadingGoogle(false);
+      await loginWithProvider(provider.id);
+      setLoadingProvider(null);
       if (onSuccess) onSuccess();
     } catch (error) {
-      setLoadingGoogle(false);
+      setLoadingProvider(null);
+      console.error(t('auth.login_failed'), error);
+      setAuthError(describeAuthError(error, t) || error.message);
+    }
+  };
+
+  const handleTelegramRegister = async (provider, user) => {
+    try {
+      setLoadingProvider(provider.id);
+      setAuthError(null);
+      // The widget answered before we could prepare the session — persist
+      // the step-1 identity now so finalize can apply it after sign-in.
+      const isOk = await prepareSession();
+      if (!isOk) {
+        setLoadingProvider(null);
+        return;
+      }
+      await loginWithTelegram(user);
+      setLoadingProvider(null);
+      if (onSuccess) onSuccess();
+    } catch (error) {
+      setLoadingProvider(null);
       console.error(t('auth.login_failed'), error);
       setAuthError(describeAuthError(error, t) || error.message);
     }
@@ -210,7 +233,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
   }
 
   const forumName = resolveField(settings?.forumName, lang) || 'Aerun Forum';
-  const busy = loadingEmail || loadingGoogle || checkingNickname;
+  const busy = loadingEmail || loadingProvider || checkingNickname;
 
   return (
     <div className={`auth-form auth-form--register register-form--${registerAs}`}>
@@ -307,7 +330,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                disabled={loadingEmail || loadingGoogle}
+                disabled={loadingEmail || loadingProvider}
                 required
               />
             </div>
@@ -321,7 +344,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
                 placeholder={t('auth.password_placeholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                disabled={loadingEmail || loadingGoogle}
+                disabled={loadingEmail || loadingProvider}
                 required
               />
             </div>
@@ -329,43 +352,22 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
             <button
               type="submit"
               className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block"
-              disabled={loadingEmail || loadingGoogle || !email.trim() || !password.trim() || !termsAccepted}
+              disabled={loadingEmail || loadingProvider || !email.trim() || !password.trim() || !termsAccepted}
             >
               {loadingEmail ? <ForumSpinner size="sm" /> : t('auth.sign_up_email')}
             </button>
           </form>
 
           {showProviders && (
-            <>
-              <div className="auth-form__divider">
-                <div className="auth-form__divider-line"></div>
-                <div className="auth-form__divider-text">{t('auth.or_continue_with')}</div>
-                <div className="auth-form__divider-line"></div>
-              </div>
-
-              {authProviders.map((provider) => (
-                <button
-                  key={provider.id}
-                  type="button"
-                  className="ui-btn ui-btn--outline-secondary ui-btn--lg ui-btn--block auth-form__google"
-                  onClick={handleGoogleRegister}
-                  disabled={loadingEmail || loadingGoogle || !termsAccepted}
-                >
-                  {loadingGoogle ? (
-                    <ForumSpinner size="sm" />
-                  ) : (
-                    <>
-                      <img
-                        className="auth-form__google-icon"
-                        src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-                        alt=""
-                      />
-                      <span>{t('auth.sign_up_with_provider', { name: provider.name || provider.id })}</span>
-                    </>
-                  )}
-                </button>
-              ))}
-            </>
+            <ProviderButtons
+              providers={authProviders}
+              loadingId={loadingProvider}
+              onOAuth2={handleProviderRegister}
+              onTelegram={handleTelegramRegister}
+              disabled={loadingEmail || !termsAccepted}
+              signInLabel={(provider) =>
+                t('auth.sign_up_with_provider', { name: provider.name || provider.id })}
+            />
           )}
         </>
       )}

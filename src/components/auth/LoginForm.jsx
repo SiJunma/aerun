@@ -5,16 +5,18 @@ import { describeAuthError } from '../../utils/auth-errors';
 import { resolveField } from '../../utils/text';
 import { makeStorageKey } from '../../utils/storageScope';
 import ForumSpinner from '../common/ForumSpinner';
+import ProviderButtons from './ProviderButtons';
 
 const LoginForm = ({ onSuccess, onForgotPassword }) => {
-  const { loginWithGoogle, loginWithEmail, settings } = useAuth();
+  const { loginWithProvider, loginWithTelegram, loginWithEmail, settings, gate } = useAuth();
   const { t, lang } = useI18n();
   const [authError, setAuthError] = useState(null);
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loadingEmail, setLoadingEmail] = useState(false);
-  const [loadingGoogle, setLoadingGoogle] = useState(false);
+  const [loadingProvider, setLoadingProvider] = useState(null);
+  const authProviders = Array.isArray(gate?.authProviders) ? gate.authProviders : [];
 
   React.useEffect(() => {
     const error = sessionStorage.getItem(makeStorageKey('auth_error', 'guest'));
@@ -31,22 +33,37 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
     }
   }, [t]);
 
-  const handleGoogleLogin = async () => {
+  const handleProviderLogin = async (provider) => {
     try {
-      setLoadingGoogle(true);
+      setLoadingProvider(provider.id);
       setAuthError(null);
       sessionStorage.removeItem(makeStorageKey('pending_nickname', 'guest'));
-      await loginWithGoogle();
-      setLoadingGoogle(false);
+      await loginWithProvider(provider.id);
+      setLoadingProvider(null);
       if (onSuccess) onSuccess();
     } catch (error) {
-      setLoadingGoogle(false);
+      setLoadingProvider(null);
       console.error(t('auth.login_failed'), error);
       if (error.code === 'auth/account-exists-with-different-credential') {
         setAuthError(t('auth.link_account_password'));
       } else {
         setAuthError(describeAuthError(error, t) || error.message);
       }
+    }
+  };
+
+  const handleTelegramLogin = async (provider, user) => {
+    try {
+      setLoadingProvider(provider.id);
+      setAuthError(null);
+      sessionStorage.removeItem(makeStorageKey('pending_nickname', 'guest'));
+      await loginWithTelegram(user);
+      setLoadingProvider(null);
+      if (onSuccess) onSuccess();
+    } catch (error) {
+      setLoadingProvider(null);
+      console.error(t('auth.login_failed'), error);
+      setAuthError(describeAuthError(error, t) || error.message);
     }
   };
 
@@ -100,7 +117,7 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            disabled={loadingEmail || loadingGoogle}
+            disabled={loadingEmail || loadingProvider}
             required
           />
         </div>
@@ -121,7 +138,7 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
             placeholder={t('auth.password_placeholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            disabled={loadingEmail || loadingGoogle}
+            disabled={loadingEmail || loadingProvider}
             required
           />
         </div>
@@ -129,35 +146,23 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
         <button
           type="submit"
           className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block"
-          disabled={loadingEmail || loadingGoogle || !email.trim() || !password.trim()}
+          disabled={loadingEmail || loadingProvider || !email.trim() || !password.trim()}
         >
           {loadingEmail ? <ForumSpinner size="sm" /> : t('auth.sign_in_email')}
         </button>
       </form>
 
-      <div className="auth-form__divider">
-        <div className="auth-form__divider-line"></div>
-        <div className="auth-form__divider-text">{t('auth.or_continue_with')}</div>
-        <div className="auth-form__divider-line"></div>
-      </div>
-
-      <button
-        type="button"
-        className="ui-btn ui-btn--outline-secondary ui-btn--lg ui-btn--block auth-form__google auth-form__google--login"
-        onClick={handleGoogleLogin}
-        disabled={loadingEmail || loadingGoogle}
-      >
-        {loadingGoogle ? <ForumSpinner size="sm" /> : (
-          <>
-            <img
-              className="auth-form__google-icon"
-              src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-              alt="Google"
-            />
-            <span>{t('auth.sign_in_google')}</span>
-          </>
-        )}
-      </button>
+      <ProviderButtons
+        providers={authProviders}
+        loadingId={loadingProvider}
+        onOAuth2={handleProviderLogin}
+        onTelegram={handleTelegramLogin}
+        disabled={loadingEmail}
+        signInLabel={(provider) =>
+          provider.id === 'google'
+            ? t('auth.sign_in_google')
+            : t('auth.sign_in_with_provider', { name: provider.name || provider.id })}
+      />
     </div>
   );
 };

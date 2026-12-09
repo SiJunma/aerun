@@ -202,6 +202,13 @@ export const ADMIN_NAV_GROUPS = [
             icon: 'DoorOpen',
             anyOf: [PERMISSIONS.MANAGE_FORUM],
           },
+          {
+            id: 'settings-providers',
+            sub: 'providers',
+            title: 'admin.settings.subtab_providers',
+            icon: 'KeyRound',
+            anyOf: [PERMISSIONS.MANAGE_FORUM],
+          },
         ],
       },
       {

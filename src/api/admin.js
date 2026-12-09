@@ -265,6 +265,19 @@ export const downloadGeoIPDatabase = async () => {
   });
 };
 
+// --- Sign-in providers (Sprint 7) ---
+
+export const fetchAdminAuthProviders = async () => {
+  return await sendApi('/api/aerun/admin/auth-providers');
+};
+
+export const updateAdminAuthProvider = async (payload) => {
+  return await sendApi('/api/aerun/admin/auth-providers', {
+    method: 'PATCH',
+    body: payload
+  });
+};
+
 // --- Root handover ---
 
 /**

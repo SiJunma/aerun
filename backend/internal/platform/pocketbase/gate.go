@@ -2,6 +2,7 @@ package pocketbase
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
 
@@ -77,15 +78,46 @@ func requireAdmitted(e *core.RequestEvent) error {
 }
 
 // gateAuthProviders lists the enabled sign-in providers for the gate pages'
-// buttons. Sprint 1 knows only Google (the only provider the reconcile
-// wires today — see oauth2.go); Sprint 7 generalises the list. Only board-
-// safe fields travel: id + display name. No client ids, no secrets.
+// buttons (Sprint 7): every enabled+configured catalog entry, in catalog
+// order. Only board-safe fields travel: id + display name (+ the Telegram
+// bot username the widget needs). No client ids, no secrets, no bot token.
+// A forum configured before Sprint 7 (legacy Google columns only) still
+// lists Google — the same fallback configureOAuth2 reconciles from.
 func gateAuthProviders(app core.App) []map[string]any {
 	providers := []map[string]any{}
-	if rec, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID); err == nil && rec != nil {
-		if rec.GetString("google_client_id") != "" && rec.GetString("google_client_secret") != "" {
+	stored, rec, _ := loadStoredProviders(app)
+	botToken, botUsername := telegramCredentials(rec)
+
+	if len(stored) == 0 {
+		if rec != nil && rec.GetString("google_client_id") != "" && rec.GetString("google_client_secret") != "" {
 			providers = append(providers, map[string]any{"id": "google", "name": "Google"})
 		}
+		return providers
+	}
+
+	for _, entry := range providerCatalog {
+		p, ok := stored[entry.ID]
+		if !ok || !p.Enabled {
+			continue
+		}
+		if entry.Kind == providerKindTelegram {
+			if botToken != "" && botUsername != "" {
+				providers = append(providers, map[string]any{
+					"id":          telegramProviderID,
+					"name":        "Telegram",
+					"botUsername": botUsername,
+				})
+			}
+			continue
+		}
+		if !p.configured() {
+			continue
+		}
+		name := entry.Name
+		if dn := strings.TrimSpace(p.DisplayName); dn != "" {
+			name = dn
+		}
+		providers = append(providers, map[string]any{"id": entry.ID, "name": name})
 	}
 	return providers
 }

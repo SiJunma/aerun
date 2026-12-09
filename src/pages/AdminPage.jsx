@@ -44,6 +44,7 @@ import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
 import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
 import GatePagesSettings from '../components/admin/GatePagesSettings';
+import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
 import VisitsTab from '../components/admin/VisitsTab';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
@@ -2335,6 +2336,13 @@ const AdminPage = () => {
     }
     if (activeSubTab === 'gate-pages') {
       return <GatePagesSettings />;
+    }
+    if (activeSubTab === 'providers') {
+      return (
+        <div className="admin-settings-tab">
+          <AdminAuthProvidersSettings />
+        </div>
+      );
     }
     return renderSettingsFeatures();
   };

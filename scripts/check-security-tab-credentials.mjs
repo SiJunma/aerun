@@ -47,7 +47,11 @@ assert.ok(
 );
 assert.match(tab, /fetchMyAuthState\(\)/, 'the tab must load the real state from the server');
 assert.match(tab, /auth\?\.hasPassword \?/, 'the password row must render the fetched fact');
-assert.match(tab, /auth\?\.googleLinked \?/, 'the google row must render the fetched fact');
+// Sprint 7: provider rows render per-entry from the server's providers[]
+// view — no hardcoded Google row any more.
+assert.match(tab, /auth\?\.providers/, 'provider rows must render from the per-provider server view');
+assert.match(tab, /provider\.linked/, 'each provider row must render its linked fact');
+assert.match(tab, /provider\.can_unlink/, 'each unlink button must render its server can_unlink fact');
 
 // ── No browser-side write of a credential ───────────────────────────────────
 // This is the regression that made the form dead on arrival: users.UpdateRule
@@ -65,8 +69,8 @@ assert.match(
 for (const [label, pattern] of [
   ['change password', /changeMyPassword/],
   ['change email', /changeMyEmail/],
-  ['link google', /authWithOAuth2/],
-  ['unlink google', /unlinkGoogle/]
+  ['link provider', /authWithOAuth2/],
+  ['unlink provider', /unlinkProvider/]
 ]) {
   assert.match(tab, pattern, `the tab must offer ${label}`);
 }
@@ -76,8 +80,8 @@ for (const [label, pattern] of [
 // server refuses with 409 so the guarantee does not depend on the UI shipping.
 assert.match(
   tab,
-  /!auth\?\.canUnlinkGoogle/,
-  'the unlink button must be disabled when google is the only sign-in method'
+  /!provider\.can_unlink/,
+  'the unlink button must be disabled when the provider is the only sign-in method'
 );
 assert.match(tab, /auth_only_method/, 'the member must be told why it is blocked');
 assert.match(
@@ -87,7 +91,7 @@ assert.match(
 );
 assert.match(
   creds,
-  /conflictError\("set a password before unlinking/,
+  /conflictError\("set a password before unlinking /,
   'the refusal must be a conflict and must name the way out'
 );
 assert.match(

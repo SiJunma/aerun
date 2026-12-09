@@ -37,6 +37,10 @@ export const fetchMyAuthState = async () => {
     googleEnabled: !!res?.google_enabled,
     googleLinked: !!res?.google_linked,
     canUnlinkGoogle: !!res?.can_unlink_google,
+    // Per-provider view (Sprint 7): providers[] entries carry
+    // {provider, linked_at, enabled, can_unlink} — the tab renders one
+    // row per entry instead of the hardcoded Google row.
+    providers: res?.providers || [],
     methods: res?.methods || [],
     minPasswordLength: res?.min_password_length || 8
   };
@@ -107,11 +111,13 @@ export const requestMyPasswordReset = async (email) => {
  * method. The UI disables the button in that case, but the refusal is the real
  * guarantee — a client-side disable is a hint, not a boundary.
  */
-export const unlinkGoogle = async (currentPassword) => {
+export const unlinkProvider = async (providerId, currentPassword) => {
   const body = {};
   if (currentPassword) body.current_password = currentPassword;
-  await sendApi('/api/aerun/me/auth/google', { method: 'DELETE', body });
+  await sendApi(`/api/aerun/me/auth/${providerId}`, { method: 'DELETE', body });
 };
+
+export const unlinkGoogle = async (currentPassword) => unlinkProvider('google', currentPassword);
 
 /**
  * confirmEmailVerification confirms email with token from confirmation letter (SEC-04).

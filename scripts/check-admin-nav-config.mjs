@@ -162,8 +162,8 @@ if (!smilesOnlyForum || smilesOnlyForum.children?.map((c) => c.sub).join() !== '
 const settingsOnlyForum = onlyForum
   .flatMap((g) => g.children)
   .find((item) => item.path === 'settings');
-if (!settingsOnlyForum || settingsOnlyForum.children?.length !== 5) {
-  fail('a viewer who may manage the forum must see all five Settings sub-tabs');
+if (!settingsOnlyForum || settingsOnlyForum.children?.length !== 6) {
+  fail('a viewer who may manage the forum must see all six Settings sub-tabs');
 }
 
 // -- 3. The users section keeps its three rights, one at a time --------------

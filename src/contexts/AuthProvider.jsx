@@ -780,8 +780,13 @@ export const AuthProvider = ({ children }) => {
     };
   }, [user?.uid, recordActivity]);
 
-  const loginWithGoogle = useCallback(async () => {
-    const authData = await pb.collection('users').authWithOAuth2({ provider: 'google' });
+  // finalizeProviderSignIn applies the Sprint 5 pending-identity steps
+  // (nickname, admin message, theme/language seed) after ANY provider
+  // sign-in — OAuth2 through PocketBase or Telegram through our own
+  // endpoint. The steps are provider-independent by design: the account
+  // already exists by the time they run, and the server fences each one
+  // (freshness window, stored-state checks) on its own terms.
+  const finalizeProviderSignIn = useCallback(async () => {
     const isRegistering = sessionStorage.getItem(makeStorageKey('is_registering', 'guest')) === 'true';
     const pendingNickname = sessionStorage.getItem(makeStorageKey('pending_nickname', 'guest'));
     if (isRegistering && pendingNickname && pendingNickname.trim()) {
@@ -859,8 +864,35 @@ export const AuthProvider = ({ children }) => {
       removeRtdbGuestPresence(guestId);
     }
     syncUserFromAuthStore();
-    return authData;
   }, [syncUserFromAuthStore, settings]);
+
+  // loginWithProvider signs in through any PocketBase OAuth2 provider in
+  // the catalog (Sprint 7). Telegram is NOT one — it has no PocketBase
+  // provider and goes through loginWithTelegram below.
+  const loginWithProvider = useCallback(async (providerId) => {
+    const authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
+    await finalizeProviderSignIn();
+    return authData;
+  }, [finalizeProviderSignIn]);
+
+  const loginWithGoogle = useCallback(async () => loginWithProvider('google'), [loginWithProvider]);
+
+  // loginWithTelegram completes a Telegram Login Widget sign-in: the
+  // widget payload goes to our endpoint (hash verified server-side), the
+  // returned token lands in the auth store, and the SAME finalize as
+  // OAuth applies the pending identity steps.
+  const loginWithTelegram = useCallback(async (widgetData) => {
+    const res = await sendApi('/api/aerun/auth/telegram', {
+      method: 'POST',
+      body: widgetData,
+    });
+    if (!res?.token) {
+      throw new Error('Telegram sign-in did not return a session token');
+    }
+    pb.authStore.save(res.token, res.record || null);
+    await finalizeProviderSignIn();
+    return res;
+  }, [finalizeProviderSignIn]);
 
   const registerWithEmail = useCallback(async (email, password, nickname = '', adminMessage = '', initialSettings = {}) => {
     const res = await sendApi('/api/aerun/auth/register', {
@@ -1832,7 +1864,7 @@ export const AuthProvider = ({ children }) => {
     isMarkingAllRead,
     markTopicRead,
     markAllRead,
-    loginWithGoogle,
+    loginWithGoogle, loginWithProvider, loginWithTelegram,
     registerWithEmail,
     loginWithEmail,
     resetPassword,
@@ -1866,7 +1898,7 @@ export const AuthProvider = ({ children }) => {
   }), [
     user, profile, meRole, authError, isRootAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
-    loginWithGoogle, registerWithEmail, loginWithEmail, resetPassword,
+    loginWithGoogle, loginWithProvider, loginWithTelegram, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,
     updateSettings, updateProfile, applyOwnAvatarUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
     dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,

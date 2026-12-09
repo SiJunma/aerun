@@ -360,6 +360,19 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/geoip/download", downloadGeoIPHandler).
 		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 
+	// Sign-in providers (Sprint 7): the catalog the admin panel renders
+	// cards from, and the one-card save with live-apply. PermManageForum,
+	// like the secrets routes above; secrets travel masked only.
+	group.GET("/admin/auth-providers", listAuthProvidersHandler).
+		BindFunc(RequirePermission(auth.PermManageForum))
+	group.PATCH("/admin/auth-providers", updateAuthProviderHandler).
+		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	// Telegram Login Widget sign-in (Sprint 7): public like the other auth
+	// commands — the signed widget payload IS the proof. No idempotency
+	// envelope: Telegram may retry a callback, and a retry must simply
+	// sign the same account in again, not be refused as a replay.
+	group.POST("/auth/telegram", telegramAuthHandler)
+
 	// Identity placeholder image upload (plan I5/D2). No enforceIdempotency:
 	// that middleware buffers the body and caps it at 512 KB, which a multipart
 	// image can never satisfy (same reasoning as /me/avatar). The write is a

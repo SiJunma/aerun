@@ -7,7 +7,7 @@ import {
   fetchMyAuthState,
   changeMyPassword,
   changeMyEmail,
-  unlinkGoogle,
+  unlinkProvider,
   requestMyPasswordReset,
 } from '../../api/account-credentials';
 import { Key, Mail } from 'lucide-react';
@@ -78,19 +78,24 @@ const SecurityTab = () => {
     }
   };
 
-  const handleLinkGoogle = () =>
-    run('link-google', async () => {
+  // Link/unlink are per-provider (Sprint 7). Linking runs the provider's
+  // OAuth2 sign-in and verifies it landed on THIS account — a different
+  // account's sign-in restores the previous session and is refused.
+  // Telegram has no PocketBase provider to link through here; its row is
+  // unlink-only (the widget binds on sign-in).
+  const handleLinkProvider = (providerId) =>
+    run(`link-${providerId}`, async () => {
       const previousToken = pb.authStore.token;
       const previousRecord = pb.authStore.record;
-      const authData = await pb.collection('users').authWithOAuth2({ provider: 'google' });
+      const authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
       if (authData?.record?.id !== user?.uid && authData?.record?.id !== user?.id) {
         pb.authStore.save(previousToken, previousRecord);
-        throw new Error(t('auth.wrong_google_account'));
+        throw new Error(t('profile.auth_wrong_provider_account'));
       }
-    }, 'auth_google_linked');
+    }, 'profile.auth_provider_linked');
 
-  const handleUnlinkGoogle = () =>
-    run('unlink-google', () => unlinkGoogle(currentPassword), 'auth_google_unlinked')
+  const handleUnlinkProvider = (providerId) =>
+    run(`unlink-${providerId}`, () => unlinkProvider(providerId, currentPassword), 'profile.auth_provider_unlinked')
       .then((ok) => { if (ok) setCurrentPassword(''); });
 
   const handleChangePassword = (e) => {
@@ -162,52 +167,54 @@ const SecurityTab = () => {
         )}
 
         <div className="profile-security-providers">
-          <div className="profile-security-provider-row">
-            <div className="profile-security-provider-info">
-              <div className="profile-security-icon-circle">
-                <img
-                  src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-                  alt="Google"
-                  className="profile-security-google-icon"
-                />
-              </div>
-              <div>
-                <div className="profile-security-provider-name">{t('profile.auth_provider_google')}</div>
-                <div className="ui-muted">
-                  {auth?.googleLinked
-                    ? t('profile.auth_linked')
-                    : auth?.googleEnabled
-                      ? t('profile.auth_not_linked')
-                      : t('profile.auth_provider_unavailable')}
+          {(auth?.providers || []).map((provider) => (
+            <div className="profile-security-provider-row" key={provider.provider}>
+              <div className="profile-security-provider-info">
+                <div className="profile-security-icon-circle">
+                  <Key size={18} aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="profile-security-provider-name">
+                    {provider.provider === 'google'
+                      ? t('profile.auth_provider_google')
+                      : provider.name || provider.provider}
+                  </div>
+                  <div className="ui-muted">
+                    {provider.linked
+                      ? t('profile.auth_linked')
+                      : provider.enabled
+                        ? t('profile.auth_not_linked')
+                        : t('profile.auth_provider_unavailable')}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="ui-actions">
-              {auth?.googleLinked ? (
-                <>
-                  <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
+              <div className="ui-actions">
+                {provider.linked ? (
+                  <>
+                    <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
+                      onClick={() => handleUnlinkProvider(provider.provider)}
+                      disabled={busy === `unlink-${provider.provider}` || !provider.can_unlink}
+                      title={!provider.can_unlink ? t('profile.auth_only_method') : undefined}
+                    >
+                      {busy === `unlink-${provider.provider}` ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  </>
+                ) : provider.enabled && provider.provider !== 'telegram' ? (
                   <button
                     type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
-                    onClick={handleUnlinkGoogle}
-                    disabled={busy === 'unlink-google' || !auth?.canUnlinkGoogle}
-                    title={!auth?.canUnlinkGoogle ? t('profile.auth_only_method') : undefined}
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
+                    onClick={() => handleLinkProvider(provider.provider)}
+                    disabled={busy === `link-${provider.provider}`}
                   >
-                    {busy === 'unlink-google' ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_google')}
+                    {busy === `link-${provider.provider}` ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
                   </button>
-                </>
-              ) : auth?.googleEnabled ? (
-                <button
-                  type="button"
-                  className="ui-btn ui-btn--secondary ui-btn--sm"
-                  onClick={handleLinkGoogle}
-                  disabled={busy === 'link-google'}
-                >
-                  {busy === 'link-google' ? <ForumSpinner size="sm" /> : t('profile.auth_add_google')}
-                </button>
-              ) : null}
+                ) : null}
+              </div>
             </div>
-          </div>
+          ))}
 
           <div className="profile-security-provider-row">
             <div className="profile-security-provider-info">
@@ -231,7 +238,7 @@ const SecurityTab = () => {
           </div>
         </div>
 
-        {!auth?.canUnlinkGoogle && auth?.googleLinked && (
+        {(auth?.providers || []).some((p) => p.linked && !p.can_unlink) && (
           <div className="ui-notice ui-notice--warning profile-security-notice">
             {t('profile.auth_only_method')}
           </div>
