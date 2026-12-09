@@ -58,6 +58,7 @@ const JSX_FILES = [
   '../src/components/admin/ReactionsManager.jsx',
   '../src/components/admin/VisitsTab.jsx',
   '../src/components/admin/FaviconUploader.jsx',
+  '../src/components/admin/AdminAuthProvidersSettings.jsx',
   '../src/components/admin/PushSettingsTab.jsx',
   '../src/components/admin/CodeEditor.jsx',
   '../src/components/admin/CodeEditorField.jsx',
@@ -108,6 +109,7 @@ const CSS_FILES = [
   '../src/components/admin/ReactionsManager.css',
   '../src/components/admin/VisitsTab.css',
   '../src/components/admin/FaviconUploader.css',
+  '../src/components/admin/AdminAuthProvidersSettings.css',
   '../src/styles/profile.css',
 ];
 const MAIN_JSX = '../src/main.jsx';

@@ -212,16 +212,28 @@ func isGateFilePath(value string) bool {
 // ── Gate image upload ────────────────────────────────────────────────────
 
 // uploadGateImageHandler serves PUT /api/aerun/admin/settings/gate-image:
-// one side/background image for the gate pages, stored on the singleton's
-// single-select FileField and answered with its /api/files/... path — the
-// ONLY way a path enters gatePages config (Sprint 4 step 3). Multipart,
-// like the favicon: no enforceIdempotency (the 512 KiB envelope cannot
-// hold an image; overwriting a single-select file is a converging replace).
+// one side/background image for ONE gate page, stored on the singleton's
+// per-page FileField (gate_image_<page>) and answered with its
+// /api/files/... path — the ONLY way a path enters gatePages config
+// (Sprint 4 step 3). The page rides the multipart body as `page`; it is
+// validated against the closed page list before the field name is built,
+// so it can never widen into an arbitrary column name. One field per
+// page because replacing a single-select FileField deletes the previous
+// file — a shared field made every page but the last upload 404
+// (verification brief, post Sprint 7). Multipart, like the favicon: no
+// enforceIdempotency (the 512 KiB envelope cannot hold an image;
+// overwriting a single-select file is a converging replace).
 func uploadGateImageHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
 		return router.NewForbiddenError("only an administrator may upload gate images", nil)
 	}
+
+	page := strings.TrimSpace(e.Request.FormValue("page"))
+	if !gatePageKeys[page] {
+		return validationError("gate image page must be one of login, register, pending, maintenance, banned")
+	}
+	fieldName := "gate_image_" + page
 
 	record, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)
 	if err != nil || record == nil {
@@ -241,13 +253,13 @@ func uploadGateImageHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return internalError("failed to read the uploaded gate image", err)
 	}
-	record.Set("gate_image", file)
+	record.Set(fieldName, file)
 	record.Set("updated_at", time.Now())
 	if err := e.App.Save(record); err != nil {
 		return internalError("failed to store the gate image", err)
 	}
 
-	path := AvatarFilePath(record.Collection().Id, record.Id, record.GetString("gate_image"))
+	path := AvatarFilePath(record.Collection().Id, record.Id, record.GetString(fieldName))
 
 	_ = recordAuditLog(e.App, "settings_updated", e.Auth.Id, map[string]any{
 		"keys": []string{"gateImage"},

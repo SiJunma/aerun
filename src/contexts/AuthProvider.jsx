@@ -31,7 +31,7 @@ import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
-import { DESIGN_READY_EVENT } from './DesignProvider';
+import { DESIGN_READY_EVENT, DesignProvider } from './DesignProvider';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 const AuthContext = createContext();
@@ -457,24 +457,14 @@ export const AuthProvider = ({ children }) => {
       // snapshot (with its own card) replaces it after admission.
       if (boot.activeDesign) {
         setSettings(prev => ({ ...prev, activeDesign: boot.activeDesign }));
-        // The preloader waits for DESIGN_READY_EVENT, but DesignProvider
-        // is a CHILD of this provider and is not mounted while the
-        // preloader holds — its own announce could never arrive in time
-        // (every cold boot burned the full 5000ms fail-open ceiling and
-        // warned). The bootstrap card is already the resolved design
-        // (the server picked it), so announce here with the same chain
-        // DesignProvider uses: fonts settled, then the event. A fonts
-        // rejection is still settled — fallback fonts take over.
-        try {
-          if (typeof document !== 'undefined' && document.fonts?.ready) {
-            await document.fonts.ready;
-          }
-        } catch {
-          // Fonts failed; readiness must not hang on them.
-        }
-        if (!cancelled && typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent(DESIGN_READY_EVENT));
-        }
+        // No announce here any more: DesignProvider is mounted around
+        // the preloader (see the return below), so it injects the
+        // bootstrap card's CSS/JS itself and dispatches
+        // DESIGN_READY_EVENT after its own fonts settle — the single
+        // dispatcher the preloader release waits on. (Post-verification
+        // brief: the previous self-announce fired before any CSS
+        // injection, so the preloader released into a font/background
+        // swap after first paint.)
       }
       // One /me read when the wall is up (or maintenance on) and a session
       // exists: admission for a signed-in caller needs their status +
@@ -1948,7 +1938,24 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={value}>
-      {loading || gateMode === null ? <LoadingPreloader /> : children}
+      {loading || gateMode === null ? (
+        // DesignProvider mounts AROUND the preloader, not only under
+        // children: it has to inject the active design's CSS/JS and
+        // settle fonts BEFORE the release, and its own announce is
+        // the readiness signal (Sprint 6). While the preloader holds,
+        // `children` (which carries the app's own DesignProvider in
+        // main.jsx) stays unmounted, so without this wrapper its
+        // announce could never arrive — the release burned the full
+        // 5000ms ceiling, then the CSS/font swap landed AFTER first
+        // paint (post-verification brief). When loading clears, this
+        // instance unmounts and main.jsx's DesignProvider mounts
+        // fresh and re-announces into an already-finished listener —
+        // harmless: finishLoading already ran, and re-injection is
+        // idempotent (same style node, same script content).
+        <DesignProvider>
+          <LoadingPreloader />
+        </DesignProvider>
+      ) : children}
     </AuthContext.Provider>
   );
 };

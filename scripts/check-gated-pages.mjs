@@ -191,6 +191,15 @@ check(
   /gateMode === null/.test(gateShell) && /document\.fonts/.test(gateShell),
   'GateShell must wait for the bootstrap + fonts before first paint (no-flash rule)',
 );
+check(
+  // The preload reads the REAL per-page config keyed by the route —
+  // a '__pending_image_url__' placeholder key meant the wait never ran
+  // and the side image painted in late under the form.
+  !/__pending_image_url__/.test(gateShell) &&
+    /gate\?\.gatePages\?\.\[pageKey\]/.test(gateShell) &&
+    /backgroundUrl/.test(gateShell),
+  'GateShell must preload the current page\'s imageUrl/backgroundUrl from gatePages[<route key>] — no placeholder config key',
+);
 
 // ── Maintenance has its own page (Sprint 3) ────────────────────────────────
 // The old assertion ("maintenance has no page of its own") is GONE with

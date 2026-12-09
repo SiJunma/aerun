@@ -161,9 +161,12 @@ export const uploadIdentityPlaceholder = async (kind, blob, filename = `${kind}.
  * image path enters the gatePages config (plan Sprint 4 step 3): the
  * gate editor never accepts a typed URL.
  */
-export const uploadGateImage = async (blob, filename = 'gate.png') => {
+export const uploadGateImage = async (blob, filename = 'gate.png', page = '') => {
   const form = new FormData();
   form.append('file', blob, filename);
+  // The server stores one file per gate page (gate_image_<page>): a shared
+  // field would delete the previous page's image on every new upload.
+  if (page) form.append('page', page);
   const res = await sendApi('/api/aerun/admin/settings/gate-image', {
     method: 'PUT',
     body: form

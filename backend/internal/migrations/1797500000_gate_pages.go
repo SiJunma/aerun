@@ -8,10 +8,14 @@ package migrations
 //     termsHtml/termsUrl, backgroundUrl, customCss, customJs, customHtml,
 //     showProviders/showRegisterLink/showForgotPassword. All fields optional;
 //     an absent page means the dictionary default rendering.
-//   - gate_image (FileField, single-select): the uploaded side/background
-//     image bytes. The URL the config carries is always the SERVER-returned
-//     /api/files/... path of this file (plan Sprint 4 step 3: a path enters
-//     the config only from the upload response, never from typed input).
+//   - gate_image_<page> (five FileFields, one per page): the uploaded
+//     side/background image bytes. One field per page, because PocketBase
+//     deletes the previous file when a single-select FileField is
+//     replaced — a shared field made every second upload delete the
+//     first page's image (404s). The URL the config carries is always
+//     the SERVER-returned /api/files/... path of this file (plan
+//     Sprint 4 step 3: a path enters the config only from the upload
+//     response, never from typed input).
 //
 // Seed: {} for the JSON (empty config = current look), empty file field.
 // The revert removes both fields; the data they held goes with them, which
@@ -47,7 +51,12 @@ func applyGatePages(app core.App) error {
 	}
 
 	ensureField(col, &core.JSONField{Name: "gate_pages", MaxSize: gatePagesMaxSize})
-	ensureField(col, &core.FileField{Name: "gate_image"})
+	// One image column per gate page (see the file header): replacing a
+	// single-select FileField deletes the previous file, so a shared
+	// field would 404 every page but the last one uploaded.
+	for _, page := range []string{"login", "register", "pending", "maintenance", "banned"} {
+		ensureField(col, &core.FileField{Name: "gate_image_" + page})
+	}
 	ensureField(col, &core.BoolField{Name: "show_maintenance_message"})
 	ensureField(col, &core.JSONField{Name: "maintenance_message"})
 
@@ -73,7 +82,9 @@ func revertGatePages(app core.App) error {
 	}
 
 	col.Fields.RemoveByName("gate_pages")
-	col.Fields.RemoveByName("gate_image")
+	for _, page := range []string{"login", "register", "pending", "maintenance", "banned"} {
+		col.Fields.RemoveByName("gate_image_" + page)
+	}
 	col.Fields.RemoveByName("show_maintenance_message")
 	col.Fields.RemoveByName("maintenance_message")
 

@@ -86,7 +86,7 @@ export default function GatePagesSettings() {
     if (!file) return;
     setUploading(`${page}:${field}`);
     try {
-      const path = await uploadGateImage(file, file.name || 'gate.png');
+      const path = await uploadGateImage(file, file.name || 'gate.png', page);
       if (path) {
         setField(page, field, path);
         showToast(t('gate_pages_settings.upload_done'), 'success');

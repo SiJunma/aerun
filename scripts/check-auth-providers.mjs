@@ -71,6 +71,9 @@ assert.ok(!/google-oauth|Google OAuth2 Sign-In|google_client_id/.test(secretsSet
 assert.match(providersSettings, /entry\.fields\.map/, 'provider cards must render fields from the server catalog');
 assert.match(providersSettings, /redirectUrl/, 'provider cards must show the exact redirect URL');
 assert.match(providersSettings, /fetchAdminAuthProviders/, 'providers tab must load the server catalog');
+assert.match(providersSettings, /picked\[entry\.id\]/, 'a picked provider must render its card immediately (picked state feeds the visible list)');
+assert.ok(!/from 'react-bootstrap'/.test(providersSettings), 'providers tab must not import react-bootstrap (shared .ui-* only)');
+assert.ok(!/d-flex|text-muted|fw-bold|form-control/.test(providersSettings), 'providers tab must not carry Bootstrap utility classes');
 
 console.log('OK  auth providers: catalog-driven gate list, masked admin API, no hardcoded client list');
 console.log('OK  telegram: hash + freshness verified server-side, widget generic, token never returned');

@@ -19,7 +19,7 @@ import ProviderButtons from './ProviderButtons';
  * loginWithProvider, Telegram via its widget + loginWithTelegram.
  */
 const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
-  const { loginWithProvider, loginWithTelegram, registerWithEmail, settings, gate, gateMode } = useAuth();
+  const { loginWithProvider, loginWithTelegram, registerWithEmail, settings, gate } = useAuth();
   const { t, lang } = useI18n();
 
   const [step, setStep] = useState(1);

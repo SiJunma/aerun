@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useDesign } from '../../contexts/DesignProvider';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import PwaManifestLink from '../PwaManifestLink';
 
 /**
@@ -47,12 +47,25 @@ const withTimeout = (promise, ms) =>
 const GateShell = () => {
   const { gateMode, gate } = useAuth();
   const { activeDesign } = useDesign();
+  const location = useLocation();
   const [ready, setReady] = useState(false);
 
   // The page side image preload (d) reads the Sprint 4 config already in
-  // the bootstrap; until Sprint 4 lands the config, `imageUrl` is absent
-  // and this wait resolves immediately.
-  const imageUrl = gate?.gatePages?.__pending_image_url__ || null;
+  // the bootstrap. The page key comes from the route ('/login' -> login);
+  // /auth/* confirm pages and / have no config key, so nothing preloads
+  // there. (A placeholder config key used to sit here — no config ever
+  // carried it, so the preload never ran.)
+  const pageKey = location.pathname.replace(/^\//, '').split('/')[0] || '';
+  const pageCfg = gate?.gatePages?.[pageKey] || {};
+  const imageUrl = pageCfg.imageUrl || null;
+  const backgroundUrl = pageCfg.backgroundUrl || null;
+
+  // Navigating between gate pages (login -> register) re-runs the wait:
+  // the new page's image must preload too, or it paints in late under
+  // the form it sits beside.
+  useEffect(() => {
+    setReady(false);
+  }, [pageKey]);
 
   useEffect(() => {
     if (ready) return undefined;
@@ -67,8 +80,12 @@ const GateShell = () => {
       if (typeof document !== 'undefined' && document.fonts?.ready) {
         await withTimeout(document.fonts.ready, GATE_WAIT_TIMEOUT_MS);
       }
-      // (d) side image, when the page config names one.
-      if (imageUrl && typeof Image !== 'undefined') {
+      // (d) side image, when the page config names one. The background
+      // is a CSS image, not an <img>, so it preloads the same way —
+      // otherwise it paints in late and shifts the page under the form.
+      const preloadUrls = [imageUrl, backgroundUrl].filter(Boolean);
+      for (const url of preloadUrls) {
+        if (typeof Image === 'undefined') break;
         const img = new Image();
         const decoded = new Promise((resolve, reject) => {
           img.onload = () => {
@@ -80,13 +97,13 @@ const GateShell = () => {
           };
           img.onerror = () => reject(new Error('gate image failed to load'));
         });
-        img.src = imageUrl;
+        img.src = url;
         await withTimeout(decoded, GATE_WAIT_TIMEOUT_MS);
       }
       if (!cancelled) setReady(true);
     })();
     return () => { cancelled = true; };
-  }, [ready, gateMode, activeDesign, imageUrl]);
+  }, [ready, gateMode, activeDesign, imageUrl, backgroundUrl]);
 
   if (!ready) {
     // Empty shell: no text, no forum chrome, no form — the void is the

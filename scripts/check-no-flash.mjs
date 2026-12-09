@@ -2,14 +2,15 @@
 //
 // The preloader must wait for a real readiness signal — active design
 // resolved, its CSS/JS nodes injected or removed, and fonts settled —
-// not for a fixed 600ms guess. DesignProvider dispatches after it mounts
-// and injects; AuthProvider ALSO dispatches for the bootstrap card,
-// because DesignProvider is its child and is not mounted while the
-// preloader holds — without that second announce every cold boot burned
-// the full 5000ms fail-open ceiling. Both use the one event name and the
-// same fonts-settled chain. AuthProvider keeps the 5000ms fail-open
-// ceiling with a console.warn, so a broken font/design request can never
-// hang the app.
+// not for a fixed 600ms guess. DesignProvider is the ONE dispatcher:
+// AuthProvider mounts it AROUND the preloader (render branches on
+// loading), so it injects the design CSS/JS and settles fonts BEFORE
+// the release. The previous shape — AuthProvider announcing readiness
+// after fonts.ready while DesignProvider sat unmounted under
+// `children` — released the preloader before any CSS injection, so
+// the font/background swap landed after first paint. AuthProvider
+// keeps the 5000ms fail-open ceiling with a console.warn, so a broken
+// font/design request can never hang the app.
 //
 // Run: node scripts/check-no-flash.mjs
 import { readFileSync } from 'node:fs';
@@ -32,12 +33,21 @@ check(
   'DesignProvider must own/export DESIGN_READY_EVENT',
 );
 check(
-  /import \{ DESIGN_READY_EVENT \} from '\.\/DesignProvider'/.test(auth),
-  'AuthProvider must import DESIGN_READY_EVENT from DesignProvider',
+  /import \{ DESIGN_READY_EVENT, DesignProvider \} from '\.\/DesignProvider'/.test(auth),
+  'AuthProvider must import DESIGN_READY_EVENT and DesignProvider from DesignProvider',
 );
 check(
   !/'aerun:design-ready'/.test(auth),
   'AuthProvider must not carry a second design-ready string literal',
+);
+check(
+  !/window\.dispatchEvent\(new CustomEvent\(DESIGN_READY_EVENT\)\)/.test(auth),
+  'AuthProvider must not dispatch readiness itself — DesignProvider is mounted around the preloader and is the single dispatcher (a self-announce releases before CSS injection)',
+);
+check(
+  /import \{ DESIGN_READY_EVENT, DesignProvider \} from '\.\/DesignProvider'/.test(auth) &&
+    /<DesignProvider>\s*<LoadingPreloader \/>\s*<\/DesignProvider>/.test(auth),
+  'AuthProvider must mount DesignProvider around the preloader so it injects CSS/JS and settles fonts before the release',
 );
 
 // ── The fixed 600ms success timer is gone ────────────────────────────────
@@ -82,8 +92,9 @@ check(
   'the null-design path must remove stale design nodes before announcing settled readiness',
 );
 check(
-  /if \(boot\.activeDesign\) \{[\s\S]{0,1200}?await document\.fonts\.ready[\s\S]{0,600}?window\.dispatchEvent\(new CustomEvent\(DESIGN_READY_EVENT\)\)/.test(auth),
-  'AuthProvider must announce bootstrap-design readiness itself (fonts settled, then the event) — DesignProvider is not mounted while the preloader holds, so waiting for its announce burned the whole fail-open ceiling on every cold boot',
+  /if \(boot\.activeDesign\) \{[\s\S]{0,400}?setSettings\(prev => \(\{\s*\.\.\.prev, activeDesign: boot\.activeDesign \}\)\)/.test(auth) &&
+    !/if \(boot\.activeDesign\) \{[\s\S]{0,1200}?dispatchEvent/.test(auth),
+  'the bootstrap card must land in settings.activeDesign WITHOUT a self-announce — the preloader-mounted DesignProvider injects it and announces after fonts settle',
 );
 
 if (failures.length > 0) {

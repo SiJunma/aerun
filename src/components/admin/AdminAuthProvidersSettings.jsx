@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Form, Button, Badge, Alert, Dropdown } from 'react-bootstrap';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { KeyRound, Plus } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -7,6 +6,7 @@ import { fetchAdminAuthProviders, updateAdminAuthProvider } from '../../api/admi
 import ErrorCard from '../common/ErrorCard';
 import ForumSpinner from '../common/ForumSpinner';
 import SpoilerCard from '../common/SpoilerCard';
+import './AdminAuthProvidersSettings.css';
 
 /**
  * AdminAuthProvidersSettings — the `?sub=providers` tab (Sprint 7).
@@ -17,6 +17,10 @@ import SpoilerCard from '../common/SpoilerCard';
  * names — adding a PocketBase provider to the catalog server-side is all
  * it takes for a new card to become addable here. Secrets are sent only
  * when typed (empty = keep) and are never shown back, only masked.
+ *
+ * Built on the shared .ui-* primitives only (rule: new admin code carries
+ * no react-bootstrap and no Bootstrap utility classes; this file is
+ * pinned in scripts/check-shared-ui-components.mjs).
  */
 export default function AdminAuthProvidersSettings() {
   const { t } = useI18n();
@@ -30,6 +34,14 @@ export default function AdminAuthProvidersSettings() {
   const [openCards, setOpenCards] = useState({});
   const [drafts, setDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);
+  // Picked-but-not-yet-saved provider ids: picking one in the dropdown
+  // renders its card immediately (empty draft, below) so the admin can
+  // fill the keys and save — the server record is created by that save,
+  // not by the pick. Without this the picked provider never became
+  // "added" and no card ever appeared (post-verification P0).
+  const [picked, setPicked] = useState({});
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -50,6 +62,19 @@ export default function AdminAuthProvidersSettings() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Close the picker on an outside click (the shared .ui-dropdown menu
+  // has no built-in dismissal — the Navbar pattern, scoped to this tab).
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const onDown = (event) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target)) {
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [pickerOpen]);
 
   const toggleCard = (id) => setOpenCards((prev) => ({ ...prev, [id]: !prev[id] }));
   const draftFor = (id) => drafts[id] || {};
@@ -92,19 +117,26 @@ export default function AdminAuthProvidersSettings() {
     act(entry.id, { enabled }, enabled ? 'admin.settings.providers.enabled' : 'admin.settings.providers.disabled');
 
   const addProvider = (entry) => {
+    setPicked((prev) => ({ ...prev, [entry.id]: true }));
     setOpenCards((prev) => ({ ...prev, [entry.id]: true }));
     setDrafts((prev) => ({ ...prev, [entry.id]: { enabled: false, ...prev[entry.id] } }));
+    setPickerOpen(false);
   };
 
-  const available = catalog.filter((entry) => !isAdded(entry.id));
-  const added = catalog.filter((entry) => isAdded(entry.id));
+  // Render every added provider, plus every picked-but-unsaved one: a
+  // pick alone creates no server record, so gating the render on
+  // isAdded() (server fields only) left the picker dead on a clean
+  // install — the card exists in the draft from the pick; the save is
+  // what persists it.
+  const available = catalog.filter((entry) => !isAdded(entry.id) && !picked[entry.id]);
+  const visible = catalog.filter((entry) => isAdded(entry.id) || picked[entry.id]);
 
   if (loading) {
     return (
       <div className="ui-card ui-card--spacing">
-        <div className="d-flex align-items-center gap-2 text-muted py-3">
+        <div className="auth-providers__loading">
           <ForumSpinner size="sm" />
-          <span>{t('common.loading', 'Loading...')}</span>
+          <span className="ui-muted">{t('common.loading', 'Loading...')}</span>
         </div>
       </div>
     );
@@ -118,47 +150,61 @@ export default function AdminAuthProvidersSettings() {
   }
 
   return (
-    <div className="ui-card ui-card--spacing">
-      <div className="ui-card__header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div className="d-flex align-items-center gap-2">
-          <KeyRound size={18} className="text-primary" />
-          <h5 className="mb-0 text-primary">{t('admin.settings.subtab_providers', 'Sign-in Providers')}</h5>
+    <div className="ui-card ui-card--spacing auth-providers">
+      <div className="ui-card__header auth-providers__header">
+        <div className="auth-providers__title-row">
+          <KeyRound size={18} className="auth-providers__title-icon" />
+          <h5 className="auth-providers__title">{t('admin.settings.subtab_providers', 'Sign-in Providers')}</h5>
         </div>
-        <Dropdown>
-          <Dropdown.Toggle variant="primary" size="sm" disabled={available.length === 0}>
-            <Plus size={14} className="me-1" />
+        <div ref={pickerRef} className={`ui-dropdown${pickerOpen ? ' is-open' : ''}`}>
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary ui-btn--sm ui-dropdown__toggle"
+            disabled={available.length === 0}
+            aria-haspopup="menu"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((prev) => !prev)}
+          >
+            <Plus size={14} />
             {t('admin.settings.providers.add', 'Add provider')}
-          </Dropdown.Toggle>
-          <Dropdown.Menu>
+          </button>
+          <div className="ui-dropdown__menu" role="menu">
             {available.map((entry) => (
-              <Dropdown.Item key={entry.id} onClick={() => addProvider(entry)}>
+              <button
+                key={entry.id}
+                type="button"
+                className="ui-dropdown__item"
+                role="menuitem"
+                onClick={() => addProvider(entry)}
+              >
                 {entry.name}
-              </Dropdown.Item>
+              </button>
             ))}
-          </Dropdown.Menu>
-        </Dropdown>
+          </div>
+        </div>
       </div>
 
       <div className="ui-card__body">
-        <p className="small text-muted mb-3">
+        <p className="auth-providers__help ui-muted">
           {t('admin.settings.providers.help', 'Providers are enabled here — PocketBase Admin UI is never needed. A sign-in button appears only for enabled and fully configured providers.')}
         </p>
         {redirectUrl && (
-          <Alert variant="secondary" className="small">
-            <div className="fw-bold">{t('admin.settings.providers.redirect_label', 'Redirect URL (register exactly this in the provider console)')}</div>
+          <div className="ui-notice ui-notice--info auth-providers__notice">
+            <div className="auth-providers__notice-label">{t('admin.settings.providers.redirect_label', 'Redirect URL (register exactly this in the provider console)')}</div>
             <code>{redirectUrl}</code>
-          </Alert>
+          </div>
         )}
 
-        {added.length === 0 && (
-          <p className="text-muted small">{t('admin.settings.providers.none_added', 'No providers added yet — use “Add provider” to pick one.')}</p>
+        {visible.length === 0 && (
+          <p className="ui-muted">{t('admin.settings.providers.none_added', 'No providers added yet — use “Add provider” to pick one.')}</p>
         )}
 
         <div className="ui-stack">
-          {added.map((entry) => (
+          {visible.map((entry) => (
             <ProviderCard
               key={entry.id}
               entry={entry}
+              pending={picked[entry.id] && !providers[entry.id]}
               state={providers[entry.id]}
               draft={draftFor(entry.id)}
               setDraft={(patch) => setDraft(entry.id, patch)}
@@ -186,7 +232,7 @@ export default function AdminAuthProvidersSettings() {
  * only be switched on for a configured provider (the server refuses
  * otherwise, and the switch is disabled here too).
  */
-function ProviderCard({ entry, state, draft, setDraft, open, onToggle, busy, onSave, onToggleEnabled, onClear, onDelete, redirectUrl }) {
+function ProviderCard({ entry, state, pending, draft, setDraft, open, onToggle, busy, onSave, onToggleEnabled, onClear, onDelete, redirectUrl }) {
   const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const configured = Boolean(state?.configured);
@@ -216,48 +262,51 @@ function ProviderCard({ entry, state, draft, setDraft, open, onToggle, busy, onS
       saving={busy}
       headerExtra={(
         <>
-          <Badge bg={configured ? 'success' : 'secondary'}>
+          <span className={`auth-providers__badge${configured ? ' auth-providers__badge--configured' : ''}`}>
             {configured
               ? `${t('admin.settings.secrets_configured', 'Configured')}${secretMasked ? `: ${secretMasked}` : ''}`
               : t('admin.settings.secrets_not_set', 'Not set')}
-          </Badge>
-          {state?.enabled && <Badge bg="info">{t('admin.settings.providers.badge_enabled', 'Enabled')}</Badge>}
+          </span>
+          {state?.enabled && <span className="auth-providers__badge auth-providers__badge--enabled">{t('admin.settings.providers.badge_enabled', 'Enabled')}</span>}
         </>
       )}
     >
-      <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-        <Form.Check
-          type="switch"
-          id={`provider-${entry.id}-enabled`}
-          label={t('admin.settings.providers.enabled_label', 'Enabled')}
-          className="fw-bold"
-          checked={enabled}
-          disabled={busy || (!configured && !enabled)}
-          onChange={(e) => { setDraft({ enabled: e.target.checked }); onToggleEnabled(e.target.checked); }}
-        />
+      <div className="auth-providers__toggle-row">
+        <label className={`ui-switch${busy || (!configured && !enabled) ? ' ui-switch--disabled' : ''}`}>
+          <input
+            type="checkbox"
+            className="ui-switch__input"
+            disabled={busy || (!configured && !enabled)}
+            checked={enabled}
+            onChange={(e) => { setDraft({ enabled: e.target.checked }); onToggleEnabled(e.target.checked); }}
+          />
+          <span>{t('admin.settings.providers.enabled_label', 'Enabled')}</span>
+        </label>
         {entry.docsUrl && (
-          <a href={entry.docsUrl} target="_blank" rel="noreferrer" className="small">
+          <a href={entry.docsUrl} target="_blank" rel="noreferrer" className="auth-providers__docs-link">
             {t('admin.settings.providers.docs', 'Provider documentation')}
           </a>
         )}
       </div>
 
       {entry.extraNote && (
-        <Alert variant="info" className="small">{entry.extraNote}</Alert>
+        <div className="ui-notice ui-notice--info auth-providers__notice">{entry.extraNote}</div>
       )}
       {entry.kind !== 'telegram' && redirectUrl && (
-        <div className="small text-muted mb-3">
+        <div className="auth-providers__redirect-line ui-muted">
           {t('admin.settings.providers.redirect_label', 'Redirect URL')}: <code>{redirectUrl}</code>
         </div>
       )}
 
       {entry.fields.map((field) => (
-        <Form.Group key={field.key} className="mb-3" controlId={`${entry.id}-${field.key}`}>
-          <Form.Label className="small fw-bold">
+        <div key={field.key} className="ui-form__group">
+          <label className="ui-form__label" htmlFor={`provider-field-${entry.id}-${field.key}`}>
             {field.label}{field.required ? ' *' : ''}
             {field.type === 'password' && secretMasked ? ` (${secretMasked})` : ''}
-          </Form.Label>
-          <Form.Control
+          </label>
+          <input
+            id={`provider-field-${entry.id}-${field.key}`}
+            className="ui-form__control"
             type={field.type}
             autoComplete="new-password"
             placeholder={field.type === 'password' && (state?.hasSecret || state?.hasBotToken)
@@ -267,42 +316,42 @@ function ProviderCard({ entry, state, draft, setDraft, open, onToggle, busy, onS
             disabled={busy}
             onChange={(e) => setDraft({ [field.key]: e.target.value })}
           />
-          {field.hint && <div className="small text-muted mt-1 opacity-75">{field.hint}</div>}
-        </Form.Group>
+          {field.hint && <div className="ui-form__hint">{field.hint}</div>}
+        </div>
       ))}
 
-      <div className="d-flex align-items-center gap-2 flex-wrap mt-2">
-        <Button
-          type="button"
-          variant="outline-secondary"
-          size="sm"
-          disabled={busy}
-          onClick={onClear}
-        >
-          {t('admin.settings.secrets_clear_btn', 'Clear')}
-        </Button>
-        {!confirmDelete ? (
-          <Button
+      {!pending && (
+        <div className="ui-actions">
+          <button
             type="button"
-            variant="outline-danger"
-            size="sm"
+            className="ui-btn ui-btn--outline-secondary ui-btn--sm"
             disabled={busy}
-            onClick={() => setConfirmDelete(true)}
+            onClick={onClear}
           >
-            {t('common.delete', 'Delete')}
-          </Button>
-        ) : (
-          <>
-            <span className="small text-danger">{t('admin.settings.providers.confirm_delete', 'Erase this provider and its keys?')}</span>
-            <Button type="button" variant="danger" size="sm" disabled={busy} onClick={onDelete}>
+            {t('admin.settings.secrets_clear_btn', 'Clear')}
+          </button>
+          {!confirmDelete ? (
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-danger ui-btn--sm"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
               {t('common.delete', 'Delete')}
-            </Button>
-            <Button type="button" variant="outline-secondary" size="sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
-              {t('common.cancel', 'Cancel')}
-            </Button>
-          </>
-        )}
-      </div>
+            </button>
+          ) : (
+            <>
+              <span className="ui-form__error">{t('admin.settings.providers.confirm_delete', 'Erase this provider and its keys?')}</span>
+              <button type="button" className="ui-btn ui-btn--danger ui-btn--sm" disabled={busy} onClick={onDelete}>
+                {t('common.delete', 'Delete')}
+              </button>
+              <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                {t('common.cancel', 'Cancel')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </SpoilerCard>
   );
 }

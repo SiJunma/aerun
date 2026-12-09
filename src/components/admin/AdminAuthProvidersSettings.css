@@ -1,0 +1,89 @@
+/* AdminAuthProvidersSettings — per-tab layout deltas over the shared
+   .ui-* primitives (src/styles/ui.css). Base rules live there; this file
+   only carries the providers tab's own spacing/row layout. */
+
+.auth-providers__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+}
+
+.auth-providers__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auth-providers__title-icon {
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.auth-providers__title {
+  margin: 0;
+  color: var(--primary-color);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.auth-providers__help {
+  margin: 0 0 1rem;
+}
+
+.auth-providers__notice {
+  margin-bottom: 1rem;
+}
+
+.auth-providers__notice-label {
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.auth-providers__loading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 0;
+}
+
+.auth-providers__toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.auth-providers__docs-link {
+  font-size: 14px;
+}
+
+.auth-providers__redirect-line {
+  margin-bottom: 1rem;
+}
+
+.auth-providers__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  background-color: var(--border-color);
+  color: var(--secondary-color);
+}
+
+.auth-providers__badge--configured {
+  background-color: var(--success-bg, rgba(25, 135, 84, 0.15));
+  color: var(--success-text, #146c43);
+}
+
+.auth-providers__badge--enabled {
+  background-color: rgba(13, 202, 240, 0.15);
+  color: var(--info-text, #087990);
+}
