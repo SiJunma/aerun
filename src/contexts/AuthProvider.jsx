@@ -31,6 +31,7 @@ import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
+import { DESIGN_READY_EVENT } from './DesignProvider';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 const AuthContext = createContext();
@@ -39,6 +40,12 @@ const FORUM_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
 export const useAuth = () => useContext(AuthContext);
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+
+// Sprint 6 no-flash budget. The preloader holds the app until the active
+// design has been resolved, its CSS injected and document.fonts settled;
+// this is only the fail-open ceiling for a slow/broken font or design
+// fetch, never the normal completion path.
+const DESIGN_READY_TIMEOUT_MS = 5000;
 
 // confirmedProfilePatch is what a CONFIRMED profile save writes back into the
 // auth store snapshot, and nothing else.
@@ -492,19 +499,39 @@ export const AuthProvider = ({ children }) => {
       if (admitted) startFullInit();
     })();
 
-    // Finish preloader
-    const timer = setTimeout(() => {
+    // Finish the preloader (Sprint 6): DesignProvider dispatches
+    // DESIGN_READY_EVENT only after it has resolved the active design,
+    // injected/removed its CSS+JS nodes and awaited document.fonts.ready.
+    // The 5000ms timer below is not a second success path — it is the
+    // fail-open ceiling for a unavailable design/font request. Either way
+    // the cleanup removes both the listener and the timer.
+    let designTimer = null;
+    const finishLoading = () => {
+      if (cancelled) return;
+      window.removeEventListener(DESIGN_READY_EVENT, finishLoading);
+      if (designTimer) clearTimeout(designTimer);
       setLoading(false);
-    }, 600);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener(DESIGN_READY_EVENT, finishLoading);
+      designTimer = setTimeout(() => {
+        if (cancelled) return;
+        console.warn('[AuthProvider] design/fonts were not ready within 5000ms; rendering fail-open');
+        finishLoading();
+      }, DESIGN_READY_TIMEOUT_MS);
+    } else {
+      setLoading(false);
+    }
 
     return () => {
       cancelled = true;
       unsubAuth();
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener(DESIGN_READY_EVENT, finishLoading);
+      if (designTimer) clearTimeout(designTimer);
       unsubSettings();
       unsubRoles();
-      clearTimeout(timer);
     };
   }, [syncUserFromAuthStore]);
 

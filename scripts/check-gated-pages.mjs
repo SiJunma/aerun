@@ -219,12 +219,12 @@ check(
 );
 
 // ── Cold start: no page may decide before settings have settled ────────────
-// AuthProvider starts from whitelistMode:false defaults and flips loading
-// off on a 600ms timer, NOT on the settings fetch — so `loading` alone
-// does not prove the real settings have landed, and neither do the
-// defaults. ProtectedRoute and RegisterPage both hold off; LoginPage
-// must too, or a white-wall guest cold-opening /login is treated as a
-// public-forum guest for one frame and bounced home.
+// AuthProvider starts from whitelistMode:false defaults and holds the
+// preloader until the gate bootstrap/design/fonts settle (Sprint 6) —
+// `loading` alone still does not prove every settings read has landed,
+// and neither do the defaults. ProtectedRoute and RegisterPage both hold
+// off; LoginPage must too, or a white-wall guest cold-opening /login is
+// treated as a public-forum guest for one frame and bounced home.
 check(
   /if \(loading \|\| !settings\) \{\s*return null;/.test(stripComments(protectedRoute)),
   'ProtectedRoute must render nothing while loading or settings are missing'

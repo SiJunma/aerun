@@ -19,6 +19,14 @@ const BUILTIN_THEMES = ['dark', 'light', 'neutral'];
 // side cannot silently break the bridge.
 export const GUEST_THEME_CHANGED_EVENT = 'aerun:guest-theme-changed';
 
+// Sprint 6: AuthProvider sits outside this provider and holds its global
+// preloader. It cannot inspect resolvedDesign, so this event is the one
+// readiness signal: dispatched only after the active design is settled,
+// its CSS/JS nodes are injected or removed, and document.fonts.ready has
+// settled. The initial null state must also dispatch (below) — “no custom
+// design” is a completed resolution, not a pending one.
+export const DESIGN_READY_EVENT = 'aerun:design-ready';
+
 // A card is usable as the SELECTED theme only while it is listed (default)
 // or active (custom). As the forum-default FALLBACK a hidden/deactivated
 // card still counts — a theme removed from the list stays usable as the
@@ -277,6 +285,26 @@ export const DesignProvider = ({ children }) => {
   );
 
   useEffect(() => {
+    let cancelled = false;
+
+    const announceReady = async () => {
+      // Fonts are the late-arriving half of a custom design: CSS text can
+      // be in the DOM while its @font-face files are still loading. Wait
+      // for the browser's own fonts promise before telling AuthProvider
+      // the first paint is stable. A rejected fonts promise is still a
+      // settled state — the built-in fallback fonts take over.
+      try {
+        if (typeof document !== 'undefined' && document.fonts?.ready) {
+          await document.fonts.ready;
+        }
+      } catch {
+        // Fonts failed; readiness must not hang on them.
+      }
+      if (!cancelled && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(DESIGN_READY_EVENT));
+      }
+    };
+
     if (activeDesign) {
       // Custom design active → mark the page as themeable so semantic
       // DOM hooks (always rendered) become the theme API.
@@ -304,10 +332,15 @@ export const DesignProvider = ({ children }) => {
       }
     } else {
       document.body.removeAttribute('data-theme-engine');
-      // Cleanup
+      // Cleanup. The null state is also a settled resolution (built-in
+      // theme, or a failed design fetch): announce it after the cleanup
+      // so AuthProvider releases the preloader either way.
       document.getElementById('custom-design-style')?.remove();
       document.getElementById('custom-design-script')?.remove();
     }
+
+    void announceReady();
+    return () => { cancelled = true; };
   }, [activeDesign]);
 
   return (
