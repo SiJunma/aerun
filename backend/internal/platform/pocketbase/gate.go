@@ -101,11 +101,11 @@ func gateAuthProviders(app core.App) []map[string]any {
 // avatars, PWA fields. `activeDesign` rides along because the gate page must
 // paint in the forum's design without a second round trip (Sprint 3's
 // no-flash rule needs the CSS before the first frame). `gatePages` is the
-// Sprint 4 customisation config — `{}` until the migration lands it; the
-// key exists now so the client shape does not change under it.
-// `showMaintenanceMessage` / `maintenanceMessage` are fixed false/empty for
-// the same sprint: the server never had those columns (see the Sprint 0
-// journal entry) — Sprint 4 wires the real fallback.
+// Sprint 4 customisation config ({} until an admin sets it — the key has
+// existed since Sprint 1 so the client shape never changed under it).
+// `showMaintenanceMessage` / `maintenanceMessage` carry the real fallback
+// since Sprint 4 (the columns landed with the gate-pages migration; until
+// then they were fixed false/empty — see the Sprint 0 journal entry).
 func gateHandler(e *core.RequestEvent) error {
 	settings := loadForumSettings(e.App)
 	payload := map[string]any{
@@ -115,9 +115,9 @@ func gateHandler(e *core.RequestEvent) error {
 		"maintenanceMode":        settings.MaintenanceMode,
 		"registrationEnabled":    !settings.MaintenanceMode && settings.RegistrationEnabled,
 		"requireApproval":        settings.RequireApproval,
-		"showMaintenanceMessage": false,
-		"maintenanceMessage":     "",
-		"gatePages":              map[string]any{},
+		"showMaintenanceMessage": settings.ShowMaintenanceMessage,
+		"maintenanceMessage":     settings.MaintenanceMessage,
+		"gatePages":              settings.GatePages,
 		"authProviders":          gateAuthProviders(e.App),
 		"request_id":             requestIDFrom(e),
 	}

@@ -43,6 +43,7 @@ import AssetsTab from '../components/admin/AssetsTab';
 import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
 import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
+import GatePagesSettings from '../components/admin/GatePagesSettings';
 import VisitsTab from '../components/admin/VisitsTab';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
@@ -2331,6 +2332,9 @@ const AdminPage = () => {
           <EmailTemplatesSettings forumName={settings.forumName || 'Aerun'} />
         </div>
       );
+    }
+    if (activeSubTab === 'gate-pages') {
+      return <GatePagesSettings />;
     }
     return renderSettingsFeatures();
   };

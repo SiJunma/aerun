@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useAuth } from '../../contexts/AuthProvider';
+import TermsConsent from '../auth/TermsConsent';
 
 /**
  * GateFormShell — the ONE shared form wrapper for the gate pages and the
@@ -9,23 +11,81 @@ import React from 'react';
  * message, custom config — lives HERE, once, so the page and the modal
  * can never drift into two copies of the same layout.
  *
- * Sprint 3 state: centred card with the existing `.ui-*` state-page
- * classes, exactly as the pages render today (empty config = current
- * look). Sprint 4 extends this component with the split layout,
- * background, custom CSS/JS/HTML and the no-flash image preload; the
- * modal (Sprint 4 step 7) renders this same component inside its dialog.
- * Do not grow a second copy of this logic anywhere else.
+ * Sprint 4: the config (gate.gatePages[page] behind the wall, the full
+ * settings snapshot's gatePages in the modal) paints here — title and
+ * message override the form's defaults, the split layout puts the side
+ * image beside the form, the page background sits under the shell,
+ * customCss/customJs/customHtml apply to THIS page only and are removed
+ * on unmount/mode change so nothing leaks onto the forum. Empty config
+ * = the Sprint 3 look, unchanged. The modal renders this same component
+ * (Sprint 4 step 7): only the outer container differs.
  *
  * Props:
- *   page       gate page key: 'login' | 'register' | 'pending' |
- *              'maintenance' | 'banned' (Sprint 4 reads its config from
- *              gate.gatePages[page])
- *   variant    card width modifier ('--sm' | '--lg' | '--xl' | '')
- *   danger     danger card variant (banned)
- *   warning    warning card variant (pending)
- *   children   the form/content itself
+ *   page            gate page key: 'login' | 'register' | 'pending' |
+ *                   'maintenance' | 'banned' (config from the bootstrap
+ *                   behind the wall, from the full snapshot in the modal)
+ *   variant         card width modifier ('--sm' | '--lg' | '--xl' | '')
+ *   danger          danger card variant (banned)
+ *   warning         warning card variant (pending)
+ *   inModal         true inside AuthModal: no page background, the dialog
+ *                   container owns the surface (Sprint 4 step 7)
+ *   onTermsConsent  register only: consent state lifted to the two-step
+ *                   registration (Sprint 5); rendered only when the page
+ *                   config carries terms (Sprint 4 step 1)
+ *   children        the form/content itself
  */
-const GateFormShell = ({ page, variant = '', danger = false, warning = false, children }) => {
+const GateFormShell = ({
+  page,
+  variant = '',
+  danger = false,
+  warning = false,
+  inModal = false,
+  onTermsConsent,
+  children,
+}) => {
+  const { gate, settings } = useAuth();
+  const rootRef = useRef(null);
+
+  // Config source: the bootstrap behind the wall, the full snapshot in
+  // the modal (Sprint 4 steps 5+7 — one component, two containers).
+  const gatePages = gate?.gatePages || settings?.gatePages || {};
+  const cfg = gatePages?.[page] || {};
+  const title = cfg.title || '';
+  const message = cfg.message || '';
+  const imageUrl = cfg.imageUrl || '';
+  const backgroundUrl = !inModal ? (cfg.backgroundUrl || '') : '';
+  const layout = cfg.layout || (imageUrl ? 'split' : 'centered');
+  const imagePosition = cfg.imagePosition === 'left' ? 'left' : 'right';
+  const customCss = cfg.customCss || '';
+  const customJs = cfg.customJs || '';
+  const customHtml = cfg.customHtml || '';
+
+  // Custom CSS/JS for THIS page only (same trust model as the design JS:
+  // admin-authored, executed as-is). Injected by DOM nodes this component
+  // owns and removed on unmount/mode change — nothing leaks onto the
+  // forum or into the next gate page.
+  useEffect(() => {
+    const styleEl = document.createElement('style');
+    styleEl.id = `gate-page-style-${page}`;
+    styleEl.dataset.gatePage = page;
+    if (customCss) styleEl.textContent = customCss;
+    document.head.appendChild(styleEl);
+
+    let scriptEl = null;
+    if (customJs) {
+      scriptEl = document.createElement('script');
+      scriptEl.id = `gate-page-script-${page}`;
+      scriptEl.dataset.gatePage = page;
+      scriptEl.textContent = customJs;
+      document.body.appendChild(scriptEl);
+    }
+
+    return () => {
+      styleEl.remove();
+      scriptEl?.remove();
+    };
+  }, [page, customCss, customJs]);
+
   const cardClass = [
     'ui-card',
     'ui-state-page__card',
@@ -36,11 +96,65 @@ const GateFormShell = ({ page, variant = '', danger = false, warning = false, ch
     .filter(Boolean)
     .join(' ');
 
+  const formColumn = (
+    <div className="gate-form-shell__form">
+      {title && <h2 className="gate-form-shell__title">{title}</h2>}
+      {message && (
+        <p className="gate-form-shell__message">
+          {message.split('\n').map((line, index) => (
+            <React.Fragment key={`${index}-${line}`}>
+              {line}
+              {index < message.split('\n').length - 1 ? <br /> : null}
+            </React.Fragment>
+          ))}
+        </p>
+      )}
+      {children}
+      {page === 'register' && (cfg.termsHtml || cfg.termsUrl) && (
+        <TermsConsent
+          termsHtml={cfg.termsHtml || ''}
+          termsUrl={cfg.termsUrl || ''}
+          onConsentChange={onTermsConsent}
+        />
+      )}
+      {customHtml && (
+        <div
+          className="gate-form-shell__custom-html"
+          // Admin-authored raw HTML (plan decision 5) — same trust model
+          // as the footer HTML. Never user input.
+          dangerouslySetInnerHTML={{ __html: customHtml }}
+        />
+      )}
+    </div>
+  );
+
+  const imageColumn = imageUrl ? (
+    <div className="gate-form-shell__image-wrap">
+      <img className="gate-form-shell__image" src={imageUrl} alt="" />
+    </div>
+  ) : null;
+
+  const split = layout === 'split' && imageUrl;
+  const body = split ? (
+    <div className={`gate-form-shell__split gate-form-shell__split--${imagePosition}`}>
+      {imagePosition === 'left' ? imageColumn : null}
+      {formColumn}
+      {imagePosition === 'right' ? imageColumn : null}
+    </div>
+  ) : (
+    formColumn
+  );
+
   return (
-    <div className="ui-state-page ui-state-page--container" data-gate-page={page}>
+    <div
+      ref={rootRef}
+      className="ui-state-page ui-state-page--container gate-form-shell"
+      data-gate-page={page}
+      style={backgroundUrl ? { backgroundImage: `url(${backgroundUrl})` } : undefined}
+    >
       <div className={cardClass}>
         <div className="ui-card__body ui-state-page__body">
-          {children}
+          {body}
         </div>
       </div>
     </div>

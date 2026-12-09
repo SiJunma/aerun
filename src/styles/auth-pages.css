@@ -28,6 +28,145 @@
   padding: 0;
 }
 
+/* ── Gate form shell (Sprint 4): split layout + custom title/message ─────
+ * Base is the .ui-state-page card; this section adds only the split
+ * delta: a full-height side image column with rounded corners, the form
+ * column beside it, and the mobile collapse (image becomes a banner
+ * above the form). Colours go through body tokens; sizes are geometry
+ * literals from the rendered design, as elsewhere in this file. */
+
+.gate-form-shell {
+  background-size: cover;
+  background-position: center;
+}
+
+.gate-form-shell__title {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.gate-form-shell__message {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.gate-form-shell__split {
+  display: flex;
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+.gate-form-shell__image-wrap {
+  flex: 0 0 45%;
+  min-height: 0;
+}
+
+.gate-form-shell__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.75rem;
+}
+
+.gate-form-shell__form {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gate-form-shell__custom-html {
+  margin-top: 1.5rem;
+}
+
+/* Mobile: split collapses — the side image becomes a banner above the form. */
+@media (max-width: 767.98px) {
+  .gate-form-shell__split {
+    flex-direction: column;
+  }
+
+  .gate-form-shell__image-wrap {
+    flex: none;
+  }
+
+  .gate-form-shell__image {
+    height: auto;
+    max-height: 220px;
+  }
+}
+
+/* ── Gate pages admin editor (Sprint 4) ─────────────────────────────────── */
+
+.gate-pages-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.gate-pages-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-color);
+}
+
+.gate-pages-file-input {
+  display: none;
+}
+
+.gate-pages-settings__hint {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+/* ── Terms consent (register page, Sprint 4) ────────────────────────────── */
+
+.terms-consent {
+  margin-top: 1rem;
+  text-align: left;
+}
+
+.terms-consent__label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.terms-consent__checkbox {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.terms-consent__link {
+  color: var(--primary-color, #0d6efd);
+  text-decoration: underline;
+}
+
+.terms-consent__link--button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.terms-consent__body {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
 /* ── Shared form headings ───────────────────────────────────────────────── */
 
 .auth-form {

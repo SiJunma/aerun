@@ -370,6 +370,10 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 		BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PUT("/admin/settings/spinner", uploadSettingsSpinnerHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess))
+	// Gate image upload (Sprint 4): multipart, like the favicon/spinner —
+	// no enforceIdempotency (see uploadGateImageHandler).
+	group.PUT("/admin/settings/gate-image", uploadGateImageHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
 	// PWA icon upload (migration 1780100001). No enforceIdempotency: the
 	// middleware buffers the body and caps it at 512 KB, which a multipart
 	// image can never satisfy (same reasoning as the favicon).

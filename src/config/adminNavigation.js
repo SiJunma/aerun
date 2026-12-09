@@ -195,6 +195,13 @@ export const ADMIN_NAV_GROUPS = [
             icon: 'Mail',
             anyOf: [PERMISSIONS.MANAGE_FORUM],
           },
+          {
+            id: 'settings-gate-pages',
+            sub: 'gate-pages',
+            title: 'admin.settings.subtab_gate_pages',
+            icon: 'DoorOpen',
+            anyOf: [PERMISSIONS.MANAGE_FORUM],
+          },
         ],
       },
       {

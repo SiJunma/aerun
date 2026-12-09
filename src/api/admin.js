@@ -155,6 +155,23 @@ export const uploadIdentityPlaceholder = async (kind, blob, filename = `${kind}.
 };
 
 /**
+ * uploadGateImage stores an admin-uploaded gate-page image (side image or
+ * page background) on the forum_settings singleton and returns the new
+ * `/api/files/...` path. That server-returned path is the ONLY way an
+ * image path enters the gatePages config (plan Sprint 4 step 3): the
+ * gate editor never accepts a typed URL.
+ */
+export const uploadGateImage = async (blob, filename = 'gate.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi('/api/aerun/admin/settings/gate-image', {
+    method: 'PUT',
+    body: form
+  });
+  return res?.path || '';
+};
+
+/**
  * uploadSettingsFavicon stores an admin-uploaded favicon image on the
  * forum_settings singleton and returns the new `/api/files/...` path.
  */
