@@ -156,6 +156,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		// (bug O9: deleted account's email re-added, 403 after the
 		// fact). See registerOAuth2RejectedDeletedHook.
 		registerOAuth2RejectedDeletedHook(se.App)
+		// Refuses an authenticated OAuth2 link whose verified identity
+		// already belongs to another account, instead of letting
+		// PocketBase silently sign the caller in as that account.
+		// See oauth_link_guard.go.
+		registerOAuthLinkGuardHook(se.App)
 		registerIPBanAuthHook(se.App)
 		return se.Next()
 	})
@@ -434,6 +439,11 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/me/email", changeMyEmailHandler).BindFunc(enforceIdempotency)
 	group.POST("/me/email/resend", resendEmailChangeHandler).BindFunc(enforceIdempotency)
 	group.DELETE("/me/auth/{provider}", unlinkMyAuthProviderHandler).BindFunc(enforceIdempotency)
+	// Telegram linking: Telegram has no PocketBase OAuth2 provider to fall
+	// back through, so the widget binds through this authenticated command
+	// instead (see linkTelegramHandler in telegram_auth.go). OAuth2 linking
+	// needs no route — PocketBase's auth-with-oauth2 binds to the caller.
+	group.POST("/me/auth/telegram", linkTelegramHandler).BindFunc(enforceIdempotency)
 
 	// Sprint 2 identity commands.
 	group.POST("/auth/register", registerHandler)

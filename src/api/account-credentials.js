@@ -38,8 +38,10 @@ export const fetchMyAuthState = async () => {
     googleLinked: !!res?.google_linked,
     canUnlinkGoogle: !!res?.can_unlink_google,
     // Per-provider view (Sprint 7): providers[] entries carry
-    // {provider, linked_at, enabled, can_unlink} — the tab renders one
-    // row per entry instead of the hardcoded Google row.
+    // {provider, name, kind, enabled, linked, can_link, can_unlink} — the
+    // tab renders one row per entry instead of the hardcoded Google row,
+    // with a Link action exactly when the server says can_link (the
+    // provider is enabled AND configured on this deployment).
     providers: res?.providers || [],
     methods: res?.methods || [],
     minPasswordLength: res?.min_password_length || 8
@@ -118,6 +120,20 @@ export const unlinkProvider = async (providerId, currentPassword) => {
 };
 
 export const unlinkGoogle = async (currentPassword) => unlinkProvider('google', currentPassword);
+
+/**
+ * linkTelegram binds the verified Telegram widget payload to the caller's
+ * account.
+ *
+ * Telegram has no PocketBase OAuth2 provider, so unlike every other provider
+ * it cannot link through authWithOAuth2's authenticated fallback. The widget
+ * payload is verified server-side (bot hash + freshness) and bound to the
+ * signed-in account by POST /me/auth/telegram; a Telegram id already bound
+ * to a different account comes back as a 409 the tab translates.
+ */
+export const linkTelegram = async (widgetData) => {
+  return await sendApi('/api/aerun/me/auth/telegram', { method: 'POST', body: widgetData });
+};
 
 /**
  * confirmEmailVerification confirms email with token from confirmation letter (SEC-04).

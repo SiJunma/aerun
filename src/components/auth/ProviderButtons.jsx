@@ -31,7 +31,9 @@ const TELEGRAM_WIDGET_SRC = 'https://telegram.org/js/telegram-widget.js?22';
  */
 let telegramCallbackSeq = 0;
 
-const TelegramWidget = ({ botUsername, onAuth, disabled }) => {
+// Exported for the profile Security tab, which mounts the same widget to
+// LINK Telegram to an already signed-in account (see linkTelegramHandler).
+export const TelegramWidget = ({ botUsername, onAuth, disabled }) => {
   const hostRef = useRef(null);
   const [ready, setReady] = useState(false);
   const callbackRef = useRef(onAuth);

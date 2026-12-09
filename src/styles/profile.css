@@ -1026,6 +1026,21 @@
   margin-bottom: 1rem;
 }
 
+/* Expanded Telegram link block under its provider row (the widget mounts
+   full-width below the row when "Link Telegram" is pressed). */
+.profile-security-telegram-link {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.profile-security-telegram-link .ui-form__hint {
+  margin: 0;
+}
+
 .profile-security-panel {
   padding: 1rem;
   border-radius: 0.5rem;

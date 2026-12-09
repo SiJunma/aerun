@@ -29,6 +29,15 @@ const creds = fs.readFileSync(
 const credsTest = fs.readFileSync(
   new URL('../backend/internal/platform/pocketbase/account_credentials_test.go', import.meta.url), 'utf8'
 );
+const telegramAuth = fs.readFileSync(
+  new URL('../backend/internal/platform/pocketbase/telegram_auth.go', import.meta.url), 'utf8'
+);
+const linkGuard = fs.readFileSync(
+  new URL('../backend/internal/platform/pocketbase/oauth_link_guard.go', import.meta.url), 'utf8'
+);
+const routes = fs.readFileSync(
+  new URL('../backend/internal/platform/pocketbase/run.go', import.meta.url), 'utf8'
+);
 
 // ── The display must come from the server, not from constants ───────────────
 // The prose above the component quotes the old lines on purpose (that IS the
@@ -73,6 +82,47 @@ for (const [label, pattern] of [
   ['unlink provider', /unlinkProvider/]
 ]) {
   assert.match(tab, pattern, `the tab must offer ${label}`);
+}
+
+// ── Linking must be offered for every enabled provider, not just Google ─────
+// The bug this pins: the row rendered a Link button only when
+// `provider.enabled && provider.provider !== 'telegram'`, and the server's
+// per-provider view carried no `can_link` at all. A newly enabled provider
+// (added in the admin providers tab) therefore showed up in the profile as
+// "Not Linked" with NO way to link it — and Telegram, the one provider whose
+// widget exists precisely to bind an identity, was excluded by name.
+//
+// The server now reports can_link (enabled AND configured, the same
+// predicate the gate buttons use), the tab branches on it, and Telegram
+// links through the shared widget + the authenticated link command.
+assert.match(creds, /"can_link":\s+canLink/, 'the server must report can_link per provider');
+assert.match(tab, /provider\.can_link/, 'the tab must branch on the server can_link fact');
+assert.ok(
+  !/provider !== 'telegram'/.test(tabCode),
+  'no provider may be excluded from linking by name (telegram links via its widget)'
+);
+assert.match(tab, /TelegramWidget/, 'telegram linking must reuse the shared sign-in widget');
+assert.match(tab, /handleLinkTelegram/, 'the tab must bind the widget payload to the signed-in account');
+assert.match(api, /\/api\/aerun\/me\/auth\/telegram/, 'telegram linking must use the authenticated link command');
+assert.match(
+  telegramAuth,
+  /func linkTelegramHandler/,
+  'the server must expose an authenticated telegram link command'
+);
+assert.match(
+  telegramAuth,
+  /already linked to a different forum account/,
+  'linking a telegram id bound elsewhere must be refused, not silently moved'
+);
+assert.match(routes, /\/me\/auth\/telegram/, 'the telegram link route must be registered');
+assert.match(linkGuard, /already linked to a different account/, 'the OAuth2 link guard must refuse identities bound elsewhere');
+assert.match(routes, /registerOAuthLinkGuardHook/, 'the OAuth2 link guard must be bound');
+// The link flow must not strand the member on someone else's session when it
+// is refused: the previous auth store is restored on both failure paths.
+assert.match(tab, /catch \(err\) \{\s*\/\/ The guard's refusal/, 'a refused link must restore the previous session client-side');
+for (const key of ['auth_link_telegram_hint', 'auth_telegram_taken']) {
+  const hits = (dict.match(new RegExp(`\\b${key}:`, 'g')) || []).length;
+  assert.equal(hits, 2, `${key} must exist in both en and ru, found ${hits}`);
 }
 
 // ── Unlink must be impossible when it is the only way in ────────────────────

@@ -95,6 +95,12 @@ func credentialsPayload(e *core.RequestEvent, record *core.Record, hasPassword b
 	// offers, with this account's link state and whether unlinking it
 	// would leave another way in. The Security tab renders one row per
 	// entry; the legacy google_* keys below stay for existing readers.
+	// Display names follow the admin's own setting: gateAuthProviders
+	// shows the stored displayName (e.g. "Войти через Сбер") on the sign-in
+	// buttons, so the Security tab must label the same provider the same
+	// way — two names for one provider reads as two providers.
+	storedProviders, storedRec, _ := loadStoredProviders(e.App)
+
 	providerViews := make([]map[string]any, 0, len(providerCatalog))
 	for _, entry := range providerCatalog {
 		linked := false
@@ -113,13 +119,35 @@ func credentialsPayload(e *core.RequestEvent, record *core.Record, hasPassword b
 		if !linked && !enabled {
 			continue
 		}
-		providerViews = append(providerViews, map[string]any{
+		name := entry.Name
+		if dn := strings.TrimSpace(storedProviders[entry.ID].DisplayName); dn != "" {
+			name = dn
+		}
+		// can_link tells the tab whether the "Link" action exists at all:
+		// true for every enabled PocketBase OAuth2 provider (linking runs
+		// through PocketBase's own auth-with-oauth2 fallback to the
+		// caller's record — see oauth_link_guard.go) and for Telegram,
+		// which links through the widget to /me/auth/telegram. A disabled
+		// or unconfigured provider is still listed when linked (so it can
+		// be unlinked) but offers no link action.
+		canLink := enabled
+		view := map[string]any{
 			"provider":   entry.ID,
-			"name":       entry.Name,
+			"name":       name,
+			"kind":       entry.Kind,
 			"enabled":    enabled,
 			"linked":     linked,
+			"can_link":   canLink,
 			"can_unlink": linked && countMethods(hasPassword, providers, entry.ID) > 0,
-		})
+		}
+		if entry.Kind == providerKindTelegram {
+			// The widget needs the bot username; the token never leaves
+			// the server (the gate list carries the same field).
+			if _, botUsername := telegramCredentials(storedRec); botUsername != "" {
+				view["bot_username"] = botUsername
+			}
+		}
+		providerViews = append(providerViews, view)
 	}
 
 	return map[string]any{

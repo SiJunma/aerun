@@ -273,3 +273,87 @@ func telegramAuthHandler(e *core.RequestEvent) error {
 		"request_id":  requestIDFrom(e),
 	})
 }
+
+// linkTelegramHandler answers POST /api/aerun/me/auth/telegram: bind the
+// verified Telegram identity to the CALLER's account (the Security tab's
+// "Link Telegram"). The public sign-in handler above must never do this —
+// for a caller without a session it creates/signs-in an account — so linking
+// is a separate, authenticated command:
+//
+//   - the caller must already be signed in (requireForumAccount);
+//   - the widget payload is verified exactly like sign-in (bot hash +
+//     freshness) — the same code path, not a copy;
+//   - a Telegram id already bound to a DIFFERENT account is refused with
+//     409 rather than silently moving the binding or signing the caller in
+//     as the other member;
+//   - re-linking the identity the account already holds is a convergent
+//     success (the widget can be re-run harmlessly).
+//
+// The response is the credentials payload, so the tab reloads from the same
+// shape every other credential mutation answers with. No token is issued:
+// the caller's session is already theirs.
+func linkTelegramHandler(e *core.RequestEvent) error {
+	record, err := requireForumAccount(e)
+	if err != nil {
+		return err
+	}
+	if err := requireNotBanned(AccessFrom(e), "link the Telegram sign-in"); err != nil {
+		return err
+	}
+	if !telegramEnabled(e.App) {
+		return validationError("Telegram sign-in is not enabled on this forum")
+	}
+	_, rec, _ := loadStoredProviders(e.App)
+	botToken, _ := telegramCredentials(rec)
+
+	raw, err := readBodyLimited(e, telegramBodyBytes)
+	if err != nil {
+		return err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return validationError("invalid Telegram payload")
+	}
+	stringFields := map[string]string{}
+	for k, v := range fields {
+		stringFields[k] = telegramFieldString(v)
+	}
+	if !telegramHashValid(stringFields, botToken) {
+		return forbiddenError("Telegram sign-in could not be verified")
+	}
+
+	var data telegramWidgetData
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return validationError("invalid Telegram payload")
+	}
+	if data.ID == 0 {
+		return validationError("Telegram id is missing")
+	}
+	if !telegramAuthFresh(data.AuthDate, time.Now()) {
+		return forbiddenError("the Telegram sign-in data has expired — please try again")
+	}
+
+	telegramID := strconv.FormatInt(data.ID, 10)
+	if owner, err := findByTelegramID(e.App, telegramID); err != nil {
+		return internalError("failed to look up the Telegram account", err)
+	} else if owner != nil && owner.Id != record.Id {
+		return conflictError("that Telegram account is already linked to a different forum account")
+	}
+
+	if strings.TrimSpace(record.GetString("telegram_id")) != telegramID {
+		record.Set("telegram_id", telegramID)
+		if err := e.App.Save(record); err != nil {
+			return internalError("failed to link the Telegram sign-in", err)
+		}
+	}
+	_ = recordAuditLog(e.App, "provider_link", record.Id, map[string]any{
+		"target_id": record.Id,
+		"provider":  telegramProviderID,
+	})
+
+	hasPassword, providers, err := accountAuthState(e.App, record)
+	if err != nil {
+		return err
+	}
+	return e.JSON(http.StatusOK, credentialsPayload(e, record, hasPassword, providers))
+}

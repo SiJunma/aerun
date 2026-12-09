@@ -8,8 +8,10 @@ import {
   changeMyPassword,
   changeMyEmail,
   unlinkProvider,
+  linkTelegram,
   requestMyPasswordReset,
 } from '../../api/account-credentials';
+import { TelegramWidget } from '../auth/ProviderButtons';
 import { Key, Mail } from 'lucide-react';
 import ForumSpinner from '../common/ForumSpinner';
 import { describeAuthError } from '../../utils/auth-errors';
@@ -32,6 +34,9 @@ const SecurityTab = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
+  // Which provider's link widget/flow is currently open (null = none). One
+  // at a time: expanding a second row collapses the first.
+  const [linkingId, setLinkingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,20 +83,48 @@ const SecurityTab = () => {
     }
   };
 
-  // Link/unlink are per-provider (Sprint 7). Linking runs the provider's
-  // OAuth2 sign-in and verifies it landed on THIS account — a different
-  // account's sign-in restores the previous session and is refused.
-  // Telegram has no PocketBase provider to link through here; its row is
-  // unlink-only (the widget binds on sign-in).
+  // Link/unlink are per-provider (Sprint 7). Linking an OAuth2 provider
+  // runs PocketBase's authWithOAuth2 WHILE SIGNED IN: the SDK sends the
+  // current session token, and PocketBase falls back to the caller's own
+  // record and writes the ExternalAuth row for the identity just verified
+  // (see oauth_link_guard.go server-side). If that identity already belongs
+  // to a different account the server refuses (403) instead of signing this
+  // session in as them — the id check below is the belt to that brace.
+  // Telegram has no PocketBase provider, so it links through its widget to
+  // POST /me/auth/telegram instead.
   const handleLinkProvider = (providerId) =>
     run(`link-${providerId}`, async () => {
       const previousToken = pb.authStore.token;
       const previousRecord = pb.authStore.record;
-      const authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
+      let authData;
+      try {
+        authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
+      } catch (err) {
+        // The guard's refusal (and any failed flow) must not leave a
+        // half-switched auth store behind.
+        pb.authStore.save(previousToken, previousRecord);
+        throw err;
+      }
       if (authData?.record?.id !== user?.uid && authData?.record?.id !== user?.id) {
         pb.authStore.save(previousToken, previousRecord);
         throw new Error(t('profile.auth_wrong_provider_account'));
       }
+      setLinkingId(null);
+    }, 'profile.auth_provider_linked');
+
+  const handleLinkTelegram = (widgetData) =>
+    run('link-telegram', async () => {
+      try {
+        await linkTelegram(widgetData);
+      } catch (err) {
+        // A Telegram id bound to another member is a 409 with a stable
+        // server message; show the translated sentence, not the raw text.
+        if (err?.status === 409 || /already linked to a different/.test(err?.message || '')) {
+          throw new Error(t('profile.auth_telegram_taken'));
+        }
+        throw err;
+      }
+      setLinkingId(null);
     }, 'profile.auth_provider_linked');
 
   const handleUnlinkProvider = (providerId) =>
@@ -167,7 +200,16 @@ const SecurityTab = () => {
         )}
 
         <div className="profile-security-providers">
-          {(auth?.providers || []).map((provider) => (
+          {(auth?.providers || []).map((provider) => {
+            const isTelegram = provider.kind === 'telegram';
+            // The server's own verdict decides whether a Link action exists
+            // (enabled AND configured). Fall back to `enabled` for payloads
+            // from an older server that predates can_link.
+            const canLink = provider.can_link !== undefined ? provider.can_link : provider.enabled;
+            const linkBusy = busy === `link-${provider.provider}`;
+            const unlinkBusy = busy === `unlink-${provider.provider}`;
+            const linkOpen = linkingId === provider.provider;
+            return (
             <div className="profile-security-provider-row" key={provider.provider}>
               <div className="profile-security-provider-info">
                 <div className="profile-security-icon-circle">
@@ -182,7 +224,7 @@ const SecurityTab = () => {
                   <div className="ui-muted">
                     {provider.linked
                       ? t('profile.auth_linked')
-                      : provider.enabled
+                      : canLink
                         ? t('profile.auth_not_linked')
                         : t('profile.auth_provider_unavailable')}
                   </div>
@@ -196,25 +238,50 @@ const SecurityTab = () => {
                       type="button"
                       className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
                       onClick={() => handleUnlinkProvider(provider.provider)}
-                      disabled={busy === `unlink-${provider.provider}` || !provider.can_unlink}
+                      disabled={unlinkBusy || !provider.can_unlink}
                       title={!provider.can_unlink ? t('profile.auth_only_method') : undefined}
                     >
-                      {busy === `unlink-${provider.provider}` ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_provider', { name: provider.name || provider.provider })}
+                      {unlinkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_provider', { name: provider.name || provider.provider })}
                     </button>
                   </>
-                ) : provider.enabled && provider.provider !== 'telegram' ? (
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => handleLinkProvider(provider.provider)}
-                    disabled={busy === `link-${provider.provider}`}
-                  >
-                    {busy === `link-${provider.provider}` ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
-                  </button>
-                ) : null}
+                ) : canLink ? (
+                  isTelegram ? (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setLinkingId(linkOpen ? null : provider.provider)}
+                      disabled={linkBusy}
+                      aria-expanded={linkOpen}
+                    >
+                      {linkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => handleLinkProvider(provider.provider)}
+                      disabled={linkBusy}
+                    >
+                      {linkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  )
+                ) : (
+                  <span className="profile-badge profile-badge--muted">{t('profile.auth_not_linked')}</span>
+                )}
               </div>
+              {isTelegram && linkOpen && !provider.linked && canLink && (
+                <div className="profile-security-telegram-link">
+                  <p className="ui-form__hint">{t('profile.auth_link_telegram_hint')}</p>
+                  <TelegramWidget
+                    botUsername={provider.bot_username}
+                    onAuth={handleLinkTelegram}
+                    disabled={linkBusy}
+                  />
+                </div>
+              )}
             </div>
-          ))}
+            );
+          })}
 
           <div className="profile-security-provider-row">
             <div className="profile-security-provider-info">
