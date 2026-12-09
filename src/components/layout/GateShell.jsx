@@ -48,7 +48,11 @@ const GateShell = () => {
   const { gateMode, gate } = useAuth();
   const { activeDesign } = useDesign();
   const location = useLocation();
-  const [ready, setReady] = useState(false);
+  // Readiness is remembered PER PAGE KEY, derived at render: navigating
+  // login -> register makes ready false again without an effect reset
+  // (the previous useEffect reset tripped set-state-in-effect), so the
+  // new page's image preloads before its form paints.
+  const [readyForPage, setReadyForPage] = useState(null);
 
   // The page side image preload (d) reads the Sprint 4 config already in
   // the bootstrap. The page key comes from the route ('/login' -> login);
@@ -59,13 +63,7 @@ const GateShell = () => {
   const pageCfg = gate?.gatePages?.[pageKey] || {};
   const imageUrl = pageCfg.imageUrl || null;
   const backgroundUrl = pageCfg.backgroundUrl || null;
-
-  // Navigating between gate pages (login -> register) re-runs the wait:
-  // the new page's image must preload too, or it paints in late under
-  // the form it sits beside.
-  useEffect(() => {
-    setReady(false);
-  }, [pageKey]);
+  const ready = readyForPage === pageKey;
 
   useEffect(() => {
     if (ready) return undefined;
@@ -100,10 +98,10 @@ const GateShell = () => {
         img.src = url;
         await withTimeout(decoded, GATE_WAIT_TIMEOUT_MS);
       }
-      if (!cancelled) setReady(true);
+      if (!cancelled) setReadyForPage(pageKey);
     })();
     return () => { cancelled = true; };
-  }, [ready, gateMode, activeDesign, imageUrl, backgroundUrl]);
+  }, [ready, gateMode, activeDesign, imageUrl, backgroundUrl, pageKey]);
 
   if (!ready) {
     // Empty shell: no text, no forum chrome, no form — the void is the
