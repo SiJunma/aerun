@@ -141,6 +141,7 @@ export const translations = {
     },
 
     gate_pages_settings: {
+      tab_title: "Gate Pages",
       page_login: "Login page",
       page_register: "Register page",
       page_pending: "Pending page",
@@ -2533,6 +2534,7 @@ export const translations = {
     },
 
     gate_pages_settings: {
+      tab_title: "Страницы входа",
       page_login: "Страница входа",
       page_register: "Страница регистрации",
       page_pending: "Страница ожидания",

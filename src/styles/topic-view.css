@@ -366,7 +366,7 @@
   height: 100%;
   min-width: 0;
   border-radius: var(--topic-post-avatar-radius, 6px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.12));
 }
 
 .post-author__status {
@@ -3591,7 +3591,7 @@
    flush against the Save/Cancel row. Scoped to the editor on purpose —
    the reply composer is untouched, its actions row already carries its
    own top margin. */
-.topic-post-editor > .topic-settings-spoiler {
+.topic-post-editor>.topic-settings-spoiler {
   margin-bottom: 1rem;
 }
 

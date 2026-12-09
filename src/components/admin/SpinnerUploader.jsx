@@ -22,6 +22,16 @@ const isValidSpinnerFile = (file) => {
   return ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
 };
 
+// Same rotation rule as ForumSpinner: GIF/WebP play as-is and an SVG can
+// animate inside the file itself, so those never get the outer rotation;
+// statics (PNG/JPEG) rotate so the preview reads as a spinner.
+const isAnimatedFormat = (url) => {
+  if (!url) return false;
+  const path = String(url).split(/[?#]/)[0].toLowerCase();
+  if (path.startsWith('data:image/gif') || path.startsWith('data:image/webp') || path.startsWith('data:image/svg')) return true;
+  return path.endsWith('.gif') || path.endsWith('.webp') || path.endsWith('.svg');
+};
+
 const isSafeUrlInput = (raw) => {
   const trimmed = raw.trim();
   if (!trimmed) return false;
@@ -134,7 +144,7 @@ const SpinnerUploader = ({
             <img
               src={displaySrc}
               alt={t('admin.settings.spinner_preview_alt')}
-              className="spinner-uploader__img"
+              className={`spinner-uploader__img${isAnimatedFormat(displaySrc) ? '' : ' spinner-uploader__img--rotating'}`}
               onError={() => setFailedSrc(displaySrc)}
             />
           ) : (

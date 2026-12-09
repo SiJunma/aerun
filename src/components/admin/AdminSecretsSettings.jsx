@@ -131,7 +131,7 @@ export default function AdminSecretsSettings() {
         ) : fetchError ? (
           <ErrorCard error={fetchError} onRetry={loadSecrets} />
         ) : (
-          <div className="ui-stack">
+          <div className="ui-stack ui-stack--cards">
             {/* 1. MaxMind GeoIP */}
             <SpoilerCard
               id="maxmind"

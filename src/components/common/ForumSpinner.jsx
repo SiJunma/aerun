@@ -5,16 +5,17 @@ import './ForumSpinner.css';
 
 const SIZES = ['sm', 'md', 'lg'];
 
-// Rotation rule for a custom spinner image: GIF and WebP are shown as-is
-// (they are assumed to carry their own animation), while PNG, JPEG and SVG
-// rotate with the shared `aerun-spin` keyframes — a static logo must still
-// read as loading. The check runs on the path part of the URL only, so a
-// query string or a cache-busting tail cannot hide the extension.
+// Rotation rule for a custom spinner image: GIF, WebP and SVG are shown
+// as-is (they can carry their own animation — an SVG animates inside the
+// file itself), while PNG and JPEG rotate with the shared `aerun-spin`
+// keyframes — a static logo must still read as loading. The check runs
+// on the path part of the URL only, so a query string or a cache-busting
+// tail cannot hide the extension.
 const isAnimatedFormat = (url) => {
   if (!url) return false;
   const path = String(url).split(/[?#]/)[0].toLowerCase();
-  if (path.startsWith('data:image/gif') || path.startsWith('data:image/webp')) return true;
-  return path.endsWith('.gif') || path.endsWith('.webp');
+  if (path.startsWith('data:image/gif') || path.startsWith('data:image/webp') || path.startsWith('data:image/svg')) return true;
+  return path.endsWith('.gif') || path.endsWith('.webp') || path.endsWith('.svg');
 };
 
 /**

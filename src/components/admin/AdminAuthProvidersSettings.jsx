@@ -199,7 +199,7 @@ export default function AdminAuthProvidersSettings() {
           <p className="ui-muted">{t('admin.settings.providers.none_added', 'No providers added yet — use “Add provider” to pick one.')}</p>
         )}
 
-        <div className="ui-stack">
+        <div className="ui-stack ui-stack--cards">
           {visible.map((entry) => (
             <ProviderCard
               key={entry.id}

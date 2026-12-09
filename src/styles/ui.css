@@ -616,6 +616,13 @@
   gap: 0.75rem;
 }
 
+/* Stacks of bordered cards (spoiler cards): touching card borders fuse
+   into one slab with stray inner corners, so a card stack carries a
+   real gap even though the bare .ui-stack stays gapless. */
+.ui-stack--cards {
+  gap: 0.75rem;
+}
+
 .ui-truncate {
   overflow: hidden;
   text-overflow: ellipsis;

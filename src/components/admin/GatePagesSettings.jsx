@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { DoorOpen } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -152,22 +153,33 @@ export default function GatePagesSettings() {
   }, []);
 
   return (
-    <div className="admin-settings-tab gate-pages-settings">
-      <p className="gate-pages-settings__hint">{t('gate_pages_settings.preview_hint')}</p>
-      {GATE_PAGES.map((page) => (
-        <GatePageCard
-          key={page}
-          page={page}
-          draft={pages[page]}
-          open={Boolean(openCards[page])}
-          onToggle={() => toggleCard(page)}
-          onSave={() => handleSavePage(page)}
-          saving={savingPage === page}
-          onFieldChange={setField}
-          onValidityChange={handleValidity}
-          renderImageField={renderImageField}
-        />
-      ))}
+    <div className="ui-card ui-card--spacing gate-pages-settings">
+      <div className="ui-card__header gate-pages-settings__header">
+        <div className="gate-pages-settings__title-row">
+          <DoorOpen size={18} className="gate-pages-settings__title-icon" />
+          <h5 className="gate-pages-settings__title">{t('gate_pages_settings.tab_title')}</h5>
+        </div>
+      </div>
+
+      <div className="ui-card__body">
+        <p className="gate-pages-settings__hint ui-muted">{t('gate_pages_settings.preview_hint')}</p>
+        <div className="ui-stack ui-stack--cards">
+          {GATE_PAGES.map((page) => (
+            <GatePageCard
+              key={page}
+              page={page}
+              draft={pages[page]}
+              open={Boolean(openCards[page])}
+              onToggle={() => toggleCard(page)}
+              onSave={() => handleSavePage(page)}
+              saving={savingPage === page}
+              onFieldChange={setField}
+              onValidityChange={handleValidity}
+              renderImageField={renderImageField}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

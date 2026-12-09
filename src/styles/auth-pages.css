@@ -126,6 +126,32 @@
   margin-bottom: 1rem;
 }
 
+.gate-pages-settings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.gate-pages-settings__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gate-pages-settings__title-icon {
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.gate-pages-settings__title {
+  margin: 0;
+  color: var(--primary-color);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
 /* ── Two-step registration (Sprint 5) ───────────────────────────────────── */
 
 .register-form__summary {

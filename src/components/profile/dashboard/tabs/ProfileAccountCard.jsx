@@ -2,6 +2,7 @@ import React from 'react';
 import { Lock, Save, ClipboardList, MapPin, Cake, Briefcase, Heart, Share2, User } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
+import { useDesign } from '../../../../contexts/DesignProvider';
 import AvatarUploader from '../../../common/AvatarUploader';
 import ForumSpinner from '../../../common/ForumSpinner';
 import { PROFILE_TAB_KEYS, PROFILE_TAB_SETTINGS_KEYS } from '../../hooks/useProfileForm';
@@ -20,6 +21,7 @@ const ProfileAccountCard = ({
 }) => {
   const { t } = useI18n();
   const { profile, settings, hasPermission, PERMISSIONS } = useAuth();
+  const { resolvedDesign } = useDesign();
 
   const {
     canEditNickname,
@@ -103,6 +105,7 @@ const ProfileAccountCard = ({
                 label={<span className="ui-form__label">{t('profile.avatar')}</span>}
                 value={accountFormData.avatar_url}
                 name={accountFormData.nickname}
+                customPlaceholder={resolvedDesign?.placeholderNoAvatar}
                 onStage={stageMyAvatarFile}
                 onStageUrl={stageAvatarUrl}
                 stagedPreview={stagedAvatarPreview}

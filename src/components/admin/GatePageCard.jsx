@@ -126,36 +126,39 @@ export default function GatePageCard({
 
       {(page === 'login' || page === 'register') && (
         <div className="ui-form__group">
-          <label className="ui-form__label">
+          <label className="ui-switch">
             <input
               type="checkbox"
+              className="ui-switch__input"
               checked={draft.showProviders !== false}
               onChange={(event) => onFieldChange(page, 'showProviders', event.target.checked)}
-            />{' '}
-            {t('gate_pages_settings.show_providers')}
+            />
+            <span>{t('gate_pages_settings.show_providers')}</span>
           </label>
         </div>
       )}
       {page === 'login' && (
         <>
           <div className="ui-form__group">
-            <label className="ui-form__label">
+            <label className="ui-switch">
               <input
                 type="checkbox"
+                className="ui-switch__input"
                 checked={draft.showRegisterLink !== false}
                 onChange={(event) => onFieldChange(page, 'showRegisterLink', event.target.checked)}
-              />{' '}
-              {t('gate_pages_settings.show_register_link')}
+              />
+              <span>{t('gate_pages_settings.show_register_link')}</span>
             </label>
           </div>
           <div className="ui-form__group">
-            <label className="ui-form__label">
+            <label className="ui-switch">
               <input
                 type="checkbox"
+                className="ui-switch__input"
                 checked={draft.showForgotPassword !== false}
                 onChange={(event) => onFieldChange(page, 'showForgotPassword', event.target.checked)}
-              />{' '}
-              {t('gate_pages_settings.show_forgot_password')}
+              />
+              <span>{t('gate_pages_settings.show_forgot_password')}</span>
             </label>
           </div>
         </>
