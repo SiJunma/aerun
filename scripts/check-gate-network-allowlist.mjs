@@ -101,6 +101,21 @@ check(
   'refreshOwnProfile (GET /users/{id}) must not fire behind the wall',
 );
 
+// ── RegisterForm: no snapshot fetch behind the wall ─────────────────────
+// The form used to call getGlobalSettings on mount for adminNickname +
+// registrationEnabled — a full /settings read the wall refuses (403 x2 in
+// console on every /register load). The effective registrationEnabled
+// rides the bootstrap; adminNickname falls back to the generic label.
+const registerForm = stripComments(read('../src/components/auth/RegisterForm.jsx'));
+check(
+  !/getGlobalSettings/.test(registerForm),
+  'RegisterForm must not fetch the /settings snapshot (403 behind the wall) — registrationEnabled comes from the bootstrap',
+);
+check(
+  registerForm.includes('gate?.registrationEnabled'),
+  'RegisterForm must derive registrationEnabled from the /gate bootstrap',
+);
+
 // ── Providers ───────────────────────────────────────────────────────────
 check(
   /gateMode === true\) return;[\s\S]{0,300}?refreshDefaultSmiles\(\)/.test(smiles),

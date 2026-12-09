@@ -68,7 +68,7 @@ check(
   // bootstrap flag correctly.
   /const whitelistOn = gate\?\.\whitelistMode/.test(stripComments(loginPage)) &&
     /if \(!whitelistOn\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(stripComments(loginPage)) &&
-    /if \(gate === null\) \{\s*return null;/.test(stripComments(loginPage)),
+    /if \(gateMode === null\) \{\s*return null;/.test(stripComments(loginPage)),
   'LoginPage must send a guest home while the white wall is OFF (the AuthModal is the entry point then), hold off until the bootstrap lands, and never return home on the initials'
 );
 check(
@@ -258,7 +258,7 @@ check(
   // the initials-only read looped /register -> / -> /login behind the wall.
   /const whitelistOn = gate\?\.\whitelistMode/.test(stripComments(registerPage)) &&
     /if \(!whitelistOn\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(stripComments(registerPage)) &&
-    /if \(gate === null\) \{\s*return null;/.test(stripComments(registerPage)),
+    /if \(gateMode === null\) \{\s*return null;/.test(stripComments(registerPage)),
   'RegisterPage must send a guest home while the white wall is OFF (the AuthModal is the entry point then), hold off until the bootstrap lands; behind the wall it must render the form'
 );
 

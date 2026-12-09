@@ -10,7 +10,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { sanitizeHtml } from '../utils/text';
 
 const LoginPage = () => {
-  const { user, profile, settings, loading, gate, hasPermission, PERMISSIONS } = useAuth();
+  const { user, profile, settings, loading, gate, gateMode, hasPermission, PERMISSIONS } = useAuth();
   // login | forgot_password — the same mode switch AuthModal performs;
   // the page owns it so "Forgot password?" works from /login itself
   // (Sprint 3 step 5), not only from the modal.
@@ -59,7 +59,7 @@ const LoginPage = () => {
   // walled guest home and ProtectedRoute sends them straight back,
   // looping / -> /login -> / at full CPU.
   const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
-  if (gate === null) {
+  if (gateMode === null) {
     return null; // bootstrap not decided yet: no redirect on initials
   }
 

@@ -4,7 +4,6 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { describeAuthError } from '../../utils/auth-errors';
 import { resolveField } from '../../utils/text';
 import { checkNicknameExists } from '../../api/forum';
-import { getGlobalSettings } from '../../api/admin';
 import { makeStorageKey } from '../../utils/storageScope';
 import { isEligibleCarriedTheme } from '../../utils/carriedTheme';
 import ForumSpinner from '../common/ForumSpinner';
@@ -20,7 +19,7 @@ import ProviderButtons from './ProviderButtons';
  * loginWithProvider, Telegram via its widget + loginWithTelegram.
  */
 const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
-  const { loginWithProvider, loginWithTelegram, registerWithEmail, settings, gate } = useAuth();
+  const { loginWithProvider, loginWithTelegram, registerWithEmail, settings, gate, gateMode } = useAuth();
   const { t, lang } = useI18n();
 
   const [step, setStep] = useState(1);
@@ -29,8 +28,6 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
   const [nickname, setNickname] = useState('');
   const [nicknameError, setNicknameError] = useState('');
   const [adminMessage, setAdminMessage] = useState('');
-  const [adminNickname, setAdminNickname] = useState('');
-  const [registrationEnabled, setRegistrationEnabled] = useState(true);
   const [authError, setAuthError] = useState(null);
   const [checkingNickname, setCheckingNickname] = useState(false);
   const [loadingEmail, setLoadingEmail] = useState(false);
@@ -53,14 +50,14 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
     }
   }, [t]);
 
-  React.useEffect(() => {
-    getGlobalSettings(data => {
-      if (data) {
-        if (data.adminNickname) setAdminNickname(data.adminNickname);
-        if (data.registrationEnabled === false) setRegistrationEnabled(false);
-      }
-    });
-  }, []);
+  // registrationEnabled + adminNickname used to come from a getGlobalSettings
+  // fetch (/settings snapshot) on mount. Behind the wall that snapshot is
+  // refused (403 gate_closed) — the form must not ask at all. The effective
+  // registrationEnabled already rides the /gate bootstrap; adminNickname
+  // does not, so behind the wall the label stays the generic one and the
+  // full snapshot (when admitted) fills it via settings.
+  const registrationEnabled = gate?.registrationEnabled ?? settings?.registrationEnabled ?? true;
+  const adminNickname = settings?.adminNickname || '';
 
   const persistIdentitySession = async () => {
     sessionStorage.setItem(makeStorageKey('is_registering', 'guest'), 'true');

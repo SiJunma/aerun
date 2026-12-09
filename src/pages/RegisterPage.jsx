@@ -8,7 +8,7 @@ import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 const RegisterPage = () => {
-  const { user, settings, loading, gate, hasPermission, PERMISSIONS } = useAuth();
+  const { user, settings, loading, gate, gateMode, hasPermission, PERMISSIONS } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -41,13 +41,15 @@ const RegisterPage = () => {
   // walled guest home and ProtectedRoute sends them straight back,
   // looping /register -> / -> /login at full CPU.
   const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
-  if (gate === null) {
+  if (gateMode === null) {
     return null; // bootstrap not decided yet: no redirect on initials
   }
 
   // Registration is closed: the login page is where a guest behind the
   // white wall belongs (it hides its own "register" link in this state).
-  if (settings.registrationEnabled === false) {
+  // The effective flag (maintenance forces it off, server-side) rides the
+  // bootstrap — behind the wall settings.registrationEnabled never updates.
+  if ((gate?.registrationEnabled ?? settings.registrationEnabled) === false) {
     return <Navigate to="/login" replace />;
   }
 

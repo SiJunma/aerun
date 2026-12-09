@@ -57,9 +57,12 @@ check(
 );
 
 // Closed registration goes to the login page — never home, where
-// ProtectedRoute turns it into a wall bounce anyway.
+// ProtectedRoute turns it into a wall bounce anyway. The effective flag
+// rides the bootstrap (maintenance forces it off server-side); behind the
+// wall settings.registrationEnabled never updates.
 check(
-  /if \(settings\.registrationEnabled === false\) \{\s*return <Navigate to="\/login" replace \/>\s*;/.test(code),
+  code.includes('gate?.registrationEnabled ?? settings.registrationEnabled') &&
+    /return <Navigate to="\/login" replace \/>/.test(code),
   'RegisterPage must send a guest to /login when registration is disabled — "/" behind ' +
     'the white wall only loops back to /login'
 );
@@ -71,7 +74,7 @@ check(
 check(
   /const whitelistOn = gate\?\.\whitelistMode/.test(code) &&
     /if \(!whitelistOn\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(code) &&
-    /if \(gate === null\) \{\s*return null;/.test(code),
+    /if \(gateMode === null\) \{\s*return null;/.test(code),
   'RegisterPage must redirect to "/" when the white wall is OFF — guests register through ' +
     'the AuthModal in the Navbar in that mode — and hold off until the bootstrap lands'
 );
