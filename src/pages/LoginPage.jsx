@@ -9,7 +9,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { sanitizeHtml } from '../utils/text';
 
 const LoginPage = () => {
-  const { user, profile, settings, hasPermission, PERMISSIONS } = useAuth();
+  const { user, profile, settings, loading, hasPermission, PERMISSIONS } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -35,6 +35,16 @@ const LoginPage = () => {
       typeof raw === 'string' ? raw : (raw?.[lang] || raw?.en || raw?.ru || '')
     );
     maintenanceNotice = custom || sanitizeHtml(t('forum.maintenance_default'));
+  }
+
+  // While the session/settings are still settling, render nothing and
+  // redirect nowhere: AuthProvider's initial settings carry
+  // whitelistMode:false, so deciding on them would bounce a white-wall
+  // guest to "/" before the real settings arrive — and ProtectedRoute
+  // would bounce that straight back to /login. Same hold-off RegisterPage
+  // and ProtectedRoute already apply.
+  if (loading || !settings) {
+    return null;
   }
 
   if (user) {

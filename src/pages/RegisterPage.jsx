@@ -8,7 +8,7 @@ import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 const RegisterPage = () => {
-  const { user, settings, hasPermission, PERMISSIONS } = useAuth();
+  const { user, settings, loading, hasPermission, PERMISSIONS } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -25,19 +25,31 @@ const RegisterPage = () => {
     return <Navigate to={target} replace />;
   }
 
-  // If whitelist mode is ON, guests shouldn't be here (too restrictive)
-  // If whitelist mode is OFF, guests should be redirected to the home page 
-  // (They can use the AuthModal in the Navbar if they want to register)
-  // If registration is explicitly disabled, always redirect to home
-  if (!user && settings && (!settings.whitelistMode || settings.whitelistMode === true || settings.registrationEnabled === false)) {
+  // While the session/settings are still settling, render nothing and
+  // redirect nowhere: AuthProvider's initial settings carry
+  // whitelistMode:false, so deciding on them would bounce a white-wall
+  // guest to "/" before the real settings arrive — and ProtectedRoute
+  // would bounce that straight back to /login.
+  if (loading || !settings) {
+    return null;
+  }
+
+  // Registration is closed: the login page is where a guest behind the
+  // white wall belongs (it hides its own "register" link in this state).
+  if (settings.registrationEnabled === false) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // White Wall OFF: guests browse the forum and register through the
+  // AuthModal in the Navbar — there is no separate register page to show.
+  if (settings.whitelistMode === false) {
     return <Navigate to="/" replace />;
   }
 
-  // If whitelist mode is OFF, guests shouldn't see the separate register page.
-  // They are redirected to the Home page where they can use the AuthModal popup.
-  if (settings?.whitelistMode === false) {
-    return <Navigate to="/" replace />;
-  }
+  // White Wall ON + registration open: this page IS the way in for a new
+  // member (Navbar links here instead of opening the modal), so the form
+  // below must stay reachable — any blanket redirect here loops
+  // /register -> / -> /login behind the wall.
 
   return (
     <Container className="d-flex align-items-center justify-content-center vh-100">
