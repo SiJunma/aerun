@@ -48,6 +48,13 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // component already returned null above via the settings hold-off.
   const isAdminAccess = Boolean(firebaseUser) && hasPermission(PERMISSIONS.ADMIN_ACCESS);
   const maintenanceOn = gate?.maintenanceMode ?? settings.maintenanceMode;
+  // The wall flag comes from the bootstrap too — behind the wall the full
+  // snapshot never arrives, so settings.whitelistMode keeps its initial
+  // `false` and a guest-side read of it let the guest straight onto the
+  // forum shell (Sprint 3 migrated maintenanceOn to the bootstrap and
+  // missed this one). Null gate = bootstrap not landed yet: fall back to
+  // settings exactly as maintenanceOn does.
+  const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
 
   // Gate 2 — maintenance. A signed-in non-admin is sent to /maintenance
   // by routing alone; AuthProvider's mid-session eviction (same trigger)
@@ -63,7 +70,7 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // Not logged in at all → /login (unless allowGuest is true and whitelistMode is OFF)
   if (!user) {
     // More permissive check: if whitelistMode is missing or explicitly false, allow guests
-    const isWhitelistOff = !settings.whitelistMode;
+    const isWhitelistOff = !whitelistOn;
     // Gate 2 for guests: maintenance without the wall still walls them
     // off — /maintenance is their page, not the open forum.
     if (maintenanceOn && isWhitelistOff && location.pathname !== '/maintenance') {
@@ -87,11 +94,11 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   if (isBanned) {
     // If whitelist is OFF, we always land them on the home page as a guest.
     // This satisfies the requirement to "keep them on the home page" during termination.
-    if (settings.whitelistMode === false && location.pathname !== '/') {
+    if (!whitelistOn && location.pathname !== '/') {
       return <Navigate to="/" replace />;
     }
     // If whitelist is ON, we might still want to show them the /banned page if they navigate there
-    if (settings.whitelistMode === true && location.pathname !== '/banned') {
+    if (whitelistOn && location.pathname !== '/banned') {
        return <Navigate to="/banned" replace />;
     }
   }
@@ -100,7 +107,7 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // When whitelistMode is OFF, pending users browse like spectators (read-only).
   // They are only blocked from routes that require posting or admin access.
   if (profile?.status === 'pending') {
-    const isWhitelistOff = !settings.whitelistMode;
+    const isWhitelistOff = !whitelistOn;
     const treatedAsSpectator = isWhitelistOff && !requireAdmin && !requirePosting;
     // The DM area is the one exception to the white wall. A message addressed
     // to this member is not forum content — it is their own correspondence, and

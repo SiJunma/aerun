@@ -10,7 +10,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { sanitizeHtml } from '../utils/text';
 
 const LoginPage = () => {
-  const { user, profile, settings, loading, hasPermission, PERMISSIONS } = useAuth();
+  const { user, profile, settings, loading, gate, hasPermission, PERMISSIONS } = useAuth();
   // login | forgot_password — the same mode switch AuthModal performs;
   // the page owns it so "Forgot password?" works from /login itself
   // (Sprint 3 step 5), not only from the modal.
@@ -52,6 +52,17 @@ const LoginPage = () => {
     return null;
   }
 
+  // Behind the wall the full snapshot never arrives, so
+  // settings.whitelistMode keeps its initial false forever here. The
+  // wall flag must come from the /gate bootstrap (gate.whitelistMode),
+  // exactly as ProtectedRoute reads it — otherwise this page sends the
+  // walled guest home and ProtectedRoute sends them straight back,
+  // looping / -> /login -> / at full CPU.
+  const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
+  if (gate === null) {
+    return null; // bootstrap not decided yet: no redirect on initials
+  }
+
   if (user) {
     if (!profile) return null; // Wait for profile to load before redirecting
 
@@ -67,13 +78,7 @@ const LoginPage = () => {
 
   // If whitelist mode is OFF, guests shouldn't see the separate login page.
   // They are redirected to the Home page where they can use the AuthModal popup.
-  if (settings?.whitelistMode === false) {
-    return <Navigate to="/" replace />;
-  }
-
-  // If whitelist mode is OFF, guests should be redirected to the home page
-  // (They can use the AuthModal in the Navbar if they want to log in)
-  if (!user && settings && !settings.whitelistMode) {
+  if (!whitelistOn) {
     return <Navigate to="/" replace />;
   }
 

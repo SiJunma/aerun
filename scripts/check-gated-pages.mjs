@@ -61,8 +61,15 @@ const stripComments = (src) =>
 
 // ── The login page ──────────────────────────────────────────────────────────
 check(
-  /if \(settings\?\.whitelistMode === false\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(stripComments(loginPage)),
-  'LoginPage must send a guest home while the white wall is OFF (the AuthModal is the entry point then)'
+  // whitelistOn derives from the bootstrap (gate?.whitelistMode ??
+  // settings.whitelistMode): behind the wall the snapshot never lands, so
+  // settings.whitelistMode stays at its initial false — reading it here
+  // looped / -> /login -> / at full CPU once ProtectedRoute read the
+  // bootstrap flag correctly.
+  /const whitelistOn = gate\?\.\whitelistMode/.test(stripComments(loginPage)) &&
+    /if \(!whitelistOn\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(stripComments(loginPage)) &&
+    /if \(gate === null\) \{\s*return null;/.test(stripComments(loginPage)),
+  'LoginPage must send a guest home while the white wall is OFF (the AuthModal is the entry point then), hold off until the bootstrap lands, and never return home on the initials'
 );
 check(
   !/!settings\.whitelistMode\s*\|\|[^|]*whitelistMode === true|whitelistMode === true\s*\|\|[^|]*!settings\.whitelistMode/.test(stripComments(loginPage)),
@@ -116,7 +123,12 @@ check(
     'branch — the branch is only reachable while the shadow has not already routed them away'
 );
 check(
-  /settings\.whitelistMode === true && location\.pathname !== '\/banned'/.test(protectedRoute) &&
+  // whitelistOn is the bootstrap-derived flag (gate?.whitelistMode ??
+  // settings.whitelistMode) — behind the wall the snapshot never lands,
+  // so reading settings.whitelistMode here would keep its initial false
+  // and a guest would walk straight onto the forum shell.
+  /whitelistOn && location\.pathname !== '\/banned'/.test(protectedRoute) &&
+    /const whitelistOn = gate\?\.\whitelistMode/.test(protectedRoute) &&
     /return <Navigate to="\/banned" replace \/>/.test(protectedRoute),
   "the banned branch must send a banned member to /banned while the wall is ON, sparing " +
     '/banned itself — without the spare the page bounces onto itself'
@@ -242,8 +254,12 @@ check(
   'RegisterPage must not gate on both whitelistMode values at once (the original /register -> / -> /login loop)'
 );
 check(
-  /if \(settings\.whitelistMode === false\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(stripComments(registerPage)),
-  'RegisterPage must send a guest home while the white wall is OFF (the AuthModal is the entry point then); behind the wall it must render the form'
+  // Same bootstrap-derived flag as LoginPage/ProtectedRoute (see above):
+  // the initials-only read looped /register -> / -> /login behind the wall.
+  /const whitelistOn = gate\?\.\whitelistMode/.test(stripComments(registerPage)) &&
+    /if \(!whitelistOn\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(stripComments(registerPage)) &&
+    /if \(gate === null\) \{\s*return null;/.test(stripComments(registerPage)),
+  'RegisterPage must send a guest home while the white wall is OFF (the AuthModal is the entry point then), hold off until the bootstrap lands; behind the wall it must render the form'
 );
 
 if (failures.length > 0) {

@@ -8,7 +8,7 @@ import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 const RegisterPage = () => {
-  const { user, settings, loading, hasPermission, PERMISSIONS } = useAuth();
+  const { user, settings, loading, gate, hasPermission, PERMISSIONS } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -34,6 +34,17 @@ const RegisterPage = () => {
     return null;
   }
 
+  // Behind the wall the full snapshot never arrives, so
+  // settings.whitelistMode keeps its initial false forever here. The
+  // wall flag must come from the /gate bootstrap (gate.whitelistMode),
+  // exactly as ProtectedRoute reads it — otherwise this page sends the
+  // walled guest home and ProtectedRoute sends them straight back,
+  // looping /register -> / -> /login at full CPU.
+  const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
+  if (gate === null) {
+    return null; // bootstrap not decided yet: no redirect on initials
+  }
+
   // Registration is closed: the login page is where a guest behind the
   // white wall belongs (it hides its own "register" link in this state).
   if (settings.registrationEnabled === false) {
@@ -42,7 +53,7 @@ const RegisterPage = () => {
 
   // White Wall OFF: guests browse the forum and register through the
   // AuthModal in the Navbar — there is no separate register page to show.
-  if (settings.whitelistMode === false) {
+  if (!whitelistOn) {
     return <Navigate to="/" replace />;
   }
 

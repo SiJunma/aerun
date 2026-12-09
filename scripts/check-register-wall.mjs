@@ -65,10 +65,15 @@ check(
 );
 
 // Wall OFF still collapses the standalone page onto home + AuthModal.
+// whitelistOn is the bootstrap-derived flag (gate?.whitelistMode ??
+// settings.whitelistMode): behind the wall the snapshot never lands and
+// the initials read looped /register -> / -> /login at full CPU.
 check(
-  /if \(settings\.whitelistMode === false\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(code),
+  /const whitelistOn = gate\?\.\whitelistMode/.test(code) &&
+    /if \(!whitelistOn\) \{\s*return <Navigate to="\/" replace \/>\s*;/.test(code) &&
+    /if \(gate === null\) \{\s*return null;/.test(code),
   'RegisterPage must redirect to "/" when the white wall is OFF — guests register through ' +
-    'the AuthModal in the Navbar in that mode'
+    'the AuthModal in the Navbar in that mode — and hold off until the bootstrap lands'
 );
 
 // And the counterpart that makes the page necessary at all: with the wall
