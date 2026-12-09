@@ -72,6 +72,18 @@ assert.match(providersSettings, /entry\.fields\.map/, 'provider cards must rende
 assert.match(providersSettings, /redirectUrl/, 'provider cards must show the exact redirect URL');
 assert.match(providersSettings, /fetchAdminAuthProviders/, 'providers tab must load the server catalog');
 assert.match(providersSettings, /picked\[entry\.id\]/, 'a picked provider must render its card immediately (picked state feeds the visible list)');
+assert.match(providersSettings, /delete next\[id\]/, 'a successful act must clear the picked flag so a deleted provider returns to the dropdown without a reload');
+// The GET returns a view for EVERY catalog entry (empty ones included),
+// so picked-pruning in load must key on server data, not on byId presence.
+assert.match(providersSettings, /addedIds\.has\(id\)/, 'load must prune picked ids by server data, not by byId presence');
+assert.match(providersSettings, /hasServerData\(p\)/, 'the shared added predicate must drive both render and load pruning');
+assert.ok(!/!byId\[id\]/.test(providersSettings), 'picked pruning must not key on byId presence (GET returns empty views too)');
+// A just-picked provider must render at the TOP of the card list, so the
+// pick is visible where the admin is looking instead of buried in
+// catalog order below the fold.
+assert.match(providersSettings, /\[entry\.id, \.\.\.prev\.filter/, 'addProvider must prepend the new pick to the order list');
+assert.match(providersSettings, /pickRank/, 'visible cards must sort by pick rank (picked first, newest at the top)');
+assert.match(providersSettings, /setPickOrder\(\(prev\) => prev\.filter\(/, 'act/load must drop finished picks from the order list');
 assert.ok(!/from 'react-bootstrap'/.test(providersSettings), 'providers tab must not import react-bootstrap (shared .ui-* only)');
 assert.ok(!/d-flex|text-muted|fw-bold|form-control/.test(providersSettings), 'providers tab must not carry Bootstrap utility classes');
 

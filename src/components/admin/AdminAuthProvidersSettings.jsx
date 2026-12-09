@@ -40,6 +40,12 @@ export default function AdminAuthProvidersSettings() {
   // not by the pick. Without this the picked provider never became
   // "added" and no card ever appeared (post-verification P0).
   const [picked, setPicked] = useState({});
+  // Order in which providers were picked (newest first). The card list
+  // renders in this order so a just-added provider lands at the TOP of
+  // the list where the admin is already looking — in catalog order it
+  // could appear far below the fold and the pick looked like a no-op.
+  // Local-only: after a reload the catalog order resumes.
+  const [pickOrder, setPickOrder] = useState([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef(null);
 
@@ -54,6 +60,29 @@ export default function AdminAuthProvidersSettings() {
       setProviders(byId);
       setRedirectUrl(data?.redirectUrl || '');
       setDrafts({});
+      // Prune picked ids the server now reports as added: visibility is
+      // driven by the server state from here on. The GET returns a view
+      // for EVERY catalog entry (empty ones included), so presence in
+      // byId proves nothing — the added predicate decides. A picked id
+      // the server does NOT report as added is an unsaved draft and
+      // stays picked. (A delete clears its picked flag in act() before
+      // this reload runs, so a deleted provider is no longer picked
+      // here and returns to the picker via `available`.)
+      const addedIds = new Set(
+        Object.values(byId).filter((p) => hasServerData(p)).map((p) => p.id),
+      );
+      setPicked((prev) => {
+        const next = {};
+        for (const [id, on] of Object.entries(prev)) {
+          if (on && !addedIds.has(id)) next[id] = on;
+        }
+        return next;
+      });
+      // Keep the pick order in step with the pruning above: only ids
+      // that are still picked (unsaved drafts) keep their slot. Saved
+      // and deleted providers drop out — their position from here on is
+      // the catalog order, not the pick order.
+      setPickOrder((prev) => prev.filter((id) => !addedIds.has(id)));
     } catch (err) {
       setFetchError(err);
     } finally {
@@ -81,19 +110,37 @@ export default function AdminAuthProvidersSettings() {
   const setDraft = (id, patch) =>
     setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
 
-  // A provider is "added" once the server holds a record for it: enabled,
+  // A provider is "added" once the server holds data for it: enabled,
   // configured, or carrying any stored field. The picker lists the rest.
-  const isAdded = (id) => {
-    const p = providers[id];
-    if (!p) return false;
-    return Boolean(p.enabled || p.configured || p.hasSecret || p.hasBotToken || p.clientId);
-  };
+  // Pure predicate over a server state view — shared by isAdded (current
+  // state during render) and by load()'s picked pruning (fresh payload).
+  const hasServerData = (p) =>
+    Boolean(p && (p.enabled || p.configured || p.hasSecret || p.hasBotToken || p.clientId));
+  const isAdded = (id) => hasServerData(providers[id]);
 
   const act = async (id, payload, successKey) => {
     setBusyId(id);
     try {
       await updateAdminAuthProvider({ provider: id, ...payload });
       showToast(t(successKey), 'success');
+      // Any successful server round-trip ends the picked (unsaved-draft)
+      // phase for this provider: from here the server state alone drives
+      // visibility. Clearing picked on delete is what returns the entry
+      // to the dropdown (`available` excludes picked ids) — without it a
+      // lingering flag left the provider in neither the cards nor the
+      // picker until a page reload. On delete/clear the stored data is
+      // also gone server-side, so null the local state immediately; the
+      // reload below then confirms it.
+      setPicked((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setPickOrder((prev) => prev.filter((x) => x !== id));
+      if (payload.delete || payload.clear) {
+        setProviders((prev) => ({ ...prev, [id]: undefined }));
+      }
       await load();
     } catch (err) {
       showToast(err.message || t('admin.settings.error', 'Error saving settings'), 'danger');
@@ -118,6 +165,8 @@ export default function AdminAuthProvidersSettings() {
 
   const addProvider = (entry) => {
     setPicked((prev) => ({ ...prev, [entry.id]: true }));
+    // Newest pick first: its card renders at the top of the list.
+    setPickOrder((prev) => [entry.id, ...prev.filter((x) => x !== entry.id)]);
     setOpenCards((prev) => ({ ...prev, [entry.id]: true }));
     setDrafts((prev) => ({ ...prev, [entry.id]: { enabled: false, ...prev[entry.id] } }));
     setPickerOpen(false);
@@ -129,7 +178,21 @@ export default function AdminAuthProvidersSettings() {
   // install — the card exists in the draft from the pick; the save is
   // what persists it.
   const available = catalog.filter((entry) => !isAdded(entry.id) && !picked[entry.id]);
-  const visible = catalog.filter((entry) => isAdded(entry.id) || picked[entry.id]);
+  // Picked providers render FIRST, in pick order (newest pick at the
+  // top, right under the picker the admin just used); saved providers
+  // follow in catalog order. pickOrder holds only still-picked ids —
+  // act()/load() remove an id the moment its server round-trip lands.
+  const pickRank = new Map(pickOrder.map((id, i) => [id, i]));
+  const visible = catalog
+    .filter((entry) => isAdded(entry.id) || picked[entry.id])
+    .sort((a, b) => {
+      const ra = pickRank.get(a.id);
+      const rb = pickRank.get(b.id);
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return 0; // both saved: keep catalog order (stable sort)
+    });
 
   if (loading) {
     return (

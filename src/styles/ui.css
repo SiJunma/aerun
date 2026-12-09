@@ -1071,7 +1071,11 @@
   position: relative;
 }
 
-.ui-dropdown__toggle {
+/* Scoped to bare toggles: a toggle carrying .ui-btn (providers picker)
+   keeps the button's own box/colors instead of this transparent reset,
+   which otherwise wins over .ui-btn--primary (same specificity, later
+   in the file) and leaves light text on the card background. */
+.ui-dropdown__toggle:not(.ui-btn) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -1089,9 +1093,19 @@
   text-decoration: none;
 }
 
-.ui-dropdown__toggle:hover,
-.ui-dropdown__toggle:focus {
+/* The near-white hover/focus text is for the bare navbar toggles, which
+   sit on the dark nav. A toggle that also carries a button style
+   (.ui-btn--primary on the providers "Add provider" picker) must keep
+   that style's text color — forcing #f8f9fa turned its label white on
+   the light card in the light theme. */
+.ui-dropdown__toggle:not(.ui-btn):hover,
+.ui-dropdown__toggle:not(.ui-btn):focus {
   color: #f8f9fa;
+  text-decoration: none;
+}
+
+.ui-dropdown__toggle.ui-btn:hover,
+.ui-dropdown__toggle.ui-btn:focus {
   text-decoration: none;
 }
 
@@ -1109,12 +1123,19 @@
   border-left: 0.3em solid transparent;
 }
 
-.ui-dropdown__toggle:not(.no-caret)::after {
+.ui-dropdown__toggle:not(.no-caret):not(.ui-btn)::after {
   border-top-color: rgba(255, 255, 255, 0.7);
 }
 
-[data-theme='dark'] .ui-dropdown__toggle:not(.no-caret)::after {
+[data-theme='dark'] .ui-dropdown__toggle:not(.no-caret):not(.ui-btn)::after {
   border-top-color: rgba(255, 255, 255, 0.55);
+}
+
+/* Button-style toggles keep the caret (border-top-color defaults to the
+   button text color, readable in both themes) but drop the extra margin —
+   the .ui-btn flex gap already spaces it. */
+.ui-dropdown__toggle.ui-btn::after {
+  margin-left: 0;
 }
 
 .ui-dropdown__menu {
