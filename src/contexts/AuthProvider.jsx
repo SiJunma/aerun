@@ -1094,7 +1094,13 @@ export const AuthProvider = ({ children }) => {
       maintenanceEvictedRef.current = false;
       return;
     }
-    if (hasPermission(PERMISSIONS.ADMIN_ACCESS)) return;
+    // ADMIN_ACCESS is read from the effective-permissions projection
+    // directly, NOT via hasPermission(): that callback is declared far
+    // below this effect (line ~1756), and referencing it here — even only
+    // in the deps array — hits the temporal dead zone on render. The
+    // projection is the same server answer hasPermission reads, so the
+    // check means exactly the same thing.
+    if (effectivePermissions.includes(PERMISSIONS.ADMIN_ACCESS)) return;
     if (maintenanceEvictedRef.current) return;
     maintenanceEvictedRef.current = true;
     try {
@@ -1106,7 +1112,7 @@ export const AuthProvider = ({ children }) => {
     if (window.location.pathname !== '/maintenance') {
       window.location.href = '/maintenance';
     }
-  }, [user, profile, loading, gate, settings.maintenanceMode, hasPermission]);
+  }, [user, profile, loading, gate, settings.maintenanceMode, effectivePermissions]);
 
   // THE DELETED-MEMBER EVICTION.
   //
