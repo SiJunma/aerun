@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect } from 'react';
-import { Card, Button } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
 
@@ -27,18 +26,18 @@ const BannedPage = () => {
   }, [setPageTitle, t]);
 
   return (
-    <div className="d-flex align-items-center justify-content-center py-5" style={{ minHeight: '60vh' }}>
-      <Card style={{ maxWidth: '500px', width: '100%' }} className="p-4 shadow border-danger">
-        <Card.Body className="text-center">
-          <h2 className="mb-4 text-danger">{t('gatekeeper.banned_title')}</h2>
-          <p className="mb-4">
+    <div className="ui-state-page">
+      <div className="ui-card ui-state-page__card ui-state-page__card--xl ui-state-page__card--danger">
+        <div className="ui-card__body ui-state-page__body">
+          <h2 className="ui-state-page__title ui-state-page__title--danger">{t('gatekeeper.banned_title')}</h2>
+          <p className="ui-state-page__text">
             {t('gatekeeper.banned_message')}
           </p>
-          <div className="d-flex justify-content-center">
-            <Button variant="outline-danger" onClick={logout}>{t('common.logout')}</Button>
+          <div className="ui-state-page__actions">
+            <button type="button" className="ui-btn ui-btn--regular ui-btn--outline-danger" onClick={logout}>{t('common.logout')}</button>
           </div>
-        </Card.Body>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 };

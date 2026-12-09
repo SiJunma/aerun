@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Container, Card, Button, Alert } from 'react-bootstrap';
 import { CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
@@ -45,66 +44,66 @@ const ConfirmVerificationPage = () => {
   }, [token, t]);
 
   return (
-    <Container className="d-flex align-items-center justify-content-center min-vh-100 py-5">
-      <Card className="shadow-sm border-0" style={{ maxWidth: '480px', width: '100%' }}>
-        <Card.Body className="p-4 text-center">
-          <div className="mb-4">
-            <Link to="/" className="text-decoration-none fw-bold fs-4 text-dark">
+    <div className="ui-state-page ui-state-page--container">
+      <div className="ui-card ui-state-page__card ui-state-page__card--lg">
+        <div className="ui-card__body ui-state-page__body">
+          <div className="confirm-brand">
+            <Link to="/" className="confirm-brand__link">
               Aerun
             </Link>
           </div>
 
           {loading && (
-            <div className="py-4">
+            <div className="confirm-spinner">
               <ForumSpinner className="forum-spinner--gap-bottom" />
-              <p className="text-muted">
+              <p className="confirm-spinner__text">
                 {t('forum.verifying_email')}
               </p>
             </div>
           )}
 
           {!loading && success && (
-            <div className="py-2">
-              <div className="text-success mb-3">
-                <CheckCircle2 size={54} className="mx-auto" />
+            <div className="confirm-result">
+              <div className="confirm-result__icon confirm-result__icon--success">
+                <CheckCircle2 size={54} />
               </div>
-              <h4 className="fw-bold mb-2">
+              <h4 className="confirm-result__title">
                 {t('forum.email_verified_success')}
               </h4>
-              <p className="text-muted mb-4">
+              <p className="confirm-result__text">
                 {t('forum.email_verified_message')}
               </p>
-              <Button as={Link} to="/login" variant="primary" className="w-100 d-flex align-items-center justify-content-center gap-2">
+              <Link to="/login" className="ui-btn ui-btn--primary ui-btn--block">
                 <span>{t('forum.sign_in')}</span>
                 <ArrowRight size={18} />
-              </Button>
+              </Link>
             </div>
           )}
 
           {!loading && error && (
-            <div className="py-2">
-              <div className="text-danger mb-3">
-                <AlertTriangle size={54} className="mx-auto" />
+            <div className="confirm-result">
+              <div className="confirm-result__icon confirm-result__icon--danger">
+                <AlertTriangle size={54} />
               </div>
-              <h4 className="fw-bold mb-2">
+              <h4 className="confirm-result__title">
                 {t('forum.verification_failed')}
               </h4>
-              <Alert variant="danger" className="text-start py-2 small mb-4">
+              <div className="ui-notice ui-notice--alert-danger confirm-error" role="alert">
                 {error}
-              </Alert>
-              <div className="d-flex flex-column gap-2">
-                <Button as={Link} to="/login" variant="primary" className="w-100">
+              </div>
+              <div className="confirm-actions">
+                <Link to="/login" className="ui-btn ui-btn--primary ui-btn--block">
                   {t('forum.go_to_sign_in')}
-                </Button>
-                <Button as={Link} to="/" variant="outline-secondary" className="w-100">
+                </Link>
+                <Link to="/" className="ui-btn ui-btn--outline-secondary ui-btn--block">
                   {t('forum.back_to_home')}
-                </Button>
+                </Link>
               </div>
             </div>
           )}
-        </Card.Body>
-      </Card>
-    </Container>
+        </div>
+      </div>
+    </div>
   );
 };
 

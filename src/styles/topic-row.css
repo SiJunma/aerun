@@ -337,9 +337,18 @@
   .topic-main {
     padding-right: 0;
     padding-bottom: 0.25rem;
-    /* Air between the title / description / stats lines of the card. */
+    /* Air between the title / description / stats lines of the card. This
+       gap is the ONLY source on this axis: the head's margin-bottom and the
+       mobile-stats margin-top are zeroed below so they don't stack. */
     gap: 0.4rem;
   }
+
+  .topic-head {
+    margin-bottom: 0;
+  }
+
+  /* .topic-mobile-stats margin-top is zeroed in its base mobile rule
+     below (same media block, later in the file wins at equal specificity). */
 
   .topic-title a {
     font-size: 1.1rem;
@@ -371,7 +380,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    margin-top: 0.2rem;
+    /* No margin-top: .topic-main's row gap (0.4rem) is the single spacing
+       source above this line (ui.css spacing contract). */
+    margin-top: 0;
     font-size: 14px;
     font-weight: 600;
     color: var(--topic-meta-color);

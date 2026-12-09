@@ -1,7 +1,6 @@
 import React from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
-import { Container, Card } from 'react-bootstrap';
 import RegisterForm from '../components/auth/RegisterForm';
 import { useI18n } from '../contexts/I18nProvider';
 
@@ -52,19 +51,19 @@ const RegisterPage = () => {
   // /register -> / -> /login behind the wall.
 
   return (
-    <Container className="d-flex align-items-center justify-content-center vh-100">
-      <Card style={{ maxWidth: '440px', width: '100%' }} className="p-4 shadow border-0 rounded-4">
-        <Card.Body>
+    <div className="ui-state-page ui-state-page--container">
+      <div className="ui-card ui-state-page__card">
+        <div className="ui-card__body ui-state-page__body">
           <RegisterForm />
-          <div className="mt-4 text-center small border-top pt-3">
-            <span className="text-muted">{t('auth.already_have_account')}</span>
-            <Link to="/login" className="ms-1 fw-bold text-decoration-none text-primary">
+          <div className="auth-page-footer">
+            <span className="auth-page-footer__muted">{t('auth.already_have_account')}</span>
+            <Link to="/login" className="auth-page-footer__link">
               {t('auth.login_link')}
             </Link>
           </div>
-        </Card.Body>
-      </Card>
-    </Container>
+        </div>
+      </div>
+    </div>
   );
 };
 

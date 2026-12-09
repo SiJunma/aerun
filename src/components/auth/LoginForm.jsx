@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Button, Form, Alert } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { describeAuthError } from '../../utils/auth-errors';
@@ -74,11 +73,11 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
   };
 
   return (
-    <div className="text-center">
-      <h2 className="mb-4">
+    <div className="auth-form">
+      <h2 className="auth-form__title">
         {resolveField(settings?.forumName, lang) || t('auth.login_title')}
       </h2>
-      <p className="text-muted mb-4">
+      <p className="auth-form__subtitle">
         {settings?.whitelistMode === false
           ? t('auth.login_subtitle_public')
           : settings?.maintenanceMode
@@ -87,80 +86,78 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
       </p>
 
       {authError && (
-        <Alert variant="warning" className="py-2 small mb-4 fw-bold">
+        <div className="ui-notice ui-notice--alert-warning auth-form__error" role="alert">
           {authError}
-        </Alert>
+        </div>
       )}
 
-      <Form onSubmit={handleEmailLogin} className="mb-4 text-start">
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold fs-7">{t('common.email')}</Form.Label>
-          <Form.Control
+      <form onSubmit={handleEmailLogin} className="ui-form ui-form--no-gap auth-form__body">
+        <div className="ui-form__group ui-form__group--no-gap auth-form__field">
+          <label className="ui-form__label" htmlFor="login-email">{t('common.email')}</label>
+          <input
+            id="login-email"
+            className="ui-form__control"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={loadingEmail || loadingGoogle}
             required
-            className="shadow-none"
           />
-        </Form.Group>
+        </div>
 
-        <Form.Group className="mb-4">
-          <div className="d-flex justify-content-between align-items-center mb-1">
-             <Form.Label className="fw-bold fs-7 mb-0">{t('auth.password')}</Form.Label>
+        <div className="ui-form__group ui-form__group--no-gap auth-form__field--last">
+          <div className="auth-form__label-row">
+             <label className="ui-form__label" htmlFor="login-password">{t('auth.password')}</label>
              {onForgotPassword && (
-               <Button variant="link" className="p-0 text-decoration-none small fs-7" onClick={onForgotPassword}>
+               <button type="button" className="ui-btn ui-btn--link" onClick={onForgotPassword}>
                  {t('auth.forgot_password')}
-               </Button>
+               </button>
              )}
           </div>
-          <Form.Control
+          <input
+            id="login-password"
+            className="ui-form__control"
             type="password"
             placeholder={t('auth.password_placeholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={loadingEmail || loadingGoogle}
             required
-            className="shadow-none"
           />
-        </Form.Group>
+        </div>
 
-        <Button
+        <button
           type="submit"
-          variant="primary"
-          size="lg"
+          className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block"
           disabled={loadingEmail || loadingGoogle || !email.trim() || !password.trim()}
-          className="w-100 fw-bold shadow-sm"
         >
           {loadingEmail ? <ForumSpinner size="sm" /> : t('auth.sign_in_email')}
-        </Button>
-      </Form>
+        </button>
+      </form>
 
-      <div className="d-flex align-items-center mb-4">
-        <div className="flex-grow-1 border-top"></div>
-        <div className="px-3 text-muted small fw-bold text-uppercase">{t('auth.or_continue_with')}</div>
-        <div className="flex-grow-1 border-top"></div>
+      <div className="auth-form__divider">
+        <div className="auth-form__divider-line"></div>
+        <div className="auth-form__divider-text">{t('auth.or_continue_with')}</div>
+        <div className="auth-form__divider-line"></div>
       </div>
 
-      <Button
-        variant="outline-secondary"
-        size="lg"
+      <button
+        type="button"
+        className="ui-btn ui-btn--outline-secondary ui-btn--lg ui-btn--block auth-form__google auth-form__google--login"
         onClick={handleGoogleLogin}
         disabled={loadingEmail || loadingGoogle}
-        className="d-flex align-items-center justify-content-center w-100 gap-2 px-4 py-2 border border-2 border-secondary bg-transparent"
-        style={{ color: 'var(--text-color)' }}
       >
         {loadingGoogle ? <ForumSpinner size="sm" /> : (
           <>
             <img
+              className="auth-form__google-icon"
               src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
               alt="Google"
-              style={{ width: '22px' }}
             />
-            <span className="fw-bold">{t('auth.sign_in_google')}</span>
+            <span>{t('auth.sign_in_google')}</span>
           </>
         )}
-      </Button>
+      </button>
     </div>
   );
 };

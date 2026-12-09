@@ -1,0 +1,457 @@
+/* Auth/state pages: login, register, pending, banned, confirm-*.
+ *
+ * Universal primitives live in ui.css (.ui-state-page, .ui-card, .ui-btn,
+ * .ui-notice, .ui-form*). This file carries only the auth-surface delta:
+ * the form headings/subtitles, the divider row, the page footers and the
+ * maintenance box. Geometry literals copy the actually rendered Bootstrap
+ * values (verified against the old markup on real project CSS); colours go
+ * through body tokens, except the Bootstrap alert palette which was
+ * constant in every theme (see the .ui-notice--alert-* variants). */
+
+/* ── Shared form headings ───────────────────────────────────────────────── */
+
+.auth-form {
+  text-align: center;
+}
+
+.auth-form__title {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.auth-form__subtitle {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-form__subtitle {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-form__subtitle {
+  color: #8c7a6b;
+}
+
+.auth-form__error {
+  margin-bottom: 1.5rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ── Form body ──────────────────────────────────────────────────────────── */
+/* Spacing contract for this surface (see ui.css): forms and groups carry
+   .ui-form--no-gap / .ui-form__group--no-gap, so the margins below are the
+   ONLY spacing — field margins (old Bootstrap mb-3/mb-4), label margin
+   (.5rem), hint margin-top (.25rem, old .form-text). */
+
+.auth-form__body {
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+
+.auth-form__field {
+  margin-bottom: 1rem;
+}
+
+.auth-form__field--last {
+  margin-bottom: 1.5rem;
+}
+
+/* The nickname group also carried mt-4 in the old markup: on top of the
+   previous group's mb-3 the gap above it was 2.5rem in total. */
+.auth-form__field--spaced {
+  margin-top: 1.5rem;
+}
+
+.auth-form__label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.25rem;
+}
+
+/* The row's label carried mb-0 in the old markup — the row's own .25rem
+   is the spacing to the input. */
+.auth-form__label-row .ui-form__label {
+  margin-bottom: 0;
+}
+
+/* Hint/error text under a control (old Bootstrap .form-text margin-top). */
+.auth-form .ui-form__hint,
+.auth-form .ui-form__error {
+  margin-top: 0.25rem;
+}
+
+/* Inline colour from the old Google button (style={{color:var(--text-color)}})
+   now lives here; the button itself is .ui-btn--outline-secondary. */
+.auth-form__google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+  border-width: 2px;
+}
+
+.auth-form__google-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.auth-form__divider {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.auth-form__divider-line {
+  flex: 1 1 auto;
+  border-top: 1px solid var(--border-color);
+}
+
+.auth-form__divider-text {
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-form__divider-text {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-form__divider-text {
+  color: #8c7a6b;
+}
+
+/* ── Page footers (login/register pages + AuthModal) ───────────────────── */
+
+.auth-page-footer {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.auth-page-footer__muted {
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-page-footer__muted {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-page-footer__muted {
+  color: #8c7a6b;
+}
+
+.auth-page-footer__link {
+  margin-left: 0.25rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--primary-color);
+}
+
+.auth-page-footer__link:hover {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+/* Maintenance line under the login form (admins only). */
+.auth-page-maintenance {
+  margin-top: 0.75rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-page-maintenance {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-page-maintenance {
+  color: #8c7a6b;
+}
+
+/* Maintenance notice box on the login wall (admin HTML, previously
+   .alert .alert-warning .small .mb-3). */
+.ui-state-page .maintenance-message.ui-notice {
+  margin-bottom: 1rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  font-size: 0.875rem;
+}
+
+/* ── Confirm pages (/auth/*) ────────────────────────────────────────────── */
+
+.confirm-brand {
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.confirm-brand__link {
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #212529;
+}
+
+.confirm-brand__link:hover {
+  color: #212529;
+  text-decoration: none;
+}
+
+.confirm-result {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  text-align: center;
+}
+
+.confirm-result__icon {
+  margin-bottom: 1rem;
+}
+
+.confirm-result__icon--success {
+  color: #198754;
+}
+
+.confirm-result__icon--danger {
+  color: #dc3545;
+}
+
+.confirm-result__title {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.confirm-result__text {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .confirm-result__text {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .confirm-result__text {
+  color: #8c7a6b;
+}
+
+.confirm-icon-circle {
+  display: inline-flex;
+  padding: 1rem;
+  border-radius: 50%;
+  background-color: #f8f9fa;
+  color: var(--primary-color);
+  margin-bottom: 0.5rem;
+}
+
+.confirm-heading {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.confirm-heading__title {
+  margin-top: 0;
+  margin-bottom: 0.25rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.confirm-heading__hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .confirm-heading__hint {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .confirm-heading__hint {
+  color: #8c7a6b;
+}
+
+.confirm-error {
+  margin-bottom: 1rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.confirm-back {
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.confirm-back__link {
+  font-size: 0.875rem;
+  text-decoration: none;
+  color: #6c757d;
+}
+
+.confirm-back__link:hover {
+  color: #6c757d;
+  text-decoration: underline;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.confirm-spinner {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+  text-align: center;
+}
+
+.confirm-spinner__text {
+  margin-top: 0;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .confirm-spinner__text {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .confirm-spinner__text {
+  color: #8c7a6b;
+}
+
+/* ── State-page deltas over the shared form primitives ──────────────────── */
+/* The auth surfaces rendered Bootstrap .form-control geometry (1rem text,
+   .375rem vertical padding) while the shared .ui-form__control base is the
+   14px admin size. Scoped to state pages only, so other .ui-form users are
+   untouched. Same for the alert geometry (.alert padding/line-height and
+   the 1rem bottom margin of a directly-placed notice). */
+
+.ui-state-page .ui-form__control,
+.ui-state-page .ui-form__textarea {
+  font-size: 1rem;
+  line-height: 1.5;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+/* As rendered, the old controls sat on the light Bootstrap field surface in
+   every theme (index.css .form-control override is literal); keep that. */
+.ui-state-page .ui-form__control,
+.ui-state-page .ui-form__textarea {
+  color: #212529;
+  background-color: #fbfbfb;
+  border-color: #c6ccd2;
+}
+
+/* Forgot-password link-button as rendered (.btn .btn-link): 1rem/500. */
+.auth-form .ui-btn--link {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+}
+
+.ui-state-page .ui-notice {
+  line-height: 1.5;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.ui-state-page__body > .ui-notice {
+  margin-bottom: 1rem;
+}
+
+/* Verification error box carried .mb-4, the other confirm pages .mb-3. */
+.confirm-result .confirm-error {
+  margin-bottom: 1.5rem;
+}
+
+/* Block buttons on these pages carried .py-2 (or .btn-lg, same vertical). */
+.ui-state-page__body .ui-btn--block {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+/* Regular primary on pending carried the project .btn-primary weight. */
+.ui-state-page .ui-btn--regular.ui-btn--primary {
+  font-weight: 600;
+}
+
+/* LoginForm's Google button had no bottom margin; RegisterForm's had .mb-3.
+   The shared auth-form__google carries the register margin; login overrides. */
+.auth-form__google--login {
+  margin-bottom: 0;
+}
+
+/* Confirm-page labels (was .form-label .small .fw-semibold). */
+.confirm-form .ui-form__label {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The --bs-primary-rgb leak: the served Bootstrap redefines --primary-rgb
+   on the dark body, so token-based primary fills read Bootstrap blue there.
+   On state pages the buttons/controls rendered the project primary (the
+   .btn/.form-control overrides were !important / literal), so pin the
+   literal --primary-color value per theme here. */
+[data-theme='dark'] .ui-state-page {
+  --primary-rgb: 241, 245, 249;
+}
+
+[data-theme='dark'] .ui-state-page .ui-btn--primary {
+  background-color: #f1f5f9;
+  border-color: #f1f5f9;
+  color: #0f172a;
+}
+
+[data-theme='neutral'] .ui-state-page .ui-btn--primary {
+  background-color: #8c7a6b;
+  border-color: #8c7a6b;
+  color: #fdf6e3;
+}
+
+[data-theme='neutral'] .ui-state-page .ui-btn--outline-primary {
+  border-color: #8c7a6b;
+  color: #8c7a6b;
+}
+
+[data-theme='neutral'] .ui-state-page .ui-btn--outline-primary:hover:not(:disabled) {
+  background-color: #8c7a6b;
+  color: #fdf6e3;
+}
+
+/* Confirm titles use the Bootstrap h4 fluid size. */
+.confirm-result__title,
+.confirm-heading__title {
+  font-size: calc(1.275rem + 0.3vw);
+}
+
+.confirm-brand__link {
+  font-size: calc(1.275rem + 0.3vw);
+}

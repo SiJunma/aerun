@@ -1,7 +1,6 @@
 import React from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
-import { Container, Card } from 'react-bootstrap';
 import LoginForm from '../components/auth/LoginForm';
 import { useI18n } from '../contexts/I18nProvider';
 
@@ -73,37 +72,33 @@ const LoginPage = () => {
   }
 
   return (
-    <Container className="d-flex align-items-center justify-content-center vh-100">
-      <Card style={{ maxWidth: '400px', width: '100%' }} className="p-4 shadow border-0 rounded-4">
-        <Card.Body>
+    <div className="ui-state-page ui-state-page--container">
+      <div className="ui-card ui-state-page__card ui-state-page__card--sm">
+        <div className="ui-card__body ui-state-page__body">
           {maintenanceNotice && (
-            // Plain div, NOT react-bootstrap <Alert>: Alert always passes both
-            // children and the spread props (incl. dangerouslySetInnerHTML) to
-            // its inner <div>, which makes React throw
-            // "Can only set one of `children` or `props.dangerouslySetInnerHTML`".
             <div
-              className="alert alert-warning maintenance-message small mb-3"
+              className="ui-notice ui-notice--alert-warning maintenance-message"
               role="alert"
               dangerouslySetInnerHTML={{ __html: maintenanceNotice }}
             />
           )}
           <LoginForm />
           {settings?.maintenanceMode && (
-            <div className="mt-3 text-center small text-muted">
+            <div className="auth-page-maintenance">
               {t('forum.admins_only')}
             </div>
           )}
           {settings?.registrationEnabled !== false && (
-            <div className="mt-4 text-center small border-top pt-3">
-              <span className="text-muted">{t('auth.dont_have_account')}</span>
-              <Link to="/register" className="ms-1 fw-bold text-decoration-none text-primary">
+            <div className="auth-page-footer">
+              <span className="auth-page-footer__muted">{t('auth.dont_have_account')}</span>
+              <Link to="/register" className="auth-page-footer__link">
                 {t('auth.register_link')}
               </Link>
             </div>
           )}
-        </Card.Body>
-      </Card>
-    </Container>
+        </div>
+      </div>
+    </div>
   );
 };
 

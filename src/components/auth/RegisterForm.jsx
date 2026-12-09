@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Button, Form, Alert } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { describeAuthError } from '../../utils/auth-errors';
@@ -162,9 +161,9 @@ const RegisterForm = ({ onSuccess }) => {
 
   if (!registrationEnabled) {
     return (
-      <div className="text-center py-4">
-        <h2 className="mb-4 text-danger">{t('auth.registration_disabled_title')}</h2>
-        <p className="mb-4">{t('auth.registration_disabled_message')}</p>
+      <div className="auth-form">
+        <h2 className="ui-state-page__title ui-state-page__title--danger">{t('auth.registration_disabled_title')}</h2>
+        <p className="ui-state-page__text">{t('auth.registration_disabled_message')}</p>
       </div>
     );
   }
@@ -172,47 +171,51 @@ const RegisterForm = ({ onSuccess }) => {
   const forumName = resolveField(settings?.forumName, lang) || 'Aerun Forum';
 
   return (
-    <div className="text-center">
-      <h2 className="mb-4">
+    <div className="auth-form">
+      <h2 className="auth-form__title">
         {resolveField(settings?.forumName, lang) || t('auth.register_title')}
       </h2>
-      <p className="text-muted mb-4">{t('auth.register_subtitle', { name: forumName })}</p>
+      <p className="auth-form__subtitle">{t('auth.register_subtitle', { name: forumName })}</p>
 
       {authError && (
-        <Alert variant="danger" className="py-2 small mb-4 fw-bold text-center">
+        <div className="ui-notice ui-notice--alert-danger auth-form__error" role="alert">
           {authError}
-        </Alert>
+        </div>
       )}
 
-      <Form onSubmit={handleEmailRegister} className="text-start">
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold fs-7">{t('common.email')} *</Form.Label>
-          <Form.Control
+      <form onSubmit={handleEmailRegister} className="ui-form ui-form--no-gap auth-form__body">
+        <div className="ui-form__group ui-form__group--no-gap auth-form__field">
+          <label className="ui-form__label" htmlFor="register-email">{t('common.email')} *</label>
+          <input
+            id="register-email"
+            className="ui-form__control"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={loadingEmail || loadingGoogle}
             required
-            className="shadow-none"
           />
-        </Form.Group>
+        </div>
 
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold fs-7 mb-0">{t('auth.password')} *</Form.Label>
-          <Form.Control
+        <div className="ui-form__group ui-form__group--no-gap auth-form__field">
+          <label className="ui-form__label" htmlFor="register-password">{t('auth.password')} *</label>
+          <input
+            id="register-password"
+            className="ui-form__control"
             type="password"
             placeholder={t('auth.password_placeholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={loadingEmail || loadingGoogle}
             required
-            className="shadow-none"
           />
-        </Form.Group>
+        </div>
 
-        <Form.Group className="mb-3 mt-4 text-start">
-          <Form.Label className="fw-bold">{t('auth.optional_nickname')}</Form.Label>
-          <Form.Control
+        <div className="ui-form__group ui-form__group--no-gap auth-form__field auth-form__field--spaced">
+          <label className="ui-form__label" htmlFor="register-nickname">{t('auth.optional_nickname')}</label>
+          <input
+            id="register-nickname"
+            className={`ui-form__control ${nicknameError ? 'ui-form__control--invalid' : ''}`}
             type="text"
             placeholder={t('auth.optional_nickname_placeholder')}
             value={nickname}
@@ -221,76 +224,71 @@ const RegisterForm = ({ onSuccess }) => {
               setNicknameError('');
             }}
             maxLength={30}
-            isInvalid={!!nicknameError}
+            aria-invalid={!!nicknameError}
             disabled={loadingEmail || loadingGoogle}
-            className="shadow-none"
           />
           {nicknameError ? (
-            <Form.Text className="text-danger small fw-bold">
+            <span className="ui-form__error">
               {nicknameError}
-            </Form.Text>
+            </span>
           ) : (
-            <Form.Text className="text-muted small">
+            <span className="ui-form__hint">
               {t('auth.optional_nickname_help')}
-            </Form.Text>
+            </span>
           )}
-        </Form.Group>
+        </div>
 
-        <Form.Group className="mb-4 text-start">
-          <Form.Label className="fw-bold">{adminMessageLabel}</Form.Label>
-          <Form.Control
-            as="textarea"
+        <div className="ui-form__group ui-form__group--no-gap auth-form__field--last">
+          <label className="ui-form__label" htmlFor="register-admin-message">{adminMessageLabel}</label>
+          <textarea
+            id="register-admin-message"
+            className="ui-form__textarea"
             rows={2}
             placeholder={t('auth.admin_message_placeholder')}
             value={adminMessage}
             onChange={(e) => setAdminMessage(e.target.value)}
             maxLength={500}
             disabled={loadingEmail || loadingGoogle}
-            className="shadow-none"
           />
-          <Form.Text className="text-muted small">
+          <span className="ui-form__hint">
             {t('auth.admin_message_help')}
-          </Form.Text>
-        </Form.Group>
+          </span>
+        </div>
 
-        <Button
+        <button
           type="submit"
-          variant="primary"
-          size="lg"
+          className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block"
           disabled={loadingEmail || loadingGoogle || !email.trim() || !password.trim()}
-          className="w-100 mb-4 fw-bold shadow-sm"
         >
           {loadingEmail ? <ForumSpinner size="sm" /> : t('auth.sign_up_email')}
-        </Button>
-      </Form>
+        </button>
+      </form>
 
-      <div className="d-flex align-items-center mb-4">
-        <div className="flex-grow-1 border-top"></div>
-        <div className="px-3 text-muted small fw-bold text-uppercase">{t('auth.or_continue_with')}</div>
-        <div className="flex-grow-1 border-top"></div>
+      <div className="auth-form__divider">
+        <div className="auth-form__divider-line"></div>
+        <div className="auth-form__divider-text">{t('auth.or_continue_with')}</div>
+        <div className="auth-form__divider-line"></div>
       </div>
 
-      <Button
-        variant="outline-secondary"
-        size="lg"
+      <button
+        type="button"
+        className="ui-btn ui-btn--outline-secondary ui-btn--lg ui-btn--block auth-form__google"
         onClick={handleGoogleRegister}
         disabled={loadingEmail || loadingGoogle}
-        className="d-flex align-items-center justify-content-center w-100 gap-2 mb-3 bg-transparent border-2 border-secondary"
-        style={{ color: 'var(--text-color)' }}
       >
         {loadingGoogle ? (
           <ForumSpinner size="sm" />
         ) : (
           <>
             <img
+              className="auth-form__google-icon"
               src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
               alt="Google"
-              style={{ width: '22px' }}
             />
-            <span className="fw-bold">{t('auth.sign_up_google')}</span>
+            <span>{t('auth.sign_up_google')}</span>
           </>
         )}
-      </Button>
+      </button>
     </div>
   );
 };
