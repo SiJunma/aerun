@@ -1,10 +1,10 @@
 # Themeable DOM Refactoring — рабочий план миграции
 
 > **Актуальный стек**: Go 1.27 + PocketBase (SQLite) + React 19 (обновлено: Ноябрь 2026).
-> **Ветка**: `feature/theming`. Источник правды — ветка на GitHub, а не локальные копии.
+> **Ветка**: `feature/theming`, HEAD `4f4b2ffd` (2026-12-09; 289 коммитов после точки аудита `68bb9bc` от 2026-11-18). Источник правды — ветка на GitHub, а не локальные копии.
 > **Спецификации DOM**: `markdowns/SPEC_forum-index-theme-dom.md`, `markdowns/SPEC_forum-and-members-theme-dom.md`, `markdowns/SPEC_forum-topic-view-theme-dom.md`, `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md`, `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md`.
 >
-> **⚠️ Статус на 2026-11-25: темизация НЕ закончена.** В `main` 2026-11-22 влито промежуточное состояние (мерж `588f511`), чтобы получить обновлённый вид на готовых страницах. Работа продолжается в ветке `feature/theming`; актуальный план живёт там, эта копия — снимок на момент мержа.
+> **⚠️ Статус на 2026-12-09: темизация НЕ закончена, но существенно продвинулась.** Спринты A, I выполнены целиком; B — почти; D и G — частично; F — в основном (state pages + gate-воркстрим). Не начаты C, E, H (кроме DesignsTab) и J. Актуализация 2026-12-09 — подраздел «Актуализация 2026-12-09» в «Журнале» ниже; статусы также проставлены на месте в разделах спринтов A–J. Аудиты 2026-11-17/18 сохранены как история и supersede-ятся актуализацией. (Историческая запись от 2026-11-25: в `main` влито промежуточное состояние, мерж `588f511`.)
 
 ---
 
@@ -127,6 +127,12 @@
 | `src/styles/topic-row.css` | `TopicRow` (общий атом списков): `.topic-item`, `.topic-main/head/title/description/meta`, `.topic-category`, `.topic-replies`, `.topic-last-post`, `.mini-pagination`, `.unread-dot`. |
 | `src/styles/author-meta.css` | `AuthorMeta` + `LastPostInfo`: `.author-meta`, `.author-meta__date`, `.author-meta__identity`, `.author-meta__avatar`, `.author-meta__name`, `.last-post-link-meta`, `.last-post-meta`, `.last-post-empty`. |
 | `src/styles/forum-pagination.css` | `ForumPagination` (общий атом): `.forum-pagination`, `.page-item/.page-link` состояния. Импортируется только из `main.jsx`; локальный `ForumPagination.css` удалён (был `@import`-редирект). |
+| `src/styles/ui.css` | Общие примитивы `.ui-*` (карточки `.ui-card`, сайдбар `.ui-sidebar`, дашборд, офканвас, кнопки `.ui-btn`, state-страницы `.ui-state-page`). База админки, профиля (Edit Dashboard) и gate/auth-страниц; второй карточной/кнопочной системы не изобретать. |
+| `src/styles/profile.css` | Профиль после реорга 2026-12-05: Preview + Edit Dashboard (`.profile-*`), в т.ч. репутация гридом (`.profile-rep-grid`). |
+| `src/styles/notifications.css` | `NotificationsPage` (мигрирована 2026-12-03, Спринт D). |
+| `src/styles/auth-pages.css` | Auth и gate/state-страницы (логин/регистрация/pending/banned/confirm-*, maintenance, gate shell). |
+| `src/styles/topic-view.css` | Страница топика: `.topic-post`, `.topic-text-*`-утилиты топика, редактор постов; сюда же переехали классы композера при Спринте A. |
+| `src/styles/topic-reply-composer.css` | `TopicReplyComposer` (Спринт A): `.topic-reply*`. |
 | `src/styles/utilities.css` | Остаточные глобальные утилиты (`.cursor-pointer`, `.user-select-none`, `.spin`, `.topic-pinned/.topic-locked` через токены). Management toolbar здесь больше не живёт — переехал в `forum-view.css`. |
 | `src/index.css` | Глобальные темы/база + ещё не мигрированные страницы. Новые семантические правила сюда не добавлять. |
 | `src/main.jsx` | Порядок импортов: `theme-variables.css` → модульные `src/styles/*.css`. Bootstrap CSS остаётся подключённым до конца миграции. |
@@ -255,34 +261,32 @@ Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) �
 | Элемент | Владелец | Где повторяется | Отличия по страницам |
 |---|---|---|---|
 | Хлебные крошки | `ForumBreadcrumbs.jsx` + `forum-breadcrumbs.css` (`.forum-breadcrumbs`) | `TopicHeader`, `CategoryPage`, `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`, `TopicPage`, `AdminPage`, `DraftsPage`, `MembersPage`, `NotificationsPage`, `ProfilePage`, `TopicFormPage` | Только на странице топика — обёртка `.forum-breadcrumbs__wrapper` + модификатор `.forum-breadcrumbs--topic`; везде иначе — голый `.forum-breadcrumbs`. Внутри — всё ещё react-bootstrap `Breadcrumb` (хвост). |
-| Пагинация | `ForumPagination.jsx` + `forum-pagination.css` (`.forum-pagination`) | Списки (`CategoryPage`, `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`), топик (`TopicHeader`, `TopicActionsBar`), `AdminPage`, `MembersPage`, `NotificationsPage`, `ProfilePage` | `.forum-pagination-view` — full-width centered row для списков (только `Active/NewReplies/Subscriptions` уже переведены на него; `CategoryPage` до сих пор с обёрткой `<nav id="forum-pagination-bottom" class="forum-view-pagination">` — перевести на модификатор). `.forum-pagination-topic` — компактная строка внутри хедера топика. Внутри — всё ещё react-bootstrap `Pagination` (хвост). |
+| Пагинация | `ForumPagination.jsx` + `forum-pagination.css` (`.forum-pagination`) | Списки (`CategoryPage`, `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`), топик (`TopicHeader`, `TopicActionsBar`), `AdminPage`, `MembersPage`, `NotificationsPage`, `ProfilePage` | Внутри — **нативные `ul/button`** с 2026-12-08 (`5beeca27`); прежний RB `Pagination` убран. Классы `.page-item/.page-link` — собственные (стили в `forum-pagination.css`), не Bootstrap. Остаток: `CategoryPage` всё ещё обёрнута в `<nav id="forum-pagination-bottom" class="forum-view-pagination">` (`CategoryPage.jsx:317`) вместо модификатора `.forum-pagination-view` — п.5 Спринта A не сделан. `.forum-pagination-topic` — компактная строка внутри хедера топика. |
 | Хедер страницы | `.category-header` (+ `#forum-view-header`) в `forum-view.css` | `CategoryPage` + 3 списка тем (один и тот же корень `#forum-view`, различие — `data-forum-id`: id категории vs `active-topics`/`new-replies`/`subscriptions`) | Actions внутри хедера — только на `CategoryPage`; описание — только у категории; у списков — только заголовок. Не путать с `.category-group-header` главной — это другая сущность (полоса группы, см. «Единую схему хедеров»). |
 | Сабтайтл (шапка колонок) | `.category-subtitle` (`forum-view.css`) / `.category-group-subtitle` (`forum-index.css`) | Списки + категория / главная | Один дизайн (алиасы `--category-subtitle-bg/-text` на цвета хедера группы), но два класса: `.category-subtitle` — для страниц списков, `.category-group-subtitle` — для групп главной. На ≤768px оба `display:none`. |
-| Строка топика | **ДВА владельца — дублирование, зафиксировать как долг.** `TopicRow.jsx` (`.topic-item`, `topic-row.css`) vs инлайн-разметка в `CategoryPage.jsx:344` (`.forum-item--topic`, `forum-index.css`) | `TopicRow` — `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`. `.forum-item--topic` — только `CategoryPage` (скелетон — `:250`) | Общее: чекбокс `.topic-select/.topic-select-input` + `.is-managing`, мини-пагинация, иконки pinned/locked инлайн в заголовке, unread-логика, `AuthorMeta` (создание: дата · автор). Различия: `TopicRow` — `.topic-main/.topic-head`, заголовок `h6.topic-title`, есть колонка `.topic-category` (+ `.topic-mobile-category` в мобильных статах), `.topic-replies` с `data-label`, `.topic-last-post.last-post-strip`, `data-topic-id` + `data-category-id`, `.topic-meta` скрывается на мобильных целиком. `.forum-item--topic` — заголовок `h3.forum-title`, ссылка `.cat-link`, колонки категории нет (страница и есть категория), мобильные статы `.forum-mobile-stats`, `data-topic-id` без `data-category-id`. В `CategoryPage.jsx:387` комментарий «same as the TopicRow reference render» — эталоном считается `TopicRow`; при следующем касании категории — свести к одному компоненту, а не править оба места. |
+| Строка топика | `TopicRow.jsx` (`.topic-item`, `topic-row.css`) — **единственный владелец** (сведено в Спринте A, 2026-11-20) | `CategoryPage` (включая скелетоны `:248–252`), `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage` | Различия — только пропсами: на категории колонка категории скрыта (`showCategoryInColumn={false}`-семантика), чекбокс — только в manage-режиме. Остаток долга: мёртвый CSS `.forum-item--topic` в `forum-index.css` ещё не удалён (JSX его не использует) — убрать при следующем касании категории. Историческая справка о двух владельцах — аудит 2026-11-17 ниже по журналу. |
 | Строка форума (главная) | `.forum-item` (`forum-index.css`) | Только `MainPage` | Похожа на строку топика внешне (заголовок + счётчики + last post), но другая сущность: форум, а не топик. Есть описание, счётчики topics/posts, нет мини-пагинации и unread-логики топиков. С `.forum-item--topic` не объединять — вариант `--topic` это строка топика, а не форума. |
 | Last Post / AuthorMeta | `AuthorMeta.jsx` + `LastPostInfo.jsx` + `author-meta.css` (`.author-meta`, `.last-post-strip`) | `MainPage`, `CategoryPage` (через обе строки топиков), `TopicRow` | Главная: тайтл темы + дата/автор. Категория и списки: только дата + автор (`.last-topic-link` не рендерится, тайтл уже в первой колонке). Мобильная полоса — единый класс `.last-post-strip`; хром правится только в `topic-row.css`. |
 | Management toolbar | `.management-toolbar-*` (`forum-view.css`) | `CategoryPage` + 3 списка | Один компонент; чекбокс-колонка — константа 32px + 10px gap в хедере и строках; на мобильных — «чип» в правом верхнем углу карточки. |
 | Карточка поста | `.topic-post` (`topic-view.css`) | Только `TopicPage` (`TopicPostCard.jsx`) | Повторов нет. Остаток Этапа 3 — не карточка, а `TopicReplyComposer` / `PostInlineEditor` / `TopicModalsContainer` (контракты `.topic-reply*` / `.topic-post-editor*` уже готовы в CSS). |
-| Пустое состояние | `ForumEmptyState.jsx` (8 страниц: `MainPage`, `CategoryPage`, `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`, `DraftsPage`, `NotificationsPage`, `ProfilePage`) | Везде одинаковый вызов с `className="forum-view-empty-state"` | Внутри — всё ещё Bootstrap `Card` (Этап 7). |
+| Пустое состояние | `ForumEmptyState.jsx` (8 страниц: `MainPage`, `CategoryPage`, `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`, `DraftsPage`, `NotificationsPage`, `ProfilePage`) | Везде одинаковый вызов с `className="forum-view-empty-state"` | Внутри — всё ещё Bootstrap `Card` (0/9 в пересчёте 2026-12-09; хвост Спринта B, п.6). |
 | BBCode / RichEditor | `BBCode.jsx`, `RichEditor.jsx` | Посты, композер ответа, редактор поста, форма новой темы | Отдельный воркстрим, не «перевести в классы 1:1»: часть инлайн-стилей — данные пользователя (`[color]`, `[size]`, параметры `[table]`/`[td]`, свотчи палитры, динамическая ширина), часть Bootstrap-утилит (92 в `BBCode.jsx`) — в рендере пользовательского контента, снятие `bootstrap.min.css` сломает посты, пока они не заменены. |
 
-#### Порядок следующих шагов (обновлено 2026-11-17)
+#### Порядок следующих шагов (обновлено 2026-12-09)
 
-Новый порядок — спринты A–J ниже в этом документе (старая нумерация Этапов 1–7
-отображена в разделе спринтов). Коротко:
+> **⚠️ supersede**: порядок ниже заменяет список от 2026-11-17 (он сохранён в git-истории). Фактическое состояние спринтов см. в «Актуализации 2026-12-09».
 
-1. **Спринт A** — хвост Этапа 3 (ReplyComposer / PostInlineEditor / TopicModalsContainer) + сведение строк категории к одному `TopicRow` + пагинация категории.
-2. **Спринт B** — хвост Этапа 1: общие атомы (Pagination, Breadcrumbs, Layout, бейджи/аватар, Tabs, EmptyState, Modal, Navbar, ScrollButtons).
-3. **Спринт C** — MembersPage.
-4. **Спринт D** — NotificationsPage + DraftsPage + TopicFormPage (по одной).
-5. **Спринт E** — DirectMessages + MessagesPage.
-6. **Спринт F** — Auth + служебные страницы (Login/Register/Pending/Banned + формы).
-7. **Спринт G** — BBCode + RichEditor (отдельный воркстрим, контент пользователя — не 1:1-конверсия).
-8. **Спринт H** — AdminPage + DesignsTab + EmailTemplatesSettings. ПОСЛЕДНИМ: реорг влит в `feature/theming` (HEAD `68bb9bc`); начинать с инвентаря в подразделе «Пересчёт админки 2026-11-18».
-9. **Спринт I** — ProfilePage + SecurityTab. ПОСЛЕДНИМ: сначала реорг по `SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md`, темизация — по финальному DOM.
-10. **Спринт J** — снятие Bootstrap (`bootstrap.min.css` из `main.jsx`, `react-bootstrap` из зависимостей) + финальная проверка.
+1. **Спринт C** — MembersPage (+ `MembersRowSkeleton`, таблица → грид).
+2. **Спринт E** — DirectMessages + MessagesPage.
+3. **DraftsPage** (остаток D).
+4. **Хвосты B/F** — `ForumEmptyState`, `ForumModal` (последним осознанно), бейджи (`Badge`), `ForumTabs`-имена, `ForgotPasswordForm`, `AuthModal`, logout-модалки; п.5 Спринта A (пагинация категории) + мёртвый `.forum-item--topic`.
+5. **Спринт G (точечно)** — BBCode инлайн-данные пользователя, RichEditor `.form-control/.form-select` имена; массовой миграции не делать.
+6. **Спринт H** — AdminPage: 5 таблиц → гриды по одной, табы-users/roles/categories/audit/settings/email-templates, `EmailTemplatesSettings`, `TransferRootModal`, `AdminSidebar` RB-`Offcanvas/Tooltip` — в конце; заодно новые долги `AdminSecretsSettings`, `AuditDetailsModal`, `SkeletonDebugPage`.
+7. **Спринт J** — снятие Bootstrap (`bootstrap.min.css` из `main.jsx`, `bootstrap`/`react-bootstrap` из зависимостей) + финальная проверка.
 
-Цифры остатка выше — на 2026-11-17, HEAD `1598c0c`; инлайн-счётчики перепроверены 2026-11-17 на HEAD `2e574979` — без изменений. Админка пересчитана отдельно 2026-11-18 (HEAD `68bb9bc`) — см. подраздел «Пересчёт админки 2026-11-18».
+Спринты A и I закрыты; I был выполнен вне очереди 2026-12-05, DesignsTab внутри H — тоже вне очереди.
+
+Цифры остатка выше (аудиты 2026-11-17/18) — история. Актуальный пересчёт — «Актуализация 2026-12-09» (HEAD `4f4b2ffd`).
 
 ### Расхождения с исходными спринтами (факт vs план)
 > Ветвления `isThemeable ? new : old` нет — семантический DOM всегда (решение Этапа 1). Имена ниже — фактические.
@@ -293,11 +297,41 @@ Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) �
 
 ### Как продолжать в следующей сессии
 
-1. Источник правды — ветка `feature/theming` на GitHub, HEAD=`68bb9bc` (2026-11-18, реорг админки влит). Работай из настоящего клона ветки (`git pull` перед началом); локальные копии и zip-снимки без git-контроля — не источник правды, не верить им.
+1. Источник правды — ветка `feature/theming` на GitHub, HEAD=`4f4b2ffd` (2026-12-09). Работай из настоящего клона ветки (`git pull` перед началом); локальные копии и zip-снимки без git-контроля — не источник правды, не верить им.
 2. Node (машина Алины, Git Bash): `export PATH="$PATH:/c/nvm4w/nodejs:/c/Users/Alina/AppData/Local/nvm"` → `node v24.14.0`, `npm 11.9.0`. PowerShell-строка с `%NVM_HOME%` в Git Bash не работает.
-3. Статус тестов на HEAD `68bb9bc`: `npm run build` — OK; `npm test` — exit 0, 88 OK, lint 0 ошибок, 15 предсуществующих предупреждений. (На HEAD `2e574979` было 80 OK и падал `test:account-status-axis` — починен в `b8f36780` вместе с CSS-дубликатами.)
-4. Перед чисткой `index.css` — `grep` по `src --include='*.jsx'`: `.forum-table*` и `.empty-state-*` пересекаются с немигрированными страницами.
+3. Статус тестов: на момент актуализации 2026-12-09 полный прогон НЕ выполнялся (только статический пересчёт остатка) — первый шаг следующей сессии: `npm run build` + `npm test` и зафиксировать результат здесь. Последняя зафиксированная в документе точка — HEAD `68bb9bc`: build OK, 88 OK, lint 0 ошибок / 15 предсуществующих предупреждений. Учти: в `npm test` с тех пор добавлены проверки `check-shared-ui-components.mjs` (запрет react-bootstrap/инлайн-стилей/Bootstrap-утилит в новом UI) и `check-no-raw-modal.mjs`.
+4. Перед чисткой `index.css` — `grep` по `src --include='*.jsx'`: `.forum-table*` и `.empty-state-*` пересекаются с немигрированными страницами; файл до сих пор ~4981 строка, ~283 строки с hex.
 5. Новые токены — только `theme-variables.css`, новые правила — только `src/styles/*.css`; `grep -n '!important' src/styles/*.css` должен давать только комментарии.
+
+#### Актуализация 2026-12-09 (HEAD `4f4b2ffd`)
+
+Пересчёт — той же методикой, что в аудите 2026-11-17/18 (`style={` буквально; Bootstrap-токены в `className` + теги компонентов из `react-bootstrap`; таблицы — `<table>/<Table>/<thead>/<tr>/<th>/<td>`). Дерево на момент пересчёта чистое. **Ложные срабатывания**: счётчик ловит собственные классы с Bootstrap-именами — `.page-item/.page-link` в `ForumPagination` (свои, в `forum-pagination.css`, RB-тегов 0), `nav/nav-tabs/nav-item` в `ForumTabs`, `.form-control/.form-select` в `RichEditor`/`SmilesPicker` (свои правила в `index.css:392+`). Пять файлов упоминают `react-bootstrap` только в комментариях (`AdminAuthProvidersSettings`, `AssetsTab`, `PushSettingsTab`, `CustomSelect`, `MaskPicker`) — реального импорта нет.
+
+Итог: `style={` **277 → 206**; Bootstrap+RB **4596 → 2257** (сырой счётчик, без вычета ложных срабатываний); файлов с реальным импортом `react-bootstrap` **52 → 30**. `bootstrap.min.css` всё ещё в `main.jsx:4`, зависимости не сняты — Спринт J не начат.
+
+| Спринт | Статус | Было → стало / доказательство |
+|---|---|---|
+| **A** (хвост топика) | **ВЫПОЛНЕН** (2026-11-20), кроме п.5 | `e497e260`…`2b8c36de`. `TopicReplyComposer`/`PostInlineEditor`/`TopicModalsContainer`: 0 `style={{`, 0 RB (по ~2 утилиты-токена осталось). Строки категории сведены к `TopicRow` (`CategoryPage.jsx:301`, скелетоны `:248–252`). **НЕ сделан п.5**: пагинация категории — всё ещё `<nav id="forum-pagination-bottom" class="forum-view-pagination">` (`:317`). Мёртвый CSS `.forum-item--topic` остался в `forum-index.css` — удалить при следующем касании. |
+| **B** (общие атомы) | **ПОЧТИ ВЫПОЛНЕН** (2026-12-08) | `5beeca27` Pagination → нативные `ul/button`; `fba47d30` Breadcrumbs → нативный `ol` (+`7c194bdd` единый landmark); `68342f40` Navbar — 0 RB, 0 `style={{`; `55769e79` Layout → свой `.ui-container`. Мёртвый импорт в `ScrollButtons` убран. **Осталось**: `ForumEmptyState` (Bootstrap `Card`, 0/9), `ForumModal` (RB `Modal`, 9 тегов — единственный санкционированный), `ForumRoleBadge`/`ForumCharacterBadge` (`Badge`, 0/6 и 1/3), `ForumTabs` (RB нет; остались имена `nav-tabs` и т.п.), утилиты-токены в `LastPostInfo`/`ForumStats`/`TopicHeader` (по 1–3). |
+| **C** (MembersPage) | **НЕ НАЧАТ** | 11 / 164, таблица на месте. Заодно `MembersRowSkeleton` (1 / 35) — скелетон той же таблицы. |
+| **D** (Notifications/Drafts/TopicForm) | **ЧАСТИЧНО** | NotificationsPage **готово** (`d00eb575`, 2026-12-03). TopicFormPage **готово** внутри A (`34ab2c5d`; 1 утилита-токен). DraftsPage **не начата** (3 / 93). |
+| **E** (DM) | **НЕ НАЧАТ** | `DirectMessages` 33 / 187; `MessagesPage` 0 / 6 — почти готова, добить вместе с E. |
+| **F** (Auth + служебные) | **В ОСНОВНОМ ВЫПОЛНЕН** | `00382751` (2026-12-08): login/register/pending/banned/confirm-* на `.ui-state-page`, без `vh-100`. `LoginForm`/`RegisterForm`/`ConfirmPasswordResetPage`/`ConfirmVerificationPage`/`BannedPage` в пересчёте отсутствуют (чисты). Gate-воркстрим 2026-12-09 (ниже) перекрыл white-wall часть. **Осталось**: `ForgotPasswordForm` (0 / 35), `AuthModal` (0 / 24; внутри RB `Button`), logout-модалки `Banned/Deleted/MaintenanceLogoutModal` (по 1 / 19), `ProviderButtons` (только динамический `style={}`). |
+| **G** (BBCode/RichEditor) | **ЧАСТИЧНО** | BBCode: утилит **92 → 0** (`aae9d156`, `d5d5abd2`), осталось 24 `style={` — в основном данные пользователя, по дизайну спринта. RichEditor: **20/510 → 5/18** (18 — `.form-control/.form-select` в модалках; переименовать в свои классы или формально принять). Таблица хоткеев: тегов `<table>` нет. Остаток G — точечная проверка overflow-меню/mask-picker и инлайн-данные BBCode, не массовая миграция. |
+| **H** (Admin) | **НЕ НАЧАТ**, кроме DesignsTab | `AdminPage` 33 / **751**, все **5 таблиц `<Table hover responsive>` на месте**. `DesignsTab` **готово** вне очереди (свой грид, `DesignsTab.css`, 0 RB; ZIP export/import — HEAD `4f4b2ffd`). Осталось: `EmailTemplatesSettings` 3 / 105, `TransferRootModal` 0 / 55, `AdminSidebar` RB `Offcanvas/OverlayTrigger/Tooltip` (6 тегов; по плану — в конце H). Новые долги админки: `AdminSecretsSettings` (0 / 113), `AuditDetailsModal` (20 / 159). |
+| **I** (Profile) | **ВЫПОЛНЕН ВНЕ ОЧЕРЕДИ** (2026-12-05) | `cd914e92` Preview/Edit Dashboard + темизация по финальному DOM, `65b7dd09`. `ProfilePage` и `SecurityTab` в пересчёте отсутствуют; мини-спецификация Спринта 6 уже описывает новый DOM. |
+| **J** (снятие Bootstrap) | **НЕ НАЧАТ** | `bootstrap.min.css` в `main.jsx:4`; `bootstrap ^5.3.8`, `react-bootstrap ^2.10.10` в `package.json`; 30 файлов импортируют RB. Уточнение критерия: динамические `style={...}` (`ForumBackground`, `Skeleton`, `GateFormShell`, `ProviderButtons`) — легитимные исключения; считать надо `style={{`. |
+
+**Сделано вне плана (существенно).** Вне спринтов A–J за 2026-11-18…12-09 (289 коммитов) добавлены целые воркстримы, повлиявшие на остаток миграции:
+
+- **Live surface audit F-01…F-23** (`AUDIT_LIVE_SURFACE.md`, `PLAN_LIVE_AUDIT_FIXES.md`, `AUDIT_LIVE_UPDATE_BUGS.md`): скелетоны, AuthorRef DTO как единый источник автора, живые обновления B-01…B-06, goLast-скролл, underline-скоупинг. Часть темы — мигрировались скелетоны по ходу.
+- **Инлайн-форма ответа** (`DONE_INLINE_FLOATING_REPLY_FORM.md`, 2026-11-23…Dec): портал-инлайн composer, тосты вместо навигации — это развитие Спринта A, не отдельный спринт.
+- **Рост админки** (основная масса коммитов ноября–декабря): Visits & Activity Dashboard + IP dossier/bans (`DONE_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md`), Web Push + PWA (`DONE_Web Push.md`), Forum Assets tab, Custom HTML footer, audit-log реорг полностью (CP-1…CP-5, `SPEC_REFACTOR_AUDIT_LOGS.md` → Archive), Smiles/Stickers + Post Reactions (`PLAN_POST_REACTIONS_AND_SMILES_ADMIN.md`), Admin Backups (план, `PLAN_Admin_Backups.md`), Default Settings и design surfaces. Новые табы в основном рождены чистыми на `.ui-*` (VisitsTab, AssetsTab, PushSettingsTab, GatePagesSettings, SmilesTab, ReactionsManager), но дали **новый долг**: `AdminSecretsSettings` (0/113), `AuditDetailsModal` (20/159), `SkeletonDebugPage` (32/21, дев-страница с таблицей).
+- **Topic/post extended settings** (`DONE_TOPIC_AND_POST_EXTENDED_SETTINGS.md`, 2026-12-07…08): per-topic/per-post настройки, спойлеры, game-режим, dice-enforcement в BBCode/редакторах.
+- **Gate pages + OAuth providers** (`PLAN_Gate_Pages_Whitelist_Leak.md`, 2026-12-09, спринты 1–7 gate-плана): server-side admission, `/gate` bootstrap, `GateShell`/`GateFormShell`, кастомизация gate-страниц в админке, каталог auth-провайдеров (Telegram и др.), no-flash boot, preloader. Перекрывает white-wall часть старого Спринта F; новые файлы — на `.ui-*`, чисты, кроме динамического `style={}` в `GateFormShell`.
+- **Прочее мимо плана**: ConfirmEmailChange flow (2026-12-06), RawHtml с исполнением скриптов (`fe76e68d`), Cross-tab sync (BroadcastChannel), motion polish (токены анимации, 2026-12-01), custom spinner с загрузкой в админку (замена Bootstrap-спиннеров), общий `Button` и `CustomSelect` как первые нативные примитивы, enforcement-проверки в `npm test` (shared-ui, no-raw-modal, eslint-запрет сырого `<Modal>`).
+
+**Что осталось (приоритетный остаток на 2026-12-09).** Спринт C (Members + скелетон), Спринт E (DM), Спринт H (AdminPage: 5 таблиц + табы; EmailTemplates, TransferRootModal, `AdminSidebar`-RB в конце), DraftsPage из D, хвосты B (EmptyState, ForumModal, бейджи, Tabs), хвосты F (ForgotPasswordForm, AuthModal, logout-модалки), точечный остаток G (BBCode инлайн-данные, RichEditor-имена классов), п.5 Спринта A (пагинация категории) + мёртвый `.forum-item--topic`, новые долги вне исходного списка (`AdminSecretsSettings`, `AuditDetailsModal`, `SkeletonDebugPage`, `ErrorCard` 7/61 и `EmailVerificationBanner` 0/52 — в аудите 2026-11-17 были «не начато», прогресса нет). Спринт J — последним, после всего выше.
 
 ---
 
@@ -427,7 +461,9 @@ Bootstrap-класс — это не магия, а готовое CSS-прав�
 > Цифры в скобках — остаток на 2026-11-17 (инлайн `style={` / Bootstrap-утилиты + react-bootstrap-теги, по аудиту; инлайн перепроверены на HEAD `2e574979`). Админка пересчитана 2026-11-18 (HEAD `68bb9bc`) — цифры в Спринте H свежие, метод в подразделе «Пересчёт админки 2026-11-18». Утилиты для страниц авторизации — приближённые, перепроверь `grep` перед работой.
 > Соответствие старой нумерации: Этап 1 (главная+каркас) — готов, кроме хвоста (спринт B). Этап 2 (категория+списки) — готов. Этап 3 (топик) — готов, кроме хвоста (спринт A). Этап 4 Members — спринт C. Этап 5 Profile — спринт I (последним). Этап 6 списки — готовы. Этап 7 (уведомления/сообщения/auth/админка + снятие Bootstrap) — спринты D, E, F, H, J.
 
-### Спринт A — Хвост Этапа 3: редактор топика
+### Спринт A — Хвост Этапа 3: редактор топика — ✅ ВЫПОЛНЕН (2026-11-20), кроме п.5
+
+> **Факт**: `e497e260`, `978f6548`, `34ab2c5d`, `2b8c36de`; строки категории сведены к `TopicRow`. Осталось: п.5 (пагинация категории — всё ещё `<nav id="forum-pagination-bottom" class="forum-view-pagination">`, `CategoryPage.jsx:317`) и мёртвый CSS `.forum-item--topic` в `forum-index.css`. Подробности — «Актуализация 2026-12-09» в журнале.
 
 Файлы: `src/components/topic/TopicReplyComposer.jsx` (5 / 89), `src/components/topic/PostInlineEditor.jsx` (1 / 40), `src/components/topic/TopicModalsContainer.jsx` (1 / 61). Плюс сведение строк категории и пагинации (ниже).
 SPEC: `markdowns/SPEC_forum-topic-view-theme-dom.md`. Контракты `.topic-reply*` / `.topic-post-editor*` уже готовы в CSS.
@@ -441,7 +477,9 @@ SPEC: `markdowns/SPEC_forum-topic-view-theme-dom.md`. Контракты `.topic
 
 Критерий готовности: в трёх файлах — 0 `style={{`, 0 `react-bootstrap`; строки категории — один компонент; `npm run build` + `npm test` без новых падений.
 
-### Спринт B — Хвост Этапа 1: общие атомы
+### Спринт B — Хвост Этапа 1: общие атомы — ⚠️ ПОЧТИ ВЫПОЛНЕН (2026-12-08)
+
+> **Факт**: пп.1, 2, 3, 8, 9 закрыты (`5beeca27`, `fba47d30`, `68342f40`, `55769e79`). Осталось: п.4 (`ForumRoleBadge`/`ForumCharacterBadge`/`ForumAuthorAvatar` — RB `Badge`/`Image` местами), п.5 частично (`ForumTabs` без RB, остались Bootstrap-имена классов), п.6 (`ForumEmptyState` — всё ещё Bootstrap `Card`), п.7 (`ForumModal` — обёртка над RB `Modal`; санкционированный единственный остаток, ESLint это фиксирует).
 
 Порядок внутри спринта — сверху вниз, не перемешивать:
 1. **ForumPagination.jsx** — react-bootstrap `Pagination` (6 тегов) → нативные `button`/`a` с `.forum-pagination` (CSS уже есть в `forum-pagination.css`). Модификаторы `.forum-pagination-view` / `.forum-pagination-topic` не трогать — это только расположение.
@@ -456,7 +494,9 @@ SPEC: `markdowns/SPEC_forum-topic-view-theme-dom.md`. Контракты `.topic
 
 Критерий готовности: `grep -r "react-bootstrap" src/components/common src/components/layout` — 0; в `Navbar.jsx` — 0 `style={{`.
 
-### Спринт C — MembersPage
+### Спринт C — MembersPage — ⏳ НЕ НАЧАТ
+
+> **Факт**: 11 / 164, таблица участников на месте. Заодно — `MembersRowSkeleton` (1 / 35).
 
 Файл: `src/pages/MembersPage.jsx` (11 / 149, 1 таблица).
 SPEC: `markdowns/SPEC_forum-and-members-theme-dom.md`, разделы 17–37 + мини-спецификация в приложении.
@@ -469,27 +509,35 @@ SPEC: `markdowns/SPEC_forum-and-members-theme-dom.md`, разделы 17–37 + 
 
 Ловушки: `.members-table-*` в `index.css:507–566` живёт для этой страницы — переносить в модуль, а не удалять молча; `data-label` для мобильных подписей.
 
-### Спринт D — NotificationsPage + DraftsPage + TopicFormPage (по одной)
+### Спринт D — NotificationsPage + DraftsPage + TopicFormPage (по одной) — ⚠️ ЧАСТИЧНО
+
+> **Факт**: NotificationsPage — готово (`d00eb575`, 2026-12-03); TopicFormPage — готово внутри Спринта A (`34ab2c5d`); DraftsPage — не начата (3 / 93).
 
 1. **NotificationsPage.jsx** (0 / 0 — готово): `Container`/`Card`/`Badge`/`Button`/`Row`/`Col` из react-bootstrap → нативные элементы + именные классы в `notifications.css`; все цвета — через токены `--notif-*` в `theme-variables.css` (три темы). Отклонения от мини-спецификации приложения (она описывает старый DOM): вкладок `user`/`admin` на странице больше нет; имена классов сохранены (`.notification-card`, `.unread-notif`/`.read-notif`), а не `.notification-item` + `.is-read`/`.is-unread`. Общие компоненты (`ForumBreadcrumbs`, `ForumPagination`, `ForumEmptyState`) не трогались — их внутренности на Bootstrap остаются хвостом спринта B.
 2. **DraftsPage.jsx** (3 / 91): карточки черновиков (Bootstrap `Card` → `section`; legacy `.forum-group-card` — проверить, прежде чем трогать). Поведение не трогать: Guest-автор никогда, маска сохраняется при публикации.
 3. **TopicFormPage.jsx** (0 / 86): форма создания темы; `RichEditor` внутри — не трогать сам редактор (спринт G); submit/cancel.
 
-### Спринт E — DirectMessages + MessagesPage
+### Спринт E — DirectMessages + MessagesPage — ⏳ НЕ НАЧАТ
+
+> **Факт**: `DirectMessages` 33 / 187; `MessagesPage` 0 / 6.
 
 Файлы: `src/components/dm/DirectMessages.jsx` (33 / 169), `src/pages/MessagesPage.jsx` (0 / 10).
 Мини-спецификация в приложении.
 
 Шаги: `.dm-container`, режимы inbox/chat; список диалогов (`.is-active` / `.is-unread`, unread-badge); сообщения sent/received; ввод + отправка; мобильный переход sidebar↔chat.
 
-### Спринт F — Auth + служебные страницы
+### Спринт F — Auth + служебные страницы — ⚠️ В ОСНОВНОМ ВЫПОЛНЕН
+
+> **Факт**: state pages на `.ui-state-page` (`00382751`, 2026-12-08); формы Login/Register/Confirm* чисты. White-wall часть перекрыта gate-воркстримом 2026-12-09 (`PLAN_Gate_Pages_Whitelist_Leak.md`). Осталось: `ForgotPasswordForm` (0 / 35), `AuthModal` (0 / 24), logout-модалки (по 1 / 19).
 
 Файлы: `src/pages/LoginPage.jsx` (1 / ~21), `src/pages/RegisterPage.jsx` (1 / ~17), `src/pages/PendingPage.jsx` (2 / ~16), `src/pages/BannedPage.jsx` (2 / ~13), `src/components/auth/LoginForm.jsx` (2 / ~51), `src/components/auth/RegisterForm.jsx` (2 / ~61).
 Мини-спецификации в приложении.
 
 Шаги: `.auth-card` / `.auth-form` / `.auth-field` / `.auth-submit` / `.auth-link`; white wall (`whitelistMode` + `maintenance-message`); `.system-page` / `.system-card` / `.system-title` / `.system-message` / `.system-actions`.
 
-### Спринт G — BBCode + RichEditor (отдельный воркстрим)
+### Спринт G — BBCode + RichEditor (отдельный воркстрим) — ⚠️ ЧАСТИЧНО
+
+> **Факт**: BBCode — утилит 0 (было 92; `aae9d156`, `d5d5abd2`), осталось 24 `style={` пользовательских данных; RichEditor — 5 / 18 (было 20 / 510), остаток — имена `.form-control/.form-select` в модалках и точечные инлайн-данные. Таблица хоткеев переведена (`<table>` нет).
 
 Файлы: `src/components/common/BBCode.jsx` (28 / 92, 4 raw `<table>`), `src/components/common/RichEditor.jsx` (20 / 510, 1 таблица hotkeys).
 
@@ -502,7 +550,9 @@ SPEC: `markdowns/SPEC_forum-and-members-theme-dom.md`, разделы 17–37 + 
 4. Overflow-меню (56 пунктов) — `<a>` против `as="button"`: решить, не сломав `.post-content a` (см. шаг 9). То же — для mask-picker.
 5. Тулбар, кнопки форматирования, состояния disabled/active — по плейбуку.
 
-### Спринт H — AdminPage (ПОСЛЕДНИМ)
+### Спринт H — AdminPage (ПОСЛЕДНИМ) — ⏳ НЕ НАЧАТ, кроме DesignsTab
+
+> **Факт**: `AdminPage` 33 / 751, все 5 таблиц `<Table hover responsive>` на месте. `DesignsTab` — готово вне очереди (свой грид, 0 RB). Дополнительно в спринт вошли новые долги: `AdminSecretsSettings` (0 / 113), `AuditDetailsModal` (20 / 159), `SkeletonDebugPage` (32 / 21).
 
 Файлы: `src/pages/AdminPage.jsx` (52 / 701, 5 таблиц, 81 тег), `src/components/admin/DesignsTab.jsx` (0 / 67), `src/components/admin/EmailTemplatesSettings.jsx` (4 / 109), `src/components/modals/TransferRootModal.jsx` (0 / 43, модалка передачи рута, вызывается из админки).
 SPEC: `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md` + мини-спецификация в приложении (целевой DOM — Спринт 12). Свежие цифры и метод пересчёта — подраздел «Пересчёт админки 2026-11-18».
@@ -528,7 +578,9 @@ SPEC: `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md` + мини-специ
 - Табы переключаются через конфиг навигации (`adminNavigation.js`); не возвращать табы в `AdminPage` (старый `Nav` удалён реоргом).
 - После каждого таба: `npm run build` + `npm test` + визуальная проверка таба (десктоп + ≤768px).
 
-### Спринт I — ProfilePage (ПОСЛЕДНИМ)
+### Спринт I — ProfilePage (ПОСЛЕДНИМ) — ✅ ВЫПОЛНЕН ВНЕ ОЧЕРЕДИ (2026-12-05)
+
+> **Факт**: `cd914e92` — Preview/Edit Dashboard + темизация по финальному DOM, `65b7dd09` — фиксы. Цифры ниже — по СТАРОМУ DOM, страница и `SecurityTab` в пересчёте 2026-12-09 отсутствуют.
 
 Файлы: `src/pages/ProfilePage.jsx` (35 / 763, 1 таблица), `src/components/profile/SecurityTab.jsx` (3 / 171) — цифры по СТАРОМУ DOM.
 SPEC: `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md` — governing document for the new DOM. Мини-спецификация в приложении (Спринт 6) описывает старый DOM и переписывается после реорга.
@@ -539,7 +591,9 @@ SPEC: `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md` — governing docum
 
 Темизация (по финальному DOM): предпросмотр — карточка + табы about / characters / reputation / posts; дашборд — сайдбар + атомарные карточки (account, characters, preferences, notifications, security, moderation). Reputation history → grid. Формы настроек: поведение сида по серверным значениям не трогать. Аватар — загрузка отдельным эндпоинтом (не смешивать с профилем).
 
-### Спринт J — Снятие Bootstrap
+### Спринт J — Снятие Bootstrap — ⏳ НЕ НАЧАТ
+
+> **Факт**: `bootstrap.min.css` в `main.jsx:4`; обе зависимости в `package.json`; 30 файлов импортируют `react-bootstrap`. Критерий уточнён: динамические `style={...}` (`ForumBackground`, `Skeleton`, `GateFormShell`, `ProviderButtons`) — легитимные исключения, считать надо `style={{`.
 
 Только когда `grep` даёт 0 по всем трём проверкам:
 
