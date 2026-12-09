@@ -60,7 +60,7 @@ check(
   'backgroundUrl must never apply inside the modal (the dialog owns its surface)',
 );
 check(
-  /<GateFormShell page=\{gatePageKey\} inModal>/.test(modal),
+  /<GateFormShell page=\{gatePageKey\} inModal/.test(modal),
   'AuthModal must render the shared GateFormShell (one form wrapper everywhere)',
 );
 check(
@@ -70,8 +70,8 @@ check(
 
 // ── Terms: register page only, URL wins over HTML ───────────────────────
 check(
-  /page === 'register' && \(cfg\.termsHtml \|\| cfg\.termsUrl\)/.test(formShell),
-  'the terms consent renders only on the register page and only when terms are configured',
+  /!suppressTerms && page === 'register' && \(cfg\.termsHtml \|\| cfg\.termsUrl\)/.test(formShell),
+  'the terms consent renders only on the register page, only when configured, and never twice when the two-step form owns it',
 );
 
 // ── The editor never accepts a typed image URL ──────────────────────────

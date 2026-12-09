@@ -768,6 +768,24 @@ export const AuthProvider = ({ children }) => {
         console.warn('[loginWithGoogle] could not apply pending nickname', nickErr);
       }
     }
+    // Deliver the step-1 “message to the admin” for a registration that
+    // went through a provider. The email path carries this in the register
+    // call; OAuth creates the account inside PocketBase, so the pending
+    // message used to be discarded here. Sprint 5 posts it exactly once
+    // (server-side freshness + flag) and never lets a failure block entry.
+    if (isRegistering) {
+      const pendingMessage = sessionStorage.getItem(makeStorageKey('pending_message', 'guest'));
+      if (pendingMessage && pendingMessage.trim()) {
+        try {
+          await sendApi('/api/aerun/auth/registration-message', {
+            method: 'POST',
+            body: { message: pendingMessage.trim() }
+          });
+        } catch (messageErr) {
+          console.warn('[loginWithGoogle] could not deliver pending registration message', messageErr);
+        }
+      }
+    }
     // One-time seed for a brand-new Google account (same contract as the
     // email path): the OAuth flow has no settings body, so the guest-side
     // theme/language snapshotted before the redirect are applied here — but

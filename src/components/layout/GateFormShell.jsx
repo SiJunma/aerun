@@ -32,6 +32,11 @@ import TermsConsent from '../auth/TermsConsent';
  *   onTermsConsent  register only: consent state lifted to the two-step
  *                   registration (Sprint 5); rendered only when the page
  *                   config carries terms (Sprint 4 step 1)
+ *   termsChecked    register only: controlled consent value for the
+ *                   two-step machine; omitted = the consent owns its state
+ *   suppressTerms   register only: the form renders its own controlled
+ *                   consent on step 1 (Sprint 5); the shell must not add
+ *                   a second checkbox below the form
  *   children        the form/content itself
  */
 const GateFormShell = ({
@@ -41,6 +46,8 @@ const GateFormShell = ({
   warning = false,
   inModal = false,
   onTermsConsent,
+  termsChecked,
+  suppressTerms = false,
   children,
 }) => {
   const { gate, settings } = useAuth();
@@ -110,11 +117,12 @@ const GateFormShell = ({
         </p>
       )}
       {children}
-      {page === 'register' && (cfg.termsHtml || cfg.termsUrl) && (
+      {!suppressTerms && page === 'register' && (cfg.termsHtml || cfg.termsUrl) && (
         <TermsConsent
           termsHtml={cfg.termsHtml || ''}
           termsUrl={cfg.termsUrl || ''}
           onConsentChange={onTermsConsent}
+          checked={termsChecked}
         />
       )}
       {customHtml && (

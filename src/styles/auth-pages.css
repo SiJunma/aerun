@@ -126,6 +126,36 @@
   margin-bottom: 1rem;
 }
 
+/* ── Two-step registration (Sprint 5) ───────────────────────────────────── */
+
+.register-form__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  text-align: left;
+}
+
+.register-form__edit {
+  flex-shrink: 0;
+}
+
+.register-form__next-hint {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+/* Modal registration stays compact and centred (decision in Sprint 5
+ * step 1): no side-image split is forced here — GateFormShell owns the
+ * wider split surface, this class only keeps the form's own rhythm. */
+.register-form--modal .auth-form__title {
+  font-size: 1.75rem;
+}
+
 /* ── Terms consent (register page, Sprint 4) ────────────────────────────── */
 
 .terms-consent {

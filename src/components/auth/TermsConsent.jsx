@@ -16,10 +16,13 @@ import { useI18n } from '../../contexts/I18nProvider';
  *   termsUrl          external absolute URL to the terms
  *   onConsentChange   (checked: boolean) => void — lifted by the caller
  *                     so Sprint 5's step machine can gate "Next" on it
+ *   checked           optional controlled value (Sprint 5 step machine);
+ *                     omitted = the consent keeps its own state
  */
-const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange }) => {
+const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange, checked: controlledChecked }) => {
   const { t } = useI18n();
-  const [checked, setChecked] = useState(false);
+  const [internalChecked, setInternalChecked] = useState(false);
+  const checked = controlledChecked ?? internalChecked;
   const [expanded, setExpanded] = useState(false);
 
   const hasTerms = Boolean(termsHtml || termsUrl);
@@ -27,7 +30,7 @@ const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange }) => {
 
   const handleChange = (event) => {
     const next = event.target.checked;
-    setChecked(next);
+    if (controlledChecked === undefined) setInternalChecked(next);
     onConsentChange?.(next);
   };
 

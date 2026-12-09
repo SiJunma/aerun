@@ -52,8 +52,8 @@ const RegisterPage = () => {
   // /register -> / -> /login behind the wall.
 
   return (
-    <GateFormShell page="register">
-      <RegisterForm />
+    <GateFormShell page="register" suppressTerms>
+      <RegisterForm registerAs="page" />
       <div className="auth-page-footer">
         <span className="auth-page-footer__muted">{t('auth.already_have_account')}</span>
         <Link to="/login" className="auth-page-footer__link">

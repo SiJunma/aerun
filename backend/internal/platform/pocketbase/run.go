@@ -424,6 +424,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 
 	// Sprint 2 identity commands.
 	group.POST("/auth/register", registerHandler)
+	group.POST("/auth/registration-message", registrationMessageHandler).BindFunc(enforceIdempotency)
 	group.POST("/auth/resend-verification", resendVerificationHandler).BindFunc(enforceIdempotency)
 	group.GET("/admin/users", adminListUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)

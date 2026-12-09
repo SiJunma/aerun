@@ -67,7 +67,7 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
       bodyClassName="px-4 pb-4 pt-0"
       contentClassName="shadow-lg rounded-4 overflow-hidden bg-card"
     >
-      <GateFormShell page={gatePageKey} inModal>
+      <GateFormShell page={gatePageKey} inModal suppressTerms={gatePageKey === 'register'}>
         {mode === 'login' ? (
             <>
               <LoginForm onSuccess={onHide} onForgotPassword={() => setMode('forgot_password')} />
@@ -88,7 +88,7 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
             <ForgotPasswordForm onSuccess={onHide} onBackToLogin={() => setMode('login')} />
           ) : (
             <>
-              <RegisterForm onSuccess={onHide} />
+              <RegisterForm onSuccess={onHide} registerAs="modal" />
               <div className="mt-4 text-center small border-top pt-3">
                 <span className="text-muted">{t('auth.already_have_account')}</span>
                 <Button
