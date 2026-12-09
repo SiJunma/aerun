@@ -1,18 +1,20 @@
-> **Current status (2026-11-25): local serve WIRED and verified end-to-end.**
-> Go 1.27.0 + PocketBase v0.40.4 installed; `go build ./...`, `go vet ./...` and
-> `go test ./...` pass. The entry point now bootstraps and serves
-> programmatically via `apis.Serve` (migrations apply, health self-probe passes,
-> graceful shutdown on Ctrl+C). Verified live on 127.0.0.1:8090: health JSON,
+> **Current status (2026-12-08): local serve WIRED and verified end-to-end.**
+> Go 1.27 + PocketBase v0.40.4; `go build ./...`, `go vet ./...` and
+> `go test ./...` pass. The entry point bootstraps and serves
+> programmatically via `apis.Serve` (migrations apply, health self-probe passes).
+> Stop the local backend with `npm run dev:backend:stop` — Ctrl+C does not stop
+> it once it is serving (it only honours termination signals during the 15 s
+> startup window). Verified live on 127.0.0.1:8090: health JSON,
 > `/_/` dashboard, PB CORS per-origin echo with allowlist enforcement (204
 > preflight, no header for disallowed origins), `idempotency_keys` migration
 > applied. First run opens/prints a superuser installer URL
 > (`/_/#/pbinstall/<token>`, valid 30 min) — create your admin there.
 > Remaining gaps: production absolute data paths and no-mail-route enforcement
-> (Sprint 2 guardrail), dedicated read-only export identity (Sprint 8), domain
-> APIs (auth/forum/messaging/…, Sprint 2+). CI (gofmt/build/vet/test) is wired
-> in `.github/workflows/backend.yml`. Note: CLI arguments are rejected, so
-> `superuser upsert` is unreachable; use the installer URL on a fresh `pb_data`
-> (or delete `pb_data/` to regenerate it).
+> (Sprint 2 guardrail), dedicated read-only export identity (Sprint 8).
+> The domain APIs (auth/forum/messaging/…) are implemented — see below.
+> CI (gofmt/build/vet/test) is wired in `.github/workflows/backend.yml`.
+> Note: CLI arguments are rejected, so `superuser upsert` is unreachable; use
+> the installer URL on a fresh `pb_data` (or delete `pb_data/` to regenerate it).
 > See `tools/migration/README.md` for the independently tested Node tools.
 > PocketBase imports are allowed in the platform adapter AND schema migrations,
 > not in future domain packages. Domain APIs (auth/forum/messaging/…) remain
@@ -38,16 +40,34 @@ healthy server with applied migrations and no production secrets.
 
 ## Run locally (no secrets required)
 
-PowerShell, from `backend/`:
+From the repository root (same command on every OS):
+
+```bash
+npm run dev:backend
+```
+
+It builds the backend, starts it detached in the background, and waits for the
+health check; logs go to `backend/.local-run/stdout.log` and `stderr.log`.
+Stop it with `npm run dev:backend:stop`. See `README.md` (Getting Started) for
+the full first-launch walkthrough.
+
+Direct alternative, from `backend/`:
 
 ```powershell
-$env:AERUN_ENV='local'
+$env:AERUN_ENV='local'   # PowerShell
 $env:AERUN_LISTEN='127.0.0.1:8090'
 go run ./cmd/aerun
 ```
 
-> The listener is the validated loopback `AERUN_LISTEN`; the process serves
-> until interrupted (Ctrl+C triggers a graceful shutdown).
+```bash
+AERUN_ENV=local AERUN_LISTEN=127.0.0.1:8090 go run ./cmd/aerun   # sh/bash
+```
+
+> The listener is the validated loopback `AERUN_LISTEN`. The process serves
+> until stopped: Ctrl+C does not stop it once it is serving (it only honours
+> termination signals during the 15 s startup window), so stop a directly
+> launched backend by port — `lsof -ti:8090 | xargs kill -9` (macOS/Linux) —
+> or use the `npm run dev:backend:stop` launcher command instead.
 
 The process fails startup when command-line flags are used; this keeps one
 configuration path between local and VPS deployments.
@@ -379,8 +399,10 @@ passes against a stream that is open and permanently silent.
 - `GET /api/aerun/admin/outbox-events` — keyset-paginated outbox events for staff visibility (`view_audit_log` permission: root/admin).
 - `POST /api/aerun/admin/outbox-events/:id/retry` — reset failed outbox event to pending (`view_audit_log` permission).
 
-`AERUN_MAIL_MODE`: `disabled` (default; local development and tests) queues
-mail without sending it, and `smtp` enables real delivery. In `smtp` mode a
+`AERUN_MAIL_MODE`: `dashboard` (default) leaves mail control to the PocketBase
+admin UI (Settings > Mail settings), which is the source of truth for both the
+Enabled flag and the relay credentials; `disabled` queues mail without sending
+it, and `smtp` enables real delivery. In `smtp` mode a
 complete relay is **mandatory** — the process refuses to start on a missing
 host/port/sender, because a mode that claims email is configured while every
 send fails would surface only as a permanently bounced verification link:
@@ -730,8 +752,9 @@ any bulk content import.
 
 ## Current limitations
 
-- Outgoing email is off by default (`AERUN_MAIL_MODE=disabled`) and enabled by
-  configuring a relay; see the `AERUN_MAIL_MODE` section above. One caveat before
+- Outgoing email is controlled by `AERUN_MAIL_MODE` (`dashboard` by default —
+  the PocketBase admin UI decides whether mail is sent) and enabled for real
+  delivery by configuring a relay; see the `AERUN_MAIL_MODE` section above. One caveat before
   turning it on: the relay password is stored inside the settings JSON in
   `pb_data`, so keep `pb_data` out of repositories and shared backups (same
   caveat as the Google client secret). The auth templates are Aerun-branded, but

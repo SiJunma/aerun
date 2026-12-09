@@ -1,44 +1,44 @@
-# RUNBOOK.md — операционный справочник
+# RUNBOOK.md — operations reference
 
-> **Статус:** актуально (2026-11-02). Команды деплоя — `DEPLOY.md`; развёртывание с нуля — `NEW_INSTANCE.md`.
+> **Status:** current (2026-12-08). Deploy commands — `DEPLOY.md`; deploying from scratch — `NEW_INSTANCE.md`.
 
-## Локально
+## Locally
 
-| Симптом / задача | Действие |
+| Symptom / task | Action |
 |---|---|
-| Жив ли бэкенд | открыть `http://127.0.0.1:8090/api/aerun/health` → `"status": "ok"` |
-| Перезапустить бэкенд | `npm run dev:backend` (сам убьёт старый процесс) |
-| Остановить | `npm run dev:backend:stop` |
-| Логи бэкенда | `backend/.local-run/stdout.log`, `stderr.log` |
-| Порт 8090 занят | `npm run dev:backend:stop`, затем `npm run dev:backend` |
-| Логи фронт-сборки | вывод `npm run dev` (Vite) |
+| Is the backend alive | open `http://127.0.0.1:8090/api/aerun/health` → `"status": "ok"` |
+| Restart the backend | `npm run dev:backend` (stops the old process itself) |
+| Stop it | `npm run dev:backend:stop` (the backend runs detached — closing the terminal or Ctrl+C does not stop it) |
+| Backend logs | `backend/.local-run/stdout.log`, `stderr.log` |
+| Port 8090 busy | `npm run dev:backend:stop`, then `npm run dev:backend` |
+| Frontend build logs | output of `npm run dev` (Vite) |
 
-## Прод (VPS)
+## Production (VPS)
 
-| Задача | Команда |
+| Task | Command |
 |---|---|
-| Жив ли прод | `python deploy.py health` (безопасно; терпит просроченный сертификат) |
-| Статус сервиса + коммит на VPS | `python deploy.py status` |
-| Перезапуск сервиса | `python deploy.py restart` |
-| Логи сервиса | `ssh deploy@<vps> journalctl -u aerun.service -f` |
-| Бэкап БД | `python deploy.py db backup` |
-| Скачать бэкап БД с VPS на свой компьютер | `python deploy.py backup` (новейший; `--file <имя>` — конкретный, `--out <путь>` — свой путь) |
-| Применить миграции | `python deploy.py db migrate` (рестарт; обычно не нужно — применяются при старте) |
-| Восстановить БД | `python deploy.py db restore --file ~/project/pb_data-backup-<дата>.tgz` (спросит подтверждение, остановит сервис) |
-| Подтянуть git без заливки | `python deploy.py sync` |
+| Is production alive | `python deploy.py health` (safe; tolerates an expired certificate) |
+| Service status + commit on the VPS | `python deploy.py status` |
+| Restart the service | `python deploy.py restart` |
+| Service logs | `ssh deploy@<vps> journalctl -u aerun.service -f` |
+| Back up the DB | `python deploy.py db backup` |
+| Download a DB backup from the VPS to your computer | `python deploy.py backup` (newest; `--file <name>` — a specific one, `--out <path>` — your own path) |
+| Apply migrations | `python deploy.py db migrate` (restart; usually not needed — they apply on start) |
+| Restore the DB | `python deploy.py db restore --file ~/project/pb_data-backup-<date>.tgz` (asks for confirmation, stops the service) |
+| Pull git without uploading | `python deploy.py sync` |
 
-## Типовые инциденты
+## Typical incidents
 
-| Симптом | Что делать |
+| Symptom | What to do |
 |---|---|
-| `deploy.py health` ок, сайт не открывается | сертификат: скрипт терпит просроченный серт, браузер — нет |
-| `203/EXEC` в журнале сервиса | на VPS попал Windows-бинарь — перезапустить `deploy --only backend` (ELF-проверка отсеет) |
-| Красный CI-отчёт | `git fetch origin ci-report && git show origin/ci-report:report.json`; чинить, пушить, перечитать |
-| Письма не уходят | `AERUN_MAIL_MODE`/SMTP-переменные; очередь: `GET /admin/outbox-events`, retry `POST /admin/outbox-events/{id}/retry` |
-| Ошибки 5xx у пользователей | собрать `X-Request-ID` из ответа, искать в логах; ошибки несут `data.retryable` |
+| `deploy.py health` ok, site does not open | certificate: the script tolerates an expired cert, the browser does not |
+| `203/EXEC` in the service journal | a Windows binary got onto the VPS — restart `deploy --only backend` (the ELF check filters it out) |
+| Red CI report | `git fetch origin ci-report && git show origin/ci-report:report.json`; fix, push, re-read |
+| Emails do not go out | `AERUN_MAIL_MODE`/SMTP variables; queue: `GET /admin/outbox-events`, retry `POST /admin/outbox-events/{id}/retry` |
+| Users see 5xx errors | collect `X-Request-ID` from the response, search the logs; errors carry `data.retryable` |
 
-## Регламент
+## Rules
 
-- Бэкап перед любыми ручными операциями с БД.
-- Миграции руками не запускать без явной просьбы владельца.
-- Секреты не выносить в чат/логи; `.env` и `pb_data` — вне репозитория и публичных бэкапов.
+- Back up before any manual database operations.
+- Do not run migrations by hand without an explicit request from the owner.
+- Do not put secrets in chat/logs; `.env` and `pb_data` stay out of the repository and public backups.

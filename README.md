@@ -32,7 +32,7 @@ It keeps the **familiar, structured, category-driven forum experience** that com
 | **Resource Footprint**| Low, but bloated by JS | High (Node.js/Ruby + MongoDB/Redis) | **Ultra-Low** (Go + Single SQLite binary) |
 | **RPG Mechanics** | Third-party JS scripts | Non-existent / Custom plugins required | **Native** (Masks, Dice, Economy in core) |
 | **Theme Customization**| Fragile CSS overrides | Complex template systems | **Theme Sandbox** (Isolated Storybook-like preview) |
-| **Deployment** | Legacy PHP hosting | Heavy container setups | **One-Click CLI** / Single Executable |
+| **Deployment** | Legacy PHP hosting | Heavy container setups | **Single Executable** (Go + SQLite; one-click CLI installer planned, see Roadmap) |
 | **Monetization** | Intrusive ads / Ransom fees | Varies | **100% Free & Open Source (MIT)** |
 
 ## ✨ Key Features
@@ -84,14 +84,32 @@ It keeps the **familiar, structured, category-driven forum experience** that com
 
 ## ⚙️ Getting Started (Local Development)
 
-### Prerequisites
-* **Node.js** 20.19+ or 22.12+
-* **Go** 1.27+
-* Git
+This guide assumes no prior experience with the project: every tool is installed from scratch, every command is given verbatim, and every step says what you should see on screen when it worked.
 
-PocketBase is compiled into the Go backend; it does not need to be installed
-separately. A clean local launch also works without an `.env` file or any
-secrets.
+You will run **two servers at the same time** — the backend (Go, port 8090) and the frontend (Vite, port 5173). The backend runs detached in the background (its terminal is free once it starts; its logs go to files), so you only need one terminal window for the frontend.
+
+### Prerequisites
+
+| Tool | Minimum version | Where to get it |
+| :--- | :--- | :--- |
+| **Git** | any recent version | [git-scm.com/downloads](https://git-scm.com/downloads) — on Windows install **Git for Windows** (it also gives you Git Bash); on macOS `xcode-select --install` or `brew install git`; on Linux use your package manager, e.g. `sudo apt install git` (Debian/Ubuntu) |
+| **Node.js** | 20.19+ or 22.12+ (Node 24 also works) | [nodejs.org](https://nodejs.org/) — download the **LTS** installer for your OS; it includes npm |
+| **Go** | 1.27+ | [go.dev/dl](https://go.dev/dl/) — Windows: the `.msi` installer; macOS: the `.pkg` installer (or `brew install go`); Linux: download the tarball and follow the install steps on that page (`tar -C /usr/local -xzf go*.tar.gz`, then add `/usr/local/go/bin` to your `PATH`) |
+
+PocketBase is compiled into the Go backend; it does not need to be installed separately. A clean local launch also works without an `.env` file or any secrets.
+
+**Check that everything is installed** — open a terminal and run:
+
+```bash
+git --version
+node --version
+npm --version
+go version
+```
+
+You should see a version number for each, e.g. `go version go1.27.4 linux/amd64`. If `go version` answers `command not found` (or `'go' is not recognized`), Go is installed but its folder is not in your `PATH`: close and reopen the terminal first (installers update `PATH` only for new terminals); if it still fails, add Go's `bin` folder to `PATH` manually (on the go.dev download page, see "Test your installation" / the `PATH` step for your OS) and check again.
+
+**How to open a terminal:** Windows — Windows Terminal, PowerShell, or Git Bash; macOS — Terminal (or iTerm); Linux — your terminal app (e.g. GNOME Terminal, Konsole). The commands below are the same on every OS; on Windows use PowerShell or Git Bash.
 
 ### Quick Start
 
@@ -103,38 +121,78 @@ secrets.
    npm ci
    ```
 
-2. **Start the backend first.** Keep this terminal open. On Windows, run:
+   Success looks like: `added 356 packages in ...s` and no `ERR!` lines. This downloads the frontend packages (takes well under a minute on a normal connection) and creates the `node_modules/` folder. You only need to run `npm ci` once per fresh clone (and again after pulling updates that change `package-lock.json`).
 
-   ```powershell
+2. **Start the backend** (same command on Windows, macOS and Linux):
+
+   ```bash
    npm run dev:backend
    ```
 
-   If PowerShell blocks `npm.ps1`, use `npm.cmd run dev:backend` instead.
-   On macOS/Linux, run the backend directly:
+   The command builds the backend, starts it detached in the background, and waits until it answers the health check. If an old backend is still running, it is stopped first. The backend logs go to `backend/.local-run/stdout.log` and `stderr.log`.
 
-   ```bash
-   cd backend && go run ./cmd/aerun
+   > **First launch takes a few minutes.** The first build downloads the backend dependencies (PocketBase, SQLite, …) and compiles them — on the first run you will see `go: downloading ...` lines, then the server starts. Later launches reuse the cache and take about 15 seconds. Do not interrupt it while it downloads/compiles.
+
+   The server is ready when you see a line like:
+
+   ```
+   Healthy (try 4/30): env=local
+   Backend ready: http://127.0.0.1:8090/api/aerun/health
    ```
 
-   The server is ready when `http://127.0.0.1:8090/api/aerun/health` returns
-   JSON with `"status": "ok"`. The first launch creates the local SQLite
-   database in `backend/pb_data/` and prints a one-time PocketBase administrator
-   setup URL; open that URL to create the first administrator account.
+   Check it in a browser or with curl: `http://127.0.0.1:8090/api/aerun/health` should return JSON with `"status": "ok"`, e.g. `{"service":"aerun-backend","environment":"local","request_id":"...","status":"ok"}`.
 
-3. **In a second terminal, start the frontend from the repository root:**
+   The first launch creates the local SQLite database in `backend/pb_data/` and prints a one-time PocketBase administrator setup URL; open that URL in a browser to create the first administrator (superuser) account. The URL looks like `http://127.0.0.1:8090/_/#/pbinstall/<token>` and **lives for 30 minutes**. If it expires, delete `backend/pb_data/` and start the backend again to get a fresh one (this also wipes the local database — only do it before you have real content).
+   > Ignore the line `(you can also create your first superuser by running: go run . superuser upsert EMAIL PASS)` printed next to the URL: this process intentionally rejects command-line arguments, so that command fails. Use the installer URL.
+
+   To restart the backend without rebuilding it (you changed only the frontend): `npm run dev:backend -- --no-build`.
+
+3. **In a terminal, start the frontend from the repository root:**
 
    ```bash
    npm run dev
    ```
 
-   In PowerShell with the same execution-policy issue, use `npm.cmd run dev`.
+   Success looks like:
+
+   ```
+   VITE v7.3.1  ready in ... ms
+   ➜  Local:   http://localhost:5173/
+   ```
 
 4. Open the address shown by Vite (normally
    [http://localhost:5173](http://localhost:5173)). The frontend uses the
    local backend at `http://127.0.0.1:8090` by default.
 
-To stop the local backend on Windows, run `npm run dev:backend:stop`. For
-deployment and operational commands, see [DEPLOY.md](DEPLOY.md).
+### First administrator and first member
+
+Creating the PocketBase superuser (step 2) does **not** by itself give you a forum administrator: the forum admin panel needs a forum account with the `root` role, and a fresh database has no forum accounts at all. The first forum administrator is the superuser's forum account, created once like this:
+
+1. In the browser, register a normal forum account on `http://localhost:5173` (sign-up link). Registration works locally, but note: **no verification email is sent** on a local launch (there is no mail server configured), so the new account stays `pending` and unverified and cannot post yet — that is expected.
+2. Open the PocketBase admin panel at `http://127.0.0.1:8090/_/` and log in as the superuser you created in step 2.
+3. Go to the `users` collection, open the account you just registered, and set **Verified** on, **Status** to `active`, and **Role** to `root`. Save.
+4. That account can now log in to the forum, post, and open the forum admin panel.
+
+Without a browser you can do the same with `curl` (advanced): create the superuser with the installer token (`POST /api/collections/_superusers/records` with header `Authorization: Bearer <token from the installer URL>`, body `{"email":"...","password":"...","passwordConfirm":"..."}`), then register via `POST /api/aerun/auth/register`, then — authenticated as the superuser — `PATCH /api/collections/users/records/<user-id>` with `{"verified":true,"status":"active","role":"root"}`.
+
+### Stopping the servers
+
+* **Backend:** run `npm run dev:backend:stop` (same command on every OS). The backend runs detached, so closing the terminal does not stop it, and Ctrl+C does not stop it either — always use the stop command.
+* **Frontend:** press **Ctrl+C** in its terminal (it may take a few seconds to exit).
+
+### Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `go: command not found` / `'go' is not recognized` | Go is not in `PATH` — close and reopen the terminal; if it persists, add Go's `bin` folder to `PATH` (see Prerequisites) and run `go version` to check |
+| `go.mod file not found in current directory` | You ran a Go command from the repository root — the backend lives in `backend/`; use `npm run dev:backend` from the root instead |
+| `bind: address already in use` on port 8090 | The old backend is still running — run `npm run dev:backend:stop` first, then `npm run dev:backend` again (`dev:backend` also stops the old backend itself, so this should not normally happen) |
+| `npm ci` fails with `ERR!` | Check the Node.js version (`node --version` — needs 20.19+/22.12+), delete `node_modules/` and run `npm ci` again; no `--legacy-peer-deps` is needed |
+| `startup rejected ... command-line arguments are not supported` | You passed arguments to the backend (e.g. `superuser upsert`) — the process takes no arguments; configure it only through environment variables (see `backend/.env.example`) or the installer URL |
+| Installer URL expired (30 minutes passed) | Delete `backend/pb_data/` and start the backend again — a fresh installer URL is printed (this wipes the local database) |
+| Registered but cannot post (`403`) | The account is `pending` and unverified — locally no verification email is sent; a superuser must set Verified + Status `active` in the PocketBase admin panel (see "First administrator and first member") |
+
+For deployment and operational commands, see [DEPLOY.md](DEPLOY.md).
 
 ### License
 
