@@ -49,19 +49,34 @@
 }
 
 @media (min-width: 576px) {
-  .ui-container { max-width: 540px; }
+  .ui-container {
+    max-width: 540px;
+  }
 }
+
 @media (min-width: 768px) {
-  .ui-container { max-width: 720px; }
+  .ui-container {
+    max-width: 720px;
+  }
 }
+
 @media (min-width: 992px) {
-  .ui-container { max-width: 960px; }
+  .ui-container {
+    max-width: 960px;
+  }
 }
+
 @media (min-width: 1200px) {
-  .ui-container { max-width: 1080px; }
+  .ui-container {
+    max-width: 1080px;
+  }
 }
+
 @media (max-width: 576px) {
-  .ui-container { padding-right: 8px; padding-left: 8px; }
+  .ui-container {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
 }
 
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
@@ -498,7 +513,7 @@
 
 .ui-mobile-toggle-bar {
   position: sticky;
-  top: 56px;
+  top: 52px;
   z-index: 90;
   display: flex;
   align-items: center;
