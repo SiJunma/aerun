@@ -551,7 +551,8 @@ export const AuthProvider = ({ children }) => {
     // Behind the wall the ONE-SHOT /me at bootstrap already answered; a
     // 30s poll from the wall serves nobody and its guest branch would
     // re-decide admission the gate already settled.
-    if (gateMode === true) return;
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false) return;
     const unsubscribe = subscribeToEffectivePermissions(user?.uid, (me) => {
       // null is the "not asked yet" value from the poll: keep whatever the
       // previous state was rather than locking every control.
@@ -617,8 +618,11 @@ export const AuthProvider = ({ children }) => {
     if (!restored) return;
     // No presence behind the wall at all (plan, decision 3): no member
     // beat, no guest beat, no anonymous counter. The server refuses both
-    // anyway; not sending is the client half of the same rule.
-    if (gateMode === true) return;
+    // anyway; not sending is the client half of the same rule. The guard
+    // is `!== false`, not `=== true`: while the bootstrap is still in
+    // flight (gateMode null) restored effects must not beat either —
+    // the first heartbeat would land behind the wall.
+    if (gateMode !== false) return;
     if (user?.uid) {
       // A member beats as a member. The profile may still be null while the
       // first /me read is in flight — that must NOT fall through to the
@@ -683,7 +687,8 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     // The online list is forum data: behind the wall there is no one to
     // list and /status no longer carries presence for this caller.
-    if (gateMode === true) return undefined;
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false) return undefined;
     return subscribeToOnlineUsers(setActiveUsers);
   }, [gateMode]);
 
@@ -698,7 +703,8 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     // Behind the wall there are no counters to read (and /me/unread-counts
     // is the caller's own data the gate does not serve in this mode).
-    if (gateMode === true || !user?.uid) {
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false || !user?.uid) {
       setDmUnread({ total: 0, conversations: {}, topics: 0, notifications: 0 });
       setUnreadTopicsCount(0);
       return;
@@ -1352,6 +1358,13 @@ export const AuthProvider = ({ children }) => {
   const forumRefreshQueuedRef = useRef(false);
 
   const refreshForumState = useCallback(async (force = false, showLoading = false) => {
+    // The one choke point for forum reads. Refuse unless the gate has
+    // DECIDED admission (gateMode === false): at null the bootstrap has
+    // not landed yet, so asking is exactly the cold-start leak (restored
+    // effects firing before the /gate answer), and at true the wall
+    // refuses anyway. Every caller — effects here, pages via context —
+    // is covered by this one check instead of a guard per call site.
+    if (gateModeRef.current !== false) return;
     const now = Date.now();
     if (!force && now - lastForumRefreshTimeRef.current < FORUM_REFRESH_COOLDOWN_MS) {
       return;
@@ -1422,7 +1435,10 @@ export const AuthProvider = ({ children }) => {
     if (!restored) return;
     // Behind the wall the forum index/stats are refused server-side; do
     // not ask at all (a 403 here would only paint an error state).
-    if (gateMode === true) return;
+    // `!== false` also holds the null window: restored can settle before
+    // the bootstrap lands, and this effect must not ask in between.
+    // (refreshForumState itself refuses too — belt and braces.)
+    if (gateMode !== false) return;
     refreshForumState(true);
   }, [identityKey, refreshForumState, restored, gateMode]);
 
@@ -1467,7 +1483,8 @@ export const AuthProvider = ({ children }) => {
     // Behind the wall there is no realtime stream to listen to and no
     // forum state to refresh: subscribing would only open the signals
     // socket (and its first poll) for a caller the gate refuses anyway.
-    if (gateMode === true) return undefined;
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false) return undefined;
     const triggerDebouncedForumRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         needsForumRefreshOnVisibleRef.current = true;

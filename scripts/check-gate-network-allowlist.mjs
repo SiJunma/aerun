@@ -54,35 +54,44 @@ check(
   'the full /settings + /roles init must start only for an admitted caller',
 );
 check(
-  /if \(gateMode === true\) return;[\s\S]{0,300}?subscribeToEffectivePermissions/.test(auth),
+  /if \(gateMode !== false\) return;[\s\S]{0,300}?subscribeToEffectivePermissions/.test(auth),
   'the /me poll subscription must stay off behind the wall (one-shot /me at bootstrap only)',
 );
 
 // ── Presence: not a single beat behind the wall ─────────────────────────
+// The guards are `gateMode !== false`, not `=== true`: while the bootstrap
+// is in flight gateMode is null, and restored effects must stay silent in
+// that window too — a `=== true` guard let the first heartbeat and the
+// first forum refresh land behind the wall on cold start.
 check(
-  /gateMode === true\) return;[\s\S]{0,500}?initRtdbGuestPresence/.test(auth),
-  'guest presence must never start in gate mode',
+  /gateMode !== false\) return;[\s\S]{0,500}?initRtdbGuestPresence/.test(auth),
+  'guest presence must never start in gate mode (nor in the null bootstrap window)',
 );
 check(
-  /gateMode === true\) return;[\s\S]{0,600}?initRtdbPresence\(/.test(auth),
-  'member presence must never start in gate mode',
+  /gateMode !== false\) return;[\s\S]{0,600}?initRtdbPresence\(/.test(auth),
+  'member presence must never start in gate mode (nor in the null bootstrap window)',
 );
 check(
-  /gateMode === true\) return undefined;[\s\S]{0,200}?subscribeToOnlineUsers/.test(auth),
+  /gateMode !== false\) return undefined;[\s\S]{0,200}?subscribeToOnlineUsers/.test(auth),
   'the online-users subscription must stay off behind the wall',
 );
 
 // ── Counters / forum state / realtime ───────────────────────────────────
 check(
-  /gateMode === true \|\| !user\?\.\s*uid/.test(auth),
+  /gateMode !== false \|\| !user\?\.\s*uid/.test(auth),
   'the unread-counts subscription must skip gate mode',
 );
 check(
-  /if \(gateMode === true\) return;[\s\S]{0,200}?refreshForumState\(true\)/.test(auth),
+  /if \(gateMode !== false\) return;[\s\S]{0,300}?refreshForumState\(true\)/.test(auth),
   'the identity-change forum refresh must skip gate mode (no forum-index/stats ask)',
 );
 check(
-  /gateMode === true\) return undefined;[\s\S]{0,4000}?subscribeToRealtimeSignals/.test(auth),
+  /gateModeRef\.current !== false\) return;/.test(auth),
+  'refreshForumState itself must refuse unless admission was decided (gateMode === false) — ' +
+    'the choke point every caller (effects, pages via context) shares',
+);
+check(
+  /gateMode !== false\) return undefined;[\s\S]{0,4000}?subscribeToRealtimeSignals/.test(auth),
   'the realtime-signals subscription must stay off behind the wall',
 );
 
