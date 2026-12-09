@@ -480,6 +480,11 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PUT("/designs/{id}/background/{kind}", uploadDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/designs/{id}", deleteDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+	// ZIP transfer (design_transfer.go): export streams one design as a
+	// .zip; import creates a new inactive design from such an archive.
+	// Import carries no enforceIdempotency, like the image uploads.
+	group.GET("/designs/{id}/export", exportDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.POST("/designs/import", importDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 
 	// Forum assets (Appearance → Forum Assets): admin-uploaded images for
 	// use across the forum. Uploads are multipart and carry no

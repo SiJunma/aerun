@@ -1,4 +1,4 @@
-import { sendApi } from './pocketbase.js';
+import { sendApi, pb, pbUrl, ApiError } from './pocketbase.js';
 import { resolveAvatarUrl } from './avatars.js';
 
 const LOCAL_STORAGE_KEY = 'aerun_custom_designs';
@@ -356,6 +356,73 @@ export const deleteDesign = async (id) => {
   });
   removeDesignCache('custom', id);
   notifySubscribers();
+};
+
+// --- ZIP transfer (export / import) -----------------------------------------
+// The export answers a binary ZIP, which sendApi cannot hand back (it parses
+// JSON and throws them away), so both calls use a raw fetch that carries the
+// same auth token and mirrors sendApi's error contract: a non-2xx answer is
+// the standard PocketBase envelope, re-thrown as an ApiError with the server
+// message, so the caller's toast shows the real reason (a bad archive, a
+// permission refusal) instead of a generic failure.
+
+async function fetchDesignTransfer(path, options = {}) {
+  const url = `${pbUrl}${path.startsWith('/') ? path : '/' + path}`;
+  const headers = { ...(options.headers || {}) };
+  if (pb.authStore.isValid && pb.authStore.token && !headers.Authorization) {
+    headers.Authorization = pb.authStore.token;
+  }
+  let res;
+  try {
+    res = await fetch(url, { ...options, headers });
+  } catch (err) {
+    throw new ApiError(err.message || 'Network error', {
+      status: 0,
+      code: 'network_error',
+      retryable: true,
+    });
+  }
+  if (!res.ok) {
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    const errData = data?.data || {};
+    throw new ApiError(data?.message || data?.error || res.statusText || 'Request failed', {
+      status: res.status,
+      code: errData.kind || 'api_error',
+      retryable: !!errData.retryable,
+      requestId: errData.request_id || res.headers.get('X-Request-ID'),
+      data: errData,
+    });
+  }
+  return res;
+}
+
+// Download one design as its ZIP transfer package (manifest + bundled
+// images). Resolves to { blob, filename } — the caller saves the blob.
+export const exportDesignZip = async (id) => {
+  const res = await fetchDesignTransfer(`/api/aerun/designs/${encodeURIComponent(id)}/export`);
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const blob = await res.blob();
+  return { blob, filename: match?.[1] || 'design.zip' };
+};
+
+// Upload a ZIP transfer package; the server creates a new inactive design
+// from it (never overwriting, never activating) and answers its full record.
+export const importDesignZip = async (file) => {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetchDesignTransfer('/api/aerun/designs/import', {
+    method: 'POST',
+    body: form,
+  });
+  const record = await res.json();
+  notifySubscribers();
+  return record ? toDesign(record) : null;
 };
 
 // --- Card image uploads (background / placeholders) -----------------------

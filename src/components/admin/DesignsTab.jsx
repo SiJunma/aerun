@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft } from 'lucide-react';
+import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft, Download, Loader2 } from 'lucide-react';
 import SpoilerCard from '../common/SpoilerCard';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
@@ -21,6 +21,8 @@ import {
   uploadDefaultDesignSpinner,
   resolveDesignBaseTheme,
   loadDesignForEdit,
+  exportDesignZip,
+  importDesignZip,
 } from '../../api/designs';
 import { uploadSettingsFavicon, uploadSettingsSpinner, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
 import { validateCode } from './codeValidation';
@@ -34,6 +36,11 @@ import RawHtml from '../common/RawHtml';
 import './DesignsTab.css';
 
 const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
+// A transfer ZIP carries up to seven bundled images (three backgrounds at
+// 10 MB each plus four 5 MB slots), so the client-side pick ceiling sits at
+// the server's own 64 MB upload limit — an oversized file is refused here
+// with a clear message instead of a truncated upload.
+const MAX_DESIGN_ZIP_BYTES = 64 * 1024 * 1024;
 
 const DEFAULT_FORM = {
   name: '',
@@ -340,6 +347,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     designIdToDeactivate: null,
     replacementId: '',
   });
+
+  // ZIP transfer (export / import) state: which design's export is in
+  // flight, and whether an import upload is running. The import file input
+  // is hidden and driven by the header button, like the background fields.
+  const [exportingId, setExportingId] = useState('');
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef(null);
 
   const formFromCard = (card) => ({
     name: card.name || '',
@@ -722,6 +736,61 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
   const handlePreview = (designId) => {
     window.open(`/?preview_design=${designId}`, '_blank');
+  };
+
+  // ── ZIP transfer ──────────────────────────────────────────────────────────
+  // Export downloads the design's transfer package (manifest + bundled
+  // images) through a temporary object URL — the same save shape
+  // ReactionsManager's example-config download uses. Import uploads a
+  // package and the server creates a NEW inactive design from it; the list
+  // refreshes through the designs subscription (importDesignZip notifies).
+  const handleExport = async (design) => {
+    if (exportingId) return;
+    setExportingId(design.id);
+    try {
+      const { blob, filename } = await exportDesignZip(design.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast(t('admin.designs.export_toast'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || t('admin.designs.error_export'), 'danger');
+    } finally {
+      setExportingId('');
+    }
+  };
+
+  const handleImportPick = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || importing) return;
+    if (!/\.zip$/i.test(file.name) || file.size > MAX_DESIGN_ZIP_BYTES) {
+      showToast(t('admin.designs.error_import_file'), 'danger');
+      return;
+    }
+    void handleImport(file);
+  };
+
+  const handleImport = async (file) => {
+    setImporting(true);
+    try {
+      const design = await importDesignZip(file);
+      showToast(
+        t('admin.designs.import_toast', { name: design?.name || file.name }),
+        'success'
+      );
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || t('admin.designs.error_import'), 'danger');
+    } finally {
+      setImporting(false);
+    }
   };
 
   // ── B2: see / apply the design being edited, from the detail surface ────
@@ -1216,14 +1285,36 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <span>{surfaceTitle}</span>
         </h4>
         {(surface === 'custom' || surface === 'all') && (
-          <button
-            type="button"
-            className="ui-btn ui-btn--primary"
-            onClick={() => handleOpenDetail()}
-          >
-            <PlusCircle size={18} />
-            <span>{t('admin.designs.create_btn')}</span>
-          </button>
+          <span className="designs-header__actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              onClick={() => importInputRef.current?.click()}
+              disabled={importing}
+            >
+              {importing ? (
+                <Loader2 size={18} className="designs-transfer__spinner" aria-hidden="true" />
+              ) : (
+                <Upload size={18} aria-hidden="true" />
+              )}
+              <span>{importing ? t('common.loading') : t('admin.designs.import_btn')}</span>
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              onClick={() => handleOpenDetail()}
+            >
+              <PlusCircle size={18} />
+              <span>{t('admin.designs.create_btn')}</span>
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              className="designs-bg-field__input"
+              onChange={handleImportPick}
+            />
+          </span>
         )}
       </div>
 
@@ -1306,6 +1397,20 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                     aria-label={t('admin.designs.clone')}
                   >
                     <Copy size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost ui-btn--icon"
+                    onClick={() => handleExport(design)}
+                    disabled={exportingId === design.id}
+                    title={t('admin.designs.export')}
+                    aria-label={t('admin.designs.export')}
+                  >
+                    {exportingId === design.id ? (
+                      <Loader2 size={16} className="designs-transfer__spinner" aria-hidden="true" />
+                    ) : (
+                      <Download size={16} aria-hidden="true" />
+                    )}
                   </button>
                   <button
                     type="button"

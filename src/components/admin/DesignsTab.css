@@ -32,6 +32,23 @@
   color: var(--text-color);
 }
 
+.designs-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.designs-transfer__spinner {
+  animation: designs-transfer-spin 1s linear infinite;
+}
+
+@keyframes designs-transfer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ── Cards Grid ──────────────────────────────────────────────────────────── */
 
 .designs-grid {
