@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import Navigation from './Navbar';
-import { Container } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
@@ -57,7 +56,7 @@ const Layout = ({ children }) => {
 
           {settings?.maintenanceMode && (
             <div id="forum-status" className="forum-status-banner maintenance-status-banner">
-              <span className="small fw-medium">
+              <span className="forum-status-banner__text">
                 {t('auth.maintenance_banner')}
               </span>
             </div>
@@ -77,20 +76,20 @@ const Layout = ({ children }) => {
             </main>
           ) : (
             <main className="forum-main-content">
-              <Container>
+              <div className="ui-container">
                 {children}
-              </Container>
+              </div>
             </main>
           )}
         </div>
         {!isFullWidthRoute && (
           <footer id="forum-about" className="forum-about footer-custom">
-            <Container>
+            <div className="ui-container">
               <RawHtml className="forum-custom-footer" html={resolvedDesign?.footerHtml} />
               <p className="forum-about__copyright">
                 &copy; {new Date().getFullYear()} {forumTitle}
               </p>
-            </Container>
+            </div>
           </footer>
         )}
         <ScrollButtons />

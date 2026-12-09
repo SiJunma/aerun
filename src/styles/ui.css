@@ -34,6 +34,36 @@
   color: var(--secondary-color);
 }
 
+/* ── Container (`.ui-container`) ─────────────────────────────────────────── */
+/* Universal centered page container, copied 1:1 from the actually rendered
+   Bootstrap .container as overridden by this project (index.css): 100% width,
+   auto margins, .75rem side padding (8px under 576px), breakpoint caps
+   540/720/960 and a 1080px cap from 1200px up (index.css !important). */
+
+.ui-container {
+  width: 100%;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+@media (min-width: 576px) {
+  .ui-container { max-width: 540px; }
+}
+@media (min-width: 768px) {
+  .ui-container { max-width: 720px; }
+}
+@media (min-width: 992px) {
+  .ui-container { max-width: 960px; }
+}
+@media (min-width: 1200px) {
+  .ui-container { max-width: 1080px; }
+}
+@media (max-width: 576px) {
+  .ui-container { padding-right: 8px; padding-left: 8px; }
+}
+
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
 
 .ui-btn {

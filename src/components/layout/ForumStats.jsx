@@ -71,7 +71,7 @@ const ForumStats = () => {
   const newestUser = forumStats?.newestUser ?? null;
 
   return (
-    <section id="forum-statistics" className="forum-statistics mt-5 mb-4">
+    <section id="forum-statistics" className="forum-statistics">
       <div className="forum-stats-card">
         <header className="stats-header">
           <span className="stats-title">

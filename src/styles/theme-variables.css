@@ -255,7 +255,10 @@ body {
    --topic-avatar-shadow: var(--author-meta-avatar-shadow);
 
    /* Shared AuthorMeta / LastPostInfo (author-meta.css) */
-   --last-post-empty-color: var(--secondary-color);
+   /* Was Bootstrap .text-muted .small as actually rendered (index.css
+      theme overrides beat the utility): light #6c757d, dark #b0b0b0,
+      neutral #8c7a6b — literals below, not --secondary-color. */
+   --last-post-empty-color: #6c757d;
    --last-post-empty-font-size: 0.875rem;
    --last-post-link-gap: 0.25rem;
    --last-post-link-radius: 6px;
@@ -516,6 +519,7 @@ body {
    --last-post-title-color: #94a3b8;
    --author-name-color: #94a3b8;
    --last-post-name-color: #94a3b8;
+   --last-post-empty-color: #b0b0b0;
    --author-date-color: #b0b0b0;
    /* Footer text keeps the old .footer-custom dark colour. */
    --forum-footer-text: #94a3b8;
@@ -631,6 +635,7 @@ body {
    --forum-footer-text: #a68a64;
    --stats-item-muted: #8c7a6b;
    --last-post-name-color: #6c5b4b;
+   --last-post-empty-color: #8c7a6b;
    --stat-user-default-color: #8c7152;
    --category-head-text: #857d71;
    --category-head-bg: #faf7f0;

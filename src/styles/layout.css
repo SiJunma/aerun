@@ -496,6 +496,12 @@
   border: none;
 }
 
+/* Was Bootstrap .small .fw-medium: 0.875em / 500. */
+.forum-status-banner__text {
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
 .forum-custom-footer {
   margin-bottom: 0.5rem;
 }

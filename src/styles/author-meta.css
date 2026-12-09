@@ -116,6 +116,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Timestamp atom: dates never wrap (was Bootstrap .text-nowrap). */
+.timestamp {
+  white-space: nowrap;
+}
+
+/* Clickable author name (was an inline cursor style). */
+.forum-author-name.is-clickable {
+  cursor: pointer;
+}
+
+/* Unread dot next to the last-post meta (was Bootstrap .me-1). */
+.last-post-unread-dot {
+  margin-right: 0.25rem;
+}
+
 .last-post-link-meta {
   display: flex;
   align-items: flex-start;

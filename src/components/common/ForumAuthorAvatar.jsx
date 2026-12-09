@@ -1,6 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
 import React from 'react';
-import { Image } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
@@ -90,7 +89,7 @@ const ForumAuthorAvatar = ({
 
   return (
     <span className="author-avatar author-avatar__wrap">
-      <Image
+      <img
         src={finalAvatar}
         width={size}
         height={size}
