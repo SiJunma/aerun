@@ -103,6 +103,7 @@ export const translations = {
       forgot_password_title: "Reset Password",
       forgot_password_desc: "Enter your email address and we'll send you a link to reset your password.",
       reset_link_sent: "Reset link sent! Check your email.",
+      mail_disabled: "Email delivery is disabled on this server — reset links cannot be sent. Ask an administrator to enable mail or reset your password manually.",
       send_reset_link: "Send Reset Link",
       or_continue_with: "or continue with",
       sign_in_email: "Sign in",
@@ -141,6 +142,8 @@ export const translations = {
       pending_banner_email: "Please verify your email address to access all forum features.",
       banned_title: "Access Denied",
       banned_message: "Your account has been suspended. Please contact an administrator for more information.",
+      maintenance_title: "Forum Under Maintenance",
+      maintenance_message: "The forum is temporarily unavailable while maintenance work is in progress. Please check again later.",
     },
 
     nav: {
@@ -2410,6 +2413,7 @@ export const translations = {
       forgot_password_title: "Восстановление пароля",
       forgot_password_desc: "Введите ваш email, и мы отправим ссылку для сброса пароля.",
       reset_link_sent: "Ссылка отправлена! Проверьте вашу почту.",
+      mail_disabled: "Доставка почты на этом сервере выключена — ссылки для сброса отправить нельзя. Попросите администратора включить почту или сбросить пароль вручную.",
       send_reset_link: "Отправить ссылку",
       or_continue_with: "или войдите через",
       sign_in_email: "Войти",
@@ -2448,6 +2452,8 @@ export const translations = {
       pending_banner_email: "Пожалуйста, подтвердите ваш адресс электронной почты, чтобы получить полный доступ.",
       banned_title: "Доступ заблокирован",
       banned_message: "Ваш аккаунт был заблокирован. Пожалуйста, свяжитесь с администратором для получения дополнительной информации.",
+      maintenance_title: "Форум на техническом обслуживании",
+      maintenance_message: "Форум временно недоступен: ведутся технические работы. Пожалуйста, зайдите позже.",
     },
 
     nav: {

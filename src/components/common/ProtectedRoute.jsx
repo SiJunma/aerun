@@ -13,7 +13,7 @@ import { useAuth } from '../../contexts/AuthProvider';
  *  requireDm       {boolean} – if true, requires USE_DIRECT_MESSAGES permission (default: false)
  */
 const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, requireRootAdmin = false, requirePosting = false, requireDm = false, allowGuest = false }) => {
-  const { user: firebaseUser, profile, settings, loading, hasPermission, PERMISSIONS, isRootAdmin } = useAuth();
+  const { user: firebaseUser, profile, settings, loading, hasPermission, PERMISSIONS, isRootAdmin, gate } = useAuth();
   const location = useLocation();
 
   if (loading || !settings) {
@@ -31,11 +31,45 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   const isBanned = profile?.status === 'banned';
   const user = isBanned ? null : firebaseUser;
 
+  // ── Gate priority (Sprint 3 step 3) ────────────────────────────────────
+  // The client mirrors the server predicate (gate.go) so page routing and
+  // API admission agree; first match wins, top to bottom:
+  //   1. banned            → /banned
+  //   2. maintenance+non-admin → /maintenance
+  //   3. pending (wall ON)  → /pending (wall OFF: spectator, see below)
+  //   4. guest + wall ON    → /login
+  // Gate 1 keeps its historical position BELOW the shadow logout on
+  // purpose (check-gated-pages pins the order): the shadow turns a banned
+  // member into a guest for routing, and the banned branch is what keeps
+  // a wall-ON banned member from bouncing / → /login instead of /banned.
+  // The maintenance flags come from the /gate bootstrap when it has
+  // landed (gateMode !== null proves the decision was made on real
+  // flags, not on the whitelistMode:false initials); before that, this
+  // component already returned null above via the settings hold-off.
+  const isAdminAccess = Boolean(firebaseUser) && hasPermission(PERMISSIONS.ADMIN_ACCESS);
+  const maintenanceOn = gate?.maintenanceMode ?? settings.maintenanceMode;
+
+  // Gate 2 — maintenance. A signed-in non-admin is sent to /maintenance
+  // by routing alone; AuthProvider's mid-session eviction (same trigger)
+  // covers the "admin switched it on while you sat there" case. Guests
+  // fall through to gate 4 / the guest branch below, which lands them on
+  // /login behind the wall and on /maintenance when maintenance runs
+  // without the wall (handled in the guest branch).
+  if (user && maintenanceOn && !isAdminAccess) {
+    if (location.pathname !== '/maintenance') {
+      return <Navigate to="/maintenance" replace />;
+    }
+  }
   // Not logged in at all → /login (unless allowGuest is true and whitelistMode is OFF)
   if (!user) {
     // More permissive check: if whitelistMode is missing or explicitly false, allow guests
     const isWhitelistOff = !settings.whitelistMode;
-    if (allowGuest && isWhitelistOff && !requireAdmin) {
+    // Gate 2 for guests: maintenance without the wall still walls them
+    // off — /maintenance is their page, not the open forum.
+    if (maintenanceOn && isWhitelistOff && location.pathname !== '/maintenance') {
+      return <Navigate to="/maintenance" replace />;
+    }
+    if (allowGuest && isWhitelistOff && !requireAdmin && !maintenanceOn) {
       return children;
     }
 

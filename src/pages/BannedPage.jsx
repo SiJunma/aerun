@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
+import GateFormShell from '../components/layout/GateFormShell';
 
 const BannedPage = () => {
   const { logout } = useAuth();
@@ -26,19 +27,15 @@ const BannedPage = () => {
   }, [setPageTitle, t]);
 
   return (
-    <div className="ui-state-page">
-      <div className="ui-card ui-state-page__card ui-state-page__card--xl ui-state-page__card--danger">
-        <div className="ui-card__body ui-state-page__body">
-          <h2 className="ui-state-page__title ui-state-page__title--danger">{t('gatekeeper.banned_title')}</h2>
-          <p className="ui-state-page__text">
-            {t('gatekeeper.banned_message')}
-          </p>
-          <div className="ui-state-page__actions">
-            <button type="button" className="ui-btn ui-btn--regular ui-btn--outline-danger" onClick={logout}>{t('common.logout')}</button>
-          </div>
-        </div>
+    <GateFormShell page="banned" variant="--xl" danger>
+      <h2 className="ui-state-page__title ui-state-page__title--danger">{t('gatekeeper.banned_title')}</h2>
+      <p className="ui-state-page__text">
+        {t('gatekeeper.banned_message')}
+      </p>
+      <div className="ui-state-page__actions">
+        <button type="button" className="ui-btn ui-btn--regular ui-btn--outline-danger" onClick={logout}>{t('common.logout')}</button>
       </div>
-    </div>
+    </GateFormShell>
   );
 };
 

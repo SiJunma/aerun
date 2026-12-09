@@ -8,6 +8,26 @@
  * through body tokens, except the Bootstrap alert palette which was
  * constant in every theme (see the .ui-notice--alert-* variants). */
 
+/* ── Gate shell (Sprint 3): the gate pages' own container ─────────────────
+ * Neutral page surface — no heavy card, no forum chrome. The form wrapper
+ * (GateFormShell) owns the card inside. The waiting state renders nothing
+ * (the no-flash void): literally empty, by design. */
+
+.gate-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  box-sizing: border-box;
+}
+
+.gate-shell--waiting {
+  /* The empty shell proves nothing was painted early. */
+  padding: 0;
+}
+
 /* ── Shared form headings ───────────────────────────────────────────────── */
 
 .auth-form {

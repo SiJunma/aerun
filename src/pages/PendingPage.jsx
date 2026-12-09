@@ -4,6 +4,7 @@ import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
 import ForumSpinner from '../components/common/ForumSpinner';
+import GateFormShell from '../components/layout/GateFormShell';
 
 // PendingPage — the gate for unverified/pending accounts.
 //
@@ -75,9 +76,7 @@ const PendingPage = () => {
   };
 
   return (
-    <div className="ui-state-page">
-      <div className="ui-card ui-state-page__card ui-state-page__card--xl ui-state-page__card--warning">
-        <div className="ui-card__body ui-state-page__body">
+    <GateFormShell page="pending" variant="--xl" warning>
           <h2 className="ui-state-page__title ui-state-page__title--warning">
             {emailUnverified ? t('gatekeeper.pending_email_title') : t('gatekeeper.pending_title')}
           </h2>
@@ -100,9 +99,7 @@ const PendingPage = () => {
               {busy === 'check' ? <ForumSpinner size="sm" /> : t('common.check_status')}
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+    </GateFormShell>
   );
 };
 

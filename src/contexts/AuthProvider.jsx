@@ -999,6 +999,38 @@ export const AuthProvider = ({ children }) => {
     logout(true);
   }, [user, profile, loading, logout]);
 
+  // MAINTENANCE EVICTION (Sprint 3 step 3).
+  //
+  // When an admin switches maintenance ON mid-session, every non-admin
+  // tab still sitting on the forum must come off it — the same
+  // mechanism as the ban above, minus the logout: the account is not
+  // punished, the forum is closed. ProtectedRoute's gate 2 already
+  // routes a signed-in non-admin to /maintenance on the next render;
+  // this effect writes the sessionStorage flag the /maintenance page
+  // can explain itself with, and forces the route even if the current
+  // page happens to render without a ProtectedRoute decision in between.
+  const maintenanceEvictedRef = useRef(false);
+  useEffect(() => {
+    if (!user || !profile || loading) return;
+    const maintenanceOn = gate?.maintenanceMode ?? settings.maintenanceMode;
+    if (!maintenanceOn) {
+      maintenanceEvictedRef.current = false;
+      return;
+    }
+    if (hasPermission(PERMISSIONS.ADMIN_ACCESS)) return;
+    if (maintenanceEvictedRef.current) return;
+    maintenanceEvictedRef.current = true;
+    try {
+      sessionStorage.setItem(makeStorageKey('maintenance_wall', 'guest'), 'true');
+    } catch {
+      // sessionStorage unavailable (private mode): the page explains
+      // itself from the bootstrap flags anyway.
+    }
+    if (window.location.pathname !== '/maintenance') {
+      window.location.href = '/maintenance';
+    }
+  }, [user, profile, loading, gate, settings.maintenanceMode, hasPermission]);
+
   // THE DELETED-MEMBER EVICTION.
   //
   // A soft-deleted account is out of circulation, and the server enforces that

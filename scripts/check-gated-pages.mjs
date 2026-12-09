@@ -23,10 +23,14 @@ import { fileURLToPath } from 'node:url';
 //                  behind the wall, and any redirect there strands the
 //                  token.
 //
-// Maintenance has no page of its own: it is a banner in the layout, a
-// notice on /login, and — server-side — it forces registrationEnabled
-// off in the settings snapshot. /login is where that notice lives, so
-// /login must stay reachable while maintenance is on.
+// Maintenance has its OWN page since Sprint 3 (/maintenance, inside
+// GateShell): ProtectedRoute gate 2 sends a signed-in non-admin there
+// (and, with the wall off, a guest too), the server predicate refuses
+// everyone but ADMIN_ACCESS holders, and AuthProvider evicts mid-session
+// when an admin switches it on. /login keeps its notice as the fallback
+// text source, but the PAGE is /maintenance now — the old "no page of
+// its own" assertion below was replaced in Sprint 3, together with the
+// code.
 //
 // Run: node scripts/check-gated-pages.mjs
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
@@ -66,7 +70,8 @@ check(
 );
 check(
   /settings\?\.maintenanceMode && settings\?\.whitelistMode && settings\?\.showMaintenanceMessage/.test(loginPage),
-  'LoginPage must keep showing the maintenance notice behind the wall — it is the only place that notice is rendered'
+  'LoginPage must keep showing the maintenance notice behind the wall — it is the fallback text source ' +
+    'for the /maintenance page until Sprint 4 wires the gate-page config',
 );
 
 check(
@@ -140,6 +145,70 @@ check(
   'the /auth/* routes must be plain routes with no ProtectedRoute wrapper'
 );
 
+// ── GateShell: the gate pages' own shell, no forum chrome ─────────────────
+// Sprint 3: /login, /register, /pending, /banned, /maintenance and /auth/*
+// live inside GateShell (nested route), never inside Layout. The forum
+// background and the global chrome stay off on gate paths.
+const gateShell = read('../src/components/layout/GateShell.jsx');
+check(
+  /<GateShell \/>/.test(app) && /<Route path="\/maintenance"/.test(app),
+  'App must register the GateShell wrapper route and the /maintenance route',
+);
+check(
+  /<Route element=\{<GateShell \/>\}>/.test(app),
+  'the gate pages must be nested under the GateShell route element',
+);
+check(
+  !/<Layout><PendingPage \/>/.test(app) && !/<Layout><BannedPage \/>/.test(app),
+  '/pending and /banned must NOT sit inside Layout — the shell owns them now',
+);
+check(
+  !/className=.*(Navbar|Layout)/.test(gateShell) && !/layout\/Layout'/.test(gateShell),
+  'GateShell must not render or import the forum Layout/Navbar chrome',
+);
+check(
+  /isGatePath/.test(app) && /showForumBackground = !isGatePath/.test(app),
+  'the forum background must stay off on gate paths',
+);
+check(
+  /!isGatePath && <GlobalModals/.test(app) && /!isGatePath && <UnsentReplyNotice/.test(app) &&
+    /!isGatePath && <RealtimeStatusBanner/.test(app) && /!isGatePath && <PreviewDesignKeeper/.test(app),
+  'GlobalModals, UnsentReplyNotice, RealtimeStatusBanner and PreviewDesignKeeper must stay off gate pages',
+);
+check(
+  /gateMode === null/.test(gateShell) && /document\.fonts/.test(gateShell),
+  'GateShell must wait for the bootstrap + fonts before first paint (no-flash rule)',
+);
+
+// ── Maintenance has its own page (Sprint 3) ────────────────────────────────
+// The old assertion ("maintenance has no page of its own") is GONE with
+// the behaviour it described. The contract now: /maintenance exists under
+// GateShell, a signed-in non-admin is routed there by gate 2, admins
+// pass, and /auth/* stays guard-free (pinned above).
+const maintenancePage = read('../src/pages/MaintenancePage.jsx');
+check(
+  /gatekeeper\.maintenance_title/.test(maintenancePage) && /GateFormShell page="maintenance"/.test(maintenancePage),
+  'MaintenancePage must render through the shared GateFormShell with dictionary labels',
+);
+check(
+  /maintenanceOn && !isAdminAccess/.test(protectedRoute) && /<Navigate to="\/maintenance" replace \/>/.test(protectedRoute),
+  'ProtectedRoute gate 2 must send a signed-in non-admin to /maintenance while maintenance runs',
+);
+check(
+  /maintenance_wall/.test(authProvider),
+  'AuthProvider must evict mid-session when maintenance switches on for a non-admin (maintenance_wall flag)',
+);
+
+// ── Gate priority order (Sprint 3 step 3) ──────────────────────────────────
+// banned (1) → maintenance (2) → pending-wall (3) → guest-wall (4).
+// The shadow logout still precedes the banned branch (pinned above).
+const guestBranchIdx = protectedRoute.indexOf('if (!user) {');
+const maintenanceGateIdx = protectedRoute.indexOf('!isAdminAccess');
+check(
+  maintenanceGateIdx >= 0 && guestBranchIdx > maintenanceGateIdx,
+  'gate 2 (maintenance) must be decided before the guest branch (gate 4) — first match wins, top to bottom',
+);
+
 // ── Maintenance forcing registration off must stay a server snapshot rule ──
 // The client hides its register links off registrationEnabled; the server
 // is what makes that true during maintenance, for every visitor at once.
@@ -189,4 +258,6 @@ console.log('OK  gated-pages: /pending spares itself and leaves for home once ac
 console.log('OK  gated-pages: /banned reached by the banned branch, AuthProvider evicts');
 console.log('OK  gated-pages: /auth/* confirm pages stay unguarded');
 console.log('OK  gated-pages: maintenance forces registrationEnabled off in the server snapshot');
+console.log('OK  gated-pages: GateShell owns the gate pages, no Layout/chrome, no-flash wait');
+console.log('OK  gated-pages: /maintenance is its own page; gate priority banned>maintenance>pending>guest');
 console.log('OK  gated-pages: no guard decides before auth/settings have settled');

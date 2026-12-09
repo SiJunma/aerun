@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
+import GateFormShell from '../components/layout/GateFormShell';
 import { confirmEmailVerification } from '../api/account-credentials';
 import ForumSpinner from '../components/common/ForumSpinner';
 
@@ -44,9 +45,8 @@ const ConfirmVerificationPage = () => {
   }, [token, t]);
 
   return (
-    <div className="ui-state-page ui-state-page--container">
-      <div className="ui-card ui-state-page__card ui-state-page__card--lg">
-        <div className="ui-card__body ui-state-page__body">
+    <GateFormShell page="confirm" variant="--lg">
+        
           <div className="confirm-brand">
             <Link to="/" className="confirm-brand__link">
               Aerun
@@ -101,9 +101,7 @@ const ConfirmVerificationPage = () => {
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </GateFormShell>
   );
 };
 

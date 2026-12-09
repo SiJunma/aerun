@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
 import LoginForm from '../components/auth/LoginForm';
+import ForgotPasswordForm from '../components/auth/ForgotPasswordForm';
+import GateFormShell from '../components/layout/GateFormShell';
 import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
@@ -9,6 +11,10 @@ import { sanitizeHtml } from '../utils/text';
 
 const LoginPage = () => {
   const { user, profile, settings, loading, hasPermission, PERMISSIONS } = useAuth();
+  // login | forgot_password — the same mode switch AuthModal performs;
+  // the page owns it so "Forgot password?" works from /login itself
+  // (Sprint 3 step 5), not only from the modal.
+  const [mode, setMode] = useState('login');
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -72,17 +78,19 @@ const LoginPage = () => {
   }
 
   return (
-    <div className="ui-state-page ui-state-page--container">
-      <div className="ui-card ui-state-page__card ui-state-page__card--sm">
-        <div className="ui-card__body ui-state-page__body">
-          {maintenanceNotice && (
-            <div
-              className="ui-notice ui-notice--alert-warning maintenance-message"
-              role="alert"
-              dangerouslySetInnerHTML={{ __html: maintenanceNotice }}
-            />
-          )}
-          <LoginForm />
+    <GateFormShell page="login" variant="--sm">
+      {maintenanceNotice && (
+        <div
+          className="ui-notice ui-notice--alert-warning maintenance-message"
+          role="alert"
+          dangerouslySetInnerHTML={{ __html: maintenanceNotice }}
+        />
+      )}
+      {mode === 'forgot_password' ? (
+        <ForgotPasswordForm onBackToLogin={() => setMode('login')} />
+      ) : (
+        <>
+          <LoginForm onForgotPassword={() => setMode('forgot_password')} />
           {settings?.maintenanceMode && (
             <div className="auth-page-maintenance">
               {t('forum.admins_only')}
@@ -96,9 +104,9 @@ const LoginPage = () => {
               </Link>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </GateFormShell>
   );
 };
 

@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { CheckCircle2, Lock, ArrowRight } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
+import GateFormShell from '../components/layout/GateFormShell';
 import { confirmPasswordReset } from '../api/account-credentials';
 import ForumSpinner from '../components/common/ForumSpinner';
 
@@ -49,9 +50,8 @@ const ConfirmPasswordResetPage = () => {
   };
 
   return (
-    <div className="ui-state-page ui-state-page--container">
-      <div className="ui-card ui-state-page__card">
-        <div className="ui-card__body ui-state-page__body">
+    <GateFormShell page="confirm" variant="--lg">
+        
           <div className="confirm-brand">
             <Link to="/" className="confirm-brand__link">
               Aerun
@@ -150,9 +150,7 @@ const ConfirmPasswordResetPage = () => {
               </div>
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </GateFormShell>
   );
 };
 

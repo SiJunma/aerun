@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
 import RegisterForm from '../components/auth/RegisterForm';
+import GateFormShell from '../components/layout/GateFormShell';
 import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
@@ -51,19 +52,15 @@ const RegisterPage = () => {
   // /register -> / -> /login behind the wall.
 
   return (
-    <div className="ui-state-page ui-state-page--container">
-      <div className="ui-card ui-state-page__card">
-        <div className="ui-card__body ui-state-page__body">
-          <RegisterForm />
-          <div className="auth-page-footer">
-            <span className="auth-page-footer__muted">{t('auth.already_have_account')}</span>
-            <Link to="/login" className="auth-page-footer__link">
-              {t('auth.login_link')}
-            </Link>
-          </div>
-        </div>
+    <GateFormShell page="register">
+      <RegisterForm />
+      <div className="auth-page-footer">
+        <span className="auth-page-footer__muted">{t('auth.already_have_account')}</span>
+        <Link to="/login" className="auth-page-footer__link">
+          {t('auth.login_link')}
+        </Link>
       </div>
-    </div>
+    </GateFormShell>
   );
 };
 
