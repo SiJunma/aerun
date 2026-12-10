@@ -41,7 +41,8 @@ const walkCss = (dir) =>
   });
 
 const hiddenSurfaces = new Set([
-  'src/index.css', // .forum-tabs-wrap + the global rules themselves
+  'src/index.css', // the global scrollbar rules themselves
+  'src/styles/ui.css', // .ui-tabs-wrap hides its scrollbar (tab strip)
   'src/styles/topic-view.css', // .reaction-picker__tabs
 ]);
 

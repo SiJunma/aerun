@@ -15,8 +15,8 @@
 //   2. none of them keeps an inline `p-5 text-center text-muted` placeholder;
 //   3. the empty state copy comes from the dictionary (no hardcoded fallback
 //      standing in for a key that was never added);
-//   4. index.css owns the shared panel styles, so the page-local <style> block
-//      cannot drift away from them again.
+//   4. src/styles/ui.css owns the shared panel styles (.ui-empty-state), so the
+//      page-local <style> block cannot drift away from them again.
 //
 // Run: node scripts/check-forum-empty-state.mjs
 import fs from 'node:fs';
@@ -42,7 +42,7 @@ const PAGES = [
 ];
 
 const dictionary = fs.readFileSync(path.join(SRC, 'i18n', 'dictionary.js'), 'utf8');
-const css = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8');
+const css = fs.readFileSync(path.join(SRC, 'styles', 'ui.css'), 'utf8');
 
 const failures = [];
 
@@ -60,10 +60,21 @@ function* walk(node, ancestors = []) {
   }
 }
 
-// ── shared panel styles live in index.css ────────────────────────────────────
-for (const rule of ['.empty-state-card', '.empty-state-icon']) {
+// ── shared panel styles live in src/styles/ui.css ────────────────────────────
+for (const rule of ['.ui-empty-state', '.ui-empty-state__icon']) {
   if (!css.includes(`${rule} {`)) {
-    failures.push(`index.css does not define ${rule} — the shared empty-state panel is unstyled`);
+    failures.push(`src/styles/ui.css does not define ${rule} — the shared empty-state panel is unstyled`);
+  }
+}
+// The panel is a native element now: reintroducing react-bootstrap Card (or
+// the old Bootstrap utility spacing) is a theming regression.
+const emptyStateJsx = fs.readFileSync(path.join(SRC, 'components', 'common', 'ForumEmptyState.jsx'), 'utf8');
+if (/from\s*'react-bootstrap'/.test(emptyStateJsx)) {
+  failures.push('ForumEmptyState imports react-bootstrap again — the shared panel is a native .ui-empty-state element');
+}
+for (const utility of ['mb-4', 'mb-2', 'mb-0', 'mt-4', 'd-flex', 'justify-content-center', 'small']) {
+  if (new RegExp(`className="[^"]*\\b${utility}\\b`).test(emptyStateJsx)) {
+    failures.push(`ForumEmptyState still uses the Bootstrap utility "${utility}" — the spacing lives in ui.css now`);
   }
 }
 
@@ -232,10 +243,10 @@ if (!/\.forum-spinner-block__glyph \.forum-spinner\s*\{[^}]*width:\s*56px/.test(
 
 // ── notifications page no longer owns the panel styles ────────────────────────
 const notifications = fs.readFileSync(path.join(SRC, 'pages', 'NotificationsPage.jsx'), 'utf8');
-if (/\.empty-state-card\s*\{/.test(notifications)) {
+if (/\.empty-state-card\s*\{/.test(notifications) || /\.ui-empty-state[^{]*\{/.test(notifications)) {
   failures.push(
-    'NotificationsPage re-declares .empty-state-card in a local <style> — ' +
-    'the copy there silently diverged from index.css'
+    'NotificationsPage re-declares the empty-state panel in a local <style> — ' +
+    'the copy there silently diverged from ui.css'
   );
 }
 

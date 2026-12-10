@@ -680,6 +680,185 @@
   color: var(--text-color);
 }
 
+/* ── Empty state (`.ui-empty-state`) ─────────────────────────────────────── */
+/* Shared "nothing here yet" panel (components/common/ForumEmptyState.jsx).
+   Geometry is Bootstrap .card/.card-body as actually rendered (flex column,
+   1rem body padding), colours come from the project .card overrides
+   (--card-bg/--text-color, 1rem radius). The panel carries no border: the old
+   .empty-state-card rule set `border: none` over the Bootstrap card. Margins
+   of the inner utilities (mb-4 icon, mb-2 title, mb-0 desc, mt-4 d-flex
+   action row) live literally in the element rules below. */
+
+.ui-empty-state {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  word-wrap: break-word;
+  background-color: var(--card-bg);
+  background-clip: border-box;
+  color: var(--text-color);
+  border-radius: 1rem;
+  border: none;
+  text-align: center;
+}
+
+.ui-empty-state__body {
+  flex: 1 1 auto;
+  padding: 1rem;
+}
+
+.ui-empty-state__icon {
+  margin-bottom: .5rem;
+  color: var(--primary-color);
+  opacity: 0.75;
+}
+
+/* The title carries the message, the description only supports it — muted grey
+   on a translucent panel was too faint for both. Font size/line-height are
+   Bootstrap's h4 reboot values as rendered (weight 300 is the panel delta). */
+.ui-empty-state__title {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  font-size: calc(1.275rem + 0.3vw);
+  font-weight: 300;
+  line-height: 1.2;
+  color: var(--text-color);
+}
+
+@media (min-width: 1200px) {
+  .ui-empty-state__title {
+    font-size: 1.5rem;
+  }
+}
+
+.ui-empty-state__desc {
+  margin-top: 0;
+  margin-bottom: 0;
+  font-size: 0.875em;
+  color: var(--secondary-color);
+}
+
+.ui-empty-state__actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+/* ── Page-level tabs (`.ui-tabs*`) ───────────────────────────────────────── */
+/* Shared tab strip (components/common/ForumTabs.jsx). It carries its own
+   translucent surface instead of floating directly on the background photo,
+   and renders the selected tab as a filled chip so the active state does not
+   rely on a 3px underline alone. The colours are pinned with !important so a
+   custom design cannot repaint the labels onto the forum background (the
+   failure the old Bootstrap `.nav-link` names had); every other value is the
+   Bootstrap .nav/.nav-tabs/.nav-link look as actually rendered. */
+
+.ui-tabs-wrap {
+  display: inline-flex;
+  max-width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(var(--primary-rgb), 0.14);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ui-tabs-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+[data-theme='dark'] .ui-tabs-wrap {
+  background: rgba(15, 23, 42, 0.5);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='neutral'] .ui-tabs-wrap {
+  background: rgba(224, 219, 202, 0.6);
+  border-color: rgba(67, 52, 34, 0.12);
+  box-shadow: 0 2px 12px rgba(56, 45, 29, 0.12);
+}
+
+.ui-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  padding-left: 0;
+  margin: 0;
+  gap: 0.15rem;
+  list-style: none;
+}
+
+/* Pure DOM hook for the <li>: the visible look is on .ui-tabs__tab above. */
+.ui-tabs__item {}
+
+.ui-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  padding: 0.45rem 1.1rem;
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: inherit;
+  text-transform: none;
+  text-decoration: none;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-color) !important;
+  background: transparent !important;
+  cursor: pointer;
+  opacity: 1;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.ui-tabs__tab:hover,
+.ui-tabs__tab:focus-visible {
+  color: var(--primary-color) !important;
+  background: var(--block-bg) !important;
+}
+
+.ui-tabs__tab.is-active {
+  color: var(--bg-color) !important;
+  background-color: var(--primary-color) !important;
+}
+
+[data-theme='dark'] .ui-tabs__tab.is-active {
+  color: #0f172a !important;
+  background-color: #f1f5f9 !important;
+}
+
+.ui-tabs__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.35rem;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+}
+
+.ui-tabs__tab.is-active .ui-tabs__badge {
+  background: var(--bg-color);
+  color: var(--primary-color);
+}
+
+[data-theme='dark'] .ui-tabs__tab.is-active .ui-tabs__badge {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
 /* ── Spoiler card (`.ui-spoiler-card`) ───────────────────────────────────── */
 /* A `.ui-card` whose title row is always visible and whose body opens on
    demand. The header is a button (the whole row toggles); the chevron

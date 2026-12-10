@@ -71,6 +71,10 @@ const JSX_FILES = [
   '../src/components/admin/WeeklyDistributionChart.jsx',
   '../src/components/admin/UserRecentIPsPanel.jsx',
   '../src/components/common/UnsavedChangesButton.jsx',
+  // Shared page atoms rendered on the topic-list pages (NewRepliesPage
+  // included): native markup only, the look lives in src/styles/ui.css.
+  '../src/components/common/ForumEmptyState.jsx',
+  '../src/components/common/ForumTabs.jsx',
   '../src/components/modals/AdminIPModal.jsx',
   '../src/components/modals/BanIPModal.jsx',
   // Sidebar: covered by checks 2-3, exempt from check 1 (Offcanvas/Tooltip).
@@ -134,6 +138,7 @@ const BOOTSTRAP_UTILITIES = new Set([
   'float-start', 'float-end', 'position-relative', 'position-absolute',
   'overflow-hidden', 'overflow-auto', 'sticky-top', 'fixed-top', 'visually-hidden',
   'list-unstyled', 'container', 'row', 'col',
+  'nav', 'nav-tabs', 'nav-item', 'nav-link', 'active',
   'btn', 'btn-primary', 'btn-secondary', 'btn-danger', 'btn-sm',
   'form-control', 'form-label', 'form-check', 'form-select', 'form-text',
   'alert', 'card', 'modal', 'table',
