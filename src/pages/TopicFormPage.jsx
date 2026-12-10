@@ -241,12 +241,17 @@ const TopicFormPage = () => {
 
   return (
     <div className="topic-form-page">
-      <ForumBreadcrumbs
-        items={[
-          { label: category ? resolveField(category.title, lang) : '', to: `/category/${categoryId}` },
-          { label: t('forum.create_topic'), active: true }
-        ]}
-      />
+      {/* Same landmark as every other top-breadcrumbs surface (CategoryPage,
+          TopicHeader): the id carries the bottom spacing — without the
+          wrapper the crumbs sat flush against the form card. */}
+      <nav id="topic-breadcrumbs-top" aria-label="breadcrumb">
+        <ForumBreadcrumbs
+          items={[
+            { label: category ? resolveField(category.title, lang) : '', to: `/category/${categoryId}` },
+            { label: t('forum.create_topic'), active: true }
+          ]}
+        />
+      </nav>
       <section className="topic-form-card">
         <header className="topic-form-header">
           <h2 className="topic-form-title">{t('forum.create_topic')}</h2>
