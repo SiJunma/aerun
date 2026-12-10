@@ -75,7 +75,7 @@
  * custom title never actually replaced anything. The shell's title above
  * is the only heading then. */
 .gate-form-shell--has-custom-title .auth-form__title,
-.gate-form-shell--has-custom-title .text-center > h2 {
+.gate-form-shell--has-custom-title .text-center>h2 {
   display: none;
 }
 
@@ -344,7 +344,6 @@
 
 .auth-form__title {
   margin-top: 0;
-  margin-bottom: 1.5rem;
   font-size: 2rem;
   font-weight: 500;
   line-height: 1.2;
