@@ -96,17 +96,15 @@ const ProfilePage = () => {
     [requestedTab, visibleDashboardPaths, isOwn, isPendingProfile]
   );
 
-  const initialPreviewTab = useMemo(() => {
-    if (highlightLogId) return 'reputation';
-    if (requestedTab === 'overview') return 'about';
-    if (requestedTab && PREVIEW_SUBTABS.includes(requestedTab)) return requestedTab;
-    return null;
-  }, [highlightLogId, requestedTab]);
-
-  const [embeddedPreviewTab, setEmbeddedPreviewTab] = useState(initialPreviewTab);
+  // The preview sub-tab is URL-driven in both modes: the public layout and
+  // the dashboard's embedded preview read it from ?tab=, and tab clicks
+  // write it back via handleSelectPreviewTab. It used to live in a local
+  // useState (embeddedPreviewTab) initialised once from the URL, so a plain
+  // <Link to="?tab=posts"> (e.g. "All posts" in the About tab) only changed
+  // the address bar on your own profile — the dashboard never re-read it.
   const effectivePreviewTab = useMemo(() => {
     if (isDeletedProfile) return 'posts';
-    const candidate = isEditMode ? embeddedPreviewTab : (requestedTab === 'overview' ? 'about' : requestedTab);
+    const candidate = requestedTab === 'overview' ? 'about' : requestedTab;
     if (candidate && PREVIEW_SUBTABS.includes(candidate)) return candidate;
     if (highlightLogId && settings?.enableReputation) return 'reputation';
     // Default landing tab: About. (It used to be Characters whenever masks
@@ -114,7 +112,7 @@ const ProfilePage = () => {
     // bio — About is the profile's own front door now.)
     if (!isLimitedProfile) return 'about';
     return 'posts';
-  }, [isDeletedProfile, isEditMode, embeddedPreviewTab, requestedTab, highlightLogId, settings?.enableReputation, isLimitedProfile]);
+  }, [isDeletedProfile, requestedTab, highlightLogId, settings?.enableReputation, isLimitedProfile]);
 
   const reputationActive = Boolean(
     targetUid
@@ -218,7 +216,7 @@ const ProfilePage = () => {
           reputationState={reputationState}
           postsState={postsState}
           previewSubTab={effectivePreviewTab}
-          onSelectPreviewSubTab={setEmbeddedPreviewTab}
+          onSelectPreviewSubTab={handleSelectPreviewTab}
           highlightLogId={highlightLogId}
           onExitEditMode={() => handleToggleMode('preview')}
           onRequestConfirm={requestConfirm}
