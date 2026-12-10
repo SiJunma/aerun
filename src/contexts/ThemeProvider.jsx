@@ -1,10 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from './AuthProvider';
 import { useDesign, GUEST_THEME_CHANGED_EVENT } from './DesignProvider';
 import { resolveDesignBaseTheme } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
-import { isBuiltinThemeId, parseForceVersion } from '../utils/designForce';
+import { isThemeChoiceAllowed, parseForceVersion, resolveGuestThemeAfterSignOut } from '../utils/designForce';
 
 const ThemeContext = createContext();
 
@@ -27,12 +27,36 @@ export const ThemeProvider = ({ children }) => {
     return localStorage.getItem(makeStorageKey('guest_theme', 'guest'));
   }, []);
 
+  const readGuestForceVersion = useCallback(() => {
+    try {
+      return parseForceVersion(localStorage.getItem(makeStorageKey('guest_theme_force_version', 'guest')));
+    } catch {
+      return 0;
+    }
+  }, []);
+
+  // The guest theme the palette may paint right after sign-out (or on a
+  // cold guest boot). Session continuity first: the just-ended member
+  // session's theme (`memberTheme`) is what the just-signed-out guest
+  // keeps looking at — signing out changes nothing. Only without one
+  // does the stored guest choice apply, and even then a force / no-choice
+  // restriction that superseded it wins over resurrecting it.
+  const guestThemeForPalette = useCallback((memberTheme) => resolveGuestThemeAfterSignOut({
+    memberTheme: memberTheme || null,
+    storedGuestTheme: readGuestTheme(),
+    defaultDesignId: settings?.defaultDesignId,
+    allowUserCustomDesign: settings?.allowUserCustomDesign,
+    designForceEnabled: settings?.designForceEnabled,
+    designForceVersion: settings?.designForceVersion,
+    storedForceVersion: readGuestForceVersion(),
+  }), [settings, readGuestTheme, readGuestForceVersion]);
+
   const serverTheme = profile?.settings?.theme || null;
 
   const initialTheme = useCallback(() => {
     if (serverTheme) return serverTheme;
-    return readGuestTheme() || getFallbackTheme();
-  }, [serverTheme, readGuestTheme, getFallbackTheme]);
+    return guestThemeForPalette(null);
+  }, [serverTheme, guestThemeForPalette]);
 
   const [theme, setTheme] = useState(initialTheme);
 
@@ -67,11 +91,60 @@ export const ThemeProvider = ({ children }) => {
   }, [profile, settings, updateSettings]);
 
   // Реакция на изменение серверной настройки темы (сохранение в профиле и т.п.).
+  // On the member → guest edge the previous server theme is passed as
+  // `memberTheme`: the palette derivation prefers it (session continuity),
+  // so the design does not change just because identity cleared — the
+  // adoption effect below then persists it as the guest choice.
   const [prevThemeSource, setPrevThemeSource] = useState(serverTheme);
   if (serverTheme !== prevThemeSource) {
+    const justEndedMemberTheme = prevThemeSource;
     setPrevThemeSource(serverTheme);
-    setTheme(serverTheme || readGuestTheme() || getFallbackTheme());
+    setTheme(serverTheme || guestThemeForPalette(justEndedMemberTheme));
   }
+
+  // Sign-out adoption: the just-ended session's theme becomes the guest
+  // choice, stamped with the current force version (a choice made during
+  // the session counts as "after the force", the same stamp a guest pick
+  // gets in changeTheme). DesignProvider re-resolves from the dispatched
+  // event; its force/no-choice rewrite then applies to the adopted choice
+  // like any other guest choice. Only on the member → guest edge, and
+  // only when the adopted value differs from what is already stored.
+  const wasSignedInRef = useRef(false);
+  useEffect(() => {
+    if (profile) {
+      wasSignedInRef.current = true;
+      return;
+    }
+    if (!wasSignedInRef.current) return;
+    wasSignedInRef.current = false;
+    if (!prevThemeSource) return;
+    const adopted = guestThemeForPalette(prevThemeSource);
+    try {
+      if (readGuestTheme() === adopted) return;
+      localStorage.setItem(makeStorageKey('guest_theme', 'guest'), adopted);
+      localStorage.setItem(
+        makeStorageKey('guest_theme_force_version', 'guest'),
+        String(parseForceVersion(settings?.designForceVersion))
+      );
+    } catch {
+      // localStorage может быть недоступен — палитру уже выставил рендер-синк.
+    }
+    window.dispatchEvent(new CustomEvent(GUEST_THEME_CHANGED_EVENT, { detail: { theme: adopted } }));
+  }, [profile, prevThemeSource, settings, guestThemeForPalette, readGuestTheme]);
+
+  // Keep the palette state in step with DesignProvider's guest rewrites
+  // (force / no-choice): it rewrites guest_theme in localStorage and
+  // dispatches the bridge event; without this listener the `theme` state
+  // kept painting the pre-rewrite choice until reload.
+  useEffect(() => {
+    const onGuestThemeChanged = () => {
+      if (profile) return;
+      const stored = readGuestTheme();
+      if (stored) setTheme(stored);
+    };
+    window.addEventListener(GUEST_THEME_CHANGED_EVENT, onGuestThemeChanged);
+    return () => window.removeEventListener(GUEST_THEME_CHANGED_EVENT, onGuestThemeChanged);
+  }, [profile, readGuestTheme]);
 
   // A guest without an explicit theme choice must open with the forum's default
   // design, not with the hardcoded dark fallback. `settings.defaultDesignId`
@@ -85,7 +158,17 @@ export const ThemeProvider = ({ children }) => {
 
 
   useEffect(() => {
-    const isStandardTheme = ['light', 'dark', 'neutral'].includes(theme);
+    // A stale guest `theme` state (the sign-out render sync runs during
+    // render, this effect after commit) must not paint the old built-in
+    // over the forced/default card DesignProvider already resolved: while
+    // choice is off, or a force the stored choice predates is on, the
+    // palette key is the resolved one, never the raw state. The render
+    // sync above converges the state itself via guestThemeForPalette.
+    const paletteTheme = (!profile && !previewDesignId
+      && !isThemeChoiceAllowed(settings))
+      ? (settings?.defaultDesignId || theme)
+      : theme;
+    const isStandardTheme = ['light', 'dark', 'neutral'].includes(paletteTheme);
     if (previewDesignId && activeDesign) {
       // Previewing a design: its own base theme governs the palette, no
       // matter which theme the viewer uses themselves. A default card IS its
@@ -104,7 +187,7 @@ export const ThemeProvider = ({ children }) => {
       return;
     }
     if (isStandardTheme) {
-      document.body.setAttribute('data-theme', theme);
+      document.body.setAttribute('data-theme', paletteTheme);
       document.body.removeAttribute('data-custom-design');
     } else {
       // A selected custom design layers on top of its own base theme.
@@ -112,9 +195,9 @@ export const ThemeProvider = ({ children }) => {
         ? resolveDesignBaseTheme(activeDesign, settings)
         : getFallbackTheme();
       document.body.setAttribute('data-theme', baseTheme);
-      document.body.setAttribute('data-custom-design', theme);
+      document.body.setAttribute('data-custom-design', paletteTheme);
     }
-  }, [theme, settings, settings?.defaultDesignId, getFallbackTheme, activeDesign, previewDesignId]);
+  }, [theme, profile, settings, settings?.defaultDesignId, getFallbackTheme, activeDesign, previewDesignId]);
 
   // Сохранение выбора темы: авторизованный → на сервер (users.settings), гость → localStorage.
   const changeTheme = useCallback((newTheme) => {
