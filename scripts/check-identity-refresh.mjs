@@ -172,27 +172,30 @@ check(
 // re-registered the account and it stayed in "Online now" for a full TTL.
 // Members now leave through the same call guests already had.
 check(
-  /export const setRtdbOffline = async \(uid, isLogout = false\)/.test(presence),
-  'setRtdbOffline must accept uid and isLogout — the idle path and the sign-out path are ' +
-    'different events and cannot share one behaviour'
+  /export const setRtdbOffline = async \(uid, isLogout = false, \{ skipServerLeave = false \} = \{\}\)/.test(presence),
+  'setRtdbOffline must accept uid, isLogout and the skipServerLeave option — the idle path and the ' +
+    'sign-out path are different events and cannot share one behaviour, and only the ban/delete ' +
+    'evictions (already evicted server-side) may skip the server leave'
 );
 // The two calls below are scoped to the BODY of setRtdbOffline. Tested against
 // the whole file they would be meaningless: `[\s\S]*?` runs on past the closing
 // brace into recordActivity, which legitimately calls sendHeartbeat, and the
 // "logout must not beat" rule would then fail on correct code.
 const offlineFn = presence.match(
-  /export const setRtdbOffline = async \(uid, isLogout = false\) => \{[\s\S]*?\n\};/
+  /export const setRtdbOffline = async \(uid, isLogout = false, \{ skipServerLeave = false \} = \{\}\) => \{[\s\S]*?\n\};/
 );
 check(Boolean(offlineFn), 'setRtdbOffline must be extractable so its logout branch can be inspected');
 const offlineBody = offlineFn ? offlineFn[0] : '';
 
 check(
-  /if \(isLogout && uid\)[\s\S]*?await sendApi\('\/api\/aerun\/presence\/leave'/.test(offlineBody),
-  'setRtdbOffline must call POST /api/aerun/presence/leave on an explicit logout, while the ' +
-    'token is still valid — a heartbeat there RE-ADDS the account to the online list'
+  /if \(isLogout && uid && !skipServerLeave\)[\s\S]*?await sendApi\('\/api\/aerun\/presence\/leave'/.test(offlineBody),
+  'setRtdbOffline must call POST /api/aerun/presence/leave on an explicit logout — including the ' +
+    'emergency (maintenance) evictions — while the token is still valid, skipping it only when ' +
+    'skipServerLeave says the server already evicted the account; a heartbeat there RE-ADDS the ' +
+    'account to the online list'
 );
 check(
-  !/if \(isLogout && uid\)[\s\S]*?await sendHeartbeat\(/.test(offlineBody),
+  !/if \(isLogout && uid && !skipServerLeave\)[\s\S]*?await sendHeartbeat\(/.test(offlineBody),
   'setRtdbOffline must not send a heartbeat on logout: the heartbeat handler re-registers the ' +
     'member as online, which is precisely the bug this call exists to fix'
 );
@@ -202,9 +205,25 @@ check(
     'there would drop a present member out of the online list and stamp their last_seen'
 );
 check(
-  /group\.POST\("\/presence\/leave", memberLeaveHandler\)/.test(runGo),
-  'run.go must register POST /api/aerun/presence/leave — without the route the client call 404s ' +
-    'and the member lingers in the online list until the TTL expires'
+  /group\.POST\("\/presence\/leave", memberLeaveHandler\)/.test(runGo) &&
+    !/group\.POST\("\/presence\/leave", memberLeaveHandler\)\s*\.BindFunc\(requireAdmitted\)/.test(runGo),
+  'run.go must register POST /api/aerun/presence/leave UNGATED — without the route the client call 404s ' +
+    'and the member lingers in the online list until the TTL expires; behind requireAdmitted an ' +
+    'emergency-evicted (maintenance) caller gets the same 403 that threw them out and cannot leave at all'
+);
+check(
+  /await logoutRef\.current\?\.\(\)/.test(authProvider) &&
+    /skipServerLeave: skipPresenceCleanup/.test(authProvider),
+  'the maintenance sign-in interstitial must log out through the FULL logout (server presence leave ' +
+    'included) — logout(true) there skipped the leave and left the evicted member in "online now" ' +
+    'for a full presenceTTL; only the ban/delete evictions skip the server leave (already evicted server-side)'
+);
+check(
+  /effectivePermissions\.uid !== user\.uid/.test(authProvider) &&
+    /permissionsKnown/.test(authProvider),
+  'the maintenance eviction must judge only a projection tagged with the CURRENT user (a stale guest ' +
+    'poll answer once signed ADMINS out at sign-in), and a failed /me read must count as UNKNOWN, ' +
+    'not as "no admin rights"'
 );
 check(
   /func memberLeaveHandler[\s\S]*?delete\(onlineMembers, e\.Auth\.Id\)/.test(presenceGo),

@@ -593,11 +593,20 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// guest_presence row. Guests leave through a POST (navigator.sendBeacon
 	// can only POST) and read the public counter through GET /presence/guests.
 	group.POST("/presence/heartbeat", heartbeatHandler)
-	group.POST("/presence/guest/leave", guestLeaveHandler).BindFunc(requireAdmitted)
+	// The two leaves stay UNGATED on purpose: leaving is the one act an
+	// evicted caller must still be able to perform. A maintenance/ban
+	// eviction signs the member out precisely because the gate no longer
+	// admits them — behind requireAdmitted their leave would be refused
+	// with the same 403 that threw them out, and the account would linger
+	// in "online now" for a full presenceTTL (the reported screenshot).
+	// Both handlers are self-scoped (memberLeaveHandler removes only the
+	// caller's own row; guestLeaveHandler only drops the named guest row),
+	// so ungating grants nothing beyond one's own departure.
+	group.POST("/presence/guest/leave", guestLeaveHandler)
 	// The member counterpart of the guest leave. Without it a signed-in account
 	// can only stop beating, which leaves it in the online list for the whole
 	// presenceTTL — see memberLeaveHandler.
-	group.POST("/presence/leave", memberLeaveHandler).BindFunc(requireAdmitted)
+	group.POST("/presence/leave", memberLeaveHandler)
 	group.GET("/presence/guests", listGuestsHandler).BindFunc(requireAdmitted)
 	group.GET("/presence/online-users", listOnlineUsersHandler).BindFunc(requireAdmitted)
 

@@ -330,11 +330,22 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		// and the trail's job is to say WHAT was touched and BY WHOM.
 		changed := make([]string, 0, 24)
 
+		// The gate flags as stored BEFORE this write. A write that turns
+		// maintenance on or raises the white wall closes the forum to the
+		// members currently in the online map; their clients sign out on
+		// the snapshot, but the map entry outlives that by a full TTL
+		// unless the write that closed the gate also clears it (see the
+		// post-commit eviction below).
+		prevMaintenance := false
+		prevWhitelist := false
+
 		if err := e.App.RunInTransaction(func(txApp core.App) error {
 			record, err := txApp.FindRecordById(forumSettingsCollectionName, forumSettingsID)
 			if err != nil || record == nil {
 				return internalError("forum settings row is missing", err)
 			}
+			prevMaintenance = record.GetBool("maintenance_mode")
+			prevWhitelist = record.GetBool("whitelist_mode")
 
 			// Each setter reports presence, and presence is what feeds the audit
 			// detail: a key the client did not send must neither reset the column
@@ -540,6 +551,17 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			return txApp.Save(record)
 		}); err != nil {
 			return internalError("failed to save forum settings", err)
+		}
+
+		// The gate just closed further (maintenance on, or the wall up):
+		// members the new flags no longer admit must leave the online map
+		// NOW, in the same act that closed the gate — otherwise an evicted
+		// member is still listed under "online now" for a full presenceTTL
+		// after the emergency sign-out (the reported screenshot). Admins
+		// stay admitted and stay listed; the helper publishes the signal.
+		nowClosed := loadForumSettings(e.App)
+		if (nowClosed.MaintenanceMode && !prevMaintenance) || (nowClosed.WhitelistMode && !prevWhitelist) {
+			evictOnlineMembersNotAdmitted(e.App)
 		}
 
 		// The mail brand follows the rename in the same request. Meta lives

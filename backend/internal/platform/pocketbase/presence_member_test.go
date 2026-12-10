@@ -503,6 +503,121 @@ func TestMemberLeaveIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestMemberLeaveWorksBehindTheWall pins the emergency-sign-out half: a
+// member the gate no longer admits (maintenance went on mid-session) must
+// still be able to leave presence. Behind requireAdmitted the leave was
+// refused with the same 403 that evicted them, and the account stayed in
+// "online now" for a full presenceTTL after being thrown out.
+func TestMemberLeaveWorksBehindTheWall(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	memberBeat(t, ts.URL, tokens["player"])
+
+	// Maintenance on, wall off: a signed-in non-admin is exactly the caller
+	// the gate now refuses everywhere.
+	setGateFlags(t, app, false, true, true)
+
+	status, payload := postAerun(t, ts.URL+"/api/aerun/presence/leave", `{}`, tokens["player"])
+	if status != http.StatusOK {
+		t.Fatalf("leave behind the wall: expected 200, got %d: %s", status, payload)
+	}
+
+	// NOTE: /status as the evicted player answers health-only behind the
+	// wall; read the row as the admin, who stays admitted (and listed).
+	status, _ = getAerunAuthed(t, ts.URL+"/api/aerun/status", tokens["root"])
+	if status != http.StatusOK {
+		t.Fatalf("status as root: expected 200, got %d", status)
+	}
+	// onlineMemberIDs reads unauthenticated, which behind maintenance is
+	// health-only (no presence key) — assert on the map directly instead.
+	presenceMu.RLock()
+	_, stillThere := onlineMembers[fixPlayerID]
+	presenceMu.RUnlock()
+	if stillThere {
+		t.Fatal("a member who left behind the wall is still in the online map")
+	}
+}
+
+// TestGateActivationEvictsNonAdminsFromOnline pins the server half of the
+// emergency sign-out: the settings write that turns maintenance on must
+// clear the now-unadmitted members from the online map in the same act —
+// their clients may never process the eviction, and the map entry would
+// otherwise outlive it by a full TTL. The admin stays listed.
+func TestGateActivationEvictsNonAdminsFromOnline(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	memberBeat(t, ts.URL, tokens["player"])
+	memberBeat(t, ts.URL, tokens["root"])
+
+	presenceMu.RLock()
+	_, playerThere := onlineMembers[fixPlayerID]
+	_, rootThere := onlineMembers[fixRootID]
+	presenceMu.RUnlock()
+	if !playerThere || !rootThere {
+		t.Fatal("precondition: both members must be online before maintenance")
+	}
+	defer clearMemberOnlineForTest(fixRootID)
+
+	status, body, _ := categoryCall(t, http.MethodPatch, ts.URL+"/api/aerun/admin/settings",
+		`{"maintenanceMode":true}`, tokens["root"], "test-idem-settings-maintenance-evict")
+	if status != http.StatusOK {
+		t.Fatalf("turning maintenance on: expected 200, got %d: %s", status, body)
+	}
+
+	presenceMu.RLock()
+	_, playerThere = onlineMembers[fixPlayerID]
+	_, rootThere = onlineMembers[fixRootID]
+	presenceMu.RUnlock()
+	if playerThere {
+		t.Fatal("a non-admin must leave the online map the moment maintenance goes on")
+	}
+	if !rootThere {
+		t.Fatal("an admin stays admitted under maintenance and must stay in the online map")
+	}
+}
+
+// TestMeReportsAdminAccessUnderMaintenance pins the client-side race's
+// server half: /me must answer the admin's admin_access even while
+// maintenance is on (the route is ungated by design), or the sign-in
+// interstitial has nothing true to judge by and ejects the admin.
+func TestMeReportsAdminAccessUnderMaintenance(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	setGateFlags(t, app, false, true, true)
+
+	status, body := getAerunAuthed(t, ts.URL+"/api/aerun/me", tokens["root"])
+	if status != http.StatusOK {
+		t.Fatalf("/me as root under maintenance: expected 200, got %d: %s", status, body)
+	}
+	var me struct {
+		Permissions []string `json:"permissions"`
+	}
+	if err := json.Unmarshal(body, &me); err != nil {
+		t.Fatalf("decode /me: %v (%s)", err, body)
+	}
+	found := false
+	for _, p := range me.Permissions {
+		if p == "admin_access" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("/me must carry admin_access for the root under maintenance, got %v", me.Permissions)
+	}
+}
+
 // TestLastSeenToWriteIsMonotonic is the release-day guard. Replaying a dump is a
 // routine operation, and last_seen is a clock that has been running since the
 // dump was taken: an unconditional write would rewind every account that has

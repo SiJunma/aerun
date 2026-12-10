@@ -52,8 +52,12 @@ const GATED_ROUTES = [
   ['GET', '/peers/{id}'],
   ['GET', '/presence/guests'],
   ['GET', '/presence/online-users'],
-  ['POST', '/presence/guest/leave'],
-  ['POST', '/presence/leave'],
+  // The two presence LEAVES are deliberately NOT in this list: a caller an
+  // emergency eviction just threw out (maintenance/wall) must still be able
+  // to leave, and behind requireAdmitted that call is refused with the same
+  // 403 — the presence row then lingers for a full TTL (the reported
+  // "still online after being thrown out" screenshot). Both handlers are
+  // self-scoped, so ungating grants nothing beyond one's own departure.
 ];
 
 for (const [method, route] of GATED_ROUTES) {
@@ -91,6 +95,20 @@ for (const [file, handler] of [
     new RegExp(`func ${handler}\\b[\\s\\S]{0,600}?isAdmitted\\(`).test(src),
     `${handler} must refuse a caller behind the wall via isAdmitted (no wall writes)`,
   );
+}
+
+// The presence leaves must stay UNGATED (see the note on GATED_ROUTES):
+// pinned by their absence of the middleware, so a well-meaning re-gating
+// fails here loudly instead of silently reintroducing the lingering row.
+for (const route of ['/presence/leave', '/presence/guest/leave']) {
+  const line = runGo.split('\n').find((l) => l.includes(`group.POST("${route}"`));
+  check(line !== undefined, `POST ${route}: route not found in run.go`);
+  if (line !== undefined) {
+    check(
+      !/requireAdmitted/.test(line),
+      `POST ${route}: must NOT BindFunc(requireAdmitted) — an evicted caller must still be able to leave presence`,
+    );
+  }
 }
 
 // /status stays a 200 health probe for everyone, presence only for the

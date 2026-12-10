@@ -310,7 +310,7 @@ export const setRtdbOnline = async (uid, profile, activeCharacter = null) => {
  * would drop a member who is merely thinking out of the online list, and would
  * stamp their durable `last_seen` at a moment they are demonstrably still here.
  */
-export const setRtdbOffline = async (uid, isLogout = false) => {
+export const setRtdbOffline = async (uid, isLogout = false, { skipServerLeave = false } = {}) => {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -321,7 +321,15 @@ export const setRtdbOffline = async (uid, isLogout = false) => {
   // A failure here must not block the sign-out itself, so it is swallowed —
   // the cost of skipping it is a presence row that ages out on its own after
   // presenceTTL (15 minutes), not a stuck session.
-  if (isLogout && uid) {
+  //
+  // `skipServerLeave` is for the paths where the SERVER already removed the
+  // account from the online map (admin ban/delete evict server-side and
+  // publish presence.update): the client call would be refused by the gate
+  // anyway (a banned/deleted caller is admitted nowhere), so those paths
+  // pass it and only the local heartbeat stop above runs. Every other
+  // logout — explicit sign-out, maintenance eviction — goes through the
+  // server leave; the route is ungated for exactly this caller (see run.go).
+  if (isLogout && uid && !skipServerLeave) {
     try {
       await sendApi('/api/aerun/presence/leave', { method: 'POST', body: {} });
     } catch {

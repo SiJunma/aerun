@@ -167,7 +167,18 @@ export const AuthProvider = ({ children }) => {
   // row, which carries the role; the effective permission set is that role narrowed
   // by account status, and only the command layer knows the narrowing. Keeping them
   // in one place is what lets `GET /roles` stop publishing the matrix.
-  const [effectivePermissions, setEffectivePermissions] = useState([]);
+  // The projection is tagged with the uid it was answered FOR. A bare array
+  // has no owner, so after an identity change (guest → admin sign-in) the
+  // previous holder's answer — guest rights, or an empty array — sat in
+  // state labelled as the NEW user's, and the maintenance eviction effect
+  // below read it as "signed in, not an admin" and signed the admin out
+  // (the empty-array guard only covers the instant before the FIRST answer,
+  // not a stale non-empty one). Every writer stamps the uid it asked about;
+  // readers compare it against the live user before trusting the list.
+  const [effectivePermissions, setEffectivePermissions] = useState({
+    uid: null,
+    permissions: [],
+  });
   // The STORED role, from the same /me projection the permissions above ride
   // on — one poll, both halves of "who is this caller". The profile row is a
   // server read too, but a boot-time one: a role a moderator changed in
@@ -493,7 +504,7 @@ export const AuthProvider = ({ children }) => {
             permissions: me?.permissions || [],
           });
           if (me) {
-            setEffectivePermissions(me.permissions || []);
+            setEffectivePermissions({ uid: rec.id, permissions: me.permissions || [] });
             setMeRole(me.role || '');
           }
         } else {
@@ -570,7 +581,11 @@ export const AuthProvider = ({ children }) => {
       // null is the "not asked yet" value from the poll: keep whatever the
       // previous state was rather than locking every control.
       if (!me) return;
-      setEffectivePermissions(me.permissions || []);
+      // Stamped with the uid the poll asked about: a late answer for the
+      // PREVIOUS identity (guest poll settling after a sign-in) must not
+      // land as the new user's rights — the maintenance effect reads this
+      // projection as the signed-in user's own answer.
+      setEffectivePermissions({ uid: user?.uid || null, permissions: me.permissions || [] });
       setMeRole(me.role || '');
     });
     return unsubscribe;
@@ -601,7 +616,12 @@ export const AuthProvider = ({ children }) => {
     const admitted = isAdmittedClient({
       gate: boot,
       status: profile?.status || '',
-      permissions: effectivePermissions.length ? effectivePermissions : undefined,
+      // Only THIS user's projection answers admission; a stale one (guest
+      // poll from before the sign-in) must not decide an admin out.
+      permissions:
+        effectivePermissions.uid === user?.uid && effectivePermissions.permissions.length
+          ? effectivePermissions.permissions
+          : undefined,
     });
     if (!admitted) return;
     setGateMode(false);
@@ -930,16 +950,22 @@ export const AuthProvider = ({ children }) => {
     // no longer the one we read.
     if (pb.authStore.record?.id !== rec.id) return;
     const status = me?.status || rec.status || '';
-    const permissions = me?.permissions || [];
+    // A failed /me read (`me === null`) is UNKNOWN, not "no rights": the
+    // fallback `me?.permissions || []` used to read a network hiccup as a
+    // signed-in non-admin and sign ADMINS out during maintenance (the
+    // reported ejection). Only an answered read may judge admin-ness; an
+    // unanswered one leaves the decision to the poll that follows, whose
+    // owner-tagged projection the eviction effect waits for.
+    const permissionsKnown = me !== null && Array.isArray(me.permissions);
+    const permissions = permissionsKnown ? me.permissions : [];
     const isAdminAccess = Array.isArray(permissions) && permissions.includes(PERMISSIONS.ADMIN_ACCESS);
-    // Publish the projection NOW, in the login tick: the mid-session
-    // maintenance effect below reads effectivePermissions, and until the
-    // poll subscription answers it is still the guest's empty set — an
-    // admin signing in under maintenance was evicted by that effect in
-    // the window before its own interstitial had even run. Same one-shot
-    // shape as the bootstrap read at boot.
+    // Publish the projection NOW, in the login tick, tagged with THIS
+    // user's uid: the mid-session maintenance effect below reads it, and
+    // until the poll subscription answers it must say whose answer it is —
+    // an untagged guest answer was read as the admin's own (see the state
+    // declaration). Same one-shot shape as the bootstrap read at boot.
     if (me) {
-      setEffectivePermissions(me.permissions || []);
+      setEffectivePermissions({ uid: rec.id, permissions: me.permissions || [] });
       setMeRole(me.role || '');
     }
     const boot = gateRef.current;
@@ -957,7 +983,10 @@ export const AuthProvider = ({ children }) => {
       await logoutRef.current?.(true);
       return;
     }
-    if (maintenanceOn && !isAdminAccess) {
+    // The ban above judges from the snapshot status too, so a failed /me
+    // cannot hide it; the maintenance branch judges ADMIN-ness, which only
+    // /me can answer — an unanswered read must not evict (see above).
+    if (maintenanceOn && permissionsKnown && !isAdminAccess) {
       try {
         if (whitelistOn) {
           sessionStorage.setItem(makeStorageKey('maintenance_wall', 'guest'), 'true');
@@ -965,7 +994,10 @@ export const AuthProvider = ({ children }) => {
           sessionStorage.setItem(makeStorageKey('maintenance_logout', 'guest'), 'true');
         }
       } catch { /* private mode */ }
-      await logoutRef.current?.(true);
+      // A maintenance eviction is a real departure: the server leave runs
+      // (the route is ungated — this caller is precisely the one the gate
+      // refuses), so the account leaves "online now" with the session.
+      await logoutRef.current?.();
     }
   }, []);
 
@@ -1093,15 +1125,23 @@ export const AuthProvider = ({ children }) => {
     }
   }, [syncUserFromAuthStore, toOwnProfile]);
 
+  // `skipPresenceCleanup` keeps its historical meaning for the ban/delete
+  // evictions: skip the SERVER leave (the admin command already evicted
+  // the account server-side), but still stop the local heartbeat — the
+  // emergency sign-outs used to skip this too, and the tab kept beating
+  // as a member after the session was gone.
   const logout = useCallback(async (skipPresenceCleanup = false) => {
     const uid = user?.uid;
-    if (uid && !skipPresenceCleanup) {
+    if (uid) {
       // The sign-out click is the last activity: stamp last_seen with it
       // (instant update on logout, §1 п.3), before the leave call goes out.
+      // The leave itself is best-effort inside setRtdbOffline and always
+      // runs before the authStore is cleared below — an emergency eviction
+      // (maintenance) is a presence departure like any sign-out.
       const now = Date.now();
       lastActivityRef.current = now;
       setLastActivityAt(now);
-      await setRtdbOffline(uid, true);
+      await setRtdbOffline(uid, true, { skipServerLeave: skipPresenceCleanup });
     }
     // No cache to wipe here any more. The DM local cache existed so one member's
     // private messages could not be read by the next person to sign in on this
@@ -1174,10 +1214,11 @@ export const AuthProvider = ({ children }) => {
   // logout, when no uid is available — a uid-scoped write would never be
   // read, and the member would be evicted silently again.
   //
-  // `logout(true)` skips presence cleanup deliberately: a banned account has
-  // already lost every permission, so setRtdbOffline would be a
-  // permission-denied write whose only output is the error loop e746c09 also
-  // had to dodge.
+  // `logout(true)` skips only the SERVER presence leave deliberately: the
+  // banning command already evicted the account from the online map
+  // server-side (admin_users.go), and a banned caller is admitted nowhere,
+  // so a client leave could only add a refused write and the error loop
+  // e746c09 also had to dodge. The local heartbeat stop still runs.
   //
   // No re-entrancy latch on purpose (the legacy effect had none either): logout
   // clears the auth store, `pb.authStore.onChange` hands that to
@@ -1228,14 +1269,18 @@ export const AuthProvider = ({ children }) => {
     // projection is the same server answer hasPermission reads, so the
     // check means exactly the same thing.
     //
-    // Empty projection = NOT LOADED YET, not "no rights": right after a
-    // sign-in the subscription has not answered (and behind the wall it
-    // never starts — the one-shot /me at bootstrap/interstitial is the
-    // only writer). Evicting on emptiness signed ADMINS out in that
-    // window. Wait for a non-empty answer; the interstitial already
+    // The projection must belong to THIS user before it may judge them.
+    // Two shapes of "not answered yet" both wait here: an empty list (the
+    // one-shot /me answered with no permissions, or nothing has answered
+    // at all), and a list tagged with a DIFFERENT uid (the guest poll's
+    // answer, still in state from before this sign-in — evicting on it is
+    // what signed ADMINS out: the admin's own answer had not landed, but
+    // the guest's non-empty one had, and read as "signed in, not admin").
+    // Wait for this user's own non-empty answer; the interstitial already
     // evicts a genuine non-admin in the login tick.
-    if (effectivePermissions.length === 0) return;
-    if (effectivePermissions.includes(PERMISSIONS.ADMIN_ACCESS)) return;
+    if (effectivePermissions.uid !== user.uid) return;
+    if (effectivePermissions.permissions.length === 0) return;
+    if (effectivePermissions.permissions.includes(PERMISSIONS.ADMIN_ACCESS)) return;
     if (maintenanceEvictedRef.current) return;
     maintenanceEvictedRef.current = true;
     try {
@@ -1249,7 +1294,11 @@ export const AuthProvider = ({ children }) => {
       // never arms; the /maintenance page explains itself from the
       // bootstrap flags anyway.
     }
-    logout(true);
+    // Full logout (server presence leave included): this account is still
+    // authenticated, it is only no longer admitted — the leave route is
+    // ungated for exactly that caller, and skipping it left the evicted
+    // member in "online now" for a full presenceTTL.
+    logout();
   }, [user, profile, loading, gate, settings.maintenanceMode, settings.whitelistMode, effectivePermissions, logout]);
 
   // THE DELETED-MEMBER EVICTION.
@@ -1270,9 +1319,10 @@ export const AuthProvider = ({ children }) => {
   // the page transitions in between. Guest-scoped, not uid-scoped — same reason
   // as the ban flag above, and the same key `pocketbase.js` writes on a dead session.
   //
-  // `logout(true)` skips the presence cleanup: the account has lost every
-  // permission, so the offline write would be a permission-denied request
-  // whose only output is an error loop.
+  // `logout(true)` skips only the SERVER presence leave: the delete command
+  // already evicted the account server-side, and a deleted caller's token
+  // no longer verifies — the client call could only fail. The local
+  // heartbeat stop still runs.
   useEffect(() => {
     if (!user || !profile || loading) return;
     if (profile.status !== 'deleted') return;
@@ -1972,8 +2022,15 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    if (effectivePermissions.length > 0) {
-      return effectivePermissions.includes(perm);
+    // Only the CURRENT user's own projection answers; a stale one tagged
+    // with another uid (the guest poll from before a sign-in) must not
+    // decide — it falls through to the role-registry fallback below, which
+    // is the pre-answer behaviour this gate always had.
+    const ownPermissions = effectivePermissions.uid === (user?.uid || null)
+      ? effectivePermissions.permissions
+      : [];
+    if (ownPermissions.length > 0) {
+      return ownPermissions.includes(perm);
     }
 
     if (!user) {
