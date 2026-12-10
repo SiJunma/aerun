@@ -19,6 +19,42 @@ const BUILTIN_THEMES = ['dark', 'light', 'neutral'];
 // side cannot silently break the bridge.
 export const GUEST_THEME_CHANGED_EVENT = 'aerun:guest-theme-changed';
 
+// adoptGuestTheme persists the just-ended member session's theme as the guest
+// choice (sign-out changes nothing — see planGuestThemeAdoption in
+// designForce.js for why this write must be synchronous and pre-clear) and
+// announces it on the bridge event so this provider re-resolves its target
+// from the adopted value. It lives HERE, next to the event, because both
+// ends of the bridge need the identical write: AuthProvider's logout() (the
+// synchronous, pre-clear path) and ThemeProvider's adoption effect (the
+// backstop for sign-outs logout() never sees). The storage keys are the
+// guest-scoped ones every other reader uses; a missing/unavailable storage
+// degrades to the event alone — the palette render-sync in ThemeProvider
+// already paints the adopted theme, and DesignProvider re-reads storage on
+// the event and falls back to its usual resolution if the write failed.
+//
+// Returns the adopted theme (or null when there was nothing to adopt).
+export const adoptGuestTheme = (adopted, forceVersion) => {
+  if (!adopted) return null;
+  try {
+    if (localStorage.getItem(makeStorageKey('guest_theme', 'guest')) !== adopted) {
+      localStorage.setItem(makeStorageKey('guest_theme', 'guest'), adopted);
+      // Stamp the adoption with the current force version: a choice made
+      // during the session counts as "after the force", the same stamp a
+      // guest pick gets in ThemeProvider.changeTheme. Without it an active
+      // force would rewrite the adopted theme straight back to the default
+      // on the next DesignProvider pass — the theme WOULD change at logout.
+      localStorage.setItem(
+        makeStorageKey('guest_theme_force_version', 'guest'),
+        String(parseForceVersion(forceVersion)),
+      );
+    }
+  } catch {
+    // localStorage может быть недоступен — событие всё равно разлетится ниже.
+  }
+  window.dispatchEvent(new CustomEvent(GUEST_THEME_CHANGED_EVENT, { detail: { theme: adopted } }));
+  return adopted;
+};
+
 // Sprint 6: AuthProvider sits outside this provider and holds its global
 // preloader. It cannot inspect resolvedDesign, so this event is the one
 // readiness signal: dispatched only after the active design is settled,
@@ -255,7 +291,21 @@ export const DesignProvider = ({ children }) => {
     return () => { alive = false; };
   }, [fetchTarget, previewId, defaultDesignId]);
 
-  const activeDesign = useMemo(() => {
+  // The last card that actually applied, kept in STATE (not a ref — the hook
+  // rules forbid touching refs during render, and this memo runs there).
+  // While a target change is still resolving (its single-record GET in
+  // flight, or — on the sign-out edge — the adopted guest theme not yet
+  // re-read), the memo below would answer null, and the injection effect
+  // reads null as SETTLED: it strips the custom CSS/JS nodes and drops the
+  // theme engine marker, flashing the member's design out before the guest
+  // design lands. Holding the previous card until the new target settles
+  // keeps the chrome untouched across the transition. Cold boot is
+  // unaffected (nothing has applied yet), and a target that legitimately
+  // resolves to "no card" (the built-in fallback) still settles: it carries
+  // no pending fetch, so nothing is held.
+  const [lastAppliedCard, setLastAppliedCard] = useState(null);
+
+  const resolvedDesignCard = useMemo(() => {
     // Gate mode: only the bootstrap card, nothing else (no preview, no
     // single fetch). null until it lands — the gate shell waits on this.
     if (gateMode === true) {
@@ -283,6 +333,24 @@ export const DesignProvider = ({ children }) => {
     if (single.for === defaultDesignId) return single.card;
     return null;
   }, [previewId, targetId, embeddedDesign, embeddedIdentity, single, defaultDesignId, gateMode]);
+
+  // A fetch is outstanding when there is a target the resolved card does not
+  // answer yet: a preview id, or a targetId neither the embedded card nor
+  // the settled single fetch covers. In gate mode there is never a fetch.
+  const resolutionPending = gateMode !== true && Boolean(
+    (previewId && single.for !== previewId)
+    || (targetId && !(embeddedDesign && embeddedIdentity === targetId) && single.for !== targetId),
+  );
+
+  // Record (during render, the same adjust-state pattern as the preview id
+  // above) whichever card is currently applying, so the hold below has
+  // something to keep painting. Identity-guarded: a re-render that resolves
+  // to the same card records nothing and schedules nothing.
+  if (resolvedDesignCard && resolvedDesignCard !== lastAppliedCard) {
+    setLastAppliedCard(resolvedDesignCard);
+  }
+
+  const activeDesign = resolvedDesignCard || (resolutionPending ? lastAppliedCard : null);
 
   // Effective values of the active card with the overwrite toggles and the
   // surface-1 fallback applied (see resolveActiveDesign). Every chrome

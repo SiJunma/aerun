@@ -7,7 +7,7 @@ import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
 import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House } from 'lucide-react';
 import { subscribeToDmUnread } from '../../api/dms';
-import { subscribeToDefaultDesigns } from '../../api/designs';
+import { subscribeToDefaultDesigns, subscribeToDesigns } from '../../api/designs';
 import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultDesignPicker';
 import { isThemeChoiceAllowed } from '../../utils/designForce';
 import { playNotificationSound } from '../../utils/notificationSound';
@@ -82,11 +82,24 @@ const Navigation = () => {
     return () => unsub();
   }, []);
 
+  // Custom designs for the guest picker — the same summary list the member
+  // picker in the profile reads. GET /api/aerun/designs is a public read
+  // (requireAdmitted only), so a guest CAN see the cards; the picker just
+  // never asked. Without this subscription an active, listed custom design
+  // could never be chosen by a guest (and a guest already ON one after
+  // sign-out adoption got no checkmark anywhere in the menu).
+  const [customDesigns, setCustomDesigns] = React.useState([]);
+  React.useEffect(() => {
+    const unsub = subscribeToDesigns(setCustomDesigns);
+    return () => unsub();
+  }, []);
+
   // The checkmark follows the card actually applied, not the `theme` state:
   // while the single-record GET for a fresh guest choice is in flight the
   // page still shows the old card, so a checkmark on `theme` would lie
   // about the page. No card resolved yet (boot / in flight) → no checkmark.
   const appliedThemeKey = activeDesign?.isDefaultDesign ? activeDesign.key : null;
+  const appliedCustomId = activeDesign && !activeDesign.isDefaultDesign ? activeDesign.id : null;
 
   // Theme-choice master toggle: while choice is off there is no guest
   // picker at all — the guest simply sees the admin-set default design.
@@ -95,18 +108,42 @@ const Navigation = () => {
   // One renderer for both dropdown variants (persistent desktop, collapse
   // mobile) so the two cannot drift apart again. Selecting a card stores
   // its KEY as the guest theme — the same value the login migration sends
-  // to the server.
-  const renderGuestThemeItems = () => visibleBuiltinThemeKeys(defaultDesigns).map((key) => (
-    <button
-      key={key}
-      type="button"
-      onClick={() => { changeGuestTheme(key); setExpanded(false); closeAllDropdowns(); }}
-      className={`ui-dropdown__item ${appliedThemeKey === key ? 'is-selected' : ''}`}
-    >
-      <span className="ui-dropdown__check">{appliedThemeKey === key ? <Check size={16} /> : null}</span>
-      {builtinThemeLabel(defaultDesigns, t, key)}
-    </button>
-  ));
+  // to the server. Custom designs follow the built-ins under the same
+  // group label the member picker uses, filtered exactly like it (active +
+  // listed); an inactive or hidden custom card never appears here.
+  const visibleCustomDesigns = customDesigns.filter((d) => d.isActive && d.showInList);
+  const renderGuestThemeItems = () => (
+    <>
+      {visibleBuiltinThemeKeys(defaultDesigns).map((key) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => { changeGuestTheme(key); setExpanded(false); closeAllDropdowns(); }}
+          className={`ui-dropdown__item ${appliedThemeKey === key ? 'is-selected' : ''}`}
+        >
+          <span className="ui-dropdown__check">{appliedThemeKey === key ? <Check size={16} /> : null}</span>
+          {builtinThemeLabel(defaultDesigns, t, key)}
+        </button>
+      ))}
+      {visibleCustomDesigns.length > 0 && (
+        <>
+          <div className="ui-dropdown__divider" role="separator" />
+          <div className="ui-dropdown__group-label" role="presentation">{t('profile.custom_designs')}</div>
+          {visibleCustomDesigns.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => { changeGuestTheme(d.id); setExpanded(false); closeAllDropdowns(); }}
+              className={`ui-dropdown__item ${appliedCustomId === d.id ? 'is-selected' : ''}`}
+            >
+              <span className="ui-dropdown__check">{appliedCustomId === d.id ? <Check size={16} /> : null}</span>
+              {d.name}
+            </button>
+          ))}
+        </>
+      )}
+    </>
+  );
 
   const isAdmin = (profile?.role === 'admin' || profile?.role === 'root') && hasPermission(PERMISSIONS.ADMIN_ACCESS);
 
@@ -381,7 +418,14 @@ const Navigation = () => {
                   aria-label={t('navbar.theme')}
                   onClick={() => setGuestThemeOpen(!guestThemeOpen)}
                 >
-                  <Palette size={18} className="ui-icon-link ui-icon-link--ghost" />
+                  {/* No ui-icon-link here: that class is display:flex, and on
+                      an <svg> it turns the glyph's path/circles into flex
+                      items — the svg swells, the path overflows it and is
+                      clipped, and the palette renders invisible despite a
+                      correct computed color. The trigger BUTTON carries the
+                      header color (layout.css, by id); the glyph inherits
+                      it via currentColor, like the mobile trigger below. */}
+                  <Palette size={18} />
                 </button>
                 <div className="ui-dropdown__menu" role="menu">
                   {renderGuestThemeItems()}

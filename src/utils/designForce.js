@@ -74,3 +74,49 @@ export const resolveGuestThemeAfterSignOut = ({
   if (shouldForceGuest(storedForceVersion, designForceEnabled, designForceVersion)) return fallback;
   return storedGuestTheme;
 };
+
+// The sign-out adoption write itself, as one pure decision: given what the
+// member session ended with, what is already stored as the guest choice, and
+// the force snapshot, decide what to persist (and whether to announce it).
+//
+// WHY IT MUST BE SYNCHRONOUS AND BEFORE THE STORE CLEAR. The obvious home —
+// a ThemeProvider effect watching `profile` go null — is dead on arrival:
+// the render-time theme sync in ThemeProvider resets its prevThemeSource
+// state to null during the very render that clears the profile, so by the
+// time the effect runs both that state AND the was-signed-in latch have
+// already moved on, and the adoption never fires. DesignProvider then keeps
+// the pre-login guest choice, its target falls through to the forum default,
+// and the palette stays on the member's theme while the header/background/
+// CSS swap to the default card — exactly the reported desync. So the write
+// happens in logout() itself, before pb.authStore.clear() hands the null
+// profile to every subscriber: DesignProvider's guest target is already the
+// adopted theme when profile falls null, no null window, no fetch, no flash.
+// The ThemeProvider effect reuses this same decision as a backstop for the
+// sign-out paths logout() never sees (dead session at boot, another tab).
+//
+// `adopted` is null when there is nothing to adopt (no member theme at all):
+// the stored guest choice then simply stands, and force/no-choice rewrites in
+// DesignProvider still apply on their own schedule. `changed` is false when
+// the stored choice already IS the adopted one — no write, no event, nothing
+// to re-resolve.
+export const planGuestThemeAdoption = ({
+  memberTheme,
+  storedGuestTheme,
+  defaultDesignId,
+  allowUserCustomDesign,
+  designForceEnabled,
+  designForceVersion,
+  storedForceVersion,
+} = {}) => {
+  if (!memberTheme) return { adopted: null, changed: false };
+  const adopted = resolveGuestThemeAfterSignOut({
+    memberTheme,
+    storedGuestTheme,
+    defaultDesignId,
+    allowUserCustomDesign,
+    designForceEnabled,
+    designForceVersion,
+    storedForceVersion,
+  });
+  return { adopted, changed: adopted !== (storedGuestTheme || null) };
+};

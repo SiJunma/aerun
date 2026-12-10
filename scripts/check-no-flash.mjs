@@ -33,7 +33,7 @@ check(
   'DesignProvider must own/export DESIGN_READY_EVENT',
 );
 check(
-  /import \{ DESIGN_READY_EVENT, DesignProvider \} from '\.\/DesignProvider'/.test(auth),
+  /import \{[^}]*DESIGN_READY_EVENT[^}]*DesignProvider[^}]*\} from '\.\/DesignProvider'/.test(auth),
   'AuthProvider must import DESIGN_READY_EVENT and DesignProvider from DesignProvider',
 );
 check(
@@ -45,7 +45,7 @@ check(
   'AuthProvider must not dispatch readiness itself — DesignProvider is mounted around the preloader and is the single dispatcher (a self-announce releases before CSS injection)',
 );
 check(
-  /import \{ DESIGN_READY_EVENT, DesignProvider \} from '\.\/DesignProvider'/.test(auth) &&
+  /import \{[^}]*DESIGN_READY_EVENT[^}]*DesignProvider[^}]*\} from '\.\/DesignProvider'/.test(auth) &&
     /<DesignProvider>\s*<LoadingPreloader \/>\s*<\/DesignProvider>/.test(auth),
   'AuthProvider must mount DesignProvider around the preloader so it injects CSS/JS and settles fonts before the release',
 );

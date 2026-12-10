@@ -1,10 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from './AuthProvider';
-import { useDesign, GUEST_THEME_CHANGED_EVENT } from './DesignProvider';
+import { useDesign, GUEST_THEME_CHANGED_EVENT, adoptGuestTheme } from './DesignProvider';
 import { resolveDesignBaseTheme } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
-import { isThemeChoiceAllowed, parseForceVersion, resolveGuestThemeAfterSignOut } from '../utils/designForce';
+import { isThemeChoiceAllowed, parseForceVersion, planGuestThemeAdoption, resolveGuestThemeAfterSignOut } from '../utils/designForce';
 
 const ThemeContext = createContext();
 
@@ -96,19 +96,33 @@ export const ThemeProvider = ({ children }) => {
   // so the design does not change just because identity cleared — the
   // adoption effect below then persists it as the guest choice.
   const [prevThemeSource, setPrevThemeSource] = useState(serverTheme);
+  // A state mirror of the theme the last member session ended with. The sync
+  // below resets prevThemeSource to null DURING the render that clears the
+  // profile, so a post-commit effect reading THAT state finds null and the
+  // adoption below could never fire — the reported desync. This mirror is a
+  // separate state slot written in the same adjustment, so it still holds
+  // the just-ended theme when the effect runs (a ref would do too, but the
+  // hook rules forbid touching refs during render).
+  const [lastMemberTheme, setLastMemberTheme] = useState(serverTheme);
   if (serverTheme !== prevThemeSource) {
     const justEndedMemberTheme = prevThemeSource;
+    if (justEndedMemberTheme) setLastMemberTheme(justEndedMemberTheme);
     setPrevThemeSource(serverTheme);
     setTheme(serverTheme || guestThemeForPalette(justEndedMemberTheme));
   }
 
-  // Sign-out adoption: the just-ended session's theme becomes the guest
-  // choice, stamped with the current force version (a choice made during
-  // the session counts as "after the force", the same stamp a guest pick
-  // gets in changeTheme). DesignProvider re-resolves from the dispatched
-  // event; its force/no-choice rewrite then applies to the adopted choice
-  // like any other guest choice. Only on the member → guest edge, and
-  // only when the adopted value differs from what is already stored.
+  // Sign-out adoption BACKSTOP. The primary path is synchronous in
+  // AuthProvider.logout() (adoption before pb.authStore.clear(), so
+  // DesignProvider never sees a stale guest target); this effect covers the
+  // sign-outs logout() never sees — a dead session cleared at boot, a
+  // sign-out in another tab arriving via the storage sync. It adopts the
+  // just-ended session's theme (from the mirror state above, NOT from
+  // prevThemeSource, which this same render already reset to null), stamped
+  // with the current force version, and DesignProvider re-resolves from the
+  // event;
+  // its force/no-choice rewrite then applies to the adopted choice like any
+  // other guest choice. Only on the member → guest edge, and only when the
+  // adopted value differs from what is already stored.
   const wasSignedInRef = useRef(false);
   useEffect(() => {
     if (profile) {
@@ -117,20 +131,23 @@ export const ThemeProvider = ({ children }) => {
     }
     if (!wasSignedInRef.current) return;
     wasSignedInRef.current = false;
-    if (!prevThemeSource) return;
-    const adopted = guestThemeForPalette(prevThemeSource);
-    try {
-      if (readGuestTheme() === adopted) return;
-      localStorage.setItem(makeStorageKey('guest_theme', 'guest'), adopted);
-      localStorage.setItem(
-        makeStorageKey('guest_theme_force_version', 'guest'),
-        String(parseForceVersion(settings?.designForceVersion))
-      );
-    } catch {
-      // localStorage может быть недоступен — палитру уже выставил рендер-синк.
+    const justEndedMemberTheme = lastMemberTheme;
+    if (!justEndedMemberTheme) return;
+    const { adopted, changed } = planGuestThemeAdoption({
+      memberTheme: justEndedMemberTheme,
+      storedGuestTheme: readGuestTheme(),
+      defaultDesignId: settings?.defaultDesignId,
+      allowUserCustomDesign: settings?.allowUserCustomDesign,
+      designForceEnabled: settings?.designForceEnabled,
+      designForceVersion: settings?.designForceVersion,
+      storedForceVersion: readGuestForceVersion(),
+    });
+    // Stamp + write + event live in adoptGuestTheme (DesignProvider) — the
+    // same helper logout() calls, so both paths persist identically.
+    if (adopted && changed) {
+      adoptGuestTheme(adopted, settings?.designForceVersion);
     }
-    window.dispatchEvent(new CustomEvent(GUEST_THEME_CHANGED_EVENT, { detail: { theme: adopted } }));
-  }, [profile, prevThemeSource, settings, guestThemeForPalette, readGuestTheme]);
+  }, [profile, settings, readGuestTheme, readGuestForceVersion, lastMemberTheme]);
 
   // Keep the palette state in step with DesignProvider's guest rewrites
   // (force / no-choice): it rewrites guest_theme in localStorage and

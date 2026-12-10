@@ -758,6 +758,20 @@ describe('guest theme picker mapping (default-design cards)', () => {
     assert.equal(occurrences, 2, 'the renderer is used in exactly both dropdown variants');
   });
 
+  it('the guest picker also lists active + listed custom designs', () => {
+    // REGRESSION (reported): an active, listed custom design never appeared
+    // in the guest dropdown — the Navbar only ever subscribed to the
+    // default-design list and rendered the three built-in keys, while the
+    // member picker next door listed the custom group. GET /api/aerun/designs
+    // is a public read, so guests were always able to see the cards.
+    const navbar = read('../src/components/layout/Navbar.jsx');
+    assert.match(navbar, /subscribeToDesigns\(setCustomDesigns\)/, 'the guest picker subscribes to the custom-design summaries');
+    assert.match(navbar, /customDesigns\.filter\(\(d\) => d\.isActive && d\.showInList\)/, 'the custom group uses the same active+listed filter as the member picker');
+    assert.match(navbar, /profile\.custom_designs/, 'the custom group carries the member picker group label');
+    assert.match(navbar, /changeGuestTheme\(d\.id\)/, 'selecting a custom card stores its id as the guest theme');
+    assert.match(navbar, /appliedCustomId === d\.id/, 'the checkmark can land on a custom card');
+  });
+
   it('the checkmark follows the applied card, not the theme state', () => {
     const navbar = read('../src/components/layout/Navbar.jsx');
     assert.match(navbar, /activeDesign\?\.isDefaultDesign \? activeDesign\.key : null/, 'the applied key is the resolved card key');
@@ -779,7 +793,7 @@ describe('guest theme change reaches DesignProvider', () => {
     // ThemeProvider imports it — a typo on either side would break the
     // bridge silently, so the gate pins both sides to the same identifier.
     assert.match(designProvider, /export const GUEST_THEME_CHANGED_EVENT = 'aerun:guest-theme-changed'/, 'the event name lives in DesignProvider');
-    assert.match(themeProvider, /import \{ useDesign, GUEST_THEME_CHANGED_EVENT \} from '\.\/DesignProvider'/, 'ThemeProvider imports the event name, not a string copy');
+    assert.match(themeProvider, /import \{[^}]*GUEST_THEME_CHANGED_EVENT[^}]*\} from '\.\/DesignProvider'/, 'ThemeProvider imports the event name, not a string copy');
     assert.match(themeProvider, /dispatchEvent\(new CustomEvent\(GUEST_THEME_CHANGED_EVENT/, 'changeTheme dispatches the event after writing the guest choice');
     assert.match(designProvider, /addEventListener\(GUEST_THEME_CHANGED_EVENT/, 'DesignProvider subscribes to the event');
     assert.match(designProvider, /removeEventListener\(GUEST_THEME_CHANGED_EVENT/, 'DesignProvider unsubscribes on unmount');

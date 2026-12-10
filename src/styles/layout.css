@@ -599,6 +599,30 @@
   padding-right: 1rem;
 }
 
+/* The guest theme triggers sit on the dark header (--forum-header-bg is a
+   dark token in every theme), but their computed colour was the inherited
+   body text colour (#212529 in light, #382d1d in neutral) — a dark glyph on
+   a dark bar, effectively invisible, while the Login/ Register controls
+   next to them stay near-white via their own rules. Both triggers carry
+   .ui-dropdown__toggle, whose colour is `inherit` — so the fix belongs on
+   the BUTTON by its stable id, not on a modifier class: the desktop
+   trigger's --ghost sits on the svg inside it (the mobile trigger carries
+   --ghost on the button itself; .ui-icon-link--ghost is padding-only), so
+   keying the rule off --ghost left the desktop button uncovered. The
+   header's own muted nav colour, brightening to the hover colour — same
+   pair the nav links use on this bar. */
+.forum-header #guest-theme-dropdown-persistent,
+.forum-header #guest-theme-dropdown-collapse {
+  color: var(--nav-link-color);
+}
+
+.forum-header #guest-theme-dropdown-persistent:hover,
+.forum-header #guest-theme-dropdown-persistent:focus,
+.forum-header #guest-theme-dropdown-collapse:hover,
+.forum-header #guest-theme-dropdown-collapse:focus {
+  color: var(--nav-link-hover-color);
+}
+
 /* ── Banners & Status ───────────────────────────────────────── */
 #forum-status,
 .forum-status-banner {

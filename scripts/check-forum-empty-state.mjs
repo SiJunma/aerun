@@ -227,8 +227,21 @@ if (!/guestThemeForPalette\(justEndedMemberTheme\)/.test(themeProvider) || /setT
 if (!/paletteTheme/.test(themeProvider)) {
   failures.push('ThemeProvider palette effect must paint paletteTheme (force/no-choice aware), not the raw theme state');
 }
-if (!/wasSignedInRef/.test(themeProvider) || !/localStorage\.setItem\(makeStorageKey\('guest_theme', 'guest'\), adopted\)/.test(themeProvider)) {
-  failures.push('ThemeProvider must adopt the just-ended session theme as the guest choice on the member → guest edge');
+if (!/wasSignedInRef/.test(themeProvider) || !/setLastMemberTheme\(justEndedMemberTheme\)/.test(themeProvider) || !/const justEndedMemberTheme = lastMemberTheme;/.test(themeProvider)) {
+  failures.push('ThemeProvider must adopt the just-ended session theme as the guest choice on the member → guest edge — from a mirror state written in the render sync (prevThemeSource state is already reset by effect time; reading it was the dead-effect desync)');
+}
+const designProviderForPin = fs.readFileSync(path.join(SRC, 'contexts/DesignProvider.jsx'), 'utf8');
+if (!/localStorage\.setItem\(makeStorageKey\('guest_theme', 'guest'\), adopted\)/.test(designProviderForPin)) {
+  failures.push('adoptGuestTheme (DesignProvider) must persist the adopted theme as the guest choice — the write both logout() and the ThemeProvider backstop share');
+}
+const authProviderForPin = fs.readFileSync(path.join(SRC, 'contexts/AuthProvider.jsx'), 'utf8');
+const logoutBodyForPin = authProviderForPin.slice(
+  authProviderForPin.indexOf('const logout = useCallback'),
+  authProviderForPin.indexOf('const updateSettings'),
+);
+if (!/planGuestThemeAdoption/.test(logoutBodyForPin) || !/adoptGuestTheme\(adopted/.test(logoutBodyForPin)
+  || logoutBodyForPin.indexOf('planGuestThemeAdoption') > logoutBodyForPin.indexOf('pb.authStore.clear()')) {
+  failures.push('logout() must adopt the guest theme (planGuestThemeAdoption + adoptGuestTheme) BEFORE pb.authStore.clear() — after the clear the theme is gone and the desync returns');
 }
 if (!/addEventListener\(GUEST_THEME_CHANGED_EVENT/.test(themeProvider)) {
   failures.push('ThemeProvider must follow DesignProvider guest rewrites (force/no-choice) via GUEST_THEME_CHANGED_EVENT');

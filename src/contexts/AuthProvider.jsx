@@ -31,7 +31,8 @@ import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
-import { DESIGN_READY_EVENT, DesignProvider } from './DesignProvider';
+import { DESIGN_READY_EVENT, DesignProvider, adoptGuestTheme } from './DesignProvider';
+import { planGuestThemeAdoption } from '../utils/designForce';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 const AuthContext = createContext();
@@ -1133,6 +1134,49 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(async (skipPresenceCleanup = false) => {
     const uid = user?.uid;
     if (uid) {
+      // SIGN-OUT THEME ADOPTION (session continuity): the just-ended session's
+      // theme becomes the guest choice BEFORE the auth store is cleared, so
+      // DesignProvider's guest target is already the adopted theme when the
+      // profile falls null — sign-out changes nothing on screen (no null
+      // window, no default-card fetch, no flash). This cannot live in a
+      // ThemeProvider effect: the render-time theme sync there resets its
+      // prevThemeSource state during the very render that clears the profile,
+      // so a post-commit effect reading that state finds null and the
+      // adoption never fires (the reported desync: palette kept the member's
+      // theme while header/background/CSS fell to the forum default). The
+      // member theme is read off the live profile state — the same source
+      // ThemeProvider's serverTheme derives from — with the auth-store
+      // snapshot as the fallback when state has not caught up. The decision
+      // (adopt / already-stored / nothing) is the shared pure one in
+      // designForce.js, and the write+event is adoptGuestTheme's, so the
+      // ThemeProvider backstop effect below makes the identical call for the
+      // paths logout() never sees. Best-effort by construction: storage or
+      // event failures must never block the sign-out itself.
+      try {
+        const memberTheme = profileRef.current?.settings?.theme
+          || pb.authStore.record?.settings?.theme
+          || null;
+        const { adopted, changed } = planGuestThemeAdoption({
+          memberTheme,
+          storedGuestTheme: localStorage.getItem(makeStorageKey('guest_theme', 'guest')),
+          defaultDesignId: settingsRef.current?.defaultDesignId,
+          allowUserCustomDesign: settingsRef.current?.allowUserCustomDesign,
+          designForceEnabled: settingsRef.current?.designForceEnabled,
+          designForceVersion: settingsRef.current?.designForceVersion,
+          storedForceVersion: (() => {
+            try {
+              return Number(localStorage.getItem(makeStorageKey('guest_theme_force_version', 'guest'))) || 0;
+            } catch {
+              return 0;
+            }
+          })(),
+        });
+        if (adopted && changed) {
+          adoptGuestTheme(adopted, settingsRef.current?.designForceVersion);
+        }
+      } catch {
+        // localStorage недоступен — усыновление не должно блокировать разлогин.
+      }
       // The sign-out click is the last activity: stamp last_seen with it
       // (instant update on logout, §1 п.3), before the leave call goes out.
       // The leave itself is best-effort inside setRtdbOffline and always

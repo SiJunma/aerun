@@ -1377,7 +1377,13 @@
 
 .ui-dropdown__item.is-selected {
   font-weight: 700;
-  color: var(--primary-color);
+  /* The menu panel is the dark nav surface in every theme (--nav-bg), so the
+     selected item must be a LIGHT colour: --primary-color is dark slate in
+     the light theme and rendered the applied theme's name (and its check)
+     invisible on the panel. --forum-header-text is the header's own light
+     text token (white in the built-ins, redefinable by a custom design
+     together with the header background it sits on). */
+  color: var(--forum-header-text, #ffffff);
 }
 
 .ui-dropdown__divider {
@@ -1386,6 +1392,19 @@
   overflow: hidden;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   opacity: 1;
+}
+
+/* Section caption inside a dropdown menu (the guest theme picker's custom
+   designs group). Dimmer than the items and a touch smaller; the panel is
+   the dark nav surface in every theme, so the caption stays a light tone. */
+.ui-dropdown__group-label {
+  padding: 0.35rem 0.9rem 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
 }
 
 .ui-dropdown__check {
