@@ -28,7 +28,9 @@ export async function fetchGateBootstrap() {
 // provider mount — and so the two predicates are compared in one place.
 //
 //   - banned/deleted accounts are never admitted, in either mode;
-//   - maintenance admits only ADMIN_ACCESS holders (admins always pass);
+//   - maintenance admits only ADMIN_ACCESS holders (admins always pass),
+//     EXCEPT a guest with the wall off, who keeps spectating the public
+//     part (owner ruling 2026-12-10, mirrored in gate.go);
 //   - wall off: everyone else admitted (pending spectates, as on the
 //     server);
 //   - wall on: only an authenticated ACTIVE account.
@@ -37,7 +39,7 @@ export async function fetchGateBootstrap() {
 export function isAdmittedClient({ gate, status = '', permissions = [] } = {}) {
   if (!gate) return false;
   const isGuest = !status;
-  if (isGuest) return !gate.whitelistMode && !gate.maintenanceMode;
+  if (isGuest) return !gate.whitelistMode;
   if (status === 'banned' || status === 'deleted') return false;
   if (gate.maintenanceMode) {
     return Array.isArray(permissions) && permissions.includes('admin_access');

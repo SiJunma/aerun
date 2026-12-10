@@ -81,6 +81,15 @@ const MaintenancePage = () => {
             {busy ? <ForumSpinner size="sm" /> : t('common.check_status')}
           </button>
         )}
+        {/* The admin sign-in door: behind the wall /login is reachable
+            from here (the route itself stays, only the redirect off it
+            changes for a signed-in non-admin), and without the wall the
+            guest already has the forum. A signed-in member keeps Logout. */}
+        {!user && (
+          <a href="/login" className="ui-btn ui-btn--regular ui-btn--primary">
+            {t('auth.sign_in_title')}
+          </a>
+        )}
         {user && (
           <button
             type="button"

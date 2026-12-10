@@ -463,6 +463,14 @@ const AdminPage = () => {
   // not the stale value from when the dialog was opened. Without this, a
   // checked checkbox is ignored and deletePosts is always false (bug O12).
   const deleteUserPostsRef = useRef(false);
+  // Ban explanation fields, inside the ban confirmation dialog. Same
+  // ref-mirror discipline as deleteUserPostsRef: the confirm handler was
+  // captured when the dialog opened, so it reads the CURRENT values here,
+  // not the stale ones from open time.
+  const [banReason, setBanReason] = useState('');
+  const [banUntil, setBanUntil] = useState('');
+  const banReasonRef = useRef('');
+  const banUntilRef = useRef('');
   // Preview of what the "delete all their content" option destroys: how many
   // topics and posts the purge would remove. The SINGLE delete dialog counts
   // the one account it names; the bulk dialog sums the WHOLE selection —
@@ -1627,8 +1635,13 @@ const AdminPage = () => {
   };
 
   const handleBanUser = async (uid) => {
+    setBanReason('');
+    setBanUntil('');
+    banReasonRef.current = '';
+    banUntilRef.current = '';
     setConfirmState({
       show: true,
+      kind: 'ban-user',
       title: t('admin.users.confirm_ban_title'),
       message: t('admin.users.confirm_ban_message'),
       onConfirm: async () => {
@@ -1638,7 +1651,10 @@ const AdminPage = () => {
         const before = users;
         setUsers(prev => prev.map(u => u.id === uid ? { ...u, status: 'banned' } : u));
         try {
-          await banUser(uid, user.uid);
+          await banUser(uid, user.uid, {
+            reason: banReasonRef.current.trim(),
+            until: banUntilRef.current.trim(),
+          });
           // A ban changes who the public stats may list (a banned account leaves
           // today's visitors / online), so re-read the shared snapshot.
           await refreshForumState?.(true);
@@ -3956,6 +3972,38 @@ const AdminPage = () => {
             It used to be rendered as a sibling of the modal, so while the
             dialog was open the checkbox sat behind the backdrop where it
             could not be reached — the option existed and was unreachable. */}
+        {confirmState.kind === 'ban-user' && (
+          <>
+            <label className="d-block mb-2 mt-3" htmlFor="ban-reason-input">
+              {t('admin.users.ban_reason_label')}
+            </label>
+            <input
+              id="ban-reason-input"
+              type="text"
+              className="form-control mb-3"
+              value={banReason}
+              placeholder={t('admin.users.ban_reason_placeholder')}
+              onChange={e => {
+                setBanReason(e.target.value);
+                banReasonRef.current = e.target.value;
+              }}
+            />
+            <label className="d-block mb-2" htmlFor="ban-until-input">
+              {t('admin.users.ban_until_label')}
+            </label>
+            <input
+              id="ban-until-input"
+              type="datetime-local"
+              className="form-control mb-1"
+              value={banUntil}
+              onChange={e => {
+                setBanUntil(e.target.value);
+                banUntilRef.current = e.target.value;
+              }}
+            />
+            <p className="text-muted small mb-0">{t('admin.users.ban_until_hint')}</p>
+          </>
+        )}
         {confirmState.kind === 'delete-user' && (
           <>
             <label className="d-block mb-2 mt-3">

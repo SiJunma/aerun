@@ -392,10 +392,10 @@ export const rejectUser = async (uid, performerId) => {
 // banned account, so the role never decides what a ban grants; keeping it is
 // what lets Unban restore the account to where it actually was instead of
 // flattening everyone to Player.
-export const banUser = async (uid, performerId) => {
+export const banUser = async (uid, performerId, { reason = '', until = '' } = {}) => {
   await sendApi(`/api/aerun/admin/users/${uid}`, {
     method: 'PATCH',
-    body: { status: 'banned' }
+    body: { status: 'banned', ban_reason: reason, ban_until: until }
   });
   await logAdminAction('user_banned', performerId, { targetId: uid });
 };

@@ -142,7 +142,12 @@ const App = () => {
           image re-fetched) on every navigation. Up here it mounts once and
           stays fixed and loaded across route changes. */}
       {showForumBackground && <ForumBackground />}
-      {!isGatePath && <GlobalModals />}
+      {/* GlobalModals mounts on gate paths too: the sign-in interstitial
+          arms its one-shot flags (maintenance/banned) precisely while the
+          caller sits on /login or /maintenance, and the modal is how they
+          finally read what happened. No flags = renders nothing, so the
+          gate shell's no-flash rule is untouched. */}
+      <GlobalModals />
       {/* The rescue for a reply the forum never sent. Mounted HERE, outside the
           router, because the case that needs it most is the one where the topic
           page no longer exists to show it on. Gate pages have no replies to
@@ -161,7 +166,7 @@ const App = () => {
           <Route path="/auth/confirm-email-change/:token" element={<ConfirmEmailChangePage />} />
           <Route path="/pending" element={<ProtectedRoute requireActive={false}><PendingPage /></ProtectedRoute>} />
           <Route path="/banned" element={<ProtectedRoute requireActive={false}><BannedPage /></ProtectedRoute>} />
-          <Route path="/maintenance" element={<ProtectedRoute requireActive={false}><MaintenancePage /></ProtectedRoute>} />
+          <Route path="/maintenance" element={<ProtectedRoute requireActive={false} allowGuest><MaintenancePage /></ProtectedRoute>} />
         </Route>
 
         {/* Active-user Routes (players, spectators, mods, admins) */}

@@ -34,8 +34,15 @@ const LoginPage = () => {
   // compiler rule skip this component — and the computation is a few string
   // checks plus one sanitize of a short message, so memoizing it buys nothing.
   let maintenanceNotice = null;
-  if (settings?.maintenanceMode && settings?.whitelistMode && settings?.showMaintenanceMessage) {
-    const raw = settings?.maintenanceMessage;
+  // Behind the wall the full snapshot never arrives, so the flags and the
+  // message come from the /gate bootstrap (gate.*), exactly as
+  // whitelistOn below — settings.* here kept its initials forever and the
+  // notice never showed.
+  const maintenanceOnUi = gate?.maintenanceMode ?? settings?.maintenanceMode;
+  const showMaintenanceUi = gate?.showMaintenanceMessage ?? settings?.showMaintenanceMessage;
+  const whitelistOnUi = gate?.whitelistMode ?? settings?.whitelistMode;
+  if (maintenanceOnUi && whitelistOnUi && showMaintenanceUi) {
+    const raw = gate?.maintenanceMessage ?? settings?.maintenanceMessage;
     const custom = sanitizeHtml(
       typeof raw === 'string' ? raw : (raw?.[lang] || raw?.en || raw?.ru || '')
     );
@@ -69,9 +76,18 @@ const LoginPage = () => {
     // If banned, don't redirect anywhere - AuthProvider will handle the forced logout shortly.
     // This avoids a jarring jump to /banned before being kicked back to /
     if (profile.status === 'banned') return null;
-    
+
     // Default redirect for other logged-in users
     const isAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS);
+    // Maintenance (owner ruling 2026-12-10): a signed-in non-admin never
+    // lands on the forum from here. Behind the wall the /maintenance page
+    // is the landing (ProtectedRoute gate 2 agrees); without the wall the
+    // eviction effect signs them out with the modal instead, so there is
+    // nothing to redirect — hold here until the sign-out lands.
+    if (maintenanceOnUi && !isAdmin) {
+      if (whitelistOnUi) return <Navigate to="/maintenance" replace />;
+      return null;
+    }
     const target = (isAdmin && (from === '/pending' || from === '/banned')) ? '/' : from;
     return <Navigate to={target} replace />;
   }
@@ -96,12 +112,16 @@ const LoginPage = () => {
       ) : (
         <>
           <LoginForm onForgotPassword={() => setMode('forgot_password')} />
-          {settings?.maintenanceMode && (
+          {maintenanceOnUi && (
             <div className="auth-page-maintenance">
               {t('forum.admins_only')}
             </div>
           )}
-          {settings?.registrationEnabled !== false && (
+          {/* Registration is closed during maintenance — the SERVER forces
+              registrationEnabled off in both the bootstrap and the snapshot
+              (gate.go / global_settings.go), so the link hides off the
+              bootstrap flag here, not only the snapshot's. */}
+          {gate?.registrationEnabled !== false && settings?.registrationEnabled !== false && (
             <div className="auth-page-footer">
               <span className="auth-page-footer__muted">{t('auth.dont_have_account')}</span>
               <Link to="/register" className="auth-page-footer__link">

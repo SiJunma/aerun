@@ -57,7 +57,17 @@ const Layout = ({ children }) => {
           {settings?.maintenanceMode && (
             <div id="forum-status" className="forum-status-banner maintenance-status-banner">
               <span className="forum-status-banner__text">
-                {t('auth.maintenance_banner')}
+                {/* The banner carries the admin's maintenance message (the
+                    "Show Maintenance Message" text), falling back to the
+                    dictionary line only when none is set — both audiences
+                    (guest spectator and admin) read the same words. */}
+                {(() => {
+                  const raw = settings?.maintenanceMessage;
+                  const custom = typeof raw === 'string'
+                    ? raw
+                    : (raw?.[lang] || raw?.en || raw?.ru || '');
+                  return custom || t('auth.maintenance_banner');
+                })()}
               </span>
             </div>
           )}

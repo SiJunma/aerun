@@ -76,9 +76,14 @@ check(
   'LoginPage must not gate on both whitelistMode values at once — that condition is always true and makes the page unreachable'
 );
 check(
-  /settings\?\.maintenanceMode && settings\?\.whitelistMode && settings\?\.showMaintenanceMessage/.test(loginPage),
-  'LoginPage must keep showing the maintenance notice behind the wall — it is the fallback text source ' +
-    'for the /maintenance page until Sprint 4 wires the gate-page config',
+  // The notice flags/message come from the /gate bootstrap (gate.*):
+  // behind the wall the full settings snapshot never arrives, so a
+  // settings.* read here kept its initials forever and the notice
+  // never showed. Maintenance message = the "Show Maintenance Message"
+  // text, shown here behind the wall and in the forum banner without it.
+  /gate\?\.maintenanceMode && whitelistOnUi && showMaintenanceUi/.test(loginPage) ||
+    /maintenanceOnUi && whitelistOnUi && showMaintenanceUi/.test(loginPage),
+  'LoginPage must keep showing the maintenance notice behind the wall (bootstrap flags, not snapshot initials)',
 );
 
 check(
@@ -183,9 +188,14 @@ check(
   'the forum background must stay off on gate paths',
 );
 check(
-  /!isGatePath && <GlobalModals/.test(app) && /!isGatePath && <UnsentReplyNotice/.test(app) &&
+  // GlobalModals mounts on gate paths too (owner ruling 2026-12-10): the
+  // sign-in interstitial arms its one-shot maintenance/banned modal flags
+  // precisely while the caller sits on /login or /maintenance, and with
+  // no flags armed it renders nothing — the no-flash rule is untouched.
+  // The other three stay off.
+  /<GlobalModals \/>/.test(app) && /!isGatePath && <UnsentReplyNotice/.test(app) &&
     /!isGatePath && <RealtimeStatusBanner/.test(app) && /!isGatePath && <PreviewDesignKeeper/.test(app),
-  'GlobalModals, UnsentReplyNotice, RealtimeStatusBanner and PreviewDesignKeeper must stay off gate pages',
+  'UnsentReplyNotice, RealtimeStatusBanner and PreviewDesignKeeper must stay off gate pages (GlobalModals mounts everywhere, inert without flags)',
 );
 check(
   /gateMode === null/.test(gateShell) && /document\.fonts/.test(gateShell),
@@ -216,21 +226,35 @@ check(
   'MaintenancePage must render through the shared GateFormShell with dictionary labels',
 );
 check(
-  /maintenanceOn && !isAdminAccess/.test(protectedRoute) && /<Navigate to="\/maintenance" replace \/>/.test(protectedRoute),
-  'ProtectedRoute gate 2 must send a signed-in non-admin to /maintenance while maintenance runs',
+  // Gate 2 (owner ruling 2026-12-10): behind the wall a signed-in
+  // non-admin is routed to /maintenance; without the wall routing does
+  // NOT bounce them — AuthProvider's eviction signs them out with the
+  // modal flag instead (one owner of the sign-out, not two).
+  /maintenanceOn && !isAdminAccess && whitelistOn/.test(protectedRoute) && /<Navigate to="\/maintenance" replace \/>/.test(protectedRoute),
+  'ProtectedRoute gate 2 must send a signed-in non-admin to /maintenance behind the wall while maintenance runs',
 );
 check(
-  // The guest spare on /maintenance itself: without it a guest with the
-  // wall OFF fell into the isWhitelistOff branch, bounced to "/", and the
-  // maintenance branch above bounced straight back — / <-> /maintenance
-  // at full CPU, the browser throttling navigation to keep the tab alive.
-  /maintenanceOn && location\.pathname === '\/maintenance'/.test(protectedRoute) &&
+  // The guest spare on /maintenance itself: without it a guest fell into
+  // the isWhitelistOff branch, bounced to "/", and the maintenance
+  // branch bounced straight back — / <-> /maintenance at full CPU, the
+  // browser throttling navigation to keep the tab alive. The spare now
+  // applies behind the wall (the page is the guest's landing there);
+  // without the wall the guest spectates the public forum via allowGuest.
+  /maintenanceOn && whitelistOn && location\.pathname === '\/maintenance'/.test(protectedRoute) &&
     /return children;/.test(protectedRoute),
-  'ProtectedRoute must let a guest STAY on /maintenance while maintenance runs (the / <-> /maintenance loop)',
+  'ProtectedRoute must let a guest STAY on /maintenance behind the wall while maintenance runs (the / <-> /maintenance loop)',
 );
 check(
-  /maintenance_wall/.test(authProvider),
-  'AuthProvider must evict mid-session when maintenance switches on for a non-admin (maintenance_wall flag)',
+  /allowGuest && isWhitelistOff && !requireAdmin/.test(protectedRoute),
+  'guests must keep spectating public routes during maintenance without the wall (allowGuest must not exclude maintenance)',
+);
+check(
+  /maintenance_logout/.test(authProvider) && /maintenance_wall/.test(authProvider),
+  'AuthProvider must evict a non-admin on maintenance (modal flag without the wall, page flag behind it)',
+);
+check(
+  /enforceSignInInterstitial/.test(authProvider),
+  'AuthProvider must run the sign-in interstitial at every login entry point (banned/maintenance eviction in the login tick)',
 );
 
 // ── Gate priority order (Sprint 3 step 3) ──────────────────────────────────

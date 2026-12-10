@@ -107,6 +107,11 @@ export const AuthProvider = ({ children }) => {
   gateModeRef.current = gateMode;
   const gateRef = useRef(null);
   gateRef.current = gate;
+  // Latest-settings mirror for callbacks that must read the flags without
+  // re-subscribing (the sign-in interstitial reads the boot snapshot here
+  // instead of closing over a stale `settings`).
+  const settingsRef = useRef(null);
+  settingsRef.current = settings;
 
   // Refresh the unread counters right away, with NO debounce of our own.
   // The 250ms debounce that used to stand here pushed the mark-read refresh
@@ -880,14 +885,82 @@ export const AuthProvider = ({ children }) => {
     syncUserFromAuthStore();
   }, [syncUserFromAuthStore, settings]);
 
+  // THE SIGN-IN INTERSTITIAL (owner ruling 2026-12-10).
+  //
+  // Runs in the same tick the credentials land (right after
+  // syncUserFromAuthStore in every login entry point), BEFORE any render
+  // could paint member chrome: a banned account, and during maintenance a
+  // non-admin account, is evicted immediately —
+  //   banned:            logout + banned_logout flag + ban details, so the
+  //                      next mount shows the modal (wall off) or lands on
+  //                      /banned with the details already in storage;
+  //   maintenance, wall off, non-admin:
+  //                      logout + maintenance_logout flag (the modal);
+  //   maintenance, wall on, non-admin:
+  //                      logout + maintenance_wall flag (the page, which
+  //                      already carries the explanation; the flag arms
+  //                      the one-shot modal on top of it).
+  // Admins (ADMIN_ACCESS) pass everywhere; guests never reach this (no
+  // session). The /me read is the authority — the auth-store snapshot can
+  // be stale about a ban that landed elsewhere — and it is the ONLY read:
+  // every forum endpoint stays untouched until admission is decided.
+  //
+  // The eviction effects below remain as the mid-session backstop (an
+  // admin bans / maintenance starts while the member sits on the forum);
+  // they only run while a session genuinely exists, so a discarded sign-in
+  // never re-fires them.
+  const enforceSignInInterstitial = useCallback(async () => {
+    const rec = pb.authStore.record;
+    if (!rec?.id) return;
+    let me = null;
+    try {
+      me = await sendApi('/api/aerun/me');
+    } catch {
+      me = null;
+    }
+    // The token may have been cleared by a concurrent sign-out while /me
+    // was in flight; never evict (or clear flags for) a session that is
+    // no longer the one we read.
+    if (pb.authStore.record?.id !== rec.id) return;
+    const status = me?.status || rec.status || '';
+    const permissions = me?.permissions || [];
+    const isAdminAccess = Array.isArray(permissions) && permissions.includes(PERMISSIONS.ADMIN_ACCESS);
+    const boot = gateRef.current;
+    const maintenanceOn = boot?.maintenanceMode ?? settingsRef.current?.maintenanceMode;
+    const whitelistOn = boot?.whitelistMode ?? settingsRef.current?.whitelistMode;
+
+    if (status === 'banned') {
+      try {
+        sessionStorage.setItem(makeStorageKey('banned_logout', 'guest'), 'true');
+        sessionStorage.setItem(makeStorageKey('ban_details', 'guest'), JSON.stringify({
+          reason: me?.banReason || rec.ban_reason || '',
+          until: me?.banUntil || rec.ban_until || '',
+        }));
+      } catch { /* private mode: the page/modal still explain generically */ }
+      await logout(true);
+      return;
+    }
+    if (maintenanceOn && !isAdminAccess) {
+      try {
+        if (whitelistOn) {
+          sessionStorage.setItem(makeStorageKey('maintenance_wall', 'guest'), 'true');
+        } else {
+          sessionStorage.setItem(makeStorageKey('maintenance_logout', 'guest'), 'true');
+        }
+      } catch { /* private mode */ }
+      await logout(true);
+    }
+  }, [logout]);
+
   // loginWithProvider signs in through any PocketBase OAuth2 provider in
   // the catalog (Sprint 7). Telegram is NOT one — it has no PocketBase
   // provider and goes through loginWithTelegram below.
   const loginWithProvider = useCallback(async (providerId) => {
     const authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
     await finalizeProviderSignIn();
+    await enforceSignInInterstitial();
     return authData;
-  }, [finalizeProviderSignIn]);
+  }, [finalizeProviderSignIn, enforceSignInInterstitial]);
 
   const loginWithGoogle = useCallback(async () => loginWithProvider('google'), [loginWithProvider]);
 
@@ -905,8 +978,9 @@ export const AuthProvider = ({ children }) => {
     }
     pb.authStore.save(res.token, res.record || null);
     await finalizeProviderSignIn();
+    await enforceSignInInterstitial();
     return res;
-  }, [finalizeProviderSignIn]);
+  }, [finalizeProviderSignIn, enforceSignInInterstitial]);
 
   const registerWithEmail = useCallback(async (email, password, nickname = '', adminMessage = '', initialSettings = {}) => {
     const res = await sendApi('/api/aerun/auth/register', {
@@ -943,8 +1017,16 @@ export const AuthProvider = ({ children }) => {
       removeRtdbGuestPresence(guestId);
     }
     syncUserFromAuthStore();
+    // Sign-in interstitial (owner ruling 2026-12-10): a banned account is
+    // evicted HERE, in the same tick the credentials land — never after a
+    // render as a member. syncUserFromAuthStore already published the
+    // banned profile to state (and kicked refreshOwnProfile); the effect
+    // below would catch it a render later, but by then the forum shell
+    // could already have painted member chrome off the auth store. The
+    // eviction effects stay as the mid-session backstop.
+    await enforceSignInInterstitial();
     return authData;
-  }, [syncUserFromAuthStore]);
+  }, [syncUserFromAuthStore, enforceSignInInterstitial]);
 
   const resetPassword = useCallback(async (email) => {
     return await pb.collection('users').requestPasswordReset(email);
@@ -1087,19 +1169,32 @@ export const AuthProvider = ({ children }) => {
     if (!user || !profile || loading) return;
     if (profile.status !== 'banned') return;
     sessionStorage.setItem(makeStorageKey('banned_logout', 'guest'), 'true');
+    // Details for the modal / /banned page — written here too, not only at
+    // sign-in, so a mid-session ban carries the same explanation. The
+    // profile row is a forum read the server may already refuse for a
+    // banned caller; rec.ban_* on the auth-store snapshot is the fallback
+    // and /me (attempted below by the interstitial path) is authoritative.
+    try {
+      const rec = pb.authStore.record;
+      sessionStorage.setItem(makeStorageKey('ban_details', 'guest'), JSON.stringify({
+        reason: rec?.ban_reason || '',
+        until: rec?.ban_until || '',
+      }));
+    } catch { /* private mode */ }
     logout(true);
   }, [user, profile, loading, logout]);
 
-  // MAINTENANCE EVICTION (Sprint 3 step 3).
+  // MAINTENANCE EVICTION (owner ruling 2026-12-10, matrix in PROJECT_SPEC).
   //
-  // When an admin switches maintenance ON mid-session, every non-admin
-  // tab still sitting on the forum must come off it — the same
-  // mechanism as the ban above, minus the logout: the account is not
-  // punished, the forum is closed. ProtectedRoute's gate 2 already
-  // routes a signed-in non-admin to /maintenance on the next render;
-  // this effect writes the sessionStorage flag the /maintenance page
-  // can explain itself with, and forces the route even if the current
-  // page happens to render without a ProtectedRoute decision in between.
+  // When an admin switches maintenance ON mid-session, a signed-in
+  // non-admin is signed OUT (the account is not punished — the forum is
+  // closed to members) with the one-shot maintenance modal flag; behind
+  // the wall the membership lands on /maintenance (flag maintenance_wall,
+  // which still arms the modal once). Admins (ADMIN_ACCESS) stay. A GUEST
+  // is untouched: with the wall off they keep spectating the public part
+  // (the server admits guest reads — gate.go), with the wall on they are
+  // already on a gate page by routing. ProtectedRoute's gate 2 mirrors
+  // the routing half; this effect owns the sign-out and the flag.
   const maintenanceEvictedRef = useRef(false);
   useEffect(() => {
     if (!user || !profile || loading) return;
@@ -1118,15 +1213,18 @@ export const AuthProvider = ({ children }) => {
     if (maintenanceEvictedRef.current) return;
     maintenanceEvictedRef.current = true;
     try {
-      sessionStorage.setItem(makeStorageKey('maintenance_wall', 'guest'), 'true');
+      const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
+      sessionStorage.setItem(
+        makeStorageKey(whitelistOn ? 'maintenance_wall' : 'maintenance_logout', 'guest'),
+        'true',
+      );
     } catch {
-      // sessionStorage unavailable (private mode): the page explains
-      // itself from the bootstrap flags anyway.
+      // sessionStorage unavailable (private mode): the modal simply
+      // never arms; the /maintenance page explains itself from the
+      // bootstrap flags anyway.
     }
-    if (window.location.pathname !== '/maintenance') {
-      window.location.href = '/maintenance';
-    }
-  }, [user, profile, loading, gate, settings.maintenanceMode, effectivePermissions]);
+    logout(true);
+  }, [user, profile, loading, gate, settings.maintenanceMode, settings.whitelistMode, effectivePermissions, logout]);
 
   // THE DELETED-MEMBER EVICTION.
   //

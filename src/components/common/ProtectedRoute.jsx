@@ -56,13 +56,15 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // settings exactly as maintenanceOn does.
   const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
 
-  // Gate 2 — maintenance. A signed-in non-admin is sent to /maintenance
-  // by routing alone; AuthProvider's mid-session eviction (same trigger)
-  // covers the "admin switched it on while you sat there" case. Guests
-  // fall through to gate 4 / the guest branch below, which lands them on
-  // /login behind the wall and on /maintenance when maintenance runs
-  // without the wall (handled in the guest branch).
-  if (user && maintenanceOn && !isAdminAccess) {
+  // Gate 2 — maintenance (owner ruling 2026-12-10, matrix in PROJECT_SPEC).
+  // A signed-in non-admin behind the wall is sent to /maintenance by
+  // routing; without the wall the sign-out itself is AuthProvider's job
+  // (the maintenance eviction signs them out with the modal flag), so
+  // routing does not bounce them here. Guests: with the wall off they keep
+  // spectating the public part (allowGuest below, maintenance included);
+  // with the wall on they sit on gate pages (/login, /maintenance) and
+  // never reach forum routes.
+  if (user && maintenanceOn && !isAdminAccess && whitelistOn) {
     if (location.pathname !== '/maintenance') {
       return <Navigate to="/maintenance" replace />;
     }
@@ -71,19 +73,17 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   if (!user) {
     // More permissive check: if whitelistMode is missing or explicitly false, allow guests
     const isWhitelistOff = !whitelistOn;
-    // Gate 2 for guests: maintenance without the wall still walls them
-    // off — /maintenance is their page, not the open forum.
-    if (maintenanceOn && isWhitelistOff && location.pathname !== '/maintenance') {
-      return <Navigate to="/maintenance" replace />;
-    }
-    // Already ON /maintenance with maintenance running: stay. Without this
-    // spare the guest fell into the isWhitelistOff branch below, bounced to
-    // "/", and the maintenance branch above bounced straight back —
+    // On /maintenance itself a guest stays only behind the wall (the page
+    // is their landing there; without the wall the public forum below is
+    // theirs and /maintenance is reachable only as an explicit visit,
+    // which the gate page renders on its own). Without this spare a guest
+    // fell into the isWhitelistOff branch, bounced to "/", and the old
+    // maintenance branch above bounced straight back —
     // / <-> /maintenance at full CPU (browser-throttled navigation).
-    if (maintenanceOn && location.pathname === '/maintenance') {
+    if (maintenanceOn && whitelistOn && location.pathname === '/maintenance') {
       return children;
     }
-    if (allowGuest && isWhitelistOff && !requireAdmin && !maintenanceOn) {
+    if (allowGuest && isWhitelistOff && !requireAdmin) {
       return children;
     }
 

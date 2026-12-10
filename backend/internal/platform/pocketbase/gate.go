@@ -24,8 +24,14 @@ import (
 // The rule, in priority order:
 //
 //   - banned (and deleted) accounts are never admitted, in either mode;
-//   - maintenance closes the forum to everyone without ADMIN_ACCESS,
-//     regardless of the whitelist — admins always pass;
+//   - maintenance closes the forum to every signed-in account without
+//     ADMIN_ACCESS, regardless of the whitelist — admins always pass.
+//     A GUEST is the one exception the owner ruled in 2026-12-10:
+//     maintenance without the white wall leaves the PUBLIC part of the
+//     forum readable by guests (spectating a maintenance forum is the
+//     point of the banner), while a signed-in non-admin is still refused
+//     (and evicted client-side with the maintenance modal). Behind the
+//     wall maintenance closes guests out like everything else;
 //   - with the whitelist off, everyone else is admitted (guests are the
 //     spectator audience the open forum already serves);
 //   - with the whitelist on, only an authenticated ACTIVE account passes:
@@ -39,9 +45,11 @@ import (
 // isAdmitted reports whether acc may read forum data under settings.
 func isAdmitted(acc AccessContext, settings forumSettings) bool {
 	if acc.Role == auth.RoleGuest {
-		// An unauthenticated caller: admitted only to an open forum that
-		// is not under maintenance.
-		return !settings.WhitelistMode && !settings.MaintenanceMode
+		// An unauthenticated caller: admitted to an open forum, and —
+		// owner ruling 2026-12-10 — to the public part during maintenance
+		// as long as the white wall is OFF. Signed-in non-admins stay
+		// refused during maintenance; only the guest spectates.
+		return !settings.WhitelistMode
 	}
 	if acc.Status == auth.StatusBanned || acc.Status == auth.StatusDeleted {
 		return false

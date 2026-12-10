@@ -54,7 +54,10 @@ func TestIsAdmittedMatrix(t *testing.T) {
 		{"white wall", true, false, map[string]bool{
 			"guest": false, "player": true, "pending": false, "banned": false, "deleted": false, "admin": true, "mod": true}},
 		{"maintenance, wall off", false, true, map[string]bool{
-			"guest": false, "player": false, "pending": false, "banned": false, "deleted": false, "admin": true, "mod": false}},
+			// Owner ruling 2026-12-10: the guest keeps spectating the public
+			// part during maintenance without the wall; signed-in
+			// non-admins (player/pending/mod) stay refused.
+			"guest": true, "player": false, "pending": false, "banned": false, "deleted": false, "admin": true, "mod": false}},
 		{"maintenance under the wall", true, true, map[string]bool{
 			"guest": false, "player": false, "pending": false, "banned": false, "deleted": false, "admin": true, "mod": false}},
 	}
@@ -136,7 +139,7 @@ func TestGateRoutesMatrix(t *testing.T) {
 	}{
 		{"open", false, false, map[string]bool{"": true, "player": true, "pending": true, "banned": false, "root": true}},
 		{"wall", true, false, map[string]bool{"": false, "player": true, "pending": false, "banned": false, "root": true}},
-		{"maintenance", false, true, map[string]bool{"": false, "player": false, "pending": false, "banned": false, "root": true}},
+		{"maintenance", false, true, map[string]bool{"": true, "player": false, "pending": false, "banned": false, "root": true}},
 	}
 	for _, row := range rows {
 		setGateFlags(t, app, row.whitelist, row.maintenance, true)
