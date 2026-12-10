@@ -129,7 +129,7 @@
    the contextual delta (--warning / --danger gates). */
 .ui-state-page__card.ui-card {
   border: 0;
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
   color: var(--text-color);
 }
@@ -634,7 +634,7 @@
 .ui-card {
   background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
@@ -698,7 +698,7 @@
   background-color: var(--card-bg);
   background-clip: border-box;
   color: var(--text-color);
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   border: none;
   text-align: center;
 }
@@ -873,7 +873,7 @@
   width: 100%;
   padding: 1rem 1.5rem;
   border: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   background: transparent;
   color: var(--text-color);
   font-family: inherit;
@@ -889,7 +889,7 @@
 
 .ui-spoiler-card.is-open .ui-spoiler-card__header {
   border-bottom: 1px solid var(--border-color);
-  border-radius: 0.75rem 0.75rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 
 .ui-spoiler-card__title-row {

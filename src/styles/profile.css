@@ -59,7 +59,7 @@
 
 .profile-preview-page .ui-card,
 #profile-dashboard .ui-card {
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   overflow: visible;
 }
 
@@ -72,7 +72,7 @@
   gap: 0.75rem;
   background-color: var(--profile-card-header-bg);
   color: var(--profile-card-header-text);
-  border-radius: 0.95rem 0.95rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
   padding: 1rem 1.25rem;
 }
 
@@ -458,7 +458,7 @@
   padding: 0.85rem 1rem;
   background: var(--profile-inner-card-bg);
   border: 1px solid var(--profile-inner-card-border);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
 }
 
@@ -770,7 +770,7 @@
 }
 
 .profile-post-item__title:hover {
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .profile-post-item__sub {

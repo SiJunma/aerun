@@ -75,6 +75,9 @@ const JSX_FILES = [
   // included): native markup only, the look lives in src/styles/ui.css.
   '../src/components/common/ForumEmptyState.jsx',
   '../src/components/common/ForumTabs.jsx',
+  // DraftsPage (Sprint D remainder, 2026-12-10): native markup only,
+  // the look lives in src/styles/drafts.css.
+  '../src/pages/DraftsPage.jsx',
   '../src/components/modals/AdminIPModal.jsx',
   '../src/components/modals/BanIPModal.jsx',
   // Sidebar: covered by checks 2-3, exempt from check 1 (Offcanvas/Tooltip).

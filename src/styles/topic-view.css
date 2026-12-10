@@ -1930,7 +1930,7 @@
   background-color: rgba(var(--primary-rgb), 0.08);
   color: var(--primary-color);
   border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -3554,7 +3554,7 @@
        search query does not resize the sheet. */
     height: 70vh;
     max-height: 70vh;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--card-radius) var(--card-radius) 0 0;
   }
 
   .reaction-picker__body {

@@ -383,7 +383,7 @@
   }
 
   .category-content {
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 var(--card-radius) var(--card-radius);
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
   }
 

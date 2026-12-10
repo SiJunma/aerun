@@ -215,7 +215,7 @@
   display: grid;
   grid-template-columns: minmax(260px, 1fr) 100px minmax(200px, 35%);
   align-items: center;
-  column-gap: 30px;
+  column-gap: .75rem;
   padding: 0.75rem 1rem;
   background-color: var(--category-subtitle-bg);
   color: var(--category-subtitle-text);
@@ -350,7 +350,7 @@
   background: var(--management-toolbar-bg);
   color: var(--management-toolbar-text);
   border: 1px solid var(--management-toolbar-border);
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   padding: 0.75rem 1.5rem;
   box-shadow: var(--management-toolbar-shadow);
   display: flex;

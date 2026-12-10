@@ -93,16 +93,24 @@ body {
    --notif-preview-bg: #f8f9fa;
    --notif-preview-border: var(--border-color);
 
+   /* ── Universal card radius ──────────────────────────────── */
+   /* ONE radius for every card surface in the app (forum groups, topic
+      lists, stats, post cards, .ui-card, auth/gate cards, drafts, empty
+      states). The per-surface *-card-radius tokens below are aliases of
+      this one value — a theme that restyles cards once restyles them all,
+      and the corners can never drift apart again. */
+   --card-radius: 12px;
+
    /* ── Category / Group tokens ──────────────────────────────── */
    /* Group header band on the main page (.category-group-header). */
    --category-group-header-bg: var(--nav-bg);
    --category-group-header-text: #ffffff;
-   --category-group-header-radius: 12px 12px 0 0;
+   --category-group-header-radius: var(--card-radius) var(--card-radius) 0 0;
    --category-group-header-padding: 0.75rem 1rem;
    --category-group-header-font-size: 1rem;
    --category-group-header-font-weight: 700;
    --category-card-bg: var(--card-bg);
-   --category-card-radius: 0 0 12px 12px;
+   --category-card-radius: 0 0 var(--card-radius) var(--card-radius);
    --category-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --category-border: var(--border-color);
    /* Legacy home: thead th was --secondary-color with Slate 400 on dark.
@@ -164,7 +172,7 @@ body {
    /* ── Statistics tokens ────────────────────────────────────── */
    --stats-card-bg: var(--card-bg);
    --stats-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-   --stats-card-radius: 12px;
+   --stats-card-radius: var(--card-radius);
    --stats-header-bg: var(--nav-bg);
    --stats-header-text: #ffffff;
    --stats-header-border: rgba(var(--primary-rgb), 0.1);
@@ -196,7 +204,7 @@ body {
    --category-header-description-color: #475569;
    --forum-view-card-bg: var(--card-bg);
    --forum-view-card-border: var(--border-color);
-   --forum-view-card-radius: 12px;
+   --forum-view-card-radius: var(--card-radius);
    --forum-view-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    /* Columns strip (.category-subtitle) wears the GROUP HEADER look on
       every topic list (category page + active/new/subscriptions): colors
@@ -323,7 +331,7 @@ body {
    --topic-post-margin-bottom: 1.5rem;
    --topic-post-card-bg: var(--card-bg);
    --topic-post-card-border: var(--border-color);
-   --topic-post-card-radius: 1rem;
+   --topic-post-card-radius: var(--card-radius);
    --topic-post-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --topic-post-sidebar-bg: transparent;
    --topic-post-sidebar-border: var(--border-color);

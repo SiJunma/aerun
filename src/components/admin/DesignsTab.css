@@ -65,7 +65,7 @@
 .designs-card {
   background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   padding: 1.25rem;
   display: flex;
   flex-direction: column;
@@ -190,7 +190,7 @@
 .designs-empty {
   background-color: var(--card-bg);
   border: 1px dashed var(--border-color);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   padding: 2rem 1.25rem;
   text-align: center;
   color: var(--secondary-color);
@@ -267,7 +267,7 @@
 .designs-surface {
   background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   padding: 1.25rem;
   display: flex;
   flex-direction: column;
