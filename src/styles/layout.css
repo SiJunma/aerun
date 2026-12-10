@@ -45,9 +45,13 @@
   /* Was .border-bottom (width !important 1px) .border-secondary
      .border-opacity-25 (colour !important over the header token). */
   border-bottom: 1px solid var(--nav-border-secondary-25) !important;
-  /* Was Bootstrap: .navbar (padding 0.5rem 0), .mb-0, .shadow-sm. */
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
+  /* The 52px bar is a layout constant: the forum background offset in
+     index.css, the sticky maintenance banner below (top: 52px) and the
+     desktop sidebar in ui.css all key off it. Keep exactly 52px — with
+     Bootstrap's border-box reset the declared height already includes
+     border and padding, so the old Bootstrap .5rem vertical padding is
+     gone from the bar itself; vertical placement is the inner flex
+     row's job (align-items: center on a full-height inner below). */
   margin-bottom: 0;
   height: 52px;
   box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
@@ -56,14 +60,24 @@
 .forum-nav__inner {
   /* Bootstrap .container: width 100%, auto side margins, 0.75rem side
      padding, breakpoint max-widths — plus the .d-flex .align-items-center
-     the old Container carried (flex-wrap: wrap comes from .navbar). */
+     the old Container carried (flex-wrap: wrap comes from .navbar).
+     Height is the header's full 52px content box and the row is
+     centred in it: the bar's height never depends on which items are
+     currently rendered (guest actions, avatar, maintenance chip), so
+     the row cannot drift up/down when the content changes. The mobile
+     collapse is a flex item with flex-basis: 100%, so it wraps onto
+     its own line below this row — but the inner is only 52px tall, so
+     on mobile the open panel is taken out of flow (see
+     .forum-nav__collapse.is-open) and this row stays centred. */
   width: 100%;
+  height: 100%;
   margin-right: auto;
   margin-left: auto;
   padding-right: 0.75rem;
   padding-left: 0.75rem;
   display: flex;
   flex-wrap: wrap;
+  align-content: center;
   align-items: center;
 }
 
@@ -250,12 +264,91 @@
 
 .forum-nav__collapse.is-open {
   display: block;
+  /* Mobile only. The panel is taken out of the flex flow and pinned to
+     the header's bottom edge, edge to edge: the header is a positioned
+     (sticky) full-width bar, so left/right: 0 spans the whole screen
+     instead of the container's padded inner width (owner ruling
+     2026-12-10 — the open menu must stretch edge to edge). Absolute also
+     keeps the centred 52px row above untouched, and the header token
+     keeps the panel visually part of the header bar. On lg the media
+     query below puts it back in flow as the desktop row.
+
+     The panel/background itself stays edge to edge, but the nav
+     inside it is capped and centred exactly like .forum-nav__inner
+     (same max-widths per breakpoint — owner follow-up 2026-12-10),
+     so the links line up with the navbar row (brand/actions)
+     instead of hugging the screen's left edge on tablets. See the
+     max-width: 991.98px block below. */
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background-color: var(--forum-header-bg);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  padding: 0 0.75rem 0.5rem;
+}
+
+/* The open mobile panel (above) is edge to edge, but its CONTENT
+   column is not: #forum-nav (and the guest theme row under it) take
+   the same width caps as .forum-nav__inner, centred by auto margins
+   inside the panel's padded content box, so on tablets the menu
+   links align with the brand/actions row above instead of sitting
+   at the screen's left edge. The 960px cap never applies here —
+   below lg the inner container stops at 720px, and the desktop nav
+   row is laid out by the flex inner itself (min-width: 992px). */
+@media (max-width: 991.98px) {
+
+  .forum-nav__collapse.is-open #forum-nav,
+  .forum-nav__collapse.is-open .forum-nav,
+  .forum-nav__collapse.is-open .forum-nav-mobile-guest {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  @media (min-width: 576px) {
+
+    .forum-nav__collapse.is-open #forum-nav,
+    .forum-nav__collapse.is-open .forum-nav,
+    .forum-nav__collapse.is-open .forum-nav-mobile-guest {
+      max-width: 540px;
+    }
+  }
+
+  @media (min-width: 768px) {
+
+    .forum-nav__collapse.is-open #forum-nav,
+    .forum-nav__collapse.is-open .forum-nav,
+    .forum-nav__collapse.is-open .forum-nav-mobile-guest {
+      max-width: 720px;
+    }
+  }
+}
+
+@media (max-width: 576px) {
+
+  /* Match the inner container's small-screen side padding. */
+  .forum-nav__collapse.is-open {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
 }
 
 @media (min-width: 992px) {
   .forum-nav__collapse {
     display: flex;
     flex-basis: auto;
+  }
+
+  /* An .is-open left over from a narrower viewport must not keep the
+     mobile panel positioning on desktop (it outranks the rule above). */
+  .forum-nav__collapse.is-open {
+    position: static;
+    display: flex;
+    width: auto;
+    background-color: transparent;
+    box-shadow: none;
+    padding: 0;
   }
 
   .forum-nav__toggle-wrap {
@@ -270,7 +363,7 @@
 #forum-nav,
 .forum-nav {
   margin-right: auto;
-  margin-top: 0.5rem;
+  /* margin-top: 0.5rem; */
   flex-direction: column;
   align-items: flex-start;
 }
