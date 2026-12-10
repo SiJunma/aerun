@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { fetchSingleDesign, resolveActiveDesign, toDesign, toDefaultDesign } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
-import { isCustomId, parseForceVersion, shouldForceGuest } from '../utils/designForce';
+import { isThemeChoiceAllowed, parseForceVersion, shouldForceGuest } from '../utils/designForce';
 
 const DesignContext = createContext();
 
@@ -151,13 +151,14 @@ export const DesignProvider = ({ children }) => {
       rewriteGuestTheme(parseForceVersion(settings.designForceVersion));
       return;
     }
-    // Restricted mode: a stored custom id is rewritten to the default. The
-    // default custom design itself (guestTheme === defaultId) is admin-set,
-    // not a user choice, and stays.
-    if (settings.allowUserCustomDesign === false && isCustomId(guestTheme) && guestTheme !== defaultId) {
+    // No-choice mode: theme choice is off for everyone, so ANY stored
+    // guest theme (built-in or custom) is rewritten to the admin default.
+    // The default itself (guestTheme === defaultId) is admin-set, not a
+    // user choice, and stays where it is.
+    if (!isThemeChoiceAllowed(settings) && guestTheme !== defaultId) {
       rewriteGuestTheme(null);
     }
-  }, [settingsReady, profile, previewId, settings?.designForceEnabled, settings?.designForceVersion, settings?.defaultDesignId, settings?.allowUserCustomDesign, guestTheme, gateMode]);
+  }, [settingsReady, profile, previewId, settings, guestTheme, gateMode]);
 
   // Target id, as before: member theme > guest local choice > forum default.
   const targetId = useMemo(() => {
@@ -167,6 +168,14 @@ export const DesignProvider = ({ children }) => {
     // card already (visitor theme, else default, else built-in).
     if (gateMode === true) {
       return embeddedIdentity;
+    }
+    // No-choice mode (theme-choice master toggle OFF): no saved theme —
+    // member's or guest's, built-in or custom — is honoured; everyone
+    // resolves to the admin-set forum default below. Mirrors the server
+    // snapshot resolve (active_design.go) so client and server cannot
+    // disagree about which card is active.
+    if (!previewId && !isThemeChoiceAllowed(settings)) {
+      return settings?.defaultDesignId || null;
     }
     if (profile?.settings?.theme) {
       // Авторизованный: серверная настройка — источник истины.
@@ -183,7 +192,7 @@ export const DesignProvider = ({ children }) => {
       return settings.defaultDesignId;
     }
     return null;
-  }, [profile, settings, guestTheme, gateMode, embeddedIdentity]);
+  }, [profile, settings, guestTheme, gateMode, embeddedIdentity, previewId]);
 
   // The single target that needs one GET, or null when the embedded card
   // already answers it: a preview (explicit, needs any card by id), a

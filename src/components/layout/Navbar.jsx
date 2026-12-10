@@ -10,6 +10,7 @@ import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu } from
 import { subscribeToDmUnread } from '../../api/dms';
 import { subscribeToDefaultDesigns } from '../../api/designs';
 import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultDesignPicker';
+import { isThemeChoiceAllowed } from '../../utils/designForce';
 import { playNotificationSound } from '../../utils/notificationSound';
 import AuthModal from '../modals/AuthModal';
 
@@ -80,6 +81,10 @@ const Navigation = () => {
   // page still shows the old card, so a checkmark on `theme` would lie
   // about the page. No card resolved yet (boot / in flight) → no checkmark.
   const appliedThemeKey = activeDesign?.isDefaultDesign ? activeDesign.key : null;
+
+  // Theme-choice master toggle: while choice is off there is no guest
+  // picker at all — the guest simply sees the admin-set default design.
+  const themeChoiceAllowed = isThemeChoiceAllowed(settings);
 
   // One renderer for both dropdown variants (persistent desktop, collapse
   // mobile) so the two cannot drift apart again. Selecting a card stores
@@ -328,6 +333,7 @@ const Navigation = () => {
             </div>
           ) : (
             <div className="forum-nav__guest-actions">
+              {themeChoiceAllowed && (
               <div ref={guestThemeRef} className={`ui-dropdown forum-nav__theme-dropdown--persistent no-caret ${guestThemeOpen ? 'is-open' : ''}`}>
                 <button
                   type="button"
@@ -344,6 +350,7 @@ const Navigation = () => {
                   {renderGuestThemeItems()}
                 </div>
               </div>
+              )}
 
               {settings?.whitelistMode ? (
                 <Link
@@ -408,7 +415,7 @@ const Navigation = () => {
             )}
           </nav>
 
-          {!user && (
+          {!user && themeChoiceAllowed && (
             <div className="forum-nav-mobile-guest">
               <div ref={guestThemeMobileRef} className={`ui-dropdown no-caret ${guestThemeMobileOpen ? 'is-open' : ''}`}>
                 <button

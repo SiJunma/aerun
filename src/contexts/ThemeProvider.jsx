@@ -49,16 +49,16 @@ export const ThemeProvider = ({ children }) => {
     }
   }, [profile, serverTheme, updateSettings, readGuestTheme]);
 
-  // Restricted mode (brief §5): a member whose stored theme is a custom id
-  // while custom choice is off gets it rewritten to the forum default on
-  // load. One-shot — after the write the condition is false. The default
-  // custom design itself is admin-set, not a user choice, and stays; a
-  // built-in theme is never rewritten either.
+  // No-choice mode (theme-choice master toggle OFF): a member whose stored
+  // theme differs from the admin default — built-in or custom alike — gets
+  // it rewritten to the forum default on load. One-shot — after the write
+  // the condition is false. The default itself is admin-set, not a user
+  // choice, and stays.
   useEffect(() => {
     if (!profile) return;
-    if (settings?.allowUserCustomDesign !== false) return;
+    if (isThemeChoiceAllowed(settings)) return;
     const memberTheme = profile.settings?.theme;
-    if (!memberTheme || isBuiltinThemeId(memberTheme)) return;
+    if (!memberTheme) return;
     const defaultId = settings?.defaultDesignId || 'dark';
     if (memberTheme === defaultId) return;
     updateSettings({ theme: defaultId }).catch(() => {

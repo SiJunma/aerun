@@ -787,7 +787,7 @@ describe('guest theme change reaches DesignProvider', () => {
     // without it in the deps the guest choice would sit unread until
     // profile/settings changed.
     assert.match(designProvider, /setGuestTheme\(readGuestTheme\(\)\)/, 'the listener re-reads the stored choice into state');
-    assert.match(designProvider, /\}, \[profile, settings, guestTheme, gateMode, embeddedIdentity\]\)/, 'the target memo depends on the guest choice state (and gateMode/embeddedIdentity: behind the wall the bootstrap card is the target — Sprint 2)');
+    assert.match(designProvider, /\}, \[profile, settings, guestTheme, gateMode, embeddedIdentity, previewId\]\)/, 'the target memo depends on the guest choice state (and gateMode/embeddedIdentity: behind the wall the bootstrap card is the target — Sprint 2; previewId: a preview must bypass no-choice mode)');
     assert.doesNotMatch(designProvider, /getDefaultDesigns\(/, 'the re-resolve still uses no list fetch');
   });
 });

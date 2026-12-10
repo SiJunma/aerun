@@ -17,6 +17,17 @@ test('builtin theme ids are the three built-in keys only', () => {
   assert.equal(isBuiltinThemeId(undefined), false);
 });
 
+test('theme choice is a master toggle: only an explicit false restricts', () => {
+  assert.equal(isThemeChoiceAllowed({ allowUserCustomDesign: false }), false);
+  assert.equal(isThemeChoiceAllowed({ allowUserCustomDesign: true }), true);
+  // Fail-open before the snapshot lands (flag absent — the boot literal,
+  // gate bootstrap and older servers all read as "allowed").
+  assert.equal(isThemeChoiceAllowed({}), true);
+  assert.equal(isThemeChoiceAllowed({ allowUserCustomDesign: undefined }), true);
+  assert.equal(isThemeChoiceAllowed(null), true);
+  assert.equal(isThemeChoiceAllowed(undefined), true);
+});
+
 test('custom ids are non-empty ids that are not built-in', () => {
   assert.equal(isCustomId('some-custom-id'), true);
   assert.equal(isCustomId('dark'), false);
