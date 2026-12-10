@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumSpinner from '../common/ForumSpinner';
+import ProviderIcon from './ProviderIcon';
 
 /**
  * ProviderButtons — the shared sign-in provider row for LoginForm and
@@ -9,12 +10,16 @@ import ForumSpinner from '../common/ForumSpinner';
  * provider list on the client beyond the Telegram special case, which
  * exists because Telegram has no PocketBase OAuth2 provider at all.
  *
- * OAuth2 providers render as text buttons ("Continue with Google" —
- * display name from the server catalog). No third-party CDN icons are
- * loaded (the pre-Sprint-7 gstatic Google image is gone). Telegram
- * renders its official Login Widget; if the widget script fails to load
- * (offline, blocked, localhost), the widget simply never appears and
- * every other provider keeps working — the plan's explicit requirement.
+ * OAuth2 providers render as compact icon buttons in one row (local
+ * inline SVG glyphs from ProviderIcon — no third-party CDN icons, the
+ * pre-Sprint-7 gstatic Google image stays gone). Full-width text buttons
+ * per provider do not scale: with several providers enabled they would
+ * eat half the card. The provider name lives in aria-label/title (plus
+ * the signInLabel text for assistive tech). Telegram renders its
+ * official Login Widget in the same row; if the widget script fails to
+ * load (offline, blocked, localhost), the widget simply never appears
+ * and every other provider keeps working — the plan's explicit
+ * requirement.
  */
 
 const TELEGRAM_WIDGET_SRC = 'https://telegram.org/js/telegram-widget.js?22';
@@ -88,34 +93,36 @@ const ProviderButtons = ({ providers, loadingId, onOAuth2, onTelegram, signInLab
         <div className="auth-form__divider-line"></div>
       </div>
 
-      {providers.map((provider) => {
-        if (provider.id === 'telegram') {
+      <div className="auth-form__providers">
+        {providers.map((provider) => {
+          if (provider.id === 'telegram') {
+            return (
+              <TelegramWidget
+                key={provider.id}
+                botUsername={provider.botUsername}
+                onAuth={(user) => onTelegram?.(provider, user)}
+                disabled={disabled || !!loadingId}
+              />
+            );
+          }
+          const busy = loadingId === provider.id;
+          const label = signInLabel ? signInLabel(provider) : provider.name || provider.id;
           return (
-            <TelegramWidget
+            <button
               key={provider.id}
-              botUsername={provider.botUsername}
-              onAuth={(user) => onTelegram?.(provider, user)}
+              type="button"
+              className="ui-btn ui-btn--outline-secondary auth-form__provider-btn"
+              onClick={() => onOAuth2?.(provider)}
               disabled={disabled || !!loadingId}
-            />
+              aria-label={label}
+              title={label}
+            >
+              {busy ? <ForumSpinner size="sm" /> : <ProviderIcon id={provider.id} />}
+              <span className="auth-form__provider-btn-name">{provider.name || provider.id}</span>
+            </button>
           );
-        }
-        const busy = loadingId === provider.id;
-        return (
-          <button
-            key={provider.id}
-            type="button"
-            className="ui-btn ui-btn--outline-secondary ui-btn--lg ui-btn--block auth-form__provider"
-            onClick={() => onOAuth2?.(provider)}
-            disabled={disabled || !!loadingId}
-          >
-            {busy ? (
-              <ForumSpinner size="sm" />
-            ) : (
-              <span>{signInLabel ? signInLabel(provider) : provider.name || provider.id}</span>
-            )}
-          </button>
-        );
-      })}
+        })}
+      </div>
     </>
   );
 };

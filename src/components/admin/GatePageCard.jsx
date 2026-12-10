@@ -3,12 +3,19 @@ import { useI18n } from '../../contexts/I18nProvider';
 import SpoilerCard from '../common/SpoilerCard';
 import CodeEditorField from './CodeEditorField';
 
-// GatePageCard — one gate page's editor card (Sprint 4 step 4).
+// GatePageCard — one gate page's editor card (Sprint 4 step 4), plus the
+// shared-defaults card that sits on top of the tab.
 //
-// Rendered by GatePagesSettings for each of the five pages. All state
-// (draft, validity, saving) is owned by the parent; this component is a
-// pure form over `draft`. Image fields arrive already rendered
-// (`renderImageField`) because the upload plumbing lives in the parent.
+// Rendered by GatePagesSettings for the `default` pseudo-page and each of
+// the five pages. All state (draft, validity, saving) is owned by the
+// parent; this component is a pure form over `draft`. Image fields arrive
+// already rendered (`renderImageField`) because the upload plumbing lives
+// in the parent.
+//
+// `isDefault` renders the top card: the ONE source every page inherits
+// from. It has no terms fields (terms are register-only; the client
+// applies default-page terms only when resolving register). Page cards
+// are overrides only: an empty field there means "inherit the default".
 
 export default function GatePageCard({
   page,
@@ -20,9 +27,12 @@ export default function GatePageCard({
   onFieldChange,
   onValidityChange,
   renderImageField,
+  isDefault = false,
 }) {
   const { t } = useI18n();
   const showTermsHint = page === 'register' && !draft.termsHtml && !draft.termsUrl;
+  const showProviders = isDefault || page === 'login' || page === 'register';
+  const showLoginLinks = isDefault || page === 'login';
 
   return (
     <SpoilerCard
@@ -33,6 +43,16 @@ export default function GatePageCard({
       onSave={onSave}
       saving={saving}
     >
+      {isDefault && (
+        <p className="ui-muted gate-pages-default-hint">
+          {t('gate_pages_settings.default_hint')}
+        </p>
+      )}
+      {!isDefault && (
+        <p className="ui-muted gate-pages-default-hint">
+          {t('gate_pages_settings.page_override_hint')}
+        </p>
+      )}
       <div className="ui-form__group">
         <label className="ui-form__label" htmlFor={`gate-${page}-title`}>
           {t('gate_pages_settings.title')}
@@ -124,7 +144,7 @@ export default function GatePageCard({
         </>
       )}
 
-      {(page === 'login' || page === 'register') && (
+      {showProviders && (
         <div className="ui-form__group">
           <label className="ui-switch">
             <input
@@ -137,7 +157,7 @@ export default function GatePageCard({
           </label>
         </div>
       )}
-      {page === 'login' && (
+      {showLoginLinks && (
         <>
           <div className="ui-form__group">
             <label className="ui-switch">

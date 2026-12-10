@@ -5,6 +5,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { sanitizeHtml } from '../utils/text';
 import ForumSpinner from '../components/common/ForumSpinner';
 import GateFormShell from '../components/layout/GateFormShell';
+import { resolveGatePageConfig } from '../utils/gatePages';
 
 // MaintenancePage — the white wall's own page (Sprint 3).
 //
@@ -29,7 +30,7 @@ const MaintenancePage = () => {
     setPageTitle(t('gatekeeper.maintenance_title'));
   }, [setPageTitle, t, lang]);
 
-  const customMessage = gate?.gatePages?.maintenance?.message || '';
+  const customMessage = resolveGatePageConfig(gate?.gatePages, 'maintenance').message || '';
   const fallbackRaw = gate?.maintenanceMessage || '';
   const messageHtml = sanitizeHtml(
     customMessage

@@ -7,6 +7,7 @@ import GateFormShell from '../layout/GateFormShell';
 import ForumModal from '../common/ForumModal';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
+import { resolveGatePageConfig } from '../../utils/gatePages';
 
 const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
   const [mode, setMode] = useState(initialMode);
@@ -50,7 +51,7 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
   // — the modal contributes only the dialog container, and never the
   // page backgroundUrl.
   const gatePageKey = mode === 'register' ? 'register' : 'login';
-  const gateCfg = settings?.gatePages?.[gatePageKey] || {};
+  const gateCfg = resolveGatePageConfig(settings?.gatePages, gatePageKey);
   const wantsSplit = (gateCfg.layout === 'split' || (gateCfg.layout !== 'centered' && gateCfg.imageUrl)) && gateCfg.imageUrl;
 
   return (

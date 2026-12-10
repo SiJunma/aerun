@@ -62,6 +62,14 @@ assert.ok(!/gstatic\.com/.test(loginForm) && !/gstatic\.com/.test(registerForm),
   'no third-party CDN provider icons on the auth surfaces');
 assert.match(providerButtons, /data-telegram-login/, 'telegram widget must use the script-tag integration');
 assert.match(providerButtons, /ontelegramauth/, 'telegram widget must register its auth callback');
+// Icon-row contract: providers render as compact icon buttons (local SVG
+// glyphs), never as full-width text buttons stacked per provider.
+assert.ok(/auth-form__providers/.test(providerButtons) && /ProviderIcon/.test(providerButtons),
+  'providers must render as an icon-button row (ProviderIcon), not full-width text buttons');
+assert.ok(!/ui-btn--block auth-form__provider/.test(providerButtons),
+  'provider buttons must not be full-width block buttons');
+assert.ok(/aria-label=\{label\}/.test(providerButtons),
+  'icon-only provider buttons must carry an accessible label');
 
 // ── Admin: providers tab exists, google card has exactly one home ──────────
 assert.match(nav, /sub: 'providers'/, 'navigation must offer the providers sub-tab');

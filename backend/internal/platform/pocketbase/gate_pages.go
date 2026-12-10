@@ -17,10 +17,16 @@ import (
 // Gate-page customisation (PLAN_Gate_Pages_Whitelist_Leak, Sprint 4).
 //
 // One JSON column `gate_pages` on the forum_settings singleton, keyed by
-// page (login, register, pending, maintenance, banned). Every field is
-// optional; an absent page means the dictionary defaults. The validation
-// below is the security boundary — the admin panel's own checks are UX
-// only:
+// page (login, register, pending, maintenance, banned) plus a shared
+// `default` entry: the ONE source every page inherits from (the top card
+// of the admin tab). A page field that is empty/absent inherits the
+// default's value; a non-empty page field is that page's own override —
+// the same chain resolveActiveDesign applies to custom design cards
+// (card overwrite → global default). The client resolves the chain (see
+// src/utils/gatePages.js); the server only stores and validates both
+// layers. Every field is optional; an absent page means the dictionary
+// defaults. The validation below is the security boundary — the admin
+// panel's own checks are UX only:
 //
 //   - unknown pages and unknown fields are refused (the config shape is a
 //     contract, not a free-form blob);
@@ -52,12 +58,18 @@ const (
 	gatePageURLMaxLen       = 512
 )
 
+// gateDefaultPageKey is the pseudo-page holding the shared defaults every
+// real page inherits from. It is a config key like any page (same field
+// shape, same validation) — never a route.
+const gateDefaultPageKey = "default"
+
 var gatePageKeys = map[string]bool{
-	"login":       true,
-	"register":    true,
-	"pending":     true,
-	"maintenance": true,
-	"banned":      true,
+	gateDefaultPageKey: true,
+	"login":            true,
+	"register":         true,
+	"pending":          true,
+	"maintenance":      true,
+	"banned":           true,
 }
 
 var gatePageStringFields = []string{
@@ -156,14 +168,17 @@ func validateGatePageField(pageKey, fieldKey, text string) error {
 			return validationError(prefix + " must be \"left\" or \"right\"")
 		}
 	case "termsHtml":
-		if pageKey != "register" {
+		// An empty value on a non-register page is the panel's normal
+		// full-page payload (every field present, most empty); only a
+		// NON-EMPTY value off-register is a real violation.
+		if text != "" && pageKey != "register" {
 			return validationError(prefix + " is only valid on the register page")
 		}
 		if len(text) > gatePageTermsHTMLMaxLen {
 			return validationError(prefix + " must be at most 16 KiB")
 		}
 	case "termsUrl":
-		if pageKey != "register" {
+		if text != "" && pageKey != "register" {
 			return validationError(prefix + " is only valid on the register page")
 		}
 		if text != "" {
@@ -212,17 +227,25 @@ func isGateFilePath(value string) bool {
 // ── Gate image upload ────────────────────────────────────────────────────
 
 // uploadGateImageHandler serves PUT /api/aerun/admin/settings/gate-image:
-// one side/background image for ONE gate page, stored on the singleton's
-// per-page FileField (gate_image_<page>) and answered with its
+// one image slot for ONE gate page (or the shared `default` pseudo-page),
+// stored on the singleton's per-page FileField and answered with its
 // /api/files/... path — the ONLY way a path enters gatePages config
 // (Sprint 4 step 3). The page rides the multipart body as `page`; it is
 // validated against the closed page list before the field name is built,
-// so it can never widen into an arbitrary column name. One field per
-// page because replacing a single-select FileField deletes the previous
-// file — a shared field made every page but the last upload 404
-// (verification brief, post Sprint 7). Multipart, like the favicon: no
-// enforceIdempotency (the 512 KiB envelope cannot hold an image;
-// overwriting a single-select file is a converging replace).
+// so it can never widen into an arbitrary column name. The slot rides as
+// `slot` and selects between two independent fields per page: `image` →
+// gate_image_<page> (the split side image, config imageUrl) and
+// `background` → gate_background_<page> (the page background, config
+// backgroundUrl). They MUST stay separate: PocketBase deletes the previous
+// file when a single-select FileField is replaced, so sharing one field
+// per page made a side-image upload delete the page's background (and vice
+// versa) — each upload answered 200 while silently breaking the other
+// slot's already-saved path. The `default` page's fields
+// (gate_image_default/gate_background_default) are independent like any
+// other's: uploading a page override never touches the shared default.
+// Multipart, like the favicon: no enforceIdempotency (the 512 KiB envelope
+// cannot hold an image; overwriting a single-select file is a converging
+// replace).
 func uploadGateImageHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
@@ -231,9 +254,21 @@ func uploadGateImageHandler(e *core.RequestEvent) error {
 
 	page := strings.TrimSpace(e.Request.FormValue("page"))
 	if !gatePageKeys[page] {
-		return validationError("gate image page must be one of login, register, pending, maintenance, banned")
+		return validationError("gate image page must be one of default, login, register, pending, maintenance, banned")
 	}
-	fieldName := "gate_image_" + page
+	// Closed slot list, mapped to the closed field prefixes — the slot
+	// value itself never reaches a column name. Absent slot defaults to
+	// the side image, the only slot older clients knew.
+	slot := strings.TrimSpace(e.Request.FormValue("slot"))
+	var fieldName string
+	switch slot {
+	case "", "image":
+		fieldName = "gate_image_" + page
+	case "background":
+		fieldName = "gate_background_" + page
+	default:
+		return validationError("gate image slot must be \"image\" or \"background\"")
+	}
 
 	record, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)
 	if err != nil || record == nil {
@@ -259,7 +294,23 @@ func uploadGateImageHandler(e *core.RequestEvent) error {
 		return internalError("failed to store the gate image", err)
 	}
 
-	path := AvatarFilePath(record.Collection().Id, record.Id, record.GetString(fieldName))
+	// Re-read the persisted filename instead of trusting the in-memory
+	// record: after Save a FileField's pending value can be back in its
+	// stored (filename) form, and GetString after the save handed back
+	// "" for a stale-schema build — the client then stored
+	// "/api/files/{col}/{rec}/" (404, broken preview). reload is cheap
+	// (primary-key lookup) and fails loudly when the write did not land.
+	stored, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || stored == nil {
+		return internalError("failed to read back the stored gate image", err)
+	}
+	storedName := strings.TrimSpace(stored.GetString(fieldName))
+	if storedName == "" {
+		return internalError("gate image was not stored", nil)
+	}
+	record = stored
+
+	path := AvatarFilePath(record.Collection().Id, record.Id, storedName)
 
 	_ = recordAuditLog(e.App, "settings_updated", e.Auth.Id, map[string]any{
 		"keys": []string{"gateImage"},

@@ -3,6 +3,7 @@ import { useAuth } from '../../contexts/AuthProvider';
 import { useDesign } from '../../contexts/DesignProvider';
 import { Outlet, useLocation } from 'react-router-dom';
 import PwaManifestLink from '../PwaManifestLink';
+import { resolveGatePageConfig } from '../../utils/gatePages';
 
 /**
  * GateShell — the separate page shell for the gate pages (Sprint 3).
@@ -60,7 +61,9 @@ const GateShell = () => {
   // there. (A placeholder config key used to sit here — no config ever
   // carried it, so the preload never ran.)
   const pageKey = location.pathname.replace(/^\//, '').split('/')[0] || '';
-  const pageCfg = gate?.gatePages?.[pageKey] || {};
+  // Resolved through the shared-defaults chain: a page with no own image
+  // preloads the default's, exactly like the painted form (GateFormShell).
+  const pageCfg = resolveGatePageConfig(gate?.gatePages, pageKey);
   const imageUrl = pageCfg.imageUrl || null;
   const backgroundUrl = pageCfg.backgroundUrl || null;
   const ready = readyForPage === pageKey;

@@ -10,18 +10,23 @@ import GatePageCard from './GatePageCard';
 // GatePagesSettings — the gate-page customisation editor (Sprint 4 step 4).
 //
 // One spoiler card per gate page (login, register, pending, maintenance,
-// banned); each card edits ONLY its page's slice of the gatePages config
-// and saves that slice (the server validates the whole payload on write).
-// Image paths enter the config ONLY from the upload response — there is
-// deliberately no URL text field for imageUrl/backgroundUrl (plan step 3:
-// "the path in the config comes only from the server's answer, never from
-// manual URL entry").
+// banned) PLUS a shared-defaults card on top: the `default` pseudo-page is
+// the ONE source every page inherits from, and each page card holds only
+// its own overrides (an empty field inherits the default — the same chain
+// resolveActiveDesign applies to custom design cards). Each card edits
+// ONLY its own slice of the gatePages config and saves that slice (the
+// server validates the whole payload on write). Image paths enter the
+// config ONLY from the upload response — there is deliberately no URL
+// text field for imageUrl/backgroundUrl (plan step 3: "the path in the
+// config comes only from the server's answer, never from manual URL
+// entry").
 //
 // Preview in v1: save, then open the page in a private/incognito window
 // as a guest — the hint under the editor says exactly that. No
 // draft/preview mode in v1 (out of scope, plan §«Вне скоупа»).
 
 const GATE_PAGES = ['login', 'register', 'pending', 'maintenance', 'banned'];
+const GATE_DEFAULT_KEY = 'default';
 
 const EMPTY_PAGE = {
   title: '',
@@ -55,7 +60,7 @@ export default function GatePagesSettings() {
   const { showToast } = useToast();
   const { settings } = useAuth();
 
-  const [openCards, setOpenCards] = useState({ login: true });
+  const [openCards, setOpenCards] = useState({ default: true, login: true });
   const [drafts, setDrafts] = useState(null);
   const [savingPage, setSavingPage] = useState(null);
   const [uploading, setUploading] = useState(null);
@@ -64,6 +69,7 @@ export default function GatePagesSettings() {
   const current = useMemo(() => {
     const fromSettings = settings?.gatePages || {};
     const out = {};
+    out[GATE_DEFAULT_KEY] = normalisePage(fromSettings[GATE_DEFAULT_KEY]);
     for (const page of GATE_PAGES) {
       out[page] = normalisePage(fromSettings[page]);
     }
@@ -87,7 +93,8 @@ export default function GatePagesSettings() {
     if (!file) return;
     setUploading(`${page}:${field}`);
     try {
-      const path = await uploadGateImage(file, file.name || 'gate.png', page);
+      const slot = field === 'backgroundUrl' ? 'background' : 'image';
+      const path = await uploadGateImage(file, file.name || 'gate.png', page, slot);
       if (path) {
         setField(page, field, path);
         showToast(t('gate_pages_settings.upload_done'), 'success');
@@ -164,6 +171,19 @@ export default function GatePagesSettings() {
       <div className="ui-card__body">
         <p className="gate-pages-settings__hint ui-muted">{t('gate_pages_settings.preview_hint')}</p>
         <div className="ui-stack ui-stack--cards">
+          <GatePageCard
+            key={GATE_DEFAULT_KEY}
+            page={GATE_DEFAULT_KEY}
+            isDefault
+            draft={pages[GATE_DEFAULT_KEY]}
+            open={Boolean(openCards[GATE_DEFAULT_KEY])}
+            onToggle={() => toggleCard(GATE_DEFAULT_KEY)}
+            onSave={() => handleSavePage(GATE_DEFAULT_KEY)}
+            saving={savingPage === GATE_DEFAULT_KEY}
+            onFieldChange={setField}
+            onValidityChange={handleValidity}
+            renderImageField={renderImageField}
+          />
           {GATE_PAGES.map((page) => (
             <GatePageCard
               key={page}

@@ -31,6 +31,7 @@ const runGo = read('../backend/internal/platform/pocketbase/run.go');
 check(/const \[step, setStep\] = useState\(1\)/.test(form), 'RegisterForm must own step 1/2 state');
 check(/step === 1 \?/.test(form), 'step 1 (identity) must render before authentication');
 check(/registration_as/.test(form) && /common\.edit/.test(form), 'step 2 must summarise the nickname and offer Edit back to step 1');
+check(!/nickname\.trim\(\) \|\| t\('auth\.optional_nickname'\)/.test(form) && /registration_as_random/.test(form), 'step 2 summary must not substitute the field label for an empty nickname — it must say a random one will be generated');
 check(/<RegisterForm registerAs="page" \/>/.test(registerPage), 'RegisterPage must use the shared RegisterForm');
 check(/<RegisterForm onSuccess=\{onHide\} registerAs="modal" \/>/.test(modal), 'AuthModal must use the same RegisterForm');
 check(/suppressTerms/.test(registerPage) && /suppressTerms=\{gatePageKey === 'register'\}/.test(modal), 'both containers must suppress the shell-level duplicate terms checkbox');

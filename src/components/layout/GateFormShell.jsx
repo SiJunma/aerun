@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthProvider';
 import TermsConsent from '../auth/TermsConsent';
+import { resolveGatePageConfig } from '../../utils/gatePages';
 
 /**
  * GateFormShell — the ONE shared form wrapper for the gate pages and the
@@ -27,8 +28,11 @@ import TermsConsent from '../auth/TermsConsent';
  *   variant         card width modifier ('--sm' | '--lg' | '--xl' | '')
  *   danger          danger card variant (banned)
  *   warning         warning card variant (pending)
- *   inModal         true inside AuthModal: no page background, the dialog
- *                   container owns the surface (Sprint 4 step 7)
+ *   inModal         true inside AuthModal: no page background and NO card
+ *                   wrapper — the dialog itself IS the card (its surface,
+ *                   radius and shadow), so the form sits directly on it;
+ *                   title/message/split/custom config still apply here
+ *                   (Sprint 4 step 7)
  *   onTermsConsent  register only: consent state lifted to the two-step
  *                   registration (Sprint 5); rendered only when the page
  *                   config carries terms (Sprint 4 step 1)
@@ -52,17 +56,27 @@ const GateFormShell = ({
 }) => {
   const { gate, settings } = useAuth();
   const rootRef = useRef(null);
+  // A side image that 404s (e.g. a config path minted before the upload
+  // actually persisted) must not leave an empty framed column on the
+  // page: the broken <img> hides the whole split and the form falls
+  // back to the centred single column. The broken marker is remembered
+  // PER IMAGE URL and derived at render (the GateShell pattern), so a
+  // configured-image change re-shows the split without an effect reset.
+  const [brokenForUrl, setBrokenForUrl] = useState(null);
 
   // Config source: the bootstrap behind the wall, the full snapshot in
   // the modal (Sprint 4 steps 5+7 — one component, two containers).
+  // Resolution runs the shared-defaults chain (default layer underneath,
+  // this page's own values as overrides) — see utils/gatePages.js.
   const gatePages = gate?.gatePages || settings?.gatePages || {};
-  const cfg = gatePages?.[page] || {};
+  const cfg = resolveGatePageConfig(gatePages, page);
   const title = cfg.title || '';
   const message = cfg.message || '';
   const imageUrl = cfg.imageUrl || '';
   const backgroundUrl = !inModal ? (cfg.backgroundUrl || '') : '';
   const layout = cfg.layout || (imageUrl ? 'split' : 'centered');
   const imagePosition = cfg.imagePosition === 'left' ? 'left' : 'right';
+  const imageBroken = brokenForUrl !== null && brokenForUrl === imageUrl;
   const customCss = cfg.customCss || '';
   const customJs = cfg.customJs || '';
   const customHtml = cfg.customHtml || '';
@@ -92,16 +106,6 @@ const GateFormShell = ({
       scriptEl?.remove();
     };
   }, [page, customCss, customJs]);
-
-  const cardClass = [
-    'ui-card',
-    'ui-state-page__card',
-    variant ? `ui-state-page__card${variant}` : '',
-    danger ? 'ui-state-page__card--danger' : '',
-    warning ? 'ui-state-page__card--warning' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
 
   const formColumn = (
     <div className="gate-form-shell__form">
@@ -136,13 +140,34 @@ const GateFormShell = ({
     </div>
   );
 
-  const imageColumn = imageUrl ? (
+  const showImage = Boolean(imageUrl) && !imageBroken;
+  const imageColumn = showImage ? (
     <div className="gate-form-shell__image-wrap">
-      <img className="gate-form-shell__image" src={imageUrl} alt="" />
+      <img
+        className="gate-form-shell__image"
+        src={imageUrl}
+        alt=""
+        onError={() => setBrokenForUrl(imageUrl)}
+      />
     </div>
   ) : null;
 
-  const split = layout === 'split' && imageUrl;
+  const split = layout === 'split' && showImage;
+  const cardClass = [
+    'ui-card',
+    'ui-state-page__card',
+    variant ? `ui-state-page__card${variant}` : '',
+    danger ? 'ui-state-page__card--danger' : '',
+    warning ? 'ui-state-page__card--warning' : '',
+    // A split column inside a --sm/--xl card squeezed the form to ~150px
+    // (image 45% + gap inside a 400px card). The split surface therefore
+    // widens the PAGE card past the narrow form-only variants. The modal
+    // has no card wrapper (AuthModal widens the dialog instead).
+    split && !inModal ? 'gate-form-shell__card--split' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   const body = split ? (
     <div className={`gate-form-shell__split gate-form-shell__split--${imagePosition}`}>
       {imagePosition === 'left' ? imageColumn : null}
@@ -153,18 +178,31 @@ const GateFormShell = ({
     formColumn
   );
 
+  // Inside the modal the dialog IS the card — it already supplies the
+  // surface, radius and shadow (AuthModal's modal-content), so wrapping the
+  // form in a second .ui-card would only nest a card inside the card. The
+  // modal renders the form column directly; every other behaviour (custom
+  // title/message, split image, terms, custom CSS/JS/HTML) is unchanged.
+  // The gated pages keep the card wrapper. The card itself carries the
+  // padding (.ui-state-page__card 1.5rem, the old Bootstrap .p-4); there
+  // is deliberately NO inner .ui-card__body layer — card padding + body
+  // padding stacked to a doubled 2.5rem frame around the form.
+  const shellContent = inModal ? (
+    body
+  ) : (
+    <div className={`${cardClass} ui-state-page__body`}>
+      {body}
+    </div>
+  );
+
   return (
     <div
       ref={rootRef}
-      className="ui-state-page ui-state-page--container gate-form-shell"
+      className={`ui-state-page ui-state-page--container gate-form-shell${inModal ? ' gate-form-shell--in-modal' : ''}${backgroundUrl ? ' gate-form-shell--has-background' : ''}${title ? ' gate-form-shell--has-custom-title' : ''}`}
       data-gate-page={page}
       style={backgroundUrl ? { backgroundImage: `url(${backgroundUrl})` } : undefined}
     >
-      <div className={cardClass}>
-        <div className="ui-card__body ui-state-page__body">
-          {body}
-        </div>
-      </div>
+      {shellContent}
     </div>
   );
 };

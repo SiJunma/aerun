@@ -6,6 +6,7 @@ import { resolveField } from '../../utils/text';
 import { checkNicknameExists } from '../../api/forum';
 import { makeStorageKey } from '../../utils/storageScope';
 import { isEligibleCarriedTheme } from '../../utils/carriedTheme';
+import { resolveGatePageConfig } from '../../utils/gatePages';
 import ForumSpinner from '../common/ForumSpinner';
 import TermsConsent from './TermsConsent';
 import ProviderButtons from './ProviderButtons';
@@ -35,7 +36,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
   const [termsChecked, setTermsChecked] = useState(false);
 
   const gatePages = gate?.gatePages || settings?.gatePages || {};
-  const registerCfg = gatePages.register || {};
+  const registerCfg = resolveGatePageConfig(gatePages, 'register');
   const hasTerms = Boolean(registerCfg.termsHtml || registerCfg.termsUrl);
   const termsAccepted = !hasTerms || termsChecked === true;
   const authProviders = Array.isArray(gate?.authProviders) ? gate.authProviders : [];
@@ -307,7 +308,9 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
       ) : (
         <>
           <div className="register-form__summary" role="status">
-            <span>{t('auth.registration_as', { name: nickname.trim() || t('auth.optional_nickname') })}</span>
+            <span>{nickname.trim()
+              ? t('auth.registration_as', { name: nickname.trim() })
+              : t('auth.registration_as_random')}</span>
             <button
               type="button"
               className="ui-btn ui-btn--link register-form__edit"

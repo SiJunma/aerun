@@ -36,8 +36,53 @@
  * literals from the rendered design, as elsewhere in this file. */
 
 .gate-form-shell {
+  /* The background belongs to the whole gate viewport, not only to the
+   * band occupied by the centred card. GateShell (.gate-shell) is the
+   * min-height:100vh flex column; this inner page must claim its full
+   * height, otherwise .ui-state-page's content-sized box leaves the
+   * cover image floating between blank strips (reported on /login). */
+  min-height: 100%;
+  /* .gate-shell centres its child (align-items:center) and does not grow
+   * it: without stretch+grow the form shell is only its content height,
+   * leaving blank viewport strips above/below the background. Claim the
+   * full column height instead. */
+  align-self: stretch;
+  align-items: center;
+  flex: 1 0 auto;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* In the modal there is no card wrapper (the dialog IS the card): the shell
+ * root only keeps the .ui-state-page class so the per-theme control/button
+ * fixes scoped to it still apply, and this modifier drops the page box it
+ * would otherwise impose — the flex centring and the 3rem vertical padding
+ * (Modal.Body already pads the dialog). Block layout also keeps the split
+ * column full-width instead of shrinking to the form's content. */
+/* A configured page background must bleed to the viewport edges. The
+ * outer GateShell still has its 1.5rem page padding around the centred
+ * form, so without this the cover image stops 24px short on every side.
+ * GateFormShell marks itself only when backgroundUrl is actually set; the
+ * inner .ui-state-page keeps its own 3rem card breathing room. */
+.gate-shell:has(> .gate-form-shell--has-background) {
+  padding: 0;
+}
+
+/* A configured custom title REPLACES the form's own default heading
+ * (forum name on Login/Register, "Forgot password" on ForgotPasswordForm):
+ * without this the shell's <h2> stacked on top of the form's <h2> and the
+ * custom title never actually replaced anything. The shell's title above
+ * is the only heading then. */
+.gate-form-shell--has-custom-title .auth-form__title,
+.gate-form-shell--has-custom-title .text-center > h2 {
+  display: none;
+}
+
+.gate-form-shell--in-modal {
+  display: block;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .gate-form-shell__title {
@@ -56,6 +101,14 @@
   white-space: normal;
 }
 
+/* The page variants (--sm 400px … --xl 500px) are form-only widths. A
+ * split surface must widen past them or the 45% image column + gap leaves
+ * the form ~150px wide. Specificity: this rule follows the variant widths
+ * in ui.css and matches the same element, so it wins on equal footing. */
+.gate-form-shell__card--split {
+  max-width: 880px;
+}
+
 .gate-form-shell__split {
   display: flex;
   gap: 1.5rem;
@@ -63,7 +116,7 @@
 }
 
 .gate-form-shell__image-wrap {
-  flex: 0 0 45%;
+  flex: 0 0 50%;
   min-height: 0;
 }
 
@@ -77,7 +130,10 @@
 
 .gate-form-shell__form {
   flex: 1 1 auto;
-  min-width: 0;
+  /* Floor for the split form column: below ~300px the controls wrap into
+   * unreadable stacks even when the card cannot widen further (small
+   * viewports / the modal's lg dialog). */
+  min-width: min(300px, 100%);
 }
 
 .gate-form-shell__custom-html {
@@ -124,6 +180,12 @@
 .gate-pages-settings__hint {
   margin-top: 0;
   margin-bottom: 1rem;
+}
+
+.gate-pages-default-hint {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
 }
 
 .gate-pages-settings__header {
@@ -303,25 +365,45 @@
   margin-top: 0.25rem;
 }
 
-/* Inline colour from the old Google button (style={{color:var(--text-color)}})
-   now lives here; the button itself is .ui-btn--outline-secondary. */
-.auth-form__google {
+/* Provider sign-in row: one compact square icon button per enabled
+ * provider (ProviderButtons + ProviderIcon). Full-width text buttons do
+ * not scale past one provider; the row wraps instead. The visible name
+ * is carried by aria-label/title; the text span stays for assistive
+ * tech (visually hidden, still readable). */
+.auth-form__providers {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   margin-bottom: 1rem;
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-  padding-left: 1.5rem;
-  padding-right: 1.5rem;
-  border-width: 2px;
 }
 
-.auth-form__google-icon {
-  width: 22px;
-  height: 22px;
+.auth-form__provider-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 0.75rem;
   flex-shrink: 0;
+}
+
+.auth-form__provider-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.auth-form__provider-btn-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .auth-form__divider {
@@ -597,7 +679,7 @@
   padding-right: 1rem;
 }
 
-.ui-state-page__body > .ui-notice {
+.ui-state-page__body>.ui-notice {
   margin-bottom: 1rem;
 }
 
@@ -617,13 +699,8 @@
   font-weight: 600;
 }
 
-/* LoginForm's Google button had no bottom margin; RegisterForm's had .mb-3.
-   The shared auth-form__google carries the register margin; login overrides. */
-.auth-form__google--login {
-  margin-bottom: 0;
-}
-
 /* Confirm-page labels (was .form-label .small .fw-semibold). */
+
 .confirm-form .ui-form__label {
   margin-bottom: 0.5rem;
   font-size: 0.875rem;
