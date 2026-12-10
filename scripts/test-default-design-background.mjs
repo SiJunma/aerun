@@ -158,6 +158,7 @@ const {
   loadDesignForEdit,
   writeDesignCache,
   designCacheKey,
+  reconcileDesignCacheFlags,
   updateDesign,
 } = await import('../src/api/designs.js');
 
@@ -544,6 +545,57 @@ describe('edit-modal session cache (loadDesignForEdit)', () => {
       else globalThis.sessionStorage = prevSessionStorage;
     }
   });
+
+  // REGRESSION (reported with the "Premium Lab" card): the card said Active
+  // (fresh list summary) while the edit surface kept "Show in user selection
+  // list" disabled ("will be available after the design is activated"). The
+  // card's toggleActivate goes through updateDesign, which writes the session
+  // copy ONLY when the server answers with a full record; a stale cached copy
+  // (isActive:false) then fed formFromCard, and the showInList gate read the
+  // form. The summary handed in at open must reconcile the cached flags.
+  it('reconciles a stale cached isActive from the fresh summary at open', async () => {
+    const storage = makeFakeStorage();
+    // Cached pre-activation snapshot: inactive, hidden.
+    writeDesignCache('custom', 'custom-1', {
+      ...toDesign(singleRecords['/api/aerun/designs/custom-1']),
+      isActive: false,
+      showInList: false,
+    }, { storage });
+
+    // The card the admin just activated: the fresh list summary.
+    const summary = toDesign({ ...customSummaryRaw(), is_active: true, show_in_list: false });
+
+    sendApiCalls.length = 0;
+    const reopened = await loadDesignForEdit('custom', 'custom-1', { storage, summary });
+    assert.equal(reopened.fromCache, true);
+    assert.equal(reopened.design.isActive, true, 'the summary wins: the design IS active');
+    assert.equal(reopened.design.showInList, false, 'a flag the summary agrees on stays untouched');
+    assert.equal(reopened.design.css, '.x { color: red; }', 'the cached body survives the reconcile');
+    assert.deepEqual(sendApiCalls, [], 'reconciling a cache hit must not refetch');
+
+    // The corrected copy is written back: a bare reopen (no summary) now
+    // reads the reconciled flags instead of resurrecting the stale ones.
+    const bare = await loadDesignForEdit('custom', 'custom-1', { storage });
+    assert.equal(bare.design.isActive, true, 'the write-back makes the reconcile stick');
+  });
+
+  it('reconcileDesignCacheFlags returns null when the flags already agree', () => {
+    const cached = { ...toDesign(singleRecords['/api/aerun/designs/custom-1']) };
+    assert.equal(reconcileDesignCacheFlags(cached, null), null);
+    assert.equal(reconcileDesignCacheFlags(null, { isActive: true }), null);
+    assert.equal(
+      reconcileDesignCacheFlags(cached, toDesign(customSummaryRaw())),
+      null,
+      'no disagreement -> no write-back on open',
+    );
+    // A default design's summary carries no isActive (toDefaultDesign deletes
+    // it): only showInList may be reconciled there.
+    const defCached = toDefaultDesign(singleRecords['/api/aerun/default-designs/light']);
+    const defSummary = toDefaultDesign({ id: 'default-light-id', key: 'light', name: 'Светлая', show_in_list: false });
+    const reconciled = reconcileDesignCacheFlags(defCached, defSummary);
+    assert.equal(reconciled.showInList, false);
+    assert.equal('isActive' in reconciled, false, 'a default design never gains an isActive flag');
+  });
 });
 
 describe('revision gates: banner placeholder and summary-driven UI', () => {
@@ -579,6 +631,56 @@ describe('revision gates: banner placeholder and summary-driven UI', () => {
       designsTab,
       /setForm\(formFromCard\(target\.card\)\)/,
       'the modal form must never be built from the summary card',
+    );
+  });
+
+  // REGRESSION (reported with the profile picker showing an empty theme
+  // select): "Allow users to choose a custom design" OFF used to only drop
+  // the custom group from the profile picker — the built-ins Snow
+  // Mountains / Space / Fields stayed, and a member whose current (forced
+  // default) design is custom got a BLANK select, because CustomSelect
+  // renders '' for a value absent from its options. The toggle is a master
+  // switch now: OFF hides both pickers entirely and the resolver ignores
+  // the saved theme, so everyone sees the admin-set default.
+  it('the theme pickers disappear while theme choice is off', () => {
+    const prefs = read('../src/components/profile/dashboard/tabs/ProfilePreferencesCard.jsx');
+    assert.match(prefs, /isThemeChoiceAllowed\(settings\)/, 'the profile picker reads the master toggle');
+    assert.match(prefs, /\{themeChoiceAllowed && \([\s\S]*?id="profile-theme"/, 'the theme select is not rendered while choice is off');
+    assert.doesNotMatch(prefs, /settings\?\.allowUserCustomDesign && customDesigns/, 'the custom group is no longer gated separately — the whole picker is');
+
+    const navbar = read('../src/components/layout/Navbar.jsx');
+    assert.match(navbar, /\{themeChoiceAllowed && \(\s*<div ref=\{guestThemeRef\}/, 'the desktop guest picker is hidden while choice is off');
+    assert.match(navbar, /!user && themeChoiceAllowed && \(/, 'the mobile guest picker is hidden while choice is off');
+
+    const designProvider = read('../src/contexts/DesignProvider.jsx');
+    assert.match(designProvider, /!isThemeChoiceAllowed\(settings\) && guestTheme !== defaultId/, 'guests: any stored theme rewrites to the default while choice is off');
+    assert.doesNotMatch(designProvider, /isCustomId\(guestTheme\)/, 'guests: built-in choices are rewritten too, not only custom ids');
+
+    const themeProvider = read('../src/contexts/ThemeProvider.jsx');
+    assert.doesNotMatch(themeProvider, /isBuiltinThemeId\(memberTheme\)/, 'members: a saved built-in theme is rewritten too while choice is off');
+  });
+
+  it('the edit gates read activation from the live card, not the cached form', () => {
+    const designsTab = read('../src/components/admin/DesignsTab.jsx');
+    assert.match(
+      designsTab,
+      /loadDesignForEdit\([^)]*summary:\s*target\.card/,
+      'opening the detail hands the fresh summary to the cache reconcile',
+    );
+    assert.match(
+      designsTab,
+      /const editingIsActive = editingTarget\?\.kind === 'custom'\s*\n\s*\? Boolean\(designs\.find\(\(d\) => d\.id === editingTarget\.id\)\?\.isActive\)/,
+      'activation comes from the live list card the admin sees',
+    );
+    assert.doesNotMatch(
+      designsTab,
+      /showInListDisabled\s*=.*form\.isActive/,
+      'the showInList gate must not read the form copy (stale cache)',
+    );
+    assert.match(
+      designsTab,
+      /isActive: editingIsActive,/,
+      'the save re-sends the live activation instead of the cached form value',
     );
   });
 

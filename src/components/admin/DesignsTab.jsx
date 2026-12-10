@@ -409,7 +409,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     setModalLoading(true);
     setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(target.card, settings) });
     setShowDetail(true);
-    loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id)
+    loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id, { summary: target.card })
       .then(({ design }) => {
         if (nonce !== openNonceRef.current) return;
         if (!design) {
@@ -439,6 +439,19 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   };
 
   const isDefaultTarget = editingTarget?.kind === 'default';
+
+  // The LIVE list card is the activation authority: the list summaries are
+  // re-fetched after every mutation, while the form's isActive comes from
+  // the session-cached FULL record (loadDesignForEdit), which a card-level
+  // activate/deactivate does not necessarily refresh. Reading the gates off
+  // the form let an activated card's edit surface keep "show in user
+  // selection list" disabled ("will be available after the design is
+  // activated") — the badge said Active, the form said otherwise. The gates
+  // below therefore read the card the admin sees; they apply to a custom
+  // design being edited (a default card is always "active").
+  const editingIsActive = editingTarget?.kind === 'custom'
+    ? Boolean(designs.find((d) => d.id === editingTarget.id)?.isActive)
+    : form.isActive;
 
   const handleFaviconUpload = async (blob, filename) => {
     if (!editingTarget) {
@@ -566,7 +579,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         await updateDesign(editingTarget.id, {
           ...form,
           name: trimmedName,
-          showInList: form.isActive ? Boolean(form.showInList) : false,
+          // The live list card is the activation authority (see
+          // editingIsActive): never let a stale cached form copy deactivate
+          // a design the card shows as active, nor show it in the list
+          // while it is not active.
+          isActive: editingIsActive,
+          showInList: editingIsActive ? Boolean(form.showInList) : false,
         });
       } else {
         // Staged uploads carry blob: preview URLs — never send those to the
@@ -800,7 +818,15 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // custom design only while it is active (an inactive one falls back to the
   // forum default, so offering the buttons would silently do nothing).
   const detailThemeValue = isDefaultTarget ? editingTarget?.key : editingTarget?.id;
-  const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || form.isActive);
+  const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || editingIsActive);
+
+  // "Show in user selection list" is available only for an editing custom
+  // design that is active (a default design is always selectable; a new
+  // design has no record yet). While the full record loads the form is
+  // still DEFAULT_FORM, so the loading window blocks the toggle too —
+  // flipping it then would be dropped by the load's setForm.
+  const showInListDisabled = !isDefaultTarget
+    && (detailLoading || !editingTarget || !editingIsActive);
 
   const handleSetAsMyTheme = async () => {
     if (!detailThemeValue) return;

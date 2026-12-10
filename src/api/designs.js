@@ -620,12 +620,51 @@ export function removeDesignCache(kind, identifier, options = {}) {
   }
 }
 
+// The edit cache keeps its FULL record in sessionStorage, but the two
+// activation flags (isActive / showInList) also travel in the list SUMMARIES,
+// and the summaries are re-fetched fresh after every mutation while a cached
+// full record is only overwritten when updateDesign/updateDefaultDesign get a
+// full record back. A card-level toggle (activate / deactivate from the admin
+// card) therefore leaves the list saying isActive:true while a stale cached
+// copy can still say isActive:false — and the edit surface, which reads its
+// flags from that copy, then disables "show in user selection list" for a
+// design the card shows as Active. The summary wins for the two flags it
+// carries, because it is the always-fresh projection; the cached body
+// (css/js/overwrites/...) is untouched. Returns null when nothing disagrees —
+// callers must not write the cache on every open for a no-op reconcile. A
+// default design's summary carries no isActive at all (and toDefaultDesign
+// deletes it), so only showInList is reconciled there.
+export function reconcileDesignCacheFlags(cached, summary) {
+  if (!cached || !summary) return null;
+  const reconciled = { ...cached };
+  let changed = false;
+  if (summary.isActive !== undefined && Boolean(summary.isActive) !== Boolean(cached.isActive)) {
+    reconciled.isActive = Boolean(summary.isActive);
+    changed = true;
+  }
+  if (summary.showInList !== undefined && Boolean(summary.showInList) !== Boolean(cached.showInList)) {
+    reconciled.showInList = Boolean(summary.showInList);
+    changed = true;
+  }
+  return changed ? reconciled : null;
+}
+
 // Load the FULL record for the edit modal: cached copy first, one
 // single-record GET on a miss, and the fetched record cached for the next
-// open in the same session. Returns { design, fromCache }.
+// open in the same session. A caller that holds the fresh list summary
+// passes it as options.summary: a cached copy whose activation flags
+// disagreed with that summary is reconciled (and the corrected copy written
+// back) instead of being handed out stale. Returns { design, fromCache }.
 export async function loadDesignForEdit(kind, identifier, options = {}) {
   const cached = readDesignCache(kind, identifier, options);
-  if (cached) return { design: cached, fromCache: true };
+  if (cached) {
+    const reconciled = reconcileDesignCacheFlags(cached, options.summary);
+    if (reconciled) {
+      writeDesignCache(kind, identifier, reconciled, options);
+      return { design: reconciled, fromCache: true };
+    }
+    return { design: cached, fromCache: true };
+  }
   const design = kind === 'default'
     ? await getDefaultDesign(identifier)
     : await getDesign(identifier);
