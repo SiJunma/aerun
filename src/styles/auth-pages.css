@@ -397,17 +397,12 @@
   margin-top: 1.5rem;
 }
 
-.auth-form__label-row {
+/* Forgot-password row under the password field (right-aligned, like a
+   hint under a control: .25rem below the input). */
+.auth-form__forgot-row {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.25rem;
-}
-
-/* The row's label carried mb-0 in the old markup — the row's own .25rem
-   is the spacing to the input. */
-.auth-form__label-row .ui-form__label {
-  margin-bottom: 0;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
 }
 
 /* Hint/error text under a control (old Bootstrap .form-text margin-top). */

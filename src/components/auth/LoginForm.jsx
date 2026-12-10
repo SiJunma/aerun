@@ -123,14 +123,7 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
         </div>
 
         <div className="ui-form__group ui-form__group--no-gap auth-form__field--last">
-          <div className="auth-form__label-row">
-             <label className="ui-form__label" htmlFor="login-password">{t('auth.password')}</label>
-             {onForgotPassword && (
-               <button type="button" className="ui-btn ui-btn--link" onClick={onForgotPassword}>
-                 {t('auth.forgot_password')}
-               </button>
-             )}
-          </div>
+          <label className="ui-form__label" htmlFor="login-password">{t('auth.password')}</label>
           <input
             id="login-password"
             className="ui-form__control"
@@ -141,6 +134,13 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
             disabled={loadingEmail || loadingProvider}
             required
           />
+          {onForgotPassword && (
+            <div className="auth-form__forgot-row">
+              <button type="button" className="ui-btn ui-btn--link" onClick={onForgotPassword}>
+                {t('auth.forgot_password')}
+              </button>
+            </div>
+          )}
         </div>
 
         <button
