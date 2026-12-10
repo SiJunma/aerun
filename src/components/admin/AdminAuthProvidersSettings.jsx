@@ -197,10 +197,7 @@ export default function AdminAuthProvidersSettings() {
   if (loading) {
     return (
       <div className="ui-card ui-card--spacing">
-        <div className="auth-providers__loading">
-          <ForumSpinner size="sm" />
-          <span className="ui-muted">{t('common.loading', 'Loading...')}</span>
-        </div>
+        <ForumSpinner variant="block" labelKey="common.loading" />
       </div>
     );
   }

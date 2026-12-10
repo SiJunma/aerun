@@ -54,12 +54,7 @@ const ConfirmVerificationPage = () => {
           </div>
 
           {loading && (
-            <div className="confirm-spinner">
-              <ForumSpinner className="forum-spinner--gap-bottom" />
-              <p className="confirm-spinner__text">
-                {t('forum.verifying_email')}
-              </p>
-            </div>
+            <ForumSpinner variant="block" labelKey="forum.verifying_email" />
           )}
 
           {!loading && success && (

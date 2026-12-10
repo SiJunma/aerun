@@ -124,10 +124,7 @@ export default function AdminSecretsSettings() {
         </p>
 
         {loading ? (
-          <div className="d-flex align-items-center gap-2 text-muted py-3">
-            <ForumSpinner size="sm" />
-            <span>{t('common.loading', 'Loading...')}</span>
-          </div>
+          <ForumSpinner variant="block" labelKey="common.loading" />
         ) : fetchError ? (
           <ErrorCard error={fetchError} onRetry={loadSecrets} />
         ) : (

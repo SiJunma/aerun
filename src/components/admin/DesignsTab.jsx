@@ -33,6 +33,7 @@ import SpinnerUploader from './SpinnerUploader';
 import AvatarUploader from '../common/AvatarUploader';
 import CodeEditorField from './CodeEditorField';
 import RawHtml from '../common/RawHtml';
+import ForumSpinner from '../common/ForumSpinner';
 import './DesignsTab.css';
 
 const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
@@ -869,7 +870,6 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     await applyDetailDefault();
   };
 
-  const showInListDisabled = !isDefaultTarget && (!editingTarget || !form.isActive);
   const nameInvalid = nameAttempted && !form.name.trim();
   // Only overwrite-ON fields can block the save: a hidden field's stored
   // value is unused (surface 1 applies instead).
@@ -1548,7 +1548,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           }}
         >
           {detailLoading && (
-            <div className="ui-muted">{t('common.loading')}</div>
+            <ForumSpinner variant="block" labelKey="common.loading" />
           )}
           <section className="designs-detail-section" aria-label={t('admin.designs.section_general')}>
           <h5 className="designs-detail-section__title">{t('admin.designs.section_general')}</h5>

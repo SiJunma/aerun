@@ -619,24 +619,8 @@
   gap: 0.5rem;
 }
 
-.confirm-spinner {
-  padding-top: 1.5rem;
-  padding-bottom: 1.5rem;
-  text-align: center;
-}
-
-.confirm-spinner__text {
-  margin-top: 0;
-  color: #6c757d;
-}
-
-[data-theme='dark'] .confirm-spinner__text {
-  color: #b0b0b0;
-}
-
-[data-theme='neutral'] .confirm-spinner__text {
-  color: #8c7a6b;
-}
+/* (Confirm-page loading is <ForumSpinner variant="block"> now — the old
+   .confirm-spinner wrapper and its text colours are gone with it.) */
 
 /* ── State-page deltas over the shared form primitives ──────────────────── */
 /* The auth surfaces rendered Bootstrap .form-control geometry (1rem text,

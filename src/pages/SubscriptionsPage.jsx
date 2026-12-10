@@ -124,9 +124,8 @@ const SubscriptionsPage = () => {
 
       {displayLoading ? (
         <section id="forum-topic-list" className="forum-topic-list">
-          <div className="forum-view-empty forum-view-loading">
-            <ForumSpinner size="md" />
-            {t('common.loading', 'Загрузка...')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         </section>
       ) : filteredTopics.length === 0 ? (

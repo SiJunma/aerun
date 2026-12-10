@@ -431,17 +431,9 @@
   margin-top: 0.5rem;
 }
 
-/* The loading row is a full-width flex row so the spinner sits dead
-   center in any parent. As `inline-flex` it inherited the parent's
-   text-align, and the list sections do not center text — so the spinner
-   rendered left-aligned on the new-replies / active-topics pages. */
-.forum-view-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
+/* Page loading is <ForumSpinner variant="block"> (centred column, 56px
+   glyph, label below — see ForumSpinner.css). The old .forum-view-loading
+   row class went away with the hand-rolled spinner + text pairs. */
 .forum-view-spinner {
   width: 1rem;
   height: 1rem;

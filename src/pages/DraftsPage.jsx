@@ -307,10 +307,7 @@ return (
         <ErrorCard error={loadError} onRetry={loadDrafts} />
       ) : loading ? (
         <Card className="border-0 mb-4 overflow-hidden forum-group-card bg-transparent shadow-none">
-          <div className="p-5 text-center text-muted">
-            <ForumSpinner size="sm" className="forum-spinner--gap-end" />
-            {t('common.loading', 'Загрузка...')}
-          </div>
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </Card>
       ) : drafts.length === 0 ? (
         <ForumEmptyState

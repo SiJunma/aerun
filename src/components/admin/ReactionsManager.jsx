@@ -1009,9 +1009,8 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   if (loading && groups.length === 0) {
     return (
       <div className="ui-card">
-        <div className="ui-card__body ui-actions">
-          <ForumSpinner size="sm" />
-          <span className="ui-muted">{t('common.loading')}</span>
+        <div className="ui-card__body">
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </div>
       </div>
     );

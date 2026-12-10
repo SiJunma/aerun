@@ -18,6 +18,12 @@ export const useI18n = () => {
   return context;
 };
 
+// Soft variant for strap-line components that can render OUTSIDE the
+// provider tree (the boot preloader mounts inside AuthProvider, above
+// I18nProvider in main.jsx): returns null instead of throwing, so the
+// caller falls back to a literal label or the bare glyph.
+export const useI18nOptional = () => useContext(I18nContext);
+
 export const I18nProvider = ({ children }) => {
   const { profile, updateSettings } = useAuth();
   

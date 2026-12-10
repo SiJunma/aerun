@@ -2453,9 +2453,8 @@ const AdminPage = () => {
           <tbody>
             {filteredUsers.length === 0 && usersLoading ? (
               <tr>
-                <td colSpan={5} className="text-center text-muted py-4">
-                  <ForumSpinner size="sm" className="forum-spinner--gap-end" />
-                  {t('common.loading')}
+                <td colSpan={5}>
+                  <ForumSpinner variant="block" labelKey="common.loading" />
                 </td>
               </tr>
             ) : filteredUsers.length === 0 ? (
@@ -3165,9 +3164,8 @@ const AdminPage = () => {
                   )}
                   {loadingAudit && (
                     <tr>
-                      <td colSpan="4" className="text-center p-4 text-muted">
-                        <ForumSpinner size="sm" className="forum-spinner--gap-end" />
-                        {t('common.loading')}
+                      <td colSpan="4">
+                        <ForumSpinner variant="block" labelKey="common.loading" />
                       </td>
                     </tr>
                   )}

@@ -1934,9 +1934,8 @@ export default function TopicPage() {
     <main id="topic-page" data-topic-id={id} className="topic-page-container topic">
       <TopicHeader skeleton />
       <section id="topic-posts" key="posts-loading" className="topic-posts-list topic-posts list-enter">
-        <div className="forum-view-empty forum-view-loading">
-          <ForumSpinner size="md" />
-          {t('common.loading')}
+        <div className="forum-view-empty">
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </div>
       </section>
     </main>
@@ -2020,9 +2019,8 @@ export default function TopicPage() {
           />
         ) : null}
         {!postsLoadError && isPageLoading ? (
-          <div className="forum-view-empty forum-view-loading">
-            <ForumSpinner size="md" />
-            {t('common.loading')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         ) : null}
         {/* Unpin must take effect live: the flag is the TOPIC's (refreshed by

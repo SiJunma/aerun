@@ -178,8 +178,8 @@ const SecurityTab = () => {
   if (loading && !auth) {
     return (
       <section className="ui-card profile-card">
-        <div className="ui-card__body ui-actions">
-          <ForumSpinner />
+        <div className="ui-card__body">
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </div>
       </section>
     );

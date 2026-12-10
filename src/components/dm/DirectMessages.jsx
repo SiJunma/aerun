@@ -1176,9 +1176,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                 }}
               />
             ) : loadingChat ? (
-              <div className="text-center py-5 text-muted">
-                <ForumSpinner size="sm" />
-              </div>
+              <ForumSpinner variant="block" labelKey="dm.loading" />
             ) : visibleMessages.length === 0 ? (
               <div className="text-center py-5 text-muted" style={{ fontSize: '1rem' }}>
                 <MessageCircle size={32} className="mb-2 opacity-25" />
@@ -1477,9 +1475,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
             }}
           />
         ) : loadingConvs ? (
-          <div className="text-center py-5">
-            <ForumSpinner size="sm" />
-          </div>
+          <ForumSpinner variant="block" labelKey="dm.loading" />
         ) : inboxRows.length === 0 ? (
           <div className="text-center py-5 text-muted">
             <MessageCircle size={40} className="mb-3 opacity-25" />
