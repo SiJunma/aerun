@@ -192,13 +192,17 @@ check(
   'GateShell must wait for the bootstrap + fonts before first paint (no-flash rule)',
 );
 check(
-  // The preload reads the REAL per-page config keyed by the route —
-  // a '__pending_image_url__' placeholder key meant the wait never ran
-  // and the side image painted in late under the form.
+  // The preload resolves the REAL per-page config through the shared
+  // resolver (default layer + this page's route key) — a
+  // '__pending_image_url__' placeholder key meant the wait never ran
+  // and the side image painted in late under the form. Since the
+  // shared-defaults chain landed, the literal gatePages[pageKey] read
+  // happens inside resolveGatePageConfig (utils/gatePages.js), so the
+  // pin is on the resolver call, not the old indexed read.
   !/__pending_image_url__/.test(gateShell) &&
-    /gate\?\.gatePages\?\.\[pageKey\]/.test(gateShell) &&
-    /backgroundUrl/.test(gateShell),
-  'GateShell must preload the current page\'s imageUrl/backgroundUrl from gatePages[<route key>] — no placeholder config key',
+    /resolveGatePageConfig\(gate\?\.gatePages, pageKey\)/.test(gateShell) &&
+    /pageCfg\.imageUrl/.test(gateShell) && /pageCfg\.backgroundUrl/.test(gateShell),
+  'GateShell must preload the current page\'s resolved imageUrl/backgroundUrl (resolveGatePageConfig over gatePages[<route key>]) — no placeholder config key',
 );
 
 // ── Maintenance has its own page (Sprint 3) ────────────────────────────────
