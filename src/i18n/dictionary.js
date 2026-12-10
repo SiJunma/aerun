@@ -8,6 +8,7 @@
 export const translations = {
   en:   {
     common: {
+      dismiss: "Dismiss",
       loading: "Loading...",
       app_name: "Aerun Forum",
       logout: "Logout",
@@ -213,6 +214,7 @@ export const translations = {
 
     navbar: {
       maintenance: "MAINTENANCE",
+      maintenance_show_banner: "Show maintenance notice",
       notifications: "Notifications",
       messages: "Messages",
       theme: "Theme",
@@ -2424,6 +2426,7 @@ export const translations = {
 
   ru:   {
     common: {
+      dismiss: "Скрыть",
       loading: "Загрузка...",
       app_name: "Aerun Forum",
       logout: "Выйти",
@@ -2629,6 +2632,7 @@ export const translations = {
 
     navbar: {
       maintenance: "ТЕХРАБОТЫ",
+      maintenance_show_banner: "Показать уведомление о техработах",
       notifications: "Уведомления",
       messages: "Личные сообщения",
       theme: "Тема оформления",

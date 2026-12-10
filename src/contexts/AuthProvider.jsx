@@ -932,6 +932,16 @@ export const AuthProvider = ({ children }) => {
     const status = me?.status || rec.status || '';
     const permissions = me?.permissions || [];
     const isAdminAccess = Array.isArray(permissions) && permissions.includes(PERMISSIONS.ADMIN_ACCESS);
+    // Publish the projection NOW, in the login tick: the mid-session
+    // maintenance effect below reads effectivePermissions, and until the
+    // poll subscription answers it is still the guest's empty set — an
+    // admin signing in under maintenance was evicted by that effect in
+    // the window before its own interstitial had even run. Same one-shot
+    // shape as the bootstrap read at boot.
+    if (me) {
+      setEffectivePermissions(me.permissions || []);
+      setMeRole(me.role || '');
+    }
     const boot = gateRef.current;
     const maintenanceOn = boot?.maintenanceMode ?? settingsRef.current?.maintenanceMode;
     const whitelistOn = boot?.whitelistMode ?? settingsRef.current?.whitelistMode;
@@ -1217,6 +1227,14 @@ export const AuthProvider = ({ children }) => {
     // in the deps array — hits the temporal dead zone on render. The
     // projection is the same server answer hasPermission reads, so the
     // check means exactly the same thing.
+    //
+    // Empty projection = NOT LOADED YET, not "no rights": right after a
+    // sign-in the subscription has not answered (and behind the wall it
+    // never starts — the one-shot /me at bootstrap/interstitial is the
+    // only writer). Evicting on emptiness signed ADMINS out in that
+    // window. Wait for a non-empty answer; the interstitial already
+    // evicts a genuine non-admin in the login tick.
+    if (effectivePermissions.length === 0) return;
     if (effectivePermissions.includes(PERMISSIONS.ADMIN_ACCESS)) return;
     if (maintenanceEvictedRef.current) return;
     maintenanceEvictedRef.current = true;

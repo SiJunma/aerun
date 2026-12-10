@@ -508,6 +508,12 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+/* Specificity note: this rule must beat the shared `#forum-status` /
+   `.forum-status-banner` block above (equal footing, later wins only if
+   it actually comes later — it does not for the maintenance strip, which
+   is why the padding reset is repeated with the ID selector the markup
+   carries). */
+#forum-status.maintenance-status-banner,
 .maintenance-status-banner {
   position: sticky;
   top: 52px;
@@ -515,12 +521,67 @@
   background-color: var(--forum-status-maintenance-bg);
   color: var(--forum-status-maintenance-text);
   border: none;
+  /* Reference layout (owner 2026-12-10): a plain full-width red strip,
+     message flush LEFT, dismiss pinned to the right edge behind a
+     full-height divider. No banner padding of its own — the text and the
+     button carry theirs, so the divider runs edge to edge. */
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  text-align: left;
+  box-shadow: none;
 }
 
 /* Was Bootstrap .small .fw-medium: 0.875em / 500. */
 .forum-status-banner__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
   font-size: 0.875em;
   font-weight: 500;
+}
+
+.forum-status-banner__dismiss {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.125rem;
+  border: none;
+  /* Full-height divider against the strip: translucent white reads on
+     the maintenance red in every theme without a new token. */
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.forum-status-banner__dismiss:hover,
+.forum-status-banner__dismiss:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The maintenance chip is a button (brings the dismissed banner back):
+   strip the native button chrome, keep the badge look EXACTLY. The full
+   `font: inherit` shorthand must NOT be used here — it resets the badge's
+   font-size/weight/letter-spacing to the navbar's inherited values and
+   the chip visibly thins out. Family only. */
+.forum-maintenance-badge--button {
+  border: none;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.forum-maintenance-badge--button:hover {
+  filter: brightness(1.08);
 }
 
 .forum-custom-footer {

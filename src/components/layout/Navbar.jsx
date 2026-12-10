@@ -13,6 +13,7 @@ import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultD
 import { isThemeChoiceAllowed } from '../../utils/designForce';
 import { playNotificationSound } from '../../utils/notificationSound';
 import AuthModal from '../modals/AuthModal';
+import { MAINTENANCE_BANNER_SHOW_EVENT } from './Layout';
 
 const Navigation = () => {
   const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
@@ -218,10 +219,18 @@ const Navigation = () => {
         {/* Persistent actions (Right side on mobile & desktop) */}
         <div id="forum-user-links" className="forum-user-links">
           {settings?.maintenanceMode && (
-            <span className="forum-maintenance-badge">
+            /* The chip is the banner's way back: clicking it re-shows the
+               dismissed banner (Layout owns the flag + storage). */
+            <button
+              type="button"
+              className="forum-maintenance-badge forum-maintenance-badge--button"
+              onClick={() => window.dispatchEvent(new Event(MAINTENANCE_BANNER_SHOW_EVENT))}
+              title={t('navbar.maintenance_show_banner')}
+              aria-label={t('navbar.maintenance_show_banner')}
+            >
               <span className="maintenance-pulse-dot"></span>
               {t('navbar.maintenance')}
-            </span>
+            </button>
           )}
 
           {/* Notifications bell */}
