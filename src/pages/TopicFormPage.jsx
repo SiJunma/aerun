@@ -19,7 +19,6 @@ import Button from '../components/common/Button';
 const LIMITS = {
   title: 100,
   description: 200,
-  content: 20000,
 };
 
 const DRAFT_KEY = 'topicDraft';
@@ -150,6 +149,13 @@ const TopicFormPage = () => {
   }, [title, description, content, selectedCharacterId, pinFirstPost, guestNickname, draftLoaded, user, categoryId]);
 
   const canUseMasks = user && hasPermission(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
+
+  // The max-chars cap falls back to 15000 when unset and is disabled
+  // entirely when <= 0 — maxLength={0} would silently block all keyboard
+  // input in the editors. Same shape as TopicPage: the forum setting
+  // maxCharsPerPost (0 = unlimited) decides, not a hardcoded cap.
+  const MAX_CHARS = settings?.maxCharsPerPost ?? 15000;
+  const computedMaxChars = MAX_CHARS > 0 ? MAX_CHARS : undefined;
 
   const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
@@ -346,7 +352,7 @@ const TopicFormPage = () => {
               minHeight="210px"
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              maxLength={LIMITS.content}
+              maxLength={computedMaxChars}
               disabled={submitting}
               showDice={settings?.enableDice !== false && hasPermission(PERMISSIONS.USE_DICE, { category })}
               isEdit={false}

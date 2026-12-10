@@ -285,8 +285,10 @@ const ProfileAccountCard = ({
               <span>{t('profile.bio')}</span>
             </label>
             {/* The full post editor, same as the reply form: bio is BBCode
-                and renders through BBCode on the public profile. The 4096 cap
-                mirrors the server's bio column limit. */}
+                and renders through BBCode on the public profile. No length
+                cap in the editor: the server no longer enforces one, and the
+                column cap is 65536 (migration 1798700000, parity with
+                posts.content). */}
             <div className="ui-actions profile-bio-mode-toggle" role="group" aria-label={t('profile.bio')}>
               <button
                 type="button"
@@ -325,7 +327,6 @@ const ProfileAccountCard = ({
                 placeholder={t('profile.bio_help')}
                 rows={6}
                 minHeight="160px"
-                maxLength={4096}
                 showDice={false}
                 hideHotkeysButton
               />

@@ -416,6 +416,18 @@ func createTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError(fmt.Sprintf("failed to create topic: %v", err), err)
 		}
 
+		// The opening post is a post like any other, so it obeys the same
+		// reply bounds as replies do: the topic's own reply_max_chars (0
+		// here, a brand-new topic has no per-topic override yet), falling
+		// back to the forum setting MaxCharsPerPost (0 = unlimited). Before
+		// this check the first post only went through ValidatePostContent's
+		// flat 65536 cap, so a forum-wide 15000 limit could be bypassed
+		// simply by opening a new topic instead of replying. The check runs
+		// inside the transaction, so a refusal rolls the topic back too.
+		if err := validateTopicReplyBounds(txApp, acc, topic, content); err != nil {
+			return 0, nil, err
+		}
+
 		// 2. The opening post. It carries no sequence: ordering is by `created`,
 		// and this post is by construction the earliest in the topic.
 		post := core.NewRecord(postsCol)

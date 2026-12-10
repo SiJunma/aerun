@@ -187,11 +187,11 @@ func TestProfileEditOfAnotherAccountIsRankBounded(t *testing.T) {
 	}
 }
 
-// TestProfileEditAcceptsRichBio: a bio longer than the old 2048-char column
-// cap must save. The handler and the editor both allow 4096, and migration
-// 1798600000 raised the column to match — without it, a rich BBCode "About
-// me" failed at PocketBase validation (validation_max_text_constraint, max
-// 2048) even though the command layer accepted it.
+// TestProfileEditAcceptsRichBio: a bio longer than the old 4096-char cap
+// must save. The bio cap is 65536 since migration 1798700000 (parity with
+// posts.content) and the command layer dropped "bio" from
+// profileFieldLengths — a rich BBCode "About me" of 10000 chars is the
+// proof the old cap is gone.
 func TestProfileEditAcceptsRichBio(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -200,7 +200,7 @@ func TestProfileEditAcceptsRichBio(t *testing.T) {
 	ts := newTestServer(t, app)
 	defer ts.Close()
 
-	bio := strings.Repeat("x", 3000)
+	bio := strings.Repeat("x", 10000)
 	body := fmt.Sprintf(`{"bio":%q}`, bio)
 	req, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/aerun/me/profile", strings.NewReader(body))
 	req.Header.Set("Authorization", tokens["player"])
@@ -211,15 +211,16 @@ func TestProfileEditAcceptsRichBio(t *testing.T) {
 	}
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("a 3000-char bio = %d, want 200 (column cap must match the handler's 4096)", res.StatusCode)
+		t.Fatalf("a 10000-char bio = %d, want 200 (bio cap is 65536 since migration 1798700000)", res.StatusCode)
 	}
 	if got := profileField(t, app, fixPlayerID, "bio"); got != bio {
-		t.Errorf("bio length = %d, want 3000 — the value did not persist in full", len([]rune(got)))
+		t.Errorf("bio length = %d, want 10000 — the value did not persist in full", len([]rune(got)))
 	}
 }
 
 // TestProfileEditRejectsOverlongFields: the bound is enforced with a readable
-// message rather than left to the database constraint.
+// message rather than left to the database constraint. Bio has no practical
+// cap now (65536), so the overlong case uses status_line (256) instead.
 func TestProfileEditRejectsOverlongFields(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -228,7 +229,7 @@ func TestProfileEditRejectsOverlongFields(t *testing.T) {
 	ts := newTestServer(t, app)
 	defer ts.Close()
 
-	body := fmt.Sprintf(`{"bio":%q}`, strings.Repeat("x", 5000))
+	body := fmt.Sprintf(`{"status_line":%q}`, strings.Repeat("x", 300))
 	req, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/aerun/me/profile", strings.NewReader(body))
 	req.Header.Set("Authorization", tokens["player"])
 	req.Header.Set("Content-Type", "application/json")
@@ -238,7 +239,7 @@ func TestProfileEditRejectsOverlongFields(t *testing.T) {
 	}
 	res.Body.Close()
 	if res.StatusCode == http.StatusOK {
-		t.Error("an overlong bio must be refused, not truncated")
+		t.Error("an overlong status_line must be refused, not truncated")
 	}
 }
 

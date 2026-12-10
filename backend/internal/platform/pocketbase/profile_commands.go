@@ -105,9 +105,13 @@ var profileFieldNames = []string{
 // profileFieldLengths mirrors the collection's own Max values, so a value that
 // would fail at the database is refused with a readable message instead of a
 // raw constraint error.
+//
+// "bio" is deliberately absent: it is effectively unlimited (migration
+// 1798700000 raised the column Max to 65536, parity with posts.content). A missing key reads as 0 in Go, so the length check in
+// applyProfile must only fire for fields actually present in this map —
+// otherwise every non-empty bio would be refused as "too long".
 var profileFieldLengths = map[string]int{
 	"status_line": 256,
-	"bio":         4096,
 	"location":    128,
 	"birthday":    32,
 	"occupation":  128,
@@ -143,7 +147,10 @@ func applyProfile(record *core.Record, form profileForm) error {
 			continue
 		}
 		trimmed := strings.TrimSpace(*value)
-		if len([]rune(trimmed)) > profileFieldLengths[name] {
+		// Only fields present in profileFieldLengths are bounded: "bio" is
+		// unlimited, and a missing map key reads as 0, so a plain
+		// `len > profileFieldLengths[name]` would refuse any non-empty bio.
+		if max, ok := profileFieldLengths[name]; ok && len([]rune(trimmed)) > max {
 			return validationError(name + " is too long")
 		}
 		record.Set(name, trimmed)
