@@ -1185,7 +1185,7 @@
   border-radius: 0.5rem;
   background-color: var(--card-bg);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  scrollbar-width: thin;
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 }
 
 .custom-select__group-label {

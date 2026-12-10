@@ -178,6 +178,29 @@ export default function AdminAuthProvidersSettings() {
   // install — the card exists in the draft from the pick; the save is
   // what persists it.
   const available = catalog.filter((entry) => !isAdded(entry.id) && !picked[entry.id]);
+  // Picker order: named providers alphabetically by display name; the
+  // generic OIDC entries (kind comes from the server catalog — no provider
+  // ids are hardcoded here) are NOT part of that alphabet: the menu renders
+  // them below a divider so "Other provider (OIDC)" never reads as just
+  // another named provider. sort() mutates only the fresh filter() copy —
+  // the catalog state itself keeps server order for the card list below.
+  const availableNamed = available
+    .filter((entry) => entry.kind !== 'oidc')
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const availableOidc = available
+    .filter((entry) => entry.kind === 'oidc')
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const pickerItem = (entry) => (
+    <button
+      key={entry.id}
+      type="button"
+      className="ui-dropdown__item"
+      role="menuitem"
+      onClick={() => addProvider(entry)}
+    >
+      {entry.name}
+    </button>
+  );
   // Picked providers render FIRST, in pick order (newest pick at the
   // top, right under the picker the admin just used); saved providers
   // follow in catalog order. pickOrder holds only still-picked ids —
@@ -228,18 +251,12 @@ export default function AdminAuthProvidersSettings() {
             <Plus size={14} />
             {t('admin.settings.providers.add', 'Add provider')}
           </button>
-          <div className="ui-dropdown__menu" role="menu">
-            {available.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className="ui-dropdown__item"
-                role="menuitem"
-                onClick={() => addProvider(entry)}
-              >
-                {entry.name}
-              </button>
-            ))}
+          <div className="ui-dropdown__menu auth-providers__picker-menu" role="menu">
+            {availableNamed.map(pickerItem)}
+            {availableNamed.length > 0 && availableOidc.length > 0 && (
+              <div className="ui-dropdown__divider" role="separator" />
+            )}
+            {availableOidc.map(pickerItem)}
           </div>
         </div>
       </div>

@@ -51,6 +51,19 @@ body {
    --motion-duration-medium: 300ms;
    --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
 
+   /* ── Scrollbar tokens ───────────────────────────────────────
+      One look for EVERY scrollable surface (page, sidebar, dropdowns,
+      modals, pickers): a single thin width, a transparent track, and a
+      thumb in the theme's own muted tone. Values derive from the base
+      theme tokens (--secondary-color / --primary-rgb), so all three
+      themes follow automatically — do not hardcode a colour or a
+      different px width in component CSS; the global rules live in
+      index.css and read these tokens. */
+   --scrollbar-size: 8px;
+   --scrollbar-thumb: var(--secondary-color);
+   --scrollbar-thumb-hover: var(--primary-color);
+   --scrollbar-track: transparent;
+
    /* ── Semantic status colors (for badges, alerts, etc.) ──────── */
    --success-bg: #d1e7dd;
    --success-text: #0f5132;

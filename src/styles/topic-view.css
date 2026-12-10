@@ -2825,7 +2825,7 @@
   overflow-x: auto;
   flex: 1;
   min-width: 0;
-  scrollbar-width: thin;
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 }
 
 .smiles-tab-btn {
@@ -3082,18 +3082,7 @@
   display: none;
 }
 
-.smiles-picker-container::-webkit-scrollbar {
-  width: 6px;
-}
-
-.smiles-picker-container::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.smiles-picker-container::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 10px;
-}
+/* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 
 /* Generic modal body for editor modals */
 .editor-modal-body {

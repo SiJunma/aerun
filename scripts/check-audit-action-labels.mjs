@@ -81,6 +81,50 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
+// ── Field labels: every `details` key the backend writes needs a label ────
+// AuditDetailsModal/AdminPage render details dynamically as
+// t(`admin.audit.fields.${key}`) — a key missing from the dictionary logs
+// "[i18n] missing translation key" in the console and shows the raw key as
+// the label. This is that same drift as the action labels above, one level
+// down: 64 detail keys (version/kind/rewritten/totalUsers/provider/...) were
+// written by recordAuditLog calls but never labelled.
+const DETAIL_KEYS = /recordAuditLog\(\s*[\w.]+\s*,\s*"[a-z_]+"[\s\S]{0,4000}?map\[string\]any\{([\s\S]*?)\n\s*\}/g;
+
+const backendFieldKeys = new Set();
+for (const file of walkGo(backendDir)) {
+  if (file.endsWith('_test.go')) continue;
+  for (const m of readFileSync(file, 'utf8').matchAll(DETAIL_KEYS)) {
+    for (const k of m[1].matchAll(/"([A-Za-z_]\w*)"\s*:/g)) backendFieldKeys.add(k[1]);
+  }
+}
+
+// Both blocks sit at the same indent (8 spaces for `fields:`, 10 for its
+// keys) — matched loosely so a reindent does not silently halve coverage.
+const fieldBlocks = [...dictionary.matchAll(/\bfields:\s*\{([\s\S]*?)\n\s{8}\},/g)].map((m) => m[1]);
+if (fieldBlocks.length < 2) {
+  console.error(`expected 2 audit field blocks in dictionary.js, found ${fieldBlocks.length}`);
+  process.exit(1);
+}
+
+const fieldKeysOf = (block) => new Set([...block.matchAll(/^\s{10}([A-Za-z_]\w*):/gm)].map((m) => m[1]));
+
+['EN', 'RU'].forEach((lang, index) => {
+  const keys = fieldKeysOf(fieldBlocks[index]);
+  for (const field of [...backendFieldKeys].sort()) {
+    if (!keys.has(field)) {
+      failures.push(`${lang}: no admin.audit.fields.${field} — the backend writes it in audit ` +
+        'details, so the details view logs a missing i18n key and shows the raw key');
+    }
+  }
+});
+
+if (failures.length > 0) {
+  console.error(`audit action/field labels (${failures.length}):\n`);
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exit(1);
+}
+
 console.log(`OK  audit labels: all ${backendActions.size} backend action types are translated in EN and RU`);
 console.log('OK  audit labels: the search box can match every row it renders');
 console.log('OK  audit labels: no orphaned labels left behind by the pre-PocketBase era');
+console.log(`OK  audit field labels: all ${backendFieldKeys.size} backend detail keys are translated in EN and RU`);

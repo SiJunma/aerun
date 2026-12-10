@@ -87,3 +87,14 @@
   background-color: rgba(13, 202, 240, 0.15);
   color: var(--info-text, #087990);
 }
+
+/* "Add provider" picker: the menu lists every catalog provider not yet
+   added, so its height grows with the catalog. Cap it (60vh, at most
+   24rem) and scroll inside the menu instead of running past the viewport
+   edge. Only the bound + scroll live here — the panel look stays the
+   shared .ui-dropdown__menu in ui.css. */
+.auth-providers__picker-menu {
+  max-height: min(60vh, 24rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

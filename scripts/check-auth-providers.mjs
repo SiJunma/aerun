@@ -20,6 +20,7 @@ const providerButtons = read('../src/components/auth/ProviderButtons.jsx');
 const authProvider = read('../src/contexts/AuthProvider.jsx');
 const secretsSettings = read('../src/components/admin/AdminSecretsSettings.jsx');
 const providersSettings = read('../src/components/admin/AdminAuthProvidersSettings.jsx');
+const providersCss = read('../src/components/admin/AdminAuthProvidersSettings.css');
 const adminPage = read('../src/pages/AdminPage.jsx');
 const nav = read('../src/config/adminNavigation.js');
 
@@ -92,6 +93,13 @@ assert.ok(!/!byId\[id\]/.test(providersSettings), 'picked pruning must not key o
 assert.match(providersSettings, /\[entry\.id, \.\.\.prev\.filter/, 'addProvider must prepend the new pick to the order list');
 assert.match(providersSettings, /pickRank/, 'visible cards must sort by pick rank (picked first, newest at the top)');
 assert.match(providersSettings, /setPickOrder\(\(prev\) => prev\.filter\(/, 'act/load must drop finished picks from the order list');
+// Picker presentation: named providers alphabetical by display name, the
+// generic OIDC entries separated below a divider (partition by the server
+// catalog kind — never by hardcoded ids), and a height-capped scrolling menu.
+assert.match(providersSettings, /entry\.kind !== 'oidc'/, 'picker must partition named providers from generic OIDC by catalog kind');
+assert.match(providersSettings, /localeCompare\(b\.name\)/, 'picker providers must sort alphabetically by display name');
+assert.match(providersSettings, /ui-dropdown__divider/, 'generic OIDC must sit below a divider in the picker');
+assert.match(providersCss, /\.auth-providers__picker-menu\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto/, 'picker menu must cap its height and scroll inside itself');
 assert.ok(!/from 'react-bootstrap'/.test(providersSettings), 'providers tab must not import react-bootstrap (shared .ui-* only)');
 assert.ok(!/d-flex|text-muted|fw-bold|form-control/.test(providersSettings), 'providers tab must not carry Bootstrap utility classes');
 
