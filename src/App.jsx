@@ -9,6 +9,8 @@ import ConfirmPasswordResetPage from './pages/ConfirmPasswordResetPage';
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
 import PendingPage from './pages/PendingPage';
 import BannedPage from './pages/BannedPage';
+import MaintenancePage from './pages/MaintenancePage';
+import GateShell from './components/layout/GateShell';
 import MainPage from './pages/MainPage';
 import CategoryPage from './pages/CategoryPage';
 import TopicFormPage from './pages/TopicFormPage';
@@ -37,10 +39,13 @@ import { sendTelemetryVisit } from './utils/telemetrySession';
  */
 const ActivityTracker = () => {
   const location = useLocation();
-  const { user, recordActivity } = useAuth();
+  const { user, recordActivity, gateMode } = useAuth();
   const mountedRef = React.useRef(false);
 
   useEffect(() => {
+    // No wall visits (plan, decision 3): behind the gate this tracker
+    // sends nothing — no telemetry row, no activity beat.
+    if (gateMode === true) return;
     sendTelemetryVisit({
       entryPath: location.pathname + location.search,
       userId: user?.uid || '',
@@ -50,7 +55,7 @@ const ActivityTracker = () => {
       return;
     }
     if (recordActivity) recordActivity();
-  }, [location.pathname, location.search, user?.uid, recordActivity]);
+  }, [location.pathname, location.search, user?.uid, recordActivity, gateMode]);
 
   return null;
 };
@@ -110,20 +115,24 @@ const App = () => {
   // Keyed by pathname so the page-enter fade replays on every route change.
   // No exit animation: navigation never waits for the leaving page.
   const { pathname } = useLocation();
-  // The auth routes (/login, /register, /auth/*) render without Layout, so
-  // they never had a forum background — keep it that way.
-  const showForumBackground = !(
+  // The gate routes render inside GateShell (Sprint 3), never with the
+  // forum background or the forum chrome below.
+  const isGatePath = (
     pathname === '/login'
     || pathname === '/register'
+    || pathname === '/pending'
+    || pathname === '/banned'
+    || pathname === '/maintenance'
     || pathname.startsWith('/auth/')
   );
+  const showForumBackground = !isGatePath;
 
   return (
     <>
       <ActivityTracker />
       <PwaManifestLink />
       <ScrollToTop />
-      <PreviewDesignKeeper />
+      {!isGatePath && <PreviewDesignKeeper />}
       {/* The forum background lives HERE, outside the .page-enter wrapper,
           on purpose. It is a fixed <img> (see .forum-bg-img): any transform
           on an ancestor — and the page-enter animation IS a transform for
@@ -133,21 +142,32 @@ const App = () => {
           image re-fetched) on every navigation. Up here it mounts once and
           stays fixed and loaded across route changes. */}
       {showForumBackground && <ForumBackground />}
+      {/* GlobalModals mounts on gate paths too: the sign-in interstitial
+          arms its one-shot flags (maintenance/banned) precisely while the
+          caller sits on /login or /maintenance, and the modal is how they
+          finally read what happened. No flags = renders nothing, so the
+          gate shell's no-flash rule is untouched. */}
       <GlobalModals />
       {/* The rescue for a reply the forum never sent. Mounted HERE, outside the
           router, because the case that needs it most is the one where the topic
-          page no longer exists to show it on. */}
-      <UnsentReplyNotice />
+          page no longer exists to show it on. Gate pages have no replies to
+          rescue (and no unsent drafts of their own) — the notice stays off. */}
+      {!isGatePath && <UnsentReplyNotice />}
       <div key={pathname} className="page-enter">
       <Routes>
-        {/* Public Routes */}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/auth/confirm-verification/:token" element={<ConfirmVerificationPage />} />
-        <Route path="/auth/confirm-password-reset/:token" element={<ConfirmPasswordResetPage />} />
-        <Route path="/auth/confirm-email-change/:token" element={<ConfirmEmailChangePage />} />
-        <Route path="/pending" element={<ProtectedRoute requireActive={false}><Layout><PendingPage /></Layout></ProtectedRoute>} />
-        <Route path="/banned" element={<ProtectedRoute requireActive={false}><Layout><BannedPage /></Layout></ProtectedRoute>} />
+        {/* Gate routes (Sprint 3): one separate shell, no forum chrome.
+            /auth/* carries NO ProtectedRoute — a mail token must never
+            meet a redirect (check-gated-pages pins this). */}
+        <Route element={<GateShell />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/auth/confirm-verification/:token" element={<ConfirmVerificationPage />} />
+          <Route path="/auth/confirm-password-reset/:token" element={<ConfirmPasswordResetPage />} />
+          <Route path="/auth/confirm-email-change/:token" element={<ConfirmEmailChangePage />} />
+          <Route path="/pending" element={<ProtectedRoute requireActive={false}><PendingPage /></ProtectedRoute>} />
+          <Route path="/banned" element={<ProtectedRoute requireActive={false}><BannedPage /></ProtectedRoute>} />
+          <Route path="/maintenance" element={<ProtectedRoute requireActive={false} allowGuest><MaintenancePage /></ProtectedRoute>} />
+        </Route>
 
         {/* Active-user Routes (players, spectators, mods, admins) */}
         <Route path="/" element={<ProtectedRoute allowGuest><Layout><MainPage /></Layout></ProtectedRoute>} />
@@ -191,7 +211,7 @@ const App = () => {
           but the notification badge in the nav is still quietly ageing on the
           poll. Putting the banner inside a route would have made the warning
           visible only to the members already looking at the affected thing. */}
-      <RealtimeStatusBanner uid={user?.uid} />
+      {!isGatePath && <RealtimeStatusBanner uid={user?.uid} />}
     </>
   );
 };

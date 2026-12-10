@@ -52,9 +52,8 @@ const MessagesPage = () => {
     }
 
     return (
-      <Container className="p-5 text-center text-muted">
-        <ForumSpinner className="forum-spinner--gap-bottom" />
-        <p>{t('forum.connecting_messages')}</p>
+      <Container className="p-5">
+        <ForumSpinner variant="block" labelKey="forum.connecting_messages" />
       </Container>
     );
   }

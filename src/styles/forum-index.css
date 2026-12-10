@@ -28,6 +28,28 @@
   flex-direction: column;
 }
 
+/* Home page heading: the forum name as <h1>, after the custom header
+   banner (#forum-banner, Layout) and before the category index. Rendered
+   by Layout inside the same .ui-container as the index, so it aligns with
+   the category cards. A long name wraps instead of overflowing — the
+   navbar squeeze this replaces is exactly what it must not reintroduce. */
+#forum-home-title,
+.forum-home-title {
+  margin: 0 0 2rem 0;
+  color: var(--text-color);
+  font-size: var(--category-header-title-size);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+@media (max-width: 576px) {
+
+  #forum-home-title,
+  .forum-home-title {
+    font-size: var(--category-header-title-size-mobile, 2rem);
+  }
+}
+
 /* ── Category / Group ───────────────────────────────────────── */
 .forum-category {
   margin-bottom: 1.5rem;
@@ -361,7 +383,7 @@
   }
 
   .category-content {
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 var(--card-radius) var(--card-radius);
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
   }
 

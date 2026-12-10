@@ -166,6 +166,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"designForceVersion":    settings.DesignForceVersion,
 		"faviconUrl":            settings.FaviconURL,
 		"spinnerUrl":            settings.SpinnerURL,
+		"navbarLogoUrl":         settings.NavbarLogoURL,
 		"noAvatarAvatar":        settings.NoAvatarAvatarURL,
 		"guestAvatar":           settings.GuestAvatarURL,
 		// Web Push / PWA (migration 1780100001). The stored values, not the
@@ -180,6 +181,12 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"pwaIconMaskableUrl":   settings.PWAIconMaskableURL,
 		"pwaIconAppleTouchUrl": settings.PWAIconAppleTouchURL,
 		"pwaIconBadgeUrl":      settings.PWAIconBadgeURL,
+		// Gate customisation + maintenance fallback (Sprint 4). gatePages
+		// rides the admitted snapshot too (the AuthModal reads it there);
+		// the gate bootstrap carries the same map to wall pages.
+		"gatePages":              settings.GatePages,
+		"showMaintenanceMessage": settings.ShowMaintenanceMessage,
+		"maintenanceMessage":     settings.MaintenanceMessage,
 	}
 	if card := resolveActiveDesignCard(app, auth); card != nil {
 		snapshot["activeDesign"] = card
@@ -223,42 +230,46 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		}
 
 		body := struct {
-			ForumName             *string `json:"forumName"`
-			HeaderHtml            *string `json:"headerHtml"`
-			CustomFooterHtml      *string `json:"customFooterHtml"`
-			RegistrationEnabled   *bool   `json:"registrationEnabled"`
-			RequireApproval       *bool   `json:"requireApproval"`
-			WhitelistMode         *bool   `json:"whitelistMode"`
-			MaintenanceMode       *bool   `json:"maintenanceMode"`
-			MaxCharsPerPost       *int    `json:"maxCharsPerPost"`
-			PostsPerPage          *int    `json:"postsPerPage"`
-			TopicsPerPage         *int    `json:"topicsPerPage"`
-			MaxPostsPerTopic      *int    `json:"maxPostsPerTopic"`
-			MaxCharactersPerUser  *int    `json:"maxCharactersPerUser"`
-			EnableReputation      *bool   `json:"enableReputation"`
-			ReputationStyle       *string `json:"reputationStyle"`
-			EnableCharacters      *bool   `json:"enableCharacters"`
-			EnableDice            *bool   `json:"enableDice"`
-			EnableReactions       *bool   `json:"enableReactions"`
-			EnableGameTopics      *bool   `json:"enableGameTopics"`
-			ShowEditedNote        *bool   `json:"showEditedNote"`
-			AllowGifAvatars       *bool   `json:"allowGifAvatars"`
-			AllowGifInPosts       *bool   `json:"allowGifInPosts"`
-			AllowUserCustomDesign *bool   `json:"allowUserCustomDesign"`
-			DefaultDesignID       *string `json:"defaultDesignId"`
-			FaviconURL            *string `json:"faviconUrl"`
-			SpinnerURL            *string `json:"spinnerUrl"`
-			NoAvatarAvatarURL     *string `json:"noAvatarAvatar"`
-			GuestAvatarURL        *string `json:"guestAvatar"`
-			PushEnabled           *bool   `json:"pushEnabled"`
-			PWAName               *string `json:"pwaName"`
-			PWAShortName          *string `json:"pwaShortName"`
-			PWADescription        *string `json:"pwaDescription"`
-			PWAIcon192URL         *string `json:"pwaIcon192Url"`
-			PWAIcon512URL         *string `json:"pwaIcon512Url"`
-			PWAIconMaskableURL    *string `json:"pwaIconMaskableUrl"`
-			PWAIconAppleTouchURL  *string `json:"pwaIconAppleTouchUrl"`
-			PWAIconBadgeURL       *string `json:"pwaIconBadgeUrl"`
+			ForumName              *string         `json:"forumName"`
+			HeaderHtml             *string         `json:"headerHtml"`
+			CustomFooterHtml       *string         `json:"customFooterHtml"`
+			RegistrationEnabled    *bool           `json:"registrationEnabled"`
+			RequireApproval        *bool           `json:"requireApproval"`
+			WhitelistMode          *bool           `json:"whitelistMode"`
+			MaintenanceMode        *bool           `json:"maintenanceMode"`
+			MaxCharsPerPost        *int            `json:"maxCharsPerPost"`
+			PostsPerPage           *int            `json:"postsPerPage"`
+			TopicsPerPage          *int            `json:"topicsPerPage"`
+			MaxPostsPerTopic       *int            `json:"maxPostsPerTopic"`
+			MaxCharactersPerUser   *int            `json:"maxCharactersPerUser"`
+			EnableReputation       *bool           `json:"enableReputation"`
+			ReputationStyle        *string         `json:"reputationStyle"`
+			EnableCharacters       *bool           `json:"enableCharacters"`
+			EnableDice             *bool           `json:"enableDice"`
+			EnableReactions        *bool           `json:"enableReactions"`
+			EnableGameTopics       *bool           `json:"enableGameTopics"`
+			ShowEditedNote         *bool           `json:"showEditedNote"`
+			AllowGifAvatars        *bool           `json:"allowGifAvatars"`
+			AllowGifInPosts        *bool           `json:"allowGifInPosts"`
+			AllowUserCustomDesign  *bool           `json:"allowUserCustomDesign"`
+			DefaultDesignID        *string         `json:"defaultDesignId"`
+			FaviconURL             *string         `json:"faviconUrl"`
+			SpinnerURL             *string         `json:"spinnerUrl"`
+			NavbarLogoURL          *string         `json:"navbarLogoUrl"`
+			NoAvatarAvatarURL      *string         `json:"noAvatarAvatar"`
+			GuestAvatarURL         *string         `json:"guestAvatar"`
+			PushEnabled            *bool           `json:"pushEnabled"`
+			PWAName                *string         `json:"pwaName"`
+			PWAShortName           *string         `json:"pwaShortName"`
+			PWADescription         *string         `json:"pwaDescription"`
+			PWAIcon192URL          *string         `json:"pwaIcon192Url"`
+			PWAIcon512URL          *string         `json:"pwaIcon512Url"`
+			PWAIconMaskableURL     *string         `json:"pwaIconMaskableUrl"`
+			PWAIconAppleTouchURL   *string         `json:"pwaIconAppleTouchUrl"`
+			PWAIconBadgeURL        *string         `json:"pwaIconBadgeUrl"`
+			ShowMaintenanceMessage *bool           `json:"showMaintenanceMessage"`
+			MaintenanceMessage     map[string]any  `json:"maintenanceMessage"`
+			GatePages              json.RawMessage `json:"gatePages"`
 		}{}
 		if err := e.BindBody(&body); err != nil {
 			return validationError("invalid settings payload")
@@ -304,16 +315,39 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			return validationError("pwaDescription must be at most 512 characters")
 		}
 
+		// Gate pages + maintenance fallback (Sprint 4). gatePages is
+		// validated as a whole (see gate_pages.go) BEFORE the transaction:
+		// a refused payload must name the field, not partially apply.
+		var validatedGatePages map[string]any
+		if body.GatePages != nil {
+			validated, err := validateGatePages(body.GatePages)
+			if err != nil {
+				return err
+			}
+			validatedGatePages = validated
+		}
+
 		// The keys that arrived, for the audit row. Recorded as names only: the
 		// values are the settings themselves, already readable from the snapshot,
 		// and the trail's job is to say WHAT was touched and BY WHOM.
 		changed := make([]string, 0, 24)
+
+		// The gate flags as stored BEFORE this write. A write that turns
+		// maintenance on or raises the white wall closes the forum to the
+		// members currently in the online map; their clients sign out on
+		// the snapshot, but the map entry outlives that by a full TTL
+		// unless the write that closed the gate also clears it (see the
+		// post-commit eviction below).
+		prevMaintenance := false
+		prevWhitelist := false
 
 		if err := e.App.RunInTransaction(func(txApp core.App) error {
 			record, err := txApp.FindRecordById(forumSettingsCollectionName, forumSettingsID)
 			if err != nil || record == nil {
 				return internalError("forum settings row is missing", err)
 			}
+			prevMaintenance = record.GetBool("maintenance_mode")
+			prevWhitelist = record.GetBool("whitelist_mode")
 
 			// Each setter reports presence, and presence is what feeds the audit
 			// detail: a key the client did not send must neither reset the column
@@ -436,6 +470,15 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 				v := strings.TrimSpace(*body.SpinnerURL)
 				set("spinnerUrl", func() { record.Set("spinner_url", v) })
 			}
+			// The navbar logo reference is normally written by the dedicated
+			// upload endpoint (PUT /admin/settings/navbar-logo), which owns
+			// the FileField; accepting the URL here lets an admin CLEAR the
+			// logo (empty) or point it at an external image the same way they
+			// set the favicon, without the panel needing a second write path.
+			if body.NavbarLogoURL != nil {
+				v := strings.TrimSpace(*body.NavbarLogoURL)
+				set("navbarLogoUrl", func() { record.Set("navbar_logo_url", v) })
+			}
 			// The identity placeholder references are normally written by the
 			// dedicated upload endpoint (PUT /admin/settings/placeholder/{kind}),
 			// which owns the FileField; accepting the URL here lets an admin set
@@ -494,6 +537,19 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 				set("pwaIconBadgeUrl", func() { record.Set("pwa_icon_badge_url", v) })
 			}
 
+			if body.ShowMaintenanceMessage != nil {
+				v := *body.ShowMaintenanceMessage
+				set("showMaintenanceMessage", func() { record.Set("show_maintenance_message", v) })
+			}
+			if body.MaintenanceMessage != nil {
+				v := body.MaintenanceMessage
+				set("maintenanceMessage", func() { record.Set("maintenance_message", v) })
+			}
+			if body.GatePages != nil {
+				v := validatedGatePages
+				set("gatePages", func() { record.Set("gate_pages", v) })
+			}
+
 			// The trail records the command, not its values: every key that
 			// reached the row is named, so "who turned what off" is one query
 			// away, while a wholesale settings dump stays out of the log.
@@ -506,6 +562,17 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			return txApp.Save(record)
 		}); err != nil {
 			return internalError("failed to save forum settings", err)
+		}
+
+		// The gate just closed further (maintenance on, or the wall up):
+		// members the new flags no longer admit must leave the online map
+		// NOW, in the same act that closed the gate — otherwise an evicted
+		// member is still listed under "online now" for a full presenceTTL
+		// after the emergency sign-out (the reported screenshot). Admins
+		// stay admitted and stay listed; the helper publishes the signal.
+		nowClosed := loadForumSettings(e.App)
+		if (nowClosed.MaintenanceMode && !prevMaintenance) || (nowClosed.WhitelistMode && !prevWhitelist) {
+			evictOnlineMembersNotAdmitted(e.App)
 		}
 
 		// The mail brand follows the rename in the same request. Meta lives

@@ -129,6 +129,44 @@
   --badge-text: #ffffff;
 }
 
+/* ── Scrollbars (global, theme-aware) ──────────────────────────────────────
+   Every scrollable surface — page, sidebar, dropdown menus, modals, pickers —
+   shares ONE thin scrollbar in the theme's own colours. Width/colours are
+   tokens (--scrollbar-* in theme-variables.css on body); this block is the
+   single place that consumes them (Firefox properties on *, WebKit/Chromium
+   pseudo-elements below). Surfaces that deliberately hide their scrollbar
+   keep doing so: `.ui-tabs-wrap`/`.reaction-picker__tabs` set
+   `scrollbar-width: none` + `::-webkit-scrollbar { display: none }` with
+   higher specificity, which still wins over the universal rules here. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, var(--secondary-color)) var(--scrollbar-track, transparent);
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar-size, 8px);
+  height: var(--scrollbar-size, 8px);
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track, transparent);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb, var(--secondary-color));
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover, var(--primary-color));
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* Theme-aware accent badge — use instead of Bootstrap bg-primary */
 .badge-theme {
   background-color: var(--badge-bg) !important;
@@ -641,7 +679,7 @@ label.fw-bold {
     margin-bottom: 1.5rem;
     background: var(--card-bg);
     border: 1px solid var(--border-color) !important;
-    border-radius: 1rem;
+    border-radius: var(--card-radius);
     padding: 0;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 10, 0.1);
     overflow: hidden;
@@ -732,7 +770,7 @@ label.fw-bold {
   background-color: var(--card-bg);
   border-color: var(--border-color);
   color: var(--text-color);
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   /* overflow: hidden; Removed to allow dropdowns to render outside */
 }
 
@@ -752,7 +790,7 @@ label.fw-bold {
   color: #ffffff !important;
   border-bottom: 1px solid var(--border-color) !important;
   padding: 1rem 1.25rem !important;
-  border-radius: 0.75rem 0.75rem !important;
+  border-radius: var(--card-radius) var(--card-radius) !important;
   /* Top corners match card radius */
 }
 
@@ -768,7 +806,7 @@ label.fw-bold {
   background-color: #f8f9fa !important;
   color: #212529 !important;
   border-right: 1px solid var(--border-color) !important;
-  border-radius: 1rem 0 0 1rem !important;
+  border-radius: var(--card-radius) 0 0 var(--card-radius) !important;
   /* Match card radius for left side */
 }
 
@@ -1356,7 +1394,7 @@ strike:hover,
   color: var(--primary-color);
   border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
   font-size: 0.75rem;
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 
 [data-theme='dark'] .pinned-first-post-strip {
@@ -1713,166 +1751,21 @@ strike:hover,
 
 
 
-/* Tab strips.
- *
- * A custom design (DesignProvider injects its stylesheet into <head> AFTER
- * the app bundles) styles Bootstrap's `.nav-link` for the dark navbar. The
- * generic `.nav-tabs .nav-link` selector has the SAME specificity, and the
- * later-injected rule won: light tab labels were painted straight onto the
- * light forum background photo and became unreadable. The colours are
- * therefore pinned with !important, so page-level tabs survive any design. */
-.nav-tabs .nav-link {
-  color: var(--text-color) !important;
-  transition: all 0.2s ease;
-  border-bottom: 3px solid transparent !important;
-}
+/* Page-level tab strips (components/common/ForumTabs.jsx) live in
+ * src/styles/ui.css (.ui-tabs*) since the theming migration — the strip no
+ * longer borrows Bootstrap's .nav/.nav-tabs/.nav-link class names, so a
+ * custom design that styles Bootstrap's navbar links cannot repaint it. */
 
-.nav-tabs .nav-link.active {
-  background-color: transparent !important;
-  color: var(--primary-color) !important;
-  border-bottom: 3px solid var(--primary-color) !important;
-  opacity: 1 !important;
-}
-
-.nav-tabs .nav-link:hover {
-  border-color: transparent;
-  opacity: 1;
-}
-
-/* Unified page-level tab strip (see components/common/ForumTabs.jsx).
- *
- * It carries its own translucent surface instead of floating directly on the
- * background photo, and renders the selected tab as a filled chip so the
- * active state does not rely on a 3px underline alone. */
-.forum-tabs-wrap {
-  display: inline-flex;
-  max-width: 100%;
-  padding: 0.3rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(var(--primary-rgb), 0.14);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.forum-tabs-wrap::-webkit-scrollbar {
-  display: none;
-}
-
-[data-theme='dark'] .forum-tabs-wrap {
-  background: rgba(15, 23, 42, 0.5);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
-}
-
-[data-theme='neutral'] .forum-tabs-wrap {
-  background: rgba(224, 219, 202, 0.6);
-  border-color: rgba(67, 52, 34, 0.12);
-  box-shadow: 0 2px 12px rgba(56, 45, 29, 0.12);
-}
-
-.forum-tabs {
-  flex-wrap: nowrap;
-  margin: 0;
-  gap: 0.15rem;
-  border-bottom: 0 !important;
-}
-
-.forum-tabs .nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  white-space: nowrap;
-  padding: 0.45rem 1.1rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  border: 0 !important;
-  border-radius: 999px !important;
-  color: var(--text-color) !important;
-  background: transparent !important;
-  opacity: 1;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.forum-tabs .nav-link:hover,
-.forum-tabs .nav-link:focus-visible {
-  color: var(--primary-color) !important;
-  background: var(--block-bg) !important;
-}
-
-.forum-tabs .nav-link.active {
-  color: var(--bg-color) !important;
-  background-color: var(--primary-color) !important;
-  border-bottom: 0 !important;
-}
-
-[data-theme='dark'] .forum-tabs .nav-link.active {
-  color: #0f172a !important;
-  background-color: #f1f5f9 !important;
-}
-
-.forum-tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.35rem;
-  padding: 0 0.35rem;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  line-height: 1.35rem;
-  background: var(--badge-bg);
-  color: var(--badge-text);
-}
-
-.forum-tabs .nav-link.active .forum-tab-badge {
-  background: var(--bg-color);
-  color: var(--primary-color);
-}
-
-[data-theme='dark'] .forum-tabs .nav-link.active .forum-tab-badge {
-  background: #0f172a;
-  color: #f1f5f9;
-}
-
-/* Shared "nothing here yet" panel (components/common/ForumEmptyState.jsx).
- *
- * These rules used to live inside a <style> element on NotificationsPage, so
- * every other page had to reinvent the empty state — most of them settled for
- * a bare muted sentence. They are global now, and the panel is a touch more
- * opaque than before: at 0.4 the card nearly vanished into the light
- * background photo and took its muted copy with it. */
-.empty-state-card {
-  text-align: center;
-  border: none;
-  ;
-}
-
-.empty-state-icon {
-  color: var(--primary-color) !important;
-  opacity: 0.75;
-}
-
-/* The title carries the message, the description only supports it — muted grey
- * on a translucent panel was too faint for both. */
-.empty-state-title {
-  color: var(--text-color) !important;
-  font-weight: 300;
-}
-
-.empty-state-desc {
-  color: var(--secondary-color) !important;
-}
+/* The shared "nothing here yet" panel (components/common/ForumEmptyState.jsx)
+ * lives in src/styles/ui.css (.ui-empty-state*) since the theming migration —
+ * it no longer depends on the Bootstrap .card it used to render. */
 
 /* Premium Modal Styles (Used for Characters, Categories, and Confirms) */
 .premium-modal .modal-content,
 .confirm-modal .modal-content {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 1.25rem;
+  border-radius: var(--card-radius);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -2413,7 +2306,7 @@ a.badge.bg-danger:hover {
 
 /* ── Post Voters Modal Cards ─────────────────────────────────────────────── */
 .post-voters-modal .modal-content {
-  border-radius: 16px;
+  border-radius: var(--card-radius);
 }
 
 /* Override Modal.Body padding so scroll area fills edge-to-edge */
@@ -2426,26 +2319,7 @@ a.badge.bg-danger:hover {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 1rem 1.25rem;
-  /* Custom thin scrollbar */
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
-}
-
-.post-voters-scroll::-webkit-scrollbar {
-  width: 5px;
-}
-
-.post-voters-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.post-voters-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.18);
-  border-radius: 4px;
-}
-
-[data-theme='dark'] .post-voters-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.18);
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 }
 
 .post-voter-card {
@@ -3769,7 +3643,7 @@ a.rep-preview-name:hover {
      reason: it pushed the background 8px too low.) */
   height: calc(100vh - 56px);
   position: fixed;
-  top: 56px;
+  top: 52px;
   left: 0;
   z-index: -1;
   object-fit: cover;
@@ -4422,11 +4296,11 @@ a.rep-preview-name:hover {
 /* Forum group card/header — legacy Bootstrap-era group chrome.
    MainPage no longer renders .forum-group-* (it renders
    .forum-category / .category-header in forum-index.css); no JSX
-   in src/ uses .forum-group-header. The only live user is
-   DraftsPage skeleton (<Card class="forum-group-card">) — a
-   Bootstrap Card, not forum group chrome, so the dead rules are
-   commented out here (single-owner rule: if a class moved out of
-   index.css it must not keep !important duplicates here). */
+   in src/ uses .forum-group-header, and the last live user — the
+   DraftsPage loading skeleton — migrated to src/styles/drafts.css
+   on 2026-12-10, so the dead rules stay commented out here
+   (single-owner rule: if a class moved out of index.css it must
+   not keep !important duplicates here). */
 
 /* .forum-group-card { box-shadow: 0 2px 12px rgba(0,0,0,.08) !important;
    border-radius: 0 0 12px 12px !important; overflow: hidden; }

@@ -106,7 +106,7 @@ if (writeIdx !== -1) {
   // The flag must go up BEFORE the eviction. Writing it after logout() still
   // surfaces the modal on the next mount, but the order is the contract the
   // legacy effect established, and inverting it is a one-line slip.
-  if (!/logout\(/.test(authProvider.slice(writeIdx, writeIdx + 400))) {
+  if (!/logout(?:Ref\.current)?\??\.?\(/.test(authProvider.slice(writeIdx, writeIdx + 400))) {
     failures.push(
       `src/contexts/AuthProvider.jsx writes ${FLAG} but never signs the session out — ` +
         'the banned member would keep browsing as a banned account'

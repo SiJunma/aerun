@@ -29,6 +29,7 @@ func defaultDesignRecordPayload(r *core.Record) map[string]any {
 		"forum_title":               r.GetString("forum_title"),
 		"favicon_url":               r.GetString("favicon_url"),
 		"spinner_url":               r.GetString("spinner_url"),
+		"navbar_logo_url":           r.GetString("navbar_logo_url"),
 		"show_in_list":              r.GetBool("show_in_list"),
 		"header_html":               r.Get("header_html"),
 		"custom_footer_html":        r.Get("custom_footer_html"),
@@ -200,6 +201,9 @@ func updateDefaultDesignHandler(e *core.RequestEvent) error {
 		}
 		if spinnerRaw, ok := form["spinner_url"]; ok {
 			rec.Set("spinner_url", spinnerRaw)
+		}
+		if navbarLogoRaw, ok := form["navbar_logo_url"]; ok {
+			rec.Set("navbar_logo_url", navbarLogoRaw)
 		}
 		if showRaw, ok := form["show_in_list"]; ok {
 			rec.Set("show_in_list", showRaw)

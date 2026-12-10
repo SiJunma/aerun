@@ -6,6 +6,7 @@ import { SUPPORTED_LANGUAGES } from '../../../../i18n/languages';
 import ForumSpinner from '../../../common/ForumSpinner';
 import { CustomSelect } from '../../../../components/common/CustomSelect';
 import { PREFERENCES_TAB_KEYS } from '../../hooks/useProfileForm';
+import { isThemeChoiceAllowed } from '../../../../utils/designForce';
 
 /**
  * ProfilePreferencesCard — owner-only interface language, theme/custom design
@@ -25,6 +26,11 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
 
   const isDirty = isDirtyForKeys(PREFERENCES_TAB_KEYS);
   const customDesigns = designs.filter((d) => d.isActive && d.showInList);
+  // Theme-choice master toggle: OFF removes the picker entirely — the
+  // member simply sees the admin-set default design (the resolver ignores
+  // any saved theme while choice is off, so showing a select would only
+  // offer choices that do not apply).
+  const themeChoiceAllowed = isThemeChoiceAllowed(settings);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -56,6 +62,7 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
               />
             </div>
 
+            {themeChoiceAllowed && (
             <div className="ui-form__group">
               <label htmlFor="profile-theme" className="ui-form__label">
                 {t('profile.theme')}
@@ -69,7 +76,7 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
                     value: key,
                     label: builtinThemeLabel(key),
                   }))),
-                  ...(settings?.allowUserCustomDesign && customDesigns.length > 0
+                  ...(customDesigns.length > 0
                     ? [{
                       group: true,
                       label: t('profile.custom_designs'),
@@ -83,6 +90,7 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
                 ariaLabel={t('profile.theme')}
               />
             </div>
+            )}
           </div>
 
           {profile?.role !== 'spectator' && (

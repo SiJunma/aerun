@@ -190,7 +190,7 @@ const CategoryPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id={id}>
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: categoryTitle, active: true }]}
         />

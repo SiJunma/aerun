@@ -78,6 +78,12 @@ type forumSettings struct {
 	DefaultDesignID       string
 	FaviconURL            string
 	SpinnerURL            string
+	// NavbarLogoURL is the host-agnostic /api/files reference to the
+	// admin-uploaded navbar logo (migration 1798300000), shown in the top
+	// bar in place of the home icon. Empty means "no custom logo" and the
+	// frontend renders the icon instead. Settings-row only: unlike the
+	// favicon/spinner there is no per-design overwrite.
+	NavbarLogoURL string
 
 	// DesignForceEnabled / DesignForceVersion are the force marker
 	// (migration 1796077205): the forced design is the current
@@ -125,6 +131,19 @@ type forumSettings struct {
 	PWAIconMaskableURL   string
 	PWAIconAppleTouchURL string
 	PWAIconBadgeURL      string
+
+	// GatePages is the gate-page customisation config (migration
+	// 1797500000, Sprint 4): page-keyed JSON, decoded defensively — a
+	// malformed stored value reads as {} (defaults), never as garbage
+	// the renderer would have to guess at.
+	GatePages map[string]any
+
+	// Maintenance fallback (migration 1797500000): the white-wall note
+	// the panel has carried all along. ShowMaintenanceMessage is the
+	// switch; MaintenanceMessage is the bilingual {en, ru} leaf map the
+	// panel writes (decoded like every other bilingual settings leaf).
+	ShowMaintenanceMessage bool
+	MaintenanceMessage     map[string]any
 }
 
 // Default PWA manifest values: what the hardcoded public/manifest.webmanifest
@@ -261,6 +280,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.DesignForceVersion = record.GetInt("design_force_version")
 	settings.FaviconURL = record.GetString("favicon_url")
 	settings.SpinnerURL = record.GetString("spinner_url")
+	settings.NavbarLogoURL = record.GetString("navbar_logo_url")
 	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")
 	settings.VAPIDPublicKey = record.GetString("vapid_public_key")
@@ -285,6 +305,9 @@ func loadForumSettings(app core.App) forumSettings {
 	if n := record.GetInt("max_chars_per_post"); n > 0 || unlimitedCharsPerPost(record) {
 		settings.MaxCharsPerPost = n
 	}
+	settings.GatePages = decodeGatePages(record)
+	settings.ShowMaintenanceMessage = record.GetBool("show_maintenance_message")
+	settings.MaintenanceMessage = decodeBilingualMap(record.Get("maintenance_message"))
 	rawTemplates := record.Get("email_templates")
 	switch v := rawTemplates.(type) {
 	case string:
@@ -301,6 +324,90 @@ func loadForumSettings(app core.App) forumSettings {
 		}
 	}
 	return settings
+}
+
+// decodeBilingualMap normalises a stored bilingual leaf ({en, ru}) the
+// same way decodeSettings does: JSONRaw / []byte / string / map all land
+// as a plain map; anything else is an empty map.
+func decodeBilingualMap(value any) map[string]any {
+	out := map[string]any{}
+	if value == nil {
+		return out
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		for key, val := range v {
+			out[key] = val
+		}
+		return out
+	case types.JSONRaw:
+		decoded := map[string]any{}
+		if err := json.Unmarshal(v, &decoded); err == nil {
+			for key, val := range decoded {
+				out[key] = val
+			}
+		}
+		return out
+	case []byte:
+		decoded := map[string]any{}
+		if err := json.Unmarshal(v, &decoded); err == nil {
+			for key, val := range decoded {
+				out[key] = val
+			}
+		}
+		return out
+	case string:
+		decoded := map[string]any{}
+		if err := json.Unmarshal([]byte(v), &decoded); err == nil {
+			for key, val := range decoded {
+				out[key] = val
+			}
+		}
+		return out
+	default:
+		return out
+	}
+}
+
+// decodeGatePages reads the gate_pages JSON column into a plain map.
+// PocketBase surfaces JSON fields as types.JSONRaw, exactly like
+// users.settings in access_routes.go — the same normalisation applies.
+// Any surprise (missing column, bad JSON, non-object) reads as {}: the
+// gate pages fall back to the dictionary defaults rather than failing.
+func decodeGatePages(record *core.Record) map[string]any {
+	out := map[string]any{}
+	if record.Collection().Fields.GetByName("gate_pages") == nil {
+		return out
+	}
+	var raw []byte
+	switch v := record.Get("gate_pages").(type) {
+	case nil:
+		return out
+	case types.JSONRaw:
+		raw = v
+	case []byte:
+		raw = v
+	case string:
+		raw = []byte(v)
+	case map[string]any:
+		for key, val := range v {
+			out[key] = val
+		}
+		return out
+	default:
+		return out
+	}
+	if len(raw) == 0 {
+		return out
+	}
+	decoded := map[string]any{}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return out
+	}
+	for key, val := range decoded {
+		out[key] = val
+	}
+	return out
 }
 
 // unlimitedCharsPerPost reports whether the row's max_chars_per_post column

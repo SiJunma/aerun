@@ -9,7 +9,7 @@ import { sendApi, pbUrl } from './pocketbase';
 // render the same rows as the category page, and a second copy of this mapping
 // is exactly how the two drifted apart in the first place.
 import { normalizeTopic } from './forum';
-import { recordAvatarUrl, resolveAvatarUrl } from './avatars';
+import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars';
 import { sharedPoll } from './shared-poll';
 
 // ── User profile normalisation ──────────────────────────────────────────────
@@ -66,6 +66,11 @@ export const normalizeUserProfile = (rec) => {
     // server name — that IS the column, not a rename of it.
     custom_role_id: rec.custom_role_id ?? '',
     avatar_url: recordAvatarUrl(rec) || resolveAvatarUrl(rec.avatar_url),
+    // The profile hero, resolved the same file-first way as the avatar: an
+    // uploaded banner through the record's `hero` file, a by-URL one through
+    // the column. `...rec` above already carries the raw values, so this only
+    // pins the resolved name the header renders.
+    hero_url: recordHeroUrl(rec),
     post_count: rec.posts_count ?? rec.post_count ?? 0,
     topics_count: rec.topics_count ?? 0,
     reputation: rec.reputation ?? 0,

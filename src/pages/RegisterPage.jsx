@@ -1,14 +1,14 @@
 import React from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
-import { Container, Card } from 'react-bootstrap';
 import RegisterForm from '../components/auth/RegisterForm';
+import GateFormShell from '../components/layout/GateFormShell';
 import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
 
 const RegisterPage = () => {
-  const { user, settings, hasPermission, PERMISSIONS } = useAuth();
+  const { user, settings, loading, gate, gateMode, hasPermission, PERMISSIONS } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -25,34 +25,55 @@ const RegisterPage = () => {
     return <Navigate to={target} replace />;
   }
 
-  // If whitelist mode is ON, guests shouldn't be here (too restrictive)
-  // If whitelist mode is OFF, guests should be redirected to the home page 
-  // (They can use the AuthModal in the Navbar if they want to register)
-  // If registration is explicitly disabled, always redirect to home
-  if (!user && settings && (!settings.whitelistMode || settings.whitelistMode === true || settings.registrationEnabled === false)) {
+  // While the session/settings are still settling, render nothing and
+  // redirect nowhere: AuthProvider's initial settings carry
+  // whitelistMode:false, so deciding on them would bounce a white-wall
+  // guest to "/" before the real settings arrive — and ProtectedRoute
+  // would bounce that straight back to /login.
+  if (loading || !settings) {
+    return null;
+  }
+
+  // Behind the wall the full snapshot never arrives, so
+  // settings.whitelistMode keeps its initial false forever here. The
+  // wall flag must come from the /gate bootstrap (gate.whitelistMode),
+  // exactly as ProtectedRoute reads it — otherwise this page sends the
+  // walled guest home and ProtectedRoute sends them straight back,
+  // looping /register -> / -> /login at full CPU.
+  const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
+  if (gateMode === null) {
+    return null; // bootstrap not decided yet: no redirect on initials
+  }
+
+  // Registration is closed: the login page is where a guest behind the
+  // white wall belongs (it hides its own "register" link in this state).
+  // The effective flag (maintenance forces it off, server-side) rides the
+  // bootstrap — behind the wall settings.registrationEnabled never updates.
+  if ((gate?.registrationEnabled ?? settings.registrationEnabled) === false) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // White Wall OFF: guests browse the forum and register through the
+  // AuthModal in the Navbar — there is no separate register page to show.
+  if (!whitelistOn) {
     return <Navigate to="/" replace />;
   }
 
-  // If whitelist mode is OFF, guests shouldn't see the separate register page.
-  // They are redirected to the Home page where they can use the AuthModal popup.
-  if (settings?.whitelistMode === false) {
-    return <Navigate to="/" replace />;
-  }
+  // White Wall ON + registration open: this page IS the way in for a new
+  // member (Navbar links here instead of opening the modal), so the form
+  // below must stay reachable — any blanket redirect here loops
+  // /register -> / -> /login behind the wall.
 
   return (
-    <Container className="d-flex align-items-center justify-content-center vh-100">
-      <Card style={{ maxWidth: '440px', width: '100%' }} className="p-4 shadow border-0 rounded-4">
-        <Card.Body>
-          <RegisterForm />
-          <div className="mt-4 text-center small border-top pt-3">
-            <span className="text-muted">{t('auth.already_have_account')}</span>
-            <Link to="/login" className="ms-1 fw-bold text-decoration-none text-primary">
-              {t('auth.login_link')}
-            </Link>
-          </div>
-        </Card.Body>
-      </Card>
-    </Container>
+    <GateFormShell page="register" suppressTerms>
+      <RegisterForm registerAs="page" />
+      <div className="auth-page-footer">
+        <span className="auth-page-footer__muted">{t('auth.already_have_account')}</span>
+        <Link to="/login" className="auth-page-footer__link">
+          {t('auth.login_link')}
+        </Link>
+      </div>
+    </GateFormShell>
   );
 };
 

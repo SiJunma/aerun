@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   isBuiltinThemeId,
   isCustomId,
+  isThemeChoiceAllowed,
   parseForceVersion,
+  resolveGuestThemeAfterSignOut,
   shouldForceGuest,
 } from '../src/utils/designForce.js';
 
@@ -15,6 +17,46 @@ test('builtin theme ids are the three built-in keys only', () => {
   assert.equal(isBuiltinThemeId(''), false);
   assert.equal(isBuiltinThemeId(null), false);
   assert.equal(isBuiltinThemeId(undefined), false);
+});
+
+test('theme choice is a master toggle: only an explicit false restricts', () => {
+  assert.equal(isThemeChoiceAllowed({ allowUserCustomDesign: false }), false);
+  assert.equal(isThemeChoiceAllowed({ allowUserCustomDesign: true }), true);
+  // Fail-open before the snapshot lands (flag absent — the boot literal,
+  // gate bootstrap and older servers all read as "allowed").
+  assert.equal(isThemeChoiceAllowed({}), true);
+  assert.equal(isThemeChoiceAllowed({ allowUserCustomDesign: undefined }), true);
+  assert.equal(isThemeChoiceAllowed(null), true);
+  assert.equal(isThemeChoiceAllowed(undefined), true);
+});
+
+// REGRESSION (reported after sign-out under a forced design): logging out
+// dropped serverTheme to null, the palette re-derived from the stored guest
+// theme ('light' from before the force) and repainted the forum white until
+// DesignProvider's rewrite caught up — a reload "fixed" it because the
+// rewrite had landed by then. The rule now: signing out changes NOTHING —
+// the just-ended member session's theme is the guest theme (session
+// continuity); only a manual pick, signing in as another user, or a
+// force/no-choice rewrite may change it afterwards.
+test('sign-out keeps the just-ended session theme (session continuity)', () => {
+  const base = {
+    storedGuestTheme: 'light',
+    defaultDesignId: 'premium-lab-id',
+    allowUserCustomDesign: true,
+    designForceEnabled: true,
+    designForceVersion: 3,
+    storedForceVersion: 0,
+  };
+  assert.equal(resolveGuestThemeAfterSignOut({ ...base, memberTheme: 'premium-lab-id' }), 'premium-lab-id');
+  assert.equal(resolveGuestThemeAfterSignOut({ ...base, memberTheme: 'neutral' }), 'neutral');
+  assert.equal(resolveGuestThemeAfterSignOut(base), 'premium-lab-id');
+  assert.equal(resolveGuestThemeAfterSignOut({ ...base, storedForceVersion: 3 }), 'light');
+  assert.equal(resolveGuestThemeAfterSignOut({ ...base, designForceEnabled: false, allowUserCustomDesign: false }), 'premium-lab-id');
+  assert.equal(resolveGuestThemeAfterSignOut({ ...base, designForceEnabled: false }), 'light');
+  assert.equal(resolveGuestThemeAfterSignOut({ ...base, storedGuestTheme: null }), 'premium-lab-id');
+  assert.equal(resolveGuestThemeAfterSignOut({ storedGuestTheme: null }), 'dark');
+  assert.equal(resolveGuestThemeAfterSignOut({}), 'dark');
+  assert.equal(resolveGuestThemeAfterSignOut(), 'dark');
 });
 
 test('custom ids are non-empty ids that are not built-in', () => {

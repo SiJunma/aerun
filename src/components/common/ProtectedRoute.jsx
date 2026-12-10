@@ -13,7 +13,7 @@ import { useAuth } from '../../contexts/AuthProvider';
  *  requireDm       {boolean} – if true, requires USE_DIRECT_MESSAGES permission (default: false)
  */
 const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, requireRootAdmin = false, requirePosting = false, requireDm = false, allowGuest = false }) => {
-  const { user: firebaseUser, profile, settings, loading, hasPermission, PERMISSIONS, isRootAdmin } = useAuth();
+  const { user: firebaseUser, profile, settings, loading, hasPermission, PERMISSIONS, isRootAdmin, gate } = useAuth();
   const location = useLocation();
 
   if (loading || !settings) {
@@ -31,10 +31,71 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   const isBanned = profile?.status === 'banned';
   const user = isBanned ? null : firebaseUser;
 
+  // ── Gate priority (Sprint 3 step 3) ────────────────────────────────────
+  // The client mirrors the server predicate (gate.go) so page routing and
+  // API admission agree; first match wins, top to bottom:
+  //   1. banned            → /banned
+  //   2. maintenance+non-admin → /maintenance
+  //   3. pending (wall ON)  → /pending (wall OFF: spectator, see below)
+  //   4. guest + wall ON    → /login
+  // Gate 1 keeps its historical position BELOW the shadow logout on
+  // purpose (check-gated-pages pins the order): the shadow turns a banned
+  // member into a guest for routing, and the banned branch is what keeps
+  // a wall-ON banned member from bouncing / → /login instead of /banned.
+  // The maintenance flags come from the /gate bootstrap when it has
+  // landed (gateMode !== null proves the decision was made on real
+  // flags, not on the whitelistMode:false initials); before that, this
+  // component already returned null above via the settings hold-off.
+  const isAdminAccess = Boolean(firebaseUser) && hasPermission(PERMISSIONS.ADMIN_ACCESS);
+  const maintenanceOn = gate?.maintenanceMode ?? settings.maintenanceMode;
+  // The wall flag comes from the bootstrap too — behind the wall the full
+  // snapshot never arrives, so settings.whitelistMode keeps its initial
+  // `false` and a guest-side read of it let the guest straight onto the
+  // forum shell (Sprint 3 migrated maintenanceOn to the bootstrap and
+  // missed this one). Null gate = bootstrap not landed yet: fall back to
+  // settings exactly as maintenanceOn does.
+  const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
+
+  // Gate 2 — maintenance (owner ruling 2026-12-10, matrix in PROJECT_SPEC).
+  // A signed-in non-admin behind the wall is sent to /maintenance by
+  // routing; without the wall the sign-out itself is AuthProvider's job
+  // (the maintenance eviction signs them out with the modal flag), so
+  // routing does not bounce them here. Guests: with the wall off they keep
+  // spectating the public part (allowGuest below, maintenance included);
+  // with the wall on they sit on gate pages (/login, /maintenance) and
+  // never reach forum routes.
+  if (user && maintenanceOn && !isAdminAccess && whitelistOn) {
+    if (location.pathname !== '/maintenance') {
+      return <Navigate to="/maintenance" replace />;
+    }
+  }
+  // Gate-status pages with the wall OFF (owner ruling 2026-12-10): nobody
+  // belongs on /maintenance, /pending or /banned while the white wall is
+  // down — guests and pending-as-spectators browse the public forum, a
+  // banned member is shadow-logged-out to a guest, and a signed-in
+  // non-admin under maintenance is evicted by AuthProvider. So ANY hit on
+  // these paths (direct link, bookmark, stale tab) goes straight home
+  // instead of stranding the visitor on a ghost page — the guest branch
+  // below used to return /maintenance as-is via allowGuest. The /login
+  // and /register pages already collapse home with the wall off inside
+  // their own components; /auth/* stays guard-free (mail tokens).
+  if (!whitelistOn && (location.pathname === '/maintenance' || location.pathname === '/pending' || location.pathname === '/banned')) {
+    return <Navigate to="/" replace />;
+  }
   // Not logged in at all → /login (unless allowGuest is true and whitelistMode is OFF)
   if (!user) {
     // More permissive check: if whitelistMode is missing or explicitly false, allow guests
-    const isWhitelistOff = !settings.whitelistMode;
+    const isWhitelistOff = !whitelistOn;
+    // On /maintenance itself a guest stays only behind the wall (the page
+    // is their landing there; without the wall the wall-off gate-page
+    // redirect above has already sent them home to the public forum).
+    // Without this spare a guest
+    // fell into the isWhitelistOff branch, bounced to "/", and the old
+    // maintenance branch above bounced straight back —
+    // / <-> /maintenance at full CPU (browser-throttled navigation).
+    if (maintenanceOn && whitelistOn && location.pathname === '/maintenance') {
+      return children;
+    }
     if (allowGuest && isWhitelistOff && !requireAdmin) {
       return children;
     }
@@ -53,11 +114,11 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   if (isBanned) {
     // If whitelist is OFF, we always land them on the home page as a guest.
     // This satisfies the requirement to "keep them on the home page" during termination.
-    if (settings.whitelistMode === false && location.pathname !== '/') {
+    if (!whitelistOn && location.pathname !== '/') {
       return <Navigate to="/" replace />;
     }
     // If whitelist is ON, we might still want to show them the /banned page if they navigate there
-    if (settings.whitelistMode === true && location.pathname !== '/banned') {
+    if (whitelistOn && location.pathname !== '/banned') {
        return <Navigate to="/banned" replace />;
     }
   }
@@ -66,7 +127,7 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // When whitelistMode is OFF, pending users browse like spectators (read-only).
   // They are only blocked from routes that require posting or admin access.
   if (profile?.status === 'pending') {
-    const isWhitelistOff = !settings.whitelistMode;
+    const isWhitelistOff = !whitelistOn;
     const treatedAsSpectator = isWhitelistOff && !requireAdmin && !requirePosting;
     // The DM area is the one exception to the white wall. A message addressed
     // to this member is not forum content — it is their own correspondence, and

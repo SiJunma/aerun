@@ -311,10 +311,7 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
 
         <div ref={bodyRef} className="reaction-picker__body">
           {loading && reactionItems.length === 0 && (
-            <div className="reaction-picker__state">
-              <ForumSpinner size="sm" />
-              <span>{t('common.loading')}</span>
-            </div>
+            <ForumSpinner variant="block" labelKey="common.loading" />
           )}
 
           {!loading && error && reactionItems.length === 0 && (

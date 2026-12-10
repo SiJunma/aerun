@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
 const identity = read('../src/utils/identity.js');
+const avatarUploader = read('../src/components/common/AvatarUploader.jsx');
 const forumAuthorAvatar = read('../src/components/common/ForumAuthorAvatar.jsx');
 const directMessages = read('../src/components/dm/DirectMessages.jsx');
 const adminApi = read('../src/api/admin.js');
@@ -83,6 +84,23 @@ const inlineUiAvatars = (src) => /ui-avatars\.com/.test(src);
 check(
   !inlineUiAvatars(forumAuthorAvatar),
   'ForumAuthorAvatar must not inline a ui-avatars URL — it goes through identity.js'
+);
+// The avatar editor's own preview is a render site too: an account without
+// a photo must show the custom placeholder there, not the seeded shapes.
+// (This is how it shipped broken once: AvatarUploader called
+// placeholderAvatarUrl directly and every other surface was correct.)
+const stripComments = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/(^|[^:])\/\/.*$/gm, '$1');
+check(
+  /identityAvatar\(\{\s*name, avatar: '', customPlaceholder/.test(avatarUploader) &&
+    !/placeholderAvatarUrl\(/.test(stripComments(avatarUploader)),
+  'AvatarUploader must resolve its preview through identityAvatar (customPlaceholder honoured) — ' +
+    'a direct placeholderAvatarUrl call bypasses the admin-uploaded placeholder'
+);
+check(
+  !inlineUiAvatars(avatarUploader),
+  'AvatarUploader must not inline a ui-avatars URL — it goes through identity.js'
 );
 check(
   !inlineUiAvatars(directMessages),

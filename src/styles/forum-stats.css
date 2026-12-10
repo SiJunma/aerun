@@ -11,7 +11,8 @@
 #forum-statistics,
 .forum-statistics {
   margin-top: 3rem;
-  margin-bottom: 2rem;
+  /* Was Bootstrap .mb-4 (1.5rem !important) over this 2rem. */
+  margin-bottom: 1.5rem;
 }
 
 .forum-stats-card {
@@ -101,6 +102,10 @@
   color: var(--stats-item-muted);
 }
 
+/* Intentional flex auto-push (NOT a spacing duplicate): margin-left:auto
+   absorbs all free space in .stats-row-compact and docks the newest-member
+   block to the right edge; the row's 1.5rem column gap governs the other
+   neighbours. One source per pair — see ui.css spacing contract. */
 .ms-auto-md {
   margin-left: auto;
 }
@@ -141,7 +146,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  margin-right: 0.35rem;
+  margin-right: .35rem;
 }
 
 .online-indicator-blob {

@@ -91,6 +91,65 @@ func credentialsPayload(e *core.RequestEvent, record *core.Record, hasPassword b
 		}
 	}
 
+	// Per-provider view (Sprint 7): every catalog provider the deployment
+	// offers, with this account's link state and whether unlinking it
+	// would leave another way in. The Security tab renders one row per
+	// entry; the legacy google_* keys below stay for existing readers.
+	// Display names follow the admin's own setting: gateAuthProviders
+	// shows the stored displayName (e.g. "Войти через Сбер") on the sign-in
+	// buttons, so the Security tab must label the same provider the same
+	// way — two names for one provider reads as two providers.
+	storedProviders, storedRec, _ := loadStoredProviders(e.App)
+
+	providerViews := make([]map[string]any, 0, len(providerCatalog))
+	for _, entry := range providerCatalog {
+		linked := false
+		for _, p := range providers {
+			if p.Provider == entry.ID {
+				linked = true
+				break
+			}
+		}
+		enabled := false
+		if entry.Kind == providerKindTelegram {
+			enabled = telegramEnabled(e.App)
+		} else if coll, err := e.App.FindCollectionByNameOrId(usersCollectionName); err == nil && coll != nil {
+			enabled = coll.OAuth2.Enabled && oauthProviderConfigured(coll, entry.ID)
+		}
+		if !linked && !enabled {
+			continue
+		}
+		name := entry.Name
+		if dn := strings.TrimSpace(storedProviders[entry.ID].DisplayName); dn != "" {
+			name = dn
+		}
+		// can_link tells the tab whether the "Link" action exists at all:
+		// true for every enabled PocketBase OAuth2 provider (linking runs
+		// through PocketBase's own auth-with-oauth2 fallback to the
+		// caller's record — see oauth_link_guard.go) and for Telegram,
+		// which links through the widget to /me/auth/telegram. A disabled
+		// or unconfigured provider is still listed when linked (so it can
+		// be unlinked) but offers no link action.
+		canLink := enabled
+		view := map[string]any{
+			"provider":   entry.ID,
+			"name":       name,
+			"kind":       entry.Kind,
+			"enabled":    enabled,
+			"linked":     linked,
+			"can_link":   canLink,
+			"can_unlink": linked && countMethods(hasPassword, providers, entry.ID) > 0,
+		}
+		if entry.Kind == providerKindTelegram {
+			// The widget needs the bot username; the token never leaves
+			// the server (the gate list carries the same field).
+			if _, botUsername := telegramCredentials(storedRec); botUsername != "" {
+				view["bot_username"] = botUsername
+			}
+		}
+		providerViews = append(providerViews, view)
+	}
+
 	return map[string]any{
 		"email":            record.Email(),
 		"email_verified":   record.Verified(),
@@ -100,6 +159,7 @@ func credentialsPayload(e *core.RequestEvent, record *core.Record, hasPassword b
 		"google_enabled":   googleEnabled,
 		"google_linked":    googleLinked,
 		"linked_providers": providers,
+		"providers":        providerViews,
 		"methods":          methods,
 		// Unlinkable only when google is actually linked AND something else
 		// would survive the removal.
@@ -137,6 +197,10 @@ func accountHasPassword(record *core.Record) bool {
 
 // accountAuthState reads the two facts every handler here needs: whether the
 // record has a usable password, and which providers are linked to it.
+// A Telegram-bound account (users.telegram_id set, Sprint 7) counts
+// "telegram" as a linked sign-in method exactly like an ExternalAuth row —
+// the last-method guard and the methods list must see it, or a
+// Telegram-only account could be left with no way in.
 func accountAuthState(app core.App, record *core.Record) (bool, []linkedProvider, error) {
 	auths, err := app.FindAllExternalAuthsByRecord(record)
 	if err != nil {
@@ -147,6 +211,12 @@ func accountAuthState(app core.App, record *core.Record) (bool, []linkedProvider
 		providers = append(providers, linkedProvider{
 			Provider: a.Provider(),
 			LinkedAt: a.Created().String(),
+		})
+	}
+	if strings.TrimSpace(record.GetString("telegram_id")) != "" {
+		providers = append(providers, linkedProvider{
+			Provider: telegramProviderID,
+			LinkedAt: record.GetDateTime("updated").String(),
 		})
 	}
 	return accountHasPassword(record), providers, nil
@@ -532,9 +602,9 @@ func unlinkMyAuthProviderHandler(e *core.RequestEvent) error {
 	if provider == "" {
 		return validationError("provider is required")
 	}
-	if provider != googleProviderName {
-		// Refused rather than 404: this deployment configures exactly one
-		// provider, and a silent "nothing matched" would read as success.
+	if _, known := catalogEntryByID(provider); !known {
+		// Refused rather than 404: a silent "nothing matched" would read
+		// as success, and an unknown provider is a caller bug either way.
 		return validationError("this sign-in method cannot be unlinked here")
 	}
 
@@ -559,18 +629,25 @@ func unlinkMyAuthProviderHandler(e *core.RequestEvent) error {
 			break
 		}
 	}
-	if target == nil {
+	telegramLinked := provider == telegramProviderID &&
+		strings.TrimSpace(record.GetString("telegram_id")) != ""
+	if target == nil && !telegramLinked {
 		return notFoundError("that sign-in method is not linked to your account")
 	}
 
 	if countMethods(hasPassword, providers, provider) == 0 {
-		return conflictError("set a password before unlinking Google — it is currently your only way to sign in")
+		return conflictError("set a password before unlinking " + providerDisplayName(provider) + " — it is currently your only way to sign in")
 	}
-	if err := requireCredentialOwnership(record, form.CurrentPassword, "unlink Google"); err != nil {
+	if err := requireCredentialOwnership(record, form.CurrentPassword, "unlink "+providerDisplayName(provider)); err != nil {
 		return err
 	}
 
-	if err := e.App.Delete(target); err != nil {
+	if telegramLinked {
+		record.Set("telegram_id", "")
+		if err := e.App.Save(record); err != nil {
+			return internalError("failed to unlink the Telegram sign-in", err)
+		}
+	} else if err := e.App.Delete(target); err != nil {
 		return internalError("failed to unlink the sign-in provider", err)
 	}
 	if err := recordAuditLog(e.App, "provider_unlink", record.Id, map[string]any{

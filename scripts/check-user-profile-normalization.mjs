@@ -38,13 +38,14 @@ const badge = fs.readFileSync(new URL('../src/components/common/ForumRoleBadge.j
 const m = api.match(/export const normalizeUserProfile = \(rec\) => \{([\s\S]*?)\r?\n\};/);
 assert.ok(m, 'normalizeUserProfile must exist in api/auth-resources.js');
 
-// recordAvatarUrl/resolveAvatarUrl are browser-module deps; stub them so the
-// body under test runs unmodified.
+// recordAvatarUrl/recordHeroUrl/resolveAvatarUrl are browser-module deps;
+// stub them so the body under test runs unmodified.
 const normalizeUserProfile = new Function(
-  'recordAvatarUrl', 'resolveAvatarUrl',
+  'recordAvatarUrl', 'recordHeroUrl', 'resolveAvatarUrl',
   `return (rec) => {${m[1]}\n};`
 )(
   (rec) => (rec.avatar ? `/api/files/users/${rec.id}/${rec.avatar}` : ''),
+  (rec) => (rec.hero ? `/api/files/users/${rec.id}/${rec.hero}` : (rec.hero_url || '')),
   (v) => v || ''
 );
 {
@@ -65,6 +66,8 @@ const normalizeUserProfile = new Function(
     occupation: 'Пилот',
     interests: 'Мехи',
     contacts: '@arin',
+    hero: 'hero1x_banner.png',
+    hero_url: '/api/files/users/u1/hero1x_banner.png',
     status_line: 'Не спит',
     settings: { theme: 'dark' }
   };
@@ -86,6 +89,13 @@ const normalizeUserProfile = new Function(
 
   // `uid` is the key the form-init guard compares against.
   assert.equal(p.uid, 'u1', 'uid must be populated from the record id');
+
+  // The hero banner resolves file-first, like the avatar.
+  assert.equal(
+    p.hero_url,
+    '/api/files/users/u1/hero1x_banner.png',
+    'hero_url must resolve through the record\u2019s hero file'
+  );
 }
 
 // A row written before the rename still renders (the ?? chains fall back).

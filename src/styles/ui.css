@@ -34,6 +34,156 @@
   color: var(--secondary-color);
 }
 
+/* ── Container (`.ui-container`) ─────────────────────────────────────────── */
+/* Universal centered page container, copied 1:1 from the actually rendered
+   Bootstrap .container as overridden by this project (index.css): 100% width,
+   auto margins, .75rem side padding (8px under 576px), breakpoint caps
+   540/720/960 and a 1080px cap from 1200px up (index.css !important). */
+
+.ui-container {
+  width: 100%;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+@media (min-width: 576px) {
+  .ui-container {
+    max-width: 540px;
+  }
+}
+
+@media (min-width: 768px) {
+  .ui-container {
+    max-width: 720px;
+  }
+}
+
+@media (min-width: 992px) {
+  .ui-container {
+    max-width: 960px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .ui-container {
+    max-width: 1080px;
+  }
+}
+
+@media (max-width: 576px) {
+  .ui-container {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+}
+
+/* ── State pages (`.ui-state-page`) ──────────────────────────────────────── */
+/* Centered narrow card page: login/register behind the white wall, the
+   pending/banned gates, the /auth/* confirm pages. Deliberately NOT a
+   full-viewport height (the old vh-100 / min-vh-100 wrappers clipped tall
+   forms on short viewports): the page flows naturally inside Layout, the
+   card is centered horizontally, and vertical padding gives it air. Width
+   modifiers carry the old inline maxWidths (400 login / 440 register and
+   confirm / 480 verification / 500 gates). */
+
+.ui-state-page {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  padding-top: 3rem;
+  padding-bottom: 3rem;
+}
+
+/* Match the old .container side gutters on small screens (login / register /
+   confirm pages lived inside a Bootstrap .container; pending/banned did not). */
+@media (max-width: 576px) {
+  .ui-state-page--container {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+.ui-state-page__card {
+  width: 100%;
+  max-width: 440px;
+}
+
+.ui-state-page__card--sm {
+  max-width: 400px;
+}
+
+.ui-state-page__card--lg {
+  max-width: 480px;
+}
+
+.ui-state-page__card--xl {
+  max-width: 500px;
+}
+
+/* Card chrome as actually rendered by the old Bootstrap cards on these
+   pages (index.css .card radius 1rem + Bootstrap shadow): token surface,
+   1rem radius, Bootstrap .shadow geometry. Colour of the border itself is
+   the contextual delta (--warning / --danger gates). */
+.ui-state-page__card.ui-card {
+  border: 0;
+  border-radius: var(--card-radius);
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  color: var(--text-color);
+}
+
+/* The old Bootstrap cards carried .card-body's 1rem inside a .p-4 (1.5rem)
+   card shell — 2.5rem total. GateFormShell renders ONE layer only (the
+   card, 1.5rem, = the old .p-4 geometry): an inner .ui-card__body nested
+   inside it doubled the frame to 2.5rem around the form. The
+   .ui-state-page__body class now sits on the card itself purely as the
+   descendant-hook for the auth-pages.css rules scoped to it. */
+.ui-state-page__card.ui-card {
+  padding: 1.5rem;
+}
+
+.ui-state-page__card--warning.ui-card {
+  border: 1px solid #ffc107;
+}
+
+.ui-state-page__card--danger.ui-card {
+  border: 1px solid #dc3545;
+}
+
+/* Gate titles (pending/banned): Bootstrap h2 size with the warning/danger
+   colours as rendered. */
+.ui-state-page__title {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  font-size: calc(1.325rem + 0.9vw);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.ui-state-page__title--warning {
+  color: #ffc107;
+}
+
+.ui-state-page__title--danger {
+  color: #dc3545;
+}
+
+.ui-state-page__text {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.ui-state-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
 
 .ui-btn {
@@ -53,7 +203,7 @@
 }
 
 .ui-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
@@ -72,6 +222,7 @@
   background-color: var(--forum-view-btn-primary-bg, var(--primary-color));
   border-color: var(--forum-view-btn-primary-border, var(--primary-color));
   color: var(--topic-btn-primary-text, var(--bg-color));
+  font-weight: 600;
 }
 
 .ui-btn--primary:hover:not(:disabled) {
@@ -126,6 +277,95 @@
   color: var(--danger-text);
 }
 
+/* Large button (was Bootstrap .btn-lg): 1.25rem text, .5rem/1rem padding.
+   The project .btn override carries the 0.75rem radius onto every button. */
+.ui-btn--lg {
+  padding: 0.5rem 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.5;
+  border-radius: 0.75rem;
+}
+
+.ui-btn--outline-secondary.ui-btn--lg {
+  font-weight: 600;
+}
+
+/* Regular Bootstrap-size button (was .btn as rendered: 1rem text, 1.5 line,
+   .375rem/.75rem padding, project 0.75rem radius, weight 500). Explicit
+   modifier so the 14px .ui-btn base stays untouched elsewhere. */
+.ui-btn--regular {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.75rem;
+}
+
+.ui-btn--block {
+  width: 100%;
+}
+
+/* Outline variants (was Bootstrap .btn-outline-* as rendered through the
+   index.css overrides): transparent fill, coloured border/text; hover fills
+   with the same colour. Danger tokens are the flipped --danger pair. */
+.ui-btn--outline-primary {
+  background-color: transparent;
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+  font-weight: 500;
+}
+
+.ui-btn--outline-primary:hover:not(:disabled) {
+  background-color: var(--primary-color);
+  color: var(--bg-color);
+}
+
+.ui-btn--outline-danger {
+  background-color: transparent;
+  border-color: #dc3545;
+  color: #dc3545;
+  font-weight: 500;
+}
+
+.ui-btn--outline-danger:hover:not(:disabled) {
+  background-color: #dc3545;
+  color: #ffffff;
+}
+
+/* Secondary outline (Google button): project override paints it in
+   --secondary-color at 600 weight; hover fills and goes white. */
+.ui-btn--outline-secondary {
+  background-color: transparent;
+  border-color: var(--secondary-color);
+  color: var(--secondary-color);
+  font-weight: 600;
+}
+
+.ui-btn--outline-secondary:hover:not(:disabled) {
+  background-color: var(--secondary-color);
+  color: #ffffff;
+}
+
+/* Text link button (was .btn-link inside the forms): project .btn-link
+   colour (var(--link-color) !important) kept as a literal token use. */
+.ui-btn--link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link-color);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.ui-btn--link:hover,
+.ui-btn--link:focus {
+  color: var(--primary-color);
+}
+
 /* ── Form ────────────────────────────────────────────────────────────────── */
 
 .ui-form {
@@ -136,10 +376,28 @@
   color: var(--text-color);
 }
 
+/* Spacing contract (strict) — ONE source per axis, never both:
+   - default: the .ui-form gap (1rem) is the only spacing between children;
+   - .ui-form--no-gap: gap 0, the children carry their own margins
+     (the auth pages, whose old Bootstrap groups owned mb-3/mb-4);
+   - combining gap + child margin-bottom/margin-top stacks them (2rem
+     where 1rem was intended) — that was the auth-form bug. Same rule
+     inside .ui-form__group below. */
+.ui-form--no-gap {
+  gap: 0;
+}
+
 .ui-form__group {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+
+/* Pair with a label/hint margin when the surface owns its spacing
+   (auth labels carry margin-bottom .5rem, hints margin-top .25rem):
+   gap + label margin stacked to ~0.9rem where .5rem was intended. */
+.ui-form__group--no-gap {
+  gap: 0;
 }
 
 .ui-form__label {
@@ -147,6 +405,20 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--text-color);
+}
+
+/* Auth labels as actually rendered (Bootstrap .form-label + .fw-bold +
+   the project label.fw-bold override): 0.9rem, --primary-color, 500. */
+.auth-form .ui-form__label {
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--primary-color);
+  opacity: 0.85;
+}
+
+[data-theme='dark'] .auth-form .ui-form__label {
+  opacity: 0.9;
 }
 
 .ui-form__control,
@@ -233,6 +505,36 @@
   border-color: var(--topic-pinned-color, #f59e0b);
 }
 
+/* Success/info notices (was Bootstrap Alert variants as actually rendered:
+   the Bootstrap alert palette, constant in every theme — the project's
+   flipped --success tokens read differently, so these stay literal). */
+.ui-notice--success {
+  background-color: #d1e7dd;
+  color: #0a3622;
+  border-color: #a3cfbb;
+}
+
+.ui-notice--info {
+  background-color: #cff4fc;
+  color: #055160;
+  border-color: #9eeaf9;
+}
+
+/* Warning notice in the Bootstrap alert palette (was .alert-warning on the
+   login page / maintenance box). */
+.ui-notice--alert-warning {
+  background-color: #fff3cd;
+  color: #664d03;
+  border-color: #ffe69c;
+}
+
+/* Danger notice in the Bootstrap alert palette (was .alert-danger). */
+.ui-notice--alert-danger {
+  background-color: #f8d7da;
+  color: #58151c;
+  border-color: #f1aeb5;
+}
+
 /* ── Toggle switch ───────────────────────────────────────────────────────── */
 
 .ui-switch {
@@ -314,6 +616,13 @@
   gap: 0.75rem;
 }
 
+/* Stacks of bordered cards (spoiler cards): touching card borders fuse
+   into one slab with stray inner corners, so a card stack carries a
+   real gap even though the bare .ui-stack stays gapless. */
+.ui-stack--cards {
+  gap: 0.75rem;
+}
+
 .ui-truncate {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -325,7 +634,7 @@
 .ui-card {
   background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
@@ -371,6 +680,185 @@
   color: var(--text-color);
 }
 
+/* ── Empty state (`.ui-empty-state`) ─────────────────────────────────────── */
+/* Shared "nothing here yet" panel (components/common/ForumEmptyState.jsx).
+   Geometry is Bootstrap .card/.card-body as actually rendered (flex column,
+   1rem body padding), colours come from the project .card overrides
+   (--card-bg/--text-color, 1rem radius). The panel carries no border: the old
+   .empty-state-card rule set `border: none` over the Bootstrap card. Margins
+   of the inner utilities (mb-4 icon, mb-2 title, mb-0 desc, mt-4 d-flex
+   action row) live literally in the element rules below. */
+
+.ui-empty-state {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  word-wrap: break-word;
+  background-color: var(--card-bg);
+  background-clip: border-box;
+  color: var(--text-color);
+  border-radius: var(--card-radius);
+  border: none;
+  text-align: center;
+}
+
+.ui-empty-state__body {
+  flex: 1 1 auto;
+  padding: 1rem;
+}
+
+.ui-empty-state__icon {
+  margin-bottom: .5rem;
+  color: var(--primary-color);
+  opacity: 0.75;
+}
+
+/* The title carries the message, the description only supports it — muted grey
+   on a translucent panel was too faint for both. Font size/line-height are
+   Bootstrap's h4 reboot values as rendered (weight 300 is the panel delta). */
+.ui-empty-state__title {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  font-size: calc(1.275rem + 0.3vw);
+  font-weight: 300;
+  line-height: 1.2;
+  color: var(--text-color);
+}
+
+@media (min-width: 1200px) {
+  .ui-empty-state__title {
+    font-size: 1.5rem;
+  }
+}
+
+.ui-empty-state__desc {
+  margin-top: 0;
+  margin-bottom: 0;
+  font-size: 0.875em;
+  color: var(--secondary-color);
+}
+
+.ui-empty-state__actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+/* ── Page-level tabs (`.ui-tabs*`) ───────────────────────────────────────── */
+/* Shared tab strip (components/common/ForumTabs.jsx). It carries its own
+   translucent surface instead of floating directly on the background photo,
+   and renders the selected tab as a filled chip so the active state does not
+   rely on a 3px underline alone. The colours are pinned with !important so a
+   custom design cannot repaint the labels onto the forum background (the
+   failure the old Bootstrap `.nav-link` names had); every other value is the
+   Bootstrap .nav/.nav-tabs/.nav-link look as actually rendered. */
+
+.ui-tabs-wrap {
+  display: inline-flex;
+  max-width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(var(--primary-rgb), 0.14);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ui-tabs-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+[data-theme='dark'] .ui-tabs-wrap {
+  background: rgba(15, 23, 42, 0.5);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme='neutral'] .ui-tabs-wrap {
+  background: rgba(224, 219, 202, 0.6);
+  border-color: rgba(67, 52, 34, 0.12);
+  box-shadow: 0 2px 12px rgba(56, 45, 29, 0.12);
+}
+
+.ui-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  padding-left: 0;
+  margin: 0;
+  gap: 0.15rem;
+  list-style: none;
+}
+
+/* Pure DOM hook for the <li>: the visible look is on .ui-tabs__tab above. */
+.ui-tabs__item {}
+
+.ui-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  padding: 0.45rem 1.1rem;
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: inherit;
+  text-transform: none;
+  text-decoration: none;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-color) !important;
+  background: transparent !important;
+  cursor: pointer;
+  opacity: 1;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.ui-tabs__tab:hover,
+.ui-tabs__tab:focus-visible {
+  color: var(--primary-color) !important;
+  background: var(--block-bg) !important;
+}
+
+.ui-tabs__tab.is-active {
+  color: var(--bg-color) !important;
+  background-color: var(--primary-color) !important;
+}
+
+[data-theme='dark'] .ui-tabs__tab.is-active {
+  color: #0f172a !important;
+  background-color: #f1f5f9 !important;
+}
+
+.ui-tabs__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.35rem;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+}
+
+.ui-tabs__tab.is-active .ui-tabs__badge {
+  background: var(--bg-color);
+  color: var(--primary-color);
+}
+
+[data-theme='dark'] .ui-tabs__tab.is-active .ui-tabs__badge {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
 /* ── Spoiler card (`.ui-spoiler-card`) ───────────────────────────────────── */
 /* A `.ui-card` whose title row is always visible and whose body opens on
    demand. The header is a button (the whole row toggles); the chevron
@@ -385,7 +873,7 @@
   width: 100%;
   padding: 1rem 1.5rem;
   border: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   background: transparent;
   color: var(--text-color);
   font-family: inherit;
@@ -401,7 +889,7 @@
 
 .ui-spoiler-card.is-open .ui-spoiler-card__header {
   border-bottom: 1px solid var(--border-color);
-  border-radius: 0.75rem 0.75rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 
 .ui-spoiler-card__title-row {
@@ -468,7 +956,7 @@
 
 .ui-mobile-toggle-bar {
   position: sticky;
-  top: 56px;
+  top: 52px;
   z-index: 90;
   display: flex;
   align-items: center;
@@ -500,9 +988,9 @@
 .ui-sidebar {
   display: none;
   position: sticky;
-  top: 56px;
-  height: calc(100vh - 56px);
-  max-height: calc(100vh - 56px);
+  top: 52px;
+  height: calc(100vh - 52px);
+  max-height: calc(100vh - 52px);
   flex-direction: column;
   background-color: var(--card-bg);
   border-right: 1px solid var(--border-color);
@@ -587,7 +1075,7 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  scrollbar-width: thin;
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 }
 
 .ui-sidebar--collapsed .ui-sidebar__nav {
@@ -748,6 +1236,229 @@
 
 .ui-offcanvas__body {
   padding: 0;
+}
+
+/* ── Dropdown menu (`.ui-dropdown`) ────────────────────────────────────────── */
+/* Universal dropdown primitive, reused by every surface that renders a
+   button + menu (navbar user/guest menus first). The base carries the full
+   look as actually rendered by the old Bootstrap markup (index.css
+   .dropdown-menu/.dropdown-item overrides, dark glass panel in every
+   theme); contexts layer only their delta on top (`.ui-dropdown.forum-*`).
+   Open state is `.is-open` on the wrapper. */
+
+.ui-dropdown {
+  position: relative;
+}
+
+/* Scoped to bare toggles: a toggle carrying .ui-btn (providers picker)
+   keeps the button's own box/colors instead of this transparent reset,
+   which otherwise wins over .ui-btn--primary (same specificity, later
+   in the file) and leaves light text on the card background. */
+.ui-dropdown__toggle:not(.ui-btn) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  /* A native <button> does not inherit font-size/line-height from body the
+     way the old .nav-link anchor did — pin the values. */
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The near-white hover/focus text is for the bare navbar toggles, which
+   sit on the dark nav. A toggle that also carries a button style
+   (.ui-btn--primary on the providers "Add provider" picker) must keep
+   that style's text color — forcing #f8f9fa turned its label white on
+   the light card in the light theme. */
+.ui-dropdown__toggle:not(.ui-btn):hover,
+.ui-dropdown__toggle:not(.ui-btn):focus {
+  color: #f8f9fa;
+  text-decoration: none;
+}
+
+.ui-dropdown__toggle.ui-btn:hover,
+.ui-dropdown__toggle.ui-btn:focus {
+  text-decoration: none;
+}
+
+/* Caret: Bootstrap .dropdown-toggle::after, with the index.css caret
+   visibility fix that forces it white on dark navbars. Toggles that must
+   not show one carry .no-caret (index.css hides their ::after). */
+.ui-dropdown__toggle::after {
+  display: inline-block;
+  margin-left: 0.255em;
+  vertical-align: 0.255em;
+  content: "";
+  border-top: 0.3em solid;
+  border-right: 0.3em solid transparent;
+  border-bottom: 0;
+  border-left: 0.3em solid transparent;
+}
+
+.ui-dropdown__toggle:not(.no-caret):not(.ui-btn)::after {
+  border-top-color: rgba(255, 255, 255, 0.7);
+}
+
+[data-theme='dark'] .ui-dropdown__toggle:not(.no-caret):not(.ui-btn)::after {
+  border-top-color: rgba(255, 255, 255, 0.55);
+}
+
+/* Button-style toggles keep the caret (border-top-color defaults to the
+   button text color, readable in both themes) but drop the extra margin —
+   the .ui-btn flex gap already spaces it. */
+.ui-dropdown__toggle.ui-btn::after {
+  margin-left: 0;
+}
+
+.ui-dropdown__menu {
+  position: absolute;
+  top: 100%;
+  margin-top: 0.125rem;
+  right: 0;
+  left: auto;
+  z-index: 1000;
+  display: none;
+  min-width: 170px;
+  padding: 0.35rem;
+  margin-right: 0;
+  margin-bottom: 0;
+  margin-left: 0;
+  font-size: 1rem;
+  color: var(--text-color);
+  text-align: left;
+  list-style: none;
+  background-color: var(--nav-bg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.ui-dropdown.is-open .ui-dropdown__menu {
+  display: block;
+}
+
+.ui-dropdown__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.9rem;
+  clear: both;
+  font-weight: 400;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  background-color: transparent;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 0.5rem;
+  transition: all 0.15s ease;
+}
+
+.ui-dropdown__item:hover,
+.ui-dropdown__item:focus {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
+}
+
+.ui-dropdown__item.is-selected {
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.ui-dropdown__divider {
+  height: 0;
+  margin: 0.35rem 0.5rem;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  opacity: 1;
+}
+
+.ui-dropdown__check {
+  width: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+/* ── Count badge (`.ui-badge`) ─────────────────────────────────────────────── */
+/* Small pill counter that sits on an icon link. Variants: --dot (empty dot).
+   Colours are the Bootstrap danger values as actually rendered. */
+
+.ui-badge {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  display: inline-block;
+  padding: 2px 4px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--nav-badge-danger-text);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 50rem;
+  background-color: var(--nav-badge-danger-bg);
+  min-width: 16px;
+}
+
+.ui-badge--dot {
+  top: 3px;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  min-width: 0;
+  padding: 0;
+  font-size: 0.75em;
+  line-height: 1;
+  background-color: var(--nav-badge-danger-bg);
+}
+
+/* ── Avatar (`.ui-avatar`) ─────────────────────────────────────────────────── */
+/* Round-cropped user image. Sizes are contextual deltas on top of this base
+   (the navbar uses 32px). */
+
+.ui-avatar {
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* ── Icon link (`.ui-icon-link`) ───────────────────────────────────────────── */
+/* Icon-only link/button on a dark surface: 75% opacity, brightens on hover
+   (the index.css .hover-opacity-100 filter, copied literally). */
+
+.ui-icon-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0.25rem;
+  color: #f8f9fa;
+  text-decoration: none;
+  opacity: 0.75;
+  transition: opacity 0.2s ease;
+}
+
+.ui-icon-link:hover,
+.ui-icon-link:focus {
+  color: #f8f9fa;
+  text-decoration: none;
+  filter: brightness(1.2);
 }
 
 /* Pack import report (shared by the stickers and reactions admin tabs) */

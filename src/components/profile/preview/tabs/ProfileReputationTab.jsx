@@ -156,9 +156,14 @@ const ProfileReputationTab = ({
 
                 <div className="profile-rep-cell profile-rep-cell--center" title={voteTooltip}>
                   <span className="profile-rep-mobile-label">{t('profile.reputation_type_col')}:</span>
-                  <span className="profile-rep-type-icon">
+                  <span className="profile-rep-type-icon" aria-hidden="true">
                     {isPostVote ? <MessageSquare size={16} /> : <User size={16} />}
                   </span>
+                  {/* Mobile-only: the icon above is meaningless without its
+                      tooltip, so phones read the same words as text (topic
+                      title + post number, or "Profile"). Hidden on wide
+                      screens by CSS. */}
+                  <span className="profile-rep-type-text">{voteTooltip}</span>
                 </div>
 
                 <div className="profile-rep-cell">
@@ -268,7 +273,7 @@ const ProfileReputationTab = ({
                 </div>
 
                 {hasAnyDeleteCol && (
-                  <div className="profile-rep-cell profile-rep-cell--end">
+                  <div className="profile-rep-cell profile-rep-cell--end profile-rep-cell--delete">
                     {rowDeletable && (
                       <button
                         type="button"

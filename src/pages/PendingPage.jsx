@@ -1,10 +1,10 @@
 import React from 'react';
-import { Card, Button, Alert } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
 
 import { usePageTitle } from '../contexts/TitleProvider';
 import ForumSpinner from '../components/common/ForumSpinner';
+import GateFormShell from '../components/layout/GateFormShell';
 
 // PendingPage — the gate for unverified/pending accounts.
 //
@@ -76,34 +76,30 @@ const PendingPage = () => {
   };
 
   return (
-    <div className="d-flex align-items-center justify-content-center py-5" style={{ minHeight: '60vh' }}>
-      <Card style={{ maxWidth: '500px', width: '100%' }} className="p-4 shadow border-warning">
-        <Card.Body className="text-center">
-          <h2 className="mb-4 text-warning">
+    <GateFormShell page="pending" variant="--xl" warning>
+          <h2 className="ui-state-page__title ui-state-page__title--warning">
             {emailUnverified ? t('gatekeeper.pending_email_title') : t('gatekeeper.pending_title')}
           </h2>
-          <p className="mb-4">
+          <p className="ui-state-page__text">
             {emailUnverified ? t('gatekeeper.pending_email_message') : t('gatekeeper.pending_message')}
           </p>
           {notice && (
-            <Alert variant={notice.variant} className="py-2 small">
+            <div className={`ui-notice ui-notice--${notice.variant === 'danger' ? 'alert-danger' : notice.variant}`} role="alert">
               {notice.text}
-            </Alert>
+            </div>
           )}
-          <div className="d-flex justify-content-center gap-3 flex-wrap">
+          <div className="ui-state-page__actions">
             {emailUnverified && (
-              <Button variant="outline-primary" onClick={handleResend} disabled={!!busy}>
+              <button type="button" className="ui-btn ui-btn--regular ui-btn--outline-primary" onClick={handleResend} disabled={!!busy}>
                 {busy === 'resend' ? <ForumSpinner size="sm" /> : t('auth.resend_verification')}
-              </Button>
+              </button>
             )}
-            <Button variant="outline-danger" onClick={logout} disabled={!!busy}>{t('common.logout')}</Button>
-            <Button variant="primary" onClick={handleCheck} disabled={!!busy}>
+            <button type="button" className="ui-btn ui-btn--regular ui-btn--outline-danger" onClick={logout} disabled={!!busy}>{t('common.logout')}</button>
+            <button type="button" className="ui-btn ui-btn--regular ui-btn--primary" onClick={handleCheck} disabled={!!busy}>
               {busy === 'check' ? <ForumSpinner size="sm" /> : t('common.check_status')}
-            </Button>
+            </button>
           </div>
-        </Card.Body>
-      </Card>
-    </div>
+    </GateFormShell>
   );
 };
 

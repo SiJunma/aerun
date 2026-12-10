@@ -107,7 +107,7 @@ const SubscriptionsPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="subscriptions">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('nav.subscriptions', 'Подписки'), active: true }]}
         />
@@ -124,9 +124,8 @@ const SubscriptionsPage = () => {
 
       {displayLoading ? (
         <section id="forum-topic-list" className="forum-topic-list">
-          <div className="forum-view-empty forum-view-loading">
-            <ForumSpinner size="md" />
-            {t('common.loading', 'Загрузка...')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         </section>
       ) : filteredTopics.length === 0 ? (

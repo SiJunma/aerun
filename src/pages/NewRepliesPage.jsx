@@ -172,7 +172,7 @@ const NewRepliesPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="new-replies">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('stats.latest_replies', 'Активные темы'), active: true }]}
         />
@@ -230,9 +230,8 @@ const NewRepliesPage = () => {
 
       {loading ? (
         <section id="forum-topic-list" className="forum-topic-list">
-          <div className="forum-view-empty forum-view-loading">
-            <ForumSpinner size="md" />
-            {t('common.loading')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         </section>
       ) : currentTopics.length === 0 ? (

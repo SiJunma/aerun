@@ -130,9 +130,8 @@ const EmailTemplatesSettings = ({ forumName }) => {
   if (loading) {
     return (
       <Card className="shadow-sm border-0 mb-4">
-        <Card.Body className="p-4 text-center text-muted">
-          <ForumSpinner size="sm" className="forum-spinner--gap-end" />
-          <span>{t('admin.settings.saving', 'Loading...')}</span>
+        <Card.Body className="p-4">
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </Card.Body>
       </Card>
     );

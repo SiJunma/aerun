@@ -33,35 +33,173 @@
 }
 
 /* ── Header & Navbar ────────────────────────────────────────── */
+/* Semantic navbar (Sprint B step 8): replaces the react-bootstrap <Navbar>.
+   Geometry is literal (Bootstrap .navbar / .container / utilities), colours
+   go through the --forum-header-* / --nav-* tokens on body. */
 #forum-header,
 .forum-header {
   position: sticky;
   top: 0;
   z-index: 1020;
   background-color: var(--forum-header-bg);
-  border-bottom: 1px solid var(--forum-header-border);
+  /* Was .border-bottom (width !important 1px) .border-secondary
+     .border-opacity-25 (colour !important over the header token). */
+  border-bottom: 1px solid var(--nav-border-secondary-25) !important;
+  /* The 52px bar is a layout constant: the forum background offset in
+     index.css, the sticky maintenance banner below (top: 52px) and the
+     desktop sidebar in ui.css all key off it. Keep exactly 52px — with
+     Bootstrap's border-box reset the declared height already includes
+     border and padding, so the old Bootstrap .5rem vertical padding is
+     gone from the bar itself; vertical placement is the inner flex
+     row's job (align-items: center on a full-height inner below). */
+  margin-bottom: 0;
+  height: 52px;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
 }
 
-#forum-title,
-.forum-title {
+.forum-nav__inner {
+  /* Bootstrap .container: width 100%, auto side margins, 0.75rem side
+     padding, breakpoint max-widths — plus the .d-flex .align-items-center
+     the old Container carried (flex-wrap: wrap comes from .navbar).
+     Height is the header's full 52px content box and the row is
+     centred in it: the bar's height never depends on which items are
+     currently rendered (guest actions, avatar, maintenance chip), so
+     the row cannot drift up/down when the content changes. The mobile
+     collapse is a flex item with flex-basis: 100%, so it wraps onto
+     its own line below this row — but the inner is only 52px tall, so
+     on mobile the open panel is taken out of flow (see
+     .forum-nav__collapse.is-open) and this row stays centred. */
+  width: 100%;
+  height: 100%;
+  margin-right: auto;
+  margin-left: auto;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+}
+
+@media (min-width: 576px) {
+  .forum-nav__inner {
+    max-width: 540px;
+  }
+}
+
+@media (min-width: 768px) {
+  .forum-nav__inner {
+    max-width: 720px;
+  }
+}
+
+@media (min-width: 992px) {
+  .forum-nav__inner {
+    max-width: 960px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .forum-nav__inner {
+    max-width: 1080px;
+  }
+}
+
+@media (max-width: 576px) {
+  .forum-nav__inner {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+}
+
+#forum-title {
+  /* .forum-title in forum-index.css sets font-size/weight on the category
+     h3 (later file wins at equal specificity): restore the navbar values
+     Bootstrap's brand carried here. */
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.forum-nav__toggle-wrap {
+  /* Was .position-relative .d-lg-none around the Bootstrap Toggle. */
+  position: relative;
   display: flex;
   align-items: center;
 }
 
-.forum-name {
-  color: var(--forum-name-color);
-  font-weight: 600;
+.forum-nav__toggler {
+  /* Bootstrap .forum-nav__toggler with .me-2 .border-0 .p-1 applied: border
+     removed, padding 0.25rem, margin-right 0.5rem. */
+  padding: 0.25rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.55);
+  background-color: transparent;
+  border: 0;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  margin-right: 0.5rem;
 }
 
-.forum-brand {
-  text-decoration: none;
-  color: var(--forum-name-color);
+/* The hamburger icon used to be Bootstrap's SVG background; a lucide icon
+   renders the same three bars without the data-URI. */
+.forum-nav__toggler-icon {
+  display: block;
+  flex-shrink: 0;
 }
 
-.forum-brand:hover,
-.forum-brand:focus {
-  text-decoration: none;
+.forum-nav__toggler:focus {
+  box-shadow: none;
+}
+
+/* The navbar brand TEXT (.forum-brand / .forum-name) is gone on purpose:
+   a long forum name squeezed the nav links and user actions off narrow
+   screens. The name now lives in the breadcrumbs (first crumb) and, on the
+   home page, as the <h1> after the custom header banner. In its place the
+   bar carries a home LINK: the house icon by default, or the admin-uploaded
+   navbar logo when one is set (settings.navbarLogoUrl). The logo is capped
+   at 135x40 — the bar is 52px tall and the logo must never squeeze the nav
+   links the way the text title did — with object-fit: contain so any aspect
+   ratio fits the box without distortion. The old brand classes are kept as
+   empty rules so a saved custom theme that still targets them does not
+   break — they match nothing in the chrome any more. */
+.forum-home-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 40px;
+  height: 40px;
+  margin-right: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
   color: var(--forum-name-color);
+  text-decoration: none;
+}
+
+.forum-home-link:hover,
+.forum-home-link:focus {
+  color: var(--forum-name-color);
+  background-color: rgba(255, 255, 255, 0.08);
+  text-decoration: none;
+}
+
+.forum-home-logo {
+  display: block;
+  max-width: 135px;
+  max-height: 40px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.forum-home-icon {
+  display: block;
+  flex-shrink: 0;
 }
 
 /* ── Navigation Links ───────────────────────────────────────── */
@@ -91,27 +229,189 @@
   color: var(--nav-link-hover-color);
 }
 
-#forum-nav a.nav-admin,
-.forum-nav a.nav-admin {
+/* Nav links are the universal .ui-nav-item (ui.css). The header only
+   overrides its sidebar look (full width + bordered, .925rem/500) here in
+   layout context — no --inline variant needed. Each link carries its own
+   data-nav hook, the same pattern as data-tab/data-forum-id elsewhere, so
+   a single link can be re-styled without nth-child or a unique class. */
+#forum-nav a.ui-nav-item,
+.forum-nav a.ui-nav-item {
+  width: auto;
+  border-width: 0;
+  color: var(--nav-link-color);
+  font-size: 1rem;
+  font-weight: 400;
+  background: transparent;
+  border-radius: 0.375rem;
+}
+
+#forum-nav a.ui-nav-item:hover,
+#forum-nav a.ui-nav-item:focus,
+.forum-nav a.ui-nav-item:hover,
+.forum-nav a.ui-nav-item:focus {
+  color: var(--nav-link-hover-color);
+  background: transparent;
+}
+
+#forum-nav a.ui-nav-item[data-nav='admin'],
+.forum-nav a.ui-nav-item[data-nav='admin'] {
   color: var(--nav-admin-color);
   font-weight: 600;
 }
 
-#forum-nav a.nav-admin:hover,
-#forum-nav a.nav-admin:focus,
-.forum-nav a.nav-admin:hover,
-.forum-nav a.nav-admin:focus {
+#forum-nav a.ui-nav-item[data-nav='admin']:hover,
+#forum-nav a.ui-nav-item[data-nav='admin']:focus,
+.forum-nav a.ui-nav-item[data-nav='admin']:hover,
+.forum-nav a.ui-nav-item[data-nav='admin']:focus {
   color: var(--nav-admin-color);
 }
 
-.nav-mobile-unread-dot {
+/* Collapse (Bootstrap .forum-nav__collapse / .collapse): hidden below lg
+   unless .is-open; always a flex row at lg (was .navbar-expand-lg). */
+.forum-nav__collapse {
+  display: none;
+  flex-basis: 100%;
+  flex-grow: 1;
+  align-items: center;
+}
+
+.forum-nav__collapse.is-open {
+  display: block;
+  /* Mobile only. The panel is taken out of the flex flow and pinned to
+     the header's bottom edge, edge to edge: the header is a positioned
+     (sticky) full-width bar, so left/right: 0 spans the whole screen
+     instead of the container's padded inner width (owner ruling
+     2026-12-10 — the open menu must stretch edge to edge). Absolute also
+     keeps the centred 52px row above untouched, and the header token
+     keeps the panel visually part of the header bar. On lg the media
+     query below puts it back in flow as the desktop row.
+
+     The panel/background itself stays edge to edge, but the nav
+     inside it is capped and centred exactly like .forum-nav__inner
+     (same max-widths per breakpoint — owner follow-up 2026-12-10),
+     so the links line up with the navbar row (brand/actions)
+     instead of hugging the screen's left edge on tablets. See the
+     max-width: 991.98px block below. */
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background-color: var(--forum-header-bg);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  padding: 0 0.75rem 0.5rem;
+}
+
+/* The open mobile panel (above) is edge to edge, but its CONTENT
+   column is not: #forum-nav (and the guest theme row under it) take
+   the same width caps as .forum-nav__inner, centred by auto margins
+   inside the panel's padded content box, so on tablets the menu
+   links align with the brand/actions row above instead of sitting
+   at the screen's left edge. The 960px cap never applies here —
+   below lg the inner container stops at 720px, and the desktop nav
+   row is laid out by the flex inner itself (min-width: 992px). */
+@media (max-width: 991.98px) {
+
+  .forum-nav__collapse.is-open #forum-nav,
+  .forum-nav__collapse.is-open .forum-nav,
+  .forum-nav__collapse.is-open .forum-nav-mobile-guest {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  @media (min-width: 576px) {
+
+    .forum-nav__collapse.is-open #forum-nav,
+    .forum-nav__collapse.is-open .forum-nav,
+    .forum-nav__collapse.is-open .forum-nav-mobile-guest {
+      max-width: 540px;
+    }
+  }
+
+  @media (min-width: 768px) {
+
+    .forum-nav__collapse.is-open #forum-nav,
+    .forum-nav__collapse.is-open .forum-nav,
+    .forum-nav__collapse.is-open .forum-nav-mobile-guest {
+      max-width: 720px;
+    }
+  }
+}
+
+@media (max-width: 576px) {
+
+  /* Match the inner container's small-screen side padding. */
+  .forum-nav__collapse.is-open {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+}
+
+@media (min-width: 992px) {
+  .forum-nav__collapse {
+    display: flex;
+    flex-basis: auto;
+  }
+
+  /* An .is-open left over from a narrower viewport must not keep the
+     mobile panel positioning on desktop (it outranks the rule above). */
+  .forum-nav__collapse.is-open {
+    position: static;
+    display: flex;
+    width: auto;
+    background-color: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .forum-nav__toggle-wrap {
+    display: none;
+  }
+}
+
+/* #forum-nav carried .me-auto .mt-2 .mt-lg-0 on top of the flex rule:
+   margin-right auto holds the nav left of the user actions. Below lg the
+   Bootstrap .navbar-nav was a column (flex-direction: column); the row
+   comes from .navbar-expand-lg at lg. */
+#forum-nav,
+.forum-nav {
+  margin-right: auto;
+  /* margin-top: 0.5rem; */
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+@media (min-width: 992px) {
+
+  #forum-nav,
+  .forum-nav {
+    margin-top: 0;
+    flex-direction: row;
+  }
+}
+
+/* Guest theme row inside the mobile collapse (was .d-lg-none .mt-2 .pt-2
+   .border-top .border-secondary .border-opacity-25 on a Nav). */
+.forum-nav-mobile-guest {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--nav-border-secondary-25);
+}
+
+@media (min-width: 992px) {
+  .forum-nav-mobile-guest {
+    display: none;
+  }
+}
+
+.forum-nav__unread-dot {
   position: absolute;
   top: 5px;
   right: 11px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background-color: #f59e0b;
+  background-color: var(--forum-unread-dot);
   border: 2px solid var(--nav-bg);
   pointer-events: none;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
@@ -124,26 +424,179 @@
   align-items: center;
 }
 
+/* #forum-user-links carried .gap-2 .gap-md-3 .order-lg-3 .ms-auto: the
+   gap grows at md, margin-left auto pushes the actions right, and order 3
+   puts them after the collapse at lg (DOM order is title, actions,
+   collapse — the collapse is order 2 at lg via .forum-nav__collapse--left). */
+#forum-user-links,
+.forum-user-links {
+  gap: 0.5rem;
+  margin-left: auto;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+
+  #forum-user-links,
+  .forum-user-links {
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 992px) {
+
+  #forum-user-links,
+  .forum-user-links {
+    order: 3;
+  }
+
+  .forum-nav__collapse--left {
+    order: 2;
+  }
+}
+
+/* Maintenance badge: was Bootstrap Badge bg-warning text-dark + .d-none
+   .d-sm-flex .align-items-center .gap-1 .shadow-sm .px-2 .py-1 + inline
+   fontSize/letterSpacing. Display is none below sm, flex from sm.
+   Padding is the utility (.px-2 .py-1), NOT the .badge em padding — the
+   utility won on load order. */
 .forum-maintenance-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.25rem 0.5rem;
   font-size: 0.75rem;
   letter-spacing: 0.5px;
-  border-radius: 4px;
-  background-color: #ffc107;
-  color: #000000;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background-color: var(--nav-admin-color);
+  color: var(--nav-maintenance-text);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  white-space: nowrap;
 }
 
 .maintenance-pulse-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background-color: #000000;
+  background-color: var(--nav-maintenance-text);
   margin-right: 0.25rem;
   animation: pulse 1.5s infinite;
+}
+
+/* ── Navbar dropdowns: contextual delta over .ui-dropdown (ui.css) ──
+   The base look lives once in ui.css; here only what is specific to the
+   forum header: the desktop-only guest theme picker and the 32px avatar. */
+
+.ui-dropdown.forum-nav__theme-dropdown--persistent {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .ui-dropdown.forum-nav__theme-dropdown--persistent {
+    display: block;
+  }
+}
+
+.ui-avatar.forum-nav__avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.forum-nav__user-name {
+  font-weight: 600;
+  line-height: 1;
+  color: #f8f9fa;
+  display: none;
+}
+
+@media (min-width: 576px) {
+  .forum-nav__user-name {
+    display: inline-block;
+  }
+}
+
+/* Guest actions row + register pill (Button -> .ui-btn delta). */
+.forum-nav__guest-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.forum-nav__guest-login {
+  font-weight: 600;
+  color: #f8f9fa;
+  text-decoration: none;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.forum-nav__guest-login:hover,
+.forum-nav__guest-login:focus {
+  color: #f8f9fa;
+  text-decoration: none;
+}
+
+/* Register pill: .ui-btn base (--primary/--sm) + this context delta only. */
+.ui-btn.forum-nav__register-btn {
+  border-radius: 50rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  /* Bootstrap btn-sm as actually rendered (index.css overrides win):
+     .375rem vertical padding at font-size .875rem, font-weight 600 from
+     .btn-primary, radius 0.75rem from .btn overridden by .rounded-pill. */
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ui-btn.forum-nav__register-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+[data-theme='dark'] .ui-btn.forum-nav__register-btn {
+  font-weight: 700;
+}
+
+/* index.css light-primary fix inside .navbar ([data-theme='light']
+   .navbar .btn-primary): the register button was light gray there. */
+[data-theme='light'] .ui-btn.forum-nav__register-btn {
+  background-color: #f8f9fa;
+  border-color: #f8f9fa;
+  color: #212529;
+}
+
+[data-theme='light'] .ui-btn.forum-nav__register-btn:hover:not(:disabled) {
+  background-color: #e2e6ea;
+  border-color: #dae0e5;
+  color: #212529;
+}
+
+/* Neutral: index.css [data-theme='neutral'] .btn-primary overrode the
+   ui-btn primary tokens. */
+[data-theme='neutral'] .ui-btn.forum-nav__register-btn {
+  background-color: #8c7a6b;
+  border-color: #8c7a6b;
+}
+
+/* Guest theme triggers: was .text-light .opacity-75 .hover-opacity-100
+   on the icon / title row. The mobile toggle sat inside .nav, so it
+   carried the .nav-link padding (Bootstrap vars: 0.5rem 1rem). The base
+   .ui-icon-link already carries colour/opacity/hover; this is the delta. */
+.ui-icon-link.ui-icon-link--ghost {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
 }
 
 /* ── Banners & Status ───────────────────────────────────────── */
@@ -155,13 +608,80 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+/* Specificity note: this rule must beat the shared `#forum-status` /
+   `.forum-status-banner` block above (equal footing, later wins only if
+   it actually comes later — it does not for the maintenance strip, which
+   is why the padding reset is repeated with the ID selector the markup
+   carries). */
+#forum-status.maintenance-status-banner,
 .maintenance-status-banner {
   position: sticky;
-  top: 56px;
+  top: 52px;
   z-index: 900;
   background-color: var(--forum-status-maintenance-bg);
   color: var(--forum-status-maintenance-text);
   border: none;
+  /* Reference layout (owner 2026-12-10): a plain full-width red strip,
+     message flush LEFT, dismiss pinned to the right edge behind a
+     full-height divider. No banner padding of its own — the text and the
+     button carry theirs, so the divider runs edge to edge. */
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  text-align: left;
+  box-shadow: none;
+}
+
+/* Was Bootstrap .small .fw-medium: 0.875em / 500. */
+.forum-status-banner__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
+.forum-status-banner__dismiss {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.125rem;
+  border: none;
+  /* Full-height divider against the strip: translucent white reads on
+     the maintenance red in every theme without a new token. */
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.forum-status-banner__dismiss:hover,
+.forum-status-banner__dismiss:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The maintenance chip is a button (brings the dismissed banner back):
+   strip the native button chrome, keep the badge look EXACTLY. The full
+   `font: inherit` shorthand must NOT be used here — it resets the badge's
+   font-size/weight/letter-spacing to the navbar's inherited values and
+   the chip visibly thins out. Family only. */
+.forum-maintenance-badge--button {
+  border: none;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.forum-maintenance-badge--button:hover {
+  filter: brightness(1.08);
 }
 
 .forum-custom-footer {

@@ -394,11 +394,11 @@ func TestDesignForceRequiresAdmin(t *testing.T) {
 	}
 }
 
-// TestDesignForceRestrictedModeIgnoresMemberCustomTheme pins the restricted
-// mode (§5) in the snapshot resolve: while custom choice is forbidden, a
-// member's saved custom theme is ignored and the member resolves to the
-// forum default; a built-in member theme still applies, and a default that
-// IS the custom design keeps applying.
+// TestDesignForceRestrictedModeIgnoresMemberCustomTheme pins the no-choice
+// mode in the snapshot resolve: while theme choice is forbidden
+// (allowUserCustomDesign=false), a member's saved theme is ignored —
+// custom or built-in alike — and the member resolves to the forum default;
+// a default that IS a custom design keeps applying.
 func TestDesignForceRestrictedModeIgnoresMemberCustomTheme(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -434,11 +434,12 @@ func TestDesignForceRestrictedModeIgnoresMemberCustomTheme(t *testing.T) {
 		t.Fatalf("restriction on: activeDesign = %v, want the dark forum default", card)
 	}
 
-	// A built-in member theme is not a custom choice: it still applies.
+	// Theme choice is a master toggle: a saved BUILT-IN theme is ignored
+	// too while choice is off — the member resolves to the forum default.
 	setTestUserTheme(t, app, fixPlayerID, "light")
 	card = fetchSettingsActiveDesign(t, ts.URL, tokens["player"])
-	if card["kind"] != "default" || card["key"] != "light" {
-		t.Fatalf("restriction on, builtin theme: activeDesign = %v, want the light card", card)
+	if card["kind"] != "default" || card["key"] != "dark" {
+		t.Fatalf("restriction on, builtin theme: activeDesign = %v, want the dark forum default", card)
 	}
 
 	// The forum default itself is an admin-set design, not a member's

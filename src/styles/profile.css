@@ -4,6 +4,11 @@
  * `.ui-*` primitives from `src/styles/ui.css`. All colors come from theme
  * variables (`src/styles/theme-variables.css` / `src/index.css`).
  * Zero hex literals, zero !important, minimum font-size 14px (0.875rem).
+ *
+ * 2026-12-10: the public Preview is a vertical stack — hero header card
+ * (banner strip + overlapping avatar), stats card, segmented tab bar, then
+ * the active tab card. The About tab puts the BBCode bio first, then the
+ * personal-info list beside recent activity.
  */
 
 /* ── Shared page / state containers ──────────────────────────────────────── */
@@ -20,7 +25,6 @@
   max-width: var(--forum-max-width);
   margin-bottom: 20px;
   margin-inline: auto;
-  /* padding: 2.5rem 0.75rem; */
 }
 
 .profile-preview-page--embedded {
@@ -29,40 +33,32 @@
 }
 
 .profile-page-heading {
-  margin: 0 0 1.5rem;
+  margin: 1rem 0 1.5rem;
   font-size: 1.75rem;
   font-weight: 700;
   color: var(--text-color);
 }
 
-/* ── Preview 2-column grid ───────────────────────────────────────────────── */
-
-.profile-preview-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.5rem;
-  align-items: start;
+.profile-preview-stack {
+  gap: 1.25rem;
 }
 
-.profile-preview-grid--centered {
-  grid-template-columns: minmax(0, 420px);
-  justify-content: center;
-}
-
-@media (min-width: 992px) {
-  .profile-preview-grid:not(.profile-preview-grid--centered) {
-    grid-template-columns: 280px minmax(0, 1fr);
-  }
+.profile-preview-stack>* {
+  min-width: 0;
 }
 
 /* ── Profile Card overrides scoped under profile containers ──────────────── */
 
 .profile-preview-page .ui-card,
 #profile-dashboard .ui-card {
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   overflow: visible;
 }
 
+/* Section headers on the public preview are NOT dark slabs: the title sits
+   on the card surface (transparent header, hairline below, bold text title)
+   like the redesign mockup. The dashboard keeps the legacy dark header bar
+   via `--profile-card-header-bg` — only the preview surface is restyled. */
 .profile-preview-page .ui-card__header,
 #profile-dashboard .ui-card__header {
   display: flex;
@@ -70,14 +66,21 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
-  background-color: var(--profile-card-header-bg);
-  color: var(--profile-card-header-text);
-  border-radius: 0.75rem 0.75rem 0 0;
-  padding: 1rem 1.25rem;
+  background-color: transparent;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+  padding: 0.5rem 1rem;
+  min-height: 55px;
 }
 
-.profile-preview-page .ui-card__header .ui-card__title,
-.profile-preview-page .ui-card__header .ui-muted,
+.profile-preview-page .ui-card__header .ui-card__title {
+  color: var(--text-color);
+}
+
+.profile-preview-page .ui-card__header .ui-muted {
+  color: var(--secondary-color);
+}
+
 #profile-dashboard .ui-card__header .ui-card__title,
 #profile-dashboard .ui-card__header .ui-muted {
   color: var(--profile-card-header-text);
@@ -100,279 +103,529 @@
   border: 1px solid var(--danger-border);
 }
 
-/* ── Preview User Card (left column) ─────────────────────────────────────── */
+/* ── Preview hero header card ────────────────────────────────────────────── */
 
-.profile-user-card__body {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 1rem;
+/* The scoped `.profile-preview-page .ui-card { overflow: visible }` above
+   (0,2,0) outranks a bare `.profile-header-card` (0,1,0), so the banner's
+   square corners would paint over the card radius. Scope the clip the same
+   way, and round the banner itself as the second line of defence. */
+.profile-preview-page .profile-header-card,
+#profile-dashboard .profile-header-card {
+  overflow: hidden;
 }
 
-.profile-user-card__avatar-wrap {
+.profile-header-card__banner {
+  height: 190px;
+  background: var(--profile-hero-banner-bg);
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+  overflow: hidden;
+}
+
+.profile-header-card__banner-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Geometry: ONLY the avatar overlaps the banner strip. The nickname/role/
+   status block and the action buttons live entirely in the white area below
+   the banner, vertically centred in it. The row has a fixed height and the
+   text/buttons centre inside it (`align-items: center`); the avatar cell is
+   aligned to the START so the row height is not driven by the avatar, and
+   the avatar's negative top margin pulls just the avatar up across the
+   banner edge (its centre lands on the edge: 116px avatar, 58px pull-up,
+   minus the row's top padding). */
+.profile-header-card__main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 85px;
+  padding: 1rem 1.5rem;
+}
+
+.profile-header-card__avatar-wrap {
   flex-shrink: 0;
-  text-align: center;
+  align-self: start;
+  margin-top: -58px;
 }
 
-.profile-user-card__avatar {
-  width: 72px;
-  height: 72px;
+.profile-header-card__avatar {
+  width: 116px;
+  height: 116px;
+  display: block;
   border-radius: 50%;
   object-fit: cover;
-  border: 3px solid var(--border-color);
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  border: 4px solid var(--profile-hero-avatar-ring);
+  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.18);
 }
 
-.profile-user-card__info {
-  flex: 1 1 auto;
+.profile-header-card__identity {
   min-width: 0;
-  width: 100%;
 }
 
-.profile-user-card__identity {
-  margin-bottom: 0.5rem;
-}
-
-.profile-user-card__deleted-wrap {
+.profile-header-card__name-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  text-align: center;
-  gap: 0.5rem;
+  gap: 0.65rem;
+  flex-wrap: wrap;
 }
 
-.profile-user-card__nickname {
-  margin: 0 0 0.25rem;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--text-color);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-user-card__status {
+.profile-header-card__nickname {
   margin: 0;
-  font-size: 0.875rem;
-  color: var(--secondary-color);
-  word-break: break-word;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-color);
   overflow-wrap: anywhere;
 }
 
-.profile-header-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 0.65rem;
+.profile-header-card__role-badge {
+  flex-shrink: 0;
 }
 
-.profile-header-actions__dm {
-  border-radius: 20px;
-  padding: 0.35rem 1rem;
-}
-
-.profile-user-card__stats {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 0.75rem 1.25rem;
-  align-items: center;
-  border-top: 1px solid var(--border-color);
-  padding-top: 0.5rem;
-  margin-top: 0.25rem;
-}
-
-.profile-user-card__stat {
-  text-align: left;
-}
-
-/* Post counters stack vertically: messages on top, game posts under them.
-   Reputation stays a separate item, so it keeps its place — and a future
-   currency line will go under reputation, not under the counters. */
-.profile-user-card__stat-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.profile-user-card__stat--end {
-  text-align: left;
-}
-
-.profile-user-card__stat-label {
-  display: block;
-  font-size: 0.875rem;
-  color: var(--secondary-color);
-}
-
-.profile-user-card__stat-value {
-  font-weight: 700;
+.profile-header-card__status {
+  margin: 0.35rem 0 0;
   font-size: 1rem;
-  color: var(--text-color);
-}
-
-.profile-user-card__rep-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.35rem;
-}
-
-.profile-user-card__rep-value {
-  font-weight: 700;
-  color: var(--profile-accent-color);
-}
-
-.profile-user-card__vote-btns {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.profile-user-card__vote-btn {
-  min-width: 26px;
-  padding: 0.15rem 0.45rem;
-  font-size: 0.875rem;
-  line-height: 1.2;
-}
-
-.profile-user-card__role {
-  margin-top: 0.65rem;
-  text-align: left;
-}
-
-.profile-user-card__role-label {
-  display: block;
-  margin-bottom: 0.25rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--secondary-color);
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 380px) {
-  .profile-user-card__body {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-
-  .profile-user-card__info,
-  .profile-user-card__role,
-  .profile-user-card__stat,
-  .profile-user-card__stat--end {
-    text-align: center;
-  }
-
-  .profile-user-card__stats,
-  .profile-user-card__rep-row,
-  .profile-header-actions {
-    justify-content: center;
-    align-items: center;
-  }
-}
-
-@media (min-width: 992px) {
-  .profile-user-card__body {
-    display: block;
-    text-align: center;
-  }
-
-  .profile-user-card__avatar-wrap {
-    margin-bottom: 0.75rem;
-  }
-
-  .profile-user-card__avatar {
-    width: 110px;
-    height: 110px;
-    display: block;
-    margin: 0 auto;
-  }
-
-  .profile-user-card__identity {
-    margin-bottom: 1rem;
-    text-align: center;
-  }
-
-  .profile-header-actions {
-    align-items: center;
-  }
-
-  .profile-user-card__stats {
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  .profile-user-card__stat--end {
-    text-align: right;
-  }
-
-  .profile-user-card__rep-row {
-    justify-content: flex-end;
-  }
-
-  .profile-user-card__role {
-    text-align: center;
-  }
-}
-
-/* ── Preview Tabs Navigation ─────────────────────────────────────────────── */
-
-.profile-tabs {
+.profile-header-card__side {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  border-bottom: 2px solid var(--border-color);
-  margin-bottom: 1.5rem;
+  align-items: center;
+  gap: 0.65rem;
 }
 
-.profile-tabs__tab {
-  background: transparent;
+.profile-header-card__side .profile-header-actions {
+  margin-bottom: 0;
+}
+
+.profile-header-actions__btn {
+  padding: 0.5rem 1.05rem;
+  font-size: 0.95rem;
+}
+
+/* Same fixed-glyph rule as the preview tabs: in the narrow header column
+   the label must never squeeze the button icon (Lucide <svg> shrinks by
+   default in a flex row). */
+.profile-header-actions__icon {
+  flex-shrink: 0;
+}
+
+/* The edit/moderate button carries two visual labels — full wording on
+   wider screens, the short one (no "profile" tail) in the mobile header —
+   plus a visually-hidden full label for assistive tech. */
+.profile-header-actions__label--short {
+  display: none;
+}
+
+.profile-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
   border: 0;
-  border-bottom: 3.5px solid transparent;
-  padding: 0.8rem 1.5rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--text-color);
-  opacity: 0.7;
-  cursor: pointer;
-  transition: opacity 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-.profile-tabs__tab:hover {
-  opacity: 1;
-  color: var(--primary-color);
-}
-
-.profile-tabs__tab.is-active {
-  opacity: 1;
-  color: var(--profile-tab-active-color);
-  border-bottom-color: var(--profile-tab-active-color);
 }
 
 @media (max-width: 768px) {
-  .profile-tabs__tab {
-    padding: 0.65rem 1rem;
-    font-size: 0.95rem;
+  .profile-header-actions__label--full {
+    display: none;
+  }
+
+  .profile-header-actions__label--short {
+    display: inline;
   }
 }
 
-/* ── Preview About Tab ───────────────────────────────────────────────────── */
+/* Tablet (769–991px): the header actions stack vertically in the right-hand
+   column instead of sitting in a row. Side by side they eat ~340px of the
+   identity column at tablet widths — the nickname/status block gets
+   squeezed ("Ангел по соседству" wrapping after two words). One column
+   keeps the widest button's width, so the identity block reclaims the rest
+   of the row; buttons stretch to the column width so the pair reads as one
+   tidy stack. Phones keep their own layout below the nickname, desktops
+   keep the row. */
+@media (min-width: 769px) and (max-width: 991px) {
+  .profile-header-card__side .profile-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
 
-.profile-about-section {
-  margin-bottom: 1.5rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--border-color);
+  .profile-header-actions__btn {
+    justify-content: center;
+    white-space: nowrap;
+  }
 }
 
-.profile-about-section--last {
-  margin-bottom: 0;
-  padding-bottom: 0;
-  border-bottom: 0;
+/* Reputation vote controls live on the reputation stat tile now
+   (ProfileStatsCard), not in the header. */
+.profile-stats-card__vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.profile-stats-card__vote-btn {
+  min-width: 30px;
+  padding: 0.2rem 0.45rem;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+@media (max-width: 768px) {
+  .profile-header-card__banner {
+    height: 130px;
+  }
+
+  /* Same geometry as desktop: only the avatar overlaps the banner; the
+     nickname/status block and the buttons below it sit in the white area.
+     The buttons stay in the identity column (left edge aligned with the
+     nickname), wrapping only when the two cannot fit side by side. */
+  .profile-header-card__main {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.55rem 0.9rem;
+    min-height: 92px;
+    padding: 1rem 1rem;
+  }
+
+  .profile-header-card__avatar-wrap {
+    margin-top: -42px;
+  }
+
+  .profile-header-card__avatar {
+    width: 84px;
+    height: 84px;
+  }
+
+  .profile-header-card__nickname {
+    font-size: 1.4rem;
+  }
+
+  .profile-header-card__side {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .profile-header-card__side .profile-header-actions {
+    flex-wrap: wrap;
+  }
+
+  /* The button row makes the grid two rows tall, so `align-items: center`
+     would centre the nickname inside ROW 1 only. Pin the identity block to
+     the top of its cell and offset it by the slack between the fixed row
+     height (92px) and the nickname block (~56px at this size): the nickname
+     then sits at the centre of the white area above the buttons. */
+  .profile-header-card__identity {
+    align-self: start;
+  }
+}
+
+/* ── Preview stats card ──────────────────────────────────────────────────── */
+
+.profile-stats-card__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  padding: 1rem;
+}
+
+@media (min-width: 992px) {
+  .profile-stats-card__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    padding: 1.1rem 1.25rem 1.25rem;
+  }
+}
+
+.profile-stats-card__tile {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.8rem 0.85rem;
+  background-color: var(--profile-stat-tile-bg);
+  border: 1px solid var(--profile-stat-tile-border);
+  border-radius: var(--card-radius);
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
+  .profile-stats-card__tile {
+    gap: 0.8rem;
+    padding: 0.95rem 1rem;
+  }
+}
+
+.profile-stats-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background-color: var(--profile-stat-icon-bg);
+  color: var(--profile-stat-icon-color);
+}
+
+@media (min-width: 992px) {
+  .profile-stats-card__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+}
+
+.profile-stats-card__texts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile-stats-card__value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-color);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (min-width: 992px) {
+  .profile-stats-card__value {
+    font-size: 1.25rem;
+  }
+}
+
+.profile-stats-card__label {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+  /* WRAP, never ellipsize: a label must stay readable — the tile simply
+     grows a second row (grid stretch keeps the row-mate the same height). */
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+/* Narrow screens — three steps:
+     phone (<768px)    — single-column list, one full-width row per counter;
+     tablet (768–991px) — 2×2 grid;
+     desktop (>=992px)  — four across (the min-width: 992px rules above).
+   Four-across needs ~900px of card width before the reputation tile
+   (icon + value + label + vote buttons) stops breaking "Reputation"
+   mid-word. On a phone even two-across is too cramped (~130px tiles), so
+   full-width rows give every label its own line there. Tiles stay compact
+   below desktop; the vote controls keep their fixed size at the row's end. */
+@media (max-width: 991px) {
+  .profile-stats-card__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.95rem;
+    gap: 0.6rem;
+  }
+
+  .profile-stats-card__tile {
+    gap: 0.6rem;
+    padding: 0.7rem 0.8rem;
+  }
+
+  .profile-stats-card__icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .profile-stats-card__icon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .profile-stats-card__value {
+    font-size: 1.08rem;
+  }
+
+  .profile-stats-card__label {
+    font-size: 0.85rem;
+  }
+
+  .profile-stats-card__vote-btn {
+    min-width: 26px;
+    padding: 0.15rem 0.35rem;
+  }
+}
+
+/* Phone: one column — a two-across tile (~130px at 360px) cannot hold
+   icon + value + label + vote buttons without breaking words. */
+@media (max-width: 767px) {
+  .profile-stats-card__grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .profile-stats-card__tile {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .profile-stats-card__label {
+    white-space: nowrap;
+  }
+}
+
+/* The reputation tile's vote controls squeeze hardest on narrow screens:
+   keep the buttons at a fixed size at the row's end. */
+.profile-stats-card__vote {
+  margin-left: auto;
+}
+
+/* ── Preview segmented tabs ──────────────────────────────────────────────── */
+
+.profile-segments {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  background-color: var(--profile-segment-bg);
+  border: 1px solid var(--profile-segment-border);
+  border-radius: var(--card-radius);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.profile-segments::-webkit-scrollbar {
+  display: none;
+}
+
+.profile-segments__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: calc(var(--card-radius) - 4px);
+  background: transparent;
+  color: var(--secondary-color);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  /* No nowrap on the tab itself: in the narrow grid the LABEL wraps to a
+     second line (span rule below) instead of forcing the icon to shrink. */
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* The tab icon is a fixed glyph — the label must never squeeze it. Lucide
+   renders an <svg> with width/height attributes; without flex-shrink: 0 the
+   flex row happily compresses it to a sliver when the text is long. */
+.profile-segments__tab>svg {
+  flex-shrink: 0;
+}
+
+.profile-segments__tab:hover {
+  color: var(--text-color);
+}
+
+.profile-segments__tab.is-active {
+  background-color: var(--profile-segment-active-bg);
+  color: var(--profile-segment-active-text);
+}
+
+/* Narrow screens: four labelled tabs cannot share one phone-width row, and
+   a sideways-scrolling strip hides the very tabs the visitor came for
+   (characters/reputation sit off-screen with no visible cue). Rebuild the
+   bar as a two-by-two grid instead: every tab gets the full cell width —
+   icon + label always fit, nothing scrolls, nothing is cut off. With fewer
+   than four tabs the grid simply has fewer rows (a lone tab spans both
+   columns), so the bar stays full-width at any tab count. */
+@media (max-width: 560px) {
+  .profile-segments {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .profile-segments__tab {
+    padding: 0.55rem 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  /* Long labels wrap onto a second line inside the cell — the icon keeps
+     its size (flex-shrink: 0 above) and the grid row stretches to fit. */
+  .profile-segments__tab>span {
+    min-width: 0;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+  }
+
+  .profile-segments__tab:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── Preview About tab ───────────────────────────────────────────────────── */
+
+.profile-about-stack {
+  gap: 1.25rem;
+}
+
+.profile-about-stack>* {
+  min-width: 0;
+}
+
+/* `.post-content` carries the post-card rhythm from topic-view.css
+   (1.5rem side padding, bottom margin) — the bio sits in a card body, so
+   those are reset here; typography stays the post one. */
+.profile-about-bio {
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--text-color);
+  padding: 0;
+  margin: 0;
+}
+
+/* Edit-dashboard bio preview: the Edit/Preview switch between the label and
+   the surface, and the framed preview box the unsaved bio renders into
+   (same .post-content/.profile-about-bio typography as the public card). */
+.profile-bio-mode-toggle {
+  margin-bottom: 0.5rem;
+}
+
+.profile-bio-preview {
+  border: 1px solid var(--border-color);
+  border-radius: var(--card-radius);
+  background-color: var(--card-bg);
+  padding: 1rem 1.25rem;
+  min-height: 160px;
+}
+
+.profile-bio-preview__empty {
+  margin: 0;
+}
+
+.profile-about-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 992px) {
+  .profile-about-columns {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+
+.profile-about-columns>* {
+  min-width: 0;
 }
 
 .profile-about-heading {
@@ -380,18 +633,130 @@
   align-items: center;
   gap: 0.5rem;
   margin: 0 0 1rem;
-  font-size: 0.875rem;
+  font-size: 0.95rem;
   font-weight: 700;
-  text-transform: uppercase;
+  color: var(--text-color);
+}
+
+.profile-about-info-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-about-info-row {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.profile-about-info-row:first-child {
+  padding-top: 0;
+}
+
+.profile-about-info-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.profile-about-info-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--secondary-color);
+}
+
+.profile-about-info-icon {
+  flex-shrink: 0;
+  color: var(--primary-color);
+  margin-top: 0.15rem;
+}
+
+.profile-about-info-value {
+  margin: 0.25rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-color);
+  overflow-wrap: anywhere;
+}
+
+
+.profile-about-activity__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.profile-about-activity__head .profile-about-heading {
+  margin-bottom: 0;
+}
+
+.profile-about-activity__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--secondary-color);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.profile-about-activity__all:hover {
   color: var(--primary-color);
 }
 
-.profile-about-bio {
-  font-size: 1.1rem;
-  line-height: 1.6;
-  white-space: pre-wrap;
+.profile-about-activity__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.profile-about-activity__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.profile-about-activity__item:first-child {
+  padding-top: 0;
+}
+
+.profile-about-activity__item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.profile-about-activity__text {
+  color: var(--link-color);
+  text-decoration: none;
   overflow-wrap: anywhere;
-  color: var(--text-color);
+}
+
+.profile-about-activity__text:hover {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+.profile-about-activity__time {
+  flex-shrink: 0;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+  white-space: nowrap;
+}
+
+.profile-about-activity__empty {
+  margin: 0;
+  color: var(--secondary-color);
+}
+
+.profile-about-activity__skeleton {
+  gap: 0.8rem;
 }
 
 .profile-grid-2 {
@@ -416,40 +781,116 @@
   width: 100%;
 }
 
-.profile-about-info-item {
+.profile-header-actions__btn {
+  padding: 0.5rem 1.05rem;
+  font-size: 0.95rem;
+}
+
+.profile-about-section {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.profile-about-section--last {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* ── Hero uploader (Edit Dashboard) ──────────────────────────────────────── */
+
+.profile-hero-uploader {
   display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   align-items: flex-start;
-  gap: 0.65rem;
 }
 
-.profile-about-info-icon {
-  margin-top: 0.2rem;
-  flex-shrink: 0;
-  color: var(--primary-color);
+.profile-hero-uploader__label {
+  font-weight: 600;
 }
 
-.profile-about-info-label {
+.profile-hero-uploader__preview {
+  width: 100%;
+  max-width: 560px;
+  height: 128px;
+  border-radius: var(--card-radius);
+  border: 1px solid var(--border-color);
+  background-color: var(--profile-stat-tile-bg);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-hero-uploader__img {
+  width: 100%;
+  height: 100%;
   display: block;
+  object-fit: cover;
+  object-position: center;
+}
+
+.profile-hero-uploader__empty {
+  padding: 0 1rem;
+  text-align: center;
   font-size: 0.875rem;
-  font-weight: 700;
-  text-transform: uppercase;
   color: var(--secondary-color);
 }
 
-.profile-about-info-value {
-  font-size: 1rem;
-  color: var(--text-color);
-  overflow-wrap: anywhere;
+.profile-hero-uploader__checking {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.profile-about-contacts {
-  color: var(--secondary-color);
-  font-size: 1rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.profile-hero-uploader__controls {
+  gap: 0.6rem;
+}
+
+.profile-hero-uploader__hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.profile-hero-uploader__urlrow {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  max-width: 560px;
+}
+
+.profile-hero-uploader__urlrow .ui-form__control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.profile-hero-uploader__file {
+  display: none;
+}
+
+.profile-hero-uploader__error {
+  font-size: 0.875rem;
+  color: var(--danger-text);
 }
 
 /* ── Character Showcase & Manager Grid ───────────────────────────────────── */
+
+/* The public Characters tab card: the shared .ui-card__body padding (1.5rem)
+   plus the grid gap made its frame noticeably airier than the neighbouring
+   preview cards (stats body and reputation rows sit on 1rem/1.25rem). This
+   section-only modifier pulls the body and the mask-grid gap down to the
+   stats card's 1rem rhythm. Scoped to the preview tab so the dashboard
+   characters manager (same inner markup) keeps its own spacing. */
+.profile-characters-card .ui-card__body {
+  padding: 1rem;
+}
+
+.profile-characters-card .profile-grid-2 {
+  gap: 1rem;
+}
 
 .profile-char-card {
   display: flex;
@@ -458,7 +899,7 @@
   padding: 0.85rem 1rem;
   background: var(--profile-inner-card-bg);
   border: 1px solid var(--profile-inner-card-border);
-  border-radius: 0.75rem;
+  border-radius: var(--card-radius);
   box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
 }
 
@@ -550,11 +991,11 @@
   align-items: center;
   padding: 0.65rem 1.25rem;
   background-color: var(--category-subtitle-bg);
-  color: var(--category-subtitle-text);
+  /* Quieter than the category subtitle strip: sentence case, semibold,
+     muted tone on the dark band (--profile-rep-head-text per theme). */
+  color: var(--profile-rep-head-text);
   font-size: 0.875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -563,6 +1004,7 @@
 }
 
 .profile-rep-row {
+  position: relative;
   display: grid;
   grid-template-columns: 150px 56px 160px 96px minmax(0, 1fr);
   gap: 0.75rem;
@@ -643,6 +1085,12 @@
   color: var(--primary-color);
 }
 
+/* Wide screens show the icon above; the 768px block swaps it for this
+   text (hidden here so the row height never changes). */
+.profile-rep-type-text {
+  display: none;
+}
+
 .profile-rep-value-badge {
   display: inline-flex;
   align-items: center;
@@ -721,16 +1169,34 @@
     font-weight: 700;
     color: var(--secondary-color);
   }
+
+  /* Type cell: words instead of the icon — the tooltip text itself
+     ("Topic title #12" for a post vote, "Profile" for a profile vote). */
+  .profile-rep-type-icon {
+    display: none;
+  }
+
+  .profile-rep-type-text {
+    display: inline;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* Row delete sits in the card's top-right corner instead of trailing
+     the stacked cells at the bottom; the row keeps clear of it. */
+  .profile-rep-row {
+    padding-right: 3.25rem;
+  }
+
+  .profile-rep-cell--delete {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 1;
+  }
 }
 
 /* ── Posts History Tab ───────────────────────────────────────────────────── */
-
-.profile-posts-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
 
 .profile-preview-page .ui-form__select.profile-posts-filter,
 #profile-dashboard .ui-form__select.profile-posts-filter {
@@ -777,7 +1243,7 @@
 }
 
 .profile-post-item__title:hover {
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .profile-post-item__sub {
@@ -806,7 +1272,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
-  margin-top: 0.5rem;
+  margin-top: 2rem;
 }
 
 .profile-dashboard-header__titles {
@@ -1026,6 +1492,21 @@
   margin-bottom: 1rem;
 }
 
+/* Expanded Telegram link block under its provider row (the widget mounts
+   full-width below the row when "Link Telegram" is pressed). */
+.profile-security-telegram-link {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.profile-security-telegram-link .ui-form__hint {
+  margin: 0;
+}
+
 .profile-security-panel {
   padding: 1rem;
   border-radius: 0.5rem;
@@ -1177,7 +1658,7 @@
   border-radius: 0.5rem;
   background-color: var(--card-bg);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  scrollbar-width: thin;
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 }
 
 .custom-select__group-label {

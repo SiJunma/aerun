@@ -2,6 +2,14 @@
  * A CSS ring by default (same look as the old .forum-view-spinner), or the
  * custom spinner image resolved for the active design. Colours only via
  * theme variables; the ring uses currentColor like the ring it replaces.
+ *
+ * Two shapes:
+ * - inline (default): the bare glyph, sized by --sm/--md/--lg, for buttons
+ *   and inline rows.
+ * - block: the ONE universal page/section loading state — a centred column,
+ *   spinner fixed at 56px, label under it. Pages and modal bodies render
+ *   <ForumSpinner variant="block" labelKey="..."/> instead of pairing a
+ *   glyph with hand-written text at some ad-hoc size.
  */
 
 .forum-spinner {
@@ -57,6 +65,38 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ── Block variant: the universal centred loading state ──────────────────
+   Fixed 56px spinner (regardless of the inline size prop), label below in
+   a centred column. The block itself is a full-width flex container, so it
+   centres in any parent without relying on inherited text-align. */
+.forum-spinner-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--loading-spinner-color);
+}
+
+.forum-spinner-block__glyph {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.forum-spinner-block__glyph .forum-spinner {
+  width: 56px;
+  height: 56px;
+}
+
+.forum-spinner-block__label {
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: var(--text-secondary, inherit);
 }
 
 /* Spacing helpers for the sites the spinner replaces (the old Bootstrap

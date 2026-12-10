@@ -84,15 +84,23 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 	// "no masks at all" rather than "no answer", and the counter is better
 	// absent than wrong.
 	payload := map[string]any{
-		"id":              record.Id,
-		"nickname":        record.GetString("nickname"),
-		"role":            profileRole(record),
-		"custom_role_id":  record.GetString("custom_role_id"),
-		"status":          record.GetString("status"),
-		"deleted":         isUserDeleted(record),
-		"verified":        record.GetBool("verified"),
-		"avatar":          record.GetString("avatar"),
-		"avatar_url":      record.GetString("avatar_url"),
+		"id":             record.Id,
+		"nickname":       record.GetString("nickname"),
+		"role":           profileRole(record),
+		"custom_role_id": record.GetString("custom_role_id"),
+		"status":         record.GetString("status"),
+		"deleted":        isUserDeleted(record),
+		"verified":       record.GetBool("verified"),
+		"avatar":         record.GetString("avatar"),
+		"avatar_url":     record.GetString("avatar_url"),
+		// The profile hero, in the same file-first split as the avatar (the
+		// `hero` file name lets the client build the /api/files URL itself,
+		// `hero_url` carries the stored or by-URL reference). Unlike the
+		// personal block below it is NOT login-gated: a banner is a public
+		// face picture, and a signed-out visitor's profile header still
+		// paints it.
+		"hero":            record.GetString("hero"),
+		"hero_url":        record.GetString("hero_url"),
 		"status_line":     record.GetString("status_line"),
 		"posts_count":     record.GetInt("posts_count"),
 		"game_post_count": record.GetInt("game_post_count"),

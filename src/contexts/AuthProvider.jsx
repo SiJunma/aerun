@@ -30,6 +30,8 @@ import { makeStorageKey, migrateLegacyGuestStorage } from '../utils/storageScope
 import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
+import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
+import { DESIGN_READY_EVENT, DesignProvider } from './DesignProvider';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 const AuthContext = createContext();
@@ -38,6 +40,12 @@ const FORUM_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
 export const useAuth = () => useContext(AuthContext);
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+
+// Sprint 6 no-flash budget. The preloader holds the app until the active
+// design has been resolved, its CSS injected and document.fonts settled;
+// this is only the fail-open ceiling for a slow/broken font or design
+// fetch, never the normal completion path.
+const DESIGN_READY_TIMEOUT_MS = 5000;
 
 // confirmedProfilePatch is what a CONFIRMED profile save writes back into the
 // auth store snapshot, and nothing else.
@@ -84,6 +92,26 @@ export const AuthProvider = ({ children }) => {
   // a returning member — a guest heartbeat, a guest /me resource and a guest
   // forum read that the member phase then has to duplicate or cancel.
   const [restored, setRestored] = useState(false);
+  // Gate admission (Sprint 2). null = bootstrap not decided yet — nothing
+  // may render the gate/full branch and no forum read may fire. true =
+  // behind the wall: ONLY the /gate bootstrap ran; full settings, forum
+  // state, presence, unread and realtime subscriptions all stay off.
+  // false = admitted: the full init (existing behaviour, unchanged).
+  const [gateMode, setGateMode] = useState(null);
+  // The fetched /gate payload, kept for the gate pages (Sprint 3/4 render
+  // from it: forum name, design card, gatePages config, providers).
+  const [gate, setGate] = useState(null);
+  // Mirror of gateMode for callbacks/effects that must read the latest
+  // value without re-subscribing (presence beat, recordActivity guards).
+  const gateModeRef = useRef(null);
+  gateModeRef.current = gateMode;
+  const gateRef = useRef(null);
+  gateRef.current = gate;
+  // Latest-settings mirror for callbacks that must read the flags without
+  // re-subscribing (the sign-in interstitial reads the boot snapshot here
+  // instead of closing over a stale `settings`).
+  const settingsRef = useRef(null);
+  settingsRef.current = settings;
 
   // Refresh the unread counters right away, with NO debounce of our own.
   // The 250ms debounce that used to stand here pushed the mark-read refresh
@@ -139,7 +167,18 @@ export const AuthProvider = ({ children }) => {
   // row, which carries the role; the effective permission set is that role narrowed
   // by account status, and only the command layer knows the narrowing. Keeping them
   // in one place is what lets `GET /roles` stop publishing the matrix.
-  const [effectivePermissions, setEffectivePermissions] = useState([]);
+  // The projection is tagged with the uid it was answered FOR. A bare array
+  // has no owner, so after an identity change (guest → admin sign-in) the
+  // previous holder's answer — guest rights, or an empty array — sat in
+  // state labelled as the NEW user's, and the maintenance eviction effect
+  // below read it as "signed in, not an admin" and signed the admin out
+  // (the empty-array guard only covers the instant before the FIRST answer,
+  // not a stale non-empty one). Every writer stamps the uid it asked about;
+  // readers compare it against the live user before trusting the list.
+  const [effectivePermissions, setEffectivePermissions] = useState({
+    uid: null,
+    permissions: [],
+  });
   // The STORED role, from the same /me projection the permissions above ride
   // on — one poll, both halves of "who is this caller". The profile row is a
   // server read too, but a boot-time one: a role a moderator changed in
@@ -324,8 +363,10 @@ export const AuthProvider = ({ children }) => {
       setPendingEmail(rec.pending_email || '');
       setIsPendingApproval(rec.status === 'pending');
       // …and the snapshot is corrected against the server, so nothing here is
-      // read-only for the rest of the session.
-      refreshOwnProfile(rec.id);
+      // read-only for the rest of the session. Behind the wall that refresh
+      // is a forum read (GET /users/{id}) the gate refuses — the one-shot
+      // /me at bootstrap already answered who this caller is.
+      if (gateModeRef.current !== true) refreshOwnProfile(rec.id);
     } else {
       setUser(null);
       setProfile(null);
@@ -393,28 +434,128 @@ export const AuthProvider = ({ children }) => {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // Load global settings
-    const unsubSettings = getGlobalSettings(data => {
-      if (data) setSettings(prev => ({ ...prev, ...data }));
-    });
+    // Gate bootstrap FIRST (Sprint 2): one /gate read decides admission.
+    // A caller behind the wall must never trigger the full snapshot fetch
+    // (the server would 403 it now — and a retry loop is worse than not
+    // asking), so the /settings + /roles subscriptions start only once
+    // admission is known. Failure of the bootstrap REQUEST itself falls
+    // back to the full subscription: a dead /gate route must not brick an
+    // open forum, and the full path is what every older server speaks.
+    let unsubSettings = () => {};
+    let unsubRoles = () => {};
+    let cancelled = false;
+    const startFullInit = () => {
+      if (cancelled) return;
+      unsubSettings = getGlobalSettings(data => {
+        if (data) setSettings(prev => ({ ...prev, ...data }));
+      });
+      unsubRoles = subscribeToRoles(r => {
+        if (r && r.length > 0) setRoles(r);
+      });
+    };
+    startFullInitRef.current = startFullInit;
+    (async () => {
+      let boot = null;
+      try {
+        boot = await fetchGateBootstrap();
+      } catch (err) {
+        console.warn('[AuthProvider] gate bootstrap failed; falling back to full settings', err);
+      }
+      if (cancelled) return;
+      if (!boot) {
+        setGateMode(false);
+        startFullInit();
+        return;
+      }
+      setGate(boot);
+      // The design card rides the bootstrap so gate pages paint in the
+      // forum design; keep it in settings.activeDesign until the full
+      // snapshot (with its own card) replaces it after admission.
+      if (boot.activeDesign) {
+        setSettings(prev => ({ ...prev, activeDesign: boot.activeDesign }));
+        // No announce here any more: DesignProvider is mounted around
+        // the preloader (see the return below), so it injects the
+        // bootstrap card's CSS/JS itself and dispatches
+        // DESIGN_READY_EVENT after its own fonts settle — the single
+        // dispatcher the preloader release waits on. (Post-verification
+        // brief: the previous self-announce fired before any CSS
+        // injection, so the preloader released into a font/background
+        // swap after first paint.)
+      }
+      // One /me read when the wall is up (or maintenance on) and a session
+      // exists: admission for a signed-in caller needs their status +
+      // permissions, which the auth-store snapshot alone cannot vouch
+      // for (it can be stale about a ban/approval that landed elsewhere).
+      // A guest needs no /me — the bootstrap says it all.
+      let admitted;
+      if (boot.whitelistMode || boot.maintenanceMode) {
+        const rec = pb.authStore.record;
+        if (rec?.id) {
+          let me = null;
+          try {
+            me = await sendApi('/api/aerun/me');
+          } catch {
+            me = null;
+          }
+          if (cancelled) return;
+          admitted = isAdmittedClient({
+            gate: boot,
+            status: me?.status || rec.status || '',
+            permissions: me?.permissions || [],
+          });
+          if (me) {
+            setEffectivePermissions({ uid: rec.id, permissions: me.permissions || [] });
+            setMeRole(me.role || '');
+          }
+        } else {
+          admitted = isAdmittedClient({ gate: boot });
+        }
+      } else {
+        // Open forum, no maintenance: everyone is admitted (pending
+        // spectates). Banned/deleted still are not — the snapshot status
+        // is enough for that one bit, and /me would only repeat it.
+        const rec = pb.authStore.record;
+        const status = rec?.status || '';
+        admitted = !(status === 'banned' || status === 'deleted');
+      }
+      if (cancelled) return;
+      setGateMode(!admitted);
+      if (admitted) startFullInit();
+    })();
 
-    // Subscribe to roles
-    const unsubRoles = subscribeToRoles(r => {
-      if (r && r.length > 0) setRoles(r);
-    });
-
-    // Finish preloader
-    const timer = setTimeout(() => {
+    // Finish the preloader (Sprint 6): DesignProvider dispatches
+    // DESIGN_READY_EVENT only after it has resolved the active design,
+    // injected/removed its CSS+JS nodes and awaited document.fonts.ready.
+    // The 5000ms timer below is not a second success path — it is the
+    // fail-open ceiling for a unavailable design/font request. Either way
+    // the cleanup removes both the listener and the timer.
+    let designTimer = null;
+    const finishLoading = () => {
+      if (cancelled) return;
+      window.removeEventListener(DESIGN_READY_EVENT, finishLoading);
+      if (designTimer) clearTimeout(designTimer);
       setLoading(false);
-    }, 600);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener(DESIGN_READY_EVENT, finishLoading);
+      designTimer = setTimeout(() => {
+        if (cancelled) return;
+        console.warn('[AuthProvider] design/fonts were not ready within 5000ms; rendering fail-open');
+        finishLoading();
+      }, DESIGN_READY_TIMEOUT_MS);
+    } else {
+      setLoading(false);
+    }
 
     return () => {
+      cancelled = true;
       unsubAuth();
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener(DESIGN_READY_EVENT, finishLoading);
+      if (designTimer) clearTimeout(designTimer);
       unsubSettings();
       unsubRoles();
-      clearTimeout(timer);
     };
   }, [syncUserFromAuthStore]);
 
@@ -431,15 +572,24 @@ export const AuthProvider = ({ children }) => {
     // settles is what made a returning member read /me twice (guest resource,
     // then the member one).
     if (!restored) return;
+    // Behind the wall the ONE-SHOT /me at bootstrap already answered; a
+    // 30s poll from the wall serves nobody and its guest branch would
+    // re-decide admission the gate already settled.
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false) return;
     const unsubscribe = subscribeToEffectivePermissions(user?.uid, (me) => {
       // null is the "not asked yet" value from the poll: keep whatever the
       // previous state was rather than locking every control.
       if (!me) return;
-      setEffectivePermissions(me.permissions || []);
+      // Stamped with the uid the poll asked about: a late answer for the
+      // PREVIOUS identity (guest poll settling after a sign-in) must not
+      // land as the new user's rights — the maintenance effect reads this
+      // projection as the signed-in user's own answer.
+      setEffectivePermissions({ uid: user?.uid || null, permissions: me.permissions || [] });
       setMeRole(me.role || '');
     });
     return unsubscribe;
-  }, [user?.uid, restored]);
+  }, [user?.uid, restored, gateMode]);
 
   // Legacy localStorage migration: once the session is settled and we have a uid,
   // move any data from the old unscoped key `aerun_readmap_${uid}` onto the new
@@ -450,6 +600,33 @@ export const AuthProvider = ({ children }) => {
     if (!restored || !user?.uid) return;
     migrateLegacyReadMap(user.uid);
   }, [restored, user?.uid]);
+
+  // One transition into full init (Sprint 2 step 4): a caller who was
+  // behind the wall at boot (guest on /login, pending on /pending) and
+  // gets admitted by a login/approval must enter the SAME full init as a
+  // cold open forum — full settings subscription included — without a
+  // reload and without re-fetching /gate. Re-deciding from the live
+  // identity + the cached bootstrap keeps one code path for boot and for
+  // the transition; startFullInitRef is the mount effect's starter.
+  const startFullInitRef = useRef(null);
+  useEffect(() => {
+    if (gateMode !== true) return;
+    const boot = gateRef.current;
+    if (!boot) return;
+    const admitted = isAdmittedClient({
+      gate: boot,
+      status: profile?.status || '',
+      // Only THIS user's projection answers admission; a stale one (guest
+      // poll from before the sign-in) must not decide an admin out.
+      permissions:
+        effectivePermissions.uid === user?.uid && effectivePermissions.permissions.length
+          ? effectivePermissions.permissions
+          : undefined,
+    });
+    if (!admitted) return;
+    setGateMode(false);
+    startFullInitRef.current?.();
+  }, [gateMode, user?.uid, profile?.status, effectivePermissions]);
 
   // Legacy guest-storage migration: once the session has settled, copy any
   // values left under the old unscoped keys (guest_id, guest_theme, language,
@@ -472,6 +649,13 @@ export const AuthProvider = ({ children }) => {
   const guestPresenceStartedRef = useRef(false);
   useEffect(() => {
     if (!restored) return;
+    // No presence behind the wall at all (plan, decision 3): no member
+    // beat, no guest beat, no anonymous counter. The server refuses both
+    // anyway; not sending is the client half of the same rule. The guard
+    // is `!== false`, not `=== true`: while the bootstrap is still in
+    // flight (gateMode null) restored effects must not beat either —
+    // the first heartbeat would land behind the wall.
+    if (gateMode !== false) return;
     if (user?.uid) {
       // A member beats as a member. The profile may still be null while the
       // first /me read is in flight — that must NOT fall through to the
@@ -483,7 +667,7 @@ export const AuthProvider = ({ children }) => {
     }
     guestPresenceStartedRef.current = true;
     return initRtdbGuestPresence(getOrCreateGuestId());
-  }, [user?.uid, restored, getOrCreateGuestId]);
+  }, [user?.uid, restored, getOrCreateGuestId, gateMode]);
 
   // Logging in ends the guest session: the guest_presence row goes, so a visitor
   // who registers or signs in is never counted as a guest (the heartbeat
@@ -534,8 +718,12 @@ export const AuthProvider = ({ children }) => {
   }, [user?.uid, restored]);
 
   useEffect(() => {
+    // The online list is forum data: behind the wall there is no one to
+    // list and /status no longer carries presence for this caller.
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false) return undefined;
     return subscribeToOnlineUsers(setActiveUsers);
-  }, []);
+  }, [gateMode]);
 
     // ONE counters subscription feeds four pieces of state: the DM totals, the
     // per-conversation detail TitleProvider also wants, the unread-topic badge, and
@@ -546,7 +734,10 @@ export const AuthProvider = ({ children }) => {
   // already carried, or two subscribers to one resource — which is the same
   // duplicate this module was built to make impossible.
   useEffect(() => {
-    if (!user?.uid) {
+    // Behind the wall there are no counters to read (and /me/unread-counts
+    // is the caller's own data the gate does not serve in this mode).
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false || !user?.uid) {
       setDmUnread({ total: 0, conversations: {}, topics: 0, notifications: 0 });
       setUnreadTopicsCount(0);
       return;
@@ -555,7 +746,7 @@ export const AuthProvider = ({ children }) => {
       setDmUnread(counts);
       setUnreadTopicsCount(counts.topics || 0);
     });
-  }, [user?.uid]);
+  }, [user?.uid, gateMode]);
 
   // Readmap subscription
   useEffect(() => {
@@ -628,8 +819,13 @@ export const AuthProvider = ({ children }) => {
     };
   }, [user?.uid, recordActivity]);
 
-  const loginWithGoogle = useCallback(async () => {
-    const authData = await pb.collection('users').authWithOAuth2({ provider: 'google' });
+  // finalizeProviderSignIn applies the Sprint 5 pending-identity steps
+  // (nickname, admin message, theme/language seed) after ANY provider
+  // sign-in — OAuth2 through PocketBase or Telegram through our own
+  // endpoint. The steps are provider-independent by design: the account
+  // already exists by the time they run, and the server fences each one
+  // (freshness window, stored-state checks) on its own terms.
+  const finalizeProviderSignIn = useCallback(async () => {
     const isRegistering = sessionStorage.getItem(makeStorageKey('is_registering', 'guest')) === 'true';
     const pendingNickname = sessionStorage.getItem(makeStorageKey('pending_nickname', 'guest'));
     if (isRegistering && pendingNickname && pendingNickname.trim()) {
@@ -641,6 +837,24 @@ export const AuthProvider = ({ children }) => {
         await pb.collection('users').authRefresh().catch(() => {});
       } catch (nickErr) {
         console.warn('[loginWithGoogle] could not apply pending nickname', nickErr);
+      }
+    }
+    // Deliver the step-1 “message to the admin” for a registration that
+    // went through a provider. The email path carries this in the register
+    // call; OAuth creates the account inside PocketBase, so the pending
+    // message used to be discarded here. Sprint 5 posts it exactly once
+    // (server-side freshness + flag) and never lets a failure block entry.
+    if (isRegistering) {
+      const pendingMessage = sessionStorage.getItem(makeStorageKey('pending_message', 'guest'));
+      if (pendingMessage && pendingMessage.trim()) {
+        try {
+          await sendApi('/api/aerun/auth/registration-message', {
+            method: 'POST',
+            body: { message: pendingMessage.trim() }
+          });
+        } catch (messageErr) {
+          console.warn('[loginWithGoogle] could not deliver pending registration message', messageErr);
+        }
       }
     }
     // One-time seed for a brand-new Google account (same contract as the
@@ -689,8 +903,133 @@ export const AuthProvider = ({ children }) => {
       removeRtdbGuestPresence(guestId);
     }
     syncUserFromAuthStore();
-    return authData;
   }, [syncUserFromAuthStore, settings]);
+
+  // THE SIGN-IN INTERSTITIAL (owner ruling 2026-12-10).
+  //
+  // Runs in the same tick the credentials land (right after
+  // syncUserFromAuthStore in every login entry point), BEFORE any render
+  // could paint member chrome: a banned account, and during maintenance a
+  // non-admin account, is evicted immediately —
+  //   banned:            logout + banned_logout flag + ban details, so the
+  //                      next mount shows the modal (wall off) or lands on
+  //                      /banned with the details already in storage;
+  //   maintenance, wall off, non-admin:
+  //                      logout + maintenance_logout flag (the modal);
+  //   maintenance, wall on, non-admin:
+  //                      logout + maintenance_wall flag (the page, which
+  //                      already carries the explanation; the flag arms
+  //                      the one-shot modal on top of it).
+  // Admins (ADMIN_ACCESS) pass everywhere; guests never reach this (no
+  // session). The /me read is the authority — the auth-store snapshot can
+  // be stale about a ban that landed elsewhere — and it is the ONLY read:
+  // every forum endpoint stays untouched until admission is decided.
+  //
+  // The eviction effects below remain as the mid-session backstop (an
+  // admin bans / maintenance starts while the member sits on the forum);
+  // they only run while a session genuinely exists, so a discarded sign-in
+  // never re-fires them.
+  //
+  // `logout` is declared BELOW this callback, so the eviction goes through
+  // a ref mirror (logoutRef, assigned right after logout's declaration) —
+  // referencing the const here hits the temporal dead zone on first render
+  // ("Cannot access 'logout' before initialization"), the same trap the
+  // maintenance effect already dodges for hasPermission.
+  const logoutRef = useRef(null);
+  const enforceSignInInterstitial = useCallback(async () => {
+    const rec = pb.authStore.record;
+    if (!rec?.id) return;
+    let me = null;
+    try {
+      me = await sendApi('/api/aerun/me');
+    } catch {
+      me = null;
+    }
+    // The token may have been cleared by a concurrent sign-out while /me
+    // was in flight; never evict (or clear flags for) a session that is
+    // no longer the one we read.
+    if (pb.authStore.record?.id !== rec.id) return;
+    const status = me?.status || rec.status || '';
+    // A failed /me read (`me === null`) is UNKNOWN, not "no rights": the
+    // fallback `me?.permissions || []` used to read a network hiccup as a
+    // signed-in non-admin and sign ADMINS out during maintenance (the
+    // reported ejection). Only an answered read may judge admin-ness; an
+    // unanswered one leaves the decision to the poll that follows, whose
+    // owner-tagged projection the eviction effect waits for.
+    const permissionsKnown = me !== null && Array.isArray(me.permissions);
+    const permissions = permissionsKnown ? me.permissions : [];
+    const isAdminAccess = Array.isArray(permissions) && permissions.includes(PERMISSIONS.ADMIN_ACCESS);
+    // Publish the projection NOW, in the login tick, tagged with THIS
+    // user's uid: the mid-session maintenance effect below reads it, and
+    // until the poll subscription answers it must say whose answer it is —
+    // an untagged guest answer was read as the admin's own (see the state
+    // declaration). Same one-shot shape as the bootstrap read at boot.
+    if (me) {
+      setEffectivePermissions({ uid: rec.id, permissions: me.permissions || [] });
+      setMeRole(me.role || '');
+    }
+    const boot = gateRef.current;
+    const maintenanceOn = boot?.maintenanceMode ?? settingsRef.current?.maintenanceMode;
+    const whitelistOn = boot?.whitelistMode ?? settingsRef.current?.whitelistMode;
+
+    if (status === 'banned') {
+      try {
+        sessionStorage.setItem(makeStorageKey('banned_logout', 'guest'), 'true');
+        sessionStorage.setItem(makeStorageKey('ban_details', 'guest'), JSON.stringify({
+          reason: me?.banReason || rec.ban_reason || '',
+          until: me?.banUntil || rec.ban_until || '',
+        }));
+      } catch { /* private mode: the page/modal still explain generically */ }
+      await logoutRef.current?.(true);
+      return;
+    }
+    // The ban above judges from the snapshot status too, so a failed /me
+    // cannot hide it; the maintenance branch judges ADMIN-ness, which only
+    // /me can answer — an unanswered read must not evict (see above).
+    if (maintenanceOn && permissionsKnown && !isAdminAccess) {
+      try {
+        if (whitelistOn) {
+          sessionStorage.setItem(makeStorageKey('maintenance_wall', 'guest'), 'true');
+        } else {
+          sessionStorage.setItem(makeStorageKey('maintenance_logout', 'guest'), 'true');
+        }
+      } catch { /* private mode */ }
+      // A maintenance eviction is a real departure: the server leave runs
+      // (the route is ungated — this caller is precisely the one the gate
+      // refuses), so the account leaves "online now" with the session.
+      await logoutRef.current?.();
+    }
+  }, []);
+
+  // loginWithProvider signs in through any PocketBase OAuth2 provider in
+  // the catalog (Sprint 7). Telegram is NOT one — it has no PocketBase
+  // provider and goes through loginWithTelegram below.
+  const loginWithProvider = useCallback(async (providerId) => {
+    const authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
+    await finalizeProviderSignIn();
+    await enforceSignInInterstitial();
+    return authData;
+  }, [finalizeProviderSignIn, enforceSignInInterstitial]);
+
+  const loginWithGoogle = useCallback(async () => loginWithProvider('google'), [loginWithProvider]);
+
+  // loginWithTelegram completes a Telegram Login Widget sign-in: the
+  // widget payload goes to our endpoint (hash verified server-side), the
+  // returned token lands in the auth store, and the SAME finalize as
+  // OAuth applies the pending identity steps.
+  const loginWithTelegram = useCallback(async (widgetData) => {
+    const res = await sendApi('/api/aerun/auth/telegram', {
+      method: 'POST',
+      body: widgetData,
+    });
+    if (!res?.token) {
+      throw new Error('Telegram sign-in did not return a session token');
+    }
+    pb.authStore.save(res.token, res.record || null);
+    await finalizeProviderSignIn();
+    await enforceSignInInterstitial();
+    return res;
+  }, [finalizeProviderSignIn, enforceSignInInterstitial]);
 
   const registerWithEmail = useCallback(async (email, password, nickname = '', adminMessage = '', initialSettings = {}) => {
     const res = await sendApi('/api/aerun/auth/register', {
@@ -727,8 +1066,16 @@ export const AuthProvider = ({ children }) => {
       removeRtdbGuestPresence(guestId);
     }
     syncUserFromAuthStore();
+    // Sign-in interstitial (owner ruling 2026-12-10): a banned account is
+    // evicted HERE, in the same tick the credentials land — never after a
+    // render as a member. syncUserFromAuthStore already published the
+    // banned profile to state (and kicked refreshOwnProfile); the effect
+    // below would catch it a render later, but by then the forum shell
+    // could already have painted member chrome off the auth store. The
+    // eviction effects stay as the mid-session backstop.
+    await enforceSignInInterstitial();
     return authData;
-  }, [syncUserFromAuthStore]);
+  }, [syncUserFromAuthStore, enforceSignInInterstitial]);
 
   const resetPassword = useCallback(async (email) => {
     return await pb.collection('users').requestPasswordReset(email);
@@ -778,15 +1125,23 @@ export const AuthProvider = ({ children }) => {
     }
   }, [syncUserFromAuthStore, toOwnProfile]);
 
+  // `skipPresenceCleanup` keeps its historical meaning for the ban/delete
+  // evictions: skip the SERVER leave (the admin command already evicted
+  // the account server-side), but still stop the local heartbeat — the
+  // emergency sign-outs used to skip this too, and the tab kept beating
+  // as a member after the session was gone.
   const logout = useCallback(async (skipPresenceCleanup = false) => {
     const uid = user?.uid;
-    if (uid && !skipPresenceCleanup) {
+    if (uid) {
       // The sign-out click is the last activity: stamp last_seen with it
       // (instant update on logout, §1 п.3), before the leave call goes out.
+      // The leave itself is best-effort inside setRtdbOffline and always
+      // runs before the authStore is cleared below — an emergency eviction
+      // (maintenance) is a presence departure like any sign-out.
       const now = Date.now();
       lastActivityRef.current = now;
       setLastActivityAt(now);
-      await setRtdbOffline(uid, true);
+      await setRtdbOffline(uid, true, { skipServerLeave: skipPresenceCleanup });
     }
     // No cache to wipe here any more. The DM local cache existed so one member's
     // private messages could not be read by the next person to sign in on this
@@ -794,6 +1149,7 @@ export const AuthProvider = ({ children }) => {
     pb.authStore.clear();
     syncUserFromAuthStore();
   }, [user?.uid, syncUserFromAuthStore]);
+  logoutRef.current = logout;
 
   // updateSettings saves `users.settings`, and returns the object the SERVER
   // ended up storing.
@@ -858,10 +1214,11 @@ export const AuthProvider = ({ children }) => {
   // logout, when no uid is available — a uid-scoped write would never be
   // read, and the member would be evicted silently again.
   //
-  // `logout(true)` skips presence cleanup deliberately: a banned account has
-  // already lost every permission, so setRtdbOffline would be a
-  // permission-denied write whose only output is the error loop e746c09 also
-  // had to dodge.
+  // `logout(true)` skips only the SERVER presence leave deliberately: the
+  // banning command already evicted the account from the online map
+  // server-side (admin_users.go), and a banned caller is admitted nowhere,
+  // so a client leave could only add a refused write and the error loop
+  // e746c09 also had to dodge. The local heartbeat stop still runs.
   //
   // No re-entrancy latch on purpose (the legacy effect had none either): logout
   // clears the auth store, `pb.authStore.onChange` hands that to
@@ -871,8 +1228,78 @@ export const AuthProvider = ({ children }) => {
     if (!user || !profile || loading) return;
     if (profile.status !== 'banned') return;
     sessionStorage.setItem(makeStorageKey('banned_logout', 'guest'), 'true');
+    // Details for the modal / /banned page — written here too, not only at
+    // sign-in, so a mid-session ban carries the same explanation. The
+    // profile row is a forum read the server may already refuse for a
+    // banned caller; rec.ban_* on the auth-store snapshot is the fallback
+    // and /me (attempted below by the interstitial path) is authoritative.
+    try {
+      const rec = pb.authStore.record;
+      sessionStorage.setItem(makeStorageKey('ban_details', 'guest'), JSON.stringify({
+        reason: rec?.ban_reason || '',
+        until: rec?.ban_until || '',
+      }));
+    } catch { /* private mode */ }
     logout(true);
   }, [user, profile, loading, logout]);
+
+  // MAINTENANCE EVICTION (owner ruling 2026-12-10, matrix in PROJECT_SPEC).
+  //
+  // When an admin switches maintenance ON mid-session, a signed-in
+  // non-admin is signed OUT (the account is not punished — the forum is
+  // closed to members) with the one-shot maintenance modal flag; behind
+  // the wall the membership lands on /maintenance (flag maintenance_wall,
+  // which still arms the modal once). Admins (ADMIN_ACCESS) stay. A GUEST
+  // is untouched: with the wall off they keep spectating the public part
+  // (the server admits guest reads — gate.go), with the wall on they are
+  // already on a gate page by routing. ProtectedRoute's gate 2 mirrors
+  // the routing half; this effect owns the sign-out and the flag.
+  const maintenanceEvictedRef = useRef(false);
+  useEffect(() => {
+    if (!user || !profile || loading) return;
+    const maintenanceOn = gate?.maintenanceMode ?? settings.maintenanceMode;
+    if (!maintenanceOn) {
+      maintenanceEvictedRef.current = false;
+      return;
+    }
+    // ADMIN_ACCESS is read from the effective-permissions projection
+    // directly, NOT via hasPermission(): that callback is declared far
+    // below this effect (line ~1756), and referencing it here — even only
+    // in the deps array — hits the temporal dead zone on render. The
+    // projection is the same server answer hasPermission reads, so the
+    // check means exactly the same thing.
+    //
+    // The projection must belong to THIS user before it may judge them.
+    // Two shapes of "not answered yet" both wait here: an empty list (the
+    // one-shot /me answered with no permissions, or nothing has answered
+    // at all), and a list tagged with a DIFFERENT uid (the guest poll's
+    // answer, still in state from before this sign-in — evicting on it is
+    // what signed ADMINS out: the admin's own answer had not landed, but
+    // the guest's non-empty one had, and read as "signed in, not admin").
+    // Wait for this user's own non-empty answer; the interstitial already
+    // evicts a genuine non-admin in the login tick.
+    if (effectivePermissions.uid !== user.uid) return;
+    if (effectivePermissions.permissions.length === 0) return;
+    if (effectivePermissions.permissions.includes(PERMISSIONS.ADMIN_ACCESS)) return;
+    if (maintenanceEvictedRef.current) return;
+    maintenanceEvictedRef.current = true;
+    try {
+      const whitelistOn = gate?.whitelistMode ?? settings.whitelistMode;
+      sessionStorage.setItem(
+        makeStorageKey(whitelistOn ? 'maintenance_wall' : 'maintenance_logout', 'guest'),
+        'true',
+      );
+    } catch {
+      // sessionStorage unavailable (private mode): the modal simply
+      // never arms; the /maintenance page explains itself from the
+      // bootstrap flags anyway.
+    }
+    // Full logout (server presence leave included): this account is still
+    // authenticated, it is only no longer admitted — the leave route is
+    // ungated for exactly that caller, and skipping it left the evicted
+    // member in "online now" for a full presenceTTL.
+    logout();
+  }, [user, profile, loading, gate, settings.maintenanceMode, settings.whitelistMode, effectivePermissions, logout]);
 
   // THE DELETED-MEMBER EVICTION.
   //
@@ -892,9 +1319,10 @@ export const AuthProvider = ({ children }) => {
   // the page transitions in between. Guest-scoped, not uid-scoped — same reason
   // as the ban flag above, and the same key `pocketbase.js` writes on a dead session.
   //
-  // `logout(true)` skips the presence cleanup: the account has lost every
-  // permission, so the offline write would be a permission-denied request
-  // whose only output is an error loop.
+  // `logout(true)` skips only the SERVER presence leave: the delete command
+  // already evicted the account server-side, and a deleted caller's token
+  // no longer verifies — the client call could only fail. The local
+  // heartbeat stop still runs.
   useEffect(() => {
     if (!user || !profile || loading) return;
     if (profile.status !== 'deleted') return;
@@ -929,6 +1357,23 @@ export const AuthProvider = ({ children }) => {
     setProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
   }, [user]);
 
+  // applyOwnHeroUrl is applyOwnAvatarUrl for the profile hero: the confirmed
+  // /api/files path (or external URL) from the upload/delete response is
+  // written into the auth-store snapshot and profile state, so the edit form
+  // (seeded from `profile`) and the public preview (seeded from the same
+  // profile read) both show the new banner instead of the pre-upload value.
+  // The cache is invalidated first for the same reason as the avatar's.
+  const applyOwnHeroUrl = useCallback((heroUrl) => {
+    if (!user) return;
+    const next = heroUrl || '';
+    invalidateUserProfileCache(user.uid);
+    const record = pb.authStore.record;
+    if (record) {
+      pb.authStore.save(pb.authStore.token, { ...record, hero_url: next });
+    }
+    setProfile(prev => (prev ? { ...prev, hero_url: next } : prev));
+  }, [user]);
+
   // updateProfile saves the profile form.
   //
   // It used to merge everything into local state and call nothing for your own
@@ -958,12 +1403,12 @@ export const AuthProvider = ({ children }) => {
     // Holds the settings object the server stored, so the optimistic merge below
     // can adopt it instead of the form's partial one.
     let savedSettings = null;
-    // `avatar_url` is in this list ONLY for a staged by-URL avatar:
+    // `avatar_url`/`hero_url` are in this list ONLY for a staged by-URL picture:
     // ProfilePage adds it from pendingAvatarUrl (a remote URL the server
     // validates and stores), never from the account form — the form carries
     // the RESOLVED absolute URL, and sending that would write it over the
     // stored file path. A file avatar never arrives here; its PUT is the save.
-    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts', 'avatar_url']) {
+    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts', 'avatar_url', 'hero_url']) {
       if (rest[key] !== undefined) body[key] = rest[key];
     }
 
@@ -1112,6 +1557,13 @@ export const AuthProvider = ({ children }) => {
   const forumRefreshQueuedRef = useRef(false);
 
   const refreshForumState = useCallback(async (force = false, showLoading = false) => {
+    // The one choke point for forum reads. Refuse unless the gate has
+    // DECIDED admission (gateMode === false): at null the bootstrap has
+    // not landed yet, so asking is exactly the cold-start leak (restored
+    // effects firing before the /gate answer), and at true the wall
+    // refuses anyway. Every caller — effects here, pages via context —
+    // is covered by this one check instead of a guard per call site.
+    if (gateModeRef.current !== false) return;
     const now = Date.now();
     if (!force && now - lastForumRefreshTimeRef.current < FORUM_REFRESH_COOLDOWN_MS) {
       return;
@@ -1180,8 +1632,14 @@ export const AuthProvider = ({ children }) => {
     // The restore gate keeps the '||' pre-restore key from firing a read that
     // the real identity then has to repeat.
     if (!restored) return;
+    // Behind the wall the forum index/stats are refused server-side; do
+    // not ask at all (a 403 here would only paint an error state).
+    // `!== false` also holds the null window: restored can settle before
+    // the bootstrap lands, and this effect must not ask in between.
+    // (refreshForumState itself refuses too — belt and braces.)
+    if (gateMode !== false) return;
     refreshForumState(true);
-  }, [identityKey, refreshForumState, restored]);
+  }, [identityKey, refreshForumState, restored, gateMode]);
 
   // Members leaving the online list are the OTHER half of the sign-out symptom,
   // and they arrive through a different channel: `activeUsers` is fed by the
@@ -1221,6 +1679,11 @@ export const AuthProvider = ({ children }) => {
   const needsForumRefreshOnVisibleRef = useRef(false);
 
   useEffect(() => {
+    // Behind the wall there is no realtime stream to listen to and no
+    // forum state to refresh: subscribing would only open the signals
+    // socket (and its first poll) for a caller the gate refuses anyway.
+    // `!== false` also holds the null window (bootstrap in flight).
+    if (gateMode !== false) return undefined;
     const triggerDebouncedForumRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         needsForumRefreshOnVisibleRef.current = true;
@@ -1328,7 +1791,7 @@ export const AuthProvider = ({ children }) => {
       stopFallbackPolling();
       unsubRealtime?.();
     };
-  }, [user?.uid, refreshForumState]);
+  }, [user?.uid, refreshForumState, gateMode]);
 
   const applyForumState = useCallback((data) => {
     if (!data) return;
@@ -1576,8 +2039,15 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    if (effectivePermissions.length > 0) {
-      return effectivePermissions.includes(perm);
+    // Only the CURRENT user's own projection answers; a stale one tagged
+    // with another uid (the guest poll from before a sign-in) must not
+    // decide — it falls through to the role-registry fallback below, which
+    // is the pre-answer behaviour this gate always had.
+    const ownPermissions = effectivePermissions.uid === (user?.uid || null)
+      ? effectivePermissions.permissions
+      : [];
+    if (ownPermissions.length > 0) {
+      return ownPermissions.includes(perm);
     }
 
     if (!user) {
@@ -1614,6 +2084,8 @@ export const AuthProvider = ({ children }) => {
     categoryGroups,
     forumStateLoading,
     forumStateError,
+    gateMode,
+    gate,
     unreadTopicsCount,
     dmUnread,
     activeDmConvId,
@@ -1621,7 +2093,7 @@ export const AuthProvider = ({ children }) => {
     isMarkingAllRead,
     markTopicRead,
     markAllRead,
-    loginWithGoogle,
+    loginWithGoogle, loginWithProvider, loginWithTelegram,
     registerWithEmail,
     loginWithEmail,
     resetPassword,
@@ -1636,6 +2108,7 @@ export const AuthProvider = ({ children }) => {
     updateSettings,
     updateProfile,
     applyOwnAvatarUrl,
+    applyOwnHeroUrl,
     setLastSelectedMask,
     recordActivity,
     refreshForumState,
@@ -1653,18 +2126,35 @@ export const AuthProvider = ({ children }) => {
     PERMISSIONS,
     DEFAULT_ROLES
   }), [
-    user, profile, meRole, authError, isRootAdmin, settings, loading, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
+    user, profile, meRole, authError, isRootAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
-    loginWithGoogle, registerWithEmail, loginWithEmail, resetPassword,
+    loginWithGoogle, loginWithProvider, loginWithTelegram, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,
-    updateSettings, updateProfile, applyOwnAvatarUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
+    updateSettings, updateProfile, applyOwnAvatarUrl, applyOwnHeroUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
     dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,
     activeUserIds, isUserOnline
   ]);
 
   return (
     <AuthContext.Provider value={value}>
-      {loading ? <LoadingPreloader /> : children}
+      {loading || gateMode === null ? (
+        // DesignProvider mounts AROUND the preloader, not only under
+        // children: it has to inject the active design's CSS/JS and
+        // settle fonts BEFORE the release, and its own announce is
+        // the readiness signal (Sprint 6). While the preloader holds,
+        // `children` (which carries the app's own DesignProvider in
+        // main.jsx) stays unmounted, so without this wrapper its
+        // announce could never arrive — the release burned the full
+        // 5000ms ceiling, then the CSS/font swap landed AFTER first
+        // paint (post-verification brief). When loading clears, this
+        // instance unmounts and main.jsx's DesignProvider mounts
+        // fresh and re-announces into an already-finished listener —
+        // harmless: finishLoading already ran, and re-injection is
+        // idempotent (same style node, same script content).
+        <DesignProvider>
+          <LoadingPreloader />
+        </DesignProvider>
+      ) : children}
     </AuthContext.Provider>
   );
 };

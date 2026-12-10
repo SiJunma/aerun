@@ -232,11 +232,14 @@ const ALLOWED_TAGS = new Set([
   'ul', 'ol', 'li', 'dl', 'dt', 'dd',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'blockquote', 'pre', 'code', 'q', 'cite',
-  'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption'
+  'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption',
+  // Native disclosure widgets: inert markup the browser toggles itself —
+  // the RP templates use them as collapsible blocks inside [html].
+  'details', 'summary'
 ]);
 const ALLOWED_ATTRS = new Set([
   'class', 'id', 'href', 'src', 'alt', 'title', 'width', 'height',
-  'colspan', 'rowspan', 'type', 'style'
+  'colspan', 'rowspan', 'type', 'style', 'open'
 ]);
 const URL_ATTRS = new Set(['href', 'src']);
 
@@ -390,6 +393,15 @@ const safeHtmlToReact = (htmlStr, index, isAdminAuthor) => {
 
           if (attrName === 'style') {
             attribs.style = parseStyleString(attrValue);
+            continue;
+          }
+
+          // `open` is a boolean attribute: the DOM hands it over as ""
+          // (present, no value) or absent entirely. React wants a real
+          // boolean, and "" would warn / be dropped as authoritative — so
+          // a present `open` on <details> becomes `true`, explicitly.
+          if (attrName === 'open') {
+            attribs.open = true;
             continue;
           }
 

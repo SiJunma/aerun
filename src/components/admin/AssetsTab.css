@@ -55,7 +55,7 @@
   aspect-ratio: 16 / 10;
   object-fit: cover;
   border-bottom: 1px solid var(--border-color);
-  border-radius: 0.75rem 0.75rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 
 .assets-card__body {

@@ -88,11 +88,13 @@ export const sanitizeHtml = (rawHtml) => {
     'ul', 'ol', 'li', 'dl', 'dt', 'dd',
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
     'blockquote', 'pre', 'code', 'q', 'cite',
-    'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption'
+    'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption',
+    // Native disclosure widgets — kept in sync with BBCode.jsx's allowlist.
+    'details', 'summary'
   ]);
   const ALLOWED_HTML_ATTRS = new Set([
     'class', 'id', 'href', 'src', 'alt', 'title', 'width', 'height',
-    'colspan', 'rowspan', 'type', 'style'
+    'colspan', 'rowspan', 'type', 'style', 'open'
   ]);
   const URL_HTML_ATTRS = new Set(['href', 'src']);
 

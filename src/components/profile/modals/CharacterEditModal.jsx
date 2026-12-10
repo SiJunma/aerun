@@ -1,6 +1,7 @@
 import React from 'react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
+import { useDesign } from '../../../contexts/DesignProvider';
 import ForumModal from '../../common/ForumModal';
 import AvatarUploader from '../../common/AvatarUploader';
 import { maskAvatarPath } from '../hooks/useProfileCharacters';
@@ -24,6 +25,7 @@ const CharacterEditModal = ({
 }) => {
   const { t } = useI18n();
   const { settings } = useAuth();
+  const { resolvedDesign } = useDesign();
 
   return (
     <ForumModal
@@ -78,6 +80,7 @@ const CharacterEditModal = ({
           label={<span className="ui-form__label">{t('profile.character_avatar')}</span>}
           value={charAvatarPreview || formData.avatar_url}
           name={formData.name}
+          customPlaceholder={resolvedDesign?.placeholderNoAvatar}
           allowGifs={settings?.allowGifAvatars !== false}
           onUpload={(blob, filename) => onUploadAvatar(editingChar?.id, blob, filename)}
           onChange={onAvatarChange}

@@ -2,47 +2,49 @@ import React from 'react';
 import Skeleton from '../common/Skeleton';
 
 /**
- * ProfileSkeleton — themed skeleton matching the new Preview UserCard & AboutTab.
+ * ProfileSkeleton — themed skeletons for the public profile surfaces:
+ * the hero header, the stats card, and the about card.
  */
 const ProfileSkeleton = ({ section = 'header' }) => {
   if (section === 'header') {
     return (
-      <section className="ui-card profile-card">
-        <header className="ui-card__header profile-card__header">
-          <div className="profile-skeleton-card-header-bar">
-            <Skeleton width="40%" height="1rem" />
+      <section className="ui-card profile-card profile-header-card" aria-hidden="true">
+        <div className="profile-header-card__banner" />
+        <div className="profile-header-card__main">
+          <div className="profile-header-card__avatar-wrap">
+            <Skeleton variant="avatar" width={116} height={116} />
           </div>
-        </header>
-        <div className="profile-user-card__body">
-          <div className="profile-user-card__avatar-wrap">
-            <Skeleton variant="avatar" width={72} height={72} />
-          </div>
-          <div className="profile-user-card__info">
-            <div className="profile-user-card__identity">
-              <Skeleton width="140px" height="1.5rem" />
-              <Skeleton width="100px" height="0.875rem" />
-            </div>
-            <div className="profile-user-card__stats">
-              <div className="profile-user-card__stat">
-                <Skeleton width="45px" height="0.875rem" />
-                <Skeleton width="45px" height="1.2rem" />
-              </div>
-              <div className="profile-user-card__stat profile-user-card__stat--end">
-                <Skeleton width="45px" height="0.875rem" />
-                <Skeleton width="45px" height="1.2rem" />
-              </div>
-            </div>
-            <div className="profile-user-card__role">
-              <Skeleton width="80px" height="1.4rem" />
-            </div>
+          <div className="profile-header-card__identity">
+            <Skeleton width="180px" height="1.75rem" />
+            <Skeleton width="110px" height="0.875rem" />
           </div>
         </div>
       </section>
     );
   }
 
+  if (section === 'stats') {
+    return (
+      <section className="ui-card profile-card profile-stats-card" aria-hidden="true">
+        <header className="ui-card__header profile-card__header">
+          <div className="profile-skeleton-card-header-bar">
+            <Skeleton width="18%" height="1rem" />
+          </div>
+        </header>
+        <div className="profile-stats-card__grid">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="profile-stats-card__tile">
+              <Skeleton variant="avatar" width={40} height={40} />
+              <Skeleton width="64px" height="1.25rem" />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="ui-card profile-card">
+    <section className="ui-card profile-card" aria-hidden="true">
       <header className="ui-card__header profile-card__header">
         <div className="profile-skeleton-card-header-bar">
           <Skeleton width="30%" height="1rem" />

@@ -627,9 +627,8 @@ const NotificationsPage = () => {
       )}
 
       {isLoadingNotifs ? (
-        <div className="forum-view-empty forum-view-loading">
-          <ForumSpinner size="md" />
-          {t('common.loading')}
+        <div className="forum-view-empty">
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </div>
       ) : currentSet.length === 0 ? (
         <ForumEmptyState

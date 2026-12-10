@@ -95,6 +95,14 @@ func registerHandler(e *core.RequestEvent) error {
 		return router.NewForbiddenError("Access denied", nil)
 	}
 
+	// Registration is closed server-side while maintenance runs or the
+	// admin switched it off (Sprint 1) — until now the snapshot only hid
+	// the links and a direct call still minted an account.
+	gateSettings := loadForumSettings(e.App)
+	if gateSettings.MaintenanceMode || !gateSettings.RegistrationEnabled {
+		return forbiddenError("registration is currently closed")
+	}
+
 	// SEC-05: unauthenticated write path. The budget is per (client IP,
 	// route-class) and is checked before the body is even read.
 	if !authRateLimit(e, "register") {

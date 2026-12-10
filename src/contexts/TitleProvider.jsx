@@ -103,7 +103,7 @@ const applyFavicon = (baseFaviconUrl, count, isCancelled) => {
 
 export const TitleProvider = ({ children }) => {
   const [pageTitle, setPageTitle] = useState('');
-  const { user, profile, settings, hasPermission, PERMISSIONS } = useAuth();
+  const { user, profile, settings, hasPermission, PERMISSIONS, gateMode } = useAuth();
   const { lang } = useI18n();
   const { activeDesign, resolvedDesign } = useDesign();
 
@@ -177,7 +177,7 @@ export const TitleProvider = ({ children }) => {
     // project moved away from. A PENDING member is NOT excluded — they
     // receive private messages (owner ruling 2026-10-20), and the counter
     // they are shown is the same one their inbox shows.
-    if (!user?.uid || profile?.status === 'banned' || profile?.status === 'deleted') {
+    if (!user?.uid || profile?.status === 'banned' || profile?.status === 'deleted' || gateMode === true) {
       setUserCount(0);
       setDmUnreadData({ total: 0, conversations: {} });
       return;
@@ -202,7 +202,7 @@ export const TitleProvider = ({ children }) => {
     return () => {
       unsubDm();
     };
-  }, [user?.uid, profile?.status, hasPermission, PERMISSIONS?.USE_DIRECT_MESSAGES]);
+  }, [user?.uid, profile?.status, hasPermission, PERMISSIONS?.USE_DIRECT_MESSAGES, gateMode]);
 
   // Синхронизация системного бейджа (Badging API)
   useEffect(() => {

@@ -58,6 +58,7 @@ const JSX_FILES = [
   '../src/components/admin/ReactionsManager.jsx',
   '../src/components/admin/VisitsTab.jsx',
   '../src/components/admin/FaviconUploader.jsx',
+  '../src/components/admin/AdminAuthProvidersSettings.jsx',
   '../src/components/admin/PushSettingsTab.jsx',
   '../src/components/admin/CodeEditor.jsx',
   '../src/components/admin/CodeEditorField.jsx',
@@ -70,6 +71,14 @@ const JSX_FILES = [
   '../src/components/admin/WeeklyDistributionChart.jsx',
   '../src/components/admin/UserRecentIPsPanel.jsx',
   '../src/components/common/UnsavedChangesButton.jsx',
+  // Shared page atoms rendered on the topic-list pages (NewRepliesPage
+  // included): native markup only, the look lives in src/styles/ui.css.
+  '../src/components/common/ForumEmptyState.jsx',
+  '../src/components/common/ForumTabs.jsx',
+  '../src/components/common/ProfileHeroUploader.jsx',
+  // DraftsPage (Sprint D remainder, 2026-12-10): native markup only,
+  // the look lives in src/styles/drafts.css.
+  '../src/pages/DraftsPage.jsx',
   '../src/components/modals/AdminIPModal.jsx',
   '../src/components/modals/BanIPModal.jsx',
   // Sidebar: covered by checks 2-3, exempt from check 1 (Offcanvas/Tooltip).
@@ -108,6 +117,7 @@ const CSS_FILES = [
   '../src/components/admin/ReactionsManager.css',
   '../src/components/admin/VisitsTab.css',
   '../src/components/admin/FaviconUploader.css',
+  '../src/components/admin/AdminAuthProvidersSettings.css',
   '../src/styles/profile.css',
 ];
 const MAIN_JSX = '../src/main.jsx';
@@ -132,6 +142,7 @@ const BOOTSTRAP_UTILITIES = new Set([
   'float-start', 'float-end', 'position-relative', 'position-absolute',
   'overflow-hidden', 'overflow-auto', 'sticky-top', 'fixed-top', 'visually-hidden',
   'list-unstyled', 'container', 'row', 'col',
+  'nav', 'nav-tabs', 'nav-item', 'nav-link', 'active',
   'btn', 'btn-primary', 'btn-secondary', 'btn-danger', 'btn-sm',
   'form-control', 'form-label', 'form-check', 'form-select', 'form-text',
   'alert', 'card', 'modal', 'table',

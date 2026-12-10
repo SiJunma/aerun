@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Image as BSImage, Button, Form, InputGroup } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
-import { placeholderAvatarUrl } from '../../utils/identity';
+import { identityAvatar } from '../../utils/identity';
 import ForumSpinner from './ForumSpinner';
 
 const isStorageEnabled = true;
@@ -42,8 +42,13 @@ const isStorageEnabled = true;
  *                  shown while there is no avatar (same mechanism as
  *                  identityAvatar/placeholderAvatarUrl — DiceBear shapes,
  *                  never initials, no third-party avatar service).
+ *   customPlaceholder – OPTIONAL resolved no-avatar placeholder
+ *                  (resolvedDesign.placeholderNoAvatar): what the preview
+ *                  paints while there is no avatar, exactly like every
+ *                  other surface. Callers editing the placeholder itself
+ *                  (DesignsTab) omit it and see the shapes default.
  */
-const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStageUrl, stagedPreview = '', onClearStaged, _storagePath, size = 80, label, name = '', disabled = false, canUpload = true, allowGifs = true }) => {
+const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStageUrl, stagedPreview = '', onClearStaged, _storagePath, size = 80, label, name = '', customPlaceholder, disabled = false, canUpload = true, allowGifs = true }) => {
   const fileInputRef = useRef(null);
   const { t } = useI18n();
   const [mode, setMode] = useState('preview'); // 'preview' | 'url'
@@ -52,7 +57,11 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
 
-  const placeholderSrc = placeholderAvatarUrl(name, size * 2);
+  // The preview resolves through the ONE identity helper, so an account
+  // without an avatar shows the forum's custom placeholder here too —
+  // the same picture posts, the navbar and the member list draw — and
+  // only falls back to the seeded shapes default when none is set.
+  const placeholderSrc = identityAvatar({ name, avatar: '', customPlaceholder, size: size * 2 });
   // The stored value may be a host-agnostic PocketBase file path (what the
   // avatar importer writes), so the preview resolves it; the value itself is
   // left untouched, because it is what gets saved. A staged pick overrides

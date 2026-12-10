@@ -7,8 +7,9 @@ const Timestamp = ({ date, className = '' }) => {
   const { lang, t } = useI18n();
   const locale = lang === 'ru' ? ru : enUS;
 
-  // Add text-nowrap to all instances as requested by the user
-  const rootClasses = `text-nowrap ${className}`.trim();
+  // Dates never wrap (the nowrap rule lives in author-meta.css on
+  // .author-meta__date>span and .timestamp).
+  const rootClasses = `timestamp ${className}`.trim();
 
   if (!date) return <span className={rootClasses}>—</span>;
 

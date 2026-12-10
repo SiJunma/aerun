@@ -143,7 +143,7 @@ const MainPage = () => {
             </div>
           )}
           {/* Mobile Stats Line */}
-          <div className="forum-mobile-stats d-md-none">
+          <div className="forum-mobile-stats">
             <span className="forum-mobile-stat">
               <FileText size={12} /> {cat.topics_count || 0}
             </span>

@@ -1,0 +1,779 @@
+/* Auth/state pages: login, register, pending, banned, confirm-*.
+ *
+ * Universal primitives live in ui.css (.ui-state-page, .ui-card, .ui-btn,
+ * .ui-notice, .ui-form*). This file carries only the auth-surface delta:
+ * the form headings/subtitles, the divider row, the page footers and the
+ * maintenance box. Geometry literals copy the actually rendered Bootstrap
+ * values (verified against the old markup on real project CSS); colours go
+ * through body tokens, except the Bootstrap alert palette which was
+ * constant in every theme (see the .ui-notice--alert-* variants). */
+
+/* ── Gate shell (Sprint 3): the gate pages' own container ─────────────────
+ * Neutral page surface — no heavy card, no forum chrome. The form wrapper
+ * (GateFormShell) owns the card inside. The waiting state renders nothing
+ * (the no-flash void): literally empty, by design. */
+
+.gate-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  box-sizing: border-box;
+}
+
+.gate-shell--waiting {
+  /* The empty shell proves nothing was painted early. */
+  padding: 0;
+}
+
+/* ── Gate form shell (Sprint 4): split layout + custom title/message ─────
+ * Base is the .ui-state-page card; this section adds only the split
+ * delta: a full-height side image column with rounded corners, the form
+ * column beside it, and the mobile collapse (image becomes a banner
+ * above the form). Colours go through body tokens; sizes are geometry
+ * literals from the rendered design, as elsewhere in this file. */
+
+.gate-form-shell {
+  /* The background belongs to the whole gate viewport, not only to the
+   * band occupied by the centred card. GateShell (.gate-shell) is the
+   * min-height:100vh flex column; this inner page must claim its full
+   * height, otherwise .ui-state-page's content-sized box leaves the
+   * cover image floating between blank strips (reported on /login). */
+  min-height: 100%;
+  /* .gate-shell centres its child (align-items:center) and does not grow
+   * it: without stretch+grow the form shell is only its content height,
+   * leaving blank viewport strips above/below the background. Claim the
+   * full column height instead. */
+  align-self: stretch;
+  align-items: center;
+  flex: 1 0 auto;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* In the modal there is no card wrapper (the dialog IS the card): the shell
+ * root only keeps the .ui-state-page class so the per-theme control/button
+ * fixes scoped to it still apply, and this modifier drops the page box it
+ * would otherwise impose — the flex centring and the 3rem vertical padding
+ * (Modal.Body already pads the dialog). Block layout also keeps the split
+ * column full-width instead of shrinking to the form's content. */
+/* A configured page background must bleed to the viewport edges. The
+ * outer GateShell still has its 1.5rem page padding around the centred
+ * form, so without this the cover image stops 24px short on every side.
+ * GateFormShell marks itself only when backgroundUrl is actually set; the
+ * inner .ui-state-page keeps its own 3rem card breathing room. */
+.gate-shell:has(> .gate-form-shell--has-background) {
+  padding: 0;
+}
+
+/* A configured custom title REPLACES the form's own default heading
+ * (forum name on Login/Register, "Forgot password" on ForgotPasswordForm):
+ * without this the shell's <h2> stacked on top of the form's <h2> and the
+ * custom title never actually replaced anything. The shell's title above
+ * is the only heading then. */
+.gate-form-shell--has-custom-title .auth-form__title,
+.gate-form-shell--has-custom-title .text-center > h2 {
+  display: none;
+}
+
+.gate-form-shell--in-modal {
+  display: block;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.gate-form-shell__title {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.gate-form-shell__message {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  text-align: center;
+  white-space: normal;
+}
+
+/* The page variants (--sm 400px … --xl 500px) are form-only widths. A
+ * split surface must widen past them or the 45% image column + gap leaves
+ * the form ~150px wide. Specificity: this rule follows the variant widths
+ * in ui.css and matches the same element, so it wins on equal footing. */
+.gate-form-shell__card--split {
+  max-width: 880px;
+}
+
+.gate-form-shell__split {
+  display: flex;
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+/* The split's container is the SHELL (card on a page, dialog body in the
+ * modal): the collapse below keys off the CARD / DIALOG width, not the
+ * viewport. The AuthModal's lg dialog is narrower than a 768px viewport
+ * on medium screens, and a viewport media query never fired inside it —
+ * the 50% image basis + the form's 300px floor overflowed the dialog and
+ * the modal's overflow-hidden clipped the image's outer edge. The split
+ * itself cannot be the container: a @container query never matches the
+ * container element itself, only its descendants. */
+.gate-form-shell {
+  container-type: inline-size;
+}
+
+.gate-form-shell__image-wrap {
+  /* Shrinkable basis: at the modal's lg width the pair (image + 300px form
+   * floor + gap) exceeds the dialog, so the image column must give way
+   * instead of overflowing its flex line. 0 1 45% keeps the desktop split
+   * while letting the column contract. */
+  flex: 0 1 45%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.gate-form-shell__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0.75rem;
+}
+
+.gate-form-shell__form {
+  flex: 1 1 auto;
+  /* Floor for the split form column: below ~300px the controls wrap into
+   * unreadable stacks even when the card cannot widen further (small
+   * viewports / the modal's lg dialog). The container query below stacks
+   * the columns before this floor can force an overflow. */
+  min-width: min(300px, 100%);
+}
+
+.gate-form-shell__custom-html {
+  margin-top: 1.5rem;
+}
+
+/* Narrow surface (mobile viewport OR the modal dialog): the split stacks
+ * and the image becomes a banner ABOVE the greeting/form — always first,
+ * regardless of the desktop imagePosition. DOM order puts the image
+ * second when positioned right, so the stacked layout pulls it up with
+ * `order` instead of relying on the source order. */
+@container (max-width: 680px) {
+  .gate-form-shell__split {
+    flex-direction: column;
+  }
+
+  .gate-form-shell__image-wrap {
+    flex: none;
+    order: -1;
+  }
+
+  .gate-form-shell__image {
+    height: auto;
+    max-height: 220px;
+  }
+
+  .gate-form-shell__form {
+    min-width: 0;
+  }
+}
+
+/* Mobile fallback for engines without container queries: same stack,
+ * keyed off the viewport as before. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 767.98px) {
+    .gate-form-shell__split {
+      flex-direction: column;
+    }
+
+    .gate-form-shell__image-wrap {
+      flex: none;
+      order: -1;
+    }
+
+    .gate-form-shell__image {
+      height: auto;
+      max-height: 220px;
+    }
+
+    .gate-form-shell__form {
+      min-width: 0;
+    }
+  }
+}
+
+/* ── Gate pages admin editor (Sprint 4) ─────────────────────────────────── */
+
+.gate-pages-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.gate-pages-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-color);
+}
+
+.gate-pages-file-input {
+  display: none;
+}
+
+.gate-pages-settings__hint {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.gate-pages-default-hint {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.gate-pages-settings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.gate-pages-settings__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gate-pages-settings__title-icon {
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.gate-pages-settings__title {
+  margin: 0;
+  color: var(--primary-color);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* ── Two-step registration (Sprint 5) ───────────────────────────────────── */
+
+.register-form__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  text-align: left;
+}
+
+.register-form__edit {
+  flex-shrink: 0;
+}
+
+.register-form__next-hint {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+/* Modal registration stays compact and centred (decision in Sprint 5
+ * step 1): no side-image split is forced here — GateFormShell owns the
+ * wider split surface, this class only keeps the form's own rhythm. */
+.register-form--modal .auth-form__title {
+  font-size: 1.75rem;
+}
+
+/* ── Terms consent (register page, Sprint 4) ────────────────────────────── */
+
+.terms-consent {
+  margin-top: 1rem;
+  text-align: left;
+}
+
+.terms-consent__label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.terms-consent__checkbox {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.terms-consent__link {
+  color: var(--primary-color, #0d6efd);
+  text-decoration: underline;
+}
+
+.terms-consent__link--button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.terms-consent__body {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* ── Shared form headings ───────────────────────────────────────────────── */
+
+.auth-form {
+  text-align: center;
+}
+
+.auth-form__title {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.auth-form__subtitle {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-form__subtitle {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-form__subtitle {
+  color: #8c7a6b;
+}
+
+.auth-form__error {
+  margin-bottom: 1.5rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ── Form body ──────────────────────────────────────────────────────────── */
+/* Spacing contract for this surface (see ui.css): forms and groups carry
+   .ui-form--no-gap / .ui-form__group--no-gap, so the margins below are the
+   ONLY spacing — field margins (old Bootstrap mb-3/mb-4), label margin
+   (.5rem), hint margin-top (.25rem, old .form-text). */
+
+.auth-form__body {
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+
+.auth-form__field {
+  margin-bottom: 1rem;
+}
+
+.auth-form__field--last {
+  margin-bottom: 1.5rem;
+}
+
+/* The nickname group also carried mt-4 in the old markup: on top of the
+   previous group's mb-3 the gap above it was 2.5rem in total. */
+.auth-form__field--spaced {
+  margin-top: 1.5rem;
+}
+
+/* Forgot-password row under the password field (right-aligned, like a
+   hint under a control: .25rem below the input). */
+.auth-form__forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+}
+
+/* Hint/error text under a control (old Bootstrap .form-text margin-top). */
+.auth-form .ui-form__hint,
+.auth-form .ui-form__error {
+  margin-top: 0.25rem;
+}
+
+/* Provider sign-in row: one compact square icon button per enabled
+ * provider (ProviderButtons + ProviderIcon). Full-width text buttons do
+ * not scale past one provider; the row wraps instead. The visible name
+ * is carried by aria-label/title; the text span stays for assistive
+ * tech (visually hidden, still readable). */
+.auth-form__providers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.auth-form__provider-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 0.75rem;
+  flex-shrink: 0;
+}
+
+.auth-form__provider-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.auth-form__provider-btn-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.auth-form__divider {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.auth-form__divider-line {
+  flex: 1 1 auto;
+  border-top: 1px solid var(--border-color);
+}
+
+.auth-form__divider-text {
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-form__divider-text {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-form__divider-text {
+  color: #8c7a6b;
+}
+
+/* ── Page footers (login/register pages + AuthModal) ───────────────────── */
+
+.auth-page-footer {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.auth-page-footer__muted {
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-page-footer__muted {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-page-footer__muted {
+  color: #8c7a6b;
+}
+
+.auth-page-footer__link {
+  margin-left: 0.25rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--primary-color);
+}
+
+.auth-page-footer__link:hover {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+/* Maintenance line under the login form (admins only). */
+.auth-page-maintenance {
+  margin-top: 0.75rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .auth-page-maintenance {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .auth-page-maintenance {
+  color: #8c7a6b;
+}
+
+/* Maintenance notice box on the login wall (admin HTML, previously
+   .alert .alert-warning .small .mb-3). */
+.ui-state-page .maintenance-message.ui-notice {
+  margin-bottom: 1rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  font-size: 0.875rem;
+}
+
+/* ── Confirm pages (/auth/*) ────────────────────────────────────────────── */
+
+.confirm-brand {
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.confirm-brand__link {
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #212529;
+}
+
+.confirm-brand__link:hover {
+  color: #212529;
+  text-decoration: none;
+}
+
+.confirm-result {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  text-align: center;
+}
+
+.confirm-result__icon {
+  margin-bottom: 1rem;
+}
+
+.confirm-result__icon--success {
+  color: #198754;
+}
+
+.confirm-result__icon--danger {
+  color: #dc3545;
+}
+
+.confirm-result__title {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.confirm-result__text {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .confirm-result__text {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .confirm-result__text {
+  color: #8c7a6b;
+}
+
+.confirm-icon-circle {
+  display: inline-flex;
+  padding: 1rem;
+  border-radius: 50%;
+  background-color: #f8f9fa;
+  color: var(--primary-color);
+  margin-bottom: 0.5rem;
+}
+
+.confirm-heading {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.confirm-heading__title {
+  margin-top: 0;
+  margin-bottom: 0.25rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.confirm-heading__hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #6c757d;
+}
+
+[data-theme='dark'] .confirm-heading__hint {
+  color: #b0b0b0;
+}
+
+[data-theme='neutral'] .confirm-heading__hint {
+  color: #8c7a6b;
+}
+
+.confirm-error {
+  margin-bottom: 1rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.confirm-back {
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.confirm-back__link {
+  font-size: 0.875rem;
+  text-decoration: none;
+  color: #6c757d;
+}
+
+.confirm-back__link:hover {
+  color: #6c757d;
+  text-decoration: underline;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* (Confirm-page loading is <ForumSpinner variant="block"> now — the old
+   .confirm-spinner wrapper and its text colours are gone with it.) */
+
+/* ── State-page deltas over the shared form primitives ──────────────────── */
+/* The auth surfaces rendered Bootstrap .form-control geometry (1rem text,
+   .375rem vertical padding) while the shared .ui-form__control base is the
+   14px admin size. Scoped to state pages only, so other .ui-form users are
+   untouched. Same for the alert geometry (.alert padding/line-height and
+   the 1rem bottom margin of a directly-placed notice). */
+
+.ui-state-page .ui-form__control,
+.ui-state-page .ui-form__textarea {
+  font-size: 1rem;
+  line-height: 1.5;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+/* As rendered, the old controls sat on the light Bootstrap field surface in
+   every theme (index.css .form-control override is literal); keep that. */
+.ui-state-page .ui-form__control,
+.ui-state-page .ui-form__textarea {
+  color: #212529;
+  background-color: #fbfbfb;
+  border-color: #c6ccd2;
+}
+
+/* Forgot-password link-button as rendered (.btn .btn-link): 1rem/500. */
+.auth-form .ui-btn--link {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+}
+
+.ui-state-page .ui-notice {
+  line-height: 1.5;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.ui-state-page__body>.ui-notice {
+  margin-bottom: 1rem;
+}
+
+/* Verification error box carried .mb-4, the other confirm pages .mb-3. */
+.confirm-result .confirm-error {
+  margin-bottom: 1.5rem;
+}
+
+/* Block buttons on these pages carried .py-2 (or .btn-lg, same vertical). */
+.ui-state-page__body .ui-btn--block {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+/* Regular primary on pending carried the project .btn-primary weight. */
+.ui-state-page .ui-btn--regular.ui-btn--primary {
+  font-weight: 600;
+}
+
+/* Confirm-page labels (was .form-label .small .fw-semibold). */
+
+.confirm-form .ui-form__label {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The --bs-primary-rgb leak: the served Bootstrap redefines --primary-rgb
+   on the dark body, so token-based primary fills read Bootstrap blue there.
+   On state pages the buttons/controls rendered the project primary (the
+   .btn/.form-control overrides were !important / literal), so pin the
+   literal --primary-color value per theme here. */
+[data-theme='dark'] .ui-state-page {
+  --primary-rgb: 241, 245, 249;
+}
+
+[data-theme='dark'] .ui-state-page .ui-btn--primary {
+  background-color: #f1f5f9;
+  border-color: #f1f5f9;
+  color: #0f172a;
+}
+
+[data-theme='neutral'] .ui-state-page .ui-btn--primary {
+  background-color: #8c7a6b;
+  border-color: #8c7a6b;
+  color: #fdf6e3;
+}
+
+[data-theme='neutral'] .ui-state-page .ui-btn--outline-primary {
+  border-color: #8c7a6b;
+  color: #8c7a6b;
+}
+
+[data-theme='neutral'] .ui-state-page .ui-btn--outline-primary:hover:not(:disabled) {
+  background-color: #8c7a6b;
+  color: #fdf6e3;
+}
+
+/* Confirm titles use the Bootstrap h4 fluid size. */
+.confirm-result__title,
+.confirm-heading__title {
+  font-size: calc(1.275rem + 0.3vw);
+}
+
+.confirm-brand__link {
+  font-size: calc(1.275rem + 0.3vw);
+}

@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import { User, Users, Star, MessageSquare } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import ForumBreadcrumbs from '../../common/ForumBreadcrumbs';
 import ProfileSkeleton from '../ProfileSkeleton';
 import ProfileUserCard from './ProfileUserCard';
+import ProfileStatsCard from './ProfileStatsCard';
 import ProfileAboutTab from './tabs/ProfileAboutTab';
 import ProfileCharactersTab from './tabs/ProfileCharactersTab';
 import ProfileReputationTab from './tabs/ProfileReputationTab';
@@ -14,6 +16,11 @@ const PREVIEW_TAB_KEYS = ['about', 'characters', 'reputation', 'posts'];
 /**
  * ProfilePreviewLayout — read-only public showcase of a user profile.
  * Can run standalone or embedded inside the Edit Dashboard's Preview tab.
+ *
+ * Layout (2026-12-10 redesign): a hero header card (banner + avatar +
+ * identity + actions), a stats card, a full-width segmented tab bar, then
+ * the active tab. The old left sidebar (user card with counters) is gone —
+ * the header carries identity, ProfileStatsCard carries the counters.
  */
 const ProfilePreviewLayout = ({
   targetUid,
@@ -81,6 +88,7 @@ const ProfilePreviewLayout = ({
       return requestedTab;
     }
     if (highlightLogId && visibleTabs.includes('reputation')) return 'reputation';
+    if (visibleTabs.includes('about')) return 'about';
     if (visibleTabs.includes('characters')) return 'characters';
     return visibleTabs[0];
   }, [visibleTabs, isDeletedProfile, embedded, localTab, requestedTab, highlightLogId, onSelectPreviewTab]);
@@ -90,11 +98,11 @@ const ProfilePreviewLayout = ({
     if (onSelectPreviewTab) onSelectPreviewTab(key);
   };
 
-  const tabTitles = {
-    about: t('profile.tab_about'),
-    characters: t('profile.tab_characters'),
-    reputation: t('profile.tab_reputation'),
-    posts: t('profile.tab_posts'),
+  const tabMeta = {
+    about: { title: t('profile.tab_about'), icon: User },
+    characters: { title: t('profile.tab_characters'), icon: Users },
+    reputation: { title: t('profile.tab_reputation'), icon: Star },
+    posts: { title: t('profile.tab_posts'), icon: MessageSquare },
   };
 
   return (
@@ -111,31 +119,38 @@ const ProfilePreviewLayout = ({
         </>
       )}
 
-      <div className={`profile-preview-grid ${!hasPreviewTabs ? 'profile-preview-grid--centered' : ''}`}>
-        <div className="profile-preview-grid__sidebar">
-          <ProfileUserCard
-            uid={targetUid}
-            viewedProfile={viewedProfile}
-            loading={loading}
-            isOwn={isOwn}
-            isDeletedProfile={isDeletedProfile}
-            isLimitedProfile={isLimitedProfile}
-            myVote={myVote}
-            canEnterEditMode={canEnterEditMode}
-            embedded={embedded}
-            onEnterEditMode={onEnterEditMode}
-            onOpenVoteModal={reputationState.openVoteModal}
-          />
-        </div>
+      <div className="ui-stack ui-stack--cards profile-preview-stack">
+        <ProfileUserCard
+          uid={targetUid}
+          viewedProfile={viewedProfile}
+          loading={loading}
+          isOwn={isOwn}
+          isDeletedProfile={isDeletedProfile}
+          canEnterEditMode={canEnterEditMode}
+          embedded={embedded}
+          onEnterEditMode={onEnterEditMode}
+        />
 
         {hasPreviewTabs && (
-          <div className="profile-preview-grid__main">
+          <>
+            <ProfileStatsCard
+              viewedProfile={viewedProfile}
+              loading={loading}
+              isLimitedProfile={isLimitedProfile}
+              isOwn={isOwn}
+              isDeletedProfile={isDeletedProfile}
+              myVote={myVote}
+              onOpenVoteModal={reputationState.openVoteModal}
+            />
+
             {loading || !viewedProfile ? (
               <ProfileSkeleton section="about" />
             ) : (
               <>
-                <div className="profile-tabs" role="tablist" aria-label={t('nav.profile')}>
+                <nav className="profile-segments" role="tablist" aria-label={t('nav.profile')}>
                   {visibleTabs.map((key) => {
+                    const meta = tabMeta[key];
+                    const Icon = meta.icon;
                     const isActive = activePreviewTab === key;
                     return (
                       <button
@@ -143,17 +158,18 @@ const ProfilePreviewLayout = ({
                         type="button"
                         role="tab"
                         aria-selected={isActive}
-                        className={`profile-tabs__tab ${isActive ? 'is-active' : ''}`}
+                        className={`profile-segments__tab ${isActive ? 'is-active' : ''}`}
                         onClick={() => handleSelectTab(key)}
                       >
-                        {tabTitles[key]}
+                        <Icon size={16} aria-hidden="true" />
+                        <span>{meta.title}</span>
                       </button>
                     );
                   })}
-                </div>
+                </nav>
 
                 {activePreviewTab === 'about' && hasAbout && (
-                  <ProfileAboutTab viewedProfile={viewedProfile} />
+                  <ProfileAboutTab uid={targetUid} viewedProfile={viewedProfile} />
                 )}
                 {activePreviewTab === 'characters' && hasCharacters && (
                   <ProfileCharactersTab characters={characters} isOwn={isOwn} />
@@ -197,7 +213,7 @@ const ProfilePreviewLayout = ({
                 )}
               </>
             )}
-          </div>
+          </>
         )}
       </div>
     </div>

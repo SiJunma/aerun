@@ -24,6 +24,19 @@ body {
    --forum-header-border: rgba(255, 255, 255, 0.1);
    --forum-name-color: var(--forum-header-text);
    --nav-admin-color: #ffc107;
+   /* Navbar badge / maintenance colors (Sprint B step 8): warning yellow is
+      --nav-admin-color reused, danger is Bootstrap's #dc3545 (constant in all
+      themes), and the maintenance text/dot is the Bootstrap dark text #212529
+      — the black that always sat on the yellow, in every theme. */
+   --nav-badge-danger-bg: #dc3545;
+   --nav-badge-danger-text: #ffffff;
+   --nav-maintenance-text: #212529;
+   /* Bootstrap .border-secondary .border-opacity-25 as actually rendered
+      (index.css utilities over the light Bootstrap variables in every
+      theme): rgba(var(--bs-secondary-rgb), 0.25), --bs-secondary-rgb is
+      108,117,125 in :root. Used for the header bottom border and the
+      mobile guest-section divider. */
+   --nav-border-secondary-25: rgba(108, 117, 125, 0.25);
    --nav-link-color: rgba(255, 255, 255, 0.55);
    --nav-link-hover-color: #ffffff;
    --nav-link-active-color: #ffffff;
@@ -37,6 +50,19 @@ body {
    --motion-duration-fast: 150ms;
    --motion-duration-medium: 300ms;
    --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+
+   /* ── Scrollbar tokens ───────────────────────────────────────
+      One look for EVERY scrollable surface (page, sidebar, dropdowns,
+      modals, pickers): a single thin width, a transparent track, and a
+      thumb in the theme's own muted tone. Values derive from the base
+      theme tokens (--secondary-color / --primary-rgb), so all three
+      themes follow automatically — do not hardcode a colour or a
+      different px width in component CSS; the global rules live in
+      index.css and read these tokens. */
+   --scrollbar-size: 8px;
+   --scrollbar-thumb: var(--secondary-color);
+   --scrollbar-thumb-hover: var(--primary-color);
+   --scrollbar-track: transparent;
 
    /* ── Semantic status colors (for badges, alerts, etc.) ──────── */
    --success-bg: #d1e7dd;
@@ -67,16 +93,24 @@ body {
    --notif-preview-bg: #f8f9fa;
    --notif-preview-border: var(--border-color);
 
+   /* ── Universal card radius ──────────────────────────────── */
+   /* ONE radius for every card surface in the app (forum groups, topic
+      lists, stats, post cards, .ui-card, auth/gate cards, drafts, empty
+      states). The per-surface *-card-radius tokens below are aliases of
+      this one value — a theme that restyles cards once restyles them all,
+      and the corners can never drift apart again. */
+   --card-radius: 12px;
+
    /* ── Category / Group tokens ──────────────────────────────── */
    /* Group header band on the main page (.category-group-header). */
    --category-group-header-bg: var(--nav-bg);
    --category-group-header-text: #ffffff;
-   --category-group-header-radius: 12px 12px 0 0;
+   --category-group-header-radius: var(--card-radius) var(--card-radius) 0 0;
    --category-group-header-padding: 0.75rem 1rem;
    --category-group-header-font-size: 1rem;
    --category-group-header-font-weight: 700;
    --category-card-bg: var(--card-bg);
-   --category-card-radius: 0 0 12px 12px;
+   --category-card-radius: 0 0 var(--card-radius) var(--card-radius);
    --category-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --category-border: var(--border-color);
    /* Legacy home: thead th was --secondary-color with Slate 400 on dark.
@@ -138,7 +172,7 @@ body {
    /* ── Statistics tokens ────────────────────────────────────── */
    --stats-card-bg: var(--card-bg);
    --stats-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-   --stats-card-radius: 12px;
+   --stats-card-radius: var(--card-radius);
    --stats-header-bg: var(--nav-bg);
    --stats-header-text: #ffffff;
    --stats-header-border: rgba(var(--primary-rgb), 0.1);
@@ -170,7 +204,7 @@ body {
    --category-header-description-color: #475569;
    --forum-view-card-bg: var(--card-bg);
    --forum-view-card-border: var(--border-color);
-   --forum-view-card-radius: 12px;
+   --forum-view-card-radius: var(--card-radius);
    --forum-view-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    /* Columns strip (.category-subtitle) wears the GROUP HEADER look on
       every topic list (category page + active/new/subscriptions): colors
@@ -242,7 +276,10 @@ body {
    --topic-avatar-shadow: var(--author-meta-avatar-shadow);
 
    /* Shared AuthorMeta / LastPostInfo (author-meta.css) */
-   --last-post-empty-color: var(--secondary-color);
+   /* Was Bootstrap .text-muted .small as actually rendered (index.css
+      theme overrides beat the utility): light #6c757d, dark #b0b0b0,
+      neutral #8c7a6b — literals below, not --secondary-color. */
+   --last-post-empty-color: #6c757d;
    --last-post-empty-font-size: 0.875rem;
    --last-post-link-gap: 0.25rem;
    --last-post-link-radius: 6px;
@@ -294,7 +331,7 @@ body {
    --topic-post-margin-bottom: 1.5rem;
    --topic-post-card-bg: var(--card-bg);
    --topic-post-card-border: var(--border-color);
-   --topic-post-card-radius: 1rem;
+   --topic-post-card-radius: var(--card-radius);
    --topic-post-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --topic-post-sidebar-bg: transparent;
    --topic-post-sidebar-border: var(--border-color);
@@ -475,12 +512,35 @@ body {
    --profile-tab-active-color: var(--primary-color);
    --profile-highlight-bg: rgba(230, 162, 60, 0.25);
    --profile-highlight-bg-mid: rgba(230, 162, 60, 0.15);
+   /* Muted sentence-case titles on the reputation history band (dark in
+      every theme): Slate 300 here, Slate 400 in dark, warm sand in
+      neutral — deliberately dimmer than the band's old white bold caps. */
+   --profile-rep-head-text: #cbd5e1;
    --profile-backdrop-bg: rgba(0, 0, 0, 0.5);
    --profile-warning-color: #b45309;
    --profile-accent-color: var(--content-link-color);
    --profile-section-themed-bg: var(--input-bg);
    --profile-icon-pill-bg: #f1f5f9;
    --profile-icon-pill-color: #0f172a;
+   /* 2026-12-10 public-profile redesign (hero header, stats tiles, segmented
+      tabs): colors only. The banner strip is a themed gradient when a member
+      has no hero uploaded; the avatar ring is the card surface so the overlap
+      reads as cut out of the header; tile tints stay in the primary/link
+      family of each theme. */
+   --profile-hero-banner-bg: linear-gradient(120deg, #0f766e 0%, #0369a1 55%, #1e3a5f 100%);
+   --profile-hero-avatar-ring: var(--card-bg);
+   --profile-hero-avatar-border: var(--border-color);
+   --profile-stat-tile-bg: var(--input-bg);
+   --profile-stat-tile-border: var(--border-color);
+   --profile-stat-icon-bg: rgba(var(--primary-rgb), 0.12);
+   --profile-stat-icon-color: var(--primary-color);
+   --profile-segment-bg: var(--input-bg);
+   --profile-segment-border: var(--border-color);
+   --profile-segment-active-bg: var(--primary-color);
+   /* NOT #ffffff: in the dark theme --primary-color is near-white (#f1f5f9),
+      so white text on it is invisible. This is the existing on-primary text
+      token (#0f172a in dark, the bg colour in light/neutral). */
+   --profile-segment-active-text: var(--forum-view-btn-primary-text);
 }
 
 [data-theme='dark'] {
@@ -503,6 +563,7 @@ body {
    --last-post-title-color: #94a3b8;
    --author-name-color: #94a3b8;
    --last-post-name-color: #94a3b8;
+   --last-post-empty-color: #b0b0b0;
    --author-date-color: #b0b0b0;
    /* Footer text keeps the old .footer-custom dark colour. */
    --forum-footer-text: #94a3b8;
@@ -592,6 +653,9 @@ body {
    --profile-warning-color: #fbbf24;
    --profile-icon-pill-bg: #2d3d5a;
    --profile-icon-pill-color: #f8fafc;
+   --profile-hero-banner-bg: linear-gradient(120deg, #042f2e 0%, #082f49 55%, #0b1220 100%);
+   --profile-stat-icon-bg: rgba(var(--primary-rgb), 0.22);
+   --profile-rep-head-text: #94a3b8;
 }
 
 [data-theme='light'] {
@@ -618,6 +682,7 @@ body {
    --forum-footer-text: #a68a64;
    --stats-item-muted: #8c7a6b;
    --last-post-name-color: #6c5b4b;
+   --last-post-empty-color: #8c7a6b;
    --stat-user-default-color: #8c7152;
    --category-head-text: #857d71;
    --category-head-bg: #faf7f0;
@@ -686,4 +751,8 @@ body {
    --profile-warning-color: #78350f;
    --profile-icon-pill-bg: #e0dbca;
    --profile-icon-pill-color: #433422;
+   --profile-hero-banner-bg: linear-gradient(120deg, #365314 0%, #713f12 55%, #2c241a 100%);
+   --profile-stat-icon-bg: rgba(140, 113, 82, 0.18);
+   --profile-stat-icon-color: #8c7152;
+   --profile-rep-head-text: #d8cbb2;
 }

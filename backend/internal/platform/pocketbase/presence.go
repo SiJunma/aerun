@@ -505,6 +505,11 @@ func presenceActivityTime(member userPresence) time.Time {
 //     body is ignored, so a visitor who logs in can never be counted twice.
 //   - Anonymous: validate, rate limit and upsert the guest row.
 func heartbeatHandler(e *core.RequestEvent) error {
+	// Behind the wall there is no anonymous counter (plan, decision 3):
+	// a caller the gate does not admit records nothing, member or guest.
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return gateClosedError()
+	}
 	var form heartbeatForm
 	if e.Request.Body != nil {
 		_ = json.NewDecoder(e.Request.Body).Decode(&form)
@@ -622,6 +627,10 @@ func guestLeaveHandler(e *core.RequestEvent) error {
 		return internalError("guest presence could not be cleared", err)
 	}
 
+	// The composition changed: other browsers re-read on presence.update
+	// instead of waiting out the poll, exactly like a member departure.
+	publishPresenceSignal(e.App)
+
 	return e.JSON(http.StatusOK, map[string]any{
 		"ok":         true,
 		"request_id": requestIDFrom(e),
@@ -670,6 +679,11 @@ func memberLeaveHandler(e *core.RequestEvent) error {
 	presenceMu.Unlock()
 
 	writeMemberLastSeen(e.App, e.Auth, now)
+
+	// Announce the departure: every other browser re-reads its online list
+	// on presence.update, so the departed member vanishes there now, not
+	// at the next poll tick.
+	publishPresenceSignal(e.App)
 
 	// The snapshot comes back with the response for the same reason the
 	// heartbeat returns one: the caller just changed the presence view, and
@@ -984,6 +998,47 @@ func evictOnlineMember(userID string) {
 	presenceMu.Lock()
 	delete(onlineMembers, userID)
 	presenceMu.Unlock()
+}
+
+// evictOnlineMembersNotAdmitted removes every online member the CURRENT
+// gate settings no longer admit — the server half of an emergency sign-out.
+//
+// Maintenance going on (or the white wall going up) closes the forum to the
+// members already in the map: their clients learn it from the settings
+// snapshot and sign out, but a client that never gets there — or whose
+// leave the gate would refuse — left the account listed as "online now"
+// for a full presenceTTL after being thrown out (the reported screenshot).
+// The predicate is the one the gate itself uses (isAdmitted), evaluated
+// per member through the same access resolution a request would get, so
+// the online list and the gate cannot disagree about who is still here.
+// The settings write calls this once the new flags are stored, and only
+// when the composition actually changed does it publish presence.update.
+func evictOnlineMembersNotAdmitted(app core.App) {
+	settings := loadForumSettings(app)
+
+	presenceMu.Lock()
+	ids := make([]string, 0, len(onlineMembers))
+	for id := range onlineMembers {
+		ids = append(ids, id)
+	}
+	presenceMu.Unlock()
+
+	evicted := false
+	for _, id := range ids {
+		record, err := app.FindRecordById(usersCollectionName, id)
+		if err != nil || record == nil {
+			evictOnlineMember(id)
+			evicted = true
+			continue
+		}
+		if !isAdmitted(accessForUser(app, record), settings) {
+			evictOnlineMember(id)
+			evicted = true
+		}
+	}
+	if evicted {
+		publishPresenceSignal(app)
+	}
 }
 
 // updateOnlineMemberNickname renames a member in the online map in place, so

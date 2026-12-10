@@ -3,7 +3,7 @@
  *
  * DOM (SPEC_forum-and-members-theme-dom.md §2-§3):
  *   <main id="forum-view" class="forum-view" data-forum-id="{id}">
- *     <nav id="forum-breadcrumbs-top">…</nav>
+ *     <nav id="topic-breadcrumbs-top" class="forum-view-breadcrumbs">…</nav>
  *     <header id="forum-view-header" class="category-header">
  *       <div class="category-header-heading">
  *         <h1 class="category-header-title">…</h1>
@@ -36,6 +36,12 @@
 #forum-view,
 .forum-view {
   width: 100%;
+}
+
+/* Top breadcrumbs share the topic page's landmark id (topic-breadcrumbs-top);
+   the page-specific class only carries this surface's placement. */
+.forum-view-breadcrumbs {
+  margin-bottom: 1rem;
 }
 
 /* ── Page header (.category-header) ───────────────────────────
@@ -209,7 +215,7 @@
   display: grid;
   grid-template-columns: minmax(260px, 1fr) 100px minmax(200px, 35%);
   align-items: center;
-  column-gap: 30px;
+  column-gap: .75rem;
   padding: 0.75rem 1rem;
   background-color: var(--category-subtitle-bg);
   color: var(--category-subtitle-text);
@@ -344,7 +350,7 @@
   background: var(--management-toolbar-bg);
   color: var(--management-toolbar-text);
   border: 1px solid var(--management-toolbar-border);
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   padding: 0.75rem 1.5rem;
   box-shadow: var(--management-toolbar-shadow);
   display: flex;
@@ -425,17 +431,9 @@
   margin-top: 0.5rem;
 }
 
-/* The loading row is a full-width flex row so the spinner sits dead
-   center in any parent. As `inline-flex` it inherited the parent's
-   text-align, and the list sections do not center text — so the spinner
-   rendered left-aligned on the new-replies / active-topics pages. */
-.forum-view-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
+/* Page loading is <ForumSpinner variant="block"> (centred column, 56px
+   glyph, label below — see ForumSpinner.css). The old .forum-view-loading
+   row class went away with the hand-rolled spinner + text pairs. */
 .forum-view-spinner {
   width: 1rem;
   height: 1rem;

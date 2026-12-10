@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Container, Card, Form, Button, Alert } from 'react-bootstrap';
 import { CheckCircle2, Mail, ArrowRight } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
+import GateFormShell from '../components/layout/GateFormShell';
 import { confirmEmailChange } from '../api/account-credentials';
 import ForumSpinner from '../components/common/ForumSpinner';
 
@@ -41,57 +41,58 @@ const ConfirmEmailChangePage = () => {
   };
 
   return (
-    <Container className="d-flex align-items-center justify-content-center min-vh-100 py-5">
-      <Card className="shadow-sm border-0" style={{ maxWidth: '440px', width: '100%' }}>
-        <Card.Body className="p-4">
-          <div className="text-center mb-4">
-            <Link to="/" className="text-decoration-none fw-bold fs-4 text-dark">
+    <GateFormShell page="confirm" variant="">
+        
+          <div className="confirm-brand">
+            <Link to="/" className="confirm-brand__link">
               Aerun
             </Link>
           </div>
 
           {success ? (
-            <div className="text-center py-2">
-              <div className="text-success mb-3">
-                <CheckCircle2 size={54} className="mx-auto" />
+            <div className="confirm-result">
+              <div className="confirm-result__icon confirm-result__icon--success">
+                <CheckCircle2 size={54} />
               </div>
-              <h4 className="fw-bold mb-2">
+              <h4 className="confirm-result__title">
                 {t('profile.auth_email_changed')}
               </h4>
-              <p className="text-muted mb-4">
+              <p className="confirm-result__text">
                 {t('forum.sign_in_with_new_email')}
               </p>
-              <Button as={Link} to="/login" variant="primary" className="w-100 d-flex align-items-center justify-content-center gap-2">
+              <Link to="/login" className="ui-btn ui-btn--primary ui-btn--block">
                 <span>{t('forum.sign_in')}</span>
                 <ArrowRight size={18} />
-              </Button>
+              </Link>
             </div>
           ) : (
             <>
-              <div className="text-center mb-4">
-                <div className="d-inline-flex p-3 rounded-circle bg-light text-primary mb-2">
+              <div className="confirm-heading">
+                <div className="confirm-icon-circle">
                   <Mail size={28} />
                 </div>
-                <h4 className="fw-bold mb-1">
+                <h4 className="confirm-heading__title">
                   {t('forum.confirm_email_change')}
                 </h4>
-                <p className="text-muted small mb-0">
+                <p className="confirm-heading__hint">
                   {t('forum.confirm_email_change_hint')}
                 </p>
               </div>
 
               {error && (
-                <Alert variant="danger" className="py-2 small mb-3">
+                <div className="ui-notice ui-notice--alert-danger confirm-error" role="alert">
                   {error}
-                </Alert>
+                </div>
               )}
 
-              <Form onSubmit={handleSubmit}>
-                <Form.Group className="mb-4">
-                  <Form.Label className="small fw-semibold">
+              <form onSubmit={handleSubmit} className="ui-form ui-form--no-gap confirm-form">
+                <div className="ui-form__group ui-form__group--no-gap auth-form__field--last">
+                  <label className="ui-form__label" htmlFor="confirm-email-change-password">
                     {t('profile.auth_current_password')}
-                  </Form.Label>
-                  <Form.Control
+                  </label>
+                  <input
+                    id="confirm-email-change-password"
+                    className="ui-form__control"
                     type="password"
                     autoComplete="current-password"
                     placeholder="••••••••"
@@ -100,12 +101,11 @@ const ConfirmEmailChangePage = () => {
                     required
                     disabled={submitting}
                   />
-                </Form.Group>
+                </div>
 
-                <Button
+                <button
                   type="submit"
-                  variant="primary"
-                  className="w-100 py-2 d-flex align-items-center justify-content-center gap-2"
+                  className="ui-btn ui-btn--primary ui-btn--block"
                   disabled={submitting}
                 >
                   {submitting ? (
@@ -116,19 +116,17 @@ const ConfirmEmailChangePage = () => {
                   ) : (
                     <span>{t('forum.confirm_new_email')}</span>
                   )}
-                </Button>
-              </Form>
+                </button>
+              </form>
 
-              <div className="text-center mt-3">
-                <Link to="/login" className="text-decoration-none small text-muted">
+              <div className="confirm-back">
+                <Link to="/login" className="confirm-back__link">
                   {t('forum.back_to_login')}
                 </Link>
               </div>
             </>
           )}
-        </Card.Body>
-      </Card>
-    </Container>
+    </GateFormShell>
   );
 };
 

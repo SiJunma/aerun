@@ -58,8 +58,19 @@ func buildStatusSnapshot(app core.App, now time.Time) (map[string]any, error) {
 // statusHandler serves GET /api/aerun/status. It is public, unauthenticated and
 // side-effect-free, replacing the separate polling loops for /health,
 // /presence/online-users, and /presence/guests.
+//
+// Behind the wall (Sprint 1) it degrades to a pure health probe: the caller
+// who is not admitted learns the server is alive, never who is online.
 func statusHandler(e *core.RequestEvent) error {
 	now := time.Now()
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return e.JSON(http.StatusOK, map[string]any{
+			"status":     "pass",
+			"ok":         true,
+			"time":       now.UTC().Format(time.RFC3339),
+			"request_id": requestIDFrom(e),
+		})
+	}
 	snapshot, err := buildStatusSnapshot(e.App, now)
 	if err != nil {
 		return internalError("status could not be built", err)

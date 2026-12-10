@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft } from 'lucide-react';
+import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft, Download, Loader2 } from 'lucide-react';
 import SpoilerCard from '../common/SpoilerCard';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
@@ -13,32 +13,44 @@ import {
   uploadDesignFavicon,
   uploadDesignSpinner,
   uploadDesignBackground,
+  uploadDesignNavbarLogo,
   uploadDesignPlaceholder,
   updateDefaultDesign,
   uploadDefaultDesignBackground,
   uploadDefaultDesignPlaceholder,
   uploadDefaultDesignFavicon,
+  uploadDefaultDesignNavbarLogo,
   uploadDefaultDesignSpinner,
   resolveDesignBaseTheme,
   loadDesignForEdit,
+  exportDesignZip,
+  importDesignZip,
 } from '../../api/designs';
-import { uploadSettingsFavicon, uploadSettingsSpinner, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
+import { uploadSettingsFavicon, uploadSettingsSpinner, uploadSettingsNavbarLogo, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
 import { validateCode } from './codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
 import FaviconUploader from './FaviconUploader';
 import SpinnerUploader from './SpinnerUploader';
+import NavbarLogoUploader from './NavbarLogoUploader';
 import AvatarUploader from '../common/AvatarUploader';
 import CodeEditorField from './CodeEditorField';
 import RawHtml from '../common/RawHtml';
+import ForumSpinner from '../common/ForumSpinner';
 import './DesignsTab.css';
 
 const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
+// A transfer ZIP carries up to eight bundled images (three backgrounds at
+// 10 MB each plus five 5 MB slots), so the client-side pick ceiling sits at
+// the server's own 64 MB upload limit — an oversized file is refused here
+// with a clear message instead of a truncated upload.
+const MAX_DESIGN_ZIP_BYTES = 64 * 1024 * 1024;
 
 const DEFAULT_FORM = {
   name: '',
   faviconUrl: '',
   spinnerUrl: '',
+  navbarLogoUrl: '',
   forumTitle: '',
   headerHtml: '',
   customFooterHtml: '',
@@ -52,6 +64,7 @@ const DEFAULT_FORM = {
   overwriteTitle: false,
   overwriteFavicon: false,
   overwriteSpinner: false,
+  overwriteNavbarLogo: false,
   overwriteCss: false,
   overwriteJs: false,
   overwritePlaceholderNoAvatar: false,
@@ -166,19 +179,27 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
 // but the resolver falls back to surface 1 instead. No greyed-out field and
 // no repetitive "off" hint under every toggle: the switch label says what
 // switching it on does.
+//
+// Switch ON, the switch + its field read as one framed block
+// (.designs-overwrite-field--on in DesignsTab.css): the enabled sections are
+// what an admin scans for, and without the frame a run of open sections
+// reads as one undifferentiated sheet — each field's hint runs straight
+// into the next toggle. The frame is presence-only; the switch stays the
+// control, not a collapse handle.
 const OverwriteField = ({ label, overwrite, onToggle, children }) => {
+  const isOn = Boolean(overwrite);
   return (
-    <div className="ui-form__group">
+    <div className={`ui-form__group designs-overwrite-field${isOn ? ' designs-overwrite-field--on' : ''}`}>
       <label className="ui-switch">
         <input
           type="checkbox"
           className="ui-switch__input"
-          checked={Boolean(overwrite)}
+          checked={isOn}
           onChange={(e) => onToggle(e.target.checked)}
         />
         <span>{label}</span>
       </label>
-      {overwrite ? children : null}
+      {isOn && <div className="designs-overwrite-field__body">{children}</div>}
     </div>
   );
 };
@@ -205,6 +226,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const [faviconPreview, setFaviconPreview] = useState('');
   const [pendingSpinner, setPendingSpinner] = useState(null);
   const [spinnerPreview, setSpinnerPreview] = useState('');
+  const [pendingNavbarLogo, setPendingNavbarLogo] = useState(null);
+  const [navbarLogoPreview, setNavbarLogoPreview] = useState('');
   const [pendingBg, setPendingBg] = useState({});
   const [pendingPlaceholders, setPendingPlaceholders] = useState({});
   const [s1Validity, setS1Validity] = useState({});
@@ -235,6 +258,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const resetSpinnerStaging = () => {
     setPendingSpinner(null);
     setSpinnerPreview((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return '';
+    });
+  };
+
+  const resetNavbarLogoStaging = () => {
+    setPendingNavbarLogo(null);
+    setNavbarLogoPreview((prev) => {
       if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
       return '';
     });
@@ -341,10 +372,18 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     replacementId: '',
   });
 
+  // ZIP transfer (export / import) state: which design's export is in
+  // flight, and whether an import upload is running. The import file input
+  // is hidden and driven by the header button, like the background fields.
+  const [exportingId, setExportingId] = useState('');
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef(null);
+
   const formFromCard = (card) => ({
     name: card.name || '',
     faviconUrl: card.faviconUrl || '',
     spinnerUrl: card.spinnerUrl || '',
+    navbarLogoUrl: card.navbarLogoUrl || '',
     forumTitle: card.forumTitle || '',
     headerHtml: card.headerHtml || '',
     customFooterHtml: card.customFooterHtml || '',
@@ -358,6 +397,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     overwriteTitle: Boolean(card.overwriteTitle),
     overwriteFavicon: Boolean(card.overwriteFavicon),
     overwriteSpinner: Boolean(card.overwriteSpinner),
+    overwriteNavbarLogo: Boolean(card.overwriteNavbarLogo),
     overwriteCss: Boolean(card.overwriteCss),
     overwriteJs: Boolean(card.overwriteJs),
     overwritePlaceholderNoAvatar: Boolean(card.overwritePlaceholderNoAvatar),
@@ -382,6 +422,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     setFieldValidity({});
     resetFaviconStaging();
     resetSpinnerStaging();
+    resetNavbarLogoStaging();
     resetPendingUploads();
     if (!target) {
       setEditingTarget(null);
@@ -395,7 +436,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     setModalLoading(true);
     setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(target.card, settings) });
     setShowDetail(true);
-    loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id)
+    loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id, { summary: target.card })
       .then(({ design }) => {
         if (nonce !== openNonceRef.current) return;
         if (!design) {
@@ -420,11 +461,25 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     openNonceRef.current++;
     resetFaviconStaging();
     resetSpinnerStaging();
+    resetNavbarLogoStaging();
     resetPendingUploads();
     setShowDetail(false);
   };
 
   const isDefaultTarget = editingTarget?.kind === 'default';
+
+  // The LIVE list card is the activation authority: the list summaries are
+  // re-fetched after every mutation, while the form's isActive comes from
+  // the session-cached FULL record (loadDesignForEdit), which a card-level
+  // activate/deactivate does not necessarily refresh. Reading the gates off
+  // the form let an activated card's edit surface keep "show in user
+  // selection list" disabled ("will be available after the design is
+  // activated") — the badge said Active, the form said otherwise. The gates
+  // below therefore read the card the admin sees; they apply to a custom
+  // design being edited (a default card is always "active").
+  const editingIsActive = editingTarget?.kind === 'custom'
+    ? Boolean(designs.find((d) => d.id === editingTarget.id)?.isActive)
+    : form.isActive;
 
   const handleFaviconUpload = async (blob, filename) => {
     if (!editingTarget) {
@@ -459,6 +514,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       : await uploadDesignSpinner(editingTarget.id, blob, filename);
     resetSpinnerStaging();
     setForm((prev) => ({ ...prev, spinnerUrl: url }));
+    return url;
+  };
+
+  const handleNavbarLogoUpload = async (blob, filename) => {
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingNavbarLogo({ blob, filename });
+      setNavbarLogoPreview((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objectUrl;
+      });
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignNavbarLogo(editingTarget.key, blob, filename)
+      : await uploadDesignNavbarLogo(editingTarget.id, blob, filename);
+    resetNavbarLogoStaging();
+    setForm((prev) => ({ ...prev, navbarLogoUrl: url }));
     return url;
   };
 
@@ -552,7 +625,12 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         await updateDesign(editingTarget.id, {
           ...form,
           name: trimmedName,
-          showInList: form.isActive ? Boolean(form.showInList) : false,
+          // The live list card is the activation authority (see
+          // editingIsActive): never let a stale cached form copy deactivate
+          // a design the card shows as active, nor show it in the list
+          // while it is not active.
+          isActive: editingIsActive,
+          showInList: editingIsActive ? Boolean(form.showInList) : false,
         });
       } else {
         // Staged uploads carry blob: preview URLs — never send those to the
@@ -564,6 +642,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           showInList: false,
           faviconUrl: pendingFavicon ? '' : form.faviconUrl,
           spinnerUrl: pendingSpinner ? '' : form.spinnerUrl,
+          navbarLogoUrl: pendingNavbarLogo ? '' : form.navbarLogoUrl,
         };
         Object.entries(pendingBg).forEach(([kind, _entry]) => {
           payload[BG_FIELD_BY_KIND[kind]] = '';
@@ -584,6 +663,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         if (pendingSpinner && newId) {
           try {
             uploaded.spinnerUrl = await uploadDesignSpinner(newId, pendingSpinner.blob, pendingSpinner.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        if (pendingNavbarLogo && newId) {
+          try {
+            uploaded.navbarLogoUrl = await uploadDesignNavbarLogo(newId, pendingNavbarLogo.blob, pendingNavbarLogo.filename);
           } catch (uploadErr) {
             console.error(uploadErr);
             showToast(t('profile.error_upload_failed'), 'danger');
@@ -611,6 +698,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       }
       resetFaviconStaging();
       resetSpinnerStaging();
+      resetNavbarLogoStaging();
       resetPendingUploads();
       showToast(t('admin.designs.toast_saved'), 'success');
       setShowDetail(false);
@@ -724,6 +812,61 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     window.open(`/?preview_design=${designId}`, '_blank');
   };
 
+  // ── ZIP transfer ──────────────────────────────────────────────────────────
+  // Export downloads the design's transfer package (manifest + bundled
+  // images) through a temporary object URL — the same save shape
+  // ReactionsManager's example-config download uses. Import uploads a
+  // package and the server creates a NEW inactive design from it; the list
+  // refreshes through the designs subscription (importDesignZip notifies).
+  const handleExport = async (design) => {
+    if (exportingId) return;
+    setExportingId(design.id);
+    try {
+      const { blob, filename } = await exportDesignZip(design.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast(t('admin.designs.export_toast'), 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || t('admin.designs.error_export'), 'danger');
+    } finally {
+      setExportingId('');
+    }
+  };
+
+  const handleImportPick = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || importing) return;
+    if (!/\.zip$/i.test(file.name) || file.size > MAX_DESIGN_ZIP_BYTES) {
+      showToast(t('admin.designs.error_import_file'), 'danger');
+      return;
+    }
+    void handleImport(file);
+  };
+
+  const handleImport = async (file) => {
+    setImporting(true);
+    try {
+      const design = await importDesignZip(file);
+      showToast(
+        t('admin.designs.import_toast', { name: design?.name || file.name }),
+        'success'
+      );
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || t('admin.designs.error_import'), 'danger');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   // ── B2: see / apply the design being edited, from the detail surface ────
   // The theme value is the built-in key ('dark'/'light'/'neutral') for a
   // built-in card and the record id for a custom one. Applying a design only
@@ -731,7 +874,15 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // custom design only while it is active (an inactive one falls back to the
   // forum default, so offering the buttons would silently do nothing).
   const detailThemeValue = isDefaultTarget ? editingTarget?.key : editingTarget?.id;
-  const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || form.isActive);
+  const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || editingIsActive);
+
+  // "Show in user selection list" is available only for an editing custom
+  // design that is active (a default design is always selectable; a new
+  // design has no record yet). While the full record loads the form is
+  // still DEFAULT_FORM, so the loading window blocks the toggle too —
+  // flipping it then would be dropped by the load's setForm.
+  const showInListDisabled = !isDefaultTarget
+    && (detailLoading || !editingTarget || !editingIsActive);
 
   const handleSetAsMyTheme = async () => {
     if (!detailThemeValue) return;
@@ -774,7 +925,6 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     await applyDetailDefault();
   };
 
-  const showInListDisabled = !isDefaultTarget && (!editingTarget || !form.isActive);
   const nameInvalid = nameAttempted && !form.name.trim();
   // Only overwrite-ON fields can block the save: a hidden field's stored
   // value is unused (surface 1 applies instead).
@@ -831,6 +981,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     try {
       await updateSettings({ faviconUrl: '' });
       setSettings((prev) => ({ ...prev, faviconUrl: '' }));
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    }
+  };
+
+  const handleUploadSettingsNavbarLogo = async (blob, filename) => {
+    const url = await uploadSettingsNavbarLogo(blob, filename);
+    if (url) {
+      setSettings((prev) => ({ ...prev, navbarLogoUrl: url }));
+    }
+    return url;
+  };
+
+  const handleClearSettingsNavbarLogo = async () => {
+    try {
+      await updateSettings({ navbarLogoUrl: '' });
+      setSettings((prev) => ({ ...prev, navbarLogoUrl: '' }));
     } catch (err) {
       console.error(err);
       showToast(t('admin.settings.error'), 'danger');
@@ -937,7 +1105,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         title={t('admin.designs.modal_title')}
         open={!!openCards.title}
         onToggle={() => toggleDefaultsCard('title')}
-        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '' })}
+        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '', navbarLogoUrl: settings?.navbarLogoUrl || '' })}
         saving={s1Saving}
       >
         <div className="ui-form__group">
@@ -950,6 +1118,19 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             className="ui-form__control"
             value={settings?.forumName || ''}
             onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
+          />
+        </div>
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-navbar-logo">
+            {t('admin.designs.modal_navbar_logo')}
+          </label>
+          <NavbarLogoUploader
+            id="defaults-navbar-logo"
+            value={settings?.navbarLogoUrl || ''}
+            onUpload={handleUploadSettingsNavbarLogo}
+            onChange={(url) => setSettings((prev) => ({ ...prev, navbarLogoUrl: url }))}
+            onClear={handleClearSettingsNavbarLogo}
+            disabled={s1Saving}
           />
         </div>
       </SpoilerCard>
@@ -1216,14 +1397,36 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <span>{surfaceTitle}</span>
         </h4>
         {(surface === 'custom' || surface === 'all') && (
-          <button
-            type="button"
-            className="ui-btn ui-btn--primary"
-            onClick={() => handleOpenDetail()}
-          >
-            <PlusCircle size={18} />
-            <span>{t('admin.designs.create_btn')}</span>
-          </button>
+          <span className="ui-actions ui-actions--wide designs-header__actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              onClick={() => importInputRef.current?.click()}
+              disabled={importing}
+            >
+              {importing ? (
+                <Loader2 size={18} className="designs-transfer__spinner" aria-hidden="true" />
+              ) : (
+                <Upload size={18} aria-hidden="true" />
+              )}
+              <span>{importing ? t('common.loading') : t('admin.designs.import_btn')}</span>
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              onClick={() => handleOpenDetail()}
+            >
+              <PlusCircle size={18} />
+              <span>{t('admin.designs.create_btn')}</span>
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              className="designs-bg-field__input"
+              onChange={handleImportPick}
+            />
+          </span>
         )}
       </div>
 
@@ -1306,6 +1509,20 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                     aria-label={t('admin.designs.clone')}
                   >
                     <Copy size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost ui-btn--icon"
+                    onClick={() => handleExport(design)}
+                    disabled={exportingId === design.id}
+                    title={t('admin.designs.export')}
+                    aria-label={t('admin.designs.export')}
+                  >
+                    {exportingId === design.id ? (
+                      <Loader2 size={16} className="designs-transfer__spinner" aria-hidden="true" />
+                    ) : (
+                      <Download size={16} aria-hidden="true" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1417,7 +1634,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           }}
         >
           {detailLoading && (
-            <div className="ui-muted">{t('common.loading')}</div>
+            <ForumSpinner variant="block" labelKey="common.loading" />
           )}
           <section className="designs-detail-section" aria-label={t('admin.designs.section_general')}>
           <h5 className="designs-detail-section__title">{t('admin.designs.section_general')}</h5>
@@ -1613,6 +1830,34 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 onClear={() => {
                   resetSpinnerStaging();
                   setForm((prev) => ({ ...prev, spinnerUrl: '' }));
+                }}
+              />
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_navbar_logo')}
+            overwrite={form.overwriteNavbarLogo}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteNavbarLogo: val }))}
+          >
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-navbar-logo">
+                {t('admin.designs.modal_navbar_logo')}
+              </label>
+              <NavbarLogoUploader
+                key={`navbar-logo-${editingTarget?.id || editingTarget?.key || 'new'}-${showDetail}`}
+                id="design-navbar-logo"
+                value={navbarLogoPreview || form.navbarLogoUrl}
+                onUpload={handleNavbarLogoUpload}
+                onChange={(url) => {
+                  if (!url.startsWith('blob:')) {
+                    resetNavbarLogoStaging();
+                    setForm((prev) => ({ ...prev, navbarLogoUrl: url }));
+                  }
+                }}
+                onClear={() => {
+                  resetNavbarLogoStaging();
+                  setForm((prev) => ({ ...prev, navbarLogoUrl: '' }));
                 }}
               />
             </div>

@@ -187,6 +187,37 @@ func TestProfileEditOfAnotherAccountIsRankBounded(t *testing.T) {
 	}
 }
 
+// TestProfileEditAcceptsRichBio: a bio longer than the old 2048-char column
+// cap must save. The handler and the editor both allow 4096, and migration
+// 1798600000 raised the column to match — without it, a rich BBCode "About
+// me" failed at PocketBase validation (validation_max_text_constraint, max
+// 2048) even though the command layer accepted it.
+func TestProfileEditAcceptsRichBio(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	bio := strings.Repeat("x", 3000)
+	body := fmt.Sprintf(`{"bio":%q}`, bio)
+	req, _ := http.NewRequest(http.MethodPatch, ts.URL+"/api/aerun/me/profile", strings.NewReader(body))
+	req.Header.Set("Authorization", tokens["player"])
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("a 3000-char bio = %d, want 200 (column cap must match the handler's 4096)", res.StatusCode)
+	}
+	if got := profileField(t, app, fixPlayerID, "bio"); got != bio {
+		t.Errorf("bio length = %d, want 3000 — the value did not persist in full", len([]rune(got)))
+	}
+}
+
 // TestProfileEditRejectsOverlongFields: the bound is enforced with a readable
 // message rather than left to the database constraint.
 func TestProfileEditRejectsOverlongFields(t *testing.T) {

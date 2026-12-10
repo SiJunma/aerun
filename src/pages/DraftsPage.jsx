@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Container } from 'react-bootstrap';
 import { AlertTriangle, Copy, FilePen, Send, Trash2 } from 'lucide-react';
 
 import { useI18n } from '../contexts/I18nProvider';
@@ -156,13 +155,13 @@ const handleCopyText = async (draft) => {
       // An empty draft is legal — the server allows saving a placeholder — so
       // this is a real state, not a missing field.
       return (
-        <span className="text-muted fst-italic small">
+        <span className="drafts-row__empty">
           {t('drafts.none_desc', 'Пустой драфт')}
         </span>
       );
     }
     return (
-      <div className="post-preview text-muted small text-break">
+      <div className="drafts-row__preview-inner">
         {/* No authorId: draftPayload does not carry one, and every draft on this
             page is the caller's own by construction (GET /me/drafts), so there is
             nothing for a per-author BBCode branch to resolve. */}
@@ -172,12 +171,71 @@ const handleCopyText = async (draft) => {
   };
 const renderDraftCard = (draft, isOrphan) => {
     const busy = busyId === draft.id;
+    // One actions block, rendered twice: in the row head on wide screens and
+    // under the preview text on mobile (drafts.css shows exactly one copy per
+    // breakpoint). Reading order stays title → text → actions on mobile,
+    // which is how the row is actually scanned.
+    const renderActions = (placement) => (
+      <div className={`drafts-row__actions ${placement}`}>
+        {isOrphan ? (
+          <>
+            <button
+              type="button"
+              className="drafts-row__action"
+              onClick={() => handleCopyText(draft)}
+            >
+              <span className="drafts-row__action-icon" aria-hidden="true"><Copy size={14} /></span>
+              {t('drafts.copy', 'Скопировать текст')}
+            </button>
+            <button
+              type="button"
+              className="drafts-row__action"
+              onClick={() => setDeleting(draft)}
+              disabled={busy}
+            >
+              <span className="drafts-row__action-icon" aria-hidden="true"><Trash2 size={14} /></span>
+              {t('common.delete', 'Удалить')}
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="drafts-row__action"
+              onClick={() => navigate(`/topic/${draft.topic_id}?draft=1&goLast=1`)}
+              disabled={busy}
+            >
+              <span className="drafts-row__action-icon" aria-hidden="true"><FilePen size={14} /></span>
+              {t('drafts.edit', 'Редактировать')}
+            </button>
+            <button
+              type="button"
+              className="drafts-row__action drafts-row__action--publish"
+              onClick={() => handlePublish(draft)}
+              disabled={busy}
+            >
+              <span className="drafts-row__action-icon" aria-hidden="true"><Send size={14} /></span>
+              {busy ? t('forum.draft_publishing', 'Публикация...') : t('forum.draft_publish', 'Опубликовать')}
+            </button>
+            <button
+              type="button"
+              className="drafts-row__action"
+              onClick={() => setDeleting(draft)}
+              disabled={busy}
+            >
+              <span className="drafts-row__action-icon" aria-hidden="true"><Trash2 size={14} /></span>
+              {t('common.delete', 'Удалить')}
+            </button>
+          </>
+        )}
+      </div>
+    );
     return (
-      <div key={draft.id} className="p-3 hover-bg-light transition-all border-bottom">
-        <div className="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
-          <div className="min-w-0">
+      <article key={draft.id} className="drafts-row">
+        <div className="drafts-row__head">
+          <div className="drafts-row__main">
             {isOrphan ? (
-              <span className="fw-bold d-block" style={{ fontSize: '1.05rem', wordBreak: 'break-word' }}>
+              <span className="drafts-row__orphan">
                 {t('drafts.orphan_badge', 'Тема удалена')}
               </span>
             ) : (
@@ -186,119 +244,61 @@ const renderDraftCard = (draft, isOrphan) => {
               // then has to find the draft card on.
               <Link
                 to={`/topic/${draft.topic_id}?draft=1&goLast=1`}
-                className="fw-bold text-decoration-none d-block"
-                style={{ fontSize: '1.1rem', lineHeight: '1.25', wordBreak: 'break-word' }}
+                className="drafts-row__title"
               >
                 {draft.topic_title || '...'}
               </Link>
             )}
-            <div className="d-flex align-items-center gap-2 mt-1 flex-wrap">
+            <div className="drafts-row__meta">
               {draft.category_id && (
-                <Badge bg="secondary" className="opacity-75 fw-normal" style={{ fontSize: '0.7rem' }}>
+                <span className="drafts-row__category">
                   {categoryName(draft.category_id)}
-                </Badge>
+                </span>
               )}
-              <span className="text-muted small">
-                <Timestamp date={draft.updated_at || draft.created_at} />
-              </span>
+              <Timestamp className="drafts-row__date" date={draft.updated_at || draft.created_at} />
             </div>
           </div>
 
-          <div className="d-flex gap-2 flex-wrap">
-            {isOrphan ? (
-              <>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="p-0 footer-link"
-                  onClick={() => handleCopyText(draft)}
-                >
-                  <Copy size={12} className="me-1" />
-                  {t('drafts.copy', 'Скопировать текст')}
-                </Button>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="p-0 footer-link"
-                  onClick={() => setDeleting(draft)}
-                  disabled={busy}
-                >
-                  <Trash2 size={12} className="me-1" />
-                  {t('common.delete', 'Удалить')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="p-0 footer-link"
-                  onClick={() => navigate(`/topic/${draft.topic_id}?draft=1&goLast=1`)}
-                  disabled={busy}
-                >
-                  <FilePen size={12} className="me-1" />
-                  {t('drafts.edit', 'Редактировать')}
-                </Button>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="p-0 footer-link text-success fw-semibold"
-                  onClick={() => handlePublish(draft)}
-                  disabled={busy}
-                >
-                  <Send size={12} className="me-1" />
-                  {busy ? t('forum.draft_publishing', 'Публикация...') : t('forum.draft_publish', 'Опубликовать')}
-                </Button>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="p-0 footer-link"
-                  onClick={() => setDeleting(draft)}
-                  disabled={busy}
-                >
-                  <Trash2 size={12} className="me-1" />
-                  {t('common.delete', 'Удалить')}
-                </Button>
-              </>
-            )}
-          </div>
+          {renderActions('drafts-row__actions--head')}
         </div>
 
-        <div className="post-preview text-muted small text-break line-clamp-4">{renderPreview(draft)}</div>
-      </div>
+        <div className="drafts-row__preview">{renderPreview(draft)}</div>
+
+        {renderActions('drafts-row__actions--footer')}
+      </article>
     );
   };
 
   const renderSection = (titleKey, descKey, items, isOrphan) => {
     if (items.length === 0) return null;
     return (
-      <Card className="shadow-sm border-0 bg-card mb-4 overflow-hidden">
-        <Card.Header className="py-3">
-          <div className="d-flex align-items-center gap-2">
-            {isOrphan && <AlertTriangle size={16} className="text-warning flex-shrink-0" />}
-            <h5 className="mb-0">{t(titleKey)}</h5>
-            <Badge bg="secondary" className="opacity-75">{items.length}</Badge>
+      <section className="drafts-section">
+        <div className={isOrphan ? 'drafts-section__header drafts-section__header--orphan' : 'drafts-section__header'}>
+          <div className="drafts-section__title-row">
+            {isOrphan && <AlertTriangle size={16} className="drafts-section__warning" aria-hidden="true" />}
+            <h2 className="drafts-section__title">{t(titleKey)}</h2>
+            <span className="drafts-section__count">{items.length}</span>
           </div>
-          <p className="text-muted small mb-0 mt-1">{t(descKey)}</p>
-        </Card.Header>
-        <Card.Body className="p-0">
-          <div className="posts-history-list">
-            {items.map(d => renderDraftCard(d, isOrphan))}
-          </div>
-        </Card.Body>
-      </Card>
+          <p className="drafts-section__desc">{t(descKey)}</p>
+        </div>
+        <div className="drafts-section__list">
+          {items.map(d => renderDraftCard(d, isOrphan))}
+        </div>
+      </section>
     );
   };
 return (
-    <Container className="py-4">
-      <ForumBreadcrumbs items={[{ label: t('drafts.title', 'Драфты'), active: true }]} />
+    <main className="drafts-page">
+      <nav id="topic-breadcrumbs-top" className="drafts-page__breadcrumbs" aria-label="breadcrumb">
+        <ForumBreadcrumbs items={[{ label: t('drafts.title', 'Драфты'), active: true }]} />
+      </nav>
 
-      <div className="mb-4">
-        <h2>{t('drafts.title', 'Драфты')}</h2>
-        <p className="text-muted small mb-0">
+      <header className="drafts-page__header">
+        <h1 className="drafts-page__title">{t('drafts.title', 'Драфты')}</h1>
+        <p className="drafts-page__subtitle">
           {t('drafts.subtitle', 'Ответы, которые вы сохранили, но ещё не опубликовали.')}
         </p>
-      </div>
+      </header>
 
       {loadError ? (
         // `error`, not `message`: the card renders its own copy from the status
@@ -306,15 +306,12 @@ return (
         // object. Passing a bare string would drop the diagnosis the admin needs.
         <ErrorCard error={loadError} onRetry={loadDrafts} />
       ) : loading ? (
-        <Card className="border-0 mb-4 overflow-hidden forum-group-card bg-transparent shadow-none">
-          <div className="p-5 text-center text-muted">
-            <ForumSpinner size="sm" className="forum-spinner--gap-end" />
-            {t('common.loading', 'Загрузка...')}
-          </div>
-        </Card>
+        <section className="drafts-loading">
+          <ForumSpinner variant="block" labelKey="common.loading" />
+        </section>
       ) : drafts.length === 0 ? (
         <ForumEmptyState
-          className="mb-4"
+          className="drafts-empty"
           icon={FilePen}
           title={t('drafts.none_title', 'Драфтов пока нет')}
           description={t('drafts.none_desc', 'Всё, что вы сохраните как драфт, собирается здесь до публикации.')}
@@ -326,11 +323,11 @@ return (
         </>
       )}
 
-      <div className="mt-4">
-        <Link to="/" className="btn btn-outline-secondary">
+      <nav className="drafts-page__footer" aria-label="Drafts">
+        <Link to="/" className="drafts-page__back">
           &larr; {t('common.back_to_main', 'На главную')}
         </Link>
-      </div>
+      </nav>
 
       <ConfirmModal
         show={!!deleting}
@@ -340,7 +337,7 @@ return (
         message={t('drafts.delete_message', 'Сохранённый текст будет удалён. Отменить это нельзя.')}
         confirmText={t('common.delete', 'Удалить')}
       />
-    </Container>
+    </main>
   );
 };
 

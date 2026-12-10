@@ -1,15 +1,19 @@
 import React from 'react';
 import { useI18n } from '../../../contexts/I18nProvider';
-import { useAuth } from '../../../contexts/AuthProvider';
 import { useDesign } from '../../../contexts/DesignProvider';
 import { identityAvatar } from '../../../utils/identity';
+import { resolveAvatarUrl } from '../../../api/avatars';
 import ForumRoleBadge from '../../common/ForumRoleBadge';
 import ProfileSkeleton from '../ProfileSkeleton';
 import ProfileHeaderActions from './ProfileHeaderActions';
 
 /**
- * ProfileUserCard — left-column read-only public profile card with avatar,
- * nickname, status, actions, counters, reputation vote controls, and role badge.
+ * ProfileUserCard — the public profile header: hero banner strip, avatar
+ * overlapping it, nickname with the role badge beside it, status line, and
+ * message/edit actions.
+ *
+ * The counters and the reputation vote controls moved out into their own
+ * stats card (ProfileStatsCard), so this header stays a header.
  */
 const ProfileUserCard = ({
   uid,
@@ -17,15 +21,11 @@ const ProfileUserCard = ({
   loading,
   isOwn,
   isDeletedProfile,
-  isLimitedProfile,
-  myVote,
   canEnterEditMode,
   embedded = false,
   onEnterEditMode,
-  onOpenVoteModal,
 }) => {
   const { t } = useI18n();
-  const { profile, settings } = useAuth();
   const { resolvedDesign } = useDesign();
 
   if (loading || !viewedProfile) {
@@ -36,36 +36,41 @@ const ProfileUserCard = ({
     name: viewedProfile?.nickname || '',
     avatar: viewedProfile?.avatar_url,
     customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-    size: 72,
+    size: 240,
   });
   const sidebarAvatarFallback = identityAvatar({
     name: viewedProfile?.nickname || '',
     avatar: '',
     customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-    size: 72,
+    size: 240,
   });
 
-  const canVote = Boolean(
-    profile
-    && profile.status !== 'pending'
-    && !isOwn
-    && profile.role !== 'spectator'
-    && viewedProfile?.status !== 'banned'
-    && !isDeletedProfile
-    && settings?.enableReputation
-  );
+  // The banner: normalizeUserProfile already resolves hero_url (file-first),
+  // but a profile held in local state right after a save can still carry the
+  // raw column, so resolution runs again here — idempotent on absolute URLs.
+  const heroSrc = resolveAvatarUrl(viewedProfile?.hero_url);
 
   return (
-    <section className="ui-card profile-card">
-      <header className="ui-card__header profile-card__header">
-        <h2 className="ui-card__title">{t('profile.info')}</h2>
-      </header>
-      <div className="profile-user-card__body">
-        <div className="profile-user-card__avatar-wrap">
+    <section className="ui-card profile-card profile-header-card" aria-label={viewedProfile?.nickname || t('nav.profile')}>
+      <div className="profile-header-card__banner">
+        {heroSrc && (
+          <img
+            src={heroSrc}
+            alt=""
+            className="profile-header-card__banner-img"
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          />
+        )}
+      </div>
+
+      <div className="profile-header-card__main">
+        <div className="profile-header-card__avatar-wrap">
           <img
             src={sidebarAvatarSrc}
             alt={viewedProfile?.nickname || ''}
-            className="profile-user-card__avatar"
+            className="profile-header-card__avatar"
             referrerPolicy="no-referrer"
             onError={(e) => {
               e.target.onerror = null;
@@ -74,23 +79,32 @@ const ProfileUserCard = ({
           />
         </div>
 
-        <div className="profile-user-card__info">
-          <div className="profile-user-card__identity">
-            {isDeletedProfile ? (
-              <div className="profile-user-card__deleted-wrap">
-                <span className="profile-badge profile-badge--danger">{t('profile.account_deleted')}</span>
-                <h3 className="profile-user-card__nickname">{viewedProfile?.nickname || 'No Nickname'}</h3>
+        <div className="profile-header-card__identity">
+          {isDeletedProfile ? (
+            <>
+              <span className="profile-badge profile-badge--danger">{t('profile.account_deleted')}</span>
+              <h2 className="profile-header-card__nickname">{viewedProfile?.nickname || 'No Nickname'}</h2>
+            </>
+          ) : (
+            <>
+              <div className="profile-header-card__name-row">
+                <h2 className="profile-header-card__nickname">{viewedProfile?.nickname || 'No Nickname'}</h2>
+                <ForumRoleBadge
+                  roleId={viewedProfile?.role}
+                  status={viewedProfile?.status}
+                  userEmail={viewedProfile?.email}
+                  isDeleted={isDeletedProfile}
+                  className="profile-header-card__role-badge"
+                />
               </div>
-            ) : (
-              <>
-                <h3 className="profile-user-card__nickname">{viewedProfile?.nickname || 'No Nickname'}</h3>
-                {viewedProfile?.status_line && (
-                  <p className="profile-user-card__status">{viewedProfile.status_line}</p>
-                )}
-              </>
-            )}
-          </div>
+              {viewedProfile?.status_line && (
+                <p className="profile-header-card__status">{viewedProfile.status_line}</p>
+              )}
+            </>
+          )}
+        </div>
 
+        <div className="profile-header-card__side">
           <ProfileHeaderActions
             uid={uid}
             viewedProfile={viewedProfile}
@@ -100,73 +114,6 @@ const ProfileUserCard = ({
             embedded={embedded}
             onEnterEditMode={onEnterEditMode}
           />
-
-          {!isLimitedProfile && (
-            <div className="profile-user-card__stats">
-              <div className="profile-user-card__stat-group">
-                <div className="profile-user-card__stat">
-                  <span className="profile-user-card__stat-label">{t('profile.posts_count')}</span>
-                  <div className="profile-user-card__stat-value">{viewedProfile?.post_count || 0}</div>
-                </div>
-                {settings?.enableGameTopics && (
-                  <div className="profile-user-card__stat">
-                    <span className="profile-user-card__stat-label">{t('profile.game_posts_count')}</span>
-                    <div className="profile-user-card__stat-value">{viewedProfile?.game_post_count || 0}</div>
-                  </div>
-                )}
-              </div>
-              <div className="profile-user-card__stat profile-user-card__stat--end">
-                <span className="profile-user-card__stat-label">{t('profile.reputation')}</span>
-                <div className="profile-user-card__rep-row">
-                  <span className="profile-user-card__rep-value">{viewedProfile?.reputation || 0}</span>
-                  {canVote && (
-                    <div className="profile-user-card__vote-btns">
-                      {!myVote ? (
-                        <>
-                          {settings?.reputationStyle !== 'positive_only' && (
-                            <button
-                              type="button"
-                              className="ui-btn ui-btn--secondary ui-btn--danger profile-user-card__vote-btn"
-                              onClick={() => onOpenVoteModal(-1)}
-                              aria-label={`${t('profile.rep_give')} (-1)`}
-                            >
-                              −
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--secondary ui-btn--activate profile-user-card__vote-btn"
-                            onClick={() => onOpenVoteModal(1)}
-                            aria-label={`${t('profile.rep_give')} (+1)`}
-                          >
-                            +
-                          </button>
-                        </>
-                      ) : (
-                        <span
-                          className={`profile-badge ${
-                            myVote.value > 0 ? 'profile-badge--success' : 'profile-badge--danger'
-                          }`}
-                        >
-                          {myVote.value > 0 ? `+${myVote.value}` : myVote.value}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="profile-user-card__role">
-            <span className="profile-user-card__role-label">{t('profile.account_role')}</span>
-            <ForumRoleBadge
-              roleId={viewedProfile?.role}
-              status={viewedProfile?.status}
-              userEmail={viewedProfile?.email}
-              isDeleted={isDeletedProfile}
-            />
-          </div>
         </div>
       </div>
     </section>

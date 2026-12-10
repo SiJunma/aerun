@@ -174,10 +174,7 @@ const PostVotersModal = ({
       {activeTab === 'reputation' && (
         <div className="post-voters-scroll">
           {votersLoading && (
-            <div className="post-voters-state">
-              <ForumSpinner size="sm" />
-              <span className="post-voters-state__text">{t('post_voters.loading')}</span>
-            </div>
+            <ForumSpinner variant="block" labelKey="post_voters.loading" />
           )}
 
           {!votersLoading && votersError && (
@@ -270,10 +267,7 @@ const PostVotersModal = ({
       {activeTab === 'reactions' && reactionsFeatureEnabled && (
         <div className="post-reactions-modal-body">
           {reactionsLoading && (
-            <div className="post-voters-state">
-              <ForumSpinner size="sm" />
-              <span className="post-voters-state__text">{t('common.loading')}</span>
-            </div>
+            <ForumSpinner variant="block" labelKey="common.loading" />
           )}
 
           {!reactionsLoading && reactionsError && (

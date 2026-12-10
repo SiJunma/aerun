@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowUp, ArrowDown } from 'lucide-react';
-import { Button } from 'react-bootstrap';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import './ScrollButtons.css';
 
@@ -84,7 +83,7 @@ const ScrollButtons = () => {
           >
             <button
               type="button"
-              className="scroll-edge-btn rounded-circle d-flex align-items-center justify-content-center p-0"
+              className="scroll-edge-btn"
               onClick={scrollToTop}
               title="Scroll to top"
             >
@@ -104,7 +103,7 @@ const ScrollButtons = () => {
           >
             <button
               type="button"
-              className="scroll-edge-btn rounded-circle d-flex align-items-center justify-content-center p-0"
+              className="scroll-edge-btn"
               onClick={scrollToBottom}
               title="Scroll to bottom"
             >

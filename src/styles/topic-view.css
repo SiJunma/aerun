@@ -20,6 +20,10 @@
   margin: var(--topic-page-margin);
 }
 
+#topic-breadcrumbs-top {
+  margin-bottom: 1rem;
+}
+
 #topic-breadcrumbs-bottom {
   margin-top: var(--topic-reply-margin-top);
   margin-bottom: var(--topic-reply-margin-top);
@@ -362,7 +366,7 @@
   height: 100%;
   min-width: 0;
   border-radius: var(--topic-post-avatar-radius, 6px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.12));
 }
 
 .post-author__status {
@@ -706,7 +710,7 @@
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
-  margin-top: 1rem;
+  margin-top: 2rem;
 }
 
 .topic-back-link:hover,
@@ -1926,7 +1930,7 @@
   background-color: rgba(var(--primary-rgb), 0.08);
   color: var(--primary-color);
   border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -2821,7 +2825,7 @@
   overflow-x: auto;
   flex: 1;
   min-width: 0;
-  scrollbar-width: thin;
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 }
 
 .smiles-tab-btn {
@@ -3078,18 +3082,7 @@
   display: none;
 }
 
-.smiles-picker-container::-webkit-scrollbar {
-  width: 6px;
-}
-
-.smiles-picker-container::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.smiles-picker-container::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 10px;
-}
+/* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
 
 /* Generic modal body for editor modals */
 .editor-modal-body {
@@ -3561,7 +3554,7 @@
        search query does not resize the sheet. */
     height: 70vh;
     max-height: 70vh;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--card-radius) var(--card-radius) 0 0;
   }
 
   .reaction-picker__body {
@@ -3587,7 +3580,7 @@
    flush against the Save/Cancel row. Scoped to the editor on purpose —
    the reply composer is untouched, its actions row already carries its
    own top margin. */
-.topic-post-editor > .topic-settings-spoiler {
+.topic-post-editor>.topic-settings-spoiler {
   margin-bottom: 1rem;
 }
 

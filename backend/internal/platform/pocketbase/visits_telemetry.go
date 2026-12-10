@@ -86,6 +86,12 @@ type TelemetryVisitRequest struct {
 // It deduplicates multiple touches within a 30-minute session window, and upgrades
 // a guest visit row when the user signs in mid-session.
 func telemetryVisitHandler(e *core.RequestEvent) error {
+	// No wall visits (plan, decision 3): a caller behind the gate leaves
+	// no telemetry row. The client also skips the call in gate mode; this
+	// is the server half of the same rule.
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return gateClosedError()
+	}
 	var req TelemetryVisitRequest
 	if err := e.BindBody(&req); err != nil {
 		return validationError("Invalid request body")

@@ -41,6 +41,10 @@
   display: block;
 }
 
+.spinner-uploader__img--rotating {
+  animation: spinner-uploader-spin 0.9s linear infinite;
+}
+
 .spinner-uploader__url-box {
   display: flex;
   flex-wrap: wrap;

@@ -7,9 +7,11 @@ import {
   fetchMyAuthState,
   changeMyPassword,
   changeMyEmail,
-  unlinkGoogle,
+  unlinkProvider,
+  linkTelegram,
   requestMyPasswordReset,
 } from '../../api/account-credentials';
+import { TelegramWidget } from '../auth/ProviderButtons';
 import { Key, Mail } from 'lucide-react';
 import ForumSpinner from '../common/ForumSpinner';
 import { describeAuthError } from '../../utils/auth-errors';
@@ -32,6 +34,9 @@ const SecurityTab = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
+  // Which provider's link widget/flow is currently open (null = none). One
+  // at a time: expanding a second row collapses the first.
+  const [linkingId, setLinkingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,19 +83,52 @@ const SecurityTab = () => {
     }
   };
 
-  const handleLinkGoogle = () =>
-    run('link-google', async () => {
+  // Link/unlink are per-provider (Sprint 7). Linking an OAuth2 provider
+  // runs PocketBase's authWithOAuth2 WHILE SIGNED IN: the SDK sends the
+  // current session token, and PocketBase falls back to the caller's own
+  // record and writes the ExternalAuth row for the identity just verified
+  // (see oauth_link_guard.go server-side). If that identity already belongs
+  // to a different account the server refuses (403) instead of signing this
+  // session in as them — the id check below is the belt to that brace.
+  // Telegram has no PocketBase provider, so it links through its widget to
+  // POST /me/auth/telegram instead.
+  const handleLinkProvider = (providerId) =>
+    run(`link-${providerId}`, async () => {
       const previousToken = pb.authStore.token;
       const previousRecord = pb.authStore.record;
-      const authData = await pb.collection('users').authWithOAuth2({ provider: 'google' });
+      let authData;
+      try {
+        authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
+      } catch (err) {
+        // The guard's refusal (and any failed flow) must not leave a
+        // half-switched auth store behind.
+        pb.authStore.save(previousToken, previousRecord);
+        throw err;
+      }
       if (authData?.record?.id !== user?.uid && authData?.record?.id !== user?.id) {
         pb.authStore.save(previousToken, previousRecord);
-        throw new Error(t('auth.wrong_google_account'));
+        throw new Error(t('profile.auth_wrong_provider_account'));
       }
-    }, 'auth_google_linked');
+      setLinkingId(null);
+    }, 'profile.auth_provider_linked');
 
-  const handleUnlinkGoogle = () =>
-    run('unlink-google', () => unlinkGoogle(currentPassword), 'auth_google_unlinked')
+  const handleLinkTelegram = (widgetData) =>
+    run('link-telegram', async () => {
+      try {
+        await linkTelegram(widgetData);
+      } catch (err) {
+        // A Telegram id bound to another member is a 409 with a stable
+        // server message; show the translated sentence, not the raw text.
+        if (err?.status === 409 || /already linked to a different/.test(err?.message || '')) {
+          throw new Error(t('profile.auth_telegram_taken'));
+        }
+        throw err;
+      }
+      setLinkingId(null);
+    }, 'profile.auth_provider_linked');
+
+  const handleUnlinkProvider = (providerId) =>
+    run(`unlink-${providerId}`, () => unlinkProvider(providerId, currentPassword), 'profile.auth_provider_unlinked')
       .then((ok) => { if (ok) setCurrentPassword(''); });
 
   const handleChangePassword = (e) => {
@@ -140,8 +178,8 @@ const SecurityTab = () => {
   if (loading && !auth) {
     return (
       <section className="ui-card profile-card">
-        <div className="ui-card__body ui-actions">
-          <ForumSpinner />
+        <div className="ui-card__body">
+          <ForumSpinner variant="block" labelKey="common.loading" />
         </div>
       </section>
     );
@@ -162,52 +200,88 @@ const SecurityTab = () => {
         )}
 
         <div className="profile-security-providers">
-          <div className="profile-security-provider-row">
-            <div className="profile-security-provider-info">
-              <div className="profile-security-icon-circle">
-                <img
-                  src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-                  alt="Google"
-                  className="profile-security-google-icon"
-                />
-              </div>
-              <div>
-                <div className="profile-security-provider-name">{t('profile.auth_provider_google')}</div>
-                <div className="ui-muted">
-                  {auth?.googleLinked
-                    ? t('profile.auth_linked')
-                    : auth?.googleEnabled
-                      ? t('profile.auth_not_linked')
-                      : t('profile.auth_provider_unavailable')}
+          {(auth?.providers || []).map((provider) => {
+            const isTelegram = provider.kind === 'telegram';
+            // The server's own verdict decides whether a Link action exists
+            // (enabled AND configured). Fall back to `enabled` for payloads
+            // from an older server that predates can_link.
+            const canLink = provider.can_link !== undefined ? provider.can_link : provider.enabled;
+            const linkBusy = busy === `link-${provider.provider}`;
+            const unlinkBusy = busy === `unlink-${provider.provider}`;
+            const linkOpen = linkingId === provider.provider;
+            return (
+            <div className="profile-security-provider-row" key={provider.provider}>
+              <div className="profile-security-provider-info">
+                <div className="profile-security-icon-circle">
+                  <Key size={18} aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="profile-security-provider-name">
+                    {provider.provider === 'google'
+                      ? t('profile.auth_provider_google')
+                      : provider.name || provider.provider}
+                  </div>
+                  <div className="ui-muted">
+                    {provider.linked
+                      ? t('profile.auth_linked')
+                      : canLink
+                        ? t('profile.auth_not_linked')
+                        : t('profile.auth_provider_unavailable')}
+                  </div>
                 </div>
               </div>
+              <div className="ui-actions">
+                {provider.linked ? (
+                  <>
+                    <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
+                      onClick={() => handleUnlinkProvider(provider.provider)}
+                      disabled={unlinkBusy || !provider.can_unlink}
+                      title={!provider.can_unlink ? t('profile.auth_only_method') : undefined}
+                    >
+                      {unlinkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  </>
+                ) : canLink ? (
+                  isTelegram ? (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setLinkingId(linkOpen ? null : provider.provider)}
+                      disabled={linkBusy}
+                      aria-expanded={linkOpen}
+                    >
+                      {linkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => handleLinkProvider(provider.provider)}
+                      disabled={linkBusy}
+                    >
+                      {linkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  )
+                ) : (
+                  <span className="profile-badge profile-badge--muted">{t('profile.auth_not_linked')}</span>
+                )}
+              </div>
+              {isTelegram && linkOpen && !provider.linked && canLink && (
+                <div className="profile-security-telegram-link">
+                  <p className="ui-form__hint">{t('profile.auth_link_telegram_hint')}</p>
+                  <TelegramWidget
+                    botUsername={provider.bot_username}
+                    onAuth={handleLinkTelegram}
+                    disabled={linkBusy}
+                  />
+                </div>
+              )}
             </div>
-            <div className="ui-actions">
-              {auth?.googleLinked ? (
-                <>
-                  <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
-                    onClick={handleUnlinkGoogle}
-                    disabled={busy === 'unlink-google' || !auth?.canUnlinkGoogle}
-                    title={!auth?.canUnlinkGoogle ? t('profile.auth_only_method') : undefined}
-                  >
-                    {busy === 'unlink-google' ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_google')}
-                  </button>
-                </>
-              ) : auth?.googleEnabled ? (
-                <button
-                  type="button"
-                  className="ui-btn ui-btn--secondary ui-btn--sm"
-                  onClick={handleLinkGoogle}
-                  disabled={busy === 'link-google'}
-                >
-                  {busy === 'link-google' ? <ForumSpinner size="sm" /> : t('profile.auth_add_google')}
-                </button>
-              ) : null}
-            </div>
-          </div>
+            );
+          })}
 
           <div className="profile-security-provider-row">
             <div className="profile-security-provider-info">
@@ -231,7 +305,7 @@ const SecurityTab = () => {
           </div>
         </div>
 
-        {!auth?.canUnlinkGoogle && auth?.googleLinked && (
+        {(auth?.providers || []).some((p) => p.linked && !p.can_unlink) && (
           <div className="ui-notice ui-notice--warning profile-security-notice">
             {t('profile.auth_only_method')}
           </div>

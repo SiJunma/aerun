@@ -237,9 +237,25 @@ func parseAdminPagination(pageRaw, perPageRaw string) (int, int) {
 	return page, perPage
 }
 
+// ptrString dereferences an optional form string to "" when absent — the
+// ban explanation fields are optional on the wire but always present on
+// the record once a ban lands.
+func ptrString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 type adminUpdateUserForm struct {
 	Role   *string `json:"role"`
 	Status *string `json:"status"`
+	// BanReason / BanUntil carry the account-ban explanation the login
+	// interstitial shows the member (reason text + optional expiry;
+	// empty = permanent). They are written only together with a ban and
+	// cleared by an unban — see applyBanDetails.
+	BanReason *string `json:"ban_reason"`
+	BanUntil  *string `json:"ban_until"`
 	// NotifyRoleChange asks the server to tell the target member that their
 	// role was changed. A missing field means true (see the handler): the
 	// AdminPage checkbox is checked by default, and callers that do not send
@@ -327,6 +343,17 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 				return 0, nil, validationError("invalid status value")
 			}
 			targetUser.Set("status", status)
+			// The ban explanation travels with the status write: a ban
+			// stores what the interstitial will say; an unban clears it,
+			// so a later re-ban never resurrects a stale reason.
+			if status == string(auth.StatusBanned) {
+				targetUser.Set("ban_reason", strings.TrimSpace(ptrString(form.BanReason)))
+				targetUser.Set("ban_until", strings.TrimSpace(ptrString(form.BanUntil)))
+			}
+			if status == string(auth.StatusActive) {
+				targetUser.Set("ban_reason", "")
+				targetUser.Set("ban_until", "")
+			}
 		}
 		// PocketBase validates the ENTIRE record on Save, not just the changed
 		// fields. A row created before the `status` column existed, or one whose
@@ -382,6 +409,8 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 			"old_status":      oldStatus,
 			"role":            targetUser.GetString("role"),
 			"status":          targetUser.GetString("status"),
+			"ban_reason":      targetUser.GetString("ban_reason"),
+			"ban_until":       targetUser.GetString("ban_until"),
 		})
 
 		// A fresh ban must vanish from "online now" immediately, and other
@@ -874,6 +903,10 @@ type adminBulkUpdateForm struct {
 	Role             *string  `json:"role"`
 	Status           *string  `json:"status"`
 	NotifyRoleChange *bool    `json:"notify_role_change"`
+	// BanReason / BanUntil: the explanation every bulk-banned account gets
+	// (same contract as the single PATCH — see adminUpdateUserForm).
+	BanReason *string `json:"ban_reason"`
+	BanUntil  *string `json:"ban_until"`
 }
 
 // adminBulkDeleteForm is the body of DELETE /admin/users/bulk.
@@ -1062,6 +1095,14 @@ func adminBulkUpdateUsersHandler(e *core.RequestEvent) error {
 			}
 			if status != "" {
 				targetUser.Set("status", status)
+			}
+			if status == string(auth.StatusBanned) {
+				targetUser.Set("ban_reason", strings.TrimSpace(ptrString(form.BanReason)))
+				targetUser.Set("ban_until", strings.TrimSpace(ptrString(form.BanUntil)))
+			}
+			if status == string(auth.StatusActive) {
+				targetUser.Set("ban_reason", "")
+				targetUser.Set("ban_until", "")
 			}
 
 			// PocketBase validates the ENTIRE record on Save — repair stale

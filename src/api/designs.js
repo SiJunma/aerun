@@ -1,4 +1,4 @@
-import { sendApi } from './pocketbase.js';
+import { sendApi, pb, pbUrl, ApiError } from './pocketbase.js';
 import { resolveAvatarUrl } from './avatars.js';
 
 const LOCAL_STORAGE_KEY = 'aerun_custom_designs';
@@ -20,6 +20,7 @@ const OVERWRITE_FIELDS = [
   'overwriteTitle',
   'overwriteFavicon',
   'overwriteSpinner',
+  'overwriteNavbarLogo',
   'overwriteCss',
   'overwriteJs',
   'overwritePlaceholderNoAvatar',
@@ -32,6 +33,7 @@ const OVERWRITE_SNAKE = {
   overwriteTitle: 'overwrite_title',
   overwriteFavicon: 'overwrite_favicon',
   overwriteSpinner: 'overwrite_spinner',
+  overwriteNavbarLogo: 'overwrite_navbar_logo',
   overwriteCss: 'overwrite_css',
   overwriteJs: 'overwrite_js',
   overwritePlaceholderNoAvatar: 'overwrite_placeholder_no_avatar',
@@ -60,6 +62,7 @@ export function toDesign(raw) {
     forumTitle: raw.forum_title ?? raw.forumTitle ?? '',
     faviconUrl: raw.favicon_url ?? raw.faviconUrl ?? '',
     spinnerUrl: raw.spinner_url ?? raw.spinnerUrl ?? '',
+    navbarLogoUrl: raw.navbar_logo_url ?? raw.navbarLogoUrl ?? '',
     baseTheme: raw.base_theme ?? raw.baseTheme ?? '',
     isActive: raw.is_active !== undefined ? Boolean(raw.is_active) : (raw.isActive !== undefined ? Boolean(raw.isActive) : true),
     showInList: raw.show_in_list !== undefined ? Boolean(raw.show_in_list) : (raw.showInList !== undefined ? Boolean(raw.showInList) : true),
@@ -92,6 +95,8 @@ export function toDesignPayload(data) {
   else if (data.favicon_url !== undefined) payload.favicon_url = data.favicon_url;
   if (data.spinnerUrl !== undefined) payload.spinner_url = data.spinnerUrl;
   else if (data.spinner_url !== undefined) payload.spinner_url = data.spinner_url;
+  if (data.navbarLogoUrl !== undefined) payload.navbar_logo_url = data.navbarLogoUrl;
+  else if (data.navbar_logo_url !== undefined) payload.navbar_logo_url = data.navbar_logo_url;
   if (data.baseTheme !== undefined) payload.base_theme = data.baseTheme;
   else if (data.base_theme !== undefined) payload.base_theme = data.base_theme;
   if (data.isActive !== undefined) payload.is_active = Boolean(data.isActive);
@@ -189,6 +194,7 @@ export function resolveActiveDesign(settings, activeCard) {
     forumTitle: pick(activeCard?.forumTitle, activeCard?.overwriteTitle, settingsTitle, 'Aerun Forum'),
     faviconUrl: resolveAvatarUrl(pick(activeCard?.faviconUrl, activeCard?.overwriteFavicon, settings?.faviconUrl || '')),
     spinnerUrl: resolveAvatarUrl(pick(activeCard?.spinnerUrl, activeCard?.overwriteSpinner, settings?.spinnerUrl || '')),
+    navbarLogoUrl: resolveAvatarUrl(pick(activeCard?.navbarLogoUrl, activeCard?.overwriteNavbarLogo, settings?.navbarLogoUrl || '')),
     placeholderNoAvatar: resolveAvatarUrl(pick(activeCard?.placeholderNoAvatarUrl, activeCard?.overwritePlaceholderNoAvatar, settings?.noAvatarAvatar || '')),
     placeholderGuest: resolveAvatarUrl(pick(activeCard?.placeholderGuestUrl, activeCard?.overwritePlaceholderGuest, settings?.guestAvatar || '')),
   };
@@ -350,12 +356,90 @@ export const uploadDesignSpinner = async (id, blob, filename = 'spinner.png') =>
   return res?.spinner_url || '';
 };
 
+export const uploadDesignNavbarLogo = async (id, blob, filename = 'logo.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi(`/api/aerun/designs/${id}/navbar-logo`, {
+    method: 'PUT',
+    body: form
+  });
+  notifySubscribers();
+  return res?.navbar_logo_url || '';
+};
+
 export const deleteDesign = async (id) => {
   await sendApi(`/api/aerun/designs/${id}`, {
     method: 'DELETE'
   });
   removeDesignCache('custom', id);
   notifySubscribers();
+};
+
+// --- ZIP transfer (export / import) -----------------------------------------
+// The export answers a binary ZIP, which sendApi cannot hand back (it parses
+// JSON and throws them away), so both calls use a raw fetch that carries the
+// same auth token and mirrors sendApi's error contract: a non-2xx answer is
+// the standard PocketBase envelope, re-thrown as an ApiError with the server
+// message, so the caller's toast shows the real reason (a bad archive, a
+// permission refusal) instead of a generic failure.
+
+async function fetchDesignTransfer(path, options = {}) {
+  const url = `${pbUrl}${path.startsWith('/') ? path : '/' + path}`;
+  const headers = { ...(options.headers || {}) };
+  if (pb.authStore.isValid && pb.authStore.token && !headers.Authorization) {
+    headers.Authorization = pb.authStore.token;
+  }
+  let res;
+  try {
+    res = await fetch(url, { ...options, headers });
+  } catch (err) {
+    throw new ApiError(err.message || 'Network error', {
+      status: 0,
+      code: 'network_error',
+      retryable: true,
+    });
+  }
+  if (!res.ok) {
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    const errData = data?.data || {};
+    throw new ApiError(data?.message || data?.error || res.statusText || 'Request failed', {
+      status: res.status,
+      code: errData.kind || 'api_error',
+      retryable: !!errData.retryable,
+      requestId: errData.request_id || res.headers.get('X-Request-ID'),
+      data: errData,
+    });
+  }
+  return res;
+}
+
+// Download one design as its ZIP transfer package (manifest + bundled
+// images). Resolves to { blob, filename } — the caller saves the blob.
+export const exportDesignZip = async (id) => {
+  const res = await fetchDesignTransfer(`/api/aerun/designs/${encodeURIComponent(id)}/export`);
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const blob = await res.blob();
+  return { blob, filename: match?.[1] || 'design.zip' };
+};
+
+// Upload a ZIP transfer package; the server creates a new inactive design
+// from it (never overwriting, never activating) and answers its full record.
+export const importDesignZip = async (file) => {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetchDesignTransfer('/api/aerun/designs/import', {
+    method: 'POST',
+    body: form,
+  });
+  const record = await res.json();
+  notifySubscribers();
+  return record ? toDesign(record) : null;
 };
 
 // --- Card image uploads (background / placeholders) -----------------------
@@ -553,12 +637,51 @@ export function removeDesignCache(kind, identifier, options = {}) {
   }
 }
 
+// The edit cache keeps its FULL record in sessionStorage, but the two
+// activation flags (isActive / showInList) also travel in the list SUMMARIES,
+// and the summaries are re-fetched fresh after every mutation while a cached
+// full record is only overwritten when updateDesign/updateDefaultDesign get a
+// full record back. A card-level toggle (activate / deactivate from the admin
+// card) therefore leaves the list saying isActive:true while a stale cached
+// copy can still say isActive:false — and the edit surface, which reads its
+// flags from that copy, then disables "show in user selection list" for a
+// design the card shows as Active. The summary wins for the two flags it
+// carries, because it is the always-fresh projection; the cached body
+// (css/js/overwrites/...) is untouched. Returns null when nothing disagrees —
+// callers must not write the cache on every open for a no-op reconcile. A
+// default design's summary carries no isActive at all (and toDefaultDesign
+// deletes it), so only showInList is reconciled there.
+export function reconcileDesignCacheFlags(cached, summary) {
+  if (!cached || !summary) return null;
+  const reconciled = { ...cached };
+  let changed = false;
+  if (summary.isActive !== undefined && Boolean(summary.isActive) !== Boolean(cached.isActive)) {
+    reconciled.isActive = Boolean(summary.isActive);
+    changed = true;
+  }
+  if (summary.showInList !== undefined && Boolean(summary.showInList) !== Boolean(cached.showInList)) {
+    reconciled.showInList = Boolean(summary.showInList);
+    changed = true;
+  }
+  return changed ? reconciled : null;
+}
+
 // Load the FULL record for the edit modal: cached copy first, one
 // single-record GET on a miss, and the fetched record cached for the next
-// open in the same session. Returns { design, fromCache }.
+// open in the same session. A caller that holds the fresh list summary
+// passes it as options.summary: a cached copy whose activation flags
+// disagreed with that summary is reconciled (and the corrected copy written
+// back) instead of being handed out stale. Returns { design, fromCache }.
 export async function loadDesignForEdit(kind, identifier, options = {}) {
   const cached = readDesignCache(kind, identifier, options);
-  if (cached) return { design: cached, fromCache: true };
+  if (cached) {
+    const reconciled = reconcileDesignCacheFlags(cached, options.summary);
+    if (reconciled) {
+      writeDesignCache(kind, identifier, reconciled, options);
+      return { design: reconciled, fromCache: true };
+    }
+    return { design: cached, fromCache: true };
+  }
   const design = kind === 'default'
     ? await getDefaultDesign(identifier)
     : await getDesign(identifier);
@@ -611,6 +734,17 @@ export const uploadDefaultDesignFavicon = async (key, blob, filename = 'favicon.
   });
   notifyDefaultDesignSubscribers();
   return res?.favicon_url || '';
+};
+
+export const uploadDefaultDesignNavbarLogo = async (key, blob, filename = 'logo.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi(`/api/aerun/default-designs/${key}/navbar-logo`, {
+    method: 'PUT',
+    body: form
+  });
+  notifyDefaultDesignSubscribers();
+  return res?.navbar_logo_url || '';
 };
 
 export const uploadDefaultDesignSpinner = async (key, blob, filename = 'spinner.png') => {

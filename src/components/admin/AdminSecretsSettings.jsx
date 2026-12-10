@@ -26,8 +26,6 @@ export default function AdminSecretsSettings() {
 
   const [snapshot, setSnapshot] = useState(null);
   const [maxmindKey, setMaxmindKey] = useState('');
-  const [googleClientId, setGoogleClientId] = useState('');
-  const [googleClientSecret, setGoogleClientSecret] = useState('');
   const [smtpEnabled, setSmtpEnabled] = useState(false);
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState('');
@@ -43,8 +41,6 @@ export default function AdminSecretsSettings() {
     if (!s) return;
     setSnapshot(s);
     setMaxmindKey('');
-    setGoogleClientId(s.google_client_id || '');
-    setGoogleClientSecret('');
     setSmtpEnabled(Boolean(s.smtp_enabled));
     setSmtpHost(s.smtp_host || '');
     setSmtpPort(s.smtp_port ? String(s.smtp_port) : '');
@@ -128,14 +124,11 @@ export default function AdminSecretsSettings() {
         </p>
 
         {loading ? (
-          <div className="d-flex align-items-center gap-2 text-muted py-3">
-            <ForumSpinner size="sm" />
-            <span>{t('common.loading', 'Loading...')}</span>
-          </div>
+          <ForumSpinner variant="block" labelKey="common.loading" />
         ) : fetchError ? (
           <ErrorCard error={fetchError} onRetry={loadSecrets} />
         ) : (
-          <div className="ui-stack">
+          <div className="ui-stack ui-stack--cards">
             {/* 1. MaxMind GeoIP */}
             <SpoilerCard
               id="maxmind"
@@ -213,71 +206,8 @@ export default function AdminSecretsSettings() {
               </div>
             </SpoilerCard>
 
-            {/* 2. Google OAuth2 */}
-            <SpoilerCard
-              id="google-oauth"
-              title={t('admin.settings.google_oauth_title', 'Google OAuth2 Sign-In')}
-              open={!!openCards['google-oauth']}
-              onToggle={() => toggleCard('google-oauth')}
-              onSave={() => saveSecrets(
-                {
-                  google_client_id: googleClientId.trim(),
-                  ...(googleClientSecret.trim()
-                    ? { google_client_secret: googleClientSecret.trim() }
-                    : {}),
-                },
-                () => setGoogleClientSecret('')
-              )}
-              saving={saving}
-              headerExtra={(
-                <Badge bg={snapshot?.has_google_client_secret && snapshot?.google_client_id ? 'success' : 'secondary'}>
-                  {snapshot?.has_google_client_secret && snapshot?.google_client_id
-                    ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.google_client_secret_masked}`
-                    : t('admin.settings.secrets_not_set', 'Not set')}
-                </Badge>
-              )}
-            >
-              <Row>
-                <Col md={6}>
-                  <Form.Group className="mb-3" controlId="googleClientId">
-                    <Form.Label className="small fw-bold">{t('admin.settings.google_client_id', 'Google Client ID')}</Form.Label>
-                    <Form.Control
-                      type="text"
-                      value={googleClientId}
-                      onChange={(e) => setGoogleClientId(e.target.value)}
-                    />
-                  </Form.Group>
-                </Col>
-                <Col md={6}>
-                  <Form.Group className="mb-3" controlId="googleClientSecret">
-                    <Form.Label className="small fw-bold">{t('admin.settings.google_client_secret', 'Google Client Secret')}</Form.Label>
-                    <Form.Control
-                      type="password"
-                      autoComplete="new-password"
-                      placeholder={snapshot?.has_google_client_secret ? t('admin.settings.secrets_keep_placeholder', 'Leave blank to keep current value') : ''}
-                      value={googleClientSecret}
-                      onChange={(e) => setGoogleClientSecret(e.target.value)}
-                    />
-                  </Form.Group>
-                </Col>
-              </Row>
-              {(snapshot?.google_client_id || snapshot?.has_google_client_secret) && (
-                <div>
-                  <Button
-                    type="button"
-                    variant="outline-secondary"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() => handleClearField(
-                      { clear_google_oauth: true },
-                      () => { setGoogleClientId(''); setGoogleClientSecret(''); }
-                    )}
-                  >
-                    {t('admin.settings.secrets_clear_btn', 'Clear')}
-                  </Button>
-                </div>
-              )}
-            </SpoilerCard>
+
+            {/* Google OAuth2 moved to the Providers tab (Sprint 7) — one home for sign-in providers. */}
 
             {/* 3. SMTP Relay */}
             <SpoilerCard

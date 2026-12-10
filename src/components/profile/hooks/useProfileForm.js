@@ -4,7 +4,10 @@ import { useI18n } from '../../../contexts/I18nProvider';
 import { useTheme } from '../../../contexts/ThemeProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import { checkNicknameExists } from '../../../api/forum';
-import { uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar } from '../../../api/avatars';
+import {
+  uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar,
+  uploadMyHero, deleteMyHero, deleteUserHero, uploadUserHero,
+} from '../../../api/avatars';
 import { invalidateAvatarCache } from '../../common/ForumAuthorAvatar';
 
 export const PROFILE_TAB_KEYS = [
@@ -53,6 +56,7 @@ export const useProfileForm = ({
     settings,
     updateProfile,
     applyOwnAvatarUrl,
+    applyOwnHeroUrl,
     recordActivity,
     scheduleForumStateRefresh,
   } = useAuth();
@@ -64,6 +68,7 @@ export const useProfileForm = ({
     nickname: '',
     status_line: '',
     avatar_url: '',
+    hero_url: '',
     theme: liveTheme || 'dark',
     language: lang || 'en',
     signature: '',
@@ -95,6 +100,7 @@ export const useProfileForm = ({
     nickname: source.nickname || source.displayName || '',
     status_line: source.status_line || '',
     avatar_url: source.avatar_url || '',
+    hero_url: source.hero_url || '',
     theme: source.settings?.theme || liveTheme || settings?.defaultDesignId || 'dark',
     language: source.settings?.language || lang || 'en',
     signature: source.settings?.signature || '',
@@ -226,6 +232,115 @@ export const useProfileForm = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
 
+  // Staged hero state (Save-gated), the mirror of the staged avatar above:
+  // the picked file's bytes stay client-side until Save uploads them, and a
+  // by-URL banner is parked as a string the profile PATCH validates. The
+  // form's hero_url keeps carrying the RESOLVED saved URL for preview only —
+  // it is never sent back as a new banner (the server refuses a resolved
+  // /api/files path, exactly as it does for the avatar).
+  const [pendingMyHero, setPendingMyHero] = useState(null);
+  const [pendingHeroUrl, setPendingHeroUrl] = useState(null);
+  const [stagedHeroPreview, setStagedHeroPreview] = useState('');
+
+  useEffect(() => {
+    if (stagedHeroPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedHeroPreview);
+    }
+    setStagedHeroPreview('');
+    setPendingMyHero(null);
+    setPendingHeroUrl(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
+
+  const clearStagedHero = useCallback(() => {
+    if (stagedHeroPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedHeroPreview);
+    }
+    setStagedHeroPreview('');
+    setPendingMyHero(null);
+    setPendingHeroUrl(null);
+  }, [stagedHeroPreview]);
+
+  const stageMyHeroFile = useCallback((blob, filename) => {
+    if (stagedHeroPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedHeroPreview);
+    }
+    setPendingHeroUrl(null);
+    setPendingMyHero({ blob, filename });
+    setStagedHeroPreview(URL.createObjectURL(blob));
+  }, [stagedHeroPreview]);
+
+  const stageHeroUrl = useCallback((rawUrl) => {
+    const url = (rawUrl || '').trim();
+    if (!url) return;
+    if (stagedHeroPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(stagedHeroPreview);
+    }
+    setPendingMyHero(null);
+    setPendingHeroUrl(url);
+    setStagedHeroPreview(url);
+  }, [stagedHeroPreview]);
+
+  const applyHeroUrl = useCallback((nextUrl) => {
+    const next = nextUrl || '';
+    // The caller's own profile state and auth-store snapshot follow the
+    // confirmed value (applyOwnHeroUrl), so the form re-seed and the public
+    // preview show the new banner instead of the pre-upload one.
+    if (isOwn) applyOwnHeroUrl(next);
+    setViewedProfile((prev) => (prev ? { ...prev, hero_url: next } : prev));
+    clearStagedHero();
+    const nextForm = { ...accountFormData, hero_url: next };
+    setAccountFormData(nextForm);
+    seedSnapshotRef.current = nextForm;
+    const source = isOwn ? profile : viewedProfile;
+    if (source) {
+      lastInitRef.current = {
+        uid: source.uid,
+        key: JSON.stringify(buildAccountForm({ ...source, hero_url: next })),
+      };
+    }
+  }, [isOwn, applyOwnHeroUrl, setViewedProfile, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedHero]);
+
+  const applyStagedHeroFile = async () => {
+    if (!pendingMyHero) return '';
+    const { blob, filename } = pendingMyHero;
+    const url = isOwn
+      ? await uploadMyHero(blob, filename)
+      : await uploadUserHero(uid, blob, filename);
+    applyHeroUrl(url);
+    return url;
+  };
+
+  const handleDeleteHero = useCallback((targetUid = null) => {
+    const isTargetOwn = !targetUid || targetUid === profile?.uid;
+    const targetName = isTargetOwn ? '' : (viewedProfile?.nickname || '');
+    const performDelete = async () => {
+      try {
+        const url = isTargetOwn ? await deleteMyHero() : await deleteUserHero(targetUid);
+        applyHeroUrl(url);
+        showToast(
+          isTargetOwn
+            ? t('profile.hero_deleted')
+            : t('profile.hero_deleted_other', { name: targetName })
+        );
+      } catch (err) {
+        console.error(err);
+        showToast(t('profile.hero_delete_error'), 'danger');
+      }
+    };
+    if (onRequestConfirm) {
+      onRequestConfirm({
+        title: t('profile.hero_delete'),
+        message: isTargetOwn
+          ? t('profile.hero_delete_confirm')
+          : t('profile.hero_delete_other_confirm', { name: targetName }),
+        onConfirm: performDelete,
+      });
+    } else {
+      performDelete();
+    }
+  }, [profile?.uid, viewedProfile?.nickname, applyHeroUrl, showToast, t, onRequestConfirm]);
+
   const clearStagedAvatar = useCallback(() => {
     if (stagedAvatarPreview.startsWith('blob:')) {
       URL.revokeObjectURL(stagedAvatarPreview);
@@ -330,6 +445,7 @@ export const useProfileForm = ({
     setSavingAccount(true);
 
     let appliedFileAvatarUrl = '';
+    let appliedFileHeroUrl = '';
     let preAvatarSeed = null;
     let profilePatchDone = false;
 
@@ -363,14 +479,15 @@ export const useProfileForm = ({
           updates.nickname = String(trimmedNickname).trim();
           continue;
         }
-        if (key === 'avatar_url') continue;
+        if (key === 'avatar_url' || key === 'hero_url') continue;
         updates[key] = typeof diff[key] === 'string' ? diff[key].trim() : diff[key];
       }
       const settingsPatch = buildSettingsPatch(settingsDiff);
       if (Object.keys(settingsPatch).length > 0) updates.settings = settingsPatch;
 
       const hasStagedAvatar = pendingMyAvatar !== null || pendingAvatarUrl !== null;
-      if (Object.keys(updates).length === 0 && !hasStagedAvatar) {
+      const hasStagedHero = pendingMyHero !== null || pendingHeroUrl !== null;
+      if (Object.keys(updates).length === 0 && !hasStagedAvatar && !hasStagedHero) {
         showToast(t('profile.no_changes'));
         setSavingAccount(false);
         return false;
@@ -392,8 +509,24 @@ export const useProfileForm = ({
       if (pendingAvatarUrl !== null) {
         updates.avatar_url = pendingAvatarUrl;
       }
+      if (pendingHeroUrl !== null) {
+        updates.hero_url = pendingHeroUrl;
+      }
 
       const avatarOnlySave = pendingAvatarUrl !== null && Object.keys(updates).length === 1;
+
+      if (pendingMyHero) {
+        preAvatarSeed = { ...(seedSnapshotRef.current || {}) };
+        try {
+          appliedFileHeroUrl = await applyStagedHeroFile();
+          showToast(t('profile.hero_updated'));
+        } catch (heroErr) {
+          console.error(heroErr);
+          showToast(t('profile.hero_upload_error'), 'danger');
+          setSavingAccount(false);
+          return false;
+        }
+      }
       let savedProfile = null;
       if (Object.keys(updates).length > 0) {
         savedProfile = await updateProfile(updates, uid);
@@ -403,15 +536,33 @@ export const useProfileForm = ({
         applyAvatarUrl(pendingAvatarUrl);
         showToast(t('profile.avatar_updated'));
       }
+      if (pendingHeroUrl !== null) {
+        applyHeroUrl(pendingHeroUrl);
+        showToast(t('profile.hero_updated'));
+      }
+      // The embedded public preview (and the standalone one after a mode
+      // switch) renders from `viewedProfile`, and subscribeToUser is a
+      // one-shot read — nothing refetches it after a save. Mirror the avatar/
+      // hero write-backs above: push the CONFIRMED patch into viewedProfile
+      // so the preview shows the bio (and the other saved fields) just saved
+      // instead of the pre-save snapshot. `updates` is exactly what the
+      // server stored (trimmed, nickname included); a settings-only save has
+      // no bio to mirror and merges harmlessly.
+      if (Object.keys(updates).length > 0) {
+        setViewedProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+      }
       if (Object.keys(updates).length > 0 && !avatarOnlySave) {
         finishAccountSave(savedProfile, null);
       }
       if (appliedFileAvatarUrl) {
         applyAvatarUrl(appliedFileAvatarUrl);
       }
+      if (appliedFileHeroUrl) {
+        applyHeroUrl(appliedFileHeroUrl);
+      }
       return true;
     } catch (err) {
-      if (appliedFileAvatarUrl && !profilePatchDone && preAvatarSeed) {
+      if ((appliedFileAvatarUrl || appliedFileHeroUrl) && !profilePatchDone && preAvatarSeed) {
         seedSnapshotRef.current = preAvatarSeed;
       }
       console.error(err);
@@ -460,6 +611,12 @@ export const useProfileForm = ({
     stageAvatarUrl,
     clearStagedAvatar,
     handleDeleteAvatar,
+    stagedHeroPreview,
+    hasStagedHero: pendingMyHero !== null || pendingHeroUrl !== null,
+    stageMyHeroFile,
+    stageHeroUrl,
+    clearStagedHero,
+    handleDeleteHero,
     isDirtyForKeys,
     saveAccountTab,
     savePreferencesTab,

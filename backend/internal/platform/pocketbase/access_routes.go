@@ -116,6 +116,7 @@ func profilePayload(e *core.RequestEvent, acc AccessContext) map[string]any {
 		payload["nickname"] = ""
 		payload["verified"] = false
 		payload["avatar_url"] = ""
+		payload["hero_url"] = ""
 		payload["settings"] = map[string]any{}
 		return payload
 	}
@@ -133,7 +134,17 @@ func profilePayload(e *core.RequestEvent, acc AccessContext) map[string]any {
 	payload["nickname"] = record.GetString("nickname")
 	payload["verified"] = record.GetBool("verified")
 	payload["avatar_url"] = record.GetString("avatar_url")
+	payload["hero_url"] = record.GetString("hero_url")
 	payload["settings"] = settings
+	// The account's own ban explanation rides ONLY its own /me, and only
+	// while the account is actually banned: the login interstitial (modal
+	// without the wall, /banned page behind it) names the reason and the
+	// term from here. Empty strings on an unban are omitted by omitempty in
+	// effect — the keys stay present so the client shape is stable.
+	if acc.Status == auth.StatusBanned {
+		payload["banReason"] = record.GetString("ban_reason")
+		payload["banUntil"] = record.GetString("ban_until")
+	}
 	return payload
 }
 

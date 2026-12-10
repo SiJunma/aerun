@@ -32,6 +32,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   designForceVersion: 0,
   faviconUrl: '',
   spinnerUrl: '',
+  navbarLogoUrl: '',
   // Admin-uploaded identity placeholder images (plan I5/D2). Empty means "no
   // custom image", and the frontend falls back to its neutral default. Read by
   // every visitor from the public settings snapshot, so guests render an
@@ -155,6 +156,28 @@ export const uploadIdentityPlaceholder = async (kind, blob, filename = `${kind}.
 };
 
 /**
+ * uploadGateImage stores an admin-uploaded gate-page image (side image or
+ * page background) on the forum_settings singleton and returns the new
+ * `/api/files/...` path. That server-returned path is the ONLY way an
+ * image path enters the gatePages config (plan Sprint 4 step 3): the
+ * gate editor never accepts a typed URL.
+ */
+export const uploadGateImage = async (blob, filename = 'gate.png', page = '', slot = 'image') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  // The server stores one file per gate page AND slot (gate_image_<page>
+  // for the side image, gate_background_<page> for the background): a
+  // shared field would delete the other slot's file on every new upload.
+  if (page) form.append('page', page);
+  if (slot) form.append('slot', slot);
+  const res = await sendApi('/api/aerun/admin/settings/gate-image', {
+    method: 'PUT',
+    body: form
+  });
+  return res?.path || '';
+};
+
+/**
  * uploadSettingsFavicon stores an admin-uploaded favicon image on the
  * forum_settings singleton and returns the new `/api/files/...` path.
  */
@@ -192,6 +215,28 @@ export const uploadSettingsSpinner = async (blob, filename = 'spinner.png') => {
     });
   }
   return res?.spinner_url || '';
+};
+
+/**
+ * uploadSettingsNavbarLogo stores an admin-uploaded navbar logo on the
+ * forum_settings singleton and returns the new `/api/files/...` path. The
+ * navbar renders it (capped at 135x40) in place of the home icon; an empty
+ * `navbarLogoUrl` in settings means "no logo, show the icon".
+ */
+export const uploadSettingsNavbarLogo = async (blob, filename = 'logo.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi('/api/aerun/admin/settings/navbar-logo', {
+    method: 'PUT',
+    body: form
+  });
+  if (res?.navbar_logo_url) {
+    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), navbarLogoUrl: res.navbar_logo_url };
+    _settingsSubscribers.forEach(cb => {
+      try { cb(_settingsCache); } catch (e) { console.error(e); }
+    });
+  }
+  return res?.navbar_logo_url || '';
 };
 
 /**
@@ -245,6 +290,19 @@ export const downloadGeoIPDatabase = async () => {
   return await sendApi('/api/aerun/admin/geoip/download', {
     method: 'POST',
     body: {}
+  });
+};
+
+// --- Sign-in providers (Sprint 7) ---
+
+export const fetchAdminAuthProviders = async () => {
+  return await sendApi('/api/aerun/admin/auth-providers');
+};
+
+export const updateAdminAuthProvider = async (payload) => {
+  return await sendApi('/api/aerun/admin/auth-providers', {
+    method: 'PATCH',
+    body: payload
   });
 };
 
@@ -357,10 +415,10 @@ export const rejectUser = async (uid, performerId) => {
 // banned account, so the role never decides what a ban grants; keeping it is
 // what lets Unban restore the account to where it actually was instead of
 // flattening everyone to Player.
-export const banUser = async (uid, performerId) => {
+export const banUser = async (uid, performerId, { reason = '', until = '' } = {}) => {
   await sendApi(`/api/aerun/admin/users/${uid}`, {
     method: 'PATCH',
-    body: { status: 'banned' }
+    body: { status: 'banned', ban_reason: reason, ban_until: until }
   });
   await logAdminAction('user_banned', performerId, { targetId: uid });
 };
