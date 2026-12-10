@@ -31,24 +31,42 @@ const ProfileHeaderActions = ({
   if (!canSendDm && !showEditBtn) return null;
 
   return (
-    <div className="profile-header-actions">
+    <div className="ui-actions profile-header-actions">
       {canSendDm && (
         <Link
           to={`/messages/${uid}`}
-          className="ui-btn ui-btn--primary ui-btn--sm profile-header-actions__dm"
+          className="ui-btn ui-btn--secondary profile-header-actions__btn"
         >
-          <MessageCircle size={14} aria-hidden="true" />
+          <MessageCircle size={16} aria-hidden="true" className="profile-header-actions__icon" />
           <span>{t('profile.message_btn')}</span>
         </Link>
       )}
       {showEditBtn && (
         <button
           type="button"
-          className="ui-btn ui-btn--secondary ui-btn--sm"
+          className="ui-btn ui-btn--secondary profile-header-actions__btn"
           onClick={onEnterEditMode}
         >
-          {isOwn ? <Settings size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}
-          <span>{isOwn ? t('profile.mode.enterEdit') : t('profile.mode.enterModerate')}</span>
+          {isOwn ? <Settings size={16} aria-hidden="true" className="profile-header-actions__icon" /> : <ShieldAlert size={16} aria-hidden="true" className="profile-header-actions__icon" />}
+          {/* Two label spans: the full wording on wider screens, the short
+              one (no "profile" tail) on the mobile header, where the button
+              column is too narrow for the long label. CSS picks which shows;
+              screen readers get the full text from aria-label. */}
+          <span
+            className="profile-header-actions__label profile-header-actions__label--full"
+            aria-hidden="true"
+          >
+            {isOwn ? t('profile.mode.enterEdit') : t('profile.mode.enterModerate')}
+          </span>
+          <span
+            className="profile-header-actions__label profile-header-actions__label--short"
+            aria-hidden="true"
+          >
+            {isOwn ? t('profile.mode.enterEditShort') : t('profile.mode.enterModerateShort')}
+          </span>
+          <span className="profile-sr-only">
+            {isOwn ? t('profile.mode.enterEdit') : t('profile.mode.enterModerate')}
+          </span>
         </button>
       )}
     </div>

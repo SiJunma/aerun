@@ -84,6 +84,7 @@ const AUDIT_ACTION_REGISTRY = [
       'nickname_change',
       'profile_edit',
       'avatar_delete',
+      'hero_delete',
     ],
   },
   {

@@ -429,6 +429,16 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
 	group.PUT("/users/{id}/avatar", uploadUserAvatarHandler)
 
+	// Profile hero (cover banner). Same contract as the avatar routes above:
+	// no idempotency envelope (a multipart body can never satisfy its 512 KB
+	// buffer — see hero_upload.go), the self path follows the avatar keys, and
+	// the staff path adds the rank matrix. `hero_url` also travels through
+	// PATCH /me/profile as the by-URL form, mirroring avatar_url.
+	group.PUT("/me/hero", uploadMyHeroHandler)
+	group.DELETE("/me/hero", deleteMyHeroHandler)
+	group.PUT("/users/{id}/hero", uploadUserHeroHandler)
+	group.DELETE("/users/{id}/hero", deleteUserHeroHandler)
+
 	// Sign-in credentials. The legacy Security tab called
 	// pb.collection('users').update(), which this backend refuses by design
 	// (users.UpdateRule = nil), so the whole tab had no save path — see

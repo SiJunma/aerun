@@ -1357,6 +1357,23 @@ export const AuthProvider = ({ children }) => {
     setProfile(prev => (prev ? { ...prev, avatar_url: next } : prev));
   }, [user]);
 
+  // applyOwnHeroUrl is applyOwnAvatarUrl for the profile hero: the confirmed
+  // /api/files path (or external URL) from the upload/delete response is
+  // written into the auth-store snapshot and profile state, so the edit form
+  // (seeded from `profile`) and the public preview (seeded from the same
+  // profile read) both show the new banner instead of the pre-upload value.
+  // The cache is invalidated first for the same reason as the avatar's.
+  const applyOwnHeroUrl = useCallback((heroUrl) => {
+    if (!user) return;
+    const next = heroUrl || '';
+    invalidateUserProfileCache(user.uid);
+    const record = pb.authStore.record;
+    if (record) {
+      pb.authStore.save(pb.authStore.token, { ...record, hero_url: next });
+    }
+    setProfile(prev => (prev ? { ...prev, hero_url: next } : prev));
+  }, [user]);
+
   // updateProfile saves the profile form.
   //
   // It used to merge everything into local state and call nothing for your own
@@ -1386,12 +1403,12 @@ export const AuthProvider = ({ children }) => {
     // Holds the settings object the server stored, so the optimistic merge below
     // can adopt it instead of the form's partial one.
     let savedSettings = null;
-    // `avatar_url` is in this list ONLY for a staged by-URL avatar:
+    // `avatar_url`/`hero_url` are in this list ONLY for a staged by-URL picture:
     // ProfilePage adds it from pendingAvatarUrl (a remote URL the server
     // validates and stores), never from the account form — the form carries
     // the RESOLVED absolute URL, and sending that would write it over the
     // stored file path. A file avatar never arrives here; its PUT is the save.
-    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts', 'avatar_url']) {
+    for (const key of ['status_line', 'bio', 'location', 'birthday', 'occupation', 'interests', 'contacts', 'avatar_url', 'hero_url']) {
       if (rest[key] !== undefined) body[key] = rest[key];
     }
 
@@ -2091,6 +2108,7 @@ export const AuthProvider = ({ children }) => {
     updateSettings,
     updateProfile,
     applyOwnAvatarUrl,
+    applyOwnHeroUrl,
     setLastSelectedMask,
     recordActivity,
     refreshForumState,
@@ -2112,7 +2130,7 @@ export const AuthProvider = ({ children }) => {
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, loginWithProvider, loginWithTelegram, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,
-    updateSettings, updateProfile, applyOwnAvatarUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
+    updateSettings, updateProfile, applyOwnAvatarUrl, applyOwnHeroUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
     dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,
     activeUserIds, isUserOnline
   ]);

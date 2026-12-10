@@ -11,7 +11,7 @@ const ProfileCharactersTab = ({ characters, isOwn }) => {
   const { t } = useI18n();
 
   return (
-    <section className="ui-card profile-card">
+    <section className="ui-card profile-card profile-characters-card">
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">
           {isOwn ? t('profile.characters') : t('profile.characters_other')}

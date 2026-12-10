@@ -75,6 +75,7 @@ const JSX_FILES = [
   // included): native markup only, the look lives in src/styles/ui.css.
   '../src/components/common/ForumEmptyState.jsx',
   '../src/components/common/ForumTabs.jsx',
+  '../src/components/common/ProfileHeroUploader.jsx',
   // DraftsPage (Sprint D remainder, 2026-12-10): native markup only,
   // the look lives in src/styles/drafts.css.
   '../src/pages/DraftsPage.jsx',

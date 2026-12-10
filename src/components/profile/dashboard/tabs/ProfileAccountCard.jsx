@@ -4,6 +4,8 @@ import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import { useDesign } from '../../../../contexts/DesignProvider';
 import AvatarUploader from '../../../common/AvatarUploader';
+import ProfileHeroUploader from '../../../common/ProfileHeroUploader';
+import RichEditor from '../../../common/RichEditor';
 import ForumSpinner from '../../../common/ForumSpinner';
 import { PROFILE_TAB_KEYS, PROFILE_TAB_SETTINGS_KEYS } from '../../hooks/useProfileForm';
 
@@ -41,11 +43,17 @@ const ProfileAccountCard = ({
     stageAvatarUrl,
     clearStagedAvatar,
     handleDeleteAvatar,
+    stagedHeroPreview,
+    hasStagedHero,
+    stageMyHeroFile,
+    stageHeroUrl,
+    clearStagedHero,
+    handleDeleteHero,
     isDirtyForKeys,
     saveAccountTab,
   } = formState;
 
-  const isDirty = isDirtyForKeys(ACCOUNT_DIRTY_KEYS) || hasStagedAvatar;
+  const isDirty = isDirtyForKeys(ACCOUNT_DIRTY_KEYS) || hasStagedAvatar || hasStagedHero;
   const showReplyFields = isOwn ? hasPermission(PERMISSIONS.POST_REPLY) : true;
 
   const handleSubmit = (e) => {
@@ -124,6 +132,32 @@ const ProfileAccountCard = ({
                     onClick={() => handleDeleteAvatar(isOwn ? null : uid)}
                   >
                     {t('profile.avatar_delete')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {canEditAvatar && (
+            <div className="ui-form__group">
+              <ProfileHeroUploader
+                label={<span className="ui-form__label">{t('profile.hero')}</span>}
+                value={accountFormData.hero_url}
+                onStage={stageMyHeroFile}
+                onStageUrl={stageHeroUrl}
+                stagedPreview={stagedHeroPreview}
+                onClearStaged={clearStagedHero}
+                canUpload={profile?.role !== 'pending'}
+                disabled={false}
+              />
+              {accountFormData.hero_url && (
+                <div>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--sm"
+                    onClick={() => handleDeleteHero(isOwn ? null : uid)}
+                  >
+                    {t('profile.hero_delete')}
                   </button>
                 </div>
               )}
@@ -244,15 +278,21 @@ const ProfileAccountCard = ({
               <User size={14} aria-hidden="true" />
               <span>{t('profile.bio')}</span>
             </label>
-            <textarea
+            {/* The full post editor, same as the reply form: bio is BBCode
+                and renders through BBCode on the public profile. The 4096 cap
+                mirrors the server's bio column limit. */}
+            <RichEditor
               id="profile-bio"
-              rows={4}
-              className="ui-form__textarea"
               value={accountFormData.bio}
               onChange={(e) => updateField('bio', e.target.value)}
               placeholder={t('profile.bio_help')}
-              disabled={!canEditBioProfile}
+              rows={6}
+              minHeight="160px"
+              maxLength={4096}
+              showDice={false}
+              hideHotkeysButton
             />
+            {!canEditBioProfile && <p className="ui-form__hint">{t('profile.info_visibility_desc')}</p>}
           </div>
 
           <div className="ui-actions">

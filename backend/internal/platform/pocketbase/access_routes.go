@@ -116,6 +116,7 @@ func profilePayload(e *core.RequestEvent, acc AccessContext) map[string]any {
 		payload["nickname"] = ""
 		payload["verified"] = false
 		payload["avatar_url"] = ""
+		payload["hero_url"] = ""
 		payload["settings"] = map[string]any{}
 		return payload
 	}
@@ -133,6 +134,7 @@ func profilePayload(e *core.RequestEvent, acc AccessContext) map[string]any {
 	payload["nickname"] = record.GetString("nickname")
 	payload["verified"] = record.GetBool("verified")
 	payload["avatar_url"] = record.GetString("avatar_url")
+	payload["hero_url"] = record.GetString("hero_url")
 	payload["settings"] = settings
 	// The account's own ban explanation rides ONLY its own /me, and only
 	// while the account is actually banned: the login interstitial (modal
