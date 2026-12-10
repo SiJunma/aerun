@@ -27,9 +27,14 @@
   margin-inline: auto;
 }
 
+/* The embedded preview (dashboard "Preview" tab) keeps the SAME width cap
+   as the standalone public view — --forum-max-width with auto margins from
+   the base rule — so it reads at the identical size instead of stretching
+   across the whole dashboard column. Only the page chrome (breadcrumbs/
+   heading are not rendered embedded) and the outer padding stay off. */
 .profile-preview-page--embedded {
-  max-width: 100%;
   padding: 0;
+  max-width: 1057px;
 }
 
 .profile-page-heading {
@@ -66,11 +71,14 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
-  background-color: transparent;
   border-bottom: 1px solid var(--border-color);
   border-radius: var(--card-radius) var(--card-radius) 0 0;
   padding: 0.5rem 1rem;
   min-height: 55px;
+}
+
+.profile-preview-page .ui-card__header {
+  background-color: transparent;
 }
 
 .profile-preview-page .ui-card__header .ui-card__title {
@@ -81,9 +89,38 @@
   color: var(--secondary-color);
 }
 
+/* The dashboard keeps the legacy dark header bar (its comments above say
+   so — but the bar's background lived in the shared rule that the preview
+   restyle made transparent, leaving white --profile-card-header-text on a
+   white card in the light theme). Restore the token background HERE only,
+   so preview stays transparent. */
+#profile-dashboard .ui-card__header {
+  background-color: var(--profile-card-header-bg);
+  color: var(--profile-card-header-text);
+}
+
 #profile-dashboard .ui-card__header .ui-card__title,
 #profile-dashboard .ui-card__header .ui-muted {
   color: var(--profile-card-header-text);
+}
+
+/* The embedded Preview tab renders the PUBLIC profile inside
+   #profile-dashboard — it must look exactly like the standalone public view,
+   not like a dashboard card. The rules above scope by context (#profile-
+   dashboard beats the preview's class rules on specificity), so carve the
+   embedded surface back out: transparent header, text-coloured title,
+   muted secondary text — identical to .profile-preview-page standalone. */
+#profile-dashboard .profile-preview-page--embedded .ui-card__header {
+  background-color: transparent;
+  color: var(--text-color);
+}
+
+#profile-dashboard .profile-preview-page--embedded .ui-card__header .ui-card__title {
+  color: var(--text-color);
+}
+
+#profile-dashboard .profile-preview-page--embedded .ui-card__header .ui-muted {
+  color: var(--secondary-color);
 }
 
 .profile-header-title-group {

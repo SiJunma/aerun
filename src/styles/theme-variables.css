@@ -506,7 +506,9 @@ body {
 
    /* ── Profile tokens (colors only) ─────────────────────────── */
    --profile-card-header-bg: var(--nav-bg);
-   --profile-card-header-text: #ffffff;
+   /* Per-theme values below: the token was #ffffff-only, which was invisible
+      on the light theme's transparent header surface. */
+   --profile-card-header-text: #f8fafc;
    --profile-inner-card-bg: #fdfdfd;
    --profile-inner-card-border: var(--border-color);
    --profile-tab-active-color: var(--primary-color);
@@ -656,6 +658,7 @@ body {
    --profile-hero-banner-bg: linear-gradient(120deg, #042f2e 0%, #082f49 55%, #0b1220 100%);
    --profile-stat-icon-bg: rgba(var(--primary-rgb), 0.22);
    --profile-rep-head-text: #94a3b8;
+   --profile-card-header-text: #f1f5f9;
 }
 
 [data-theme='light'] {
@@ -755,4 +758,5 @@ body {
    --profile-stat-icon-bg: rgba(140, 113, 82, 0.18);
    --profile-stat-icon-color: #8c7152;
    --profile-rep-head-text: #d8cbb2;
+   --profile-card-header-text: #f5ead2;
 }
