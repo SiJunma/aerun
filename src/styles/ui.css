@@ -809,9 +809,9 @@
 .ui-sidebar {
   display: none;
   position: sticky;
-  top: 56px;
-  height: calc(100vh - 56px);
-  max-height: calc(100vh - 56px);
+  top: 52px;
+  height: calc(100vh - 52px);
+  max-height: calc(100vh - 52px);
   flex-direction: column;
   background-color: var(--card-bg);
   border-right: 1px solid var(--border-color);

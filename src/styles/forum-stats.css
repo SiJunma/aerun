@@ -146,9 +146,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  /* No margin-right here: .online-list's column gap (2px) already spaces
-     the label from the first nickname. The old 0.35rem margin stacked on
-     top of that gap — the double-spacing bug class (see ui.css contract). */
+  margin-right: .35rem;
 }
 
 .online-indicator-blob {
