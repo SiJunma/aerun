@@ -510,7 +510,7 @@
 
 .maintenance-status-banner {
   position: sticky;
-  top: 56px;
+  top: 52px;
   z-index: 900;
   background-color: var(--forum-status-maintenance-bg);
   color: var(--forum-status-maintenance-text);

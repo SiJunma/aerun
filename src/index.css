@@ -3769,7 +3769,7 @@ a.rep-preview-name:hover {
      reason: it pushed the background 8px too low.) */
   height: calc(100vh - 56px);
   position: fixed;
-  top: 56px;
+  top: 52px;
   left: 0;
   z-index: -1;
   object-fit: cover;
