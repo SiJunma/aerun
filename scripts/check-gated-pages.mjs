@@ -220,6 +220,15 @@ check(
   'ProtectedRoute gate 2 must send a signed-in non-admin to /maintenance while maintenance runs',
 );
 check(
+  // The guest spare on /maintenance itself: without it a guest with the
+  // wall OFF fell into the isWhitelistOff branch, bounced to "/", and the
+  // maintenance branch above bounced straight back — / <-> /maintenance
+  // at full CPU, the browser throttling navigation to keep the tab alive.
+  /maintenanceOn && location\.pathname === '\/maintenance'/.test(protectedRoute) &&
+    /return children;/.test(protectedRoute),
+  'ProtectedRoute must let a guest STAY on /maintenance while maintenance runs (the / <-> /maintenance loop)',
+);
+check(
   /maintenance_wall/.test(authProvider),
   'AuthProvider must evict mid-session when maintenance switches on for a non-admin (maintenance_wall flag)',
 );

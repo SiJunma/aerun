@@ -76,6 +76,13 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
     if (maintenanceOn && isWhitelistOff && location.pathname !== '/maintenance') {
       return <Navigate to="/maintenance" replace />;
     }
+    // Already ON /maintenance with maintenance running: stay. Without this
+    // spare the guest fell into the isWhitelistOff branch below, bounced to
+    // "/", and the maintenance branch above bounced straight back —
+    // / <-> /maintenance at full CPU (browser-throttled navigation).
+    if (maintenanceOn && location.pathname === '/maintenance') {
+      return children;
+    }
     if (allowGuest && isWhitelistOff && !requireAdmin && !maintenanceOn) {
       return children;
     }
