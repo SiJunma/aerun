@@ -13,23 +13,26 @@ import {
   uploadDesignFavicon,
   uploadDesignSpinner,
   uploadDesignBackground,
+  uploadDesignNavbarLogo,
   uploadDesignPlaceholder,
   updateDefaultDesign,
   uploadDefaultDesignBackground,
   uploadDefaultDesignPlaceholder,
   uploadDefaultDesignFavicon,
+  uploadDefaultDesignNavbarLogo,
   uploadDefaultDesignSpinner,
   resolveDesignBaseTheme,
   loadDesignForEdit,
   exportDesignZip,
   importDesignZip,
 } from '../../api/designs';
-import { uploadSettingsFavicon, uploadSettingsSpinner, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
+import { uploadSettingsFavicon, uploadSettingsSpinner, uploadSettingsNavbarLogo, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
 import { validateCode } from './codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
 import FaviconUploader from './FaviconUploader';
 import SpinnerUploader from './SpinnerUploader';
+import NavbarLogoUploader from './NavbarLogoUploader';
 import AvatarUploader from '../common/AvatarUploader';
 import CodeEditorField from './CodeEditorField';
 import RawHtml from '../common/RawHtml';
@@ -37,8 +40,8 @@ import ForumSpinner from '../common/ForumSpinner';
 import './DesignsTab.css';
 
 const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
-// A transfer ZIP carries up to seven bundled images (three backgrounds at
-// 10 MB each plus four 5 MB slots), so the client-side pick ceiling sits at
+// A transfer ZIP carries up to eight bundled images (three backgrounds at
+// 10 MB each plus five 5 MB slots), so the client-side pick ceiling sits at
 // the server's own 64 MB upload limit — an oversized file is refused here
 // with a clear message instead of a truncated upload.
 const MAX_DESIGN_ZIP_BYTES = 64 * 1024 * 1024;
@@ -47,6 +50,7 @@ const DEFAULT_FORM = {
   name: '',
   faviconUrl: '',
   spinnerUrl: '',
+  navbarLogoUrl: '',
   forumTitle: '',
   headerHtml: '',
   customFooterHtml: '',
@@ -60,6 +64,7 @@ const DEFAULT_FORM = {
   overwriteTitle: false,
   overwriteFavicon: false,
   overwriteSpinner: false,
+  overwriteNavbarLogo: false,
   overwriteCss: false,
   overwriteJs: false,
   overwritePlaceholderNoAvatar: false,
@@ -174,19 +179,27 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
 // but the resolver falls back to surface 1 instead. No greyed-out field and
 // no repetitive "off" hint under every toggle: the switch label says what
 // switching it on does.
+//
+// Switch ON, the switch + its field read as one framed block
+// (.designs-overwrite-field--on in DesignsTab.css): the enabled sections are
+// what an admin scans for, and without the frame a run of open sections
+// reads as one undifferentiated sheet — each field's hint runs straight
+// into the next toggle. The frame is presence-only; the switch stays the
+// control, not a collapse handle.
 const OverwriteField = ({ label, overwrite, onToggle, children }) => {
+  const isOn = Boolean(overwrite);
   return (
-    <div className="ui-form__group">
+    <div className={`ui-form__group designs-overwrite-field${isOn ? ' designs-overwrite-field--on' : ''}`}>
       <label className="ui-switch">
         <input
           type="checkbox"
           className="ui-switch__input"
-          checked={Boolean(overwrite)}
+          checked={isOn}
           onChange={(e) => onToggle(e.target.checked)}
         />
         <span>{label}</span>
       </label>
-      {overwrite ? children : null}
+      {isOn && <div className="designs-overwrite-field__body">{children}</div>}
     </div>
   );
 };
@@ -213,6 +226,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const [faviconPreview, setFaviconPreview] = useState('');
   const [pendingSpinner, setPendingSpinner] = useState(null);
   const [spinnerPreview, setSpinnerPreview] = useState('');
+  const [pendingNavbarLogo, setPendingNavbarLogo] = useState(null);
+  const [navbarLogoPreview, setNavbarLogoPreview] = useState('');
   const [pendingBg, setPendingBg] = useState({});
   const [pendingPlaceholders, setPendingPlaceholders] = useState({});
   const [s1Validity, setS1Validity] = useState({});
@@ -243,6 +258,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const resetSpinnerStaging = () => {
     setPendingSpinner(null);
     setSpinnerPreview((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return '';
+    });
+  };
+
+  const resetNavbarLogoStaging = () => {
+    setPendingNavbarLogo(null);
+    setNavbarLogoPreview((prev) => {
       if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
       return '';
     });
@@ -360,6 +383,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     name: card.name || '',
     faviconUrl: card.faviconUrl || '',
     spinnerUrl: card.spinnerUrl || '',
+    navbarLogoUrl: card.navbarLogoUrl || '',
     forumTitle: card.forumTitle || '',
     headerHtml: card.headerHtml || '',
     customFooterHtml: card.customFooterHtml || '',
@@ -373,6 +397,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     overwriteTitle: Boolean(card.overwriteTitle),
     overwriteFavicon: Boolean(card.overwriteFavicon),
     overwriteSpinner: Boolean(card.overwriteSpinner),
+    overwriteNavbarLogo: Boolean(card.overwriteNavbarLogo),
     overwriteCss: Boolean(card.overwriteCss),
     overwriteJs: Boolean(card.overwriteJs),
     overwritePlaceholderNoAvatar: Boolean(card.overwritePlaceholderNoAvatar),
@@ -397,6 +422,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     setFieldValidity({});
     resetFaviconStaging();
     resetSpinnerStaging();
+    resetNavbarLogoStaging();
     resetPendingUploads();
     if (!target) {
       setEditingTarget(null);
@@ -435,6 +461,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     openNonceRef.current++;
     resetFaviconStaging();
     resetSpinnerStaging();
+    resetNavbarLogoStaging();
     resetPendingUploads();
     setShowDetail(false);
   };
@@ -487,6 +514,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       : await uploadDesignSpinner(editingTarget.id, blob, filename);
     resetSpinnerStaging();
     setForm((prev) => ({ ...prev, spinnerUrl: url }));
+    return url;
+  };
+
+  const handleNavbarLogoUpload = async (blob, filename) => {
+    if (!editingTarget) {
+      const objectUrl = URL.createObjectURL(blob);
+      setPendingNavbarLogo({ blob, filename });
+      setNavbarLogoPreview((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return objectUrl;
+      });
+      return objectUrl;
+    }
+    const url = isDefaultTarget
+      ? await uploadDefaultDesignNavbarLogo(editingTarget.key, blob, filename)
+      : await uploadDesignNavbarLogo(editingTarget.id, blob, filename);
+    resetNavbarLogoStaging();
+    setForm((prev) => ({ ...prev, navbarLogoUrl: url }));
     return url;
   };
 
@@ -597,6 +642,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           showInList: false,
           faviconUrl: pendingFavicon ? '' : form.faviconUrl,
           spinnerUrl: pendingSpinner ? '' : form.spinnerUrl,
+          navbarLogoUrl: pendingNavbarLogo ? '' : form.navbarLogoUrl,
         };
         Object.entries(pendingBg).forEach(([kind, _entry]) => {
           payload[BG_FIELD_BY_KIND[kind]] = '';
@@ -617,6 +663,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         if (pendingSpinner && newId) {
           try {
             uploaded.spinnerUrl = await uploadDesignSpinner(newId, pendingSpinner.blob, pendingSpinner.filename);
+          } catch (uploadErr) {
+            console.error(uploadErr);
+            showToast(t('profile.error_upload_failed'), 'danger');
+          }
+        }
+        if (pendingNavbarLogo && newId) {
+          try {
+            uploaded.navbarLogoUrl = await uploadDesignNavbarLogo(newId, pendingNavbarLogo.blob, pendingNavbarLogo.filename);
           } catch (uploadErr) {
             console.error(uploadErr);
             showToast(t('profile.error_upload_failed'), 'danger');
@@ -644,6 +698,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       }
       resetFaviconStaging();
       resetSpinnerStaging();
+      resetNavbarLogoStaging();
       resetPendingUploads();
       showToast(t('admin.designs.toast_saved'), 'success');
       setShowDetail(false);
@@ -932,6 +987,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     }
   };
 
+  const handleUploadSettingsNavbarLogo = async (blob, filename) => {
+    const url = await uploadSettingsNavbarLogo(blob, filename);
+    if (url) {
+      setSettings((prev) => ({ ...prev, navbarLogoUrl: url }));
+    }
+    return url;
+  };
+
+  const handleClearSettingsNavbarLogo = async () => {
+    try {
+      await updateSettings({ navbarLogoUrl: '' });
+      setSettings((prev) => ({ ...prev, navbarLogoUrl: '' }));
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.settings.error'), 'danger');
+    }
+  };
+
   const handleUploadSettingsSpinner = async (blob, filename) => {
     const url = await uploadSettingsSpinner(blob, filename);
     if (url) {
@@ -1032,7 +1105,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         title={t('admin.designs.modal_title')}
         open={!!openCards.title}
         onToggle={() => toggleDefaultsCard('title')}
-        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '' })}
+        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '', navbarLogoUrl: settings?.navbarLogoUrl || '' })}
         saving={s1Saving}
       >
         <div className="ui-form__group">
@@ -1045,6 +1118,19 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             className="ui-form__control"
             value={settings?.forumName || ''}
             onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
+          />
+        </div>
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="defaults-navbar-logo">
+            {t('admin.designs.modal_navbar_logo')}
+          </label>
+          <NavbarLogoUploader
+            id="defaults-navbar-logo"
+            value={settings?.navbarLogoUrl || ''}
+            onUpload={handleUploadSettingsNavbarLogo}
+            onChange={(url) => setSettings((prev) => ({ ...prev, navbarLogoUrl: url }))}
+            onClear={handleClearSettingsNavbarLogo}
+            disabled={s1Saving}
           />
         </div>
       </SpoilerCard>
@@ -1744,6 +1830,34 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 onClear={() => {
                   resetSpinnerStaging();
                   setForm((prev) => ({ ...prev, spinnerUrl: '' }));
+                }}
+              />
+            </div>
+          </OverwriteField>
+
+          <OverwriteField
+            label={t('admin.designs.overwrite_navbar_logo')}
+            overwrite={form.overwriteNavbarLogo}
+            onToggle={(val) => setForm((prev) => ({ ...prev, overwriteNavbarLogo: val }))}
+          >
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-navbar-logo">
+                {t('admin.designs.modal_navbar_logo')}
+              </label>
+              <NavbarLogoUploader
+                key={`navbar-logo-${editingTarget?.id || editingTarget?.key || 'new'}-${showDetail}`}
+                id="design-navbar-logo"
+                value={navbarLogoPreview || form.navbarLogoUrl}
+                onUpload={handleNavbarLogoUpload}
+                onChange={(url) => {
+                  if (!url.startsWith('blob:')) {
+                    resetNavbarLogoStaging();
+                    setForm((prev) => ({ ...prev, navbarLogoUrl: url }));
+                  }
+                }}
+                onClear={() => {
+                  resetNavbarLogoStaging();
+                  setForm((prev) => ({ ...prev, navbarLogoUrl: '' }));
                 }}
               />
             </div>

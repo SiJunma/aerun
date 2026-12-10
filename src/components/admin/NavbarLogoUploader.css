@@ -1,0 +1,69 @@
+/* Navbar logo uploader widget styles.
+ * Mirrors SpinnerUploader.css; the preview box is wide (135px) because the
+ * navbar logo renders at most 135x40 — the admin sees the real bounds.
+ * Uses theme CSS variables only and keeps typography >= 14px.
+ */
+
+.navbar-logo-uploader {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 14px;
+  color: var(--text-color);
+  width: 100%;
+}
+
+.navbar-logo-uploader__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.navbar-logo-uploader__preview {
+  width: 135px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--block-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--secondary-color);
+}
+
+.navbar-logo-uploader__img {
+  max-width: 135px;
+  max-height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.navbar-logo-uploader__url-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.navbar-logo-uploader__input {
+  /* Layout only — the look is the shared .ui-form__control. */
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+@keyframes navbar-logo-uploader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.navbar-logo-uploader__spin {
+  animation: navbar-logo-uploader-spin 0.8s linear infinite;
+}

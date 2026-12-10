@@ -9,9 +9,9 @@ import ConnectionStatusBanner from '../common/ConnectionStatusBanner';
 import EmailVerificationBanner from '../common/EmailVerificationBanner';
 import ScrollButtons from '../common/ScrollButtons';
 import RawHtml from '../common/RawHtml';
-import { resolveField } from '../../utils/text';
 import { makeStorageKey } from '../../utils/storageScope';
 import { canStaffModerateProfile } from '../../config/profileNavigation';
+import { useForumTitle } from '../../hooks/useForumTitle';
 
 // Dismissing the maintenance banner is session-scoped (like the one-shot
 // modal flags): the × hides it until the banner is explicitly brought
@@ -93,11 +93,12 @@ const Layout = ({ children }) => {
   // arbitrary JS in every visitor's browser through the design JS field
   // (DesignProvider), so raw rendering does not expand the trust boundary.
 
-  // forumName is a plain string now; resolveField keeps the defensive
-  // object fallback for a snapshot that still carries the old {en, ru} shape.
-  const forumTitle = resolvedDesign?.forumTitle
-    || resolveField(settings?.forumName, lang)
-    || 'Aerun Forum';
+  // One reader for the forum name (active card's title override > settings
+  // name — see useForumTitle). The navbar brand text moved out of the top
+  // bar: on the home page it is the <h1> below (right after the custom
+  // header banner), on every other page it is the first breadcrumb crumb.
+  const forumTitle = useForumTitle();
+  const isHomeRoute = location.pathname === '/';
 
   return (
     <div id="forum-wrapper" className="forum-wrapper">
@@ -135,7 +136,7 @@ const Layout = ({ children }) => {
 
           <EmailVerificationBanner />
 
-          {location.pathname === '/' && (
+          {isHomeRoute && (
             <RawHtml id="forum-banner" className="forum-banner" html={resolvedDesign?.headerHtml} />
           )}
 
@@ -148,6 +149,15 @@ const Layout = ({ children }) => {
           ) : (
             <main className="forum-main-content">
               <div className="ui-container">
+                {/* Home heading: the forum name as the page <h1>, straight
+                    after the custom header banner and before the index
+                    content. It lives in Layout (not MainPage) so it renders
+                    in every MainPage state — loading skeleton, error, empty
+                    and loaded — in the same .ui-container column as the
+                    category list, and never depends on the index fetch. */}
+                {isHomeRoute && (
+                  <h1 id="forum-home-title" className="forum-home-title">{forumTitle}</h1>
+                )}
                 {children}
               </div>
             </main>

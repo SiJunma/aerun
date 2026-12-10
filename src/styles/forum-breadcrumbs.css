@@ -60,3 +60,22 @@
   color: var(--breadcrumb-active-color);
 }
 
+/* First crumb = the forum name (the navbar brand text moved here — see
+   ForumBreadcrumbs.jsx). A long name must shrink rather than push the rest
+   of the trail (or the navbar actions) off a narrow screen: ellipsis with a
+   floor so it stays tappable/readable, full name in the title tooltip. The
+   remaining crumbs wrap onto the next line instead of overflowing. */
+.forum-breadcrumbs .breadcrumb-item--forum {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.forum-breadcrumbs .breadcrumb-item--forum a {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+

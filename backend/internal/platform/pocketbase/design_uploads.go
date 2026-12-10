@@ -321,6 +321,40 @@ func uploadDefaultDesignFaviconHandler(e *core.RequestEvent) error {
 	})
 }
 
+// uploadDefaultDesignNavbarLogoHandler serves PUT /api/aerun/default-designs/{key}/navbar-logo,
+// mirroring uploadDesignNavbarLogoHandler onto the default card.
+func uploadDefaultDesignNavbarLogoHandler(e *core.RequestEvent) error {
+	if err := requireManageDesigns(e); err != nil {
+		return err
+	}
+	key := strings.TrimSpace(e.Request.PathValue("key"))
+	if key == "" {
+		return validationError("default design key is required")
+	}
+	rec, err := findDefaultDesignByKeyOrID(e.App, key)
+	if err != nil || rec == nil {
+		return notFoundError("default design not found")
+	}
+
+	url, err := storeNavbarLogo(e, rec, true)
+	if err != nil {
+		return err
+	}
+
+	_ = recordAuditLog(e.App, "default_design_updated", e.Auth.Id, map[string]any{
+		"target_id":           rec.Id,
+		"key":                 rec.GetString("key"),
+		"name":                rec.GetString("name"),
+		"navbar_logo_updated": true,
+	})
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"navbar_logo_url": url,
+		"default_design":  defaultDesignRecordPayload(rec),
+		"request_id":      requestIDFrom(e),
+	})
+}
+
 // uploadDefaultDesignSpinnerHandler serves PUT /api/aerun/default-designs/{key}/spinner,
 // mirroring uploadDesignSpinnerHandler onto the default card.
 func uploadDefaultDesignSpinnerHandler(e *core.RequestEvent) error {

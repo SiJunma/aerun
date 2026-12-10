@@ -166,6 +166,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"designForceVersion":    settings.DesignForceVersion,
 		"faviconUrl":            settings.FaviconURL,
 		"spinnerUrl":            settings.SpinnerURL,
+		"navbarLogoUrl":         settings.NavbarLogoURL,
 		"noAvatarAvatar":        settings.NoAvatarAvatarURL,
 		"guestAvatar":           settings.GuestAvatarURL,
 		// Web Push / PWA (migration 1780100001). The stored values, not the
@@ -254,6 +255,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			DefaultDesignID        *string         `json:"defaultDesignId"`
 			FaviconURL             *string         `json:"faviconUrl"`
 			SpinnerURL             *string         `json:"spinnerUrl"`
+			NavbarLogoURL          *string         `json:"navbarLogoUrl"`
 			NoAvatarAvatarURL      *string         `json:"noAvatarAvatar"`
 			GuestAvatarURL         *string         `json:"guestAvatar"`
 			PushEnabled            *bool           `json:"pushEnabled"`
@@ -467,6 +469,15 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.SpinnerURL != nil {
 				v := strings.TrimSpace(*body.SpinnerURL)
 				set("spinnerUrl", func() { record.Set("spinner_url", v) })
+			}
+			// The navbar logo reference is normally written by the dedicated
+			// upload endpoint (PUT /admin/settings/navbar-logo), which owns
+			// the FileField; accepting the URL here lets an admin CLEAR the
+			// logo (empty) or point it at an external image the same way they
+			// set the favicon, without the panel needing a second write path.
+			if body.NavbarLogoURL != nil {
+				v := strings.TrimSpace(*body.NavbarLogoURL)
+				set("navbarLogoUrl", func() { record.Set("navbar_logo_url", v) })
 			}
 			// The identity placeholder references are normally written by the
 			// dedicated upload endpoint (PUT /admin/settings/placeholder/{kind}),

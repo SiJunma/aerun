@@ -1,18 +1,26 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useI18n } from '../../contexts/I18nProvider';
+import { useForumTitle } from '../../hooks/useForumTitle';
 
 /**
  * Reusable Breadcrumbs component for Aerun Forum.
  * @param {Array} items - Array of breadcrumb items: { label, to, active }
+ *
+ * The first crumb is the forum's own name, linking home — NOT the generic
+ * dictionary "Home" label. The name used to sit as text in the top navbar,
+ * where a long title squeezed the nav links (and the maintenance chip /
+ * user actions) off narrow screens; the crumbs wrap and the first item
+ * ellipsises instead (see forum-breadcrumbs.css), so a long name degrades
+ * gracefully there. The navbar brand text is gone — on the home page the
+ * name is the <h1> in Layout, everywhere else it is this crumb.
  */
 const ForumBreadcrumbs = ({ items = [], className = '' }) => {
-  const { t } = useI18n();
+  const forumTitle = useForumTitle();
 
   return (
     <ol className={`forum-breadcrumbs ${className}`.trim()}>
-      <li className="breadcrumb-item">
-        <Link to="/">{t('nav.home')}</Link>
+      <li className="breadcrumb-item breadcrumb-item--forum">
+        <Link to="/" title={forumTitle}>{forumTitle}</Link>
       </li>
       {items.map((item, index) => (
         <li

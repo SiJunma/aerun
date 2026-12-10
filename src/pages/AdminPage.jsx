@@ -941,6 +941,7 @@ const AdminPage = () => {
     requireApproval: true,
     faviconUrl: '',
     spinnerUrl: '',
+    navbarLogoUrl: '',
     noAvatarAvatar: '',
     guestAvatar: '',
   });
@@ -999,6 +1000,7 @@ const AdminPage = () => {
           defaultDesignId: data.defaultDesignId || '',
           faviconUrl: data.faviconUrl || '',
           spinnerUrl: data.spinnerUrl || '',
+          navbarLogoUrl: data.navbarLogoUrl || '',
           noAvatarAvatar: data.noAvatarAvatar || '',
           guestAvatar: data.guestAvatar || '',
         };

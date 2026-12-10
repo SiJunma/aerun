@@ -78,6 +78,12 @@ type forumSettings struct {
 	DefaultDesignID       string
 	FaviconURL            string
 	SpinnerURL            string
+	// NavbarLogoURL is the host-agnostic /api/files reference to the
+	// admin-uploaded navbar logo (migration 1798300000), shown in the top
+	// bar in place of the home icon. Empty means "no custom logo" and the
+	// frontend renders the icon instead. Settings-row only: unlike the
+	// favicon/spinner there is no per-design overwrite.
+	NavbarLogoURL string
 
 	// DesignForceEnabled / DesignForceVersion are the force marker
 	// (migration 1796077205): the forced design is the current
@@ -274,6 +280,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.DesignForceVersion = record.GetInt("design_force_version")
 	settings.FaviconURL = record.GetString("favicon_url")
 	settings.SpinnerURL = record.GetString("spinner_url")
+	settings.NavbarLogoURL = record.GetString("navbar_logo_url")
 	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")
 	settings.VAPIDPublicKey = record.GetString("vapid_public_key")

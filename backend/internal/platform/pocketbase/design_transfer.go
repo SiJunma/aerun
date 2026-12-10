@@ -11,11 +11,12 @@ package pocketbase
 //     may be the live default on another instance, and silently replacing
 //     the active design here would be a nasty surprise.
 //
-// The seven file slots of a design card (bg_default, bg_tablet, bg_mobile,
-// favicon, spinner, placeholder_no_avatar, placeholder_guest) travel as
-// bundled files. The *_url columns that point at external addresses (an
-// absolute http(s) favicon, a data: spinner, ...) travel as URL entries in
-// the manifest instead and are restored verbatim — they need no transfer.
+// The eight file slots of a design card (bg_default, bg_tablet, bg_mobile,
+// favicon, spinner, navbar_logo, placeholder_no_avatar, placeholder_guest)
+// travel as bundled files. The *_url columns that point at external
+// addresses (an absolute http(s) favicon, a data: spinner, ...) travel as
+// URL entries in the manifest instead and are restored verbatim — they need
+// no transfer.
 // A bg_*_url is upload-only by construction (see updateDesignHandler), so
 // backgrounds only ever travel as bundled files.
 //
@@ -70,6 +71,7 @@ var designTransferFileSpecs = []designTransferFileSpec{
 	{slot: "bg_mobile", fileField: "bg_mobile", urlField: "bg_mobile_url", maxBytes: backgroundUploadMaxBytes, sniff: avatarExtension},
 	{slot: "favicon", fileField: faviconFieldName, urlField: faviconURLFieldName, maxBytes: designTransferImageFieldMax, sniff: faviconExtension},
 	{slot: "spinner", fileField: spinnerFieldName, urlField: spinnerURLFieldName, maxBytes: designTransferImageFieldMax, sniff: spinnerExtension},
+	{slot: "navbar_logo", fileField: navbarLogoFieldName, urlField: navbarLogoURLFieldName, maxBytes: designTransferImageFieldMax, sniff: navbarLogoExtension},
 	{slot: "placeholder_no_avatar", fileField: "placeholder_no_avatar", urlField: "placeholder_no_avatar_url", maxBytes: designTransferImageFieldMax, sniff: avatarExtension},
 	{slot: "placeholder_guest", fileField: "placeholder_guest", urlField: "placeholder_guest_url", maxBytes: designTransferImageFieldMax, sniff: avatarExtension},
 }
@@ -110,9 +112,9 @@ var designTransferScalarFields = []string{
 	"name", "description", "css", "js", "forum_title", "base_theme",
 	"header_html", "custom_footer_html", "bg_opacity",
 	"overwrite_header", "overwrite_footer", "overwrite_title",
-	"overwrite_favicon", "overwrite_spinner", "overwrite_css", "overwrite_js",
+	"overwrite_favicon", "overwrite_spinner", "overwrite_navbar_logo", "overwrite_css", "overwrite_js",
 	"overwrite_placeholder_no_avatar", "overwrite_placeholder_guest",
-	"favicon_url", "spinner_url",
+	"favicon_url", "spinner_url", "navbar_logo_url",
 	"placeholder_no_avatar_url", "placeholder_guest_url",
 }
 
@@ -464,6 +466,8 @@ func designImportStoredName(spec *designTransferFileSpec, data []byte) string {
 		return faviconFilePrefix + spec.sniff(data)
 	case "spinner":
 		return spinnerFilePrefix + spec.sniff(data)
+	case "navbar_logo":
+		return navbarLogoFilePrefix + spec.sniff(data)
 	default:
 		return avatarFileName(data)
 	}
@@ -528,7 +532,7 @@ func importDesignHandler(e *core.RequestEvent) error {
 	// A bundled file's reference is rebuilt below, after its bytes are
 	// stored — blanking it here keeps a failed file write from leaving a
 	// dangling pointer at the source instance's storage.
-	for _, name := range []string{"favicon_url", "spinner_url", "placeholder_no_avatar_url", "placeholder_guest_url"} {
+	for _, name := range []string{"favicon_url", "spinner_url", "navbar_logo_url", "placeholder_no_avatar_url", "placeholder_guest_url"} {
 		if v, ok := design[name].(string); ok {
 			rec.Set(name, v)
 		}

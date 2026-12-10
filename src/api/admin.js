@@ -32,6 +32,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   designForceVersion: 0,
   faviconUrl: '',
   spinnerUrl: '',
+  navbarLogoUrl: '',
   // Admin-uploaded identity placeholder images (plan I5/D2). Empty means "no
   // custom image", and the frontend falls back to its neutral default. Read by
   // every visitor from the public settings snapshot, so guests render an
@@ -214,6 +215,28 @@ export const uploadSettingsSpinner = async (blob, filename = 'spinner.png') => {
     });
   }
   return res?.spinner_url || '';
+};
+
+/**
+ * uploadSettingsNavbarLogo stores an admin-uploaded navbar logo on the
+ * forum_settings singleton and returns the new `/api/files/...` path. The
+ * navbar renders it (capped at 135x40) in place of the home icon; an empty
+ * `navbarLogoUrl` in settings means "no logo, show the icon".
+ */
+export const uploadSettingsNavbarLogo = async (blob, filename = 'logo.png') => {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  const res = await sendApi('/api/aerun/admin/settings/navbar-logo', {
+    method: 'PUT',
+    body: form
+  });
+  if (res?.navbar_logo_url) {
+    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), navbarLogoUrl: res.navbar_logo_url };
+    _settingsSubscribers.forEach(cb => {
+      try { cb(_settingsCache); } catch (e) { console.error(e); }
+    });
+  }
+  return res?.navbar_logo_url || '';
 };
 
 /**

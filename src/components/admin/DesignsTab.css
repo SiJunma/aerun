@@ -352,6 +352,28 @@
   color: var(--text-color);
 }
 
+/* Enabled overwrite block: the switch and its field read as one card.
+   OFF keeps the flat .ui-form__group list (just the switch row); ON adds the
+   frame (border + tinted ground) around BOTH, with a divider between the
+   switch header and the field body, so a run of open sections scans as
+   separate blocks instead of one sheet. Solid token border (not the faint
+   primary tint the hover states use) — the frame has to read at a glance. */
+.designs-overwrite-field--on {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--block-bg);
+  padding: 0.75rem 1rem 1rem;
+}
+
+.designs-overwrite-field__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+}
+
 /* B2 actions in the detail footer sit on the left, clear of Cancel/Save. */
 .designs-detail__try {
   display: flex;

@@ -156,37 +156,50 @@
   box-shadow: none;
 }
 
-.forum-name {
-  color: var(--forum-name-color);
-  font-weight: 600;
-}
-
-.forum-brand {
-  display: flex;
+/* The navbar brand TEXT (.forum-brand / .forum-name) is gone on purpose:
+   a long forum name squeezed the nav links and user actions off narrow
+   screens. The name now lives in the breadcrumbs (first crumb) and, on the
+   home page, as the <h1> after the custom header banner. In its place the
+   bar carries a home LINK: the house icon by default, or the admin-uploaded
+   navbar logo when one is set (settings.navbarLogoUrl). The logo is capped
+   at 135x40 — the bar is 52px tall and the logo must never squeeze the nav
+   links the way the text title did — with object-fit: contain so any aspect
+   ratio fits the box without distortion. The old brand classes are kept as
+   empty rules so a saved custom theme that still targets them does not
+   break — they match nothing in the chrome any more. */
+.forum-home-link {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  text-decoration: none;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 40px;
+  height: 40px;
+  margin-right: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
   color: var(--forum-name-color);
-  /* Bootstrap .navbar-brand geometry (it sat inside the flex title row). */
-  padding-top: 0.3125rem;
-  padding-bottom: 0.3125rem;
-  margin-right: 1rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.25;
-  white-space: nowrap;
+  text-decoration: none;
 }
 
-@media (max-width: 350px) {
-  .forum-brand {
-    font-size: 1rem;
-  }
+.forum-home-link:hover,
+.forum-home-link:focus {
+  color: var(--forum-name-color);
+  background-color: rgba(255, 255, 255, 0.08);
+  text-decoration: none;
 }
 
-.forum-brand:hover,
-.forum-brand:focus {
-  text-decoration: none;
-  color: var(--forum-name-color);
+.forum-home-logo {
+  display: block;
+  max-width: 135px;
+  max-height: 40px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.forum-home-icon {
+  display: block;
+  flex-shrink: 0;
 }
 
 /* ── Navigation Links ───────────────────────────────────────── */
@@ -448,7 +461,7 @@
    Padding is the utility (.px-2 .py-1), NOT the .badge em padding — the
    utility won on load order. */
 .forum-maintenance-badge {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   font-size: 0.75rem;
@@ -461,12 +474,6 @@
   color: var(--nav-maintenance-text);
   box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
   white-space: nowrap;
-}
-
-@media (min-width: 576px) {
-  .forum-maintenance-badge {
-    display: inline-flex;
-  }
 }
 
 .maintenance-pulse-dot {

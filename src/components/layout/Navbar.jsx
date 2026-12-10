@@ -5,8 +5,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
-import { resolveField } from '../../utils/text';
-import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu } from 'lucide-react';
+import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House } from 'lucide-react';
 import { subscribeToDmUnread } from '../../api/dms';
 import { subscribeToDefaultDesigns } from '../../api/designs';
 import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultDesignPicker';
@@ -14,11 +13,17 @@ import { isThemeChoiceAllowed } from '../../utils/designForce';
 import { playNotificationSound } from '../../utils/notificationSound';
 import AuthModal from '../modals/AuthModal';
 import { MAINTENANCE_BANNER_SHOW_EVENT } from './Layout';
+import { useForumTitle } from '../../hooks/useForumTitle';
+import { useForumLogo } from '../../hooks/useForumLogo';
 
 const Navigation = () => {
   const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { changeGuestTheme } = useTheme();
+  const forumTitle = useForumTitle();
+  const forumLogo = useForumLogo();
+  const [logoFailed, setLogoFailed] = React.useState(false);
+  React.useEffect(() => { setLogoFailed(false); }, [forumLogo]);
   const { activeDesign, resolvedDesign } = useDesign();
   const navigate = useNavigate();
   const [dmUnread, setDmUnread] = React.useState(0);
@@ -209,10 +214,33 @@ const Navigation = () => {
               <span className="forum-nav__unread-dot" />
             )}
           </div>
-          <Link to="/" onClick={() => setExpanded(false)} className="forum-brand">
-            <span className="forum-name">
-              {resolvedDesign?.forumTitle || resolveField(settings?.forumName, lang) || 'Aerun Forum'}
-            </span>
+          {/* Home link where the brand text used to be. The forum NAME
+              stays out of the top bar (a long title squeezed the nav links
+              and user actions off narrow screens; the name lives in the
+              breadcrumbs and the home <h1>), but jumping home from anywhere
+              — a topic, a profile — is one click here. An uploaded navbar
+              logo replaces the house icon; it is capped at 135x40 in
+              layout.css, and a broken image falls back to the icon. The
+              #forum-title wrapper stays — it is part of the theme DOM
+              contract (SPEC_forum-index-theme-dom.md) and still carries
+              the mobile toggler. */}
+          <Link
+            to="/"
+            onClick={() => setExpanded(false)}
+            className="forum-home-link"
+            title={t('nav.home')}
+            aria-label={t('nav.home')}
+          >
+            {forumLogo && !logoFailed ? (
+              <img
+                src={forumLogo}
+                alt={forumTitle}
+                className="forum-home-logo"
+                onError={() => setLogoFailed(true)}
+              />
+            ) : (
+              <House size={22} className="forum-home-icon" aria-hidden="true" />
+            )}
           </Link>
         </div>
 

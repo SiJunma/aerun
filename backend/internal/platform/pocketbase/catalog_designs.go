@@ -21,6 +21,7 @@ var overwriteFieldNames = []string{
 	"overwrite_title",
 	"overwrite_favicon",
 	"overwrite_spinner",
+	"overwrite_navbar_logo",
 	"overwrite_css",
 	"overwrite_js",
 	"overwrite_placeholder_no_avatar",
@@ -37,6 +38,7 @@ func designRecordPayload(r *core.Record) map[string]any {
 		"forum_title":               r.GetString("forum_title"),
 		"favicon_url":               r.GetString("favicon_url"),
 		"spinner_url":               r.GetString("spinner_url"),
+		"navbar_logo_url":           r.GetString("navbar_logo_url"),
 		"base_theme":                r.GetString("base_theme"),
 		"is_active":                 r.GetBool("is_active"),
 		"show_in_list":              r.GetBool("show_in_list"),
@@ -122,6 +124,7 @@ type designMutationForm struct {
 	ForumTitle                   string   `json:"forum_title"`
 	FaviconURL                   string   `json:"favicon_url"`
 	SpinnerURL                   string   `json:"spinner_url"`
+	NavbarLogoURL                string   `json:"navbar_logo_url"`
 	BaseTheme                    string   `json:"base_theme"`
 	IsActive                     *bool    `json:"is_active"`
 	ShowInList                   *bool    `json:"show_in_list"`
@@ -132,6 +135,7 @@ type designMutationForm struct {
 	OverwriteTitle               *bool    `json:"overwrite_title"`
 	OverwriteFavicon             *bool    `json:"overwrite_favicon"`
 	OverwriteSpinner             *bool    `json:"overwrite_spinner"`
+	OverwriteNavbarLogo          *bool    `json:"overwrite_navbar_logo"`
 	OverwriteCSS                 *bool    `json:"overwrite_css"`
 	OverwriteJS                  *bool    `json:"overwrite_js"`
 	OverwritePlaceholderNoAvatar *bool    `json:"overwrite_placeholder_no_avatar"`
@@ -160,6 +164,7 @@ func (f designMutationForm) toggles() map[string]*bool {
 		"overwrite_title":                 f.OverwriteTitle,
 		"overwrite_favicon":               f.OverwriteFavicon,
 		"overwrite_spinner":               f.OverwriteSpinner,
+		"overwrite_navbar_logo":           f.OverwriteNavbarLogo,
 		"overwrite_css":                   f.OverwriteCSS,
 		"overwrite_js":                    f.OverwriteJS,
 		"overwrite_placeholder_no_avatar": f.OverwritePlaceholderNoAvatar,
@@ -236,6 +241,7 @@ func createDesignHandler(e *core.RequestEvent) error {
 		rec.Set("forum_title", form.ForumTitle)
 		rec.Set("favicon_url", form.FaviconURL)
 		rec.Set("spinner_url", form.SpinnerURL)
+		rec.Set("navbar_logo_url", form.NavbarLogoURL)
 		rec.Set("base_theme", form.BaseTheme)
 		if form.IsActive != nil {
 			rec.Set("is_active", *form.IsActive)
@@ -335,6 +341,9 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		}
 		if spinnerRaw, ok := form["spinner_url"]; ok {
 			rec.Set("spinner_url", spinnerRaw)
+		}
+		if navbarLogoRaw, ok := form["navbar_logo_url"]; ok {
+			rec.Set("navbar_logo_url", navbarLogoRaw)
 		}
 		if baseRaw, ok := form["base_theme"]; ok {
 			if s, ok := baseRaw.(string); ok {
