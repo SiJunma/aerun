@@ -109,9 +109,12 @@ const ProfilePage = () => {
     const candidate = isEditMode ? embeddedPreviewTab : (requestedTab === 'overview' ? 'about' : requestedTab);
     if (candidate && PREVIEW_SUBTABS.includes(candidate)) return candidate;
     if (highlightLogId && settings?.enableReputation) return 'reputation';
-    if (!isLimitedProfile && settings?.enableCharacters !== false) return 'characters';
+    // Default landing tab: About. (It used to be Characters whenever masks
+    // were enabled, which labelled character-led accounts but buried the
+    // bio — About is the profile's own front door now.)
+    if (!isLimitedProfile) return 'about';
     return 'posts';
-  }, [isDeletedProfile, isEditMode, embeddedPreviewTab, requestedTab, highlightLogId, settings?.enableReputation, settings?.enableCharacters, isLimitedProfile]);
+  }, [isDeletedProfile, isEditMode, embeddedPreviewTab, requestedTab, highlightLogId, settings?.enableReputation, isLimitedProfile]);
 
   const reputationActive = Boolean(
     targetUid

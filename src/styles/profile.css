@@ -592,6 +592,25 @@
   margin: 0;
 }
 
+/* Edit-dashboard bio preview: the Edit/Preview switch between the label and
+   the surface, and the framed preview box the unsaved bio renders into
+   (same .post-content/.profile-about-bio typography as the public card). */
+.profile-bio-mode-toggle {
+  margin-bottom: 0.5rem;
+}
+
+.profile-bio-preview {
+  border: 1px solid var(--border-color);
+  border-radius: var(--card-radius);
+  background-color: var(--card-bg);
+  padding: 1rem 1.25rem;
+  min-height: 160px;
+}
+
+.profile-bio-preview__empty {
+  margin: 0;
+}
+
 .profile-about-columns {
   display: grid;
   grid-template-columns: 1fr;

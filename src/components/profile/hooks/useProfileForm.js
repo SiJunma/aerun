@@ -540,6 +540,17 @@ export const useProfileForm = ({
         applyHeroUrl(pendingHeroUrl);
         showToast(t('profile.hero_updated'));
       }
+      // The embedded public preview (and the standalone one after a mode
+      // switch) renders from `viewedProfile`, and subscribeToUser is a
+      // one-shot read — nothing refetches it after a save. Mirror the avatar/
+      // hero write-backs above: push the CONFIRMED patch into viewedProfile
+      // so the preview shows the bio (and the other saved fields) just saved
+      // instead of the pre-save snapshot. `updates` is exactly what the
+      // server stored (trimmed, nickname included); a settings-only save has
+      // no bio to mirror and merges harmlessly.
+      if (Object.keys(updates).length > 0) {
+        setViewedProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+      }
       if (Object.keys(updates).length > 0 && !avatarOnlySave) {
         finishAccountSave(savedProfile, null);
       }
