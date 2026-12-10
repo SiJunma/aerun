@@ -909,6 +909,13 @@ export const AuthProvider = ({ children }) => {
   // admin bans / maintenance starts while the member sits on the forum);
   // they only run while a session genuinely exists, so a discarded sign-in
   // never re-fires them.
+  //
+  // `logout` is declared BELOW this callback, so the eviction goes through
+  // a ref mirror (logoutRef, assigned right after logout's declaration) —
+  // referencing the const here hits the temporal dead zone on first render
+  // ("Cannot access 'logout' before initialization"), the same trap the
+  // maintenance effect already dodges for hasPermission.
+  const logoutRef = useRef(null);
   const enforceSignInInterstitial = useCallback(async () => {
     const rec = pb.authStore.record;
     if (!rec?.id) return;
@@ -937,7 +944,7 @@ export const AuthProvider = ({ children }) => {
           until: me?.banUntil || rec.ban_until || '',
         }));
       } catch { /* private mode: the page/modal still explain generically */ }
-      await logout(true);
+      await logoutRef.current?.(true);
       return;
     }
     if (maintenanceOn && !isAdminAccess) {
@@ -948,9 +955,9 @@ export const AuthProvider = ({ children }) => {
           sessionStorage.setItem(makeStorageKey('maintenance_logout', 'guest'), 'true');
         }
       } catch { /* private mode */ }
-      await logout(true);
+      await logoutRef.current?.(true);
     }
-  }, [logout]);
+  }, []);
 
   // loginWithProvider signs in through any PocketBase OAuth2 provider in
   // the catalog (Sprint 7). Telegram is NOT one — it has no PocketBase
@@ -1092,6 +1099,7 @@ export const AuthProvider = ({ children }) => {
     pb.authStore.clear();
     syncUserFromAuthStore();
   }, [user?.uid, syncUserFromAuthStore]);
+  logoutRef.current = logout;
 
   // updateSettings saves `users.settings`, and returns the object the SERVER
   // ended up storing.
