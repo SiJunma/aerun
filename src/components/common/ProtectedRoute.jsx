@@ -69,14 +69,27 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
       return <Navigate to="/maintenance" replace />;
     }
   }
+  // Gate-status pages with the wall OFF (owner ruling 2026-12-10): nobody
+  // belongs on /maintenance, /pending or /banned while the white wall is
+  // down — guests and pending-as-spectators browse the public forum, a
+  // banned member is shadow-logged-out to a guest, and a signed-in
+  // non-admin under maintenance is evicted by AuthProvider. So ANY hit on
+  // these paths (direct link, bookmark, stale tab) goes straight home
+  // instead of stranding the visitor on a ghost page — the guest branch
+  // below used to return /maintenance as-is via allowGuest. The /login
+  // and /register pages already collapse home with the wall off inside
+  // their own components; /auth/* stays guard-free (mail tokens).
+  if (!whitelistOn && (location.pathname === '/maintenance' || location.pathname === '/pending' || location.pathname === '/banned')) {
+    return <Navigate to="/" replace />;
+  }
   // Not logged in at all → /login (unless allowGuest is true and whitelistMode is OFF)
   if (!user) {
     // More permissive check: if whitelistMode is missing or explicitly false, allow guests
     const isWhitelistOff = !whitelistOn;
     // On /maintenance itself a guest stays only behind the wall (the page
-    // is their landing there; without the wall the public forum below is
-    // theirs and /maintenance is reachable only as an explicit visit,
-    // which the gate page renders on its own). Without this spare a guest
+    // is their landing there; without the wall the wall-off gate-page
+    // redirect above has already sent them home to the public forum).
+    // Without this spare a guest
     // fell into the isWhitelistOff branch, bounced to "/", and the old
     // maintenance branch above bounced straight back —
     // / <-> /maintenance at full CPU (browser-throttled navigation).

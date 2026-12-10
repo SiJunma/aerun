@@ -239,7 +239,8 @@ check(
   // branch bounced straight back — / <-> /maintenance at full CPU, the
   // browser throttling navigation to keep the tab alive. The spare now
   // applies behind the wall (the page is the guest's landing there);
-  // without the wall the guest spectates the public forum via allowGuest.
+  // without the wall the guest spectates the public forum via allowGuest —
+  // and /maintenance itself redirects home (wall-off gate-page rule below).
   /maintenanceOn && whitelistOn && location\.pathname === '\/maintenance'/.test(protectedRoute) &&
     /return children;/.test(protectedRoute),
   'ProtectedRoute must let a guest STAY on /maintenance behind the wall while maintenance runs (the / <-> /maintenance loop)',
@@ -247,6 +248,16 @@ check(
 check(
   /allowGuest && isWhitelistOff && !requireAdmin/.test(protectedRoute),
   'guests must keep spectating public routes during maintenance without the wall (allowGuest must not exclude maintenance)',
+);
+check(
+  // Owner ruling 2026-12-10: with the white wall OFF nobody belongs on a
+  // gate-status page. The guest branch's allowGuest return used to render
+  // /maintenance as-is for a direct visit, stranding the visitor there —
+  // the wall-off redirect must therefore sit BEFORE the guest branch and
+  // cover all three status pages, signed-in or not.
+  /!whitelistOn && \(location\.pathname === '\/maintenance' \|\| location\.pathname === '\/pending' \|\| location\.pathname === '\/banned'\)/.test(protectedRoute) &&
+    /return <Navigate to="\/" replace \/>;/.test(protectedRoute),
+  'ProtectedRoute must send ANY hit on /maintenance, /pending or /banned home while the white wall is OFF — with the wall off no visitor belongs on a gate page',
 );
 check(
   /maintenance_logout/.test(authProvider) && /maintenance_wall/.test(authProvider),
