@@ -115,9 +115,26 @@
   align-items: stretch;
 }
 
+/* The split's container is the SHELL (card on a page, dialog body in the
+ * modal): the collapse below keys off the CARD / DIALOG width, not the
+ * viewport. The AuthModal's lg dialog is narrower than a 768px viewport
+ * on medium screens, and a viewport media query never fired inside it —
+ * the 50% image basis + the form's 300px floor overflowed the dialog and
+ * the modal's overflow-hidden clipped the image's outer edge. The split
+ * itself cannot be the container: a @container query never matches the
+ * container element itself, only its descendants. */
+.gate-form-shell {
+  container-type: inline-size;
+}
+
 .gate-form-shell__image-wrap {
-  flex: 0 0 50%;
+  /* Shrinkable basis: at the modal's lg width the pair (image + 300px form
+   * floor + gap) exceeds the dialog, so the image column must give way
+   * instead of overflowing its flex line. 0 1 45% keeps the desktop split
+   * while letting the column contract. */
+  flex: 0 1 45%;
   min-height: 0;
+  min-width: 0;
 }
 
 .gate-form-shell__image {
@@ -132,7 +149,8 @@
   flex: 1 1 auto;
   /* Floor for the split form column: below ~300px the controls wrap into
    * unreadable stacks even when the card cannot widen further (small
-   * viewports / the modal's lg dialog). */
+   * viewports / the modal's lg dialog). The container query below stacks
+   * the columns before this floor can force an overflow. */
   min-width: min(300px, 100%);
 }
 
@@ -140,19 +158,52 @@
   margin-top: 1.5rem;
 }
 
-/* Mobile: split collapses — the side image becomes a banner above the form. */
-@media (max-width: 767.98px) {
+/* Narrow surface (mobile viewport OR the modal dialog): the split stacks
+ * and the image becomes a banner ABOVE the greeting/form — always first,
+ * regardless of the desktop imagePosition. DOM order puts the image
+ * second when positioned right, so the stacked layout pulls it up with
+ * `order` instead of relying on the source order. */
+@container (max-width: 680px) {
   .gate-form-shell__split {
     flex-direction: column;
   }
 
   .gate-form-shell__image-wrap {
     flex: none;
+    order: -1;
   }
 
   .gate-form-shell__image {
     height: auto;
     max-height: 220px;
+  }
+
+  .gate-form-shell__form {
+    min-width: 0;
+  }
+}
+
+/* Mobile fallback for engines without container queries: same stack,
+ * keyed off the viewport as before. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 767.98px) {
+    .gate-form-shell__split {
+      flex-direction: column;
+    }
+
+    .gate-form-shell__image-wrap {
+      flex: none;
+      order: -1;
+    }
+
+    .gate-form-shell__image {
+      height: auto;
+      max-height: 220px;
+    }
+
+    .gate-form-shell__form {
+      min-width: 0;
+    }
   }
 }
 
