@@ -101,7 +101,7 @@ check(
 );
 
 check(skeleton.includes('ui-card member-item'), 'MembersRowSkeleton.jsx: must render the .member-item shell');
-for (const needle of ['className="member-meta-rows"', 'className="member-dates"', 'className="member-actions"', 'members-skeleton-avatar', 'members-skeleton-stat__value', 'members-skeleton-action', 'showGamePosts']) {
+for (const needle of ['className="member-meta-rows"', 'className="member-dates"', 'className="member-actions"', 'members-skeleton-avatar', 'members-skeleton-stat__value', 'members-skeleton-action', 'showGamePosts', 'members-skeleton-role']) {
   check(skeleton.includes(needle), `MembersRowSkeleton.jsx: must render ${needle} so the skeleton occupies the live card's cells`);
 }
 for (const needle of ['.members-skeleton-avatar', '.members-skeleton-stat__value', "[data-view='cards'] .member-actions", '.members-skeleton-identity__name']) {
@@ -112,6 +112,23 @@ for (const needle of ['.members-skeleton-avatar', '.members-skeleton-stat__value
 // silently kept the cards avatar at the list's 40px.
 check(!/width=\{40\}/.test(skeleton), 'MembersRowSkeleton.jsx: avatar width must come from members.css, not an inline Skeleton prop');
 check(page.includes('showGamePosts={settings?.enableGameTopics}'), 'MembersPage.jsx: the skeleton must mirror the game-posts stat gate');
+// The list is two rows (owner mockup 2026-12-10): header row with the
+// role badge top-right, stat tiles in their own full-width row below.
+// The old single-row templates — where the stats huddled left on wide
+// desktops and wrapped on narrower ones — must not creep back.
+check(page.includes('<div className="member-role">'), 'MembersPage.jsx: the role badge must be the header row cell, not under the nickname');
+check(!membersCss.includes('220px minmax(0, 1fr) 170px 170px'), 'members.css: the single-row stats track is back — stats must own their tile row');
+// The desktop date areas (joined/lastseen) must be reset inside the
+// stacked grids: unreset, both date blocks auto-place into one cell.
+check(membersCss.includes('grid-area: auto'), 'members.css: the ≤993px reset of the desktop date areas is gone — the dates would stack into one cell');
+// The phone header rule is its own full-width grid row: cell borders let
+// the grid's column-gap punch a hole in the middle of the line.
+check(page.includes('member-divider') && membersCss.includes('.member-divider') && membersCss.includes('"divider divider"'), 'the phone header divider must be a full-width grid row (member-divider), not cell borders');
+// Micro phones: the date icons are dropped so the timestamp fits its tile.
+check(membersCss.includes('@media (max-width: 480px)') && membersCss.includes(".member-date__value svg"), 'members.css: the ≤480px date-icon drop is gone');
+// Timestamps and their labels are 14px (owner ruling): the date value in
+// the list and the two date meta-rows in cards.
+check(page.includes('member-meta-row member-meta-row--date') && membersCss.includes('.member-meta-row--date'), 'the card date rows must carry the 14px --date modifier');
 check(!page.includes('members-loading') && !/^\.members-loading\s*\{/m.test(membersCss), 'members-loading wrapper is back — in cards view it collapses the skeleton grid into one column');
 check(page.includes('id="members-list"') && page.includes('<MembersRowSkeleton'), 'MembersPage.jsx: skeletons must be direct children of #members-list');
 
@@ -125,7 +142,10 @@ for (const needle of [
   '.members-search-card',
   '.members-controls-card',
   '--members-chip-bg',
-  'grid-template-columns: 220px minmax(0, 1fr) 170px 170px 130px',
+  'grid-template-columns: minmax(0, 1fr) 170px 170px auto',
+  '"user joined lastseen role"',
+  '"stats stats stats stats"',
+  'flex: 1 1 0',
   'repeat(auto-fill, minmax(250px, 1fr))',
   'flex-wrap: nowrap',
   '@media (max-width: 768px)',

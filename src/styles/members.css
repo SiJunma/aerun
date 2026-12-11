@@ -46,8 +46,9 @@
  *         </div>
  *         <div class="member-registered"> label + value </div>
  *         <div class="member-last-visit"> label + value </div>
- *         <div class="member-role">…role badge…</div>
  *         <div class="member-actions">…Profile / Message (cards only)…</div>
+ *   (in LIST the role badge is the header row's right cell, .member-role;
+ *   in CARDS it is hidden and the meta rows carry the role instead)
  *       </article>
  *     </section>
  *     <nav id="members-pagination-bottom" class="members-pagination">…</nav>
@@ -170,6 +171,11 @@
 .members-view-toggle {
   margin-bottom: 0;
   margin-left: auto;
+  /* No outline/shadow on this strip (owner ruling 2026-12-10): it sits
+     inside the controls card, where the shared wrap's border + shadow
+     read as a second framed box. The translucent fill stays. */
+  border: none;
+  box-shadow: none;
 }
 
 /* ── Role filter pills ──────────────────────────────────────────── */
@@ -231,15 +237,39 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-/* LIST rows: one fixed column template on EVERY row — user / stats /
-   joined / last-seen / role. Fixed tracks (not content-sized) are what
-   keeps the dates and the role badge in the same columns down the whole
-   board regardless of nickname or date length. */
+/* LIST rows (owner mockup 2026-12-10): a header row — identity left,
+   the two dates and the role badge right — over a full-width tile row
+   of stats. Two rows instead of one competed-for row: as tracks in a
+   single row the stats either huddled at the left of a wide track or
+   wrapped on a narrower desktop. As their own row they always get the
+   card's whole width, in equal shares, never wrapping. The header row
+   is user / joined / last-seen / role; fixed tracks keep the dates and
+   the badge in the same columns down the whole board. */
 .members-page[data-view='list'] .member-item {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 170px 170px 130px;
+  grid-template-columns: minmax(0, 1fr) 170px 170px auto;
+  grid-template-areas:
+    "user joined lastseen role"
+    "stats stats stats stats";
   column-gap: 1.25rem;
+  row-gap: 0.9rem;
   align-items: center;
+}
+
+.members-page[data-view='list'] .member-user {
+  grid-area: user;
+}
+
+.members-page[data-view='list'] .member-registered {
+  grid-area: joined;
+}
+
+.members-page[data-view='list'] .member-last-visit {
+  grid-area: lastseen;
+}
+
+.members-page[data-view='list'] .member-role {
+  grid-area: role;
 }
 
 .member-item:hover {
@@ -310,11 +340,16 @@
 
 .member-stats {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-  align-items: center;
-  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  align-items: stretch;
   min-width: 0;
+}
+
+/* LIST: the stats are their own full-width row of tiles (grid-area set
+   by the desktop list rules). */
+.members-page[data-view='list'] .member-stats {
+  grid-area: stats;
 }
 
 .member-stat {
@@ -322,6 +357,19 @@
   flex-direction: column;
   gap: 0.1rem;
   min-width: 3.5rem;
+}
+
+/* LIST stats: equal shares of the tile row, value over label, centred.
+   1 1 0 (not auto width) is what spreads them evenly on a wide desktop
+   instead of huddling at the track's left edge, and nowrap on the row
+   is what stops the last tile wrapping under the rest when narrow. */
+.members-page[data-view='list'] .member-stat {
+  flex: 1 1 0;
+  align-items: center;
+  text-align: center;
+  background-color: var(--member-stat-cell-bg);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.25rem;
 }
 
 .member-stat__value {
@@ -369,8 +417,14 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: var(--secondary-color);
-  font-size: 0.95rem;
+  /* The bright value tone, like the stat numbers (owner ruling
+     2026-12-10): the label above stays muted (--secondary-color on
+     .member-date__label), the timestamp itself reads as data. The
+     online state keeps its green below. */
+  color: var(--text-color);
+  /* 14px like .member-date__label (owner ruling 2026-12-10): at 0.95rem
+     the timestamp touched the date-tile edges on narrow phones. */
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
@@ -380,10 +434,21 @@
   color: var(--member-online-text);
 }
 
+/* The role badge in the LIST header row's right corner (owner mockup):
+   back to a right-aligned end-of-row cell, now that the stats no longer
+   share its row. Hidden in CARDS, where the meta rows carry the role. */
 .member-role {
   flex-shrink: 0;
   justify-self: end;
   text-align: right;
+}
+
+/* The phone header divider exists only in the ≤768px list grid; outside
+   it the node must not occupy a grid cell at all — auto-placed, it
+   created an implicit third row (and its row-gap) under the desktop
+   stats, a dead strip at the card's bottom. */
+.member-divider {
+  display: none;
 }
 
 .member-actions {
@@ -447,6 +512,16 @@
   text-align: center;
 }
 
+/* Four-card rows (≥1200px): the minmax(250px, 1fr) tracks stop at the
+   250px floor, so the stat tiles are ~101px and the default 1rem column
+   gap eats a sixth of them. Tighten just the stat grid there (owner
+   ruling 2026-12-10); three/two-card widths keep the airy gap. */
+@media (min-width: 1200px) {
+  .members-page[data-view='cards'] .member-stats {
+    gap: 0.5rem 0.6rem;
+  }
+}
+
 .members-page[data-view='cards'] .member-meta-rows {
   display: flex;
   flex-direction: column;
@@ -459,6 +534,18 @@
   justify-content: space-between;
   gap: 0.75rem;
   font-size: 0.95rem;
+}
+
+/* All meta labels — role included — at 14px (owner ruling 2026-12-10):
+   the three rows share one text line rhythm in the card, so a larger
+   role label stuck out. The list's date label/value sit at the same
+   size; the role VALUE (badge) keeps the row size. */
+.members-page[data-view='cards'] .member-meta-row__label {
+  font-size: 0.875rem;
+}
+
+.members-page[data-view='cards'] .member-meta-row--date {
+  font-size: 0.875rem;
 }
 
 .members-page[data-view='cards'] .member-meta-row__label {
@@ -553,13 +640,23 @@
   line-height: 1.2;
 }
 
-.members-page[data-view='cards'] .members-skeleton-stat__value {
+/* The role badge strip: the header row's right cell in LIST (mirrors the
+   live .member-role node), hidden in cards like the live badge. */
+.members-page[data-view='cards'] .members-skeleton-role {
+  display: none;
+}
+
+/* Both layouts' stat tiles centre their strips: cards (2x2 grid) and
+   the list's full-width tile row alike. */
+.members-page[data-view='cards'] .members-skeleton-stat__value,
+.members-page[data-view='list'] .members-skeleton-stat__value {
   display: block;
   margin-inline: auto;
   line-height: 1.3;
 }
 
-.members-page[data-view='cards'] .members-skeleton-stat__label {
+.members-page[data-view='cards'] .members-skeleton-stat__label,
+.members-page[data-view='list'] .members-skeleton-stat__label {
   display: block;
   margin-inline: auto;
   line-height: 1.3;
@@ -575,37 +672,41 @@
   border-radius: 0.5rem;
 }
 
-/* ── Narrow desktop (≤993px): the five fixed tracks no longer fit, so
-   the row rebuilds into areas: identity+role on top, stats under them,
-   the two dates side by side below. */
+/* The action strips are width:100% boxes for the cards' button row;
+   in the list the (hidden) .member-actions must not give them a track. */
+.members-page[data-view='list'] .members-skeleton-action {
+  display: none;
+}
+
+/* ── Narrow desktop (≤993px): identity left, and the right column
+   carries the role badge with the two dates under it, pinned to the
+   right edge (owner ruling 2026-12-10 — dates under the nickname read
+   as a stray left-aligned block with dead space on the right). The
+   stat tiles keep the full width below. */
 @media (max-width: 993px) {
   .members-page[data-view='list'] .member-item {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "user role"
-      "stats stats"
-      "dates dates";
+      "user dates"
+      "stats stats";
     row-gap: 0.7rem;
+    align-items: start;
   }
 
+  /* Dates pinned right: the wrapper sits in the `dates` cell under the
+     badge, its two blocks in one row ending at the card's right edge,
+     their text right-aligned. */
   .members-page[data-view='list'] .member-dates {
     display: grid;
     grid-template-columns: auto auto;
     column-gap: 1.5rem;
-    justify-content: start;
+    justify-content: end;
+    text-align: right;
   }
 
-  .members-page[data-view='list'] .member-user {
-    grid-area: user;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--border-color);
-  }
-
-  .members-page[data-view='list'] .member-role {
-    grid-area: role;
-    align-self: start;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--border-color);
+  .members-page[data-view='list'] .member-date__value {
+    justify-content: flex-end;
   }
 
   .members-page[data-view='list'] .member-stats {
@@ -614,6 +715,20 @@
 
   .members-page[data-view='list'] .member-dates {
     grid-area: dates;
+  }
+
+  /* The desktop header areas must not leak into this stacked grid: with
+     the wrapper as the grid container, `joined`/`lastseen` name nothing
+     here, so both date blocks auto-place into the SAME first cell and
+     paint over each other. Auto-placement puts them side by side. */
+  .members-page[data-view='list'] .member-registered,
+  .members-page[data-view='list'] .member-last-visit {
+    grid-area: auto;
+  }
+
+  .members-page[data-view='list'] .member-role {
+    grid-area: role;
+    align-self: start;
   }
 }
 
@@ -660,36 +775,74 @@
     padding: 0.2rem 0.55rem;
   }
 
-  /* The ≤993px areas already stack user/role over stats/dates; on a
-     phone they span one column each. */
+  /* Phone header (owner ruling 2026-12-10): identity left, role badge
+     in the top-right corner — its own left-aligned line wasted a row.
+     The dates become two stat-like tiles (below), and the stat tiles
+     go 2×2. */
   .members-page[data-view='list'] .member-item {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "user"
-      "role"
-      "stats"
-      "dates";
+      "user role"
+      "divider divider"
+      "dates dates"
+      "stats stats";
     row-gap: 0.8rem;
   }
 
+  /* Date tiles: the same cell wash/radius/padding as the stat tiles, so
+     a phone card reads as one block of tiles — dates on top, stats
+     below. Label centred over the value, like a stat's label. The
+     ≤993px right-pinning (justify-content/text-align) is undone here:
+     the tiles span the full width in equal halves. */
   .members-page[data-view='list'] .member-dates {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    column-gap: 1.25rem;
+    column-gap: 1.1rem;
+    justify-content: stretch;
+    text-align: center;
   }
 
-  .members-page[data-view='list'] .member-user,
-  .members-page[data-view='list'] .member-role {
-    padding-bottom: 0.75rem;
+  .members-page[data-view='list'] .member-registered,
+  .members-page[data-view='list'] .member-last-visit {
+    align-items: center;
+    text-align: center;
+    background-color: var(--member-stat-cell-bg);
+    border-radius: 0.5rem;
+    padding: 0.55rem 0.25rem;
+  }
+
+  .members-page[data-view='list'] .member-date__value {
+    justify-content: center;
+  }
+
+  /* Header divider (owner ruling 2026-12-10): a full-width rule in its
+     own grid row between the header and the date tiles. Borders on the
+     user/role cells left the grid's 1.25rem column-gap open in the
+     middle, and negative margins cannot stretch a grid item past its
+     cell — so the line is a grid item of its own instead. */
+  .members-page[data-view='list'] .member-user {
+    padding-bottom: 0;
+  }
+
+  .members-page[data-view='list'] .member-divider {
+    display: block;
+    grid-area: divider;
     border-bottom: 1px solid var(--border-color);
   }
 
   .members-page[data-view='list'] .member-role {
-    justify-self: start;
+    grid-area: role;
+    align-self: start;
   }
 
-  .members-page[data-view='list'] .member-dates {
-    grid-template-columns: 1fr 1fr;
+  .members-page[data-view='list'] .member-stats {
+    flex-wrap: wrap;
+  }
+
+  /* Two tiles per row, and a lone last tile keeps its half instead of
+     stretching across the row (flex-grow is off at this width). */
+  .members-page[data-view='list'] .member-stat {
+    flex: 0 1 calc(50% - 0.55rem);
   }
 
   .member-item {
@@ -702,5 +855,46 @@
 
   .members-view-toggle .ui-tabs__tab {
     padding: 0.4rem 0.7rem;
+  }
+
+  /* Cards below 768px: two ~250px cards per row squeeze the stat tiles
+     to ~100px again — same tightened gap as the 4-card desktop rows.
+     The ≤540px rule below restores the airy gap at one-card width. */
+  .members-page[data-view='cards'] .member-stats {
+    gap: 0.5rem 0.6rem;
+  }
+}
+
+/* ── Micro phones (≤480px): dates lose their icons ────────────────── */
+/* A phone date tile is ~180px wide; icon + gap + a full timestamp left
+   the text touching the tile edges. The label above already says what
+   the value is, so on the narrowest phones the Calendar/Clock glyphs
+   go and the timestamp keeps the whole tile. */
+@media (max-width: 480px) {
+  .members-page[data-view='list'] .member-date__value svg {
+    display: none;
+  }
+
+  /* Tighter tile gutters on the narrowest phones (owner ruling
+     2026-12-10): the 1.1rem column gaps ate tile width. The stat basis
+     follows the new 0.6rem gap (two tiles + one gap must exactly fill
+     the row), otherwise the row ends short on the right. */
+  .members-page[data-view='list'] .member-dates {
+    column-gap: 0.6rem;
+  }
+
+  .members-page[data-view='list'] .member-stats {
+    gap: 0.5rem 0.6rem;
+  }
+
+  .members-page[data-view='list'] .member-stat {
+    flex-basis: calc(50% - 0.3rem);
+  }
+
+  /* One card per row at this width: the card is ~400px+, the tiles are
+     wide again — back to the comfortable default gaps (owner ruling
+     2026-12-10). */
+  .members-page[data-view='cards'] .member-stats {
+    gap: 0.7rem 1rem;
   }
 }

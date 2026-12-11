@@ -431,11 +431,11 @@ const MembersPage = () => {
             <span className="member-meta-row__label">{t('forum.role')}</span>
             <span className="member-meta-row__value">{getRoleBadge(u)}</span>
           </div>
-          <div className="member-meta-row">
+          <div className="member-meta-row member-meta-row--date">
             <span className="member-meta-row__label">{t('forum.joined')}</span>
             <span className="member-meta-row__value">{formatDate(joined)}</span>
           </div>
-          <div className="member-meta-row">
+          <div className="member-meta-row member-meta-row--date">
             <span className="member-meta-row__label">{t('forum.last_seen')}</span>
             <span className={`member-meta-row__value${online ? ' is-online' : ''}`}>
               {online ? t('forum.online_now') : formatLastSeen(lastSeen)}
@@ -460,7 +460,15 @@ const MembersPage = () => {
           </div>
         </div>
 
+        {/* LIST header row, right corner (owner mockup 2026-12-10): the
+            stats moved to their own full-width tile row below, so the
+            badge no longer competes with them for one row's width. In
+            CARDS this node is hidden — the card's meta rows carry it. */}
         <div className="member-role">{getRoleBadge(u)}</div>
+
+        {/* Phone header divider: its own full-width grid row, so the
+            grid's column-gap cannot punch a hole in the rule. */}
+        <div className="member-divider" aria-hidden="true" />
 
         <div className="member-actions">
           <Link to={`/profile/${u.id}`} className="ui-btn ui-btn--secondary">

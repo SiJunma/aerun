@@ -64,11 +64,11 @@ const MembersRowSkeleton = ({ showRep = true, showGamePosts = false }) => (
           <Skeleton width="80px" height="1.2rem" variant="badge" className="members-skeleton-meta__value" />
         </div>
       )}
-      <div className="member-meta-row">
+      <div className="member-meta-row member-meta-row--date">
         <Skeleton width="64px" height="1rem" className="members-skeleton-meta__label" />
         <Skeleton width="96px" height="1rem" className="members-skeleton-meta__value" />
       </div>
-      <div className="member-meta-row">
+      <div className="member-meta-row member-meta-row--date">
         <Skeleton width="64px" height="1rem" className="members-skeleton-meta__label" />
         <Skeleton width="110px" height="1rem" className="members-skeleton-meta__value" />
       </div>
@@ -85,9 +85,12 @@ const MembersRowSkeleton = ({ showRep = true, showGamePosts = false }) => (
         <Skeleton width="110px" height="1rem" />
       </div>
     </div>
+    {/* LIST header row's right cell (owner mockup): the role badge strip,
+        mirroring the live .member-role node; hidden in cards. */}
     <div className="member-role">
-      <Skeleton width="80px" height="1.2rem" variant="badge" />
+      <Skeleton width="72px" height="1.35rem" variant="badge" className="members-skeleton-role" />
     </div>
+    <div className="member-divider" aria-hidden="true" />
     {/* The live card's footer actions (cards only; the list hides them).
         Present so the skeleton card ends where the real one ends —
         margin-top:auto in the cards flex column pins them to the bottom
