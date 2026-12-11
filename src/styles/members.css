@@ -521,9 +521,36 @@
    stuck together at unequal heights. Block + the same heights/line-
    heights as .member-stat__value/__label (1.05rem/1.3, 0.875rem/1.3)
    keeps the tiles' rhythm; meta rows follow their 0.95rem text. */
+/* The avatar strip's size lives HERE, not in Skeleton width/height props:
+   those paint inline styles, which no stylesheet rule can beat without
+   !important — the cards 48px pin silently lost to the 40px inline style
+   for exactly that reason. List rows keep the live 40px. */
+.members-skeleton-avatar {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
 .members-page[data-view='cards'] .members-skeleton-avatar {
   width: 48px;
   height: 48px;
+}
+
+/* Name/title strips: block, at their live text sizes (name 1.05rem/1.3,
+   title 0.875rem/1.2), so the identity column stacks like the live
+   .member-name/.member-title instead of laying both strips inline. */
+.members-skeleton-identity__name,
+.members-skeleton-identity__title {
+  display: block;
+}
+
+.members-skeleton-identity__name {
+  line-height: 1.3;
+  margin-bottom: 0.1rem;
+}
+
+.members-skeleton-identity__title {
+  line-height: 1.2;
 }
 
 .members-page[data-view='cards'] .members-skeleton-stat__value {

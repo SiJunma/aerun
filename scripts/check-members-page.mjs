@@ -101,12 +101,17 @@ check(
 );
 
 check(skeleton.includes('ui-card member-item'), 'MembersRowSkeleton.jsx: must render the .member-item shell');
-for (const needle of ['className="member-meta-rows"', 'className="member-dates"', 'className="member-actions"', 'members-skeleton-avatar', 'members-skeleton-stat__value', 'members-skeleton-action']) {
+for (const needle of ['className="member-meta-rows"', 'className="member-dates"', 'className="member-actions"', 'members-skeleton-avatar', 'members-skeleton-stat__value', 'members-skeleton-action', 'showGamePosts']) {
   check(skeleton.includes(needle), `MembersRowSkeleton.jsx: must render ${needle} so the skeleton occupies the live card's cells`);
 }
-for (const needle of ['.members-skeleton-avatar', '.members-skeleton-stat__value', "[data-view='cards'] .member-actions"]) {
+for (const needle of ['.members-skeleton-avatar', '.members-skeleton-stat__value', "[data-view='cards'] .member-actions", '.members-skeleton-identity__name']) {
   check(membersCss.includes(needle), `members.css: missing skeleton pin ${needle}`);
 }
+// The avatar size must live in the stylesheet, never in Skeleton props:
+// those paint inline styles, which beat every stylesheet rule and once
+// silently kept the cards avatar at the list's 40px.
+check(!/width=\{40\}/.test(skeleton), 'MembersRowSkeleton.jsx: avatar width must come from members.css, not an inline Skeleton prop');
+check(page.includes('showGamePosts={settings?.enableGameTopics}'), 'MembersPage.jsx: the skeleton must mirror the game-posts stat gate');
 check(!page.includes('members-loading') && !/^\.members-loading\s*\{/m.test(membersCss), 'members-loading wrapper is back — in cards view it collapses the skeleton grid into one column');
 check(page.includes('id="members-list"') && page.includes('<MembersRowSkeleton'), 'MembersPage.jsx: skeletons must be direct children of #members-list');
 

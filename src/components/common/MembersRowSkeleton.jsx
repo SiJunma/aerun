@@ -9,20 +9,27 @@ import Skeleton from './Skeleton';
  * Узлы повторяют живой DOM один в один — в карточках meta-строки, в списке
  * даты колонками грида, — поэтому скелетон занимает те же ячейки, что и
  * настоящий участник, в обоих лейаутах. Нет id, без data-хуков, без живых
- * ссылок. Статистика репутации — только когда она включена в настройках
- * (showRep), как в живом списке: и в статах, и в meta-строке роли.
+ * ссылок. Статы повторяют живую карточку один в один и в том же порядке:
+ * посты, игровые посты (только при showGamePosts), темы, репутация
+ * (только при showRep; она же управляет meta-строкой роли) — иначе в
+ * сетке 2×2 у скелетона не хватает плитки против живой карточки.
  */
-const MembersRowSkeleton = ({ showRep = true }) => (
+const MembersRowSkeleton = ({ showRep = true, showGamePosts = false }) => (
   <article className="ui-card member-item" aria-busy="true">
     <div className="member-user">
       <div className="member-avatar-wrap">
-        {/* 40px in the list rows; the cards layout pins 48px in members.css
-            (.members-skeleton-avatar), where the live avatar is 48px. */}
-        <Skeleton width={40} height={40} variant="circle" className="members-skeleton-avatar" />
+        {/* No width/height props on purpose: the Skeleton paints them as
+            inline styles, which beat members.css outright, so the cards
+            48px pin (.members-skeleton-avatar) could never apply. The
+            size lives in members.css now (40px list / 48px cards). */}
+        <Skeleton variant="circle" className="members-skeleton-avatar" />
       </div>
+      {/* Block strips, like the live .member-name/.member-title: the shared
+          .skeleton is inline-block, so without this the name and title
+          strips sit side by side on one line instead of stacked. */}
       <div className="member-identity">
-        <Skeleton width="120px" height="1rem" />
-        <Skeleton width="80px" height="0.8rem" />
+        <Skeleton width="120px" height="1.05rem" className="members-skeleton-identity__name" />
+        <Skeleton width="80px" height="0.875rem" className="members-skeleton-identity__title" />
       </div>
     </div>
     <div className="member-stats">
@@ -30,6 +37,12 @@ const MembersRowSkeleton = ({ showRep = true }) => (
         <Skeleton width="48px" height="1.05rem" className="members-skeleton-stat__value" />
         <Skeleton width="40px" height="0.875rem" className="members-skeleton-stat__label" />
       </div>
+      {showGamePosts && (
+        <div className="member-stat">
+          <Skeleton width="40px" height="1.05rem" className="members-skeleton-stat__value" />
+          <Skeleton width="48px" height="0.875rem" className="members-skeleton-stat__label" />
+        </div>
+      )}
       <div className="member-stat">
         <Skeleton width="40px" height="1.05rem" className="members-skeleton-stat__value" />
         <Skeleton width="40px" height="0.875rem" className="members-skeleton-stat__label" />

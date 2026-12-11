@@ -632,11 +632,11 @@ const MembersPage = () => {
             sit in the same place, so the swap to real cards keeps the grid. */}
         {membersLoading && users.length === 0 ? (
           <>
-            <MembersRowSkeleton showRep={settings?.enableReputation} />
-            <MembersRowSkeleton showRep={settings?.enableReputation} />
-            <MembersRowSkeleton showRep={settings?.enableReputation} />
-            <MembersRowSkeleton showRep={settings?.enableReputation} />
-            <MembersRowSkeleton showRep={settings?.enableReputation} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} showGamePosts={settings?.enableGameTopics} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} showGamePosts={settings?.enableGameTopics} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} showGamePosts={settings?.enableGameTopics} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} showGamePosts={settings?.enableGameTopics} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} showGamePosts={settings?.enableGameTopics} />
           </>
         ) : tableUsers.length > 0 ? (
           tableUsers.map(renderMember)
