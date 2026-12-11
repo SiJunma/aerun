@@ -514,6 +514,40 @@
   font-size: 0.875rem;
 }
 
+/* Skeleton internals: the strips take the live text's line boxes in the
+   cards layout, so a card stops changing height when real data lands.
+   The shared .skeleton strips are inline-block with min-height:1em off
+   the PARENT font — inside a centred stat tile that read as two strips
+   stuck together at unequal heights. Block + the same heights/line-
+   heights as .member-stat__value/__label (1.05rem/1.3, 0.875rem/1.3)
+   keeps the tiles' rhythm; meta rows follow their 0.95rem text. */
+.members-page[data-view='cards'] .members-skeleton-avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.members-page[data-view='cards'] .members-skeleton-stat__value {
+  display: block;
+  margin-inline: auto;
+  line-height: 1.3;
+}
+
+.members-page[data-view='cards'] .members-skeleton-stat__label {
+  display: block;
+  margin-inline: auto;
+  line-height: 1.3;
+}
+
+.members-page[data-view='cards'] .members-skeleton-meta__label,
+.members-page[data-view='cards'] .members-skeleton-meta__value {
+  line-height: 1.3;
+}
+
+.members-page[data-view='cards'] .members-skeleton-action {
+  display: block;
+  border-radius: 0.5rem;
+}
+
 /* ── Narrow desktop (≤993px): the five fixed tracks no longer fit, so
    the row rebuilds into areas: identity+role on top, stats under them,
    the two dates side by side below. */

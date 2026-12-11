@@ -101,8 +101,11 @@ check(
 );
 
 check(skeleton.includes('ui-card member-item'), 'MembersRowSkeleton.jsx: must render the .member-item shell');
-for (const needle of ['className="member-meta-rows"', 'className="member-dates"']) {
+for (const needle of ['className="member-meta-rows"', 'className="member-dates"', 'className="member-actions"', 'members-skeleton-avatar', 'members-skeleton-stat__value', 'members-skeleton-action']) {
   check(skeleton.includes(needle), `MembersRowSkeleton.jsx: must render ${needle} so the skeleton occupies the live card's cells`);
+}
+for (const needle of ['.members-skeleton-avatar', '.members-skeleton-stat__value', "[data-view='cards'] .member-actions"]) {
+  check(membersCss.includes(needle), `members.css: missing skeleton pin ${needle}`);
 }
 check(!page.includes('members-loading') && !/^\.members-loading\s*\{/m.test(membersCss), 'members-loading wrapper is back — in cards view it collapses the skeleton grid into one column');
 check(page.includes('id="members-list"') && page.includes('<MembersRowSkeleton'), 'MembersPage.jsx: skeletons must be direct children of #members-list');
