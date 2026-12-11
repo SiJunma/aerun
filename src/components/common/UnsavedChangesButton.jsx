@@ -23,7 +23,7 @@ export default function UnsavedChangesActions({ count, onSave, onDiscard, saving
   if (!count && !saving) return null;
 
   return (
-    <div className="unsaved-changes-actions" role="group" aria-label={t('admin.smiles.unsaved_changes_title')}>
+    <div className="ui-actions" role="group" aria-label={t('admin.smiles.unsaved_changes_title')}>
       <button
         type="button"
         className="ui-btn ui-btn--secondary unsaved-changes-btn"

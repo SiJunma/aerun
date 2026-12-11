@@ -64,7 +64,7 @@ const ProfileHeaderActions = ({
           >
             {isOwn ? t('profile.mode.enterEditShort') : t('profile.mode.enterModerateShort')}
           </span>
-          <span className="profile-sr-only">
+          <span className="ui-sr-only">
             {isOwn ? t('profile.mode.enterEdit') : t('profile.mode.enterModerate')}
           </span>
         </button>

@@ -238,11 +238,6 @@
 }
 
 /* UnsavedChangesActions gap */
-.unsaved-changes-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
 
 /* Bulk upload previews */
 .smiles-admin-upload-previews {

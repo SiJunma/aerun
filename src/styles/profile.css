@@ -259,18 +259,6 @@
   display: none;
 }
 
-.profile-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 @media (max-width: 768px) {
   .profile-header-actions__label--full {
     display: none;
@@ -1298,6 +1286,15 @@
 }
 
 /* ── Edit Dashboard & Sidebar Deltas ─────────────────────────────────────── */
+
+.profile-preview-page .ui-card.profile-card,
+#profile-dashboard .ui-card.profile-card,
+.profile-dashboard-header {
+  max-width: 1057px;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+}
 
 .profile-dashboard-header {
   margin-bottom: 1.25rem;

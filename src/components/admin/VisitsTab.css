@@ -44,11 +44,6 @@
   color: var(--text-color);
 }
 
-.visits-date-label {
-  font-size: 14px;
-  color: var(--secondary-color);
-  white-space: nowrap;
-}
 
 .visits-date-input {
   width: auto;
