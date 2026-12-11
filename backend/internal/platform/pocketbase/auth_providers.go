@@ -51,13 +51,13 @@ type providerFieldDef struct {
 // dictionary key (admin.settings.providers.notes.*); ExtraNoteFallback is
 // the English text for a missing key.
 type providerCatalogEntry struct {
-	ID               string             `json:"id"`
-	Name             string             `json:"name"`
-	Kind             string             `json:"kind"`
-	DocsURL          string             `json:"docsUrl"`
-	Fields           []providerFieldDef `json:"fields"`
-	ExtraNote        string             `json:"extraNote,omitempty"`
-	ExtraNoteFallback string            `json:"extraNoteFallback,omitempty"`
+	ID                string             `json:"id"`
+	Name              string             `json:"name"`
+	Kind              string             `json:"kind"`
+	DocsURL           string             `json:"docsUrl"`
+	Fields            []providerFieldDef `json:"fields"`
+	ExtraNote         string             `json:"extraNote,omitempty"`
+	ExtraNoteFallback string             `json:"extraNoteFallback,omitempty"`
 }
 
 // storedProvider is one record of forum_settings.auth_providers.
@@ -126,7 +126,7 @@ var providerCatalog = []providerCatalogEntry{
 		DocsURL: "https://developers.google.com/identity/protocols/oauth2", Fields: oauthPairFields},
 	{ID: "apple", Name: "Apple", Kind: providerKindOAuth2,
 		DocsURL: "https://developer.apple.com/documentation/signinwithapple", Fields: oauthPairFields,
-		ExtraNote:        "admin.settings.providers.notes.apple_jwt",
+		ExtraNote: "admin.settings.providers.notes.apple_jwt",
 		ExtraNoteFallback: "Client Secret is a ready-made JWT (ES256, .p8 key, kid=Key ID, iss=Team ID, " +
 			"aud=https://appleid.apple.com, sub=Services ID = Client ID, exp ≤ 6 months). " +
 			"PocketBase does not generate the secret itself — it only verifies the id_token."},
@@ -136,7 +136,7 @@ var providerCatalog = []providerCatalogEntry{
 		DocsURL: "https://discord.com/developers/docs/topics/oauth2", Fields: oauthPairFields},
 	{ID: "telegram", Name: "Telegram", Kind: providerKindTelegram,
 		DocsURL: "https://core.telegram.org/widgets/login", Fields: telegramFields,
-		ExtraNote:        "admin.settings.providers.notes.telegram_domain",
+		ExtraNote:         "admin.settings.providers.notes.telegram_domain",
 		ExtraNoteFallback: "The widget works only on the registered domain (@BotFather, /setdomain); there is no widget on localhost."},
 	{ID: "vk", Name: "VK", Kind: providerKindOAuth2,
 		DocsURL: "https://dev.vk.com/api/access-token/oauth", Fields: oauthPairFields},
@@ -147,9 +147,9 @@ var providerCatalog = []providerCatalogEntry{
 	{ID: "facebook", Name: "Facebook", Kind: providerKindOAuth2,
 		DocsURL: "https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow", Fields: oauthPairFields},
 	{ID: "instagram2", Name: "Instagram", Kind: providerKindOAuth2,
-		DocsURL:   "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login",
-		Fields:    oauthPairFields,
-		ExtraNote:        "admin.settings.providers.notes.instagram2",
+		DocsURL:           "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login",
+		Fields:            oauthPairFields,
+		ExtraNote:         "admin.settings.providers.notes.instagram2",
 		ExtraNoteFallback: "In the PocketBase registry this provider is named instagram2 (the older name is deprecated)."},
 	{ID: "twitch", Name: "Twitch", Kind: providerKindOAuth2,
 		DocsURL: "https://dev.twitch.tv/docs/authentication", Fields: oauthPairFields},
@@ -163,7 +163,7 @@ var providerCatalog = []providerCatalogEntry{
 		DocsURL: "https://developers.kakao.com/docs/latest/en/kakao-login/common", Fields: oauthPairFields},
 	{ID: "oidc", Name: "Other provider (OIDC)", Kind: providerKindOIDC,
 		DocsURL: "https://openid.net/specs/openid-connect-core-1_0.html", Fields: oidcFields,
-		ExtraNote:        "admin.settings.providers.notes.oidc_generic",
+		ExtraNote: "admin.settings.providers.notes.oidc_generic",
 		ExtraNoteFallback: "Generic OIDC: PocketBase has no default URLs for this provider — auth/token/userInfo are required. " +
 			"Extra: jwksURL (id_token signature), issuers (iss check; several — comma-separated)."},
 }
