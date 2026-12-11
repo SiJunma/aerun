@@ -611,6 +611,26 @@ export const isChiefAdmin = (userEmail, roleId) => {
   return Boolean(adminEmail) && userEmail === adminEmail;
 };
 
+// Colour name (role.color / visuals.color) -> the named modifier class that
+// feeds the ghost badge. Only danger/info/primary/secondary ever had a
+// dedicated mapping (the old `.role-badge.bg-*` rules in index.css);
+// light/warning/success/dark fell through to the generic fallback — the
+// theme's --badge-bg over the gray-600 rgb — and `badge-light` reproduces
+// that fallback literally. Anything else (a custom colour name such as
+// 'management', or a missing colour) takes the primary modifier.
+export const ROLE_BADGE_COLORS = {
+  danger: 'badge-danger',
+  info: 'badge-info',
+  primary: 'badge-primary',
+  secondary: 'badge-secondary',
+  light: 'badge-light',
+  warning: 'badge-light',
+  success: 'badge-light',
+  dark: 'badge-light',
+};
+
+export const roleBadgeColorClass = (color) => ROLE_BADGE_COLORS[color] || 'badge-primary';
+
 export const getRoleVisuals = (roleId, roles = []) => {
   const targetId = roleId === CHIEF_ADMIN_ID ? 'admin' : roleId;
   const role = roles.find(r => r.id === targetId) || DEFAULT_ROLES.find(r => r.id === targetId) || DEFAULT_ROLES.find(r => r.id === 'player');

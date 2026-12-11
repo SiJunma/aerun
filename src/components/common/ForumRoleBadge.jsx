@@ -1,8 +1,7 @@
 import React from 'react';
-import { Badge } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
-import { getRoleVisuals, resolveUserRole } from '../../constants/permissions';
+import { getRoleVisuals, resolveUserRole, roleBadgeColorClass } from '../../constants/permissions';
 
 /**
  * Shared component for rendering role and status badges (Banned, Deleted, Pending).
@@ -27,9 +26,9 @@ const ForumRoleBadge = ({
 
   if (isDeleted) {
     return (
-      <Badge className={`role-badge badge-deleted ${className}`}>
+      <span className={`role-badge badge-deleted ${className}`}>
         {t('role.deleted')}
-      </Badge>
+      </span>
     );
   }
 
@@ -43,17 +42,17 @@ const ForumRoleBadge = ({
 
   if (effectiveStatus === 'banned') {
     return (
-      <Badge className={`role-badge badge-banned ${className}`}>
+      <span className={`role-badge badge-banned ${className}`}>
         {t('role.banned')}
-      </Badge>
+      </span>
     );
   }
 
   if (effectiveStatus === 'pending') {
     return (
-      <Badge className={`role-badge badge-pending ${className}`}>
+      <span className={`role-badge badge-pending ${className}`}>
         {t('role.pending')}
-      </Badge>
+      </span>
     );
   }
 
@@ -62,12 +61,9 @@ const ForumRoleBadge = ({
   const visuals = getRoleVisuals(resolvedId, roles);
 
   return (
-    <Badge 
-      bg={visuals.color} 
-      className={`role-badge ${className} ${visuals.isLight ? 'text-dark' : 'text-white'}`}
-    >
+    <span className={`role-badge ${className} ${roleBadgeColorClass(visuals.color)}`}>
       {visuals.name}
-    </Badge>
+    </span>
   );
 };
 

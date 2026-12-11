@@ -1674,3 +1674,288 @@
   color: var(--danger-text);
   background-color: var(--danger-bg);
 }
+
+/* ── Role badges (`.role-badge`) ───────────────────────────────────────────── */
+/* The shared role/status chip: ForumRoleBadge, ForumCharacterBadge and the
+   admin panel's direct renderings. Neutral base first (geometry + the ghost
+   look these chips always had), context modifiers on top with only their
+   delta. Moved from src/index.css in Sprint B p.4 — every value below is
+   literal, nothing rounded or "improved"; the !important pins stay because
+   they are what keep the ghost style winning over Bootstrap's solid .badge
+   background and over the attribute rules that follow. */
+
+/* Base chip (was index.css:1988-2005). Kept at the 0.75rem base size the
+   chips shipped with everywhere (ForumCharacterBadge sm excepted) — the admin
+   panel used to nudge three spots to 0.8rem/0.85rem inline; those nudges are
+   gone (owner decision 2026-12-10: one 12px badge everywhere). */
+.role-badge {
+  display: inline-block;
+  padding: 0.2rem 0.75rem;
+  font-size: 0.75rem;
+  border-radius: 6px;
+  background: transparent;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-user-select: none;
+  user-select: none;
+  white-space: nowrap;
+  line-height: 1.2;
+  /* "Calm Down" — ghost/subtle style for all themes (was a separate block) */
+  background-color: rgba(var(--badge-bg-rgb, 148, 163, 184), 0.08) !important;
+  color: var(--badge-bg) !important;
+  border: 1px solid rgba(var(--badge-bg-rgb, 148, 163, 184), 0.2) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+/* The chief admin's badge is the SAME chip as every other role badge — same
+   padding, same type size. It used to be a class apart (wider padding, larger
+   font), which read as a different badge rather than a distinguished one.
+
+   `badge-root` is the hook: an inset ring marks the office WITHOUT touching
+   the metrics, so the two can never drift apart again the way the inline
+   styles did. The ring is drawn with a box-shadow rather than a border on
+   purpose — a border would grow the chip and reintroduce exactly the
+   difference this class exists to prevent. */
+.role-badge.badge-root {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+[data-theme='neutral'] .role-badge {
+  border-color: #a68a64;
+  color: #705c48;
+  /* background: rgba(166, 138, 100, 0.05); */
+}
+
+[data-theme='dark'] .role-badge {
+  border-color: #94a3b8;
+  color: #f8fafc;
+  /* background: rgba(148, 163, 184, 0.1); */
+}
+
+/* Role colour modifiers. The old `.role-badge.bg-danger` & friends fed the
+   ghost tokens only; the named classes below carry the same three tokens,
+   and the `text-dark`/`text-white` utilities are gone (they never painted:
+   the ghost colour above is !important). Roles whose colour name had no
+   `bg-*` mapping (light/warning/success/dark — the guest's `light`
+   included) fell through to the themed fallback, and `badge-light`
+   reproduces that fallback literally. Unknown names never reach CSS:
+   `roleBadgeColorClass` in ForumRoleBadge.jsx maps them to `badge-primary`.
+   The dark/neutral RGB overrides below cover danger/info/primary only —
+   secondary is theme-constant, exactly as before. */
+.role-badge.badge-danger {
+  --badge-bg: var(--role-admin);
+  --badge-text: #fff;
+  --badge-bg-rgb: 190, 18, 60;
+  /* Rose 700 */
+}
+
+.role-badge.badge-info {
+  --badge-bg: var(--role-mod);
+  --badge-text: #fff;
+  --badge-bg-rgb: 14, 116, 144;
+  /* Cyan 700 */
+}
+
+.role-badge.badge-primary {
+  --badge-bg: var(--role-player);
+  --badge-text: #fff;
+  --badge-bg-rgb: 29, 78, 216;
+  /* Blue 700 */
+}
+
+.role-badge.badge-secondary {
+  --badge-bg: var(--role-spectator);
+  --badge-text: #fff;
+  --badge-bg-rgb: 75, 85, 99;
+}
+
+.role-badge.badge-light {
+  --badge-bg: #0284c7;
+  --badge-text: #ffffff;
+  --badge-bg-rgb: 75, 85, 99;
+  /* Default gray 600 */
+}
+
+[data-theme='dark'] .role-badge.badge-danger {
+  --badge-bg: var(--role-admin);
+  --badge-text: #fff;
+  --badge-bg-rgb: 251, 113, 133;
+  /* Rose 400 */
+}
+
+[data-theme='dark'] .role-badge.badge-info {
+  --badge-bg: var(--role-mod);
+  --badge-text: #fff;
+  --badge-bg-rgb: 34, 211, 238;
+  /* Cyan 400 */
+}
+
+[data-theme='dark'] .role-badge.badge-primary {
+  --badge-bg: var(--role-player);
+  --badge-text: #fff;
+  --badge-bg-rgb: 96, 165, 250;
+  /* Blue 400 */
+}
+
+[data-theme='neutral'] .role-badge.badge-danger {
+  --badge-bg: var(--role-admin);
+  --badge-text: #fff;
+  --badge-bg-rgb: 153, 27, 27;
+  /* Blood red */
+}
+
+[data-theme='neutral'] .role-badge.badge-info {
+  --badge-bg: var(--role-mod);
+  --badge-text: #fff;
+  --badge-bg-rgb: 14, 116, 144;
+  /* Cyan 700 */
+}
+
+[data-theme='neutral'] .role-badge.badge-primary {
+  --badge-bg: var(--role-player);
+  --badge-text: #fff;
+  --badge-bg-rgb: 30, 64, 175;
+  /* Blue 800 */
+}
+
+/* NOT `0.65rem`. The name of the character is the only thing that tells two
+   posts on the same profile apart, and at 0.65rem (≈10.4px) it rendered smaller
+   than the timestamp beside it — a label you have to lean in to read is not
+   telling anybody anything. 0.875rem is the 14px floor: this badge is the sole
+   identifier of WHO wrote a row, so it is never the thing shrunk to make room.
+   Padding is in `em`, so it grows with the text instead of boxing it in. */
+.role-badge.badge-character-sm {
+  font-size: 0.875rem !important;
+  padding: 0.3em 0.6em !important;
+  line-height: 1.3;
+}
+
+/* The badge shares a line with the topic headline, so it truncates rather than
+   pushing the row into a second line. The `title` attribute carries the full
+   name for hover, and the owner tooltip covers who is behind the mask.
+   The cap is generous — truncation is the fallback, not the expected case. */
+.role-badge.badge-character .badge-character-name {
+  display: inline-block;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* Base Character Badge Override */
+.role-badge.badge-character {
+  --badge-bg: #7c3aed !important;
+  /* Violet 600 */
+  --badge-bg-rgb: 124, 58, 237 !important;
+
+  /* Force ghost style properties to win over generic rules */
+  background-color: rgba(var(--badge-bg-rgb), 0.08) !important;
+  color: var(--badge-bg) !important;
+  border: 1px solid rgba(var(--badge-bg-rgb), 0.4) !important;
+
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+
+[data-theme='dark'] .role-badge.badge-character {
+  --badge-bg: #a78bfa !important;
+  /* Violet 400 */
+  --badge-bg-rgb: 167, 139, 250 !important;
+  border-color: rgba(167, 139, 250, 0.4) !important;
+}
+
+[data-theme='neutral'] .role-badge.badge-character {
+  --badge-bg: #b45309 !important;
+  /* Amber 700 */
+  --badge-bg-rgb: 180, 83, 9 !important;
+  border-color: rgba(180, 83, 9, 0.4) !important;
+}
+
+/* Character badge cursor: with the owner tooltip it reads as "hover explains
+   this", without it there is nothing to hover for. */
+.role-badge.badge-character--tooltip {
+  cursor: help;
+}
+
+.role-badge.badge-character--plain {
+  cursor: default;
+}
+
+/* Specific banned and deleted badge mappings for ghost style */
+.role-badge.badge-banned {
+  --badge-bg: var(--role-banned);
+}
+
+.role-badge.badge-deleted {
+  --badge-bg: var(--role-banned);
+  opacity: 0.7;
+}
+
+/* Default RGBs (Light) */
+.role-badge.badge-banned,
+.role-badge.badge-deleted {
+  --badge-bg-rgb: 17, 24, 39;
+}
+
+/* Dark mode RGBs */
+[data-theme='dark'] .role-badge.badge-banned,
+[data-theme='dark'] .role-badge.badge-deleted {
+  --badge-bg-rgb: 248, 250, 252;
+}
+
+/* Neutral mode RGBs */
+[data-theme='neutral'] .role-badge.badge-banned,
+[data-theme='neutral'] .role-badge.badge-deleted {
+  --badge-bg-rgb: 26, 21, 15;
+}
+
+/* Override solid backgrounds to enable ghost style */
+.role-badge.badge-banned,
+.role-badge.badge-deleted {
+  background-color: rgba(var(--badge-bg-rgb), 0.08) !important;
+  color: var(--badge-bg) !important;
+  border: 1px solid rgba(var(--badge-bg-rgb), 0.2) !important;
+}
+
+[data-theme='neutral'] .role-badge.badge-banned,
+[data-theme='neutral'] .role-badge.badge-deleted {
+  color: var(--badge-bg) !important;
+  /* Ensure visibility */
+}
+
+/* Pending status badge (was the bare .badge-pending in index.css). Scoped
+   under .role-badge so it stays a role-chip modifier; as a bare class it
+   fought the base ghost declarations. */
+.role-badge.badge-pending {
+  background-color: var(--block-bg) !important;
+  color: var(--secondary-color) !important;
+  border: 1px solid var(--border-color) !important;
+  font-weight: 600;
+}
+
+/* Spacing variants (were Bootstrap px-2 / px-3 / me-2 on the admin spots).
+   Horizontal padding only — the vertical sides stay the base geometry. */
+.role-badge.badge-compact {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.role-badge.badge-wide {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.role-badge.badge-spaced {
+  margin-right: 0.5rem;
+}
+
+/* Permission chips in the Roles tab (were Bootstrap Badge bg-secondary with
+   an inline solid grey): the solid fill and the normal weight are the delta
+   over the badge-secondary ghost above. */
+.role-badge.badge-perm {
+  background: var(--bs-gray-700);
+  color: white;
+  font-weight: 400 !important;
+}

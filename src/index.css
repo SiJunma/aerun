@@ -38,7 +38,9 @@
   /* Block Backgrounds */
   --block-bg: rgba(30, 41, 59, 0.03);
   /* Light Slate wash */
-  /* Accent badge (unread counter etc.) */
+  /* Accent badge (unread counter etc.) — also the role badge's
+     light/warning fallback (--badge-bg-rgb consumed by .role-badge in
+     src/styles/ui.css). */
   --badge-bg: #0284c7;
   --badge-text: #ffffff;
   --badge-bg-rgb: 75, 85, 99;
@@ -891,37 +893,11 @@ label.fw-bold {
   border-radius: 6px !important;
 }
 
-.badge-pending {
-  background-color: var(--block-bg) !important;
-  color: var(--secondary-color) !important;
-  border: 1px solid var(--border-color) !important;
-  font-weight: 600;
-}
+/* The pending role badge lives in src/styles/ui.css (.role-badge.badge-pending)
+   since Sprint B p.4 — scoped under the base chip instead of a bare class. */
 
-/* NOT `0.65rem`. The name of the character is the only thing that tells two
-   posts on the same profile apart, and at 0.65rem (≈10.4px) it rendered smaller
-   than the timestamp beside it — a label you have to lean in to read is not
-   telling anybody anything. 0.875rem is the 14px floor: this badge is the sole
-   identifier of WHO wrote a row, so it is never the thing shrunk to make room.
-   Padding is in `em`, so it grows with the text instead of boxing it in. */
-.badge-character-sm {
-  font-size: 0.875rem !important;
-  padding: 0.3em 0.6em !important;
-  line-height: 1.3;
-}
-
-/* The badge shares a line with the topic headline, so it truncates rather than
-   pushing the row into a second line. The `title` attribute carries the full
-   name for hover, and the owner tooltip covers who is behind the mask.
-   The cap is generous — truncation is the fallback, not the expected case. */
-.badge-character .badge-character-name {
-  display: inline-block;
-  max-width: 16ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
+/* The character badge (size + name truncation) lives in src/styles/ui.css
+   (.role-badge.badge-character-sm / .badge-character-name) since Sprint B p.4. */
 
 /* Ensure persistent actions don't wrap on tiny screens */
 @media (max-width: 350px) {
@@ -1984,57 +1960,10 @@ strike:hover,
   border-left-color: #8c7152;
 }
 
-/* Role Badges & Tags */
-.role-badge {
-  display: inline-block;
-  padding: 0.2rem 0.75rem;
-  font-size: 0.75rem;
-  border-radius: 6px;
-  background: transparent;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  -webkit-user-select: none;
-  user-select: none;
-  white-space: nowrap;
-  line-height: 1.2;
-  /* "Calm Down" — ghost/subtle style for all themes (was a separate block) */
-  background-color: rgba(var(--badge-bg-rgb, 148, 163, 184), 0.08) !important;
-  color: var(--badge-bg) !important;
-  border: 1px solid rgba(var(--badge-bg-rgb, 148, 163, 184), 0.2) !important;
-  font-weight: 500 !important;
-  box-shadow: none !important;
-}
-
-/* The chief admin's badge is the SAME chip as every other role badge — same
-   padding, same type size. It used to be a class apart (wider padding, larger
-   font), which read as a different badge rather than a distinguished one.
-
-   `badge-root` is the hook: an inset ring marks the office WITHOUT touching
-   the metrics, so the two can never drift apart again the way the inline
-   styles did. The ring is drawn with a box-shadow rather than a border on
-   purpose — a border would grow the chip and reintroduce exactly the
-   difference this class exists to prevent. */
-.role-badge.badge-root {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
-}
-
-[data-theme='neutral'] .role-badge {
-  border-color: #a68a64;
-  color: #705c48;
-  /* background: rgba(166, 138, 100, 0.05); */
-}
-
-[data-theme='dark'] .role-badge {
-  border-color: #94a3b8;
-  color: #f8fafc;
-  /* background: rgba(148, 163, 184, 0.1); */
-}
-
-/* .role-badge:hover {
-  background: var(--primary-color);
-  color: var(--bg-color);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-} */
+/* Role badges live in src/styles/ui.css (.role-badge + modifiers) since
+   Sprint B p.4 — ForumRoleBadge / ForumCharacterBadge and the admin panel no
+   longer go through react-bootstrap <Badge>. The commented-out :hover block
+   that used to sit here stays dead with the move. */
 
 /* Premium Tabs Styling */
 .premium-tabs {
@@ -3076,139 +3005,9 @@ a.rep-preview-name:hover {
   opacity: 0.5;
 }
 
-/* Role Badge Base Styles - Theme Aware Mapping */
-.role-badge.bg-danger {
-  --badge-bg: var(--role-admin);
-  --badge-text: #fff;
-  --badge-bg-rgb: 190, 18, 60;
-  /* Rose 700 */
-}
-
-.role-badge.bg-info {
-  --badge-bg: var(--role-mod);
-  --badge-text: #fff;
-  --badge-bg-rgb: 14, 116, 144;
-  /* Cyan 700 */
-}
-
-.role-badge.bg-primary {
-  --badge-bg: var(--role-player);
-  --badge-text: #fff;
-  --badge-bg-rgb: 29, 78, 216;
-  /* Blue 700 */
-}
-
-.role-badge.bg-secondary {
-  --badge-bg: var(--role-spectator);
-  --badge-text: #fff;
-  --badge-bg-rgb: 75, 85, 99;
-}
-
-/* Base Character Badge Override */
-.role-badge.badge-character {
-  --badge-bg: #7c3aed !important;
-  /* Violet 600 */
-  --badge-bg-rgb: 124, 58, 237 !important;
-
-  /* Force ghost style properties to win over generic rules */
-  background-color: rgba(var(--badge-bg-rgb), 0.08) !important;
-  color: var(--badge-bg) !important;
-  border: 1px solid rgba(var(--badge-bg-rgb), 0.4) !important;
-
-  font-weight: 600 !important;
-  text-transform: none !important;
-  letter-spacing: normal !important;
-}
-
-[data-theme='dark'] .role-badge.badge-character {
-  --badge-bg: #a78bfa !important;
-  /* Violet 400 */
-  --badge-bg-rgb: 167, 139, 250 !important;
-  border-color: rgba(167, 139, 250, 0.4) !important;
-}
-
-[data-theme='neutral'] .role-badge.badge-character {
-  --badge-bg: #b45309 !important;
-  /* Amber 700 */
-  --badge-bg-rgb: 180, 83, 9 !important;
-  border-color: rgba(180, 83, 9, 0.4) !important;
-}
-
-/* Gray 600 */
-
-[data-theme='dark'] .role-badge.bg-danger {
-  --badge-bg-rgb: 251, 113, 133;
-}
-
-/* Rose 400 */
-[data-theme='dark'] .role-badge.bg-info {
-  --badge-bg-rgb: 34, 211, 238;
-}
-
-/* Cyan 400 */
-[data-theme='dark'] .role-badge.bg-primary {
-  --badge-bg-rgb: 96, 165, 250;
-}
-
-/* Blue 400 */
-
-[data-theme='neutral'] .role-badge.bg-danger {
-  --badge-bg-rgb: 153, 27, 27;
-}
-
-/* Blood red */
-[data-theme='neutral'] .role-badge.bg-info {
-  --badge-bg-rgb: 14, 116, 144;
-}
-
-/* Cyan 700 */
-[data-theme='neutral'] .role-badge.bg-primary {
-  --badge-bg-rgb: 30, 64, 175;
-}
-
-/* Blue 800 */
-
-/* Specific banned and deleted badge mappings for ghost style */
-.role-badge.badge-banned {
-  --badge-bg: var(--role-banned);
-}
-
-.role-badge.badge-deleted {
-  --badge-bg: var(--role-banned);
-  opacity: 0.7;
-}
-
-/* Default RGBs (Light) */
-.role-badge.badge-banned,
-.role-badge.badge-deleted {
-  --badge-bg-rgb: 17, 24, 39;
-}
-
-/* Dark mode RGBs */
-[data-theme='dark'] .role-badge.badge-banned,
-[data-theme='dark'] .role-badge.badge-deleted {
-  --badge-bg-rgb: 248, 250, 252;
-}
-
-/* Neutral mode RGBs */
-[data-theme='neutral'] .role-badge.badge-banned,
-[data-theme='neutral'] .role-badge.badge-deleted {
-  --badge-bg-rgb: 26, 21, 15;
-}
-
-/* Override solid backgrounds to enable ghost style */
-.badge-banned,
-.badge-deleted {
-  background-color: rgba(var(--badge-bg-rgb), 0.08) !important;
-  color: var(--badge-bg) !important;
-  border: 1px solid rgba(var(--badge-bg-rgb), 0.2) !important;
-}
-
-[data-theme='neutral'] .badge-banned,
-[data-theme='neutral'] .badge-deleted {
-  color: var(--badge-bg) !important;
-  /* Ensure visibility */
-}
+/* Role badge colour/status/character mappings live in src/styles/ui.css
+   (.role-badge.badge-danger/-info/-primary/-secondary/-light,
+   .badge-character, .badge-banned, .badge-deleted) since Sprint B p.4. */
 
 /* Premium Draft/Ghost Post Styling */
 .draft-post-card {

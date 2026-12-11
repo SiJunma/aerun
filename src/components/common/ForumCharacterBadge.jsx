@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 
 /**
@@ -39,15 +39,14 @@ const ForumCharacterBadge = ({
   const showTooltip = !hideTooltip && !!ownerName;
 
   const badgeElement = (
-    <Badge 
-      className={`role-badge badge-character ${isSm ? 'badge-character-sm' : ''} ${className}`} 
-      style={{ cursor: showTooltip ? 'help' : 'default' }}
+    <span
+      className={`role-badge badge-character ${showTooltip ? 'badge-character--tooltip' : 'badge-character--plain'} ${isSm ? 'badge-character-sm' : ''} ${className}`}
       // The badge sits on the same line as the topic headline and must never be
       // the thing that wraps it, so a long character name truncates instead.
       title={named || undefined}
     >
       <span className="badge-character-name">{label}</span>
-    </Badge>
+    </span>
   );
 
   if (!showTooltip) {

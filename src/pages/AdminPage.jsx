@@ -12,7 +12,7 @@ import { resolveAvatarUrl } from '../api/avatars';
 import { identityAvatar } from '../utils/identity';
 import { getAuditLogs } from '../api/audit';
 import { subscribeToDesigns, subscribeToDefaultDesigns } from '../api/designs';
-import { MAX_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_LABELS, getRoleVisuals, isChiefAdmin, normalizePermissions, PERMISSION_GROUPS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID, DEFAULT_ROLES, rankOfRole } from '../constants/permissions';
+import { MAX_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_LABELS, getRoleVisuals, isChiefAdmin, normalizePermissions, PERMISSION_GROUPS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID, DEFAULT_ROLES, rankOfRole, roleBadgeColorClass } from '../constants/permissions';
 import TransferRootModal from '../components/modals/TransferRootModal';
 import AuditDetailsModal from '../components/modals/AuditDetailsModal';
 import { transferRoot } from '../api/admin';
@@ -2528,13 +2528,9 @@ const AdminPage = () => {
                           // `badge-root` is the hook for that distinction: a
                           // theme may mark the office without the panel
                           // inventing a second set of metrics.
-                          <Badge
-                            bg={visuals.color}
-                            className={`role-badge badge-root px-2 ${visuals.isLight ? 'text-dark' : 'text-white'}`}
-                            style={{ fontSize: '0.8rem' }}
-                          >
+                          <span className={`role-badge badge-root badge-compact ${roleBadgeColorClass(visuals.color)}`}>
                             {visuals.name}
-                          </Badge>
+                          </span>
                         );
                       })()
                     ) : canChangeRoleOf(u.role) ? (
@@ -2547,9 +2543,9 @@ const AdminPage = () => {
                           const visuals = getRoleVisuals(u.role || 'player', roles);
                           return (
                             <>
-                              <Badge bg={visuals.color} className={`role-badge px-2 ${visuals.isLight ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.8rem' }}>
+                              <span className={`role-badge badge-compact ${roleBadgeColorClass(visuals.color)}`}>
                                 {visuals.name}
-                              </Badge>
+                              </span>
                               <Edit2 size={12} className="text-muted opacity-50 group-hover-opacity-100 transition-opacity" />
                             </>
                           );
@@ -2563,9 +2559,9 @@ const AdminPage = () => {
                       (() => {
                         const visuals = getRoleVisuals(u.role || 'player', roles);
                         return (
-                          <Badge bg={visuals.color} className={`role-badge px-2 ${visuals.isLight ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.8rem' }}>
+                          <span className={`role-badge badge-compact ${roleBadgeColorClass(visuals.color)}`}>
                             {visuals.name}
-                          </Badge>
+                          </span>
                         );
                       })()
                     )}
@@ -2710,9 +2706,9 @@ const AdminPage = () => {
               return sortedRoles.map(role => (
                 <tr key={role.id} className="align-middle">
                   <td>
-                    <Badge bg={role.color || 'primary'} className={`role-badge me-2 ${['warning', 'light'].includes(role.color) ? 'text-dark' : 'text-white'}`}>
+                    <span className={`role-badge badge-spaced ${roleBadgeColorClass(role.color || 'primary')}`}>
                       {role.name}
-                    </Badge>
+                    </span>
                   </td>
                   <td>
                     <div className="d-flex flex-column gap-2 py-1">
@@ -2728,9 +2724,9 @@ const AdminPage = () => {
                             </div>
                             <div className="d-flex flex-wrap gap-1">
                               {groupPerms.map(p => (
-                                <Badge key={p} bg="secondary" className="role-badge fw-normal" style={{ background: 'var(--bs-gray-700)', color: 'white' }}>
+                                <span key={p} className="role-badge badge-perm badge-secondary">
                                   {PERMISSION_LABELS[p]?.[currentLang] || PERMISSION_LABELS[p]?.en || p}
-                                </Badge>
+                                </span>
                               ))}
                             </div>
                           </div>
@@ -3746,9 +3742,9 @@ const AdminPage = () => {
                       className="mb-0 me-2"
                     />
                     <label htmlFor={`role-radio-${r.id}`} className="mb-0 cursor-pointer flex-grow-1">
-                      <Badge bg={r.color || 'primary'} className={`role-badge px-3 ${['warning', 'light', 'management'].includes(r.color) ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.85rem' }}>
+                      <span className={`role-badge badge-wide ${roleBadgeColorClass(r.color || 'primary')}`}>
                         {r.name}
-                      </Badge>
+                      </span>
                     </label>
                   </div>
                 ))}
@@ -3915,9 +3911,9 @@ const AdminPage = () => {
                       className="mb-0 me-2"
                     />
                     <label htmlFor={`bulk-role-radio-${r.id}`} className="mb-0 cursor-pointer flex-grow-1">
-                      <Badge bg={r.color || 'primary'} className={`role-badge px-3 ${['warning', 'light', 'management'].includes(r.color) ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.85rem' }}>
+                      <span className={`role-badge badge-wide ${roleBadgeColorClass(r.color || 'primary')}`}>
                         {r.name}
-                      </Badge>
+                      </span>
                     </label>
                   </div>
                 ))}
