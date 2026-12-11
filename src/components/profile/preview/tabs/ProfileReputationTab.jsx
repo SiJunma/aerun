@@ -1,12 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Lock, TrendingUp, TrendingDown, MessageSquare, User, Settings, Trash2 } from 'lucide-react';
+import { Lock, TrendingUp, MessageSquare, User, Settings, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import ForumEmptyState from '../../../common/ForumEmptyState';
 import ForumPagination from '../../../common/ForumPagination';
 import Skeleton from '../../../common/Skeleton';
 import Timestamp from '../../../common/Timestamp';
+import Tooltip from '../../../common/Tooltip';
+import useChartTooltip from '../../../../hooks/useChartTooltip';
 
 /**
  * ProfileReputationTab — CSS Grid reputation history with `?log=` deep-link
@@ -34,6 +36,8 @@ const ProfileReputationTab = ({
 }) => {
   const { t } = useI18n();
   const { profile, hasPermission, PERMISSIONS } = useAuth();
+  // Shared tooltip for the vote-type icon (hover on desktop, tap on touch).
+  const { tooltip: typeTooltip, show: showTypeTooltip, showHover: showTypeTooltipHover, hide: hideTypeTooltip } = useChartTooltip();
 
   const isGuest = !profile?.uid;
   const canOverride = hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION)
@@ -151,7 +155,6 @@ const ProfileReputationTab = ({
               {t('profile.reputation_type_col')}
             </span>
             <span>{t('profile.rep_from')}</span>
-            <span className="profile-rep-cell--center">{t('profile.rep_value')}</span>
             <span>{t('profile.rep_comment')}</span>
             {hasAnyDeleteCol && <span />}
           </div>
@@ -162,7 +165,7 @@ const ProfileReputationTab = ({
             const isPostVote = Boolean(log.post_id || log.topic_id);
             const voteTooltip = isPostVote
               ? (isAllowed && log.topic_title
-                ? `${t('profile.post_vote')}: ${log.topic_title}${log.post_number ? ` #${log.post_number}` : ''}`
+                ? `${t('profile.post_vote')}: ${log.topic_title}${log.post_number ? `, #${log.post_number}` : ''}`
                 : `${t('profile.post_vote')}${!isAllowed ? ` (${t('forum.private_topic')})` : ''}`)
               : t('profile.profile_vote');
 
@@ -179,16 +182,57 @@ const ProfileReputationTab = ({
                   {log.created_at ? <Timestamp date={log.created_at} /> : '...'}
                 </div>
 
-                <div className="profile-rep-cell profile-rep-cell--center" title={voteTooltip}>
+                <div className="profile-rep-cell profile-rep-cell--center">
                   <span className="profile-rep-mobile-label">{t('profile.reputation_type_col')}:</span>
-                  <span className="profile-rep-type-icon" aria-hidden="true">
-                    {isPostVote ? <MessageSquare size={16} /> : <User size={16} />}
-                  </span>
+                  {/* The post link used to ride on the "+1" value badge;
+                      the vote value now reads off the comment wrapper's
+                      colour, so the link moved onto the type icon it
+                      belongs to. No link when the post is unreachable
+                      (private topic): the icon stays a plain marker. The
+                      shared Tooltip (hover/tap) replaces the old native
+                      `title` on this cell. */}
+                  {isPostVote && log.topic_id && isAllowed ? (
+                    <Link
+                      to={`/topic/${log.topic_id}${log.post_id ? `?post=${log.post_id}` : ''}`}
+                      className="profile-rep-type-link"
+                      aria-label={voteTooltip}
+                      onClick={(e) => showTypeTooltip(e, voteTooltip)}
+                      onMouseEnter={(e) => showTypeTooltipHover(e, voteTooltip)}
+                      onMouseLeave={hideTypeTooltip}
+                    >
+                      <MessageSquare size={16} aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <span
+                      className="profile-rep-type-icon"
+                      aria-label={voteTooltip}
+                      role="img"
+                      tabIndex={0}
+                      onClick={(e) => showTypeTooltip(e, voteTooltip)}
+                      onMouseEnter={(e) => showTypeTooltipHover(e, voteTooltip)}
+                      onMouseLeave={hideTypeTooltip}
+                      onFocus={(e) => showTypeTooltipHover(e, voteTooltip)}
+                      onBlur={hideTypeTooltip}
+                    >
+                      {isPostVote ? <MessageSquare size={16} aria-hidden="true" /> : <User size={16} aria-hidden="true" />}
+                    </span>
+                  )}
                   {/* Mobile-only: the icon above is meaningless without its
                       tooltip, so phones read the same words as text (topic
                       title + post number, or "Profile"). Hidden on wide
-                      screens by CSS. */}
-                  <span className="profile-rep-type-text">{voteTooltip}</span>
+                      screens by CSS. For a reachable post vote this text
+                      is the link itself; the icon link above is hidden on
+                      phones. */}
+                  {isPostVote && log.topic_id && isAllowed ? (
+                    <Link
+                      to={`/topic/${log.topic_id}${log.post_id ? `?post=${log.post_id}` : ''}`}
+                      className="profile-rep-type-text profile-rep-type-text--link"
+                    >
+                      {voteTooltip}
+                    </Link>
+                  ) : (
+                    <span className="profile-rep-type-text">{voteTooltip}</span>
+                  )}
                 </div>
 
                 <div className="profile-rep-cell">
@@ -199,30 +243,6 @@ const ProfileReputationTab = ({
                     </Link>
                   ) : (
                     <span className="ui-muted">{log.voter_nickname || t('profile.anonymous')}</span>
-                  )}
-                </div>
-
-                <div className="profile-rep-cell profile-rep-cell--center" title={voteTooltip}>
-                  <span className="profile-rep-mobile-label">{t('profile.rep_value')}:</span>
-                  {log.topic_id && isAllowed ? (
-                    <Link
-                      to={`/topic/${log.topic_id}${log.post_id ? `?post=${log.post_id}` : ''}`}
-                      className={`profile-rep-value-badge ${
-                        log.value > 0 ? 'profile-rep-value-badge--pos' : 'profile-rep-value-badge--neg'
-                      }`}
-                    >
-                      {log.value > 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
-                      <span>{log.value > 0 ? `+${log.value}` : log.value}</span>
-                    </Link>
-                  ) : (
-                    <span
-                      className={`profile-rep-value-badge ${
-                        log.value > 0 ? 'profile-rep-value-badge--pos' : 'profile-rep-value-badge--neg'
-                      }`}
-                    >
-                      {log.value > 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
-                      <span>{log.value > 0 ? `+${log.value}` : log.value}</span>
-                    </span>
                   )}
                 </div>
 
@@ -261,13 +281,27 @@ const ProfileReputationTab = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="profile-split">
+                    // The comment wrapper carries the vote now: its colour
+                    // is the old "+1" badge (success = positive vote,
+                    // danger = negative), and its icon buttons edit/delete
+                    // the comment itself. No comment, no wrapper — the bare
+                    // vote ("+1"/"-1") in the same sign colour, no fill.
+                    !log.comment ? (
+                      <span className={`profile-rep-vote-text ${
+                        log.value > 0 ? 'profile-rep-vote-text--pos' : 'profile-rep-vote-text--neg'
+                      }`}>
+                        {log.value > 0 ? `+${log.value}` : log.value}
+                      </span>
+                    ) : (
+                    <div className={`profile-rep-comment-wrap ${
+                      log.value > 0 ? 'profile-rep-comment-wrap--pos' : 'profile-rep-comment-wrap--neg'
+                    }`}>
                       <span className="profile-rep-comment-text">
                         {commentsAdminBypass && log.comment && <Lock size={12} aria-hidden="true" />}{' '}
-                        {log.comment || '—'}
+                        {log.comment}
                       </span>
-                      {(canEditRepComment(log) || (log.comment && canDeleteRepComment(log))) && (
-                        <div className="ui-actions">
+                      {(canEditRepComment(log) || canDeleteRepComment(log)) && (
+                        <div className="ui-actions profile-rep-comment-actions">
                           {canEditRepComment(log) && (
                             <button
                               type="button"
@@ -296,6 +330,7 @@ const ProfileReputationTab = ({
                         </div>
                       )}
                     </div>
+                    )
                   )}
                 </div>
 
@@ -317,6 +352,12 @@ const ProfileReputationTab = ({
               </article>
             );
           })}
+
+          {typeTooltip && (
+            <Tooltip anchorEl={typeTooltip.el} onClose={hideTypeTooltip}>
+              {typeTooltip.text}
+            </Tooltip>
+          )}
 
           {totalPagesRep > 1 && (
             <div className="profile-rep-pagination profile-rep-pagination--bottom">

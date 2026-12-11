@@ -117,13 +117,22 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 		// which this payload carried no value for at all. A day is enough to
 		// ORDER an account against other rows, which is all that comparison uses.
 		//
-		// `created` and `last_seen` themselves stay ABSENT, and that is the half
-		// that matters. At PocketBase's full precision they were a fingerprint
-		// rather than a date: a millisecond-exact signup time seats a member
-		// inside a signup burst, inside a timezone, and relative to the legacy
-		// Firebase migration — and this route answers SIGNED-OUT visitors. A
-		// calendar day carries none of that and still orders correctly.
+		// `created` itself stays ABSENT, and that is the half that matters. At
+		// PocketBase's full precision it was a fingerprint rather than a date: a
+		// millisecond-exact signup time seats a member inside a signup burst,
+		// inside a timezone, and relative to the legacy Firebase migration, and
+		// this route answers SIGNED-OUT visitors. A calendar day carries none of
+		// that and still orders correctly.
+		//
+		// `last_seen` rides along (through lastSeenOrCreated, the same source the
+		// member board and the staff DTO serve): the profile header paints the
+		// member's last visit on its banner card, and this route already answers
+		// signed-out visitors, so the durable last-visit clock is public here
+		// exactly as it is on /api/aerun/users. Unlike the signup instant it
+		// fingerprints nothing: a last-click time is the one timestamp this
+		// payload exists to show.
 		"created_at": registrationDay(record),
+		"last_seen":  lastSeenOrCreated(record),
 		"settings":   publicSettings,
 		"request_id": requestIDFrom(e),
 	}

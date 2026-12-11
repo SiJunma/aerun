@@ -1,9 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Calendar, Clock } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useDesign } from '../../../contexts/DesignProvider';
 import { identityAvatar } from '../../../utils/identity';
 import { resolveAvatarUrl } from '../../../api/avatars';
 import ForumRoleBadge from '../../common/ForumRoleBadge';
+import Timestamp from '../../common/Timestamp';
+import { subscribeToUserOnlineStatus } from '../../../api/rtdb-presence';
+import { toMillis } from '../../../utils/dates';
 import ProfileSkeleton from '../ProfileSkeleton';
 import ProfileHeaderActions from './ProfileHeaderActions';
 
@@ -27,6 +31,16 @@ const ProfileUserCard = ({
 }) => {
   const { t } = useI18n();
   const { resolvedDesign } = useDesign();
+
+  // Live presence for the banner card's "last seen" row: connected right now
+  // reads "Online now", otherwise the durable last-visit time from the DTO.
+  // The same shared /status snapshot the members board rides.
+  const [isMetaRevealed, setIsMetaRevealed] = useState(false);
+  const [isOnline, setIsOnline] = useState(false);
+  useEffect(() => {
+    if (!uid) return undefined;
+    return subscribeToUserOnlineStatus(uid, setIsOnline);
+  }, [uid]);
 
   if (loading || !viewedProfile) {
     return <ProfileSkeleton section="header" />;
@@ -62,6 +76,52 @@ const ProfileUserCard = ({
             loading="lazy"
             onError={(e) => { e.currentTarget.style.display = 'none'; }}
           />
+        )}
+
+        {/* Registration day + last visit, floating on the banner (the
+            members board's JOINED / LAST SEEN pair, pinned to the header
+            hero). `created_at` is the day-only registration value the DTO
+            serves; `last_seen` is the durable last-click clock. Deleted
+            accounts have no dates worth painting. */}
+        {!isDeletedProfile && (viewedProfile?.created_at || viewedProfile?.last_seen) && (
+          <div
+            className={`profile-header-card__banner-meta ${isMetaRevealed ? 'is-revealed' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-pressed={isMetaRevealed}
+            onClick={() => setIsMetaRevealed((revealed) => !revealed)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                setIsMetaRevealed((revealed) => !revealed);
+              }
+            }}
+          >
+            {viewedProfile?.created_at && (
+              <div className="profile-header-card__banner-meta-row">
+                <span className="profile-header-card__banner-meta-label">
+                  <Calendar size={14} aria-hidden="true" />
+                  {t('forum.joined')}
+                </span>
+                <span className="profile-header-card__banner-meta-value">
+                  <Timestamp date={viewedProfile.created_at} />
+                </span>
+              </div>
+            )}
+            {viewedProfile?.last_seen && toMillis(viewedProfile.last_seen) > 0 && (
+              <div className="profile-header-card__banner-meta-row">
+                <span className="profile-header-card__banner-meta-label">
+                  <Clock size={14} aria-hidden="true" />
+                  {t('forum.last_seen')}
+                </span>
+                <span className="profile-header-card__banner-meta-value">
+                  {isOnline
+                    ? t('forum.online_now')
+                    : <Timestamp date={viewedProfile.last_seen} />}
+                </span>
+              </div>
+            )}
+          </div>
         )}
       </div>
 

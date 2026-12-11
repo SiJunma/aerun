@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MessageCircle, Settings, ShieldAlert } from 'lucide-react';
+import { MessageCircle, Pencil } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 
@@ -36,9 +36,11 @@ const ProfileHeaderActions = ({
         <Link
           to={`/messages/${uid}`}
           className="ui-btn ui-btn--secondary profile-header-actions__btn"
+          aria-label={t('profile.message_btn')}
+          title={t('profile.message_btn')}
         >
           <MessageCircle size={16} aria-hidden="true" className="profile-header-actions__icon" />
-          <span>{t('profile.message_btn')}</span>
+          <span className="profile-header-actions__label">{t('profile.message_btn')}</span>
         </Link>
       )}
       {showEditBtn && (
@@ -47,11 +49,11 @@ const ProfileHeaderActions = ({
           className="ui-btn ui-btn--secondary profile-header-actions__btn"
           onClick={onEnterEditMode}
         >
-          {isOwn ? <Settings size={16} aria-hidden="true" className="profile-header-actions__icon" /> : <ShieldAlert size={16} aria-hidden="true" className="profile-header-actions__icon" />}
+          <Pencil size={16} aria-hidden="true" className="profile-header-actions__icon" />
           {/* Two label spans: the full wording on wider screens, the short
-              one (no "profile" tail) on the mobile header, where the button
-              column is too narrow for the long label. CSS picks which shows;
-              screen readers get the full text from aria-label. */}
+              one (no "profile" tail) on mid widths. Both are hidden on
+              phones (icon-only buttons) — the sr-only label below keeps
+              the accessible name at every width. */}
           <span
             className="profile-header-actions__label profile-header-actions__label--full"
             aria-hidden="true"
