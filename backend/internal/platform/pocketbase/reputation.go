@@ -526,9 +526,16 @@ func deleteUserVoteHandler(e *core.RequestEvent) error {
 // repEditForm is the body of a reputation edit: the comment text and/or a new
 // value. Both are optional, but at least one must be present — an edit that
 // changes nothing is a wasted write and an audit entry with no meaning.
+//
+// Comment is a POINTER so presence is distinguishable from emptiness: an
+// explicit "" clears the comment (that is how "delete this comment" is
+// expressed — the entry, its value and both totals stay), while an absent
+// field leaves the text alone. As a plain string the two were the same, so
+// clearing a comment was rejected as "nothing to change" and the only way to
+// remove abusive text was to delete the whole entry and its score with it.
 type repEditForm struct {
-	Value   *int   `json:"value"`
-	Comment string `json:"comment"`
+	Value   *int    `json:"value"`
+	Comment *string `json:"comment"`
 }
 
 // editReputationHandler changes an existing reputation entry.
@@ -558,7 +565,7 @@ func editReputationHandler(e *core.RequestEvent) error {
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("invalid JSON body")
 	}
-	if form.Value == nil && strings.TrimSpace(form.Comment) == "" {
+	if form.Value == nil && form.Comment == nil {
 		return validationError("nothing to change")
 	}
 
@@ -595,12 +602,16 @@ func editReputationHandler(e *core.RequestEvent) error {
 				return 0, nil, validationError(err.Error())
 			}
 		}
-		if strings.TrimSpace(form.Comment) != "" {
-			if _, _, err := forum.ValidateReputationVote(
-				vote.GetString("voter_id"), targetID, oldVal, form.Comment); err != nil {
+		// An explicit comment — including an empty one, which CLEARS the text
+		// — is validated by the same contract as a vote and stored TRIMMED,
+		// exactly as the create path stores it.
+		if form.Comment != nil {
+			_, trimmedComment, err := forum.ValidateReputationVote(
+				vote.GetString("voter_id"), targetID, oldVal, *form.Comment)
+			if err != nil {
 				return 0, nil, validationError(err.Error())
 			}
-			newComment = form.Comment
+			newComment = trimmedComment
 		}
 
 		if form.Value != nil && *form.Value != oldVal {
@@ -622,7 +633,7 @@ func editReputationHandler(e *core.RequestEvent) error {
 			vote.Set("value", *form.Value)
 		}
 
-		if strings.TrimSpace(form.Comment) != "" {
+		if form.Comment != nil {
 			vote.Set("comment", newComment)
 		}
 

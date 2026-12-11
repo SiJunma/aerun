@@ -6,7 +6,7 @@ import {
   voteOnProfile,
   fetchReputationLogs,
   deleteReputation,
-  updateReputationComment,
+  editReputationEntry,
 } from '../../../api/reputation';
 
 export const REP_PER_PAGE = 20;
@@ -161,8 +161,12 @@ export const useProfileReputation = ({
   const handleUpdateLogComment = useCallback(async (logId) => {
     setSavingLogComment(true);
     try {
-      const log = repLogs.find((l) => l.id === logId);
-      await updateReputationComment(log, editLogComment);
+      // Dedicated edit command, not a re-cast vote: re-posting to the vote
+      // route only ever works for your OWN entry (the server looks the vote
+      // up by the caller), so correcting somebody else's comment on your
+      // profile — the `_others_` case — needs PUT /reputation/{id}, which is
+      // gated on edit_self_reputation / edit_others_reputation server-side.
+      await editReputationEntry(logId, { comment: editLogComment });
       setRepLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, comment: editLogComment } : l)));
       setEditingLogId(null);
       showToast(t('profile.rep_comment_updated'));
@@ -172,12 +176,15 @@ export const useProfileReputation = ({
     } finally {
       setSavingLogComment(false);
     }
-  }, [repLogs, editLogComment, showToast, t]);
+  }, [editLogComment, showToast, t]);
 
   const handleDeleteLogComment = useCallback((log) => {
     const performDelete = async () => {
       try {
-        await updateReputationComment(log, '');
+        // Clearing the comment goes through the same edit command as a
+        // correction (comment: '') — the vote route would only ever reach
+        // the caller's own entry.
+        await editReputationEntry(log.id, { comment: '' });
         setRepLogs((prev) => prev.map((l) => (l.id === log.id ? { ...l, comment: '' } : l)));
         showToast(t('profile.comment_deleted'));
       } catch (err) {

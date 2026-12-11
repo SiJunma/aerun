@@ -48,6 +48,31 @@ const ProfileReputationTab = ({
     return hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION);
   };
 
+  // Comment edit/delete mirror the SERVER's ownership rule
+  // (editReputationHandler / deleteReputationHandler in reputation.go):
+  // `_self_` requires the entry to be yours (voter_id === you), `_others_`
+  // covers somebody else's entry wherever it sits — including on YOUR OWN
+  // profile. Gating these buttons on authorship alone hid them on your own
+  // profile even when the role held the `_others_` keys, which is exactly
+  // where a staff member needs them most.
+  const canEditRepComment = (log) => {
+    if (!log || !profile?.uid) return false;
+    if (log.voter_id === profile.uid) {
+      return hasPermission(PERMISSIONS.EDIT_SELF_REPUTATION)
+        || hasPermission(PERMISSIONS.EDIT_OTHERS_REPUTATION);
+    }
+    return hasPermission(PERMISSIONS.EDIT_OTHERS_REPUTATION);
+  };
+
+  const canDeleteRepComment = (log) => {
+    if (!log || !profile?.uid) return false;
+    if (log.voter_id === profile.uid) {
+      return hasPermission(PERMISSIONS.DELETE_SELF_REPUTATION)
+        || hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION);
+    }
+    return hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION);
+  };
+
   const historyHidden = viewedProfile?.settings?.rep_show_history === false
     && profile?.uid !== uid
     && !canOverride;
@@ -241,21 +266,23 @@ const ProfileReputationTab = ({
                         {commentsAdminBypass && log.comment && <Lock size={12} aria-hidden="true" />}{' '}
                         {log.comment || '—'}
                       </span>
-                      {profile?.uid === log.voter_id && (
+                      {(canEditRepComment(log) || (log.comment && canDeleteRepComment(log))) && (
                         <div className="ui-actions">
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--ghost ui-btn--icon"
-                            onClick={() => {
-                              setEditLogComment(log.comment || '');
-                              setEditingLogId(log.id);
-                            }}
-                            title={t('profile.edit_comment')}
-                            aria-label={t('profile.edit_comment')}
-                          >
-                            <Settings size={14} />
-                          </button>
-                          {log.comment && (
+                          {canEditRepComment(log) && (
+                            <button
+                              type="button"
+                              className="ui-btn ui-btn--ghost ui-btn--icon"
+                              onClick={() => {
+                                setEditLogComment(log.comment || '');
+                                setEditingLogId(log.id);
+                              }}
+                              title={t('profile.edit_comment')}
+                              aria-label={t('profile.edit_comment')}
+                            >
+                              <Settings size={14} />
+                            </button>
+                          )}
+                          {log.comment && canDeleteRepComment(log) && (
                             <button
                               type="button"
                               className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--icon"
