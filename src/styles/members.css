@@ -171,10 +171,22 @@
 .members-view-toggle {
   margin-bottom: 0;
   margin-left: auto;
-  /* No outline/shadow on this strip (owner ruling 2026-12-10): it sits
-     inside the controls card, where the shared wrap's border + shadow
-     read as a second framed box. The translucent fill stays. */
+  /* No surface on this strip (owner ruling 2026-12-10): it sits inside
+     the controls card, where the shared wrap's translucent fill, border
+     and shadow read as a second framed box. The dark/neutral wrap
+     overrides in ui.css must be cancelled explicitly — they restate
+     background, border-color and shadow per theme. */
   border: none;
+  box-shadow: none;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+[data-theme='dark'] .members-view-toggle,
+[data-theme='neutral'] .members-view-toggle {
+  background: transparent;
+  border-color: transparent;
   box-shadow: none;
 }
 
