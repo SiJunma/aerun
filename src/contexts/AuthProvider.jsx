@@ -1533,9 +1533,26 @@ export const AuthProvider = ({ children }) => {
       setProfile(merged);
       return merged;
     }
-    // Somebody else's account: the caller's form is re-seeded from `viewedProfile`,
-    // which subscribeToUser refreshes, so there is nothing to hand back here.
-    return null;
+    // Somebody else's account. The profile page renders its preview (and seeds
+    // its edit form) from `viewedProfile`, but subscribeToUser is a ONE-SHOT
+    // read — whoever assumed it "refreshes" after a save was wrong, because
+    // that realtime subscription was removed: nothing refetches the row when
+    // the page stays mounted. So a foreign save used to leave the preview (and
+    // the form seed) showing the pre-save snapshot until the page was left and
+    // re-entered.
+    //
+    // Two things happen BEFORE returning, in the same order the own-writeback
+    // above uses:
+    //   1. the 30-second profile cache entry for that account is dropped, so
+    //      the caller's forced re-read below hits the server instead of
+    //      replaying the pre-write row;
+    //   2. the CONFIRMED patch (the profile body fields plus the nickname the
+    //      nickname command stored) is returned, so the caller can re-seed its
+    //      form from what the server confirmed — exactly like the own path.
+    // The caller's OWN profile/settings stay untouched: `profile` is the
+    // editor's account, and a foreign edit must not bleed into it.
+    invalidateUserProfileCache(finalUid);
+    return confirmedProfilePatch({ body, nickname, savedSettings: null });
   }, [user, profile, updateSettings]);
 
   // setLastSelectedMask records which mask the author is posting as.

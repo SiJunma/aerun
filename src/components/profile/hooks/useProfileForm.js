@@ -4,6 +4,7 @@ import { useI18n } from '../../../contexts/I18nProvider';
 import { useTheme } from '../../../contexts/ThemeProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import { checkNicknameExists } from '../../../api/forum';
+import { fetchUserProfile, invalidateUserProfileCache } from '../../../api/auth-resources';
 import {
   uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar,
   uploadMyHero, deleteMyHero, deleteUserHero, uploadUserHero,
@@ -429,7 +430,11 @@ export const useProfileForm = ({
   }, [profile?.uid, viewedProfile?.nickname, applyAvatarUrl, showToast, t, onRequestConfirm]);
 
   const finishAccountSave = (savedProfile, nextLang) => {
-    if (savedProfile) {
+    // A foreign save hands back a CONFIRMED PATCH, not a whole profile: the
+    // account form is then re-seeded from `viewedProfile` + that patch once
+    // the patch has landed in viewedProfile (see saveAccountTab) — seeding
+    // from the patch alone would blank every field it does not carry.
+    if (savedProfile && savedProfile.uid) {
       seedAccountForm(savedProfile);
       seedSnapshotRef.current = buildAccountForm(savedProfile);
     }
@@ -448,6 +453,9 @@ export const useProfileForm = ({
     let appliedFileHeroUrl = '';
     let preAvatarSeed = null;
     let profilePatchDone = false;
+    // Hoisted beside profilePatchDone: the foreign-save re-seed below needs it
+    // after `updateProfile` resolves, outside the block that produced it.
+    let confirmedPatch = {};
 
     try {
       const seed = seedSnapshotRef.current || {};
@@ -548,8 +556,26 @@ export const useProfileForm = ({
       // instead of the pre-save snapshot. `updates` is exactly what the
       // server stored (trimmed, nickname included); a settings-only save has
       // no bio to mirror and merges harmlessly.
-      if (Object.keys(updates).length > 0) {
-        setViewedProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+      //
+      // `displayName` travels with a nickname change because
+      // normalizeUserProfile publishes both names and readers disagree about
+      // which one they read — the header renders `nickname`, but `displayName`
+      // is the fallback everywhere else. For a foreign save, `savedProfile` is
+      // the confirmed patch updateProfile handed back (no uid), and its
+      // nickname wins over the typed one whenever both exist — the server may
+      // normalize the value.
+      confirmedPatch = {
+        ...updates,
+        ...(savedProfile && savedProfile.nickname
+          ? { nickname: savedProfile.nickname, displayName: savedProfile.nickname }
+          : {}),
+        ...(updates.nickname && !(savedProfile && savedProfile.nickname)
+          ? { displayName: updates.nickname }
+          : {}),
+        ...(savedProfile && !savedProfile.uid ? savedProfile : {}),
+      };
+      if (Object.keys(confirmedPatch).length > 0) {
+        setViewedProfile((prev) => (prev ? { ...prev, ...confirmedPatch } : prev));
       }
       if (Object.keys(updates).length > 0 && !avatarOnlySave) {
         finishAccountSave(savedProfile, null);
@@ -559,6 +585,46 @@ export const useProfileForm = ({
       }
       if (appliedFileHeroUrl) {
         applyHeroUrl(appliedFileHeroUrl);
+      }
+      // Editing SOMEBODY ELSE's profile: updateProfile returns only the
+      // confirmed PATCH (no uid/settings), so finishAccountSave above did not
+      // re-seed the form. Re-seed it from the patched profile — that clears
+      // the dirty flag and stops the next effect pass (driven by the new
+      // viewedProfile identity) from discarding the form state — then force
+      // a server re-read so the preview shows exactly what the database
+      // holds, not only what this tab believes it wrote. The re-read is
+      // best-effort: the synchronous merge above already made the preview
+      // correct for this tab, and a failed re-read must not turn a confirmed
+      // save into an error toast.
+      if (!isOwn && profilePatchDone) {
+        const base = viewedProfile || {};
+        const patchedProfile = {
+          ...base,
+          ...confirmedPatch,
+          ...(savedProfile || {}),
+          uid: base.uid || uid,
+        };
+        seedSnapshotRef.current = buildAccountForm(patchedProfile);
+        setAccountFormData(buildAccountForm(patchedProfile));
+        lastInitRef.current = {
+          uid: patchedProfile.uid,
+          key: JSON.stringify(buildAccountForm(patchedProfile)),
+        };
+        invalidateUserProfileCache(uid);
+        try {
+          const fresh = await fetchUserProfile(uid);
+          if (fresh) {
+            setViewedProfile(fresh);
+            seedSnapshotRef.current = buildAccountForm(fresh);
+            setAccountFormData(buildAccountForm(fresh));
+            lastInitRef.current = {
+              uid: fresh.uid,
+              key: JSON.stringify(buildAccountForm(fresh)),
+            };
+          }
+        } catch (refreshErr) {
+          console.warn('[useProfileForm] profile re-read after a foreign save failed:', refreshErr);
+        }
       }
       return true;
     } catch (err) {
