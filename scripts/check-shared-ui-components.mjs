@@ -79,6 +79,10 @@ const JSX_FILES = [
   // DraftsPage (Sprint D remainder, 2026-12-10): native markup only,
   // the look lives in src/styles/drafts.css.
   '../src/pages/DraftsPage.jsx',
+  // MembersPage (Sprint C, 2026-12-10): shared .ui-* primitives carry the
+  // base look (form controls, card, tabs, avatar, empty state); the page
+  // file owns only its layout delta in src/styles/members.css.
+  '../src/pages/MembersPage.jsx',
   '../src/components/modals/AdminIPModal.jsx',
   '../src/components/modals/BanIPModal.jsx',
   // Sidebar: covered by checks 2-3, exempt from check 1 (Offcanvas/Tooltip).
@@ -119,6 +123,7 @@ const CSS_FILES = [
   '../src/components/admin/FaviconUploader.css',
   '../src/components/admin/AdminAuthProvidersSettings.css',
   '../src/styles/profile.css',
+  '../src/styles/members.css',
 ];
 const MAIN_JSX = '../src/main.jsx';
 const ADMIN_PAGE = '../src/pages/AdminPage.jsx';

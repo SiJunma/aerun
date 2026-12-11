@@ -609,8 +609,8 @@ for (const [source, route, label] of [
 // The two paginated boards are read ONE PAGE at a time by their own pages —
 // fetchMembers for /members, fetchAdminUsers for the staff table. THE WALK
 // IS GONE: fetching the whole board so a page can sort and filter it locally
-// (one request per 30 rows, totalPages hops, to re-render all 32 rows of a
-// 32-member forum) is precisely what server-side pagination replaces. A
+// (one request per page of rows, totalPages hops, to re-render a whole
+// board in one go) is precisely what server-side pagination replaces. A
 // `collectEveryPage`-style loop reappearing here means a board grew its own
 // walk back.
 assert.equal(
@@ -625,7 +625,7 @@ assert.equal(
 // what one-page-per-render means.
 assert.match(
   resourcesCode,
-  /export const fetchMembers = async \(\{ page = 1, search = '', sort = '', order = '' \} = \{\}\)/,
+  /export const fetchMembers = async \(\{ page = 1, search = '', role = '', sort = '', order = '' \} = \{\}\)/,
   'fetchMembers must be the ONE-page public read: page, search, sort and order on the server'
 );
 forbid(
@@ -880,7 +880,7 @@ console.log('OK  forum read contract: "override off" is stored as the live inher
   );
   assert.match(
     membersUi,
-    /\}, \[page, search, sortParams, refreshNonce\]\);/,
+    /\}, \[page, search, roleFilter, sortParams, refreshNonce\]\);/,
     'the loader effect must depend on the refresh nonce, or the button cannot re-read the page'
   );
 

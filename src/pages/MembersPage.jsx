@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useEffectEvent, useMemo, useCallback, useRef } from 'react';
-import { Container, Table, Form, InputGroup, Image, Badge, Row, Col, Card, Button } from 'react-bootstrap';
-import { Search, ArrowUpDown, User, Calendar, MessageSquare, Award, Clock, RefreshCw } from 'lucide-react';
+import { Search, User, Calendar, Clock, RefreshCw, LayoutGrid, List, MessageCircle, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
+import { PERMISSIONS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID } from '../constants/permissions';
 import { fetchMembers, toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { subscribeToRtdbStatuses } from '../api/rtdb-presence';
 import { identityAvatar } from '../utils/identity';
@@ -11,9 +11,11 @@ import { useDesign } from '../contexts/DesignProvider';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumRoleBadge from '../components/common/ForumRoleBadge';
 import ForumPagination from '../components/common/ForumPagination';
+import { CustomSelect } from '../components/common/CustomSelect';
 import Timestamp from '../components/common/Timestamp';
 import { toMillis as sharedToMillis } from '../utils/dates';
 import ErrorCard from '../components/common/ErrorCard';
+import ForumEmptyState from '../components/common/ForumEmptyState';
 import MembersRowSkeleton from '../components/common/MembersRowSkeleton';
 
 // The legacy pseudo-role labels are no longer used for sorting: the server
@@ -43,7 +45,7 @@ import { useToast } from '../contexts/ToastProvider';
 
 const MembersPage = () => {
   const { t, lang } = useI18n();
-  const { profile, updateSettings, settings } = useAuth();
+  const { profile, updateSettings, settings, roles, hasPermission } = useAuth();
   const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
   const { showToast } = useToast();
@@ -56,6 +58,8 @@ const MembersPage = () => {
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [roleFilter, setRoleFilter] = useState('');
+  const [roleCounts, setRoleCounts] = useState({});
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [sortField, setSortField] = useState('last_seen');
@@ -96,21 +100,24 @@ const MembersPage = () => {
     setPageTitle(t('nav.members', 'Участники'));
   }, [setPageTitle, t, lang]);
   
-  // Use profile setting with a fallback to local state for instant UI update
-  const [isStacked, setIsStacked] = useState(profile?.settings?.member_view_style === 'stacked');
+  // The layout switch. One DOM, two presentations: `data-view` on the page
+  // root restyles the same nodes (dense rows ↔ card grid), so this state is
+  // only a presentation preference. It persists in the SAME profile setting
+  // the old stacked/table switch used ('stacked' ↔ cards, 'table' ↔ list),
+  // so a saved preference survives the redesign unchanged.
+  const [viewMode, setViewMode] = useState(profile?.settings?.member_view_style === 'stacked' ? 'cards' : 'list');
 
   // Keep local state in sync if profile changes (e.g., from another tab)
   useEffect(() => {
     if (profile?.settings?.member_view_style) {
-      setTimeout(() => setIsStacked(profile.settings.member_view_style === 'stacked'), 0);
+      setTimeout(() => setViewMode(profile.settings.member_view_style === 'stacked' ? 'cards' : 'list'), 0);
     }
   }, [profile?.settings?.member_view_style]);
 
-  const handleToggleStacked = async (checked) => {
-    const newStyle = checked ? 'stacked' : 'table';
-    setIsStacked(checked);
+  const handleViewMode = async (mode) => {
+    setViewMode(mode);
     if (updateSettings) {
-      await updateSettings({ member_view_style: newStyle });
+      await updateSettings({ member_view_style: mode === 'cards' ? 'stacked' : 'table' });
     }
   };
 
@@ -139,7 +146,7 @@ const MembersPage = () => {
   const loadMembers = useEffectEvent(() => {
     const token = ++fetchTokenRef.current;
     setMembersLoading(true);
-    fetchMembers({ page, search, sort: sortParams.sort, order: sortParams.order })
+    fetchMembers({ page, search, role: roleFilter, sort: sortParams.sort, order: sortParams.order })
       .then(res => {
         if (fetchTokenRef.current !== token) return;
         setMembersError(null);
@@ -148,6 +155,7 @@ const MembersPage = () => {
         setUsers(items);
         setTotalItems(res?.totalItems ?? 0);
         setTotalPages(tp);
+        setRoleCounts(res?.roleCounts || {});
         // A page that emptied out under us — rows deleted on the last page,
         // a search that narrowed — steps back to the last real one instead
         // of showing an empty table forever.
@@ -171,7 +179,7 @@ const MembersPage = () => {
 
   useEffect(() => {
     loadMembers();
-  }, [page, search, sortParams, refreshNonce]);
+  }, [page, search, roleFilter, sortParams, refreshNonce]);
 
   useEffect(() => {
     const unsubStatuses = subscribeToRtdbStatuses(setRtdbStatuses);
@@ -249,37 +257,82 @@ const MembersPage = () => {
   // filter remains — it was the reason this page fetched the whole board.
   const tableUsers = users;
 
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortField(field);
-      // Default to desc for count/date fields, asc for text.
-      if (['post_count', 'reputation', 'created_at', 'last_seen'].includes(field)) {
-        setSortOrder('desc');
-      } else {
-        setSortOrder('asc');
-      }
-    }
-    setPage(1);
-  };
-
   const getRoleBadge = (u) => (
     <ForumRoleBadge
       roleId={u.role}
+      status={u.status}
       userEmail={u.email}
     />
   );
 
-  // RES-03: a load failure renders the error card, not an empty table.
+  // Role pills: the strip is built from the REGISTRY order (so the pills are
+  // stable and labelled by the same visuals the badges use), showing a pill
+  // only for a role the server counted. The counts come from `roleCounts` —
+  // per-role totals over the search-narrowed set — never from the visible
+  // page, which would lie the moment the board spans more than one page.
+  //
+  // The chief admin (`root`) gets NO pill of its own: everywhere else in the
+  // project it already renders as an ordinary administrator (getRoleVisuals
+  // folds root → admin; the admin panel badge is the same chip), so the
+  // strip folds its count into the admin pill and filters through it — the
+  // server's ?role=admin covers both stored ids.
+  const rolePills = useMemo(() => {
+    const counts = roleCounts || {};
+    const total = Object.values(counts).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    const chiefCount = Number(counts[CHIEF_ADMIN_ID]) || 0;
+    const pills = roles
+      .filter((role) => role.id !== CHIEF_ADMIN_ID)
+      .filter((role) => {
+        if (role.id === ADMIN_ROLE_ID) return (Number(counts[ADMIN_ROLE_ID]) || 0) + chiefCount > 0;
+        return counts[role.id] != null;
+      })
+      .map((role) => ({
+        id: role.id,
+        label: role.name,
+        count: (Number(counts[role.id]) || 0) + (role.id === ADMIN_ROLE_ID ? chiefCount : 0),
+      }));
+    return { total, pills };
+  }, [roles, roleCounts]);
+
+  const handleRoleFilter = (roleId) => {
+    setRoleFilter(roleId);
+    setPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setRoleFilter('');
+    setPage(1);
+  };
+
+  // Presence: the same live map the LAST SEEN column resolves through. A
+  // member in it is connected RIGHT NOW — that is the mockup's green dot and
+  // "Online now" chip; everyone else shows their durable last-seen time.
+  const isOnlineNow = (u) => Boolean(rtdbStatuses[u.id] || rtdbStatuses[u.uid]);
+
+  // The profile's DM gate (ProfileHeaderActions): only an admitted viewer may
+  // message, never about themselves, never to a banned/deleted account. The
+  // board excludes deleted accounts server-side, so the deleted case cannot
+  // occur here; banned can.
+  const canMessage = (u) => (
+    hasPermission(PERMISSIONS.USE_DIRECT_MESSAGES)
+    && profile?.status !== 'pending'
+    && u.status !== 'banned'
+    && profile?.id !== u.id
+  );
+
+  const formatNumber = (value) => (Number(value) || 0).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US');
+
+  // RES-03: a load failure renders the error card, not an empty board.
   // The old catch zeroed users/totalItems/totalPages, so "no members"
   // and "the request failed" were the same render. The guard keeps the
   // card off a board that already has rows from an earlier page — a
-  // pagination error during search must not blank the table the member
+  // pagination error during search must not blank the board the member
   // is already reading; only a first-load failure is the card's job.
   if (membersError && !membersLoading && users.length === 0) {
     return (
-      <Container className="py-4">
+      <main id="members-page" className="members-page" data-view={viewMode}>
         <ErrorCard
           title={t('forum.failed_load_members')}
           error={membersError}
@@ -288,243 +341,327 @@ const MembersPage = () => {
             setRefreshNonce((n) => n + 1);
           }}
         />
-      </Container>
+      </main>
     );
   }
 
-  return (
-    <Container className="py-4">
-      <ForumBreadcrumbs 
-        items={[{ label: t('nav.members'), active: true }]} 
-      />
-      <div className="mb-4">
-        <h2 className="mb-2 d-flex align-items-center gap-2">
-          <User size={28} className="text-primary" />
-          {t('nav.members')}
-          <Badge bg="none" pill className="ms-2 badge-premium" style={{ fontSize: '0.85rem', padding: '0.35em 0.8em' }}>
-            {totalItems}
-          </Badge>
-        </h2>
-        <p className="text-muted">
-          {t('forum.members_title')}
-        </p>
-      </div>
+  const renderMember = (u) => {
+    const online = isOnlineNow(u);
+    const joined = u.created_at || u.registered_at || u.joined_at;
+    const lastSeen = getUserLastSeen(u);
 
-      <Card className="shadow-sm border-0 mb-4 bg-card">
-        <Card.Body className="p-3">
-          <Row className="g-3 align-items-center">
-            <Col md={7}>
-              <InputGroup className="shadow-sm">
-                <InputGroup.Text className="border-end-0 pe-1">
-                  <Search size={18} />
-                </InputGroup.Text>
-                <Form.Control
-                  placeholder={t('forum.search_placeholder')}
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  className="border-start-0 ps-2"
-                  style={{ boxShadow: 'none' }}
-                />
-              </InputGroup>
-            </Col>
-            <Col md={5} className="d-flex align-items-center justify-content-lg-end gap-3 flex-wrap">
-              <div className="d-lg-none d-flex align-items-center gap-2 border-end pe-3 me-1">
-                <Form.Check
-                  type="switch"
-                  id="stack-toggle"
-                  label={isStacked ? t('forum.table_view') : t('forum.stacked_view')}
-                  checked={isStacked}
-                  onChange={(e) => handleToggleStacked(e.target.checked)}
-                  className="small fw-bold text-muted mb-0"
-                />
-              </div>
-              <div className="d-flex align-items-center gap-2">
-                <span className="text-muted small me-1">{t('forum.sort_by')}</span>
-                <Form.Select
-                  size="sm"
-                  className="d-inline-block w-auto shadow-sm"
-                  value={sortKey}
-                  onChange={(e) => {
-                    const [field, order] = e.target.value.split('-');
-                    setSortField(field);
-                    setSortOrder(order);
-                    setPage(1);
-                  }}
-                >
-                  {/* Activity first: it is the default order, so the control opens
-                      on the option that is actually in effect. */}
-                  <option value="last_seen-desc">{t('forum.sort_recently_active')}</option>
-                  <option value="last_seen-asc">{t('forum.sort_least_active')}</option>
-                  <option value="nickname-asc">{t('forum.sort_name_az')}</option>
-                  <option value="nickname-desc">{t('forum.sort_name_za')}</option>
-                  {/* Role is alphabetical by the label shown on the badge, so the
-                      options are named A-Z / Z-A. They used to read "Ранг"
-                      (Rank), which described the old permission-weight order. */}
-                  <option value="role-asc">{t('forum.sort_role_az')}</option>
-                  <option value="role-desc">{t('forum.sort_role_za')}</option>
-                  <option value="post_count-desc">{t('forum.sort_most_posts')}</option>
-                  <option value="post_count-asc">{t('forum.sort_fewest_posts')}</option>
-                  <option value="reputation-desc">{t('forum.sort_highest_rep')}</option>
-                  <option value="reputation-asc">{t('forum.sort_lowest_rep')}</option>
-                  <option value="created_at-desc">{t('forum.sort_newest')}</option>
-                  <option value="created_at-asc">{t('forum.sort_oldest')}</option>
-                </Form.Select>
-              </div>
-              <Button
-                variant="outline-secondary"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                title={t('forum.refresh_members')}
-                aria-label={t('forum.refresh_members')}
-                className="d-inline-flex align-items-center gap-2"
-              >
-                <RefreshCw size={14} className={isRefreshing ? 'spin' : ''} />
-                <span className="d-none d-xl-inline">
-                  {t('forum.refresh_members')}
-                </span>
-              </Button>
-            </Col>
-          </Row>
-        </Card.Body>
-      </Card>
-
-      <div className={`table-responsive rounded shadow-sm ${isStacked ? 'members-table-stacked-container' : 'members-table-container'}`}>
-        <Table className={`align-middle mb-0 border-0 ${isStacked ? 'members-table-stacked' : ''}`}>
-          <thead className="small text-muted text-uppercase fw-bold members-table-head">
-            <tr>
-              <th className="py-3 ps-4" style={{ width: '30%', border: 'none' }}>
-                <div className="d-flex align-items-center gap-1 cursor-pointer user-select-none" onClick={() => handleSort('nickname')}>
-                  {t('forum.member')}
-                  <ArrowUpDown size={12} />
-                </div>
-              </th>
-              <th className="py-3" style={{ width: '15%', border: 'none' }}>
-                <div className="d-flex align-items-center gap-1 cursor-pointer user-select-none" onClick={() => handleSort('role')}>
-                  {t('forum.role')}
-                  <ArrowUpDown size={12} />
-                </div>
-              </th>
-              <th className="py-3" style={{ width: '15%', border: 'none' }}>
-                <div className="d-flex align-items-center gap-1 cursor-pointer user-select-none" onClick={() => handleSort('created_at')}>
-                  {t('forum.joined')}
-                  <ArrowUpDown size={12} />
-                </div>
-              </th>
-              <th className="py-3" style={{ width: '20%', border: 'none' }}>
-                <div className="d-flex align-items-center gap-1 cursor-pointer user-select-none" onClick={() => handleSort('last_seen')}>
-                  {t('forum.last_seen')}
-                  <ArrowUpDown size={12} />
-                </div>
-              </th>
-              <th className="py-3 text-center" style={{ width: '10%', border: 'none' }}>
-                <div className="d-flex align-items-center justify-content-center gap-1 cursor-pointer user-select-none" onClick={() => handleSort('post_count')}>
-                  <MessageSquare size={14} />
-                  <ArrowUpDown size={12} />
-                </div>
-              </th>
-              {settings?.enableReputation && (
-                <th className="py-3 text-center pe-4" style={{ width: '10%', border: 'none' }}>
-                  <div className="d-flex align-items-center justify-content-center gap-1 cursor-pointer user-select-none" onClick={() => handleSort('reputation')}>
-                    <Award size={14} />
-                    <ArrowUpDown size={12} />
-                  </div>
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="border-0">
-            {membersLoading && users.length === 0 ? (
-              <>
-                <MembersRowSkeleton key="ms-1" showRep={settings?.enableReputation} />
-                <MembersRowSkeleton key="ms-2" showRep={settings?.enableReputation} />
-                <MembersRowSkeleton key="ms-3" showRep={settings?.enableReputation} />
-                <MembersRowSkeleton key="ms-4" showRep={settings?.enableReputation} />
-                <MembersRowSkeleton key="ms-5" showRep={settings?.enableReputation} />
-              </>
-            ) : tableUsers.length > 0 ? (
-              tableUsers.map(u => (
-                <tr key={u.id} className="align-middle members-table-row">
-                  <td className="ps-4 py-3 border-0" data-label={t('forum.member')}>
-                    <div className="d-flex align-items-center gap-3">
-                      <Image
-                        src={identityAvatar({
-                          name: u.nickname || '',
-                          avatar: u.avatar_url,
-                          customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-                          size: 40,
-                        })}
-                        roundedCircle
-                        style={{ width: '40px', height: '40px', objectFit: 'cover' }}
-                        onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.src = identityAvatar({
-                            name: u.nickname || '',
-                            avatar: '',
-                            customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-                            size: 40,
-                          });
-                        }}
-                      />
-                      <div className="text-truncate">
-                        <Link to={`/profile/${u.id}`} className="fw-bold text-decoration-none d-block text-truncate member-nickname" style={{ color: 'var(--primary-color)', fontSize: '1.05rem', transition: 'all 0.2s' }}>
-                          {u.nickname || 'User'}
-                        </Link>
-                        {u.status_line && (
-                          <small className="text-muted d-block text-truncate" style={{ maxWidth: '180px' }}>
-                            {u.status_line}
-                          </small>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="border-0" data-label={t('forum.role')}>{getRoleBadge(u)}</td>
-                  <td className="small text-muted border-0" data-label={t('forum.joined')}>
-                    <div className="d-flex align-items-center gap-1">
-                      <Calendar size={14} className="flex-shrink-0" />
-                      {formatDate(u.created_at || u.registered_at || u.joined_at)}
-                    </div>
-                  </td>
-                  <td className="small text-muted border-0" data-label={t('forum.last_seen')}>
-                    <div className="d-flex align-items-center gap-1">
-                      <Clock size={14} className="flex-shrink-0" />
-                      {formatLastSeen(getUserLastSeen(u))}
-                    </div>
-                  </td>
-                  <td className="text-center fw-semibold text-primary border-0" data-label={t('forum.posts')}>{u.post_count || 0}</td>
-                  {settings?.enableReputation && (
-                    <td className="text-center pe-4 border-0" data-label={t('forum.rep')}>
-                      <Badge bg="light" text="dark" className="border">
-                        {u.reputation || 0}
-                      </Badge>
-                    </td>
-                  )}
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="6" className="text-center py-5 text-muted border-0">
-                  {t('forum.no_members')}
-                </td>
-              </tr>
+    return (
+      <article
+        key={u.id}
+        id={`member-${u.id}`}
+        className={`ui-card member-item${online ? ' is-online' : ''}`}
+        data-user-id={u.id}
+        data-group-id={u.role || ''}
+      >
+        <div className="member-user">
+          <div className="member-avatar-wrap">
+            <img
+              className="ui-avatar member-avatar"
+              src={identityAvatar({
+                name: u.nickname || '',
+                avatar: u.avatar_url,
+                customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                size: 40,
+              })}
+              width={40}
+              height={40}
+              loading="lazy"
+              decoding="async"
+              alt={u.nickname || ''}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.target.onerror = null;
+                e.target.src = identityAvatar({
+                  name: u.nickname || '',
+                  avatar: '',
+                  customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                  size: 40,
+                });
+              }}
+            />
+            {online && (
+              <span
+                className="member-online-indicator"
+                role="img"
+                aria-label={t('forum.online_now')}
+              />
             )}
-          </tbody>
-        </Table>
-      </div>
-      {/* Server-side pagination: the footer mirrors the response envelope —
-          one request renders one page, and `totalItems` is the count of the
-          NARROWED set (the search filter applies before the page is cut).
-          ForumPagination hides itself when there is a single page. */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
-        <span className="text-muted small">{t('forum.members_total', { count: totalItems })}</span>
+          </div>
+          <div className="member-identity">
+            <Link to={`/profile/${u.id}`} className="member-name">
+              {u.nickname || 'User'}
+            </Link>
+            {u.status_line && (
+              <span className="member-title">{u.status_line}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="member-stats">
+          <div className="member-stat member-posts">
+            <span className="member-stat__value">{formatNumber(u.post_count)}</span>
+            <span className="member-stat__label">{t('forum.posts')}</span>
+          </div>
+          {settings?.enableGameTopics && (
+            <div className="member-stat member-game-posts">
+              <span className="member-stat__value">{formatNumber(u.game_post_count)}</span>
+              <span className="member-stat__label">{t('forum.game_posts_count')}</span>
+            </div>
+          )}
+          <div className="member-stat member-topics">
+            <span className="member-stat__value">{formatNumber(u.topics_count)}</span>
+            <span className="member-stat__label">{t('forum.topics_count')}</span>
+          </div>
+          {settings?.enableReputation && (
+            <div className="member-stat member-reputation">
+              <span className="member-stat__value">{formatNumber(u.reputation)}</span>
+              <span className="member-stat__label">{t('forum.rep')}</span>
+            </div>
+          )}
+        </div>
+
+
+        <div className="member-meta-rows">
+          <div className="member-meta-row">
+            <span className="member-meta-row__label">{t('forum.role')}</span>
+            <span className="member-meta-row__value">{getRoleBadge(u)}</span>
+          </div>
+          <div className="member-meta-row">
+            <span className="member-meta-row__label">{t('forum.joined')}</span>
+            <span className="member-meta-row__value">{formatDate(joined)}</span>
+          </div>
+          <div className="member-meta-row">
+            <span className="member-meta-row__label">{t('forum.last_seen')}</span>
+            <span className={`member-meta-row__value${online ? ' is-online' : ''}`}>
+              {online ? t('forum.online_now') : formatLastSeen(lastSeen)}
+            </span>
+          </div>
+        </div>
+
+        <div className="member-dates">
+          <div className="member-registered">
+            <span className="member-date__label">{t('forum.joined')}</span>
+            <span className="member-date__value">
+              <Calendar size={14} aria-hidden="true" />
+              <span>{formatDate(joined)}</span>
+            </span>
+          </div>
+          <div className={`member-last-visit${online ? ' is-online' : ''}`}>
+            <span className="member-date__label">{t('forum.last_seen')}</span>
+            <span className="member-date__value">
+              <Clock size={14} aria-hidden="true" />
+              <span>{online ? t('forum.online_now') : formatLastSeen(lastSeen)}</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="member-role">{getRoleBadge(u)}</div>
+
+        <div className="member-actions">
+          <Link to={`/profile/${u.id}`} className="ui-btn ui-btn--secondary">
+            {t('profile.view_profile')}
+          </Link>
+          {canMessage(u) && (
+            <Link to={`/messages/${u.id}`} className="ui-btn ui-btn--primary">
+              <MessageCircle size={16} aria-hidden="true" />
+              <span>{t('profile.message_btn')}</span>
+            </Link>
+          )}
+        </div>
+      </article>
+    );
+  };
+
+  const isEmptyBoard = !membersLoading && tableUsers.length === 0;
+  const hasActiveFilter = Boolean(search || roleFilter);
+
+
+  return (
+    <main id="members-page" className="members-page" data-view={viewMode}>
+      <nav id="topic-breadcrumbs-top" aria-label={t('nav.members')}>
+        <ForumBreadcrumbs
+          items={[{ label: t('nav.members'), active: true }]}
+        />
+      </nav>
+
+      <header id="members-header" className="members-header">
+        <h1 className="members-title">
+          <User size={28} className="members-title__icon" aria-hidden="true" />
+          <span>{t('nav.members')}</span>
+          <span className="ui-tabs__badge members-title__count">{totalItems}</span>
+        </h1>
+        <p className="ui-muted members-subtitle">{t('forum.members_title')}</p>
+      </header>
+
+      <form
+        id="members-filters"
+        className="members-filters"
+        onSubmit={(e) => e.preventDefault()}
+      >
+        <div className="ui-card members-search-card">
+          <div className="ui-search-field members-search-field">
+            <Search size={18} className="ui-search-field__icon" aria-hidden="true" />
+            <label className="ui-sr-only" htmlFor="members-search-input">
+              {t('forum.search_placeholder')}
+            </label>
+            <input
+              id="members-search-input"
+              className="ui-form__control ui-form__control--search"
+              type="search"
+              name="username"
+              placeholder={t('forum.search_placeholder')}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+        </div>
+
+        <div className="ui-card members-controls-card">
+          <div className="ui-actions members-sort">
+            <span className="ui-form__label ui-form__label--inline" id="members-sort-label">{t('forum.sort_by')}</span>
+            <CustomSelect
+              id="members-sort-select"
+              ariaLabelledBy="members-sort-label"
+              className="members-sort-select"
+              value={sortKey}
+              onChange={(next) => {
+                const [field, order] = next.split('-');
+                setSortField(field);
+                setSortOrder(order);
+                setPage(1);
+              }}
+              options={[
+                // Activity first: it is the default order, so the control opens
+                // on the option that is actually in effect.
+                { value: 'last_seen-desc', label: t('forum.sort_recently_active') },
+                { value: 'last_seen-asc', label: t('forum.sort_least_active') },
+                { value: 'nickname-asc', label: t('forum.sort_name_az') },
+                { value: 'nickname-desc', label: t('forum.sort_name_za') },
+                // Role is alphabetical by the label shown on the badge, so the
+                // options are named A-Z / Z-A. They used to read "Ранг"
+                // (Rank), which described the old permission-weight order.
+                { value: 'role-asc', label: t('forum.sort_role_az') },
+                { value: 'role-desc', label: t('forum.sort_role_za') },
+                { value: 'post_count-desc', label: t('forum.sort_most_posts') },
+                { value: 'post_count-asc', label: t('forum.sort_fewest_posts') },
+                { value: 'reputation-desc', label: t('forum.sort_highest_rep') },
+                { value: 'reputation-asc', label: t('forum.sort_lowest_rep') },
+                { value: 'created_at-desc', label: t('forum.sort_newest') },
+                { value: 'created_at-asc', label: t('forum.sort_oldest') },
+              ]}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="members-refresh ui-btn ui-btn--icon ui-btn--ghost"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            title={t('forum.refresh_members')}
+            aria-label={t('forum.refresh_members')}
+          >
+            <RefreshCw size={14} className={isRefreshing ? 'spin' : ''} aria-hidden="true" />
+          </button>
+
+          <div className="ui-tabs-wrap members-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
+            <button
+              type="button"
+              className={`ui-tabs__tab${viewMode === 'cards' ? ' is-active' : ''}`}
+              onClick={() => handleViewMode('cards')}
+              aria-pressed={viewMode === 'cards'}
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+              <span>{t('forum.view_cards')}</span>
+            </button>
+            <button
+              type="button"
+              className={`ui-tabs__tab${viewMode === 'list' ? ' is-active' : ''}`}
+              onClick={() => handleViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+            >
+              <List size={16} aria-hidden="true" />
+              <span>{t('forum.view_list')}</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+
+      {rolePills.pills.length > 0 && (
+        <div className="ui-tabs members-role-filter" role="group" aria-label={t('forum.filter_by_role')}>
+          <button
+            type="button"
+            className={`ui-tabs__tab${roleFilter === '' ? ' is-active' : ''}`}
+            onClick={() => handleRoleFilter('')}
+            aria-pressed={roleFilter === ''}
+          >
+            <span>{t('forum.all_roles')}</span>
+            <span className="ui-tabs__badge">{rolePills.total}</span>
+          </button>
+          {rolePills.pills.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={`ui-tabs__tab${roleFilter === pill.id ? ' is-active' : ''}`}
+              onClick={() => handleRoleFilter(pill.id)}
+              aria-pressed={roleFilter === pill.id}
+            >
+              <span>{pill.label}</span>
+              <span className="ui-tabs__badge">{pill.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <section id="members-list" className="members-list" aria-label={t('nav.members')}>
+        {membersLoading && users.length === 0 ? (
+          <div className="members-loading" aria-busy="true">
+            <MembersRowSkeleton showRep={settings?.enableReputation} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} />
+            <MembersRowSkeleton showRep={settings?.enableReputation} />
+          </div>
+        ) : tableUsers.length > 0 ? (
+          tableUsers.map(renderMember)
+        ) : isEmptyBoard ? (
+          <ForumEmptyState
+            className="members-empty"
+            icon={Users}
+            title={hasActiveFilter ? t('forum.no_members_search') : t('forum.no_members')}
+            action={hasActiveFilter ? (
+              <button
+                type="button"
+                className="ui-btn ui-btn--secondary"
+                onClick={handleResetFilters}
+              >
+                {t('forum.reset_filters')}
+              </button>
+            ) : null}
+          />
+        ) : null}
+      </section>
+
+      <nav id="members-pagination-bottom" className="members-pagination" aria-label="Pagination">
+        <span className="ui-muted members-pagination__total">
+          {t('forum.members_total', { count: totalItems })}
+        </span>
         <ForumPagination
           currentPage={page}
           totalPages={totalPages}
           onPageChange={setPage}
         />
-      </div>
-    </Container>
+      </nav>
+    </main>
   );
 };
 
 export default MembersPage;
+
+

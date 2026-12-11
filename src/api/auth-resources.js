@@ -664,18 +664,21 @@ export const subscribeToEffectivePermissions = (uid, callback) => {
 /**
  * Reads ONE page of the public member board: GET /users?page=N&search=…&sort=…&order=…
  *
- * The server caps a page at 30 (and clamps perPage), narrows and orders BEFORE
- * the page is cut, and answers with the envelope {items, page, perPage,
- * totalItems, totalPages} — the same one the staff list uses. One request
- * renders one page; fetching the whole board to sort and filter it locally
- * (the old walk: page=1, page=2, … until totalPages) is precisely what this
- * replaces.
+ * The server fixes the page size at 36 (and clamps perPage to it), narrows
+ * and orders BEFORE the page is cut, and answers with the envelope {items,
+ * page, perPage, totalItems, totalPages} — the same one the staff list uses,
+ * at the staff list's own size of 30. 36 is the card grid's arithmetic: four
+ * cards per row on a desktop viewport, and at 30 the last row of every page
+ * ended two cards short. One request renders one page; fetching the whole
+ * board to sort and filter it locally (the old walk: page=1, page=2, …
+ * until totalPages) is precisely what this replaces.
  *
- * @param {{page?: number, search?: string, sort?: string, order?: string}} [query]
+ * @param {{page?: number, search?: string, role?: string, sort?: string, order?: string}} [query]
  */
-export const fetchMembers = async ({ page = 1, search = '', sort = '', order = '' } = {}) => {
+export const fetchMembers = async ({ page = 1, search = '', role = '', sort = '', order = '' } = {}) => {
   const params = new URLSearchParams({ page: String(page) });
   if (search) params.set('search', search);
+  if (role) params.set('role', role);
   if (sort) params.set('sort', sort);
   if (order) params.set('order', order);
   return await sendApi(`/api/aerun/users?${params.toString()}`);
@@ -780,6 +783,7 @@ export const toMembersRow = (u) => ({
   // every post in the author DTO as `author.status_line`), so serving it here exposes nothing new.
   status_line: u.status_line,
   post_count: u.post_count ?? u.posts_count ?? 0,
+  game_post_count: u.game_post_count ?? 0,
   topics_count: u.topics_count ?? 0,
   reputation: u.reputation ?? 0,
   verified: u.verified,

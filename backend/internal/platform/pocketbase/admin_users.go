@@ -41,7 +41,9 @@ import (
 // active account).
 const (
 	// adminListDefaultPerPage is the page size when the caller does not ask
-	// for one.
+	// for one. Staff table only: the public member board has its own size
+	// (membersListPerPage in user_profile.go — 36, for the four-card grid),
+	// and the identical envelope must not couple the two page sizes.
 	adminListDefaultPerPage = 30
 	// adminListMaxPerPage caps it. 30 is both the default and the ceiling:
 	// this endpoint feeds a table that the client paginates, and a larger

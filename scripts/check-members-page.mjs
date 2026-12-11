@@ -1,0 +1,191 @@
+// Regression test: the members board's themeable DOM (Sprint C).
+//
+// The page was the last list still riding react-bootstrap <Table> with
+// inline styles and Bootstrap utilities. It is now ONE semantic DOM
+// (<main id="members-page" data-view> → <article class="member-item">)
+// restyled by members.css for both layouts, so the old shapes cannot
+// quietly return:
+//
+//   1. no react-bootstrap import, no inline style={{, no Bootstrap utility
+//      classes, no <Table>/<tr>/<td> in the page or its skeleton;
+//   2. the pinned ids/classes of the shell and the member item are rendered
+//      (id="members-page", data-view, .member-item with data-user-id /
+//      data-group-id, .member-avatar, .member-name);
+//   3. the list still reads ONE page through fetchMembers — with the role
+//      filter and the search-narrowed counts — never the whole-board walk
+//      (also pinned by check-forum-read-contract.mjs);
+//   4. the skeleton renders the same .member-item shell;
+//   5. members.css owns the page: no hex colour and no sub-14px text —
+//      colours ride theme-variables.css tokens, and the page's floor is
+//      0.875rem (14px) everywhere, mobile included.
+//
+// Run: node scripts/check-members-page.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+const page = read('src/pages/MembersPage.jsx');
+const skeleton = read('src/components/common/MembersRowSkeleton.jsx');
+const authResources = read('src/api/auth-resources.js');
+const membersCss = read('src/styles/members.css');
+const themeVariables = read('src/styles/theme-variables.css');
+
+const failures = [];
+const check = (ok, message) => {
+  if (!ok) failures.push(message);
+};
+
+// Comments are stripped before the utility scan: prose legitimately says
+// "card grid" / "error card" (the same stripComments the read-contract
+// check uses), and a class token can only exist in code.
+const stripComments = (code) => code
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\/\/.*$/gm, '');
+
+for (const [name, code] of [['MembersPage.jsx', page], ['MembersRowSkeleton.jsx', skeleton]]) {
+  check(!code.includes("from 'react-bootstrap'"), `${name}: react-bootstrap import is back`);
+  check(!/style=\{\{/.test(code), `${name}: inline style={{ is back`);
+  check(!/<Table|<tr[ >]|<td[ >]|<thead|<th[ >]/.test(code), `${name}: table markup is back`);
+  // Whole-token utility prefixes only: the page's own classes
+  // (.member-meta-row, .ui-btn, .members-sort-btn) and comments must not
+  // trip the check — the same false-positive shape other checks document.
+  check(
+    !/(?<![\w-])(d-flex|align-items-\w+|justify-content-\w+|text-muted|text-primary|fw-bold|fw-semibold|py-\d+|mt-\d+|mb-\d+|ms-\d+|me-\d+|ps-\d+|pe-\d+|gap-\d+|shadow-sm|border-0|rounded|col-\w+|row|container|card|btn|btn-\w+|form-control|form-select|align-middle)(?![\w-])/.test(stripComments(code)),
+    `${name}: Bootstrap utility class is back`,
+  );
+}
+
+for (const needle of [
+  'id="members-page"',
+  'data-view={viewMode}',
+  'id="members-filters"',
+  'id="members-list"',
+  'ui-card member-item',
+  'data-user-id={u.id}',
+  'data-group-id={u.role || \'\'}',
+  'ui-avatar member-avatar',
+  'className="member-name"',
+  'fetchMembers({ page, search, role: roleFilter',
+  'setRoleCounts(res?.roleCounts || {})',
+  'ui-form__control ui-form__control--search',
+  'ui-search-field',
+  'ui-sr-only',
+  '<CustomSelect',
+  'ui-tabs__tab',
+  'ui-tabs__badge',
+  '<ForumEmptyState',
+  'id="topic-breadcrumbs-top"',
+  'member-dates',
+  'members-search-card',
+  'members-controls-card',
+  'status={u.status}',
+  'CHIEF_ADMIN_ID',
+]) {
+  check(page.includes(needle), `MembersPage.jsx: missing ${needle}`);
+}
+
+check(
+  /export const fetchMembers = async \(\{ page = 1, search = '', role = '', sort = '', order = '' \}/.test(authResources),
+  'auth-resources.js: fetchMembers must keep the one-page read with the role filter',
+);
+check(
+  authResources.includes("game_post_count: u.game_post_count ?? 0"),
+  'auth-resources.js: toMembersRow must carry game_post_count',
+);
+
+check(skeleton.includes('ui-card member-item'), 'MembersRowSkeleton.jsx: must render the .member-item shell');
+
+for (const needle of [
+  '.members-page[data-view=\'cards\'] .member-item',
+  '.member-avatar',
+  '.member-name',
+  '.member-date__label',
+  '.members-sort-select',
+  '.member-dates',
+  '.members-search-card',
+  '.members-controls-card',
+  '--members-chip-bg',
+  'grid-template-columns: 220px minmax(0, 1fr) 170px 170px 130px',
+  'repeat(auto-fill, minmax(250px, 1fr))',
+  'flex-wrap: nowrap',
+  '@media (max-width: 768px)',
+]) {
+  check(membersCss.includes(needle), `members.css: missing ${needle}`);
+}
+
+check(
+  themeVariables.includes('--members-chip-bg') && themeVariables.includes('--member-card-hover-bg') && themeVariables.includes('--member-stat-cell-bg'),
+  'theme-variables.css: the opaque members surfaces (chip fill + card hover) must be defined there',
+);
+check(
+  themeVariables.includes('--member-online-dot') && themeVariables.includes('--member-online-text') && themeVariables.includes('--members-chip-active-text'),
+  'theme-variables.css: the presence green and the active-pill text must be tokens there, not hex in members.css',
+);
+
+// No hex colour in the page module: every colour is a theme-variables token,
+// so a custom design can repaint the page without fighting literals. (The
+// scrollbar check owns the CSS-files side; this pins the members module.)
+check(
+  !/#[0-9a-fA-F]{3,8}\b/.test(membersCss.replace(/\/\*[\s\S]*?\*\//g, '')),
+  'members.css: no hex colour literals — colours belong in theme-variables.css tokens',
+);
+
+// The page floor is 14px (0.875rem): no text below it in either layout, the
+// mobile block included (the role pills once dropped to 0.8rem there).
+for (const match of membersCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/font-size:\s*([0-9.]+)rem/g)) {
+  check(
+    Number.parseFloat(match[1]) >= 0.875,
+    `members.css: font-size ${match[1]}rem is below the 14px floor (0.875rem)`,
+  );
+}
+
+// The shared primitives carry the base look; page-local copies of them
+// (the Sprint C first pass) must not come back.
+for (const gone of ['.members-search-input', '.members-sort-btn', '.members-role-pill']) {
+  check(!membersCss.includes(gone) && !page.includes(gone), `members.css/MembersPage.jsx: ${gone} copy is back`);
+}
+
+// The column header was removed by owner request (the sort select carries
+// sorting); its classes must not creep back as dead CSS/markup.
+for (const gone of ['members-list-header', 'members-sort-btn']) {
+  check(!membersCss.includes(gone) && !page.includes(gone), `members.css/MembersPage.jsx: ${gone} is back`);
+}
+
+for (const needle of [
+  'className="member-date__label"',
+  "{t('forum.joined')}",
+  "{t('forum.last_seen')}",
+]) {
+  check(page.includes(needle), `MembersPage.jsx: missing ${needle}`);
+}
+
+// Brace balance. A missing `}` does not fail the build — the parser drops
+// everything after it and the page half-renders (exactly the Sprint C
+// launch state: filters styled, pills/cards bare). Depth must never go
+// negative and must end at zero, comments stripped.
+{
+  const code = membersCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  let strayAt = null;
+  code.split('\n').forEach((textLine, index) => {
+    for (const ch of textLine) {
+      if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth < 0 && strayAt === null) strayAt = index + 1;
+      }
+    }
+  });
+  check(depth === 0 && strayAt === null, `members.css: unbalanced braces (final depth ${depth}, stray close at line ${strayAt})`);
+}
+
+if (failures.length > 0) {
+  console.error('check-members-page FAILED:');
+  for (const failure of failures) console.error(`  - ${failure}`);
+  process.exit(1);
+}
+
+console.log('check-members-page OK');

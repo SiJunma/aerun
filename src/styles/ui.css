@@ -407,6 +407,14 @@
   color: var(--text-color);
 }
 
+/* Inline control label ("Sort by:" beside a select, "From" beside a date
+   input): the muted companion of a control in a toolbar row. */
+.ui-form__label--inline {
+  font-weight: 400;
+  color: var(--secondary-color);
+  white-space: nowrap;
+}
+
 /* Auth labels as actually rendered (Bootstrap .form-label + .fw-bold +
    the project label.fw-bold override): 0.9rem, --primary-color, 500. */
 .auth-form .ui-form__label {
@@ -455,6 +463,27 @@
 
 .ui-form__control--search {
   min-width: 220px;
+  /* Hover affordance for the search boxes the admin surfaces drive
+     (Visits search): same borderless lift as the focus ring, lighter. */
+}
+
+.ui-search-field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ui-search-field__icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--secondary-color);
+  pointer-events: none;
+}
+
+.ui-search-field .ui-form__control {
+  padding-left: 2.4rem;
 }
 
 @media (max-width: 768px) {
@@ -627,6 +656,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Visually-hidden label text (the sr-only pattern without the
+   Bootstrap utility name). Universal: labels here everywhere. */
+.ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ── Cards & Panels ──────────────────────────────────────────────────────── */

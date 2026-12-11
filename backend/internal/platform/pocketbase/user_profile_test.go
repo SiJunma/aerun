@@ -494,8 +494,8 @@ func TestPublicMembersListHidesPrivateSettings(t *testing.T) {
 	// answering with an empty list that renders as a table with no rows.
 	for _, needed := range []string{
 		`"nickname"`, `"role"`, `"status"`, `"status_line"`, `"avatar_url"`,
-		`"posts_count"`, `"topics_count"`, `"reputation"`, `"verified"`,
-		`"last_seen"`, `"totalPages"`, `"items"`,
+		`"posts_count"`, `"game_post_count"`, `"topics_count"`, `"reputation"`, `"verified"`,
+		`"last_seen"`, `"totalPages"`, `"roleCounts"`, `"items"`,
 	} {
 		if !bytes.Contains([]byte(body), []byte(needed)) {
 			t.Errorf("MembersPage renders %s, so the list must carry it: %s", needed, body)
@@ -504,8 +504,9 @@ func TestPublicMembersListHidesPrivateSettings(t *testing.T) {
 }
 
 // The board is the one public read that enumerates accounts, so it must not be
-// turnable into a bulk dump: it enforces the same page cap as the staff route,
-// and asking for more does not yield more.
+// turnable into a bulk dump: it enforces its own page cap (36 — the card
+// grid's four-full-rows size, see membersListPerPage), and asking for more
+// does not yield more.
 func TestPublicMembersListCapsThePageSize(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -518,8 +519,8 @@ func TestPublicMembersListCapsThePageSize(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", status, body)
 	}
-	if !bytes.Contains([]byte(body), []byte(`"perPage":30`)) {
-		t.Errorf("the page size must stay capped at 30: %s", body)
+	if !bytes.Contains([]byte(body), []byte(`"perPage":36`)) {
+		t.Errorf("the page size must stay capped at 36: %s", body)
 	}
 }
 

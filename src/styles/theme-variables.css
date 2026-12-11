@@ -93,6 +93,27 @@ body {
    --notif-preview-bg: #f8f9fa;
    --notif-preview-border: var(--border-color);
 
+   /* ── Opaque member surfaces ───────────────────────────────── */
+   /* The member card hover wash + the role-pill chip fill: translucent
+      --block-bg (2–4% alpha) is invisible over the page photo
+      background — and 6% of the near-white dark-theme primary was
+      invisible too. These are OPAQUE mixes: primary tinted into the
+      card surface at full strength, so the wash reads over any photo
+      in every theme. */
+   --member-card-hover-bg: color-mix(in srgb, var(--primary-color) 1.5%, var(--card-bg));
+   --member-stat-cell-bg: color-mix(in srgb, var(--primary-color) 6%, var(--card-bg));
+   --members-chip-bg: color-mix(in srgb, var(--primary-color) 10%, var(--card-bg));
+   --members-chip-hover-bg: color-mix(in srgb, var(--primary-color) 16%, var(--card-bg));
+   /* Presence green: the avatar dot keeps the mockup's bright green in every
+      theme; the "online now" text needs the darker shade in light/neutral to
+      stay readable on the light card, and the lighter one on dark. */
+   --member-online-dot: #22c55e;
+   --member-online-text: #16a34a;
+   /* Text on the active (filled) role pill: --primary-color is near-white in
+      the dark theme, so the base pairs it with --bg-color (the same pairing
+      --forum-view-btn-primary-text uses); dark overrides to slate-900 below. */
+   --members-chip-active-text: var(--bg-color);
+
    /* ── Universal card radius ──────────────────────────────── */
    /* ONE radius for every card surface in the app (forum groups, topic
       lists, stats, post cards, .ui-card, auth/gate cards, drafts, empty
@@ -603,6 +624,8 @@ body {
    --mini-pagination-hover-bg: #e2e8f0;
    --forum-view-btn-primary-text: #0f172a;
    --topic-btn-primary-text: #0f172a;
+   --member-online-text: #4ade80;
+   --members-chip-active-text: #0f172a;
    --editor-toolbar-bg: #253245;
    --forum-view-btn-ghost-hover-text: #0f172a;
    --management-toolbar-bg: rgba(30, 41, 59, 0.9);

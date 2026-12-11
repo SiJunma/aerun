@@ -19,6 +19,7 @@ package pocketbase
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -245,10 +246,18 @@ func addLoggedIn(e *core.RequestEvent, payload map[string]any, key string, value
 // `search` and the `sort`/`order` pair narrow and order BEFORE the page is
 // cut — exactly as the staff list does — so a client that sorted or filtered
 // locally would need the WHOLE board, which is the walk this page used to do
-// (one request per 30 rows, totalPages hops, entirely to re-render all 32 rows
-// of a 32-member forum). Sorting by the rendered role label is deliberately
-// not offered: the label lives in the roles registry, which this public route
-// must not join; `role` orders by the stored role id instead.
+// (one request per page of rows, totalPages hops, entirely to re-render a
+// whole small board in one go). Sorting by the rendered role label is
+// deliberately not offered: the label lives in the roles registry, which this
+// public route must not join; `role` orders by the stored role id instead.
+//
+// `role` narrows by the STORED role id (the same column the sort orders by),
+// again before the page is cut, so the envelope counts the filtered board.
+// `roleCounts` rides along either way: per-role totals over the SEARCH-
+// narrowed set (the role filter itself excluded), which is what makes the
+// filter pills answer "how many of each" without the client walking pages.
+// The counts ride the same envelope — a second endpoint for five integers
+// would be a second contract to keep in step.
 //
 // NOT IN THE WHITELIST, unlike the staff DTO:
 //   - `settings`, in any part. The members table reads none of it, and on the
@@ -260,18 +269,47 @@ func addLoggedIn(e *core.RequestEvent, payload map[string]any, key string, value
 // were already public through the SDK read this replaces.
 func listUsersHandler(e *core.RequestEvent) error {
 	query := e.Request.URL.Query()
-	page, perPage := parseAdminPagination(query.Get("page"), query.Get("perPage"))
+	page, perPage := parseMembersPagination(query.Get("page"), query.Get("perPage"))
 
 	// The members board lists living members. A soft-deleted account keeps its
 	// row for its profile page and its posts, but the board is a directory of
 	// people you can meet — a baked nickname with no one behind it does not
 	// belong there.
-	where := []dbx.Expression{notDeletedUsersExpr()}
+	searchWhere := []dbx.Expression{notDeletedUsersExpr()}
 	if search := strings.TrimSpace(query.Get("search")); search != "" {
 		// Bound, never interpolated — see the staff list (admin_users.go) and the
 		// mention picker below. The filter applies BEFORE the page is cut, so
 		// totalItems/totalPages count the narrowed set.
-		where = append(where, dbx.Like("nickname", search))
+		searchWhere = append(searchWhere, dbx.Like("nickname", search))
+	}
+
+	// The pill counts are per-role totals over the SEARCH-narrowed set, with
+	// the role filter itself left out — a count that followed the selected
+	// pill would collapse every other pill to its own value and the strip
+	// would stop answering the question it exists for ("where are the
+	// admins?"). One GROUP BY over the same WHERE the envelope counts with;
+	// pocketbase aggGroup is the same shape the guests bucket already uses.
+	roleCounts, err := memberRoleCounts(e.App, searchWhere)
+	if err != nil {
+		return internalError("failed to count members by role", err)
+	}
+
+	where := append([]dbx.Expression{}, searchWhere...)
+	if role := strings.TrimSpace(query.Get("role")); role != "" {
+		// Exact stored id, bound — a pill value is a role id from the
+		// registry, never a label, so this stays inside the same "no join"
+		// rule the sort above keeps.
+		//
+		// The one exception is `admin`: the chief admin (`root`) renders as
+		// an ordinary administrator everywhere (the badge folds root→admin),
+		// so the pill has no root entry and ?role=admin must cover BOTH
+		// stored ids — otherwise the chief admin would vanish from the very
+		// filter that is supposed to show the administrators.
+		if role == string(auth.RoleAdmin) {
+			where = append(where, dbx.In("role", string(auth.RoleAdmin), string(auth.RoleRoot)))
+		} else {
+			where = append(where, dbx.HashExp{"role": role})
+		}
 	}
 
 	// One allow-list, so an unknown sort can never reach OrderBy. Anything
@@ -303,18 +341,19 @@ func listUsersHandler(e *core.RequestEvent) error {
 			continue
 		}
 		items = append(items, map[string]any{
-			"id":           record.Id,
-			"nickname":     record.GetString("nickname"),
-			"avatar_url":   record.GetString("avatar_url"),
-			"role":         record.GetString("role"),
-			"status":       record.GetString("status"),
-			"status_line":  record.GetString("status_line"),
-			"verified":     record.GetBool("verified"),
-			"posts_count":  record.GetInt("posts_count"),
-			"topics_count": record.GetInt("topics_count"),
-			"reputation":   record.GetInt("reputation"),
-			"created":      record.GetDateTime("created"),
-			"last_seen":    lastSeenOrCreated(record),
+			"id":              record.Id,
+			"nickname":        record.GetString("nickname"),
+			"avatar_url":      record.GetString("avatar_url"),
+			"role":            record.GetString("role"),
+			"status":          record.GetString("status"),
+			"status_line":     record.GetString("status_line"),
+			"verified":        record.GetBool("verified"),
+			"posts_count":     record.GetInt("posts_count"),
+			"game_post_count": record.GetInt("game_post_count"),
+			"topics_count":    record.GetInt("topics_count"),
+			"reputation":      record.GetInt("reputation"),
+			"created":         record.GetDateTime("created"),
+			"last_seen":       lastSeenOrCreated(record),
 		})
 	}
 
@@ -324,9 +363,71 @@ func listUsersHandler(e *core.RequestEvent) error {
 		"perPage":    perPage,
 		"totalItems": totalItems,
 		"totalPages": (totalItems + perPage - 1) / perPage,
+		"roleCounts": roleCounts,
 		"items":      items,
 		"request_id": requestIDFrom(e),
 	})
+}
+
+// membersListPerPage is the public board's page size — 36, the owner's ruling
+// (2026-12-10): the card layout renders four cards per row on a desktop
+// viewport, and at the staff list's 30 the last row of every page was left
+// with two cards and a two-card gap. 36 is a whole number of four-card rows,
+// so no page ends ragged. It is both the default and the ceiling: a caller
+// asking for more gets 36, never the whole board in one response — the same
+// clamp-the-request-does-not-honour contract parseAdminPagination applies to
+// the staff table, with a page size chosen for the card grid instead of the
+// table. The staff board keeps its own 30 (adminListDefaultPerPage): the two
+// envelopes are identical by design, but their page sizes answer to different
+// layouts and must not drag each other along.
+const membersListPerPage = 36
+
+// parseMembersPagination normalises the public board's page/perPage query
+// parameters: invalid or non-positive values fall back to the defaults, and
+// perPage is capped at membersListPerPage so no caller can pull the whole
+// board in a single response, however it spells the request.
+func parseMembersPagination(pageRaw, perPageRaw string) (int, int) {
+	page, err := strconv.Atoi(pageRaw)
+	if err != nil || page < 1 {
+		page = 1
+	}
+	perPage, err := strconv.Atoi(perPageRaw)
+	if err != nil || perPage < 1 {
+		perPage = membersListPerPage
+	}
+	if perPage > membersListPerPage {
+		perPage = membersListPerPage
+	}
+	return page, perPage
+}
+
+// memberRoleCounts totals living accounts per stored role id over the given
+// WHERE (the board's not-deleted + search narrowing). It rides the list
+// envelope so the filter pills can answer "how many of each" in the same
+// request that renders the page — counting client-side would need the whole
+// board, which is the walk this route exists to remove. Roles with no living
+// account simply do not appear; the client renders a pill only for a role it
+// holds a count for.
+func memberRoleCounts(app core.App, where []dbx.Expression) (map[string]int, error) {
+	counts := map[string]int{}
+	var rows []struct {
+		Role  string `db:"role"`
+		Total int    `db:"total"`
+	}
+	query := app.RecordQuery(usersCollectionName)
+	for _, expr := range where {
+		query.AndWhere(expr)
+	}
+	query.
+		Select("role", "COUNT(id) AS total").
+		GroupBy("role")
+	if err := query.All(&rows); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		counts[row.Role] = row.Total
+	}
+	return counts, nil
 }
 
 // memberListOrder maps the board's ?sort=&order= pair onto a fixed OrderBy.
