@@ -84,15 +84,18 @@ func TestBannedAccountIsIsolated(t *testing.T) {
 	}
 
 	t.Run("cannot read the forum", func(t *testing.T) {
-		// canViewCategory refuses a banned account outright, so the list is
-		// empty rather than 403 — the caller is told nothing about what exists.
+		// The admission gate (gate.go) never admits a banned account, in
+		// either mode: the read is refused 403 gate_closed before any
+		// category-visibility check runs. The client renders the banned
+		// gate page from that shape; an empty 200 would render as a
+		// broken, empty forum instead.
 		status, payload := doJSON(t, ts.URL, http.MethodGet, "/api/aerun/categories",
 			tokens["banned"], "", "")
-		if status != http.StatusOK {
-			t.Fatalf("GET /categories should answer 200 with an empty list, got %d: %v", status, payload)
+		if status != http.StatusForbidden {
+			t.Fatalf("GET /categories should answer 403 gate_closed, got %d: %v", status, payload)
 		}
-		if items, _ := payload["items"].([]any); len(items) != 0 {
-			t.Fatalf("a banned account must see no categories, got %v", items)
+		if data, _ := payload["data"].(map[string]any); data["gate_closed"] != true {
+			t.Fatalf("GET /categories refusal must carry gate_closed=true, got %v", payload)
 		}
 	})
 

@@ -152,19 +152,21 @@ func TestTopicStatsAndTopicHideARestrictedCategory(t *testing.T) {
 		}
 	}
 
-	// A banned member is refused by canViewCategory before the role is even
-	// consulted, so both routes answer 200 with deleted+restricted for them too.
+	// A banned member never reaches canViewCategory: the admission gate
+	// (gate.go) refuses banned accounts in either mode, so both routes
+	// answer 403 gate_closed — the client renders the banned gate page
+	// from that shape instead of a restricted topic shell.
 	for _, path := range []string{
 		"/api/aerun/topics/" + topic.Id,
 		"/api/aerun/topics/" + topic.Id + "/stats",
 	} {
 		status, payload := doJSON(t, server.URL, http.MethodGet, path, tokens["banned"], "", "")
-		if status != http.StatusOK {
-			t.Errorf("GET %s as banned: got %d (%v), want 200 with restricted", path, status, payload)
+		if status != http.StatusForbidden {
+			t.Errorf("GET %s as banned: got %d (%v), want 403 gate_closed", path, status, payload)
 			continue
 		}
-		if payload["deleted"] != true || payload["restricted"] != true {
-			t.Errorf("GET %s as banned: got deleted=%v restricted=%v, want both true", path, payload["deleted"], payload["restricted"])
+		if data, _ := payload["data"].(map[string]any); data["gate_closed"] != true {
+			t.Errorf("GET %s as banned: refusal must carry gate_closed=true, got %v", path, payload)
 		}
 	}
 }

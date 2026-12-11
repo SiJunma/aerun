@@ -2972,6 +2972,13 @@ a.rep-preview-name:hover {
   /* Dark Slate 950 - always dark for premium feel */
   z-index: 9999;
   color: #f8fafc;
+  /* The boot spinner must follow THIS surface, not the theme: the
+     overlay is always dark, but --loading-spinner-color resolves to
+     --primary-color, which is dark slate (#1e293b) in the light theme
+     (and in the unthemed :root defaults before data-theme lands) —
+     a dark ring on the dark overlay. Pin it to the overlay's own
+     foreground so the ring is visible in every theme and pre-theme. */
+  --loading-spinner-color: #f8fafc;
 }
 
 .preloader-logo {
