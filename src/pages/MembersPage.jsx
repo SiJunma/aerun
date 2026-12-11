@@ -619,15 +619,25 @@ const MembersPage = () => {
         </div>
       )}
 
-      <section id="members-list" className="members-list" aria-label={t('nav.members')}>
+      <section
+        id="members-list"
+        className="members-list"
+        aria-label={t('nav.members')}
+        aria-busy={membersLoading && users.length === 0 ? true : undefined}
+      >
+        {/* The loading skeletons are DIRECT children of the list section:
+            in "cards" the section itself is the grid (one .member-item per
+            cell), so any wrapper div would become the single grid item and
+            stack the skeletons in a column inside it. renderMember's nodes
+            sit in the same place, so the swap to real cards keeps the grid. */}
         {membersLoading && users.length === 0 ? (
-          <div className="members-loading" aria-busy="true">
+          <>
             <MembersRowSkeleton showRep={settings?.enableReputation} />
             <MembersRowSkeleton showRep={settings?.enableReputation} />
             <MembersRowSkeleton showRep={settings?.enableReputation} />
             <MembersRowSkeleton showRep={settings?.enableReputation} />
             <MembersRowSkeleton showRep={settings?.enableReputation} />
-          </div>
+          </>
         ) : tableUsers.length > 0 ? (
           tableUsers.map(renderMember)
         ) : isEmptyBoard ? (

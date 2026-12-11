@@ -14,7 +14,11 @@
 //   3. the list still reads ONE page through fetchMembers — with the role
 //      filter and the search-narrowed counts — never the whole-board walk
 //      (also pinned by check-forum-read-contract.mjs);
-//   4. the skeleton renders the same .member-item shell;
+//   4. the skeleton renders the same .member-item shell — the cards-only
+//      .member-meta-rows block and the list's .member-dates columns
+//      included — as a DIRECT child of #members-list (no wrapper div:
+//      in "cards" the section is the grid, so a wrapper becomes the one
+//      grid item and stacks the skeletons in a single column);
 //   5. members.css owns the page: no hex colour and no sub-14px text —
 //      colours ride theme-variables.css tokens, and the page's floor is
 //      0.875rem (14px) everywhere, mobile included.
@@ -97,6 +101,11 @@ check(
 );
 
 check(skeleton.includes('ui-card member-item'), 'MembersRowSkeleton.jsx: must render the .member-item shell');
+for (const needle of ['className="member-meta-rows"', 'className="member-dates"']) {
+  check(skeleton.includes(needle), `MembersRowSkeleton.jsx: must render ${needle} so the skeleton occupies the live card's cells`);
+}
+check(!page.includes('members-loading') && !/^\.members-loading\s*\{/m.test(membersCss), 'members-loading wrapper is back — in cards view it collapses the skeleton grid into one column');
+check(page.includes('id="members-list"') && page.includes('<MembersRowSkeleton'), 'MembersPage.jsx: skeletons must be direct children of #members-list');
 
 for (const needle of [
   '.members-page[data-view=\'cards\'] .member-item',

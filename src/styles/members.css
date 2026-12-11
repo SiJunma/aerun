@@ -492,11 +492,11 @@
   justify-content: center;
 }
 
-/* ── Loading / empty / footer ───────────────────────────────────── */
-
-.members-loading {
-  margin-bottom: 1rem;
-}
+/* ── Empty / footer ─────────────────────────────────────────────── */
+/* No .members-loading wrapper: in "cards" the list section IS the grid,
+   so any wrapper would collapse the skeletons into one column (see the
+   loading branch in MembersPage.jsx). The skeleton items (.member-item)
+   are direct grid children, exactly like the live members. */
 
 .members-empty {
   margin-bottom: 1rem;
@@ -512,21 +512,6 @@
 
 .members-pagination__total {
   font-size: 0.875rem;
-}
-
-.members-skeleton-row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.85rem 1rem;
-  border-radius: var(--card-radius);
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-}
-
-.members-page[data-view='cards'] .members-skeleton-row {
-  flex-direction: column;
-  align-items: stretch;
 }
 
 /* ── Narrow desktop (≤993px): the five fixed tracks no longer fit, so
