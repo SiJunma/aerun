@@ -54,9 +54,8 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
   const wantsSplit = (gateCfg.layout === 'split' || (gateCfg.layout !== 'centered' && gateCfg.imageUrl)) && gateCfg.imageUrl;
 
   return (
-    // borderless header (ForumModal's "border-0" default) — the modal shell
-    // draws its own separator; the body uses the premium 1.25rem padding
-    // with no top inset, so the title sits next to the close button.
+    // The body uses no top inset, so the title sits next to the close
+    // button; the header keeps the shell's divider line.
     <ForumModal
       show={show}
       onHide={onHide}

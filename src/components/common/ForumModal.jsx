@@ -131,7 +131,7 @@ const ForumModal = ({
         <div className={`ui-modal__content ${contentClassName || ''}`.trim()}>
           {withHeader && (
             <div
-              className={`ui-modal__header ${headerClassName === 'border-0' ? 'ui-modal__header--borderless' : ''} ${headerClassName !== 'border-0' ? headerClassName : ''}`.trim()}
+              className={`ui-modal__header ${headerClassName !== 'border-0' ? headerClassName : ''}`.trim()}
             >
               {title ? (
                 <h5 className={`ui-modal__title ${titleClassName === 'fw-bold' ? 'ui-modal__title--bold' : ''} ${titleClassName !== 'fw-bold' ? titleClassName : ''}`.trim()}>
@@ -166,7 +166,7 @@ const ForumModal = ({
           </div>
           {footer && (
             <div
-              className={`ui-modal__footer ${footerClassName === 'border-0' ? 'ui-modal__footer--borderless' : ''} ${footerClassName !== 'border-0' ? footerClassName : ''}`.trim()}
+              className={`ui-modal__footer ${footerClassName !== 'border-0' ? footerClassName : ''}`.trim()}
             >
               {footer}
             </div>

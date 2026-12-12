@@ -75,6 +75,7 @@ check(!/\.ui-modal__backdrop\s*\{[^}]*backdrop-filter/.test(css), 'shared-surfac
 check(/\.ui-modal__dialog\s*\{[^}]*width:\s*100%/.test(css), 'shared-surfaces: the dialog width must come from the size variant (width: 100%), never from content');
 check(/\.ui-modal__footer\s*\{[^}]*gap:\s*0\.5rem/.test(css), 'shared-surfaces: the modal footer needs its button gap (screenshot 2026-12-11: buttons stuck together)');
 check(/\.ui-modal__close-btn\s*\{[^}]*font-size:\s*1\.5rem/.test(css), 'shared-surfaces: the close button must render at a readable size (1.5rem box)');
+check(/\.ui-modal__header\s*\{[^}]*border-bottom:\s*1px solid/.test(css) && /\.ui-modal__footer\s*\{[^}]*border-top:\s*1px solid/.test(css) && !/borderless/.test(css), 'shared-surfaces: header/footer divider lines must stay (the old border-0 defaults never won over the premium rules — screenshot 2026-12-11)');
 check(/\.ui-modal__content\s*\{[^}]*background-color:\s*var\(--modal-content-bg\)/.test(css), 'shared-surfaces: .ui-modal__content must read --modal-content-bg');
 check(/\.connection-status-banner\s*\{[^}]*background-color:\s*var\(--connection-banner-bg\)/.test(css), 'shared-surfaces: connection banner must read --connection-banner-bg');
 check(/\.email-verification-banner\s*\{[^}]*background:\s*var\(--email-banner-bg\)/.test(css), 'shared-surfaces: email banner must read --email-banner-bg');

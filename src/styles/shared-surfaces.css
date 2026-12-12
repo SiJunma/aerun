@@ -143,10 +143,6 @@
   border-top-right-radius: var(--card-radius);
 }
 
-.ui-modal__header--borderless {
-  border-bottom: 0;
-}
-
 .ui-modal__title {
   margin-bottom: 0;
   color: var(--text-color);
@@ -224,10 +220,6 @@
   border-top: 1px solid var(--border-color);
   border-bottom-right-radius: var(--card-radius);
   border-bottom-left-radius: var(--card-radius);
-}
-
-.ui-modal__footer--borderless {
-  border-top: 0;
 }
 
 /* The old .premium-modal .btn-primary/.btn-danger hover lift. */
