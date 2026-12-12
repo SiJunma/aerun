@@ -96,13 +96,20 @@ const ForumModal = ({
   // callers passing it do not change behaviour.
   void animation;
 
-  const handleBackdropClick = useCallback(() => {
-    if (backdrop === true) onHide?.();
-  }, [backdrop, onHide]);
+  // Latest onHide/backdrop through refs: callers pass inline onHide
+  // closures, so their identity changes on every parent re-render. The
+  // stack effect below must NOT depend on them — re-running it would
+  // splice this entry out of modalStack and push it back on top
+  // (breaking nesting order) and steal focus from form fields inside
+  // the dialog back to the dialog container on every keystroke.
+  const onHideRef = useRef(onHide);
+  const backdropRef = useRef(backdrop);
+  useEffect(() => { onHideRef.current = onHide; }, [onHide]);
+  useEffect(() => { backdropRef.current = backdrop; }, [backdrop]);
 
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape' && backdrop !== 'static') onHide?.();
-  }, [backdrop, onHide]);
+  const handleBackdropClick = useCallback(() => {
+    if (backdropRef.current === true) onHideRef.current?.();
+  }, []);
 
   useEffect(() => {
     if (!show) return undefined;
@@ -117,24 +124,30 @@ const ForumModal = ({
       // Only the topmost modal reacts: a nested modal above us (or below,
       // for a parent listening earlier) must not close in the same press.
       if (modalStack[modalStack.length - 1] !== entry) return;
-      if (e.key === 'Escape' && backdrop !== 'static') {
-        onHide?.();
+      if (e.key === 'Escape' && backdropRef.current !== 'static') {
+        onHideRef.current?.();
         return;
       }
       // Focus trap (top modal only): Tab cycles through the dialog's
       // focusable elements instead of leaking focus to the page behind.
+      // Hidden focusables (display:none / visibility:hidden subtrees,
+      // e.g. a collapsed section) are skipped: focusing one is a no-op
+      // and would strand the cycle.
       if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = dialogRef.current.querySelectorAll(MODAL_FOCUSABLE);
+        const focusables = [...dialogRef.current.querySelectorAll(MODAL_FOCUSABLE)]
+          .filter((el) => el.getClientRects().length > 0
+            && getComputedStyle(el).visibility !== 'hidden');
         if (focusables.length === 0) {
           e.preventDefault();
           return;
         }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        const active = document.activeElement;
+        if (e.shiftKey && (active === first || active === dialogRef.current)) {
           e.preventDefault();
           last.focus({ preventScroll: true });
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && active === last) {
           e.preventDefault();
           first.focus({ preventScroll: true });
         }
@@ -151,7 +164,9 @@ const ForumModal = ({
         try { restore.focus({ preventScroll: true }); } catch { /* detached */ }
       }
     };
-  }, [show, backdrop, onHide, stackEntry]);
+    // Registration depends on `show` ONLY (plus the stable stackEntry):
+    // onHide/backdrop are read through refs above. See the ref comment.
+  }, [show, stackEntry]);
 
   if (!show) return null;
   const withHeader = showHeader ?? title != null;
@@ -160,7 +175,6 @@ const ForumModal = ({
   const dialog = (
     <div
       className={`ui-modal ${centered ? 'ui-modal--centered' : ''} ${className}`.trim()}
-      onKeyDown={handleKeyDown}
       {...props}
     >
       {backdrop !== false && (

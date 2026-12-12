@@ -1,20 +1,23 @@
 # Themeable DOM Refactoring — рабочий план миграции
 
 > **Актуальный стек**: Go 1.27 + PocketBase (SQLite) + React 19 (обновлено: Ноябрь 2026).
-> **Ветка**: `feature/theming`, HEAD `4f4b2ffd` (2026-12-09; 289 коммитов после точки аудита `68bb9bc` от 2026-11-18). Источник правды — ветка на GitHub, а не локальные копии.
+> **Ветка**: `main`, база HEAD `0024c1ab` (2026-12-12; спринт H ведётся на ветке темизации и мержится в `main`). Источник правды — ветка на GitHub, а не локальные копии.
 > **Спецификации DOM**: `markdowns/SPEC_forum-index-theme-dom.md`, `markdowns/SPEC_forum-and-members-theme-dom.md`, `markdowns/SPEC_forum-topic-view-theme-dom.md`, `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md`, `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md`.
 >
-> **⚠️ Статус на 2026-12-11 (актуализация ниже): темизация НЕ закончена, но вся не-админская поверхность теперь на `.ui-*`.** Спринты A, C, E, I выполнены целиком; B закрыт (`ForumModal` — нативный портал, бейджи на `.role-badge`); D закрыт (Notifications + DraftsPage — последний `[data-theme]` в `drafts.css` ушёл в токен `--drafts-back-hover-text`); F закрыт (`ForgotPasswordForm` + `AuthModal` + logout-модалки); G — точечно закрыт (RichEditor/SmilesPicker `.form-*` → `.editor-input/.editor-select`, BBCode инлайн-данные пользователя остались по дизайну спринта). **Осталось: H (админка — последняя) и J (снятие Bootstrap после H).** Не-админских react-bootstrap импортов не осталось; гейт `check-shared-surfaces` пинит модальное ядро/баннеры/ErrorCard/Toast. Актуализация 2026-12-11 — подраздел «Актуализация 2026-12-11» в «Журнале» ниже; статусы также проставлены на месте в разделах спринтов A–J. Аудиты 2026-11-17/18 и актуализация 2026-12-09 сохранены как история и supersede-ятся актуализацией от 2026-12-11. (Историческая запись от 2026-11-25: в `main` влито промежуточное состояние, мерж `588f511`.)
+> **⚠️ Статус на 2026-12-11 (актуализация ниже): темизация НЕ закончена, но вся не-админская поверхность теперь на `.ui-*`.** Спринты A (включая п.5 — пагинация категории, закрыт 2026-12-12), C, E, I выполнены целиком; B закрыт (`ForumModal` — нативный портал, бейджи на `.role-badge`); D закрыт (Notifications + DraftsPage — последний `[data-theme]` в `drafts.css` ушёл в токен `--drafts-back-hover-text`); F закрыт (`ForgotPasswordForm` + `AuthModal` + logout-модалки); G — точечно закрыт (RichEditor/SmilesPicker `.form-*` → `.editor-input/.editor-select`, BBCode инлайн-данные пользователя остались по дизайну спринта). **Осталось: H (админка — последняя) и J (снятие Bootstrap после H).** Не-админских react-bootstrap импортов не осталось; гейт `check-shared-surfaces` пинит модальное ядро/баннеры/ErrorCard/Toast. Актуализация 2026-12-11 — подраздел «Актуализация 2026-12-11» в «Журнале» ниже; статусы также проставлены на месте в разделах спринтов A–J. Аудиты 2026-11-17/18 и актуализация 2026-12-09 сохранены как история и supersede-ятся актуализацией от 2026-12-11. (Историческая запись от 2026-11-25: в `main` влито промежуточное состояние, мерж `588f511`.)
 >
 > **⚠️ Честный пред-J хвост (2026-12-11, сверено с кодом перед Спринтом H) — это НЕ «только админка»:**
 > - `RealtimeStatusBanner` — был на 8 Bootstrap-утилитах (рендерится на каждой не-gate странице) → **закрыт 2026-12-11** (`.realtime-status-banner` в `shared-surfaces.css`).
 > - `BBCode.jsx` — было 20 `style={{`: **статика вынесена в классы** (`bbcode-media-wrapper` cap, `bbcode-content` pre-wrap, `bbcode-align-justify`, дайсы, ссылка цитаты) → осталось **2** инлайна по дизайну: `[color]` и `[size]` — данные пользователя поста.
-> - A-микрохвост: `PostInlineEditor`/`TopicReplyComposer` чистые; в `TopicModalsContainer` **НЕ** Bootstrap-утилиты, а собственные `.topic-*` (утилиты в аудите = ложные срабатывания префиксов `text-`/`mb-` внутри своих имён). Остался мёртвый CSS `.forum-item--topic` (16 правил, 0 JSX) + обёртка пагинации категории `<nav id="forum-pagination-bottom" class="forum-view-pagination">` (п.5 Спринта A) — **на J не ломается, но висит**.
+> - A-микрохвост → **закрыт 2026-12-12**: пагинация категории на `ForumPagination className="forum-pagination-view forum-pagination-view--card"` (п.5 Спринта A; карточная дельта — разделитель и паддинг модификатором), мёртвый CSS `.forum-item--topic` удалён (0 JSX), спейсер скелетона поста, `opacity-25` иконок закрытой темы и `text-nowrap` в шапке темы — на собственных классах.
 > - `visually-hidden` ×7 в `ForumPagination` без своего правила → **закрыт 2026-12-11** (`.forum-pagination__sr-only`; на J молча показал бы лейблы на экране).
 > - `form-control` в `DirectMessages` (textarea редактирования) → **закрыт 2026-12-11** (`.ui-form__textarea`; блок `.form-control` в `index.css` ещё жив ради админки/J).
-> - sub-14px шрифты (0.7–0.85rem) переехали в `shared-surfaces.css` как есть (~15 мест: модалки, тосты, баннеры) — **не J-риск**, но там фиксируется как факт, а не как «чисто».
-> - Вложенные модалки: стек + Escape-только-верхняя + счётчик scroll-lock + фокус-ловушка верхней → **закрыт 2026-12-11** (`ForumModal.jsx`).
+> - sub-14px шрифты в `shared-surfaces.css` → **в основном закрыт 2026-12-12**: обычный текст/подписи/кнопки подняты до `0.875rem` (14px). Осознанные компактные исключения: бейдж переноса постов (`0.7rem`), метка первого поста в списке переноса (`0.72rem`), процент прогресса загрузки аватара (`0.7rem`).
+> - Вложенные модалки: стек + Escape-только-верхняя + счётчик scroll-lock + фокус-ловушка верхней → **закрыт 2026-12-11**, зависимость эффекта стека от идентичности inline-`onHide` (перестановка стека и кража фокуса из полей формы при ре-рендере родителя) → **закрыт 2026-12-12** (ref на `onHide`/`backdrop`, эффект только по `[show, stackEntry]`, пин в `check-shared-surfaces`).
 > - `gofmt`: `user_profile.go` (CRLF против `eol=lf`) + `user_profile_test.go` (1 строка doc-комментария) → **закрыт 2026-12-11**, `gofmt -l backend/` чист.
+> - Гейт `check-shared-surfaces` → **усилен 2026-12-12**: токен-anchored проверка Bootstrap-утилит по `className` (раньше широкий regex не запускался, `text-center` в `ForgotPasswordForm` проходил), список файлов дополнен `PostVotersModal` и `RealtimeStatusBanner`, `text-center` заменён собственным `.forgot-password`.
+> - Live code preview: сброс всех превью при разлогине и сброс потраченного превью, когда сохранённый код его догнал → **закрыт 2026-12-12** (сохранение текста, который не применялся через Apply, превью не сбрасывает — это рабочая копия до разлогина).
+> - `SkeletonDebugPage` (32 инлайн, RB `Table`) — scope Спринта H, до J обязан быть закрыт или явно исключён как дев-страница.
 > Перед Sprint J хвост обязан быть пустым по этому списку + админка H; ничего сверх перечисленного на J всплыть не должно.
 
 ---
@@ -292,20 +295,20 @@ Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) �
 1. **Спринт H** — AdminPage: 5 таблиц → гриды по одной, табы-users/roles/categories/audit/settings/email-templates, `EmailTemplatesSettings`, `TransferRootModal`, `AdminSidebar` RB-`Offcanvas/Tooltip` — в конце; заодно новые долги `AdminSecretsSettings`, `AuditDetailsModal`, `SkeletonDebugPage`. **Админка — последняя по решению владельца.**
 2. **Спринт J** — снятие Bootstrap (`bootstrap.min.css` из `main.jsx`, `bootstrap`/`react-bootstrap` из зависимостей) + финальная проверка. До J не снимать: админка ещё на react-bootstrap, а `BBCode` рендерит пользовательский контент.
 
-Спринты A, B, C, D, E, F, G (точечно) и I закрыты; I был выполнен вне очереди 2026-12-05, DesignsTab внутри H — тоже вне очереди. Не-админский остаток на 2026-12-11: только легитимные динамики (BBCode инлайн-данные пользователя, `ForumBackground` opacity, `Skeleton` размер, `AvatarUploader` CSS-var размера аватара, якорь поповера репутации).
+Спринты A, B, C, D, E, F, G (точечно) и I закрыты; I был выполнен вне очереди 2026-12-05, DesignsTab внутри H — тоже вне очереди. Не-админский остаток на 2026-12-12 — по честному пред-J списку в шапке: легитимные динамики (BBCode инлайн-данные пользователя, `ForumBackground` opacity, `Skeleton` размер, `AvatarUploader` CSS-var размера аватара, якорь поповера репутации), компактные sub-14px исключения бейджей/прогресса и `SkeletonDebugPage` в scope H.
 
 Цифры остатка выше (аудиты 2026-11-17/18) — история. Актуальный пересчёт — «Актуализация 2026-12-09» (HEAD `4f4b2ffd`).
 
 ### Расхождения с исходными спринтами (факт vs план)
 > Ветвления `isThemeable ? new : old` нет — семантический DOM всегда (решение Этапа 1). Имена ниже — фактические.
 
-- `CategoryPage`: корень `<main id="forum-view">`; header `#forum-view-header` (не `#forum-header`), title `.category-header-title`, список `<section id="forum-topic-list">`, шапка `.category-subtitle` + `.category-col--topic/.category-col--category/.category-col--replies/.category-col--lastpost` (не `.topic-list-header/.topic-column`); пагинация `#forum-pagination-top/bottom` + `.forum-view-pagination`; `#forum-actions-bottom`/`#forum-breadcrumbs-bottom` нет — только `.forum-view-footer/.forum-view-back`.
+- `CategoryPage`: корень `<main id="forum-view">`; header `#forum-view-header` (не `#forum-header`), title `.category-header-title`, список `<section id="forum-topic-list">`, шапка `.category-subtitle` + `.category-col--topic/.category-col--category/.category-col--replies/.category-col--lastpost` (не `.topic-list-header/.topic-column`); пагинация `#forum-pagination-bottom` + `ForumPagination` с модификатором `.forum-pagination-view--card`; `#forum-actions-bottom`/`#forum-breadcrumbs-bottom` нет — только `.forum-view-footer/.forum-view-back`.
 - `TopicRow`: pinned → `.is-pinned` (не `.is-sticky`); `data-category-id` на article; колонки views нет; mini-pagination — `.mini-pagination` внутри `.topic-head`.
 - Списки тем: отдельных `#*-page/#*-list` нет — общий `#forum-view/#forum-topic-list`, различие только `data-forum-id`.
 
 ### Как продолжать в следующей сессии
 
-1. Источник правды — ветка `feature/theming` на GitHub, HEAD=`4f4b2ffd` (2026-12-09). Работай из настоящего клона ветки (`git pull` перед началом); локальные копии и zip-снимки без git-контроля — не источник правды, не верить им.
+1. Источник правды — ветка `main` на GitHub (база актуализации 2026-12-12 — HEAD `0024c1ab`; спринт H ведётся на ветке темизации и мержится в `main`). Работай из настоящего клона ветки (`git pull` перед началом); локальные копии и zip-снимки без git-контроля — не источник правды, не верить им.
 2. Node (машина Алины, Git Bash): `export PATH="$PATH:/c/nvm4w/nodejs:/c/Users/Alina/AppData/Local/nvm"` → `node v24.14.0`, `npm 11.9.0`. PowerShell-строка с `%NVM_HOME%` в Git Bash не работает.
 3. Статус тестов: на момент актуализации 2026-12-09 полный прогон НЕ выполнялся (только статический пересчёт остатка) — первый шаг следующей сессии: `npm run build` + `npm test` и зафиксировать результат здесь. Последняя зафиксированная в документе точка — HEAD `68bb9bc`: build OK, 88 OK, lint 0 ошибок / 15 предсуществующих предупреждений. Учти: в `npm test` с тех пор добавлены проверки `check-shared-ui-components.mjs` (запрет react-bootstrap/инлайн-стилей/Bootstrap-утилит в новом UI) и `check-no-raw-modal.mjs`.
 4. Перед чисткой `index.css` — `grep` по `src --include='*.jsx'`: `.forum-table*` и `.empty-state-*` пересекаются с немигрированными страницами; файл до сих пор ~4981 строка, ~283 строки с hex.
@@ -327,6 +330,17 @@ Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) �
 | **H** (Admin) | **НЕ НАЧАТ**, кроме DesignsTab | осознанно последним (решение владельца). `ForumModal` уже нативный — админка получает его бесплатно; остаток внутри админки прежний |
 | **I** (Profile) | **ВЫПОЛНЕН ВНЕ ОЧЕРЕДИ** | как в актуализации 2026-12-09 |
 | **J** (снятие Bootstrap) | **НЕ НАЧАТ** | после H |
+
+#### Журнал: пред-H остатки (2026-12-12, база `0024c1ab` в `main`)
+
+Закрыто одним заходом поверх пред-J списка из шапки, админские файлы не тронуты (спринт H идёт на ветке темизации):
+
+- `ForumModal`: `onHide`/`backdrop` через ref, эффект регистрации в стеке только по `[show, stackEntry]` — ре-рендер родителя с inline-`onHide` больше не переставляет стек и не крадёт фокус из полей формы; убран дублирующий React `onKeyDown` на обёртке (Escape владеет document-обработчик с проверкой верхней модалки), Shift+Tab с контейнера диалога уходит на последний элемент, скрытые focusable в ловушке пропускаются. Пины в `check-shared-surfaces`.
+- Гейт `check-shared-surfaces`: токен-anchored проверка Bootstrap-утилит по статическим токенам `className` без ложных срабатываний на собственных именах; список файлов дополнен `PostVotersModal`/`RealtimeStatusBanner`; `text-center` в `ForgotPasswordForm` заменён `.forgot-password`.
+- A-микрохвост: пагинация категории на `.forum-pagination-view--card`, мёртвый `.forum-item--topic` удалён, спейсер скелетона поста / `opacity-25` / `text-nowrap` — на собственных классах.
+- Live code preview: `clearAllCodePreviews()` при разлогине; потраченное превью сбрасывается, когда сохранённый код догнал его текст. Сохранение неприменённого текста превью не сбрасывает (рабочая копия до разлогина).
+- Тултип: `aria-describedby` перенесён с хост-span (`display: contents`) на ребёнка через `cloneElement` с сохранением его пропсов.
+- Шрифты `shared-surfaces.css`: обычный текст поднят до `0.875rem`; исключения — бейдж переноса, метка первого поста, процент прогресса аватара (см. пред-J список).
 
 #### Актуализация 2026-12-09 (HEAD `4f4b2ffd`)
 

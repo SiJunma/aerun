@@ -33,6 +33,7 @@ import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
 import { DESIGN_READY_EVENT, DesignProvider, adoptGuestTheme } from './DesignProvider';
 import { planGuestThemeAdoption } from '../utils/designForce';
+import { clearAllCodePreviews } from '../utils/codePreview';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 const AuthContext = createContext();
@@ -1187,6 +1188,10 @@ export const AuthProvider = ({ children }) => {
       setLastActivityAt(now);
       await setRtdbOffline(uid, true, { skipServerLeave: skipPresenceCleanup });
     }
+    // Live code previews are an admin tool stored in localStorage: they must
+    // not survive sign-out and apply (JS included) to the guest session in
+    // this browser. Cleared unconditionally — a guest has no preview to keep.
+    clearAllCodePreviews();
     // No cache to wipe here any more. The DM local cache existed so one member's
     // private messages could not be read by the next person to sign in on this
     // browser; with it gone, sign-out leaves nothing of the conversation behind.

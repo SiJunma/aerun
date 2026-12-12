@@ -314,11 +314,12 @@ const CategoryPage = () => {
               ))}
             </div>
             {totalPages > 1 && (
-              <nav id="forum-pagination-bottom" className="forum-view-pagination">
+              <nav id="forum-pagination-bottom">
                 <ForumPagination
                   currentPage={currentPage}
                   totalPages={totalPages}
                   onPageChange={handlePageChange}
+                  className="forum-pagination-view forum-pagination-view--card"
                 />
               </nav>
             )}

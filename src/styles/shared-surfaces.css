@@ -384,6 +384,12 @@
 
 /* ── ForgotPasswordForm (inside AuthModal / gate pages) ──────────────────── */
 
+/* Was Bootstrap .text-center on the wrapper; inner blocks that must
+   stay left-aligned (.forgot-password__group) override it themselves. */
+.forgot-password {
+  text-align: center;
+}
+
 .forgot-password__title {
   margin-bottom: 1.5rem;
   text-align: center;
@@ -462,7 +468,7 @@
    (--link-color, undecorated). */
 .move-posts__toggle-page {
   padding: 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--link-color);
   text-decoration: none;
 }
@@ -522,7 +528,7 @@
   flex-shrink: 0;
   min-width: 36px;
   padding-top: 2px;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--secondary-color);
 }
@@ -541,7 +547,7 @@
 }
 
 .move-post-row__author {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -556,7 +562,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 0.76rem;
+  font-size: 0.875rem;
   line-height: 1.35;
   color: var(--secondary-color);
 }
@@ -734,13 +740,13 @@
   margin-left: auto;
 }
 
-/* Bootstrap .btn-light sm with the 0.8rem inline pin, as rendered. */
+/* Bootstrap .btn-light sm look; font raised to the 14px floor. */
 .connection-status-banner__reload {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   padding: 0.25rem 0.5rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.5;
   color: #212529;
@@ -852,7 +858,7 @@
   display: flex;
   align-items: flex-start;
   gap: 0.25rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--email-banner-success-color);
 }
@@ -1044,7 +1050,7 @@
   margin-right: auto;
   margin-top: 1rem;
   text-align: left;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-family: monospace;
   background: var(--error-card-code-bg);
   border: 1px solid var(--border-color);
@@ -1071,7 +1077,7 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: var(--text-color);
   background: none;
   border: 0;
@@ -1254,7 +1260,7 @@
 }
 
 .avatar-uploader__help {
-  font-size: 0.7rem;
+  font-size: 0.875rem;
   opacity: 0.8;
   color: var(--secondary-color);
 }
@@ -1343,7 +1349,7 @@
 }
 
 .rep-preview-title {
-  font-size: 0.73rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1400,7 +1406,7 @@
 }
 
 .rep-preview-name {
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   color: var(--text-color);
   text-decoration: none;
   white-space: nowrap;
@@ -1415,7 +1421,7 @@ a.rep-preview-name:hover {
 }
 
 .rep-preview-more {
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   opacity: 0.5;
   text-align: right;
   color: var(--secondary-color);
@@ -1467,7 +1473,7 @@ a.rep-preview-name:hover {
   z-index: 1070;
   max-width: 220px;
   padding: 0.35rem 0.6rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--reaction-tooltip-text, #f1f5f9);
   background-color: var(--reaction-tooltip-bg, #0f172a);

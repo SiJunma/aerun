@@ -39,6 +39,16 @@
   margin-top: 1rem;
 }
 
+/* Category card footer: the pager sits INSIDE the list card, so instead
+   of the list-page margins it carries the card divider and inner padding
+   (the old .forum-view-pagination wrapper). Placement delta only. */
+.forum-pagination-view--card {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 1rem;
+  border-top: 1px solid var(--forum-view-card-border);
+}
+
 /* Topic View only changes alignment inside the header row. */
 .forum-pagination-topic {
   flex: 0 0 auto;

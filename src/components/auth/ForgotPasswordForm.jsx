@@ -53,7 +53,7 @@ const ForgotPasswordForm = ({ onSuccess, onBackToLogin }) => {
   };
 
   return (
-    <div className="text-center">
+    <div className="forgot-password">
       <h2 className="forgot-password__title">
         {t('auth.forgot_password_title')}
       </h2>
