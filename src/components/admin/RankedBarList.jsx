@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 
 /**
@@ -31,7 +32,7 @@ export default function RankedBarList({ items = [], maxCount = 0, renderName = n
         const label = renderName ? (
           renderName(item, name)
         ) : (
-          <span className="ui-truncate" title={name}>{name}</span>
+          <TooltipTrigger content={name}><span className="ui-truncate">{name}</span></TooltipTrigger>
         );
 
         return (

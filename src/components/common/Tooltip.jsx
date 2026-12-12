@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 
 /**
@@ -16,9 +16,11 @@ import ReactDOM from 'react-dom';
  * Props:
  *  - anchorEl {Element|null} — the element the bubble points at
  *  - onClose  {function}     — called when the bubble should close
+ *  - placement {'top'|'bottom'} — preferred side (default 'top'); flips
+ *                                 when the bubble would leave the viewport
  *  - children {ReactNode}    — the bubble text/content
  */
-export default function Tooltip({ anchorEl, onClose, children }) {
+export default function Tooltip({ anchorEl, onClose, children, placement = 'top' }) {
   const bubbleRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -41,7 +43,10 @@ export default function Tooltip({ anchorEl, onClose, children }) {
         vw - bubbleWidth / 2 - 8
       );
       const aboveTop = rect.top - bubbleHeight - 8;
-      const top = aboveTop >= 8 ? aboveTop : rect.bottom + 8;
+      const belowTop = rect.bottom + 8;
+      const top = placement === 'bottom'
+        ? (belowTop + bubbleHeight <= vh - 8 ? belowTop : aboveTop)
+        : (aboveTop >= 8 ? aboveTop : belowTop);
       bubble.style.setProperty('--tooltip-left', `${Math.round(left)}px`);
       bubble.style.setProperty('--tooltip-top', `${Math.round(top)}px`);
     };
@@ -53,7 +58,7 @@ export default function Tooltip({ anchorEl, onClose, children }) {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [anchorEl, onClose, children]);
+  }, [anchorEl, onClose, children, placement]);
 
   if (!anchorEl) return null;
 
@@ -62,5 +67,90 @@ export default function Tooltip({ anchorEl, onClose, children }) {
       {children}
     </div>,
     document.body
+  );
+}
+
+/**
+ * TooltipTrigger — the hover/focus wrapper around the same bubble.
+ *
+ * THE sanctioned replacement for the native `title` attribute (scripts/
+ * check-tooltip.mjs bans DOM `title` outside an allowlist: the OS bubble
+ * ignores max-width, theming and timing — see the Apply button in
+ * CodeEditor, whose hint rendered as one unbroken viewport-wide line).
+ * Wraps a single child element; on hover/focus (after `delay`) the bubble
+ * portals to <body>, anchored to the child's rect, clamped to the viewport
+ * and to the bubble's own max-width (.tooltip-bubble, 260px). The child
+ * never carries a native `title`; while open it gets `aria-describedby`
+ * pointing at the bubble.
+ *
+ * Props:
+ *  - content   {ReactNode}          — hint text (empty/null = plain child)
+ *  - placement {'top'|'bottom'}     — default 'top'; flips on overflow
+ *  - delay     {number}             — ms before showing (default 300)
+ *  - children  {ReactElement}       — single element; its own hover/focus
+ *                                     handlers still run
+ */
+export function TooltipTrigger({ content, placement = 'top', delay = 300, children }) {
+  const hostRef = useRef(null);
+  const timerRef = useRef(null);
+  const [anchorEl, setAnchorEl] = useState(null);
+  const [open, setOpen] = useState(false);
+  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const tipId = `ui-tooltip-${reactId}`;
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const show = useCallback(() => {
+    if (!content) return;
+    clearTimer();
+    const openNow = () => {
+      setAnchorEl(hostRef.current);
+      setOpen(true);
+    };
+    if (delay > 0) {
+      timerRef.current = setTimeout(openNow, delay);
+    } else {
+      openNow();
+    }
+  }, [content, delay, clearTimer]);
+
+  const hide = useCallback(() => {
+    clearTimer();
+    setOpen(false);
+    setAnchorEl(null);
+  }, [clearTimer]);
+
+  useEffect(() => () => clearTimer(), [clearTimer]);
+
+  if (!content) {
+    return children ?? null;
+  }
+
+  // Хост-span вместо клонирования ребёнка: события всплывают с ребёнка на
+  // хост, якорём служит хост (lint запрещает ref-клонирование в рендере).
+  // inline-flex не ломает вёрстку большинства мест; контексты, где ребёнок
+  // обязан быть прямым flex-ребёнком, задают свою остановку (см. ниже).
+  return (
+    <span
+      ref={hostRef}
+      data-tooltip-host=""
+      aria-describedby={open ? tipId : undefined}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+    >
+      {children}
+      {open && anchorEl && (
+        <Tooltip anchorEl={anchorEl} onClose={hide} placement={placement}>
+          <span id={tipId}>{content}</span>
+        </Tooltip>
+      )}
+    </span>
   );
 }

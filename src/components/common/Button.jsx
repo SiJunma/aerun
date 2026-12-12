@@ -1,5 +1,6 @@
 import React from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
+import { TooltipTrigger } from './Tooltip';
 
 /**
  * Button: Unified button component for the forum.
@@ -30,6 +31,8 @@ import { useI18n } from '../../contexts/I18nProvider';
  * - onClick: handler
  * - children: label
  * - className: additional classes
+ * - tooltip: hover hint (custom Tooltip, never the native title attribute;
+ *   a `title` passed via ...rest is dropped so the OS bubble cannot return)
  * - ...rest: other button attributes
  */
 export const Button = ({
@@ -43,6 +46,9 @@ export const Button = ({
   disabled = false,
   type = 'button',
   onClick,
+  tooltip,
+  // Сознательно выбрасываем: нативный title запрещён, подсказка — через tooltip.
+  title: _title,
   children,
   className = '',
   ...rest
@@ -91,7 +97,7 @@ export const Button = ({
     </>
   );
 
-  return (
+  const button = (
     <button
       type={type}
       className={classNames}
@@ -102,6 +108,10 @@ export const Button = ({
       {content}
     </button>
   );
+
+  // Кастомный тултип вместо нативного title: title из ...rest сознательно
+  // выбрасывается (см. деструктуризацию выше), подсказка идёт через tooltip.
+  return tooltip ? <TooltipTrigger content={tooltip}>{button}</TooltipTrigger> : button;
 };
 
 export default Button;

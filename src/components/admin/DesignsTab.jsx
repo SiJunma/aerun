@@ -35,6 +35,7 @@ import SpinnerUploader from './SpinnerUploader';
 import NavbarLogoUploader from './NavbarLogoUploader';
 import AvatarUploader from '../common/AvatarUploader';
 import CodeEditorField from './CodeEditorField';
+import { TooltipTrigger } from '../common/Tooltip';
 import RawHtml from '../common/RawHtml';
 import ForumSpinner from '../common/ForumSpinner';
 import './DesignsTab.css';
@@ -121,9 +122,9 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
       <div className="ui-actions ui-actions--wide">
         <div className="designs-bg-field__preview">
           {displaySrc ? (
-            <a href={displaySrc} target="_blank" rel="noreferrer" title={t('admin.designs.background_view')}>
+            <TooltipTrigger content={t('admin.designs.background_view')}><a href={displaySrc} target="_blank" rel="noreferrer">
               <img src={displaySrc} alt="" className="designs-bg-field__img" />
-            </a>
+            </a></TooltipTrigger>
           ) : (
             <ImageIcon size={18} aria-hidden="true" />
           )}
@@ -467,6 +468,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   };
 
   const isDefaultTarget = editingTarget?.kind === 'default';
+
+  // Живое превью («Применить» в редакторах кода): превью карточки привязано к
+  // её identity (custom id / default key), превью поверхности 1 — без owner.
+  // Создаваемая карточка (editingTarget null) превью не публикует: цели нет.
+  const previewOwner = editingTarget ? (isDefaultTarget ? editingTarget.key : editingTarget.id) : undefined;
 
   // The LIVE list card is the activation authority: the list summaries are
   // re-fetched after every mutation, while the form's isActive comes from
@@ -1219,6 +1225,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           value={settings?.headerHtml || ''}
           onChange={(val) => setSettings((prev) => ({ ...prev, headerHtml: val }))}
           onValidityChange={setS1ValidityFor('header')}
+          previewTarget="settings:header"
           minHeight="120px"
         />
         <div className="ui-form__group">
@@ -1247,6 +1254,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           value={settings?.customFooterHtml || ''}
           onChange={(val) => setSettings((prev) => ({ ...prev, customFooterHtml: val }))}
           onValidityChange={setS1ValidityFor('footer')}
+          previewTarget="settings:footer"
           minHeight="120px"
         />
         <div className="ui-form__group">
@@ -1400,7 +1408,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <span className="ui-actions ui-actions--wide designs-header__actions">
             <button
               type="button"
-              className="ui-btn ui-btn--secondary"
+              className="ui-btn ui-btn--outlined"
               onClick={() => importInputRef.current?.click()}
               disabled={importing}
             >
@@ -1472,67 +1480,67 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 </p>
 
                 <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className={`ui-btn ui-btn--ghost ui-btn--icon ${
-                      design.isActive ? 'ui-btn--deactivate' : 'ui-btn--activate'
-                    }`}
-                    onClick={() => toggleActivate(design)}
-                    title={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}
-                    aria-label={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}
-                  >
+                  <TooltipTrigger content={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}><button
+ type="button"
+ className={`ui-btn ui-btn--ghost ui-btn--icon ${
+ design.isActive ? 'ui-btn--deactivate' : 'ui-btn--activate'
+ }`}
+ onClick={() => toggleActivate(design)}
+ 
+ aria-label={design.isActive ? t('admin.designs.deactivate') : t('admin.designs.activate')}
+>
                     {design.isActive ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
-                    onClick={() => handlePreview(design.id)}
-                    title={t('admin.designs.preview')}
-                    aria-label={t('admin.designs.preview')}
-                  >
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.preview')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
+ onClick={() => handlePreview(design.id)}
+ 
+ aria-label={t('admin.designs.preview')}
+>
                     <Palette size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon"
-                    onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
-                    title={t('admin.designs.edit')}
-                    aria-label={t('admin.designs.edit')}
-                  >
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.edit')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon"
+ onClick={() => handleOpenDetail({ kind: 'custom', id: design.id, card: design })}
+ 
+ aria-label={t('admin.designs.edit')}
+>
                     <Edit2 size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon"
-                    onClick={() => handleClone(design)}
-                    title={t('admin.designs.clone')}
-                    aria-label={t('admin.designs.clone')}
-                  >
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.clone')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon"
+ onClick={() => handleClone(design)}
+ 
+ aria-label={t('admin.designs.clone')}
+>
                     <Copy size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon"
-                    onClick={() => handleExport(design)}
-                    disabled={exportingId === design.id}
-                    title={t('admin.designs.export')}
-                    aria-label={t('admin.designs.export')}
-                  >
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.export')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon"
+ onClick={() => handleExport(design)}
+ disabled={exportingId === design.id}
+ 
+ aria-label={t('admin.designs.export')}
+>
                     {exportingId === design.id ? (
                       <Loader2 size={16} className="designs-transfer__spinner" aria-hidden="true" />
                     ) : (
                       <Download size={16} aria-hidden="true" />
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--danger"
-                    onClick={() => handleDelete(design)}
-                    title={t('admin.designs.delete')}
-                    aria-label={t('admin.designs.delete')}
-                  >
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.delete')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--danger"
+ onClick={() => handleDelete(design)}
+ 
+ aria-label={t('admin.designs.delete')}
+>
                     <Trash2 size={16} />
-                  </button>
+                  </button></TooltipTrigger>
                 </div>
               </article>
             ))}
@@ -1571,24 +1579,24 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 </div>
 
                 <div className="designs-card__actions" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
-                    onClick={() => handlePreview(card.id)}
-                    title={t('admin.designs.preview')}
-                    aria-label={t('admin.designs.preview')}
-                  >
+                  <TooltipTrigger content={t('admin.designs.preview')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
+ onClick={() => handlePreview(card.id)}
+ 
+ aria-label={t('admin.designs.preview')}
+>
                     <Palette size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--icon"
-                    onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
-                    title={t('admin.designs.edit')}
-                    aria-label={t('admin.designs.edit')}
-                  >
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.edit')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon"
+ onClick={() => handleOpenDetail({ kind: 'default', id: card.id, key: card.key, card })}
+ 
+ aria-label={t('admin.designs.edit')}
+>
                     <Edit2 size={16} />
-                  </button>
+                  </button></TooltipTrigger>
                   <label className="ui-switch">
                     <input
                       type="checkbox"
@@ -1614,7 +1622,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         <div className="designs-detail__header">
           <button
             type="button"
-            className="ui-btn ui-btn--ghost"
+            className="ui-btn ui-btn--outlined"
             onClick={handleCloseDetail}
           >
             <ArrowLeft size={18} aria-hidden="true" />
@@ -1740,6 +1748,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               value={form.headerHtml}
               onChange={(val) => setForm((prev) => ({ ...prev, headerHtml: val }))}
               onValidityChange={setValidity('header')}
+              previewTarget={editingTarget ? 'design:header' : undefined}
+              previewOwner={previewOwner}
               minHeight="120px"
             />
           </OverwriteField>
@@ -1756,6 +1766,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               value={form.customFooterHtml}
               onChange={(val) => setForm((prev) => ({ ...prev, customFooterHtml: val }))}
               onValidityChange={setValidity('footer')}
+              previewTarget={editingTarget ? 'design:footer' : undefined}
+              previewOwner={previewOwner}
               minHeight="120px"
             />
           </OverwriteField>
@@ -1936,6 +1948,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               value={form.css}
               onChange={(val) => setForm((prev) => ({ ...prev, css: val }))}
               onValidityChange={setValidity('css')}
+              previewTarget={editingTarget ? 'design:css' : undefined}
+              previewOwner={previewOwner}
               minHeight="180px"
             />
           </OverwriteField>
@@ -1952,6 +1966,8 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               value={form.js}
               onChange={(val) => setForm((prev) => ({ ...prev, js: val }))}
               onValidityChange={setValidity('js')}
+              previewTarget={editingTarget ? 'design:js' : undefined}
+              previewOwner={previewOwner}
               minHeight="120px"
             />
           </OverwriteField>
@@ -1964,7 +1980,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             <span className="designs-detail__try">
               <button
                 type="button"
-                className="ui-btn ui-btn--secondary"
+                className="ui-btn ui-btn--outlined"
                 onClick={() => handlePreview(editingTarget.id)}
               >
                 {t('admin.designs.preview')}
@@ -1973,14 +1989,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
                 <>
                   <button
                     type="button"
-                    className="ui-btn ui-btn--secondary"
+                    className="ui-btn ui-btn--outlined"
                     onClick={handleSetAsMyTheme}
                   >
                     {t('admin.designs.set_as_my_theme')}
                   </button>
                   <button
                     type="button"
-                    className="ui-btn ui-btn--secondary"
+                    className="ui-btn ui-btn--outlined"
                     onClick={handleSetAsForumDefault}
                   >
                     {t('admin.designs.set_as_forum_default')}
@@ -1991,7 +2007,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           )}
           <button
             type="button"
-            className="ui-btn ui-btn--secondary"
+            className="ui-btn ui-btn--outlined"
             onClick={handleCloseDetail}
           >
             {t('common.cancel')}

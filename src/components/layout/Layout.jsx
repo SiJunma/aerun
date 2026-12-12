@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { X } from 'lucide-react';
 import Navigation from './Navbar';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -122,15 +123,13 @@ const Layout = ({ children }) => {
                   return custom || t('auth.maintenance_banner');
                 })()}
               </span>
-              <button
-                type="button"
-                className="forum-status-banner__dismiss"
-                onClick={dismissMaintenanceBanner}
-                aria-label={t('common.dismiss')}
-                title={t('common.dismiss')}
-              >
+              <TooltipTrigger content={t('common.dismiss')}><button
+ type="button"
+ className="forum-status-banner__dismiss"
+ onClick={dismissMaintenanceBanner}
+ aria-label={t('common.dismiss')}>
                 <X size={16} aria-hidden="true" />
-              </button>
+              </button></TooltipTrigger>
             </div>
           )}
 

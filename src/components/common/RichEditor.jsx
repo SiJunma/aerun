@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle, useCallback } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import ForumModal from './ForumModal';
 import {
   Bold, Italic, Underline, Strikethrough, Link as LinkIcon, Image as ImageIcon,
@@ -567,24 +568,24 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[b]', '[/b]')} title={t('editor.bold')}>
+            <TooltipTrigger content={t('editor.bold')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[b]', '[/b]')}>
               <Bold size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[i]', '[/i]')} title={t('editor.italic')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.italic')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[i]', '[/i]')}>
               <Italic size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[u]', '[/u]')} title={t('editor.underline')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.underline')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[u]', '[/u]')}>
               <Underline size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[s]', '[/s]')} title={t('editor.strikethrough')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.strikethrough')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[s]', '[/s]')}>
               <Strikethrough size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[sup]', '[/sup]')} title={t('editor.superscript')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.superscript')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[sup]', '[/sup]')}>
               <Superscript size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[sub]', '[/sub]')} title={t('editor.subscript')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.subscript')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[sub]', '[/sub]')}>
               <Subscript size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -592,23 +593,23 @@ const RichEditor = forwardRef(({
         if (isOverflow) {
           return (
             <>
-              <button type="button" className="editor-overflow-item" onClick={() => handleUndo()} title={t('editor.undo') + ' (Ctrl+Z)'}>
+              <TooltipTrigger content={t('editor.undo') + ' (Ctrl+Z)'}><button type="button" className="editor-overflow-item" onClick={() => handleUndo()}>
                 <Undo size={16} /> {t('editor.undo')}
-              </button>
-              <button type="button" className="editor-overflow-item" onClick={() => handleRedo()} title={t('editor.redo') + ' (Ctrl+Y)'}>
+              </button></TooltipTrigger>
+              <TooltipTrigger content={t('editor.redo') + ' (Ctrl+Y)'}><button type="button" className="editor-overflow-item" onClick={() => handleRedo()}>
                 <Redo size={16} /> {t('editor.redo')}
-              </button>
+              </button></TooltipTrigger>
             </>
           );
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => handleUndo()} title={t('editor.undo') + ' (Ctrl+Z)'}>
+            <TooltipTrigger content={t('editor.undo') + ' (Ctrl+Z)'}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => handleUndo()}>
               <Undo size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => handleRedo()} title={t('editor.redo') + ' (Ctrl+Y)'}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.redo') + ' (Ctrl+Y)'}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => handleRedo()}>
               <Redo size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -622,9 +623,9 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowSmilesModal(true)} title={t('editor.smiles')}>
+            <TooltipTrigger content={t('editor.smiles')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowSmilesModal(true)}>
               <Smile size={18} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -638,9 +639,9 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowLinkModal(true)} title={t('editor.link')}>
+            <TooltipTrigger content={t('editor.link')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowLinkModal(true)}>
               <LinkIcon size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -672,17 +673,15 @@ const RichEditor = forwardRef(({
           return (
             <>
               <div className="editor-picker" ref={sizePickerRef}>
-                <button
-                  type="button"
-                  className="editor-picker__toggle"
-                  onClick={() => setShowSizePicker(!showSizePicker)}
-                  aria-haspopup="listbox"
-                  aria-expanded={showSizePicker}
-                  title={t('editor.font_size')}
-                >
+                <TooltipTrigger content={t('editor.font_size')}><button
+ type="button"
+ className="editor-picker__toggle"
+ onClick={() => setShowSizePicker(!showSizePicker)}
+ aria-haspopup="listbox"
+ aria-expanded={showSizePicker}>
                   <ALargeSmall size={16} />
                   <span className="editor-picker__toggle-label">{t('editor.large_text')}</span>
-                </button>
+                </button></TooltipTrigger>
                 {showSizePicker && (
                   <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
                     {sizeOptions.map(opt => (
@@ -703,17 +702,15 @@ const RichEditor = forwardRef(({
                 )}
               </div>
               <div className="editor-picker" ref={colorPickerRef}>
-                <button
-                  type="button"
-                  className="editor-picker__toggle"
-                  onClick={() => setShowColorPicker(!showColorPicker)}
-                  aria-haspopup="listbox"
-                  aria-expanded={showColorPicker}
-                  title={t('editor.font_color')}
-                >
+                <TooltipTrigger content={t('editor.font_color')}><button
+ type="button"
+ className="editor-picker__toggle"
+ onClick={() => setShowColorPicker(!showColorPicker)}
+ aria-haspopup="listbox"
+ aria-expanded={showColorPicker}>
                   <Palette size={16} />
                   <span className="editor-picker__toggle-label">{t('editor.text_color')}</span>
-                </button>
+                </button></TooltipTrigger>
                 {showColorPicker && (
                   <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
                     {colorOptions.map(opt => (
@@ -740,16 +737,14 @@ const RichEditor = forwardRef(({
         return (
           <div className="editor-toolbar-group">
             <div className="editor-picker" ref={sizePickerRef}>
-              <button
-                type="button"
-                className="editor-picker__toggle"
-                onClick={() => setShowSizePicker(!showSizePicker)}
-                aria-haspopup="listbox"
-                aria-expanded={showSizePicker}
-                title={t('editor.font_size')}
-              >
+              <TooltipTrigger content={t('editor.font_size')}><button
+ type="button"
+ className="editor-picker__toggle"
+ onClick={() => setShowSizePicker(!showSizePicker)}
+ aria-haspopup="listbox"
+ aria-expanded={showSizePicker}>
                 <ALargeSmall size={16} />
-              </button>
+              </button></TooltipTrigger>
               {showSizePicker && (
                 <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
                   {sizeOptions.map(opt => (
@@ -770,16 +765,14 @@ const RichEditor = forwardRef(({
               )}
             </div>
             <div className="editor-picker" ref={colorPickerRef}>
-              <button
-                type="button"
-                className="editor-picker__toggle"
-                onClick={() => setShowColorPicker(!showColorPicker)}
-                aria-haspopup="listbox"
-                aria-expanded={showColorPicker}
-                title={t('editor.font_color')}
-              >
+              <TooltipTrigger content={t('editor.font_color')}><button
+ type="button"
+ className="editor-picker__toggle"
+ onClick={() => setShowColorPicker(!showColorPicker)}
+ aria-haspopup="listbox"
+ aria-expanded={showColorPicker}>
                 <Palette size={16} />
-              </button>
+              </button></TooltipTrigger>
               {showColorPicker && (
                 <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
                   {colorOptions.map(opt => (
@@ -823,15 +816,15 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[align=left]', '[/align]')} title={t('editor.align_left')}>
+            <TooltipTrigger content={t('editor.align_left')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[align=left]', '[/align]')}>
               <AlignLeft size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[align=center]', '[/align]')} title={t('editor.align_center')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.align_center')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[align=center]', '[/align]')}>
               <AlignCenter size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[align=right]', '[/align]')} title={t('editor.align_right')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.align_right')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[align=right]', '[/align]')}>
               <AlignRight size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -859,21 +852,21 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[quote]', '[/quote]')} title={t('editor.quote')}>
+            <TooltipTrigger content={t('editor.quote')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[quote]', '[/quote]')}>
               <Quote size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openSpoilerModal} title={t('editor.spoiler')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.spoiler')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openSpoilerModal}>
               <Clapperboard size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openAbbrModal} title={t('editor.abbreviation')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.abbreviation')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openAbbrModal}>
               <HelpCircle size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[code]', '[/code]')} title={t('editor.code_block')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.code_block')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[code]', '[/code]')}>
               <Code size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[html]', '[/html]')} title="HTML">
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={"HTML"}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[html]', '[/html]')}>
               <CodeXml size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -892,12 +885,12 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowImageModal(true)} title={t('editor.image')}>
+            <TooltipTrigger content={t('editor.image')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowImageModal(true)}>
               <ImageIcon size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[video]', '[/video]')} title={t('editor.video')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.video')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[video]', '[/video]')}>
               <Youtube size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -929,25 +922,25 @@ const RichEditor = forwardRef(({
         }
         return (
           <div className="editor-toolbar-group">
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowColumnsModal(true)} title={t('editor.columns')}>
+            <TooltipTrigger content={t('editor.columns')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowColumnsModal(true)}>
               <Columns size={16} />
-            </Button>
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openTableModal} title={t('editor.table')}>
+            </Button></TooltipTrigger>
+            <TooltipTrigger content={t('editor.table')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openTableModal}>
               <TableIcon size={16} />
-            </Button>
+            </Button></TooltipTrigger>
             {showHide && (
-              <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openHideModal} title={t('editor.hide')}>
+              <TooltipTrigger content={t('editor.hide')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={openHideModal}>
                 <EyeOff size={16} />
-              </Button>
+              </Button></TooltipTrigger>
             )}
             {showDice && !isEdit && (
-              <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowDiceModal(true)} title={t('editor.roll_dice')}>
+              <TooltipTrigger content={t('editor.roll_dice')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => setShowDiceModal(true)}>
                 <Dices size={16} />
-              </Button>
+              </Button></TooltipTrigger>
             )}
-            <Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[hr]', '')} title={t('editor.hr')}>
+            <TooltipTrigger content={t('editor.hr')}><Button variant="ghost" iconOnly className="editor-toolbar-btn" onClick={() => insertText('[hr]', '')}>
               <Minus size={16} />
-            </Button>
+            </Button></TooltipTrigger>
           </div>
         );
 
@@ -1039,27 +1032,23 @@ const RichEditor = forwardRef(({
           <>
             {visibleGroupIds.length > 0 && <div className="editor-toolbar-divider"></div>}
             {isMobile ? (
-              <Button
-                variant="ghost"
-                iconOnly
-                className="editor-more-tools-btn"
-                onClick={() => setShowMoreToolsModal(true)}
-                title={t('editor.additional_formatting_title')}
-              >
+              <TooltipTrigger content={t('editor.additional_formatting_title')}><Button
+ variant="ghost"
+ iconOnly
+ className="editor-more-tools-btn"
+ onClick={() => setShowMoreToolsModal(true)}>
                 <MoreHorizontal size={18} />
-              </Button>
+              </Button></TooltipTrigger>
             ) : (
               <div className="editor-picker" ref={desktopOverflowRef}>
-                <button
-                  type="button"
-                  className="editor-overflow-toggle"
-                  onClick={() => setShowDesktopOverflow(!showDesktopOverflow)}
-                  aria-haspopup="listbox"
-                  aria-expanded={showDesktopOverflow}
-                  title={t('editor.additional_formatting_title')}
-                >
+                <TooltipTrigger content={t('editor.additional_formatting_title')}><button
+ type="button"
+ className="editor-overflow-toggle"
+ onClick={() => setShowDesktopOverflow(!showDesktopOverflow)}
+ aria-haspopup="listbox"
+ aria-expanded={showDesktopOverflow}>
                   <MoreHorizontal size={18} />
-                </button>
+                </button></TooltipTrigger>
                 {showDesktopOverflow && (
                   <div
                     className="editor-overflow-menu"

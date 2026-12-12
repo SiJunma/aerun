@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import ReactDOM from 'react-dom';
 import { Clock, RefreshCw, Search, X } from 'lucide-react';
 import { useReactions } from '../../contexts/ReactionsProvider';
@@ -234,34 +235,30 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
         aria-label={t('reactions.picker_title')}
       >
         <div className="reaction-picker__tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!normalizedQuery && activeTab === 'recent'}
-            className={`reaction-picker__tab ${!normalizedQuery && activeTab === 'recent' ? 'is-active' : ''}`}
-            title={t('reactions.recent')}
-            aria-label={t('reactions.recent')}
-            onClick={() => handleSelectTab('recent')}
-          >
+          <TooltipTrigger content={t('reactions.recent')}><button
+ type="button"
+ role="tab"
+ aria-selected={!normalizedQuery && activeTab === 'recent'}
+ className={`reaction-picker__tab ${!normalizedQuery && activeTab === 'recent' ? 'is-active' : ''}`}
+ aria-label={t('reactions.recent')}
+ onClick={() => handleSelectTab('recent')}>
             <Clock size={16} />
-          </button>
+          </button></TooltipTrigger>
           {reactionGroups.map((grp) => {
             const grpItems = itemsByGroup.get(grp.id) || [];
             if (grpItems.length === 0) return null;
             const grpName = localizedText(grp.name, lang) || grp.slug;
             return (
-              <button
-                key={grp.id}
-                type="button"
-                role="tab"
-                aria-selected={!normalizedQuery && activeTab === grp.slug}
-                className={`reaction-picker__tab ${!normalizedQuery && activeTab === grp.slug ? 'is-active' : ''}`}
-                title={grpName}
-                aria-label={grpName}
-                onClick={() => handleSelectTab(grp.slug)}
-              >
+              <TooltipTrigger content={grpName}><button
+ key={grp.id}
+ type="button"
+ role="tab"
+ aria-selected={!normalizedQuery && activeTab === grp.slug}
+ className={`reaction-picker__tab ${!normalizedQuery && activeTab === grp.slug ? 'is-active' : ''}`}
+ aria-label={grpName}
+ onClick={() => handleSelectTab(grp.slug)}>
                 <span>{grp.icon || '✨'}</span>
-              </button>
+              </button></TooltipTrigger>
             );
           })}
           <button

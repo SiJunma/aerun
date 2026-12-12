@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { TooltipTrigger } from '../components/common/Tooltip';
 import { Row, Col, Form, Button, Table, Badge, Dropdown } from 'react-bootstrap';
 import { useI18n } from '../contexts/I18nProvider';
 import { useSearchParams, Link } from 'react-router-dom';
@@ -3041,17 +3042,15 @@ const AdminPage = () => {
           <div className="ui-card__body">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <h5 className="mb-0">{t('admin.audit.title')}</h5>
-              <Button
-                variant="outline-secondary"
-                size="sm"
-                className="d-flex align-items-center gap-1"
-                onClick={triggerAuditReload}
-                disabled={loadingAudit}
-                title={t('admin.audit.refresh') || 'Refresh'}
-              >
+              <TooltipTrigger content={t('admin.audit.refresh') || 'Refresh'}><Button
+ variant="outline-secondary"
+ size="sm"
+ className="d-flex align-items-center gap-1"
+ onClick={triggerAuditReload}
+ disabled={loadingAudit}>
                 <RefreshCw size={14} className={loadingAudit ? 'spin' : ''} />
                 <span>{t('admin.audit.refresh') || 'Refresh'}</span>
-              </Button>
+              </Button></TooltipTrigger>
             </div>
 
             {/* Toolbar */}

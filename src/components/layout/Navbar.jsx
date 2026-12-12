@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -286,16 +287,14 @@ const Navigation = () => {
           {settings?.maintenanceMode && (
             /* The chip is the banner's way back: clicking it re-shows the
                dismissed banner (Layout owns the flag + storage). */
-            <button
-              type="button"
-              className="forum-maintenance-badge forum-maintenance-badge--button"
-              onClick={() => window.dispatchEvent(new Event(MAINTENANCE_BANNER_SHOW_EVENT))}
-              title={t('navbar.maintenance_show_banner')}
-              aria-label={t('navbar.maintenance_show_banner')}
-            >
+            <TooltipTrigger content={t('navbar.maintenance_show_banner')}><button
+ type="button"
+ className="forum-maintenance-badge forum-maintenance-badge--button"
+ onClick={() => window.dispatchEvent(new Event(MAINTENANCE_BANNER_SHOW_EVENT))}
+ aria-label={t('navbar.maintenance_show_banner')}>
               <span className="maintenance-pulse-dot"></span>
               {t('navbar.maintenance')}
-            </button>
+            </button></TooltipTrigger>
           )}
 
           {/* Notifications bell */}

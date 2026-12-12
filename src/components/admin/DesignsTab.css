@@ -219,6 +219,15 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
+  /* Кнопки (Beautify/Применить) не липнут к редактору снизу. */
+  margin-bottom: 0.5rem;
+}
+
+.designs-code-field__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .designs-code-field__editor {

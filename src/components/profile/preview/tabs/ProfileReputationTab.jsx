@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from '../../../common/Tooltip';
 import { Link } from 'react-router-dom';
 import { Lock, TrendingUp, MessageSquare, User, Settings, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
@@ -151,9 +152,9 @@ const ProfileReputationTab = ({
 
           <div className={`profile-rep-head ${hasAnyDeleteCol ? 'profile-rep-head--actions' : ''}`}>
             <span>{t('profile.rep_date')}</span>
-            <span className="profile-rep-cell--center" title={t('profile.vote_type')}>
+            <TooltipTrigger content={t('profile.vote_type')}><span className="profile-rep-cell--center">
               {t('profile.reputation_type_col')}
-            </span>
+            </span></TooltipTrigger>
             <span>{t('profile.rep_from')}</span>
             <span>{t('profile.rep_comment')}</span>
             {hasAnyDeleteCol && <span />}
@@ -303,29 +304,25 @@ const ProfileReputationTab = ({
                       {(canEditRepComment(log) || canDeleteRepComment(log)) && (
                         <div className="ui-actions profile-rep-comment-actions">
                           {canEditRepComment(log) && (
-                            <button
-                              type="button"
-                              className="ui-btn ui-btn--ghost ui-btn--icon"
-                              onClick={() => {
-                                setEditLogComment(log.comment || '');
-                                setEditingLogId(log.id);
-                              }}
-                              title={t('profile.edit_comment')}
-                              aria-label={t('profile.edit_comment')}
-                            >
+                            <TooltipTrigger content={t('profile.edit_comment')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon"
+ onClick={() => {
+ setEditLogComment(log.comment || '');
+ setEditingLogId(log.id);
+ }}
+ aria-label={t('profile.edit_comment')}>
                               <Settings size={14} />
-                            </button>
+                            </button></TooltipTrigger>
                           )}
                           {log.comment && canDeleteRepComment(log) && (
-                            <button
-                              type="button"
-                              className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--icon"
-                              onClick={() => onDeleteLogComment(log)}
-                              title={t('profile.delete_comment')}
-                              aria-label={t('profile.delete_comment')}
-                            >
+                            <TooltipTrigger content={t('profile.delete_comment')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--icon"
+ onClick={() => onDeleteLogComment(log)}
+ aria-label={t('profile.delete_comment')}>
                               <Trash2 size={14} />
-                            </button>
+                            </button></TooltipTrigger>
                           )}
                         </div>
                       )}
@@ -337,15 +334,13 @@ const ProfileReputationTab = ({
                 {hasAnyDeleteCol && (
                   <div className="profile-rep-cell profile-rep-cell--end profile-rep-cell--delete">
                     {rowDeletable && (
-                      <button
-                        type="button"
-                        className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--icon"
-                        title={t('profile.rep_delete')}
-                        aria-label={t('profile.rep_delete')}
-                        onClick={() => onDeleteRepLog(log)}
-                      >
+                      <TooltipTrigger content={t('profile.rep_delete')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--danger ui-btn--icon"
+ aria-label={t('profile.rep_delete')}
+ onClick={() => onDeleteRepLog(log)}>
                         <Trash2 size={14} />
-                      </button>
+                      </button></TooltipTrigger>
                     )}
                   </div>
                 )}

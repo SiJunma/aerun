@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { Link } from 'react-router-dom';
 import { Heart, ThumbsDown, User as UserIcon, RefreshCw, Award, Smile } from 'lucide-react';
 import Button from './Button';
@@ -299,22 +300,20 @@ const PostVotersModal = ({
                   const imgUrl = resolveReactionUrl(grp.image_url);
                   const label = grp.label?.[lang] || grp.label?.en || grp.label?.ru || grp.key;
                   return (
-                    <button
-                      key={grp.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      title={label}
-                      className={`post-reactions-chip ${isActive ? 'is-active' : ''}`}
-                      onClick={() => setSelectedReactionKey(grp.key)}
-                    >
+                    <TooltipTrigger content={label}><button
+ key={grp.key}
+ type="button"
+ role="tab"
+ aria-selected={isActive}
+ className={`post-reactions-chip ${isActive ? 'is-active' : ''}`}
+ onClick={() => setSelectedReactionKey(grp.key)}>
                       {imgUrl ? (
                         <img src={imgUrl} alt={label} className="post-reactions-chip__img" />
                       ) : (
                         <span className="post-reactions-chip__emoji">{grp.emoji || grp.key}</span>
                       )}
                       <span className="post-reactions-chip__count">{grp.count}</span>
-                    </button>
+                    </button></TooltipTrigger>
                   );
                 })}
               </div>

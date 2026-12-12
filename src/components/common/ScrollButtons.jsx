@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { ArrowUp, ArrowDown } from 'lucide-react';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 import './ScrollButtons.css';
@@ -81,14 +82,12 @@ const ScrollButtons = () => {
             exit={{ opacity: 0, y: 10, scale: 0.9 }}
             transition={{ duration: 0.2 }}
           >
-            <button
-              type="button"
-              className="scroll-edge-btn"
-              onClick={scrollToTop}
-              title="Scroll to top"
-            >
+            <TooltipTrigger content={"Scroll to top"}><button
+ type="button"
+ className="scroll-edge-btn"
+ onClick={scrollToTop}>
               <ArrowUp size={18} />
-            </button>
+            </button></TooltipTrigger>
           </Motion.div>
         )}
       </AnimatePresence>
@@ -101,14 +100,12 @@ const ScrollButtons = () => {
             exit={{ opacity: 0, y: -10, scale: 0.9 }}
             transition={{ duration: 0.2 }}
           >
-            <button
-              type="button"
-              className="scroll-edge-btn"
-              onClick={scrollToBottom}
-              title="Scroll to bottom"
-            >
+            <TooltipTrigger content={"Scroll to bottom"}><button
+ type="button"
+ className="scroll-edge-btn"
+ onClick={scrollToBottom}>
               <ArrowDown size={18} />
-            </button>
+            </button></TooltipTrigger>
           </Motion.div>
         )}
       </AnimatePresence>

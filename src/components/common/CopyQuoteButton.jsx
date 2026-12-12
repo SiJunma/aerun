@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { Copy } from 'lucide-react';
 import { buildPostQuoteText } from '../../utils/quote';
 
@@ -37,15 +38,13 @@ export default function CopyQuoteButton({
   };
 
   return (
-    <button
-      type="button"
-      className="footer-link footer-link--quote footer-link--icon"
-      onClick={handleCopyQuote}
-      title={t?.('forum.copy_quote_action') || 'Copy for quote'}
-      aria-label={t?.('forum.copy_quote_action') || 'Copy for quote'}
-    >
+    <TooltipTrigger content={t?.('forum.copy_quote_action') || 'Copy for quote'}><button
+ type="button"
+ className="footer-link footer-link--quote footer-link--icon"
+ onClick={handleCopyQuote}
+ aria-label={t?.('forum.copy_quote_action') || 'Copy for quote'}>
       <Copy size={16} aria-hidden="true" />
       <span className="footer-link__label">{t?.('forum.copy_quote_action') || 'Copy for quote'}</span>
-    </button>
+    </button></TooltipTrigger>
   );
 }

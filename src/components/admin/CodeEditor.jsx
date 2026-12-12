@@ -5,9 +5,10 @@ import { javascript } from '@codemirror/lang-javascript';
 import { html } from '@codemirror/lang-html';
 import { indentUnit } from '@codemirror/language';
 import beautify from 'js-beautify';
-import { Wand2 } from 'lucide-react';
+import { Wand2, Play } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import { TooltipTrigger } from '../common/Tooltip';
 
 const BEAUTIFY_OPTIONS = {
   indent_size: 2,
@@ -95,6 +96,7 @@ const CodeEditor = ({
   onChange,
   label,
   onBeautify,
+  onApplyPreview,
   error,
   placeholder = '',
   minHeight = '140px',
@@ -144,6 +146,13 @@ const CodeEditor = ({
     }
   };
 
+  // «Применить»: форс-применение текущего текста на клиенте (живое превью
+  // поверх сохранённого кода, во всех вкладках). Пустой редактор = сброс
+  // превью к сохранённому значению — это делает сам стор.
+  const handleApplyClick = () => {
+    if (onApplyPreview) onApplyPreview(value || '');
+  };
+
   const errorMessage = typeof error === 'string' ? error : error?.message;
   const severity = typeof error === 'object' && error?.severity ? error.severity : 'error';
 
@@ -157,14 +166,27 @@ const CodeEditor = ({
         <label className="ui-form__label" htmlFor={id}>
           {label}
         </label>
-        <button
-          type="button"
-          className="ui-btn ui-btn--secondary ui-btn--sm"
-          onClick={handleBeautifyClick}
-        >
-          <Wand2 size={15} />
-          <span>{t('admin.designs.beautify')}</span>
-        </button>
+        <span className="designs-code-field__actions">
+          {onApplyPreview && (
+            <TooltipTrigger content={t('admin.designs.apply_preview_hint')}><button
+ type="button"
+ className="ui-btn ui-btn--primary ui-btn--sm"
+ onClick={handleApplyClick}
+ 
+>
+              <Play size={15} />
+              <span>{t('admin.designs.apply_preview')}</span>
+            </button></TooltipTrigger>
+          )}
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary ui-btn--sm"
+            onClick={handleBeautifyClick}
+          >
+            <Wand2 size={15} />
+            <span>{t('admin.designs.beautify')}</span>
+          </button>
+        </span>
       </div>
 
       <div className="designs-code-field__editor" id={id}>

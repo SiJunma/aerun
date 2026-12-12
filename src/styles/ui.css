@@ -184,6 +184,16 @@
   gap: 1rem;
 }
 
+/* ── Tooltip host (`.ui-tooltip-host` via [data-tooltip-host]) ─────────────── */
+/* TooltipTrigger wraps its child in this span: the hover/focus events bubble
+   up from the child, and the bubble anchors to the host's rect. inline-flex
+   keeps block children (divs in reputation cells) and inline buttons from
+   gaining a stray line box; it must never carry margins of its own. */
+[data-tooltip-host] {
+  display: inline-flex;
+  max-width: 100%;
+}
+
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
 
 .ui-btn {
@@ -251,6 +261,24 @@
   background-color: var(--block-bg);
   color: var(--text-color);
   border-color: var(--primary-color);
+}
+
+/* Outlined (the .forum-view-back look): бордер и текст --secondary-color,
+   hover — заливка тем же цветом. Для кнопок, стоящих ПРЯМО на фоне страницы
+   (шапки, футеры, ряды действий): прозрачный --secondary с бледным
+   --border-color там почти не виден. Внутри карточек/форм остаётся
+   --secondary. Токены — те же, что у форумного backs ссылки. */
+.ui-btn--outlined {
+  background-color: transparent;
+  border-color: var(--secondary-color);
+  color: var(--secondary-color);
+}
+
+.ui-btn--outlined:hover:not(:disabled),
+.ui-btn--outlined:focus-visible:not(:disabled) {
+  background-color: var(--secondary-color);
+  border-color: var(--secondary-color);
+  color: var(--forum-view-btn-ghost-hover-text, #ffffff);
 }
 
 .ui-btn--activate:hover:not(:disabled) {

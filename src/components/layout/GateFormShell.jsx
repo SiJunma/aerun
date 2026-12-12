@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthProvider';
 import TermsConsent from '../auth/TermsConsent';
 import { resolveGatePageConfig } from '../../utils/gatePages';
+import { useCodePreview, previewValueFor } from '../../utils/codePreview';
 
 /**
  * GateFormShell — the ONE shared form wrapper for the gate pages and the
@@ -77,9 +78,18 @@ const GateFormShell = ({
   const layout = cfg.layout || (imageUrl ? 'split' : 'centered');
   const imagePosition = cfg.imagePosition === 'left' ? 'left' : 'right';
   const imageBroken = brokenForUrl !== null && brokenForUrl === imageUrl;
-  const customCss = cfg.customCss || '';
-  const customJs = cfg.customJs || '';
-  const customHtml = cfg.customHtml || '';
+  // Живое превью («Применить» в админке страниц входа) поверх разрешённого
+  // конфига: своя страница в приоритете, иначе превью default-слоя (та же
+  // цепочка наследования, что у сохранённых значений).
+  const previewCss = useCodePreview(`gate:${page}:css`);
+  const previewJs = useCodePreview(`gate:${page}:js`);
+  const previewHtml = useCodePreview(`gate:${page}:html`);
+  const previewDefaultCss = useCodePreview('gate:default:css');
+  const previewDefaultJs = useCodePreview('gate:default:js');
+  const previewDefaultHtml = useCodePreview('gate:default:html');
+  const customCss = previewValueFor(previewCss, null) ?? previewValueFor(previewDefaultCss, null) ?? (cfg.customCss || '');
+  const customJs = previewValueFor(previewJs, null) ?? previewValueFor(previewDefaultJs, null) ?? (cfg.customJs || '');
+  const customHtml = previewValueFor(previewHtml, null) ?? previewValueFor(previewDefaultHtml, null) ?? (cfg.customHtml || '');
 
   // Custom CSS/JS for THIS page only (same trust model as the design JS:
   // admin-authored, executed as-is). Injected by DOM nodes this component

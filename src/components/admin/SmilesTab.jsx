@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import {
   Download,
   PackagePlus,
@@ -861,28 +862,24 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                         </span>
                       </button>
                       <div className="ui-actions">
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
-                          draggable
-                          onDragStart={(e) => handleGroupDragStart(e, group.id)}
-                          onDragOver={(e) => handleGroupDragOver(e, idx)}
-                          onDragLeave={handleGroupDragLeave}
-                          onDrop={(e) => handleGroupDrop(e, idx)}
-                          onDragEnd={handleGroupDragEnd}
-                          title={t('admin.smiles.drag_to_reorder')}
-                          aria-label={t('admin.smiles.drag_to_reorder')}
-                        >
+                        <TooltipTrigger content={t('admin.smiles.drag_to_reorder')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
+ draggable
+ onDragStart={(e) => handleGroupDragStart(e, group.id)}
+ onDragOver={(e) => handleGroupDragOver(e, idx)}
+ onDragLeave={handleGroupDragLeave}
+ onDrop={(e) => handleGroupDrop(e, idx)}
+ onDragEnd={handleGroupDragEnd}
+ aria-label={t('admin.smiles.drag_to_reorder')}>
                           <GripVertical size={16} aria-hidden="true" />
-                        </button>
+                        </button></TooltipTrigger>
                       </div>
                     </div>
 
                     <div className="ui-actions smiles-admin-group-controls">
-                      <label
-                        className={`ui-switch${isLastEnabled ? ' ui-switch--disabled' : ''}`}
-                        title={isLastEnabled ? t('admin.smiles.min_enabled_hint') : undefined}
-                      >
+                      <TooltipTrigger content={isLastEnabled ? t('admin.smiles.min_enabled_hint') : undefined}><label
+ className={`ui-switch${isLastEnabled ? ' ui-switch--disabled' : ''}`}>
                         <input
                           type="checkbox"
                           className="ui-switch__input"
@@ -891,28 +888,24 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                           onChange={() => handleToggleGroupEnabled(group)}
                         />
                         <span>{t('admin.smiles.enabled_label')}</span>
-                      </label>
+                      </label></TooltipTrigger>
                       <div className="ui-actions">
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--secondary ui-btn--icon"
-                          onClick={() => handleOpenRenameGroup(group)}
-                          disabled={busy}
-                          title={t('admin.smiles.rename')}
-                          aria-label={t('admin.smiles.rename')}
-                        >
+                        <TooltipTrigger content={t('admin.smiles.rename')}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--icon"
+ onClick={() => handleOpenRenameGroup(group)}
+ disabled={busy}
+ aria-label={t('admin.smiles.rename')}>
                           <Pencil size={14} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--danger ui-btn--icon"
-                          onClick={() => handleDeleteGroup(group)}
-                          disabled={busy || isLastEnabled}
-                          title={isLastEnabled ? t('admin.smiles.min_enabled_hint') : t('admin.smiles.delete')}
-                          aria-label={t('admin.smiles.delete')}
-                        >
+                        </button></TooltipTrigger>
+                        <TooltipTrigger content={isLastEnabled ? t('admin.smiles.min_enabled_hint') : t('admin.smiles.delete')}><button
+ type="button"
+ className="ui-btn ui-btn--danger ui-btn--icon"
+ onClick={() => handleDeleteGroup(group)}
+ disabled={busy || isLastEnabled}
+ aria-label={t('admin.smiles.delete')}>
                           <Trash2 size={14} aria-hidden="true" />
-                        </button>
+                        </button></TooltipTrigger>
                       </div>
                     </div>
                   </div>
@@ -1030,9 +1023,9 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                               loading="lazy"
                             />
                           </div>
-                          <span className="smiles-admin-item-code" title={item.code}>
+                          <TooltipTrigger content={item.code}><span className="smiles-admin-item-code">
                             {item.code}
-                          </span>
+                          </span></TooltipTrigger>
                           <div className="smiles-admin-item-footer">
                             <label className="ui-switch">
                               <input
@@ -1044,49 +1037,41 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                               />
                             </label>
                             <div className="ui-actions">
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
-                                draggable
-                                onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
-                                onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
-                                onDragLeave={handleItemDragLeave}
-                                onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
-                                onDragEnd={handleItemDragEnd}
-                                title={t('admin.smiles.drag_to_reorder')}
-                                aria-label={t('admin.smiles.drag_to_reorder')}
-                              >
+                              <TooltipTrigger content={t('admin.smiles.drag_to_reorder')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
+ draggable
+ onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
+ onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
+ onDragLeave={handleItemDragLeave}
+ onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
+ onDragEnd={handleItemDragEnd}
+ aria-label={t('admin.smiles.drag_to_reorder')}>
                                 <GripVertical size={16} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--secondary ui-btn--icon"
-                                onClick={() => handleOpenEditItem(item)}
-                                title={t('admin.smiles.edit_item_title')}
-                                aria-label={t('admin.smiles.edit_item_title')}
-                              >
+                              </button></TooltipTrigger>
+                              <TooltipTrigger content={t('admin.smiles.edit_item_title')}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--icon"
+ onClick={() => handleOpenEditItem(item)}
+ aria-label={t('admin.smiles.edit_item_title')}>
                                 <Pencil size={14} aria-hidden="true" />
-                              </button>
+                              </button></TooltipTrigger>
                               {onAddSmileToReactions && (
-                                <button
-                                  type="button"
-                                  className="ui-btn ui-btn--secondary ui-btn--icon"
-                                  onClick={() => onAddSmileToReactions(item)}
-                                  title={t('admin.smiles.add_to_reactions')}
-                                  aria-label={t('admin.smiles.add_to_reactions')}
-                                >
+                                <TooltipTrigger content={t('admin.smiles.add_to_reactions')}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--icon"
+ onClick={() => onAddSmileToReactions(item)}
+ aria-label={t('admin.smiles.add_to_reactions')}>
                                   <SmilePlus size={14} aria-hidden="true" />
-                                </button>
+                                </button></TooltipTrigger>
                               )}
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--danger ui-btn--icon"
-                                onClick={() => handleDeleteItem(item)}
-                                title={t('admin.smiles.delete')}
-                                aria-label={t('admin.smiles.delete')}
-                              >
+                              <TooltipTrigger content={t('admin.smiles.delete')}><button
+ type="button"
+ className="ui-btn ui-btn--danger ui-btn--icon"
+ onClick={() => handleDeleteItem(item)}
+ aria-label={t('admin.smiles.delete')}>
                                 <Trash2 size={14} aria-hidden="true" />
-                              </button>
+                              </button></TooltipTrigger>
                             </div>
                           </div>
                         </article>

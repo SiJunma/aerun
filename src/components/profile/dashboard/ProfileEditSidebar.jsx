@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { TooltipTrigger } from '../../common/Tooltip';
 import {
   Eye,
   User,
@@ -141,23 +142,21 @@ const ProfileEditSidebar = ({
                   const itemTitle = t(item.title);
 
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`ui-nav-item ${isActive ? 'ui-nav-item--active is-active' : ''}`}
-                      data-tab={item.path}
-                      onClick={() => handleItemClick(item.path)}
-                      aria-current={isActive ? 'page' : undefined}
-                      title={isCollapsedMode ? itemTitle : undefined}
-                      aria-label={isCollapsedMode ? itemTitle : undefined}
-                    >
+                    <TooltipTrigger content={isCollapsedMode ? itemTitle : undefined}><button
+ key={item.id}
+ type="button"
+ className={`ui-nav-item ${isActive ? 'ui-nav-item--active is-active' : ''}`}
+ data-tab={item.path}
+ onClick={() => handleItemClick(item.path)}
+ aria-current={isActive ? 'page' : undefined}
+ aria-label={isCollapsedMode ? itemTitle : undefined}>
                       <span className="ui-nav-item__icon">
                         <NavIcon name={item.icon} size={18} />
                       </span>
                       {!isCollapsedMode && (
                         <span className="ui-truncate ui-nav-item__label">{itemTitle}</span>
                       )}
-                    </button>
+                    </button></TooltipTrigger>
                   );
                 })}
               </div>
@@ -177,15 +176,13 @@ const ProfileEditSidebar = ({
         }`}
       >
         <div className="ui-sidebar__header">
-          <button
-            type="button"
-            className="ui-sidebar__toggle-btn"
-            onClick={onToggleCollapse}
-            title={collapsed ? t('common.expand') : t('common.collapse')}
-            aria-label={collapsed ? t('common.expand') : t('common.collapse')}
-          >
+          <TooltipTrigger content={collapsed ? t('common.expand') : t('common.collapse')}><button
+ type="button"
+ className="ui-sidebar__toggle-btn"
+ onClick={onToggleCollapse}
+ aria-label={collapsed ? t('common.expand') : t('common.collapse')}>
             <Menu size={20} />
-          </button>
+          </button></TooltipTrigger>
           {!collapsed && (
             <h2 className="ui-sidebar__title">{sidebarTitle}</h2>
           )}

@@ -270,7 +270,7 @@ export default function VisitsTab() {
             <button
               key={p.id}
               type="button"
-              className={periodMode === p.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--secondary ui-btn--sm'}
+              className={periodMode === p.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--outlined ui-btn--sm'}
               onClick={() => {
                 setPeriodMode(p.id);
                 setVisitsPage(1);
@@ -642,7 +642,7 @@ export default function VisitsTab() {
                 <button
                   key={st.id}
                   type="button"
-                  className={bansStatus === st.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--secondary ui-btn--sm'}
+                  className={bansStatus === st.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--outlined ui-btn--sm'}
                   onClick={() => {
                     setBansStatus(st.id);
                     setBansPage(1);
@@ -690,7 +690,7 @@ export default function VisitsTab() {
                             {b.is_active ? (
                               <button
                                 type="button"
-                                className="ui-btn ui-btn--secondary ui-btn--sm"
+                                className="ui-btn ui-btn--outlined ui-btn--sm"
                                 disabled={unbanningId === b.id}
                                 onClick={() => handleUnbanRow(b.id)}
                               >

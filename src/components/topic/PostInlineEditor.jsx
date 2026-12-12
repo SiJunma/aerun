@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Keyboard } from 'lucide-react';
 import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
@@ -125,18 +126,16 @@ export const PostInlineEditor = ({
             </span>
           )}
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="topic-btn--hotkeys topic-reply__help-btn"
-            onClick={() => editorRef.current?.openHotkeysModal()}
-            title={t('forum.hotkeys')}
-            aria-label={t('forum.hotkeys')}
-            leftIcon={<Keyboard size={16} />}
-          >
+          <TooltipTrigger content={t('forum.hotkeys')}><Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ className="topic-btn--hotkeys topic-reply__help-btn"
+ onClick={() => editorRef.current?.openHotkeysModal()}
+ aria-label={t('forum.hotkeys')}
+ leftIcon={<Keyboard size={16} />}>
             {t('forum.help') || 'Help'}
-          </Button>
+          </Button></TooltipTrigger>
         </div>
 
         <RichEditor

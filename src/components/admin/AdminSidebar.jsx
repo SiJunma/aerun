@@ -1,4 +1,5 @@
 import React, { Fragment, useCallback, useMemo, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Offcanvas, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import {
   Users,
@@ -266,15 +267,13 @@ const AdminSidebar = ({
         }`}
       >
         <div className="ui-sidebar__header">
-          <button
-            type="button"
-            className="ui-sidebar__toggle-btn"
-            onClick={onToggleCollapse}
-            title={collapsed ? t('common.expand') || 'Expand' : t('common.collapse') || 'Collapse'}
-            aria-label={collapsed ? t('common.expand') || 'Expand' : t('common.collapse') || 'Collapse'}
-          >
+          <TooltipTrigger content={collapsed ? t('common.expand') || 'Expand' : t('common.collapse') || 'Collapse'}><button
+ type="button"
+ className="ui-sidebar__toggle-btn"
+ onClick={onToggleCollapse}
+ aria-label={collapsed ? t('common.expand') || 'Expand' : t('common.collapse') || 'Collapse'}>
             <Menu size={20} />
-          </button>
+          </button></TooltipTrigger>
           {!collapsed && (
             <h2 className="ui-sidebar__title">{t('admin.dashboard')}</h2>
           )}

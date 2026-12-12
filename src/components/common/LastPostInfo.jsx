@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../../contexts/I18nProvider';
 import AuthorMeta from './AuthorMeta';
@@ -31,10 +32,9 @@ const LastPostInfo = ({
       }
     >
       {hasUnread && (
-        <span
-          title={t('last_post.new_posts')}
-          className="unread-dot last-post-unread-dot"
-        />
+        <TooltipTrigger content={t('last_post.new_posts')}><span
+ className="unread-dot last-post-unread-dot"
+ /></TooltipTrigger>
       )}
       <AuthorMeta
         date={lastPostAt}

@@ -192,6 +192,7 @@ export default function GatePageCard({
         minHeight={100}
         onChange={(value) => onFieldChange(page, 'customCss', value)}
         onValidityChange={(ok) => onValidityChange(page, 'customCss', ok)}
+        previewTarget={`gate:${page}:css`}
       />
       <CodeEditorField
         id={`gate-${page}-js`}
@@ -201,6 +202,7 @@ export default function GatePageCard({
         minHeight={100}
         onChange={(value) => onFieldChange(page, 'customJs', value)}
         onValidityChange={(ok) => onValidityChange(page, 'customJs', ok)}
+        previewTarget={`gate:${page}:js`}
       />
       <CodeEditorField
         id={`gate-${page}-html`}
@@ -210,6 +212,7 @@ export default function GatePageCard({
         minHeight={100}
         onChange={(value) => onFieldChange(page, 'customHtml', value)}
         onValidityChange={(ok) => onValidityChange(page, 'customHtml', ok)}
+        previewTarget={`gate:${page}:html`}
       />
     </SpoilerCard>
   );

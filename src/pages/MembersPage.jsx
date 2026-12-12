@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useEffectEvent, useMemo, useCallback, useRef } from 'react';
+import { TooltipTrigger } from '../components/common/Tooltip';
 import { Search, User, Calendar, Clock, RefreshCw, LayoutGrid, List, MessageCircle, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../contexts/I18nProvider';
@@ -471,7 +472,7 @@ const MembersPage = () => {
         <div className="member-divider" aria-hidden="true" />
 
         <div className="member-actions">
-          <Link to={`/profile/${u.id}`} className="ui-btn ui-btn--secondary">
+          <Link to={`/profile/${u.id}`} className="ui-btn ui-btn--outlined">
             {t('profile.view_profile')}
           </Link>
           {canMessage(u) && (
@@ -566,16 +567,14 @@ const MembersPage = () => {
             />
           </div>
 
-          <button
-            type="button"
-            className="members-refresh ui-btn ui-btn--icon ui-btn--ghost"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            title={t('forum.refresh_members')}
-            aria-label={t('forum.refresh_members')}
-          >
+          <TooltipTrigger content={t('forum.refresh_members')}><button
+ type="button"
+ className="members-refresh ui-btn ui-btn--icon ui-btn--ghost"
+ onClick={handleRefresh}
+ disabled={isRefreshing}
+ aria-label={t('forum.refresh_members')}>
             <RefreshCw size={14} className={isRefreshing ? 'spin' : ''} aria-hidden="true" />
-          </button>
+          </button></TooltipTrigger>
 
           <div className="ui-tabs-wrap members-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
             <button
@@ -656,7 +655,7 @@ const MembersPage = () => {
             action={hasActiveFilter ? (
               <button
                 type="button"
-                className="ui-btn ui-btn--secondary"
+                className="ui-btn ui-btn--outlined"
                 onClick={handleResetFilters}
               >
                 {t('forum.reset_filters')}

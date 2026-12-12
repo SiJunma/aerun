@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumSpinner from '../common/ForumSpinner';
 import ProviderIcon from './ProviderIcon';
@@ -108,18 +109,16 @@ const ProviderButtons = ({ providers, loadingId, onOAuth2, onTelegram, signInLab
           const busy = loadingId === provider.id;
           const label = signInLabel ? signInLabel(provider) : provider.name || provider.id;
           return (
-            <button
-              key={provider.id}
-              type="button"
-              className="ui-btn ui-btn--outline-secondary auth-form__provider-btn"
-              onClick={() => onOAuth2?.(provider)}
-              disabled={disabled || !!loadingId}
-              aria-label={label}
-              title={label}
-            >
+            <TooltipTrigger content={label}><button
+ key={provider.id}
+ type="button"
+ className="ui-btn ui-btn--outline-secondary auth-form__provider-btn"
+ onClick={() => onOAuth2?.(provider)}
+ disabled={disabled || !!loadingId}
+ aria-label={label}>
               {busy ? <ForumSpinner size="sm" /> : <ProviderIcon id={provider.id} />}
               <span className="auth-form__provider-btn-name">{provider.name || provider.id}</span>
-            </button>
+            </button></TooltipTrigger>
           );
         })}
       </div>

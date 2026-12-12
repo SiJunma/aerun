@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { Save, RotateCcw } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 
@@ -24,25 +25,21 @@ export default function UnsavedChangesActions({ count, onSave, onDiscard, saving
 
   return (
     <div className="ui-actions" role="group" aria-label={t('admin.smiles.unsaved_changes_title')}>
-      <button
-        type="button"
-        className="ui-btn ui-btn--secondary unsaved-changes-btn"
-        onClick={onDiscard}
-        disabled={!count || saving}
-        aria-label={btnDiscardLabel}
-        title={btnDiscardLabel}
-      >
+      <TooltipTrigger content={btnDiscardLabel}><button
+ type="button"
+ className="ui-btn ui-btn--outlined unsaved-changes-btn"
+ onClick={onDiscard}
+ disabled={!count || saving}
+ aria-label={btnDiscardLabel}>
         {!saving && <RotateCcw size={16} aria-hidden="true" />}
         <span>{btnDiscardLabel}</span>
-      </button>
-      <button
-        type="button"
-        className="ui-btn ui-btn--primary unsaved-changes-btn"
-        onClick={onSave}
-        disabled={!count || saving}
-        aria-label={btnSaveLabel}
-        title={btnSaveLabel}
-      >
+      </button></TooltipTrigger>
+      <TooltipTrigger content={btnSaveLabel}><button
+ type="button"
+ className="ui-btn ui-btn--primary unsaved-changes-btn"
+ onClick={onSave}
+ disabled={!count || saving}
+ aria-label={btnSaveLabel}>
         {!saving && <Save size={16} aria-hidden="true" />}
         <span>{btnSaveLabel}</span>
         {count > 0 && (
@@ -50,7 +47,7 @@ export default function UnsavedChangesActions({ count, onSave, onDiscard, saving
             {count}
           </span>
         )}
-      </button>
+      </button></TooltipTrigger>
     </div>
   );
 }

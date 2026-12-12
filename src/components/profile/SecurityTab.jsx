@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -234,15 +235,13 @@ const SecurityTab = () => {
                 {provider.linked ? (
                   <>
                     <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
-                      onClick={() => handleUnlinkProvider(provider.provider)}
-                      disabled={unlinkBusy || !provider.can_unlink}
-                      title={!provider.can_unlink ? t('profile.auth_only_method') : undefined}
-                    >
+                    <TooltipTrigger content={!provider.can_unlink ? t('profile.auth_only_method') : undefined}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
+ onClick={() => handleUnlinkProvider(provider.provider)}
+ disabled={unlinkBusy || !provider.can_unlink}>
                       {unlinkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_provider', { name: provider.name || provider.provider })}
-                    </button>
+                    </button></TooltipTrigger>
                   </>
                 ) : canLink ? (
                   isTelegram ? (

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { AlertTriangle, Check, FolderPlus, Pencil, Plus, RotateCw, Trash2, X, Upload } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -376,19 +377,17 @@ const SmilesPicker = ({ onSelect }) => {
         </div>
 
         {activeTab?.isCustom && (
-          <button
-            type="button"
-            className={`smiles-edit-toggle-btn${effectiveEditMode ? ' is-active' : ''}`}
-            onClick={() => {
-              setIsEditMode((prev) => !prev);
-              setFormError('');
-            }}
-            title={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}
-            aria-label={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}
-            aria-pressed={effectiveEditMode}
-          >
+          <TooltipTrigger content={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}><button
+ type="button"
+ className={`smiles-edit-toggle-btn${effectiveEditMode ? ' is-active' : ''}`}
+ onClick={() => {
+ setIsEditMode((prev) => !prev);
+ setFormError('');
+ }}
+ aria-label={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}
+ aria-pressed={effectiveEditMode}>
             <Pencil size={15} aria-hidden="true" />
-          </button>
+          </button></TooltipTrigger>
         )}
       </div>
 
@@ -419,16 +418,14 @@ const SmilesPicker = ({ onSelect }) => {
                 <Check size={14} aria-hidden="true" />
                 <span>{t('smiles.rename_group_save')}</span>
               </button>
-              <button
-                type="button"
-                className="smiles-action-btn smiles-action-btn--danger"
-                onClick={handleDeleteGroup}
-                disabled={submitting}
-                title={t('smiles.delete_group_btn')}
-                aria-label={t('smiles.delete_group_btn')}
-              >
+              <TooltipTrigger content={t('smiles.delete_group_btn')}><button
+ type="button"
+ className="smiles-action-btn smiles-action-btn--danger"
+ onClick={handleDeleteGroup}
+ disabled={submitting}
+ aria-label={t('smiles.delete_group_btn')}>
                 <Trash2 size={14} aria-hidden="true" />
-              </button>
+              </button></TooltipTrigger>
             </div>
           </form>
 
@@ -593,24 +590,20 @@ const SmilesPicker = ({ onSelect }) => {
                     />
                   </button>
                   {isConflict && (
-                    <span
-                      className="smile-conflict-badge"
-                      title={t('smiles.conflict_badge_title')}
-                      aria-label={t('smiles.conflict_badge_title')}
-                    >
+                    <TooltipTrigger content={t('smiles.conflict_badge_title')}><span
+ className="smile-conflict-badge"
+ aria-label={t('smiles.conflict_badge_title')}>
                       <AlertTriangle size={11} aria-hidden="true" />
-                    </span>
+                    </span></TooltipTrigger>
                   )}
                   {showDelete && (
-                    <button
-                      type="button"
-                      className="smile-delete-btn"
-                      onClick={() => handleDeleteSmile(smile)}
-                      title={t('smiles.delete_smile_aria', { code: smile.code })}
-                      aria-label={t('smiles.delete_smile_aria', { code: smile.code })}
-                    >
+                    <TooltipTrigger content={t('smiles.delete_smile_aria', { code: smile.code })}><button
+ type="button"
+ className="smile-delete-btn"
+ onClick={() => handleDeleteSmile(smile)}
+ aria-label={t('smiles.delete_smile_aria', { code: smile.code })}>
                       <X size={12} aria-hidden="true" />
-                    </button>
+                    </button></TooltipTrigger>
                   )}
                 </div>
               );

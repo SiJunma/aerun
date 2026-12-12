@@ -1,4 +1,5 @@
 import React, { useImperativeHandle, useEffect, useRef } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { User, Keyboard, FilePen, Lock, MessageSquareOff, Minimize2, ArrowDownToLine } from 'lucide-react';
 import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
@@ -182,28 +183,24 @@ export const TopicReplyComposer = React.forwardRef(({
   // Inline header controls (shown when in inline mode and not collapsed)
   const inlineHeaderControls = isInline && !isCollapsed ? (
     <div className="topic-reply__header-controls">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onToggleCollapse}
-        aria-label={t?.('forum.collapse') || 'Collapse'}
-        title={t?.('forum.collapse') || 'Свернуть'}
-        leftIcon={<Minimize2 size={16} />}
-      >
+      <TooltipTrigger content={t?.('forum.collapse') || 'Свернуть'}><Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ onClick={onToggleCollapse}
+ aria-label={t?.('forum.collapse') || 'Collapse'}
+ leftIcon={<Minimize2 size={16} />}>
         {t?.('forum.collapse') || 'Свернуть'}
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onResetToBottom}
-        aria-label={t?.('forum.move_to_bottom') || 'Move to bottom'}
-        title={t?.('forum.to_bottom') || 'В конец'}
-        leftIcon={<ArrowDownToLine size={16} />}
-      >
+      </Button></TooltipTrigger>
+      <TooltipTrigger content={t?.('forum.to_bottom') || 'В конец'}><Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ onClick={onResetToBottom}
+ aria-label={t?.('forum.move_to_bottom') || 'Move to bottom'}
+ leftIcon={<ArrowDownToLine size={16} />}>
         {t?.('forum.to_bottom') || 'В конец'}
-      </Button>
+      </Button></TooltipTrigger>
     </div>
   ) : null;
 
@@ -260,18 +257,16 @@ export const TopicReplyComposer = React.forwardRef(({
                   {t?.('forum.masks_forbidden_in_topic')}
                 </span>
               )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="topic-btn--hotkeys topic-reply__help-btn"
-                onClick={() => replyEditorRef.current?.openHotkeysModal()}
-                title={t('forum.hotkeys')}
-                aria-label={t('forum.hotkeys')}
-                leftIcon={<Keyboard size={18} />}
-              >
+              <TooltipTrigger content={t('forum.hotkeys')}><Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ className="topic-btn--hotkeys topic-reply__help-btn"
+ onClick={() => replyEditorRef.current?.openHotkeysModal()}
+ aria-label={t('forum.hotkeys')}
+ leftIcon={<Keyboard size={18} />}>
                 {t('forum.help') || 'Help'}
-              </Button>
+              </Button></TooltipTrigger>
             </div>
 
             <div className="topic-reply__field">

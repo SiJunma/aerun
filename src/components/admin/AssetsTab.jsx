@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Upload, Copy, ExternalLink, Trash2 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -229,7 +230,7 @@ export default function AssetsTab() {
                 </div>
               )}
               <div className="assets-card__body">
-                <span className="assets-card__name" title={asset.name}>{asset.name}</span>
+                <TooltipTrigger content={asset.name}><span className="assets-card__name">{asset.name}</span></TooltipTrigger>
                 <span className="ui-muted">
                   {formatBytes(asset.size_bytes)}
                   {formatDate(asset.created_at) ? ` · ${formatDate(asset.created_at)}` : ''}

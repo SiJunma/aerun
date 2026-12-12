@@ -5,6 +5,7 @@ import { useAuth } from './AuthProvider';
 import { fetchSingleDesign, resolveActiveDesign, toDesign, toDefaultDesign } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
 import { isThemeChoiceAllowed, parseForceVersion, shouldForceGuest } from '../utils/designForce';
+import { useCodePreview, previewValueFor } from '../utils/codePreview';
 
 const DesignContext = createContext();
 
@@ -352,14 +353,46 @@ export const DesignProvider = ({ children }) => {
 
   const activeDesign = resolvedDesignCard || (resolutionPending ? lastAppliedCard : null);
 
+  // Живое превью админского кода («Применить» в редакторе): публикуется в
+  // codePreview-стор и применяется поверх сохранённого, без перезагрузки, во
+  // всех вкладках. Превью карточки валидно только для той карточки, что
+  // редактируется (owner = её identity); превью поверхности 1 — без owner и
+  // применяется, только когда значение берётся с поверхности 1.
+  const previewCss = useCodePreview('design:css');
+  const previewJs = useCodePreview('design:js');
+  const previewCardHeader = useCodePreview('design:header');
+  const previewCardFooter = useCodePreview('design:footer');
+  const previewSettingsHeader = useCodePreview('settings:header');
+  const previewSettingsFooter = useCodePreview('settings:footer');
+
+  const activeIdentity = activeDesign
+    ? (activeDesign.isDefaultDesign ? activeDesign.key : activeDesign.id)
+    : null;
+
   // Effective values of the active card with the overwrite toggles and the
   // surface-1 fallback applied (see resolveActiveDesign). Every chrome
   // consumer (background, header/footer, title, favicon, placeholders) reads
-  // this, never the raw card or settings.* directly.
-  const resolvedDesign = useMemo(
-    () => resolveActiveDesign(settings, activeDesign),
-    [settings, activeDesign]
-  );
+  // this, never the raw card or settings.* directly. Live previews override
+  // the header/footer picked here: card preview only when the card's own
+  // overwrite is on (same rule as injection below), settings preview only
+  // when the value comes from surface 1.
+  const resolvedDesign = useMemo(() => {
+    const base = resolveActiveDesign(settings, activeDesign);
+    let { headerHtml, footerHtml } = base;
+    const cardHeader = previewValueFor(previewCardHeader, activeIdentity);
+    if (cardHeader != null && activeDesign?.overwriteHeader) headerHtml = cardHeader;
+    else {
+      const settingsHeaderPreview = previewValueFor(previewSettingsHeader, null);
+      if (settingsHeaderPreview != null && !(activeDesign?.overwriteHeader)) headerHtml = settingsHeaderPreview;
+    }
+    const cardFooter = previewValueFor(previewCardFooter, activeIdentity);
+    if (cardFooter != null && activeDesign?.overwriteFooter) footerHtml = cardFooter;
+    else {
+      const settingsFooterPreview = previewValueFor(previewSettingsFooter, null);
+      if (settingsFooterPreview != null && !(activeDesign?.overwriteFooter)) footerHtml = settingsFooterPreview;
+    }
+    return { ...base, headerHtml, footerHtml };
+  }, [settings, activeDesign, activeIdentity, previewCardHeader, previewCardFooter, previewSettingsHeader, previewSettingsFooter]);
 
   useEffect(() => {
     // Sprint 6 hole 1: a null activeDesign BEFORE the settings snapshot
@@ -412,7 +445,19 @@ export const DesignProvider = ({ children }) => {
       let oldScriptEl = document.getElementById('custom-design-script');
       if (oldScriptEl) oldScriptEl.remove();
 
-      if (activeDesign.overwriteJs && activeDesign.js) {
+      // Живое превью поверх сохранённого кода. Пересоздание <script> на
+      // каждое изменение превью — как и для сохранённого JS выше.
+      const liveCss = previewValueFor(previewCss, activeIdentity);
+      if (liveCss != null && activeDesign.overwriteCss) styleEl.innerHTML = liveCss;
+      const liveJs = previewValueFor(previewJs, activeIdentity);
+      if (liveJs != null && activeDesign.overwriteJs) {
+        const liveScriptEl = document.createElement('script');
+        liveScriptEl.id = 'custom-design-script';
+        liveScriptEl.innerHTML = liveJs;
+        document.body.appendChild(liveScriptEl);
+      }
+
+      if (liveJs == null && activeDesign.overwriteJs && activeDesign.js) {
         const scriptEl = document.createElement('script');
         scriptEl.id = 'custom-design-script';
         scriptEl.innerHTML = activeDesign.js;
@@ -431,7 +476,7 @@ export const DesignProvider = ({ children }) => {
 
     void announceReady();
     return () => { cancelled = true; };
-  }, [activeDesign, settingsReady, gateMode]);
+  }, [activeDesign, settingsReady, gateMode, previewCss, previewJs, activeIdentity]);
 
   return (
     <DesignContext.Provider value={{ activeDesign, resolvedDesign, previewDesignId: previewId || null }}>

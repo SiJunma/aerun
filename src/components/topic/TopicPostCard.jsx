@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
 import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type } from 'lucide-react';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
@@ -442,74 +443,62 @@ export const TopicPostCard = ({
               <div className="post-rep">
                 {/* Reaction add button (only when canReact) */}
                 {canReact && (
-                  <button
-                    type="button"
-                    className="rep-eye-btn"
-                    ref={addBtnRef}
-                    title={t('reactions.add')}
-                    aria-label={t('reactions.add')}
-                    aria-expanded={pickerOpen}
-                    onClick={() => setPickerOpen((prev) => !prev)}
-                  >
+                  <TooltipTrigger content={t('reactions.add')}><button
+ type="button"
+ className="rep-eye-btn"
+ ref={addBtnRef}
+ aria-label={t('reactions.add')}
+ aria-expanded={pickerOpen}
+ onClick={() => setPickerOpen((prev) => !prev)}>
                     <SmilePlus size={15} />
-                  </button>
+                  </button></TooltipTrigger>
                 )}
 
                 {/* Post reputation badge (only for account-authored posts) */}
                 {post.author?.user_id && (post.author.user_id === user?.uid ? (
                   /* Own post: always show disabled award badge regardless of vote state */
-                  <div className="post-rep__own" title={t('forum.post_reputation_own')}>
+                  <TooltipTrigger content={t('forum.post_reputation_own')}><div className="post-rep__own">
                     <Award size={14} />
                     <strong>{postRepValue}</strong>
-                  </div>
+                  </div></TooltipTrigger>
                 ) : userVote ? (
                   /* Already voted (current user voted) */
-                  <div
-                    className="post-rep__voted"
-                    title={t('forum.post_reputation_voted')}
-                    onClick={() => onShowVoteInfo?.(userVote)}
-                  >
+                  <TooltipTrigger content={t('forum.post_reputation_voted')}><div
+ className="post-rep__voted"
+ onClick={() => onShowVoteInfo?.(userVote)}>
                     <Award size={14} />
                     <strong>{postRepValue}</strong>
-                  </div>
+                  </div></TooltipTrigger>
                 ) : myVotes[post.id] ? (
                   /* Has voted (another user voted) — this shouldn't happen since myVotes is per-user */
-                  <div
-                    className="post-rep__voted"
-                    title={t('forum.post_reputation_voted_readonly')}
-                  >
+                  <TooltipTrigger content={t('forum.post_reputation_voted_readonly')}><div
+ className="post-rep__voted">
                     <Award size={14} />
                     <strong>{postRepValue}</strong>
-                  </div>
+                  </div></TooltipTrigger>
                 ) : canVote ? (
                   /* Can vote */
-                  <div
-                    className="post-rep__trigger"
-                    title={t('forum.post_reputation_tooltip')}
-                    onClick={() => onOpenRepVote?.(post, postNumber)}
-                  >
+                  <TooltipTrigger content={t('forum.post_reputation_tooltip')}><div
+ className="post-rep__trigger"
+ onClick={() => onOpenRepVote?.(post, postNumber)}>
                     <Award size={14} />
                     <strong>{postRepValue}</strong>
-                  </div>
+                  </div></TooltipTrigger>
                 ) : (
                   /* Guest or missing permission: show value but block voting */
-                  <div
-                    className="post-rep__own"
-                    title={t('forum.post_reputation_no_vote')}
-                  >
+                  <TooltipTrigger content={t('forum.post_reputation_no_vote')}><div
+ className="post-rep__own">
                     <Award size={14} />
                     <strong>{postRepValue}</strong>
-                  </div>
+                  </div></TooltipTrigger>
                 ))}
 
                 {/* Eye button: view who voted or reacted — at far right */}
                 {(postRepVotesCount > 0 || postRepValue !== 0 || postReactionsTotal > 0) && (
-                  <button
-                    type="button"
-                    className="rep-eye-btn"
-                    title={t('forum.view_voters')}
-                    onClick={() => onShowVoters?.(post, postNumber)}
-                  >
+                  <TooltipTrigger content={t('forum.view_voters')}><button
+ type="button"
+ className="rep-eye-btn"
+ onClick={() => onShowVoters?.(post, postNumber)}>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="15"
@@ -527,7 +516,7 @@ export const TopicPostCard = ({
                       <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path>
                       <circle cx={12} cy={12} r={3}></circle>
                     </svg>
-                  </button>
+                  </button></TooltipTrigger>
                 )}
               </div>
             </div>
@@ -563,14 +552,12 @@ export const TopicPostCard = ({
                     1 — including the pinned opening post on pages 2+), and
                     a moderator can hide it per post as well. */}
                 {topic?.show_char_count_chips && !isDraft && !isFirstPost && !post.hide_char_count_chip && (
-                  <button
-                    type="button"
-                    className="post-char-chip"
-                    title={t('forum.char_count_tooltip')}
-                    aria-label={t('forum.char_count_tooltip')}
-                    onClick={() => setShowCharTip((prev) => !prev)}
-                    onBlur={() => setShowCharTip(false)}
-                  >
+                  <TooltipTrigger content={t('forum.char_count_tooltip')}><button
+ type="button"
+ className="post-char-chip"
+ aria-label={t('forum.char_count_tooltip')}
+ onClick={() => setShowCharTip((prev) => !prev)}
+ onBlur={() => setShowCharTip(false)}>
                     <Type size={14} aria-hidden="true" className="post-char-chip__icon" />
                     <span className="post-char-chip__label">{t('forum.chars')}</span>
                     <span className="post-char-chip__value">{charCount}</span>
@@ -579,7 +566,7 @@ export const TopicPostCard = ({
                         {t('forum.char_count_tooltip')}
                       </span>
                     )}
-                  </button>
+                  </button></TooltipTrigger>
                 )}
                 {canDelete && onDeletePost && (
                   <button

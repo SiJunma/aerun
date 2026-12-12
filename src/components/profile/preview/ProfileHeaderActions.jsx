@@ -35,9 +35,8 @@ const ProfileHeaderActions = ({
       {canSendDm && (
         <Link
           to={`/messages/${uid}`}
-          className="ui-btn ui-btn--secondary profile-header-actions__btn"
+          className="ui-btn ui-btn--outlined profile-header-actions__btn"
           aria-label={t('profile.message_btn')}
-          title={t('profile.message_btn')}
         >
           <MessageCircle size={16} aria-hidden="true" className="profile-header-actions__icon" />
           <span className="profile-header-actions__label">{t('profile.message_btn')}</span>
@@ -46,7 +45,7 @@ const ProfileHeaderActions = ({
       {showEditBtn && (
         <button
           type="button"
-          className="ui-btn ui-btn--secondary profile-header-actions__btn"
+          className="ui-btn ui-btn--outlined profile-header-actions__btn"
           onClick={onEnterEditMode}
         >
           <Pencil size={16} aria-hidden="true" className="profile-header-actions__icon" />

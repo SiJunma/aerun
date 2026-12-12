@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { X } from 'lucide-react';
 
 /**
@@ -91,15 +92,13 @@ export default function RoleMultiSelect({
               <span key={id} className="ui-user-multi__chip">
                 <span className="ui-user-multi__chip-name">{nameOf(id)}</span>
                 {!isLocked && !disabled && (
-                  <button
-                    type="button"
-                    className="ui-user-multi__chip-remove"
-                    onClick={() => handleRemove(id)}
-                    aria-label={t?.('common.remove') || 'Remove'}
-                    title={t?.('common.remove') || 'Remove'}
-                  >
+                  <TooltipTrigger content={t?.('common.remove') || 'Remove'}><button
+ type="button"
+ className="ui-user-multi__chip-remove"
+ onClick={() => handleRemove(id)}
+ aria-label={t?.('common.remove') || 'Remove'}>
                     <X size={14} aria-hidden="true" />
-                  </button>
+                  </button></TooltipTrigger>
                 )}
               </span>
             );

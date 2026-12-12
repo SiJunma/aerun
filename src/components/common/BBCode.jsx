@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Copy, Dices, EyeOff, Reply } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -451,19 +452,17 @@ const CodeBlock = ({ rawText, t, showToast }) => {
       <pre className="bbcode-code">
         {rawText}
       </pre>
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="bbcode-copy-btn"
-        aria-label={t('bbcode.code_copy', 'Копировать код')}
-        title={copied ? t('bbcode.code_copied', 'Код скопирован') : t('bbcode.code_copy', 'Копировать код')}
-      >
+      <TooltipTrigger content={copied ? t('bbcode.code_copied', 'Код скопирован') : t('bbcode.code_copy', 'Копировать код')}><button
+ type="button"
+ onClick={handleCopy}
+ className="bbcode-copy-btn"
+ aria-label={t('bbcode.code_copy', 'Копировать код')}>
         {copied ? (
           <span className="bbcode-copy-check">✓</span>
         ) : (
           <Copy size={13} strokeWidth={1.8} />
         )}
-      </button>
+      </button></TooltipTrigger>
     </div>
   );
 };
@@ -768,29 +767,27 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
             {(authorName || postId) && (
               <div className="bbcode-quote-header">
                 {postId ? (
-                  <a
-                    href={topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`}
-                    className="bbcode-quote-link"
-                    style={{ color: 'inherit', userSelect: 'text', cursor: 'pointer' }}
-                    draggable="false"
-                    title={t('bbcode.goto_message')}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      const el = document.getElementById(`post-${postId}`);
-                      if (el) {
-                        // Post is on this page — just scroll, no navigation
-                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        el.classList.add('highlight-new-post');
-                        setTimeout(() => el.classList.remove('highlight-new-post'), 2000);
-                      } else {
-                        // Post is on another page — navigate via router
-                        navigate(topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`);
-                      }
-                    }}
-                  >
+                  <TooltipTrigger content={t('bbcode.goto_message')}><a
+ href={topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`}
+ className="bbcode-quote-link"
+ style={{ color: 'inherit', userSelect: 'text', cursor: 'pointer' }}
+ draggable="false"
+ onClick={(e) => {
+ e.preventDefault();
+ const el = document.getElementById(`post-${postId}`);
+ if (el) {
+ // Post is on this page — just scroll, no navigation
+ el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+ el.classList.add('highlight-new-post');
+ setTimeout(() => el.classList.remove('highlight-new-post'), 2000);
+ } else {
+ // Post is on another page — navigate via router
+ navigate(topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`);
+ }
+ }}>
                     {authorName ? `${authorName} ${t('forum.wrote')}:` : `${t('forum.quote')}:`}
                     <Reply size={14} className="bbcode-quote-reply-icon" />
-                  </a>
+                  </a></TooltipTrigger>
                 ) : (
                   <span>
                     {authorName ? `${authorName} ${t('forum.wrote')}:` : `${t('forum.quote')}:`}

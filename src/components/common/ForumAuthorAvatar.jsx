@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
@@ -104,10 +105,9 @@ const ForumAuthorAvatar = ({
         }}
       />
       {isOnline && (
-        <span
-          className={`online-status-dot author-avatar__dot ${dotSizeClass}`}
-          title={t('avatar.online')}
-        />
+        <TooltipTrigger content={t('avatar.online')}><span
+ className={`online-status-dot author-avatar__dot ${dotSizeClass}`}
+ /></TooltipTrigger>
       )}
     </span>
   );

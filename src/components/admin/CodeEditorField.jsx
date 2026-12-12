@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { validateCode } from './codeValidation';
+import { publishCodePreview } from '../../utils/codePreview';
 
 // CodeMirror stays lazy inside CodeEditor; this field never imports it
 // directly, so the editor bundle still loads on demand.
@@ -10,7 +11,11 @@ const CodeEditor = lazy(() => import('./CodeEditor'));
  * CodeEditorField — a CodeEditor with its syntax validation wired in.
  *
  * Props: language ('html' | 'css' | 'javascript'), id, label, value,
- * onChange, onValidityChange, minHeight. Validation runs on every value
+ * onChange, onValidityChange, minHeight, previewTarget/previewOwner.
+ * previewTarget (optional) turns on the «Применить» button: it publishes the
+ * current text as live preview for that target (see utils/codePreview);
+ * previewOwner pins a design-card preview to the edited card's identity.
+ * Validation runs on every value
  * change (including Beautify, which flows through onChange) and on mount,
  * so a form opened with an already-invalid value reports it at once. The
  * error (with line number) renders under the field; validity is reported
@@ -29,6 +34,8 @@ const CodeEditorField = ({
   onChange,
   onValidityChange,
   minHeight,
+  previewTarget,
+  previewOwner,
 }) => {
   const { t } = useI18n();
   const [error, setError] = useState(null);
@@ -52,6 +59,7 @@ const CodeEditorField = ({
         label={label}
         value={value}
         onChange={onChange}
+        onApplyPreview={previewTarget ? (text) => publishCodePreview(previewTarget, text, previewOwner ?? null) : undefined}
         onBeautify={(formatted) => {
           // Beautify flows through onChange, which re-validates via the
           // effect above; the explicit call covers a beautify that leaves

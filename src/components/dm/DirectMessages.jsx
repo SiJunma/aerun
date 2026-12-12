@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Shield, Send, ArrowLeft, MessageCircle, Lock, Dices, Trash2, ChevronDown } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -1138,15 +1139,13 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
               <span>{t('dm.encryption_badge')}</span>
             </span>
           </div>
-          <button
-            type="button"
-            className="ui-btn ui-btn--link dm-chat-header__delete"
-            onClick={(e) => promptDeleteConversation(activeChatId, e)}
-            title={t('dm.delete_conversation')}
-            aria-label={t('dm.delete_conversation')}
-          >
+          <TooltipTrigger content={t('dm.delete_conversation')}><button
+ type="button"
+ className="ui-btn ui-btn--link dm-chat-header__delete"
+ onClick={(e) => promptDeleteConversation(activeChatId, e)}
+ aria-label={t('dm.delete_conversation')}>
             <Trash2 size={17} />
-          </button>
+          </button></TooltipTrigger>
         </header>
 
         {/* Two-column body: messages left, editor right — stacks vertically on mobile (see index.css) */}
@@ -1306,21 +1305,19 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
 
             {/* Floating scroll-to-bottom / unread button */}
             {showScrollBottom && (
-              <button
-                type="button"
-                onClick={scrollToUnreadOrBottom}
-                className="dm-scroll-bottom"
-                title={unreadBelowCount > 0
+              <TooltipTrigger content={unreadBelowCount > 0
                   ? t('dm.unread_below', { count: unreadBelowCount })
-                  : t('dm.scroll_to_bottom')}
-              >
+                  : t('dm.scroll_to_bottom')}><button
+ type="button"
+ onClick={scrollToUnreadOrBottom}
+ className="dm-scroll-bottom">
                 <ChevronDown size={22} />
                 {unreadBelowCount > 0 && (
                   <span className="ui-badge ui-badge--inline dm-scroll-bottom__badge">
                     {unreadBelowCount > 99 ? '99+' : unreadBelowCount}
                   </span>
                 )}
-              </button>
+              </button></TooltipTrigger>
             )}
           </div>
 
@@ -1526,15 +1523,13 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                       {formatDate(conv.lastTimestamp)}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="dm-trash-btn"
-                    onClick={(e) => promptDeleteConversation(conv.id, e)}
-                    title={t('dm.remove_for_me')}
-                    aria-label={t('dm.remove_for_me')}
-                  >
+                  <TooltipTrigger content={t('dm.remove_for_me')}><button
+ type="button"
+ className="dm-trash-btn"
+ onClick={(e) => promptDeleteConversation(conv.id, e)}
+ aria-label={t('dm.remove_for_me')}>
                     <Trash2 size={16} />
-                  </button>
+                  </button></TooltipTrigger>
                 </article>
               );
             })}

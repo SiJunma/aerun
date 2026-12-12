@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Card, Form, Button, Badge, Alert } from 'react-bootstrap';
 import { Mail, Eye, Send, RotateCcw, Save, AlertCircle, CheckCircle2, Code } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -190,18 +191,16 @@ const EmailTemplatesSettings = ({ forumName }) => {
           </div>
           <div className="d-flex gap-2">
             {['{TITLE}', '{APP_NAME}', '{CONTENT}'].map((tag) => (
-              <Button
-                key={tag}
-                variant="outline-secondary"
-                size="sm"
-                className="py-0 px-2 font-monospace"
-                style={{ fontSize: '12px' }}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => insertPlaceholder(tag)}
-                title={`Insert ${tag}`}
-              >
+              <TooltipTrigger content={`Insert ${tag}`}><Button
+ key={tag}
+ variant="outline-secondary"
+ size="sm"
+ className="py-0 px-2 font-monospace"
+ style={{ fontSize: '12px' }}
+ onMouseDown={(e) => e.preventDefault()}
+ onClick={() => insertPlaceholder(tag)}>
                 + {tag}
-              </Button>
+              </Button></TooltipTrigger>
             ))}
           </div>
         </div>

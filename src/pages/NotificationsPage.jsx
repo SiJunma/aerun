@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TooltipTrigger } from '../components/common/Tooltip';
 import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign, Smile, EyeOff } from 'lucide-react';
 import { resolveReactionUrl } from '../api/reactions';
 import { useAuth } from '../contexts/AuthProvider';
@@ -379,15 +380,13 @@ const NotificationsPage = () => {
               {t('notifications.new_badge')}
             </span>
           )}
-          <button
-            type="button"
-            className="notification-item__delete-btn"
-            onClick={(e) => handleDelete(e, n.id)}
-            title={t('notifications.delete', 'Удалить')}
-            aria-label={t('notifications.delete', 'Удалить')}
-          >
+          <TooltipTrigger content={t('notifications.delete', 'Удалить')}><button
+ type="button"
+ className="notification-item__delete-btn"
+ onClick={(e) => handleDelete(e, n.id)}
+ aria-label={t('notifications.delete', 'Удалить')}>
             <X size={18} />
-          </button>
+          </button></TooltipTrigger>
           <div className="notification-item__row">
             <div className="notification-item__icon-col">
               <div className="notification-item__icon">

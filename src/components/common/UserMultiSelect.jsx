@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { X } from 'lucide-react';
 import { sendApi } from '../../api/pocketbase';
 import { useDesign } from '../../contexts/DesignProvider';
@@ -122,15 +123,13 @@ export default function UserMultiSelect({
                 {renderAvatar(u)}
                 <span className="ui-user-multi__chip-name">{u.nickname || u.id}</span>
                 {!isLocked && !disabled && (
-                  <button
-                    type="button"
-                    className="ui-user-multi__chip-remove"
-                    onClick={() => handleRemoveUser(u.id)}
-                    aria-label={t?.('common.remove') || 'Remove'}
-                    title={t?.('common.remove') || 'Remove'}
-                  >
+                  <TooltipTrigger content={t?.('common.remove') || 'Remove'}><button
+ type="button"
+ className="ui-user-multi__chip-remove"
+ onClick={() => handleRemoveUser(u.id)}
+ aria-label={t?.('common.remove') || 'Remove'}>
                     <X size={14} aria-hidden="true" />
-                  </button>
+                  </button></TooltipTrigger>
                 )}
               </span>
             );

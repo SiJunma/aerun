@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 
 /**
@@ -37,31 +38,32 @@ const ForumCharacterBadge = ({
   // If ownerName is not provided, we just show the badge without tooltip
   const showTooltip = !hideTooltip && !!ownerName;
 
-  const badgeElement = (
+  // The badge sits on the same line as the topic headline and must never be
+  // the thing that wraps it, so a long character name truncates instead.
+  const badge = (
     <span
       className={`role-badge badge-character ${showTooltip ? 'badge-character--tooltip' : 'badge-character--plain'} ${isSm ? 'badge-character-sm' : ''} ${className}`}
-      // The badge sits on the same line as the topic headline and must never be
-      // the thing that wraps it, so a long character name truncates instead.
-      title={named || undefined}
     >
       <span className="badge-character-name">{label}</span>
     </span>
   );
 
+  // Полное имя маски — кастомный тултип (не нативный title); владелец —
+  // тот же TooltipTrigger вместо старого CSS-only .ui-tooltip шелла.
+  const namedBadge = named ? (
+    <TooltipTrigger content={named}>{badge}</TooltipTrigger>
+  ) : (
+    badge
+  );
+
   if (!showTooltip) {
-    return badgeElement;
+    return namedBadge;
   }
 
-  // CSS-only tooltip (.ui-tooltip): the badge wraps in a hover/focus
-  // shell that reveals the tip — the old OverlayTrigger+Tooltip shape,
-  // without the portal/positioning machinery.
   return (
-    <span className="ui-tooltip" tabIndex={0} aria-label={t('character.player_tooltip', { ownerName })}>
-      {badgeElement}
-      <span className="ui-tooltip__tip" role="tooltip">
-        {t('character.player_tooltip', { ownerName })}
-      </span>
-    </span>
+    <TooltipTrigger content={t('character.player_tooltip', { ownerName })}>
+      {namedBadge}
+    </TooltipTrigger>
   );
 };
 

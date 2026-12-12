@@ -28,7 +28,7 @@ const ProfileDashboardHeader = ({
       <div className="profile-dashboard-header__row">
         <button
           type="button"
-          className="ui-btn ui-btn--secondary ui-btn--sm"
+          className="ui-btn ui-btn--outlined ui-btn--sm"
           onClick={onExitEditMode}
         >
           {isOwn ? <Eye size={16} /> : <ArrowLeft size={16} />}

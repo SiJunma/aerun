@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { WifiOff, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { subscribeToStatus, probeStatus } from '../../api/rtdb-presence';
@@ -110,15 +111,13 @@ const ConnectionStatusBanner = () => {
             <RefreshCw size={12} aria-hidden="true" />
             {t('connection.refresh')}
           </button>
-          <button
-            type="button"
-            onClick={() => setDismissed(true)}
-            className="connection-status-banner__dismiss"
-            title={t('connection.dismiss')}
-            aria-label={t('connection.dismiss')}
-          >
+          <TooltipTrigger content={t('connection.dismiss')}><button
+ type="button"
+ onClick={() => setDismissed(true)}
+ className="connection-status-banner__dismiss"
+ aria-label={t('connection.dismiss')}>
             <X size={18} aria-hidden="true" />
-          </button>
+          </button></TooltipTrigger>
         </div>
       </div>
     </div>

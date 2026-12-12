@@ -1,4 +1,5 @@
 import React from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumPagination from '../common/ForumPagination';
 import { entryDisplayLabel } from '../../utils/visits';
@@ -32,7 +33,7 @@ export default function RecentVisitsTable({
             <button
               key={f.id}
               type="button"
-              className={filter === f.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--secondary ui-btn--sm'}
+              className={filter === f.id ? 'ui-btn ui-btn--primary ui-btn--sm' : 'ui-btn ui-btn--outlined ui-btn--sm'}
               onClick={() => onFilterChange && onFilterChange(f.id)}
             >
               {f.label}
@@ -108,14 +109,12 @@ export default function RecentVisitsTable({
                     <td className="ui-muted visits-text-nowrap">{dateStr}</td>
                     <td>{identityBadge}</td>
                     <td>
-                      <button
-                        type="button"
-                        className="visits-ip-badge"
-                        onClick={() => onSelectIP && onSelectIP(v.ip, v.ip_hash)}
-                        title={t('admin.visits.table.ip_click_hint', 'Click to view IP dossier')}
-                      >
+                      <TooltipTrigger content={t('admin.visits.table.ip_click_hint', 'Click to view IP dossier')}><button
+ type="button"
+ className="visits-ip-badge"
+ onClick={() => onSelectIP && onSelectIP(v.ip, v.ip_hash)}>
                         {v.ip || '—'}
-                      </button>
+                      </button></TooltipTrigger>
                     </td>
                     <td>
                       {v.country || 'XX'} {v.city ? `(${v.city})` : ''}
@@ -124,18 +123,16 @@ export default function RecentVisitsTable({
                       {v.device} · {v.browser || v.os || 'Other'}
                     </td>
                     <td className="visits-entry-cell">
-                      <a
-                        href={v.entry_path || '/'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="visits-topic-link"
-                        title={v.entry_path}
-                      >
+                      <TooltipTrigger content={v.entry_path}><a
+ href={v.entry_path || '/'}
+ target="_blank"
+ rel="noreferrer"
+ className="visits-topic-link">
                         {entryDisplayLabel(v.entry_path, v.entry_title, t('admin.visits.table.home_entry', 'Home'))}
-                      </a>
+                      </a></TooltipTrigger>
                     </td>
                     <td className="visits-entry-cell">
-                      <span title={v.referrer || ''}>{v.referrer || '—'}</span>
+                      <TooltipTrigger content={v.referrer || ''}><span>{v.referrer || '—'}</span></TooltipTrigger>
                     </td>
                   </tr>
                 );

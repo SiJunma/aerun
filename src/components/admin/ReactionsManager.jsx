@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import {
   Download,
   GripVertical,
@@ -1089,21 +1090,19 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                         </span>
                       </button>
                       <div className="ui-actions">
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
-                          draggable
-                          onDragStart={(e) => handleGroupDragStart(e, grp.id)}
-                          onDragOver={(e) => handleGroupDragOver(e, idx)}
-                          onDragLeave={handleGroupDragLeave}
-                          onDrop={(e) => handleGroupDrop(e, idx)}
-                          onDragEnd={handleGroupDragEnd}
-                          disabled={busy}
-                          title={t('admin.reactions.drag_to_reorder')}
-                          aria-label={t('admin.reactions.drag_to_reorder')}
-                        >
+                        <TooltipTrigger content={t('admin.reactions.drag_to_reorder')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
+ draggable
+ onDragStart={(e) => handleGroupDragStart(e, grp.id)}
+ onDragOver={(e) => handleGroupDragOver(e, idx)}
+ onDragLeave={handleGroupDragLeave}
+ onDrop={(e) => handleGroupDrop(e, idx)}
+ onDragEnd={handleGroupDragEnd}
+ disabled={busy}
+ aria-label={t('admin.reactions.drag_to_reorder')}>
                           <GripVertical size={16} aria-hidden="true" />
-                        </button>
+                        </button></TooltipTrigger>
                       </div>
                     </div>
 
@@ -1119,26 +1118,22 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                         />
                       </label>
                       <div className="ui-actions">
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--secondary ui-btn--icon"
-                          disabled={busy}
-                          onClick={() => openEditGroup(grp)}
-                          title={t('common.edit')}
-                          aria-label={t('common.edit')}
-                        >
+                        <TooltipTrigger content={t('common.edit')}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--icon"
+ disabled={busy}
+ onClick={() => openEditGroup(grp)}
+ aria-label={t('common.edit')}>
                           <Pencil size={14} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--danger ui-btn--icon"
-                          disabled={busy}
-                          onClick={() => handleDeleteGroup(grp)}
-                          title={t('common.delete')}
-                          aria-label={t('common.delete')}
-                        >
+                        </button></TooltipTrigger>
+                        <TooltipTrigger content={t('common.delete')}><button
+ type="button"
+ className="ui-btn ui-btn--danger ui-btn--icon"
+ disabled={busy}
+ onClick={() => handleDeleteGroup(grp)}
+ aria-label={t('common.delete')}>
                           <Trash2 size={14} aria-hidden="true" />
-                        </button>
+                        </button></TooltipTrigger>
                       </div>
                     </div>
                   </div>
@@ -1288,8 +1283,8 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                             )}
                           </div>
                           <div className="reactions-admin-item-meta">
-                            <span className="reactions-admin-item-label" title={label}>{label}</span>
-                            <span className="smiles-admin-item-code" title={item.key}>{item.key}</span>
+                            <TooltipTrigger content={label}><span className="reactions-admin-item-label">{label}</span></TooltipTrigger>
+                            <TooltipTrigger content={item.key}><span className="smiles-admin-item-code">{item.key}</span></TooltipTrigger>
                             <span className="ui-muted">
                               {t('admin.reactions.usage_count', { count: item.usage_count || 0 })}
                             </span>
@@ -1306,41 +1301,35 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                               />
                             </label>
                             <div className="ui-actions">
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
-                                draggable
-                                onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
-                                onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
-                                onDragLeave={handleItemDragLeave}
-                                onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
-                                onDragEnd={handleItemDragEnd}
-                                disabled={busy}
-                                title={t('admin.reactions.drag_to_reorder')}
-                                aria-label={t('admin.reactions.drag_to_reorder')}
-                              >
+                              <TooltipTrigger content={t('admin.reactions.drag_to_reorder')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon smiles-drag-handle"
+ draggable
+ onDragStart={(e) => handleItemDragStart(e, item.id, selectedGroup.id)}
+ onDragOver={(e) => handleItemDragOver(e, idx, selectedGroup.id)}
+ onDragLeave={handleItemDragLeave}
+ onDrop={(e) => handleItemDrop(e, idx, selectedGroup.id)}
+ onDragEnd={handleItemDragEnd}
+ disabled={busy}
+ aria-label={t('admin.reactions.drag_to_reorder')}>
                                 <GripVertical size={16} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--secondary ui-btn--icon"
-                                disabled={busy}
-                                onClick={() => openEditItem(item)}
-                                title={t('common.edit')}
-                                aria-label={t('common.edit')}
-                              >
+                              </button></TooltipTrigger>
+                              <TooltipTrigger content={t('common.edit')}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--icon"
+ disabled={busy}
+ onClick={() => openEditItem(item)}
+ aria-label={t('common.edit')}>
                                 <Pencil size={14} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--danger ui-btn--icon"
-                                disabled={busy}
-                                onClick={() => handleDeleteItem(item)}
-                                title={t('common.delete')}
-                                aria-label={t('common.delete')}
-                              >
+                              </button></TooltipTrigger>
+                              <TooltipTrigger content={t('common.delete')}><button
+ type="button"
+ className="ui-btn ui-btn--danger ui-btn--icon"
+ disabled={busy}
+ onClick={() => handleDeleteItem(item)}
+ aria-label={t('common.delete')}>
                                 <Trash2 size={14} aria-hidden="true" />
-                              </button>
+                              </button></TooltipTrigger>
                             </div>
                           </div>
                         </article>
@@ -1462,21 +1451,19 @@ export default function ReactionsManager({ canManageSmiles = false }) {
             <span className="ui-form__label">{t('admin.reactions.emoji_presets')}</span>
             <div className="reactions-admin-preset-grid">
               {PRESET_UNICODE_EMOJIS.map((preset) => (
-                <button
-                  key={preset.emoji}
-                  type="button"
-                  className={`reactions-admin-preset-btn${emojiModal.emoji === preset.emoji ? ' is-selected' : ''}`}
-                  onClick={() => setEmojiModal((prev) => ({
-                    ...prev,
-                    emoji: preset.emoji,
-                    nameEn: preset.en,
-                    nameRu: preset.ru,
-                    keywords: preset.keywords,
-                  }))}
-                  title={preset[lang] || preset.en}
-                >
+                <TooltipTrigger content={preset[lang] || preset.en}><button
+ key={preset.emoji}
+ type="button"
+ className={`reactions-admin-preset-btn${emojiModal.emoji === preset.emoji ? ' is-selected' : ''}`}
+ onClick={() => setEmojiModal((prev) => ({
+ ...prev,
+ emoji: preset.emoji,
+ nameEn: preset.en,
+ nameRu: preset.ru,
+ keywords: preset.keywords,
+ }))}>
                   {preset.emoji}
-                </button>
+                </button></TooltipTrigger>
               ))}
             </div>
           </div>
