@@ -22,7 +22,7 @@ import {
   UserCheck, UserMinus, UserX, PlusCircle, Edit2, Trash2,
   Search, Award, Pin, Lock, Settings, MessageSquareOff,
   Bell, BellOff, ArrowRightLeft, Send, FilePen, User, Palette, Copy, Eye, EyeOff,
-  Layers, FolderTree, ShieldAlert, Menu, RefreshCw, Info
+  Layers, FolderTree, ShieldAlert, Menu, RefreshCw, Info, Table2, List
 } from 'lucide-react';
 import AdminSidebar from '../components/admin/AdminSidebar';
 import {
@@ -71,6 +71,64 @@ const DESIGN_TABS = ['designs-defaults', 'designs-custom', 'designs-builtin'];
 // request carries at most 100 ids, so a bigger selection must be trimmed
 // before the confirmation button unlocks.
 const adminBulkMaxIds = 100;
+
+// Admin list presentation (table ↔ adaptive list), modelled on the members
+// page's view toggle: one DOM, `data-view` on the grid root restyles the same
+// rows. Unlike members (a profile setting), the choice here is a local
+// browser preference only — it never leaves this device, so there is no
+// server write to keep in step. Stored per section; default is the table.
+const ADMIN_VIEW_STORAGE_PREFIX = 'aerun:admin-view:';
+
+function readStoredAdminView(section) {
+  try {
+    return window.localStorage.getItem(`${ADMIN_VIEW_STORAGE_PREFIX}${section}`) === 'list' ? 'list' : 'table';
+  } catch {
+    return 'table';
+  }
+}
+
+function useAdminView(section) {
+  const [view, setView] = useState(() => readStoredAdminView(section));
+  const changeView = useCallback((next) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(`${ADMIN_VIEW_STORAGE_PREFIX}${section}`, next);
+    } catch {
+      // A full/blocked storage must not break the toggle: the choice still
+      // applies for this session, it just will not survive a reload.
+    }
+  }, [section]);
+  return [view, changeView];
+}
+
+// The Table/List switch shared by the Users, Roles and Categories tabs —
+// the same .ui-tabs-wrap strip the members page uses, with the pressed
+// button marked is-active + aria-pressed.
+const AdminViewToggle = ({ view, onChange }) => {
+  const { t } = useI18n();
+  return (
+    <div className="ui-tabs-wrap admin-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
+      <button
+        type="button"
+        className={`ui-tabs__tab${view === 'table' ? ' is-active' : ''}`}
+        onClick={() => onChange('table')}
+        aria-pressed={view === 'table'}
+      >
+        <Table2 size={16} aria-hidden="true" />
+        <span>{t('forum.table_view')}</span>
+      </button>
+      <button
+        type="button"
+        className={`ui-tabs__tab${view === 'list' ? ' is-active' : ''}`}
+        onClick={() => onChange('list')}
+        aria-pressed={view === 'list'}
+      >
+        <List size={16} aria-hidden="true" />
+        <span>{t('forum.view_list')}</span>
+      </button>
+    </div>
+  );
+};
 
 // Fixed Audit Action Registry (§3.3 of SPEC_REFACTOR_AUDIT_LOGS.md)
 // Grouped, canonical, no duplicates and no lower-case fallback.
@@ -203,6 +261,10 @@ const AdminPage = () => {
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  // Table ↔ adaptive-list presentation per admin section (localStorage only).
+  const [usersView, setUsersView] = useAdminView('users');
+  const [rolesView, setRolesView] = useAdminView('roles');
+  const [categoriesView, setCategoriesView] = useAdminView('categories');
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -2436,6 +2498,7 @@ const AdminPage = () => {
       <div className="admin-users-tab">
         <div className="ui-card">
           <div className="ui-card__header">
+            <div className="admin-users__controls">
             <div className="ui-search-field admin-users__search">
               <Search size={18} className="ui-search-field__icon" />
               <input
@@ -2447,6 +2510,8 @@ const AdminPage = () => {
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
               />
+            </div>
+            <AdminViewToggle view={usersView} onChange={setUsersView} />
             </div>
           </div>
           {selectedUserIds.size > 0 && (
@@ -2497,7 +2562,7 @@ const AdminPage = () => {
           </div>
         )}
         <div className="ui-card__body">
-        <div className="admin-grid admin-grid--users">
+        <div className="admin-grid admin-grid--users" data-view={usersView}>
           <div className="admin-grid__head">
             <span className="admin-grid__cell admin-grid__cell--check">
                 {bulkEditable.length > 0 && (
@@ -2530,7 +2595,7 @@ const AdminPage = () => {
               <div className="admin-grid__state">{t('admin.users.empty')}</div>
             ) : filteredUsers.map(u => (
               <div key={u.id} className="admin-grid__row">
-                <span className="admin-grid__cell admin-grid__cell--check">
+                <span className="admin-grid__cell admin-grid__cell--check admin-users__cell-check">
                   {canBulkEditUser(u) && (
                     <input
                       id={`admin-user-select-${u.id}`}
@@ -2542,7 +2607,7 @@ const AdminPage = () => {
                     />
                   )}
                 </span>
-                <span className="admin-grid__cell">
+                <span className="admin-grid__cell admin-users__cell-user">
                   <Link to={`/profile/${u.id}`} className="admin-users__identity-link">
                       {/* identityAvatar instead of a bare resolveAvatarUrl: the old
                           markup rendered NOTHING for a user without an avatar, which
@@ -2556,7 +2621,8 @@ const AdminPage = () => {
                       <span className="admin-users__name">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
                     </Link>
                 </span>
-                <span className="admin-grid__cell">
+                <span className="admin-grid__cell admin-users__cell-role">
+                  <span className="admin-grid__cell-label">{t('admin.users.table_role')}</span>
                   <span className="admin-users__role-cell">
                     {isChiefAdmin(u.email, u.role) ? (
                       (() => {
@@ -2609,7 +2675,8 @@ const AdminPage = () => {
                     )}
                   </span>
                 </span>
-                <span className="admin-grid__cell">
+                <span className="admin-grid__cell admin-users__cell-status">
+                  <span className="admin-grid__cell-label">{t('admin.users.table_status')}</span>
                   {/* The account state lives in `status`, not in the role. The
                       legacy app encoded it as role_id "banned"/"pending"; the
                       target contract split them, and reading role_id here meant
@@ -2618,7 +2685,7 @@ const AdminPage = () => {
                   {u.status === 'pending' && <span className="admin-badge admin-badge--warning">{t('admin.users.status_pending')}</span>}
                   {u.status === 'banned' && <span className="admin-badge admin-badge--danger">{t('admin.users.status_banned')}</span>}
                 </span>
-                <span className="admin-grid__cell admin-grid__cell--end">
+                <span className="admin-grid__cell admin-grid__cell--end admin-users__cell-actions">
                   {!isChiefAdmin(u.email, u.role) && u.id !== user.uid && (
                     <div className="admin-users__row-actions">
                       {u.status === 'pending' && (
@@ -2709,11 +2776,14 @@ const AdminPage = () => {
         <div className="ui-card__body">
         <div className="admin-roles__head">
           <h5 className="admin-roles__title">{t('admin.roles.title')}</h5>
-          {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
-            <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
-          )}
+          <div className="admin-section__controls">
+            <AdminViewToggle view={rolesView} onChange={setRolesView} />
+            {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
+              <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
+            )}
+          </div>
         </div>
-        <div className="admin-grid admin-grid--roles">
+        <div className="admin-grid admin-grid--roles" data-view={rolesView}>
           <div className="admin-grid__head">
             <span className="admin-grid__cell">{t('admin.roles.table_name')}</span>
             <span className="admin-grid__cell">{t('admin.roles.table_perms')}</span>
@@ -2740,12 +2810,13 @@ const AdminPage = () => {
 
               return sortedRoles.map(role => (
                 <div key={role.id} className="admin-grid__row">
-                  <span className="admin-grid__cell">
+                  <span className="admin-grid__cell admin-roles__cell-name">
                     <span className={`role-badge badge-spaced ${roleBadgeColorClass(role.color || 'primary')}`}>
                       {role.name}
                     </span>
                   </span>
-                  <span className="admin-grid__cell">
+                  <span className="admin-grid__cell admin-roles__cell-perms">
+                    <span className="admin-grid__cell-label">{t('admin.roles.table_perms')}</span>
                     <div className="admin-roles__perms">
                       {PERMISSION_GROUPS.map(group => {
                         const rolePerms = normalizePermissions(role.permissions || []);
@@ -2769,7 +2840,7 @@ const AdminPage = () => {
                       })}
                     </div>
                   </span>
-                  <span className="admin-grid__cell admin-grid__cell--end">
+                  <span className="admin-grid__cell admin-grid__cell--end admin-roles__cell-actions">
                     {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
                       <div className="ui-actions">
                         <button
@@ -2833,11 +2904,14 @@ const AdminPage = () => {
           <div className="ui-card__body">
             <div className="admin-categories__head">
               <h5 className="admin-categories__title">{t('admin.categories.groups_title')}</h5>
-              {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenGroupModal()}>
-                  {t('admin.categories.add_group')}
-                </button>
-              )}
+              <div className="admin-section__controls">
+                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+                {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
+                  <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenGroupModal()}>
+                    {t('admin.categories.add_group')}
+                  </button>
+                )}
+              </div>
             </div>
             {/* An empty <Table> still paints its header row, so a groups table
               with nothing in it read as a populated table whose content failed
@@ -2854,7 +2928,7 @@ const AdminPage = () => {
                 )}
               </div>
             ) : (
-              <div className="admin-grid admin-grid--groups">
+              <div className="admin-grid admin-grid--groups" data-view={categoriesView}>
                 <div className="admin-grid__head">
                   <span className="admin-grid__cell admin-grid__cell--order">{t('admin.categories.group_order')}</span>
                   <span className="admin-grid__cell">{t('admin.categories.group_title_en')}</span>
@@ -2863,10 +2937,19 @@ const AdminPage = () => {
                 </div>
                   {groups.map(group => (
                     <div key={group.id} className="admin-grid__row">
-                      <span className="admin-grid__cell admin-grid__cell--order">{group.order}</span>
-                      <span className="admin-grid__cell">{group.title?.en}</span>
-                      <span className="admin-grid__cell">{group.title?.ru}</span>
-                      <span className="admin-grid__cell admin-grid__cell--end">
+                      <span className="admin-grid__cell admin-grid__cell--order admin-groups__cell-order">
+                        <span className="admin-grid__cell-label">{t('admin.categories.group_order')}</span>
+                        {group.order}
+                      </span>
+                      <span className="admin-grid__cell admin-groups__cell-title-en">
+                        <span className="admin-grid__cell-label">{t('admin.categories.group_title_en')}</span>
+                        {group.title?.en}
+                      </span>
+                      <span className="admin-grid__cell admin-groups__cell-title-ru">
+                        <span className="admin-grid__cell-label">{t('admin.categories.group_title_ru')}</span>
+                        {group.title?.ru}
+                      </span>
+                      <span className="admin-grid__cell admin-grid__cell--end admin-groups__cell-actions">
                         {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
                           <div className="ui-actions">
                             <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenGroupModal(group)}>{t('common.edit')}</button>
@@ -2885,6 +2968,9 @@ const AdminPage = () => {
           <div className="ui-card__body">
             <div className="admin-categories__head">
               <h5 className="admin-categories__title">{t('admin.categories.title')}</h5>
+              <div className="admin-section__controls">
+                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+              </div>
             </div>
             {showEmptyState ? (
               <div className="admin-empty-state">
@@ -2919,7 +3005,7 @@ const AdminPage = () => {
                 ))}
               </div>
             ) : (
-              <div className="admin-grid admin-grid--categories">
+              <div className="admin-grid admin-grid--categories" data-view={categoriesView}>
                 <div className="admin-grid__head">
                   <span className="admin-grid__cell admin-grid__cell--order">{t('admin.categories.table_order')}</span>
                   <span className="admin-grid__cell">{t('admin.categories.table_title')}</span>
@@ -2953,14 +3039,20 @@ const AdminPage = () => {
                           <div className="admin-grid__state admin-grid__state--compact">{t('admin.categories.group_no_forums')}</div>
                         ) : groupCats.map(cat => (
                           <div key={cat.id} className="admin-grid__row">
-                            <span className="admin-grid__cell admin-grid__cell--order">{cat.order}</span>
-                            <span className="admin-grid__cell"><span className="admin-cats__title">
+                            <span className="admin-grid__cell admin-grid__cell--order admin-cats__cell-order">
+                              <span className="admin-grid__cell-label">{t('admin.categories.table_order')}</span>
+                              {cat.order}
+                            </span>
+                            <span className="admin-grid__cell admin-cats__cell-title"><span className="admin-cats__title">
                                 {resolveTitle(cat.title)}
                               </span><span className="admin-cats__desc">
                                 {typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description}
                               </span></span>
-                            <span className="admin-grid__cell">{t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}</span>
-                            <span className="admin-grid__cell admin-grid__cell--end">
+                            <span className="admin-grid__cell admin-cats__cell-stats">
+                              <span className="admin-grid__cell-label">{t('admin.categories.table_stats')}</span>
+                              {t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}
+                            </span>
+                            <span className="admin-grid__cell admin-grid__cell--end admin-cats__cell-actions">
                               {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
                                 <div className="ui-actions">
                                   <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</button>
@@ -2997,14 +3089,20 @@ const AdminPage = () => {
                       <div className="admin-grid__state admin-grid__state--warn">{t('admin.categories.unassigned_warning')}</div>
                       {unassignedCats.map(cat => (
                         <div key={cat.id} className="admin-grid__row">
-                          <span className="admin-grid__cell admin-grid__cell--order">{cat.order}</span>
-                          <span className="admin-grid__cell"><span className="admin-cats__title">
+                          <span className="admin-grid__cell admin-grid__cell--order admin-cats__cell-order">
+                            <span className="admin-grid__cell-label">{t('admin.categories.table_order')}</span>
+                            {cat.order}
+                          </span>
+                          <span className="admin-grid__cell admin-cats__cell-title"><span className="admin-cats__title">
                               {resolveTitle(cat.title)}
                             </span><span className="admin-cats__desc">
                               {typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description}
                             </span></span>
-                          <span className="admin-grid__cell">{t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}</span>
-                          <span className="admin-grid__cell admin-grid__cell--end">
+                          <span className="admin-grid__cell admin-cats__cell-stats">
+                            <span className="admin-grid__cell-label">{t('admin.categories.table_stats')}</span>
+                            {t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}
+                          </span>
+                          <span className="admin-grid__cell admin-grid__cell--end admin-cats__cell-actions">
                             {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
                               <div className="ui-actions">
                                 <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</button>
