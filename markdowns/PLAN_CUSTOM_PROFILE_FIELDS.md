@@ -32,10 +32,18 @@
   число постов в том же DTO), каждая запись — `{key,label,type,value,sort_order}`:
   карточка рендерит по типам и сортирует по `sort_order` (JSON-объект порядок
   не хранит). В DTO профиля — массив в порядке определений (§4.2).
-- Право `manage_profile_fields` по умолчанию только у root (образец —
-  `view_raw_ip` в `adminDefaultPermissions`): §11.4 «по умолчанию у chief
-  admin / root» читается строго; кастомной роли выдаётся явно. Соответственно
-  обновлён тест матрицы `TestDefaultPermissionMatrixMirrorsLegacyRoles`.
+- Право `manage_profile_fields` по умолчанию у администраторов и root
+  (решение владельца 2026-12-12: «по умолчанию админам дать» — отменяет
+  root-only чтение §11.4; `view_raw_ip` остаётся единственным зарезервированным
+  за root ключом). Первая итерация реализации ошибочно читала §11.4 строго
+  root-only — исправлено в follow-up: снято исключение из
+  `adminDefaultPermissions`, добавлен `PERMISSIONS.MANAGE_PROFILE_FIELDS` в
+  фронтовый `DEFAULT_ROLES.admin`, и заведена ремонтная миграция
+  `1798900000_profile_fields_admin_permission.go` (dictionary + reconcile,
+  идемпотентна), чтобы дефолт доехал до баз, уже применивших `1798800000`.
+  Пины обновлены в `TestDefaultPermissionMatrixMirrorsLegacyRoles`,
+  `TestProfileFieldPermissionInMatrix`, `TestProfileFieldDefinitionLifecycle`,
+  миграционных тестах `1798800000`/`1798900000`.
 - Санитайзеру добавлен режим `sanitizeHtml(raw, { forbidStyle: true })`:
   у значений атрибут `style` запрещён полностью (§7.1), баннеры/maintenance
   сохраняют прежнее отфильтрованное поведение. В оба allowlist одновременно

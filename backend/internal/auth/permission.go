@@ -143,11 +143,9 @@ const (
 	// field definitions and opens the admin "Profile fields" section
 	// (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.1). It rides on the permission,
 	// not on `manage_forum` as a whole, so a custom role can be handed
-	// exactly this surface. By default only the chief admin holds it (see
-	// adminDefaultPermissions in role.go) — the same reservation as
-	// `view_raw_ip`: a field definition is shown to every reader, so who
-	// may mint one is deliberately narrower than who may hold the rest of
-	// the admin set.
+	// exactly this surface. By default administrators and the chief admin
+	// hold it (see adminDefaultPermissions in role.go); it is NOT one of
+	// the reserved-for-root keys.
 	PermManageProfileFields Permission = "manage_profile_fields"
 )
 

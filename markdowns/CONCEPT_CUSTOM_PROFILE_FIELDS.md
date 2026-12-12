@@ -1,6 +1,6 @@
 # CONCEPT: Кастомные поля профиля
 
-Статус: РЕАЛИЗОВАНО (ветка `feature/custom-profile-fields`, поверх merge `feature/theming` + `main`). Приёмка §12 закрыта тестами `profile_fields_test.go` / `1798800000_profile_fields_test.go` и гейтом `scripts/check-profile-fields.mjs` (`npm run test:profile-fields`). Отклонения от ноябрьского текста концепта — по живому коду: живой navigation config — `src/config/adminNavigation.js`; профиль — компоненты в `src/components/profile/*`; effective role — `users.role` (ADR-2), а не `custom_role_id`; право `manage_profile_fields` по умолчанию только у root (как `view_raw_ip`, §11.4); коллекции — plain-text id по конвенции проекта. Scope v2 (§10) не сделан.
+Статус: РЕАЛИЗОВАНО (ветка `feature/custom-profile-fields`, поверх merge `feature/theming` + `main`). Приёмка §12 закрыта тестами `profile_fields_test.go` / `1798800000_profile_fields_test.go` и гейтом `scripts/check-profile-fields.mjs` (`npm run test:profile-fields`). Отклонения от ноябрьского текста концепта — по живому коду: живой navigation config — `src/config/adminNavigation.js`; профиль — компоненты в `src/components/profile/*`; effective role — `users.role` (ADR-2), а не `custom_role_id`; право `manage_profile_fields` по умолчанию у администраторов и root (решение владельца 2026-12-12, отменяет root-only дефолт §11.4; ремонтная миграция `1798900000`); коллекции — plain-text id по конвенции проекта. Scope v2 (§10) не сделан.
 
 ## 0. Что это и зачем
 

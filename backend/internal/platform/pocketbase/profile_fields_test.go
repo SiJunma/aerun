@@ -195,11 +195,12 @@ func TestProfileFieldDefinitionLifecycle(t *testing.T) {
 		t.Fatalf("key after rename attempt = %q, want discord", got)
 	}
 
-	// The admin (non-root) does NOT hold manage_profile_fields by default
-	// (§11.4 default: chief admin / root).
+	// Administrators hold manage_profile_fields by default (owner ruling,
+	// superseding CONCEPT §11.4's root-only default): the list opens for
+	// admin as well as root.
 	status, _ = getJSON(t, ts.URL, "/api/aerun/admin/profile-fields", tokens["admin"])
-	if status != http.StatusForbidden && status != http.StatusUnauthorized {
-		t.Fatalf("admin listing definitions = %d, want 403/401 (root-only by default)", status)
+	if status != http.StatusOK {
+		t.Fatalf("admin listing definitions = %d, want 200 (holds the right by default)", status)
 	}
 }
 
@@ -544,9 +545,9 @@ func TestProfileFieldInPostDTO(t *testing.T) {
 }
 
 // TestProfileFieldPermissionInMatrix: the compiled matrix is the bootstrap
-// truth — root holds manage_profile_fields, admin does NOT by default
-// (§11.4), and AllPermissions carries the key so the dictionary repair
-// migration can extend roles.
+// truth — root and admin hold manage_profile_fields by default (owner ruling,
+// superseding CONCEPT §11.4's root-only default), and AllPermissions carries
+// the key so the dictionary repair migration can extend roles.
 func TestProfileFieldPermissionInMatrix(t *testing.T) {
 	found := false
 	for _, value := range auth.AllPermissionValues() {
@@ -565,8 +566,8 @@ func TestProfileFieldPermissionInMatrix(t *testing.T) {
 	if !ok {
 		t.Fatal("admin spec missing")
 	}
-	if auth.Has(adminSpec.Permissions, auth.PermManageProfileFields) {
-		t.Fatal("admin spec must NOT hold manage_profile_fields by default")
+	if !auth.Has(adminSpec.Permissions, auth.PermManageProfileFields) {
+		t.Fatal("admin spec must hold manage_profile_fields by default")
 	}
 	_ = tests.NewTestApp
 }

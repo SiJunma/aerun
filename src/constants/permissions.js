@@ -25,8 +25,8 @@ export const PERMISSIONS = {
   EDIT_SELF_PROFILE: 'edit_self_profile',
   EDIT_OTHERS_PROFILE: 'edit_others_profile',
   // Custom profile field definitions (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.1).
-  // Root-only by default, like view_raw_ip: a definition renders to every
-  // reader, so minting one is a chief-admin act unless granted deliberately.
+  // Held by administrators and the chief admin by default (owner ruling,
+  // superseding the concept's root-only §11.4 default).
   MANAGE_PROFILE_FIELDS: 'manage_profile_fields',
   MANAGE_ROLES: 'manage_roles',
   MANAGE_CATEGORIES: 'manage_categories',
@@ -219,7 +219,7 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.MANAGE_ROLES,
       PERMISSIONS.MANAGE_CATEGORIES,
       PERMISSIONS.VIEW_AUDIT_LOG,
-      // Custom profile field definitions — a chief-admin act by default.
+      // Custom profile field definitions — an administrator act by default.
       PERMISSIONS.MANAGE_PROFILE_FIELDS
     ]
   },
@@ -338,6 +338,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.MANAGE_CATEGORIES,
       PERMISSIONS.DELETE_USERS,
       PERMISSIONS.VIEW_AUDIT_LOG,
+      PERMISSIONS.MANAGE_PROFILE_FIELDS,
       PERMISSIONS.MOVE_TOPICS,
       PERMISSIONS.CLOSE_TOPICS,
       PERMISSIONS.PIN_TOPICS,

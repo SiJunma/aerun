@@ -47,16 +47,16 @@ func TestProfileFieldsMigrationRestoresDictionaryRolesAndSchema(t *testing.T) {
 	if !slices.Contains(permissionDictionary(t, app), string(auth.PermManageProfileFields)) {
 		t.Fatal("migration did not restore manage_profile_fields to the dictionary")
 	}
-	// Root holds the key (AllPermissions); admin deliberately does NOT by
-	// default (the view_raw_ip reservation, §11.4) — reconcile rewrites
-	// system rows to the compiled specs, so admin stays without it.
+	// Root and admin both hold the key by default (owner ruling,
+	// superseding CONCEPT §11.4's root-only default) — reconcile rewrites
+	// system rows to the compiled specs, so both gain it here.
 	reloadedRoot := adminRole(t, app, string(auth.RoleRoot))
 	if !slices.Contains(reloadedRoot.GetStringSlice("permissions"), string(auth.PermManageProfileFields)) {
 		t.Fatal("root role still missing manage_profile_fields after migration")
 	}
 	reloadedAdmin := adminRole(t, app, string(auth.RoleAdmin))
-	if slices.Contains(reloadedAdmin.GetStringSlice("permissions"), string(auth.PermManageProfileFields)) {
-		t.Fatal("admin role must NOT gain manage_profile_fields by default")
+	if !slices.Contains(reloadedAdmin.GetStringSlice("permissions"), string(auth.PermManageProfileFields)) {
+		t.Fatal("admin role still missing manage_profile_fields after migration")
 	}
 
 	for _, table := range []string{profileFieldDefinitionsTable, profileFieldValuesTable} {
