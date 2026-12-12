@@ -1,0 +1,10 @@
+{
+  "schema": "aerun-ci-report/1",
+  "run_number": 222,
+  "status": "success",
+  "branch": "feature/theming",
+  "commit": "0024c1abdcc15a73f43edfa70ecdc4c1b03a1acb",
+  "checks": {"gofmt":"ok","build":"ok","vet":"ok","test":"ok"},
+  "run_url": "https://github.com/SiJunma/aerun/actions/runs/48933848305",
+  "finished_at": "2026-12-12T05:25:14Z"
+}
