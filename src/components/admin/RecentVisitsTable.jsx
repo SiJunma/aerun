@@ -42,6 +42,8 @@ export default function RecentVisitsTable({
         </div>
 
         <input
+          id="recent-visits-search"
+          aria-label={t('admin.visits.table.search_placeholder', 'Search by nickname, IP, city, or path...')}
           type="text"
           className="ui-form__control ui-form__control--search"
           placeholder={t('admin.visits.table.search_placeholder', 'Search by nickname, IP, city, or path...')}

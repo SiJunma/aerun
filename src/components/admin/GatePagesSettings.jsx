@@ -136,9 +136,10 @@ export default function GatePagesSettings() {
         <span className="ui-form__label">{t(`gate_pages_settings.${field}`)}</span>
         <div className="gate-pages-upload-row">
           {value && <img className="gate-pages-thumb" src={value} alt="" />}
-          <label className="ui-btn ui-btn--outline-secondary">
+          <label className="ui-btn ui-btn--outline-secondary" htmlFor={`gate-image-${page}-${field}`}>
             {busy ? <ForumSpinner size="sm" /> : t('gate_pages_settings.upload_image')}
             <input
+              id={`gate-image-${page}-${field}`}
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
               className="gate-pages-file-input"

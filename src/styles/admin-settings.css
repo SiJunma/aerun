@@ -1,0 +1,1434 @@
+/* ── Admin settings surfaces (Secrets & Integrations, Email Templates) ──── */
+/* Sprint H: was react-bootstrap Row/Col/Form/Button/Badge/Alert/Card plus
+   utilities. The base look comes from the .ui-* primitives (interruptions
+   only below); geometry here is the old Bootstrap numbers as rendered —
+   Row/Col gutter 1.5rem total (0.75rem per side), g-2 flex gap 0.5rem,
+   mb-3/mb-4 1rem/1.5rem, p-4 card padding 1.5rem. Loaded after ui.css
+   (main.jsx) so the contextual deltas win by order at equal specificity. */
+
+/* ── AdminSecretsSettings ─────────────────────────────────────────────────── */
+
+.admin-settings__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.admin-settings__head-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-settings__head-icon {
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.admin-settings__head-title-text {
+  margin: 0;
+  color: var(--primary-color);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-settings__intro {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+}
+
+.admin-settings__badge {
+  display: inline-block;
+  padding: 0.35em 0.65em;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--badge-text);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 50rem;
+  background-color: var(--badge-bg);
+}
+
+.admin-settings__badge--success {
+  background-color: #198754;
+  color: #ffffff;
+}
+
+.admin-settings__badge--secondary {
+  background-color: var(--secondary-color);
+  color: #ffffff;
+}
+
+.admin-settings__badge--warning {
+  background-color: #ffc107;
+  color: #000000;
+}
+
+.admin-settings__badge--info {
+  background-color: #0dcaf0;
+  color: #000000;
+}
+
+.admin-settings__help {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+  margin-top: 0.25rem;
+  opacity: 0.75;
+}
+
+.admin-settings__geoip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.admin-settings__geoip-status {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.admin-settings__geoip-ok {
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+.admin-settings__notice {
+  margin-bottom: 1rem;
+}
+
+.admin-settings__switch {
+  margin-bottom: 1rem;
+}
+
+/* The SMTP grid: CSS grid replacing the Row/Col pair. The columns are the
+   Bootstrap md fractions (8/12, 4/12, 6/12 of a 12-col row); below 768px
+   Bootstrap stacks them full-width, preserved by the single column. Row gap
+   is the field rhythm (owner, 2026-12-11): fields stack with a real gap,
+   not edge to edge like the old Bootstrap rows the migration dropped. */
+.admin-settings__smtp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .admin-settings__smtp-grid {
+    grid-template-columns: repeat(12, 1fr);
+  }
+
+  .admin-settings__smtp-grid--wide {
+    grid-column: span 8;
+  }
+
+  .admin-settings__smtp-grid--narrow {
+    grid-column: span 4;
+  }
+
+  .admin-settings__smtp-grid--half {
+    grid-column: span 6;
+  }
+}
+
+/* ── EmailTemplatesSettings ───────────────────────────────────────────────── */
+
+.admin-email__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0;
+}
+
+.admin-email__error-text {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.admin-email__error-icon {
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+
+.admin-email__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.admin-email__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0;
+  margin-bottom: 0.25rem;
+  color: var(--primary-color);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-email__title-icon {
+  flex-shrink: 0;
+}
+
+.admin-email__subtitle {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.admin-email__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--badge-text);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 50rem;
+  background-color: var(--badge-bg);
+}
+
+.admin-email__badge-icon {
+  margin-right: 0.25rem;
+  flex-shrink: 0;
+}
+
+.admin-email__badge--info {
+  background-color: #0dcaf0;
+  color: #000000;
+}
+
+.admin-email__badge--muted {
+  background-color: var(--secondary-color);
+  color: #ffffff;
+  opacity: 0.75;
+}
+
+.admin-email__placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  background-color: var(--block-bg);
+}
+
+.admin-email__placeholders-hint {
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.admin-email__placeholders-icon {
+  margin-right: 0.25rem;
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.admin-email__placeholders-tags {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-email__tag-btn {
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.admin-email__editor {
+  margin-bottom: 1rem;
+}
+
+.admin-email__editor-error {
+  display: flex;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.admin-email__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.admin-email__actions-left {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-email__save {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.admin-email__preview-frame {
+  height: 540px;
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  overflow: hidden;
+}
+
+.admin-email__preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+/* ── AdminPage grids (was Bootstrap <Table hover responsive>) ─────────────── */
+/* The table chrome is the index.css .table look as rendered: header row on
+   --nav-bg with white 14px/700 text, 12px cell padding, 2px header bottom,
+   row hover tint. The old `responsive` wrapper scrolled horizontally below
+   the card width; the grid keeps that with overflow-x on the wrapper. */
+
+.admin-grid {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.admin-grid__head,
+.admin-grid__row {
+  display: grid;
+  align-items: center;
+  min-width: 640px;
+}
+
+.admin-grid__head {
+  background-color: var(--nav-bg);
+  color: #ffffff;
+  border-bottom: 2px solid var(--border-color);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.admin-grid__row:hover {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme='light'] .admin-grid__row:hover {
+  background-color: rgba(0, 0, 0, 0.03);
+}
+
+[data-theme='neutral'] .admin-grid__row:hover {
+  background-color: rgba(0, 0, 0, 0.02);
+}
+
+.admin-grid__cell {
+  padding: 0.75rem;
+  min-width: 0;
+}
+
+.admin-grid__cell--end {
+  text-align: end;
+}
+
+/* Button groups in an end cell keep the right edge (owner, 2026-12-11):
+   the cell's text-align no longer pushes a flex row, so the row itself
+   packs to the end — and carries the gap between its buttons. */
+.admin-grid__cell--end .ui-actions {
+  justify-content: flex-end;
+}
+
+.admin-grid__cell--check {
+  width: 36px;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+.admin-grid__check {
+  margin-top: 0.25em;
+}
+
+/* Header select-all on the dark --nav-bg head: the base check paint
+   (--input-bg box, --primary-color fill when checked) melts into the head
+   ground in every theme. On this dark context the box gets a light ring
+   and the checked fill inverts to light with a dark tick, so the control
+   reads at a glance next to the white head text. */
+.admin-grid__head .ui-form__check {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+.admin-grid__head .ui-form__check:checked {
+  background-color: #ffffff;
+  border-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23111827' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+}
+
+.admin-grid__head .ui-form__check:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.admin-grid__cell--order {
+  width: 80px;
+}
+
+/* Group separator rows read darker than the row hover tint (owner,
+   2026-12-11): the old Bootstrap group rows were --secondary at low alpha
+   over the card ground, clearly below the near-invisible hover wash on
+   data rows — never the same --block-bg the hover was confused with. */
+/* A group separator is NOT a data row: it has a title and (optionally) a
+   create button, nothing in the Stats/Actions columns (owner, 2026-12-11).
+   Repeating the list grid squeezed the button into the narrow last column,
+   where its label wrapped. As a flex row the title takes the free width
+   and the button keeps its natural size at the right edge. */
+.admin-grid__row--group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem;
+  min-width: 640px;
+  background-color: color-mix(in srgb, var(--secondary-color) 18%, var(--card-bg));
+  font-weight: 600;
+}
+
+.admin-grid__group-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.admin-grid__state {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  min-width: 640px;
+}
+
+.admin-grid__state--compact {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.admin-grid__state--warn {
+  color: var(--topic-pinned-color, #f59e0b);
+  text-align: start;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.admin-grid--users .admin-grid__head,
+.admin-grid--users .admin-grid__row {
+  grid-template-columns: 36px minmax(180px, 1.4fr) minmax(130px, 0.8fr) minmax(110px, 0.6fr) minmax(220px, 1.2fr);
+}
+
+.admin-grid--roles .admin-grid__head,
+.admin-grid--roles .admin-grid__row {
+  grid-template-columns: minmax(140px, 0.7fr) minmax(260px, 2fr) minmax(110px, 0.5fr);
+}
+
+.admin-grid--groups .admin-grid__head,
+.admin-grid--groups .admin-grid__row {
+  grid-template-columns: 80px minmax(120px, 1fr) minmax(120px, 1fr) minmax(120px, 0.6fr);
+}
+
+.admin-grid--categories .admin-grid__head,
+.admin-grid--categories .admin-grid__row {
+  grid-template-columns: 80px minmax(200px, 2fr) minmax(140px, 0.8fr) minmax(140px, 0.7fr);
+}
+
+.admin-grid--audit .admin-grid__head,
+.admin-grid--audit .admin-grid__row {
+  grid-template-columns: 170px minmax(130px, 0.7fr) minmax(150px, 0.8fr) minmax(220px, 1.6fr);
+}
+
+.admin-grid__cell--date {
+  min-width: 150px;
+}
+
+.admin-grid__cell--details {
+  min-width: 200px;
+}
+
+@media (max-width: 768px) {
+  .admin-grid__head {
+    display: none;
+  }
+}
+
+/* ── Admin badges (was RB Badge bg-*) ─────────────────────────────────────── */
+
+.admin-badge {
+  display: inline-block;
+  padding: 0.35em 0.65em;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--badge-text);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 50rem;
+  background-color: var(--badge-bg);
+}
+
+.admin-badge--success {
+  background-color: #198754;
+  color: #ffffff;
+}
+
+.admin-badge--warning {
+  background-color: #ffc107;
+  color: #000000;
+}
+
+.admin-badge--danger {
+  background-color: #dc3545;
+  color: #ffffff;
+}
+
+.admin-badge--secondary {
+  background-color: var(--secondary-color);
+  color: #ffffff;
+}
+
+.admin-badge--faded {
+  opacity: 0.5;
+}
+
+.admin-badge--shrink {
+  flex-shrink: 0;
+}
+
+/* ── Button deltas (was Bootstrap utility classes on RB buttons) ──────────── */
+
+.ui-btn.admin-btn--wide {
+  padding-left: 3rem;
+  padding-right: 3rem;
+}
+
+.ui-btn.admin-btn--bold-nowrap {
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.ui-btn.admin-btn--nowrap {
+  white-space: nowrap;
+}
+
+.ui-btn.admin-btn--inline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ui-btn.admin-btn--inline-shrink {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ui-btn.admin-btn--icon-gap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ui-btn.admin-btn--mt2 {
+  margin-top: 0.5rem;
+}
+
+.ui-btn.admin-btn--danger-link {
+  color: var(--btn-danger, #dc3545);
+}
+
+.ui-btn.admin-btn--danger-link:hover,
+.ui-btn.admin-btn--danger-link:focus-visible {
+  color: var(--btn-danger, #dc3545);
+}
+
+.ui-btn.admin-btn--success-link {
+  color: var(--success-text);
+}
+
+.ui-btn.admin-btn--secondary-link {
+  color: var(--secondary-color);
+}
+
+.ui-btn.admin-btn--muted-link {
+  color: var(--secondary-color);
+  text-decoration: none;
+}
+
+.ui-btn.admin-btn--faded {
+  opacity: 0.5;
+}
+
+.admin-btn-icon {
+  margin-right: 0.25rem;
+  flex-shrink: 0;
+}
+
+/* ── Checks, switches, form grid ──────────────────────────────────────────── */
+
+.admin-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.admin-check .ui-form__check {
+  margin-top: 0.15em;
+  flex-shrink: 0;
+}
+
+.admin-check--compact {
+  margin-bottom: 0;
+}
+
+.admin-check--spaced {
+  margin-right: 0.5rem;
+}
+
+
+.ui-switch.admin-switch--tight {
+  margin-bottom: 0.25rem;
+}
+
+.ui-switch.admin-switch--loose {
+  margin-bottom: 0.5rem;
+}
+
+.ui-switch.admin-switch--danger {
+  color: var(--btn-danger, #dc3545);
+}
+
+.admin-switch-label-bold {
+  font-weight: 700;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  /* Row gap is the field rhythm (owner, 2026-12-11): a label+control+hint
+     block must not touch the next block's label. Column gap stays 1.5rem. */
+  gap: 1rem 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .admin-form-grid {
+    grid-template-columns: repeat(12, 1fr);
+  }
+
+  .admin-form-grid__full {
+    grid-column: span 12;
+  }
+
+  .admin-form-grid__wide {
+    grid-column: span 7;
+  }
+
+  .admin-form-grid__narrow {
+    grid-column: span 5;
+  }
+
+  .admin-form-grid__half {
+    grid-column: span 6;
+  }
+}
+
+/* No margin here (owner, 2026-12-11): the grid's row gap (1rem) already
+   spaces the perm rows — margin-bottom stacked on top of it (plus the
+   section/group margins below) made a tall empty band under the last row
+   of every permission section. */
+
+/* ── Section heads & tab shells ───────────────────────────────────────────── */
+
+.admin-settings__section-title {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  color: var(--primary-color);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+
+
+
+.admin-settings__rep-select {
+  max-width: 250px;
+}
+
+
+
+
+
+
+.admin-settings__security-list {
+  border-top: 1px solid var(--border-color);
+  margin-top: 1rem;
+  padding-top: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.admin-settings__maintenance-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-left: 1.5rem;
+  padding-left: 1rem;
+  margin-top: 0.5rem;
+  border-left: 2px solid var(--btn-danger, #dc3545);
+}
+
+.admin-settings-tab,
+.admin-users-tab,
+.admin-roles-tab,
+.admin-audit-tab,
+.admin-categories-tab {
+  min-width: 0;
+}
+
+/* ── Users ────────────────────────────────────────────────────────────────── */
+
+.admin-users__search {
+  max-width: 400px;
+}
+
+.admin-users__bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-users__bulk-count {
+  font-weight: 700;
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+}
+
+/* Clear-selection is not an action on the selection (owner, 2026-12-11):
+   it only undoes the picking, so it sits apart from the action buttons
+   with a wider gap instead of reading as a fourth bulk action. */
+.admin-users__bulk-clear {
+  margin-left: 1rem;
+}
+
+.admin-users__identity-link {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+
+.admin-users__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+
+.admin-users__name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.admin-users__role-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.admin-users__role-btn {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  box-shadow: none;
+}
+
+.admin-users__role-pencil {
+  color: var(--secondary-color);
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+
+.admin-users__role-btn:hover .admin-users__role-pencil,
+.admin-users__role-btn:focus-visible .admin-users__role-pencil {
+  opacity: 1;
+}
+
+.admin-users__row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.admin-users__total {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+}
+
+/* ── Roles ────────────────────────────────────────────────────────────────── */
+
+.admin-roles__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.admin-roles__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-roles__perms {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.admin-roles__perm-group {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 0.25rem;
+}
+
+.admin-roles__perm-group-name {
+  color: var(--secondary-color);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  opacity: 0.8;
+  width: 120px;
+  flex-shrink: 0;
+  margin-right: 0.5rem;
+}
+
+.admin-roles__perm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+/* ── Categories ───────────────────────────────────────────────────────────── */
+
+.admin-categories__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.admin-categories__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-group-scaffold__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.admin-group-scaffold__name {
+  font-weight: 700;
+}
+
+.admin-group-scaffold__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.admin-group-scaffold__hint {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.admin-cats__title {
+  display: block;
+  font-weight: 700;
+}
+
+.admin-cats__desc {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.admin-cats__unassigned-head {
+  color: var(--secondary-color);
+}
+
+.admin-cats__need-group {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+}
+
+/* ── Audit ────────────────────────────────────────────────────────────────── */
+
+.admin-audit__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.admin-audit__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.admin-audit__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  align-items: center;
+}
+
+.admin-audit__search {
+  flex: 1 1 200px;
+  min-width: 200px;
+}
+
+.admin-audit__filter {
+  width: auto;
+}
+
+.admin-audit__hint {
+  margin-bottom: 1rem;
+}
+
+.admin-audit__date {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.admin-audit__performer {
+  font-weight: 700;
+}
+
+.admin-audit__details {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+  word-break: break-word;
+}
+
+.admin-audit__detail-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.admin-audit__empty-dash {
+  opacity: 0.5;
+}
+
+.admin-audit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 1rem;
+  gap: 0.5rem;
+}
+
+.admin-audit__count {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+/* ── AdminPage modals ─────────────────────────────────────────────────────── */
+
+.admin-modal__section {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  padding: 1rem;
+  /* No margin-bottom (owner, 2026-12-11): the section already sits inside
+     either .admin-role__perm-group (margin-bottom 1.5rem) or the category
+     perm-override stack, and the stacked margins read as a tall empty band
+     under every section. The parent owns the rhythm between sections. */
+}
+
+[data-theme='dark'] .admin-modal__section {
+  background-color: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme='neutral'] .admin-modal__section {
+  background-color: rgba(67, 52, 34, 0.02);
+  border-color: rgba(67, 52, 34, 0.05);
+}
+
+.admin-modal__divider {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  border: 0;
+  border-top: 1px solid var(--border-color);
+  opacity: 1;
+}
+
+/* Info icon beside a form label (Mask Limit hint in the role modal,
+   owner 2026-12-11): the long hint lives in its tooltip instead of a
+   paragraph under the field. Inline with the label text, quiet until
+   hovered/focused. */
+.admin-role__mask-help {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 0.35rem;
+  padding: 0.15rem;
+  min-width: 0;
+  min-height: 0;
+  /* No box around the icon (owner, 2026-12-11): the ghost button's border
+     read as a stray square next to the label. */
+  border: 0;
+  background-color: transparent;
+  color: var(--secondary-color);
+}
+
+.admin-role__mask-help:hover:not(:disabled),
+.admin-role__mask-help:focus-visible:not(:disabled) {
+  color: var(--text-color);
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.admin-role__perms-title {
+  font-weight: 700;
+  /* No margin (owner, 2026-12-11): this title is a direct .ui-form child,
+     whose 1rem gap already spaces it from the field grid above and the
+     first perm group below — margin-bottom stacked a second band. */
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+/* No margin (owner, 2026-12-11): perm groups are direct .ui-form children,
+   so the form's 1rem gap is the rhythm between them — the old 1.5rem
+   margin-bottom stacked on it into a 2.5rem empty band (and a trailing
+   band after the last group). */
+
+.admin-role__perm-group-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--primary-color);
+  /* Inside the group block the name-to-section spacing is the group's own
+     rhythm (owner, 2026-12-11): kept at .5rem under the name only — the
+     section below it carries no margin of its own anymore. */
+  margin-bottom: 0.5rem;
+  opacity: 0.9;
+  letter-spacing: 1px;
+}
+
+.admin-catmodal__hint {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* Pure DOM hook for the overrides panel: the visible look is on the
+   section cards inside it. The panel owns the rhythm between sections
+   (owner, 2026-12-11) now that .admin-modal__section carries no margin. */
+.admin-perm-overrides__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.admin-perm-overrides__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+}
+
+.admin-perm-overrides__title {
+  font-weight: 700;
+}
+
+.admin-perm-overrides__hint {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  margin-bottom: 1rem;
+  margin-top: 0.25rem;
+}
+
+.admin-perm-overrides__allowed-label {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+  margin-left: 2rem;
+}
+
+.admin-perm-overrides__roles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-left: 2rem;
+}
+
+.admin-usermodal__head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  padding: 1rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.admin-usermodal__avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-right: 1rem;
+  border: 2px solid var(--border-color);
+}
+
+.admin-usermodal__name {
+  font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  margin: 0;
+  color: var(--primary-color);
+}
+
+.admin-usermodal__email {
+  font-size: 0.875rem;
+  opacity: 0.75;
+}
+
+
+/* ── Bulk modal ───────────────────────────────────────────────────────────── */
+
+.admin-bulk__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  padding: 0.5rem;
+  border-radius: 6px;
+  background-color: var(--block-bg);
+}
+
+.admin-bulk__chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  background: var(--card-bg);
+}
+
+.admin-bulk__avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.admin-bulk__name {
+  font-size: 0.875rem;
+}
+
+.admin-bulk__remove {
+  padding: 0;
+  color: var(--btn-danger, #dc3545);
+  opacity: 0.6;
+}
+
+.admin-bulk__remove:hover {
+  opacity: 1;
+}
+
+.admin-bulk__none {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+}
+
+.admin-bulk__toomany {
+  font-size: 0.875rem;
+  color: var(--btn-danger, #dc3545);
+  margin-bottom: 0.5rem;
+}
+
+.admin-bulk__warn {
+  font-size: 0.875rem;
+  color: var(--btn-danger, #dc3545);
+}
+
+.admin-bulk__count {
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.admin-bulk__count--danger {
+  color: var(--btn-danger, #dc3545);
+}
+
+/* ── Confirm-modal children (ban / delete-user) ───────────────────────────── */
+
+.admin-confirm__label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.admin-confirm__label--first {
+  margin-top: 1rem;
+}
+
+.admin-confirm__control {
+  margin-bottom: 1rem;
+}
+
+.admin-confirm__control--tight {
+  margin-bottom: 0.25rem;
+}
+
+.admin-confirm__hint {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.admin-confirm__hint--danger {
+  color: var(--btn-danger, #dc3545);
+}
+
+.admin-confirm__check-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  margin-top: 1rem;
+  cursor: pointer;
+}
+
+.admin-confirm__check {
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* ── Blocked-delete list ──────────────────────────────────────────────────── */
+
+.admin-blocked__list {
+  list-style: none;
+  margin-top: 1rem;
+  margin-bottom: 0;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.admin-blocked__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.admin-blocked__label {
+  font-weight: 600;
+}
+
+.admin-blocked__meta {
+  color: var(--secondary-color);
+  white-space: nowrap;
+}
+
+/* ── SkeletonDebugPage (/_debug/skeletons, root-only dev page) ────────────── */
+/* Was inline styles throughout; geometry below is the old literals as
+   rendered, colours are tokens. The members section renders the live
+   members list shell (.members-page[data-view='list']) so the skeleton
+   rows land in the same tracks as live rows. */
+
+.sk-debug-page {
+  padding: 1rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  font-family: system-ui, sans-serif;
+  color: var(--text-color);
+}
+
+.sk-debug-page__title {
+  margin: 0 0 1rem;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.sk-debug-page__desc {
+  opacity: 0.7;
+  margin: 0 0 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.sk-debug-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 2rem;
+  padding: 1rem;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+}
+
+.sk-debug-control__label {
+  display: block;
+  font-size: 0.875rem;
+  opacity: 0.8;
+  margin-bottom: 0.25rem;
+}
+
+.sk-debug-control__range {
+  width: 180px;
+}
+
+.sk-debug-control__value {
+  font-size: 0.875rem;
+  margin-left: 0.5rem;
+}
+
+.sk-debug-control--themes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sk-debug-theme-btn {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.875rem;
+  font-family: inherit;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-color);
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.sk-debug-theme-btn.is-active {
+  background: var(--primary-color);
+  color: #ffffff;
+}
+
+.sk-debug-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sk-debug-section {
+  margin-bottom: 2rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.sk-debug-section__head {
+  padding: 0.75rem 1rem;
+  background: var(--bg-color);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sk-debug-section__title {
+  font-size: 0.9rem;
+}
+
+.sk-debug-section__source {
+  font-size: 0.875rem;
+  opacity: 0.7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.sk-debug-section__body {
+  padding: 1rem;
+}
+
+.sk-debug-item--post {
+  margin-bottom: 1rem;
+}
+
+.sk-debug-item--row {
+  margin-bottom: 0.75rem;
+}
+
+.sk-debug-narrow--profile {
+  max-width: 340px;
+}
+
+.sk-debug-narrow--about {
+  max-width: 860px;
+}

@@ -1,6 +1,5 @@
-import React, { Fragment, useCallback, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
-import { Offcanvas, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import {
   Users,
   User,
@@ -14,6 +13,7 @@ import {
   ChevronDown,
   Menu,
   BarChart3,
+  X,
   Bell,
   Image,
   Smile,
@@ -132,6 +132,23 @@ const AdminSidebar = ({
     [onSelectTab, onSelect, onCloseMobile]
   );
 
+  // Native mobile drawer (was RB Offcanvas): body scroll lock + Escape to
+  // close, mirroring ForumModal. The drawer is hidden at >=992px by the
+  // .ui-offcanvas media rule, so this only ever shows on phones/tablets.
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onCloseMobile?.();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [mobileOpen, onCloseMobile]);
+
   const handleSubItemClick = useCallback(
     (sub) => {
       if (onSelectSubTab) onSelectSubTab(sub);
@@ -232,13 +249,9 @@ const AdminSidebar = ({
 
                   if (isCollapsedMode) {
                     return (
-                      <OverlayTrigger
-                        key={item.id}
-                        placement="right"
-                        overlay={<Tooltip id={`tooltip-${item.id}`}>{itemTitle}</Tooltip>}
-                      >
+                      <TooltipTrigger key={item.id} content={itemTitle} placement="top">
                         {buttonNode}
-                      </OverlayTrigger>
+                      </TooltipTrigger>
                     );
                   }
 
@@ -282,23 +295,37 @@ const AdminSidebar = ({
         {renderNavList(collapsed)}
       </aside>
 
-      {/* Mobile Drawer (Offcanvas) */}
-      <Offcanvas
-        show={mobileOpen}
-        onHide={onCloseMobile}
-        className="ui-offcanvas"
-        placement="start"
-        aria-labelledby="admin-offcanvas-title"
-      >
-        <Offcanvas.Header closeButton className="ui-offcanvas__header">
-          <Offcanvas.Title id="admin-offcanvas-title" className="ui-offcanvas__title">
-            {t('admin.dashboard')}
-          </Offcanvas.Title>
-        </Offcanvas.Header>
-        <Offcanvas.Body className="ui-offcanvas__body">
-          {renderNavList(false)}
-        </Offcanvas.Body>
-      </Offcanvas>
+      {/* Mobile drawer (native; was RB Offcanvas). The root carries
+          .ui-offcanvas so the >=992px media rule hides the whole drawer,
+          backdrop included, on desktop. */}
+      {mobileOpen && (
+        <div
+          className="ui-offcanvas ui-offcanvas__root"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-offcanvas-title"
+        >
+          <div className="ui-offcanvas__backdrop" onClick={onCloseMobile} />
+          <div className="ui-offcanvas__panel">
+            <div className="ui-offcanvas__head ui-offcanvas__header">
+              <h2 id="admin-offcanvas-title" className="ui-offcanvas__title">
+                {t('admin.dashboard')}
+              </h2>
+              <button
+                type="button"
+                className="ui-offcanvas__close-btn"
+                onClick={onCloseMobile}
+                aria-label={t('common.close') || 'Close'}
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="ui-offcanvas__body ui-offcanvas__body-scroll">
+              {renderNavList(false)}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

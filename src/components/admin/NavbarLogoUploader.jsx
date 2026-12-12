@@ -173,7 +173,7 @@ const NavbarLogoUploader = ({
       <div className="ui-form__hint">{t('admin.settings.navbar_logo_upload_help')}</div>
       {error && <div className="ui-form__error">{error}</div>}
 
-      <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={handleFileChange} />
+      <input id="navbar-logo-file-input" ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={handleFileChange} />
     </div>
   );
 };

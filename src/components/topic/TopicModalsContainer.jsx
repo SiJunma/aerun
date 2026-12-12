@@ -182,6 +182,8 @@ export const TopicModalsContainer = ({
         <div>
           <div className="topic-text-sm topic-text-muted topic-mb-2">{t('profile.rep_add_comment')}</div>
           <textarea
+            id="topic-rep-comment"
+            aria-label={t('profile.rep_add_comment')}
             className="topic-textarea"
             rows={3}
             value={repComment}
@@ -236,6 +238,8 @@ export const TopicModalsContainer = ({
               {isEditingRepComment ? (
                 <div className="modal-inner-card">
                   <textarea
+                    id="topic-rep-comment-edit"
+                    aria-label={t('profile.rep_add_comment')}
                     className="topic-textarea topic-mb-2"
                     rows={2}
                     value={editingRepComment}

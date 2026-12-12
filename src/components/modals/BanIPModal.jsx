@@ -95,8 +95,9 @@ export default function BanIPModal({
 
       <form className="ui-form" onSubmit={handleSubmit}>
         <div className="ui-form__group">
-          <label className="ui-form__label">{t('admin.visits.ban_modal.ip_label', 'IP Address or CIDR Subnet')}</label>
+          <label className="ui-form__label" htmlFor="banip-ip">{t('admin.visits.ban_modal.ip_label', 'IP Address or CIDR Subnet')}</label>
           <input
+                  id="banip-ip"
             type="text"
             className="ui-form__control"
             value={ipOrSubnet}
@@ -107,8 +108,9 @@ export default function BanIPModal({
         </div>
 
         <div className="ui-form__group">
-          <label className="ui-form__label">{t('admin.visits.ban_modal.reason_label', 'Reason for Blocking')}</label>
+          <label className="ui-form__label" htmlFor="banip-reason">{t('admin.visits.ban_modal.reason_label', 'Reason for Blocking')}</label>
           <textarea
+                  id="banip-reason"
             rows={2}
             className="ui-form__control ui-form__textarea"
             value={reason}
@@ -119,8 +121,9 @@ export default function BanIPModal({
         </div>
 
         <div className="ui-form__group">
-          <label className="ui-form__label">{t('admin.visits.ban_modal.duration_label', 'Ban Duration')}</label>
-          <select className="ui-form__control ui-form__select" value={duration} onChange={(e) => setDuration(e.target.value)}>
+          <label className="ui-form__label" htmlFor="banip-duration">{t('admin.visits.ban_modal.duration_label', 'Ban Duration')}</label>
+          <select
+                  id="banip-duration" className="ui-form__control ui-form__select" value={duration} onChange={(e) => setDuration(e.target.value)}>
             <option value="permanent">{t('admin.visits.ban_modal.permanent', 'Permanent')}</option>
             <option value="24h">{t('admin.visits.ban_modal.one_day', '24 Hours')}</option>
             <option value="7d">{t('admin.visits.ban_modal.seven_days', '7 Days')}</option>

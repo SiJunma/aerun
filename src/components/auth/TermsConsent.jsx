@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 
 /**
@@ -21,6 +21,7 @@ import { useI18n } from '../../contexts/I18nProvider';
  */
 const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange, checked: controlledChecked }) => {
   const { t } = useI18n();
+  const termsCheckboxId = useId();
   const [internalChecked, setInternalChecked] = useState(false);
   const checked = controlledChecked ?? internalChecked;
   const [expanded, setExpanded] = useState(false);
@@ -36,8 +37,9 @@ const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange, checked:
 
   return (
     <div className="terms-consent">
-      <label className="terms-consent__label">
+      <label className="terms-consent__label" htmlFor={termsCheckboxId}>
         <input
+          id={termsCheckboxId}
           type="checkbox"
           className="terms-consent__checkbox"
           checked={checked}

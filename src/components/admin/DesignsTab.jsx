@@ -188,12 +188,13 @@ const BackgroundUploadField = ({ id, label, value, onUpload, onClear, disabled }
 // reads as one undifferentiated sheet — each field's hint runs straight
 // into the next toggle. The frame is presence-only; the switch stays the
 // control, not a collapse handle.
-const OverwriteField = ({ label, overwrite, onToggle, children }) => {
+const OverwriteField = ({ label, overwrite, onToggle, children, id }) => {
   const isOn = Boolean(overwrite);
   return (
     <div className={`ui-form__group designs-overwrite-field${isOn ? ' designs-overwrite-field--on' : ''}`}>
-      <label className="ui-switch">
+      <label className="ui-switch" htmlFor={id}>
         <input
+          id={id}
           type="checkbox"
           className="ui-switch__input"
           checked={isOn}
@@ -1468,6 +1469,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               <span>{t('admin.designs.create_btn')}</span>
             </button>
             <input
+              id="designs-import-file"
               ref={importInputRef}
               type="file"
               accept=".zip,application/zip"
@@ -1637,8 +1639,9 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 >
                     <Edit2 size={16} />
                   </button></TooltipTrigger>
-                  <label className="ui-switch">
+                  <label className="ui-switch" htmlFor={`design-show-in-list-${card.id || card.key}`}>
                     <input
+                      id={`design-show-in-list-${card.id || card.key}`}
                       type="checkbox"
                       className="ui-switch__input"
                       checked={Boolean(card.showInList)}
@@ -1777,6 +1780,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         <section className="designs-detail-section" aria-label={t('admin.designs.section_content')}>
           <h5 className="designs-detail-section__title">{t('admin.designs.section_content')}</h5>
           <OverwriteField
+            id="design-overwrite-header"
             label={t('admin.designs.overwrite_header')}
             overwrite={form.overwriteHeader}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteHeader: val }))}
@@ -1795,6 +1799,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-footer"
             label={t('admin.designs.overwrite_footer')}
             overwrite={form.overwriteFooter}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteFooter: val }))}
@@ -1813,6 +1818,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-title"
             label={t('admin.designs.overwrite_title')}
             overwrite={form.overwriteTitle}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteTitle: val }))}
@@ -1832,6 +1838,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-favicon"
             label={t('admin.designs.overwrite_favicon')}
             overwrite={form.overwriteFavicon}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteFavicon: val }))}
@@ -1860,6 +1867,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-spinner"
             label={t('admin.designs.overwrite_spinner')}
             overwrite={form.overwriteSpinner}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteSpinner: val }))}
@@ -1888,6 +1896,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-navbar-logo"
             label={t('admin.designs.overwrite_navbar_logo')}
             overwrite={form.overwriteNavbarLogo}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteNavbarLogo: val }))}
@@ -1916,6 +1925,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-placeholder-no-avatar"
             label={t('admin.designs.overwrite_placeholder_no_avatar')}
             overwrite={form.overwritePlaceholderNoAvatar}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderNoAvatar: val }))}
@@ -1945,6 +1955,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-placeholder-guest"
             label={t('admin.designs.overwrite_placeholder_guest')}
             overwrite={form.overwritePlaceholderGuest}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwritePlaceholderGuest: val }))}
@@ -1977,6 +1988,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         <section className="designs-detail-section" aria-label={t('admin.designs.section_code')}>
           <h5 className="designs-detail-section__title">{t('admin.designs.section_code')}</h5>
           <OverwriteField
+            id="design-overwrite-css"
             label={t('admin.designs.overwrite_css')}
             overwrite={form.overwriteCss}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteCss: val }))}
@@ -1995,6 +2007,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
 
           <OverwriteField
+            id="design-overwrite-js"
             label={t('admin.designs.overwrite_js')}
             overwrite={form.overwriteJs}
             onToggle={(val) => setForm((prev) => ({ ...prev, overwriteJs: val }))}

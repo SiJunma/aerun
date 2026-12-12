@@ -287,6 +287,7 @@ const MovePostsModal = ({
 
         {/* Forum select */}
         <select
+          id="move-posts-forum-select"
           value={targetCategoryId}
           onChange={e => handleCategoryChange(e.target.value)}
           className="ui-form__select move-modal__select"
@@ -318,6 +319,7 @@ const MovePostsModal = ({
 
         {/* Topic select */}
         <select
+          id="move-posts-topic-select"
           value={targetTopicId}
           onChange={e => setTargetTopicId(e.target.value)}
           className="ui-form__select"

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
-import { Card, Form, Button, Badge, Alert } from 'react-bootstrap';
 import { Mail, Eye, Send, RotateCcw, Save, AlertCircle, CheckCircle2, Code } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -130,77 +129,75 @@ const EmailTemplatesSettings = ({ forumName }) => {
 
   if (loading) {
     return (
-      <Card className="shadow-sm border-0 mb-4">
-        <Card.Body className="p-4">
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
           <ForumSpinner variant="block" labelKey="common.loading" />
-        </Card.Body>
-      </Card>
+        </div>
+      </div>
     );
   }
 
   if (fetchError) {
     return (
-      <Card className="shadow-sm border-0 mb-4">
-        <Card.Body className="p-4">
-          <Alert variant="danger" className="d-flex align-items-center justify-content-between mb-0">
-            <div>
-              <AlertCircle size={18} className="me-2" />
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
+          <div className="ui-notice ui-notice--danger admin-email__error">
+            <div className="admin-email__error-text">
+              <AlertCircle size={18} className="admin-email__error-icon" />
               <span>{fetchError}</span>
             </div>
-            <Button variant="outline-danger" size="sm" onClick={loadTemplates}>
+            <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={loadTemplates}>
               Retry
-            </Button>
-          </Alert>
-        </Card.Body>
-      </Card>
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Card className="shadow-sm border-0 mb-4">
-      <Card.Body className="p-4">
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div className="ui-card ui-card--spacing">
+      <div className="ui-card__body">
+        <div className="admin-email__head">
           <div>
-            <h5 className="mb-1 text-primary d-flex align-items-center gap-2">
-              <Mail size={20} />
+            <h5 className="admin-email__title">
+              <Mail size={20} className="admin-email__title-icon" />
               {t('admin.email_templates.title')}
             </h5>
-            <div className="small text-muted">
+            <div className="admin-email__subtitle">
               {t('admin.email_templates.subtitle')}
             </div>
           </div>
           <div>
             {isCustom ? (
-              <Badge bg="info" className="px-2 py-1 text-dark fw-semibold">
-                <CheckCircle2 size={12} className="me-1" />
+              <span className="admin-email__badge admin-email__badge--info">
+                <CheckCircle2 size={12} className="admin-email__badge-icon" />
                 {t('admin.email_templates.custom_badge')}
-              </Badge>
+              </span>
             ) : (
-              <Badge bg="secondary" className="px-2 py-1 opacity-75">
+              <span className="admin-email__badge admin-email__badge--muted">
                 {t('admin.email_templates.default_badge')}
-              </Badge>
+              </span>
             )}
           </div>
         </div>
 
         {/* Placeholders bar */}
-        <div className="p-3 mb-3 rounded bg-light border d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <div className="small text-muted">
-            <Code size={15} className="me-1 text-primary" />
+        <div className="admin-email__placeholders">
+          <div className="admin-email__placeholders-hint">
+            <Code size={15} className="admin-email__placeholders-icon" />
             {t('admin.email_templates.placeholders_hint')}
           </div>
-          <div className="d-flex gap-2">
+          <div className="admin-email__placeholders-tags">
             {['{TITLE}', '{APP_NAME}', '{CONTENT}'].map((tag) => (
-              <TooltipTrigger content={`Insert ${tag}`}><Button
+              <TooltipTrigger content={`Insert ${tag}`}><button
  key={tag}
- variant="outline-secondary"
- size="sm"
- className="py-0 px-2 font-monospace"
- style={{ fontSize: '12px' }}
+ type="button"
+ className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-email__tag-btn"
  onMouseDown={(e) => e.preventDefault()}
  onClick={() => insertPlaceholder(tag)}>
                 + {tag}
-              </Button></TooltipTrigger>
+              </button></TooltipTrigger>
             ))}
           </div>
         </div>
@@ -208,7 +205,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
         {/* Editor — HtmlEditorField (CodeMirror + HTML validation). Go
             directives ({{ .Content }}, {{ .Token }}) are plain text to the
             validator and pass it; the {CONTENT} tag check stays separate. */}
-        <Form.Group className="mb-3" controlId="emailWrapperEditor">
+        <div className="admin-email__editor">
           <HtmlEditorField
             id="emailWrapperEditor"
             label={t('admin.email_templates.wrapper_label')}
@@ -218,31 +215,29 @@ const EmailTemplatesSettings = ({ forumName }) => {
             minHeight="280px"
           />
           {!hasContentTag && (
-            <Form.Control.Feedback type="invalid" className="d-block mt-2">
-              <AlertCircle size={14} className="me-1" />
+            <div className="ui-form__error admin-email__editor-error">
+              <AlertCircle size={14} className="admin-email__error-icon" />
               {t('admin.email_templates.content_required_error')}
-            </Form.Control.Feedback>
+            </div>
           )}
-        </Form.Group>
+        </div>
 
         {/* Action Buttons */}
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
-          <div className="d-flex gap-2">
-            <Button
-              variant="outline-primary"
-              size="sm"
+        <div className="admin-email__actions">
+          <div className="admin-email__actions-left">
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-primary ui-btn--sm"
               onClick={() => setShowPreview(true)}
-              className="d-flex align-items-center gap-1"
             >
               <Eye size={15} />
               {t('admin.email_templates.preview_btn')}
-            </Button>
-            <Button
-              variant="outline-secondary"
-              size="sm"
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-secondary ui-btn--sm"
               onClick={handleSendTest}
               disabled={sendingTest}
-              className="d-flex align-items-center gap-1"
             >
               {sendingTest ? (
                 <>
@@ -255,26 +250,25 @@ const EmailTemplatesSettings = ({ forumName }) => {
                   {t('admin.email_templates.send_test_btn')}
                 </>
               )}
-            </Button>
+            </button>
             {isCustom && (
-              <Button
-                variant="outline-warning"
-                size="sm"
+              <button
+                type="button"
+                className="ui-btn ui-btn--outline-warning ui-btn--sm"
                 onClick={() => setShowResetConfirm(true)}
                 disabled={saving}
-                className="d-flex align-items-center gap-1"
               >
                 <RotateCcw size={15} />
                 {t('admin.email_templates.reset_btn')}
-              </Button>
+              </button>
             )}
           </div>
 
-          <Button
-            variant="primary"
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary admin-email__save"
             onClick={handleSave}
             disabled={saving || !hasContentTag || htmlValid === false}
-            className="d-flex align-items-center gap-1 px-4"
           >
             {saving ? (
               <>
@@ -287,9 +281,9 @@ const EmailTemplatesSettings = ({ forumName }) => {
                 {t('admin.email_templates.save_btn')}
               </>
             )}
-          </Button>
+          </button>
         </div>
-      </Card.Body>
+      </div>
 
       {/* Preview Modal */}
       <ForumModal
@@ -298,19 +292,16 @@ const EmailTemplatesSettings = ({ forumName }) => {
         title={t('admin.email_templates.preview_title')}
         size="lg"
         footer={
-          <Button variant="secondary" onClick={() => setShowPreview(false)}>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setShowPreview(false)}>
             {t('common.cancel', 'Close')}
-          </Button>
+          </button>
         }
       >
-        <div
-          className="border rounded overflow-hidden"
-          style={{ height: '540px', background: '#f8fafc' }}
-        >
+<div className="admin-email__preview-frame">
           <iframe
             title="Email Preview"
             srcDoc={generatePreviewHtml()}
-            style={{ width: '100%', height: '100%', border: 'none' }}
+            className="admin-email__preview-iframe"
             sandbox="allow-same-origin"
           />
         </div>
@@ -326,7 +317,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
         variant="warning"
         confirmText={t('admin.email_templates.reset_btn')}
       />
-    </Card>
+    </div>
   );
 };
 

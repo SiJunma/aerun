@@ -1107,8 +1107,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                     </div>
 
                     <div className="ui-actions smiles-admin-group-controls">
-                      <label className="ui-switch">
+                      <label className="ui-switch" htmlFor={`reaction-group-enabled-${grp.id}`}>
                         <input
+                          id={`reaction-group-enabled-${grp.id}`}
                           type="checkbox"
                           className="ui-switch__input"
                           checked={Boolean(grp.enabled)}
@@ -1194,6 +1195,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
               <div className="ui-card__body">
                 <form className="smiles-admin-upload-box" onSubmit={handleBulkUploadSubmit}>
                   <input
+                    id="reactions-bulk-file-input"
                     ref={bulkFileInputRef}
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"
@@ -1290,8 +1292,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                             </span>
                           </div>
                           <div className="smiles-admin-item-footer">
-                            <label className="ui-switch">
+                            <label className="ui-switch" htmlFor={`reaction-item-enabled-${item.id}`}>
                               <input
+                                id={`reaction-item-enabled-${item.id}`}
                                 type="checkbox"
                                 className="ui-switch__input"
                                 checked={Boolean(item.enabled)}

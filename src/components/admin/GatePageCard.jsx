@@ -146,8 +146,9 @@ export default function GatePageCard({
 
       {showProviders && (
         <div className="ui-form__group">
-          <label className="ui-switch">
+          <label className="ui-switch" htmlFor={`gate-${page}-show-providers`}>
             <input
+              id={`gate-${page}-show-providers`}
               type="checkbox"
               className="ui-switch__input"
               checked={draft.showProviders !== false}
@@ -160,8 +161,9 @@ export default function GatePageCard({
       {showLoginLinks && (
         <>
           <div className="ui-form__group">
-            <label className="ui-switch">
+            <label className="ui-switch" htmlFor={`gate-${page}-show-register-link`}>
               <input
+                id={`gate-${page}-show-register-link`}
                 type="checkbox"
                 className="ui-switch__input"
                 checked={draft.showRegisterLink !== false}
@@ -171,8 +173,9 @@ export default function GatePageCard({
             </label>
           </div>
           <div className="ui-form__group">
-            <label className="ui-switch">
+            <label className="ui-switch" htmlFor={`gate-${page}-show-forgot-password`}>
               <input
+                id={`gate-${page}-show-forgot-password`}
                 type="checkbox"
                 className="ui-switch__input"
                 checked={draft.showForgotPassword !== false}

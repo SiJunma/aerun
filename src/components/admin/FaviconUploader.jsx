@@ -233,6 +233,7 @@ const FaviconUploader = ({
       {error && <div className="ui-form__error">{error}</div>}
 
       <input
+        id="favicon-file-input"
         ref={fileInputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico,image/svg+xml,.svg"

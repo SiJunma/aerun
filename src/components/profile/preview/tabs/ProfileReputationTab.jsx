@@ -256,6 +256,8 @@ const ProfileReputationTab = ({
                   ) : editingLogId === log.id ? (
                     <div className="profile-rep-comment-edit">
                       <textarea
+                        id="rep-log-comment-edit"
+                        aria-label={t('profile.your_comment_placeholder')}
                         rows={2}
                         className="ui-form__textarea profile-textarea--compact"
                         value={editLogComment}

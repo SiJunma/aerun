@@ -241,6 +241,7 @@ const SpinnerUploader = ({
       {error && <div className="ui-form__error">{error}</div>}
 
       <input
+        id="spinner-file-input"
         ref={fileInputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg"

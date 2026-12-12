@@ -18,6 +18,7 @@ import './styles/ui.css'
 // Shared surfaces (the ForumModal core, global banners, toasts) load right
 // after ui.css for the same reason: their .ui-btn delta rules win by order.
 import './styles/shared-surfaces.css'
+import './styles/admin-settings.css'
 // Page modules load AFTER ui.css so their contextual deltas on the shared
 // primitives (.ui-btn/.ui-badge/…) win at equal specificity by order.
 import './styles/notifications.css'

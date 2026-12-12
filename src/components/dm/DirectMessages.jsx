@@ -1221,6 +1221,8 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                         {editingMsgId === msg.id ? (
                           <div className="dm-message__edit">
                             <textarea
+                              id="dm-edit-textarea"
+                              aria-label={t('dm.edit')}
                               ref={dmEditTextareaRef}
                               className="ui-form__textarea dm-message__edit-textarea"
                               value={editingText}

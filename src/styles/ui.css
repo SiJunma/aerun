@@ -307,6 +307,34 @@
   color: var(--danger-text);
 }
 
+/* Solid danger/success (was Bootstrap .btn-danger/.btn-success as rendered:
+   filled token colour, white text; hover darkens via the forum-view danger
+   hover token). Distinct from the hover-only --danger/--activate deltas
+   above, which were built for ghost buttons on card surfaces. */
+.ui-btn--danger-solid {
+  background-color: var(--btn-danger, #dc3545);
+  border-color: var(--btn-danger, #dc3545);
+  color: var(--btn-danger-hover-text, #ffffff);
+}
+
+.ui-btn--danger-solid:hover:not(:disabled) {
+  background-color: var(--forum-view-btn-danger-hover-bg, #c82333);
+  border-color: var(--forum-view-btn-danger-hover-bg, #c82333);
+  color: var(--btn-danger-hover-text, #ffffff);
+}
+
+.ui-btn--success {
+  background-color: #198754;
+  border-color: #198754;
+  color: #ffffff;
+}
+
+.ui-btn--success:hover:not(:disabled) {
+  background-color: #157347;
+  border-color: #146c43;
+  color: #ffffff;
+}
+
 /* Large button (was Bootstrap .btn-lg): 1.25rem text, .5rem/1rem padding.
    Radius inherits the one universal --btn-radius like every other variant. */
 .ui-btn--lg {
@@ -376,6 +404,20 @@
 .ui-btn--outline-secondary:hover:not(:disabled) {
   background-color: var(--secondary-color);
   color: #ffffff;
+}
+
+/* Warning outline (was Bootstrap .btn-outline-warning as rendered: amber
+   border/text, hover fills amber with dark text). */
+.ui-btn--outline-warning {
+  background-color: transparent;
+  border-color: #ffc107;
+  color: #664d03;
+  font-weight: 500;
+}
+
+.ui-btn--outline-warning:hover:not(:disabled) {
+  background-color: #ffc107;
+  color: #000000;
 }
 
 /* Text link button (was .btn-link inside the forms): project .btn-link
@@ -646,6 +688,59 @@
 
 .ui-switch__input:checked::after {
   transform: translateX(18px);
+}
+
+/* Settings stack: one .ui-setting block per option (switch + optional hint /
+   sub-field), separated by a divider. The block wrapper is what keeps
+   consecutive inline-flex switches from lining up on one row — the bug the
+   flat Feature Toggles list shipped with. */
+.ui-settings-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-setting {
+  padding: 0.85rem 0;
+}
+
+.ui-setting:first-child {
+  padding-top: 0;
+}
+
+.ui-setting:last-child {
+  padding-bottom: 0;
+}
+
+.ui-setting+.ui-setting {
+  border-top: 1px solid var(--border-color);
+}
+
+.ui-setting__hint {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--secondary-color);
+}
+
+.ui-setting__field {
+  margin-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ui-setting__field .ui-form__label {
+  margin-bottom: 0;
+}
+
+.ui-setting--field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0;
+}
+
+.ui-spoiler-card__body.ui-settings-list {
+  gap: 0;
 }
 
 /* ── Button rows ─────────────────────────────────────────────────────────── */
@@ -1310,6 +1405,86 @@
 
 .ui-offcanvas__body {
   padding: 0;
+}
+
+/* Native drawer mechanics (AdminSidebar mobile menu; was RB Offcanvas).
+   The panel classes above stay the paint; this block owns the fixed
+   placement, the dim backdrop and the header row. Hidden at >=992px by
+   the media rule above, so desktop never renders it. */
+.ui-offcanvas__root {
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+}
+
+.ui-offcanvas__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--modal-backdrop-bg);
+}
+
+.ui-offcanvas__panel {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 17rem;
+  max-width: calc(100vw - 3.5rem);
+  height: 100%;
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  border-right: 1px solid var(--border-color);
+  box-shadow: 0.5rem 0 1rem rgba(0, 0, 0, 0.15);
+  animation: ui-offcanvas-enter var(--motion-duration-medium, 300ms) var(--motion-easing, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+@keyframes ui-offcanvas-enter {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+.ui-offcanvas__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  padding: 1rem;
+  flex-shrink: 0;
+}
+
+.ui-offcanvas__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25em;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-color);
+  background: transparent;
+  border: 0;
+  border-radius: var(--btn-radius, 6px);
+  opacity: 0.75;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ui-offcanvas__close-btn:hover {
+  opacity: 1;
+}
+
+.ui-offcanvas__body-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 /* ── Dropdown menu (`.ui-dropdown`) ────────────────────────────────────────── */

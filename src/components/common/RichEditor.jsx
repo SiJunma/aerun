@@ -1365,7 +1365,7 @@ const RichEditor = forwardRef(({
       >
         <form onSubmit={handleHideSubmit} className="editor-modal-card">
           {/* Threshold Mode */}
-          <label className="editor-modal-radio">
+          <label className="editor-modal-radio" htmlFor="hide-type-posts">
             <input
               type="radio"
               id="hide-type-posts"
@@ -1391,7 +1391,7 @@ const RichEditor = forwardRef(({
           )}
 
           {/* Addressed Mode */}
-          <label className="editor-modal-radio">
+          <label className="editor-modal-radio" htmlFor="hide-type-user">
             <input
               type="radio"
               id="hide-type-user"
@@ -1415,7 +1415,7 @@ const RichEditor = forwardRef(({
           )}
 
           {/* Hidden Mode */}
-          <label className="editor-modal-radio">
+          <label className="editor-modal-radio" htmlFor="hide-type-hidden">
             <input
               type="radio"
               id="hide-type-hidden"

@@ -270,6 +270,7 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
       {mode === 'url' && (
         <div className="avatar-uploader__url">
           <input
+            id="avatar-url-input"
             type="url"
             value={urlInput}
             autoFocus
@@ -292,6 +293,7 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
 
       {/* Hidden file input */}
       <input
+        id="avatar-file-input"
         ref={fileInputRef}
         type="file"
         accept={allowGifs ? "image/png, image/jpeg, image/webp, image/gif" : "image/png, image/jpeg, image/webp"}

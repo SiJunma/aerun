@@ -879,8 +879,9 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
 
                     <div className="ui-actions smiles-admin-group-controls">
                       <TooltipTrigger content={isLastEnabled ? t('admin.smiles.min_enabled_hint') : undefined}><label
- className={`ui-switch${isLastEnabled ? ' ui-switch--disabled' : ''}`}>
+ className={`ui-switch${isLastEnabled ? ' ui-switch--disabled' : ''}`} htmlFor={`smile-group-enabled-${group.id}`}>
                         <input
+                          id={`smile-group-enabled-${group.id}`}
                           type="checkbox"
                           className="ui-switch__input"
                           checked={Boolean(group.enabled)}
@@ -938,6 +939,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                 <div className="ui-card__body">
                   <form className="smiles-admin-upload-box" onSubmit={handleUploadSubmit}>
                     <input
+                      id="smiles-file-input"
                       ref={fileInputRef}
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
@@ -1027,8 +1029,9 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                             {item.code}
                           </span></TooltipTrigger>
                           <div className="smiles-admin-item-footer">
-                            <label className="ui-switch">
+                            <label className="ui-switch" htmlFor={`smile-item-enabled-${item.id}`}>
                               <input
+                                id={`smile-item-enabled-${item.id}`}
                                 type="checkbox"
                                 className="ui-switch__input"
                                 checked={Boolean(item.enabled)}

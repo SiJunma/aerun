@@ -216,6 +216,8 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
           open={openDisplay}
           onToggle={() => setOpenDisplay((prev) => !prev)}
         >
+          <div className="ui-settings-list">
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="topic-setting-pin-first-post">
             <input
               type="checkbox"
@@ -226,7 +228,9 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             />
             <span>{t('forum.pin_first_post')}</span>
           </label>
+          </div>
 
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="topic-setting-char-chips">
             <input
               type="checkbox"
@@ -237,7 +241,9 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             />
             <span>{t('forum.topic_setting_char_chips')}</span>
           </label>
+          </div>
 
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="topic-setting-edited-note">
             <input
               type="checkbox"
@@ -248,7 +254,9 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             />
             <span>{t('forum.topic_setting_edited_note')}</span>
           </label>
+          </div>
 
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="topic-setting-forbid-masks">
             <input
               type="checkbox"
@@ -259,7 +267,9 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             />
             <span>{t('forum.topic_setting_forbid_masks')}</span>
           </label>
+          </div>
 
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="topic-setting-forbid-dice">
             <input
               type="checkbox"
@@ -270,8 +280,9 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             />
             <span>{t('forum.topic_setting_forbid_dice')}</span>
           </label>
+          </div>
 
-          <div className="ui-form__group">
+          <div className="ui-setting">
             <span className="ui-form__label">{t('forum.topic_setting_profile_fields')}</span>
             {availableProfileFields.length === 0 ? (
               <p className="ui-form__hint">{t('forum.topic_setting_profile_fields_empty')}</p>
@@ -291,6 +302,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
                 ))}
               </div>
             )}
+          </div>
           </div>
         </SpoilerCard>
       </div>
@@ -395,6 +407,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             </div>
             <p className="ui-form__hint">{t('forum.topic_setting_chars_hint')}</p>
 
+            <div className="ui-setting">
             <label className="ui-switch" htmlFor="topic-setting-forbid-delete">
               <input
                 type="checkbox"
@@ -405,6 +418,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
               />
               <span>{t('forum.topic_setting_forbid_delete')}</span>
             </label>
+            </div>
           </SpoilerCard>
         </div>
       )}

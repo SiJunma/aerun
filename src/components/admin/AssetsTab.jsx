@@ -204,6 +204,7 @@ export default function AssetsTab() {
         <span className="ui-muted">{t('admin.assets.desc')}</span>
       </div>
       <input
+        id="assets-file-input"
         ref={fileInputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif"

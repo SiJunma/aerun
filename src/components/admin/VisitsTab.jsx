@@ -282,9 +282,10 @@ export default function VisitsTab() {
 
           {periodMode === 'day' && (
             <div className="ui-actions">
-              <label className="visits-date-field">
+              <label className="visits-date-field" htmlFor="visits-date-single">
                 <span className="ui-form__label ui-form__label--inline">{t('admin.visits.periods.date_label', 'Date')}:</span>
                 <input
+                  id="visits-date-single"
                   type="date"
                   className="ui-form__control visits-date-input"
                   value={singleDate}
@@ -300,9 +301,10 @@ export default function VisitsTab() {
 
           {periodMode === 'custom' && (
             <div className="ui-actions">
-              <label className="visits-date-field">
+              <label className="visits-date-field" htmlFor="visits-date-from">
                 <span className="ui-form__label ui-form__label--inline">{t('admin.visits.periods.from_label', 'From')}:</span>
                 <input
+                  id="visits-date-from"
                   type="date"
                   className="ui-form__control visits-date-input"
                   value={rangeFrom}
@@ -313,9 +315,10 @@ export default function VisitsTab() {
                   }}
                 />
               </label>
-              <label className="visits-date-field">
+              <label className="visits-date-field" htmlFor="visits-date-to">
                 <span className="ui-form__label ui-form__label--inline">{t('admin.visits.periods.to_label', 'To')}:</span>
                 <input
+                  id="visits-date-to"
                   type="date"
                   className="ui-form__control visits-date-input"
                   value={rangeTo}

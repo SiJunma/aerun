@@ -58,21 +58,21 @@ export default function AuditDetailsModal({
     if (!userId) return null;
     const resolved = defaultNick || resolveUserName(userId);
     return (
-      <div className="mb-2">
-        <span className="fw-bold">{label}:</span>{' '}
+      <div className="audit-details__row">
+        <span className="audit-details__label">{label}:</span>{' '}
         {resolved ? (
           <span>
             <strong>{resolved}</strong>{' '}
-            <span className="text-muted font-monospace" style={{ fontSize: '0.75rem' }}>
+            <span className="audit-details__id">
               ({userId})
             </span>
           </span>
         ) : (
           <span>
-            <span className="text-muted fst-italic">
+            <span className="audit-details__muted-italic">
               {t('admin.audit.details.deleted_account')}
             </span>{' '}
-            <span className="text-muted font-monospace" style={{ fontSize: '0.75rem' }}>
+            <span className="audit-details__id">
               ({userId})
             </span>
           </span>
@@ -87,8 +87,8 @@ export default function AuditDetailsModal({
     if (entries.length === 0) return null;
 
     return (
-      <div className="d-flex flex-column gap-2 mt-2">
-        <div className="fw-bold text-muted text-uppercase" style={{ fontSize: '0.7rem' }}>
+      <div className="audit-details__diff-stack">
+        <div className="audit-details__section-label">
           {t('admin.audit.details.changes')}
         </div>
         {entries.map(([key, diff]) => {
@@ -104,17 +104,16 @@ export default function AuditDetailsModal({
           return (
             <div
               key={key}
-              className="p-2 rounded border border-secondary border-opacity-10"
-              style={{ backgroundColor: 'var(--input-bg)', color: 'var(--text-color)' }}
+              className="audit-details__diff-card"
             >
-              <div className="fw-bold small mb-1">{fieldLabel}:</div>
-              <div className="d-flex align-items-center gap-2 small flex-wrap">
-                <span className="text-danger text-decoration-line-through opacity-75">
-                  {fromVal || <em className="text-muted">{t('admin.audit.details.empty_value') || 'empty'}</em>}
+              <div className="audit-details__diff-field">{fieldLabel}:</div>
+              <div className="audit-details__diff-line">
+                <span className="audit-details__diff-from">
+                  {fromVal || <em className="audit-details__muted">{t('admin.audit.details.empty_value') || 'empty'}</em>}
                 </span>
-                <ArrowRightLeft size={10} className="text-muted" />
-                <span className="text-success fw-bold">
-                  {toVal || <em className="text-muted">{t('admin.audit.details.empty_value') || 'empty'}</em>}
+                <ArrowRightLeft size={10} className="audit-details__diff-arrow" />
+                <span className="audit-details__diff-to">
+                  {toVal || <em className="audit-details__muted">{t('admin.audit.details.empty_value') || 'empty'}</em>}
                 </span>
               </div>
             </div>
@@ -132,14 +131,14 @@ export default function AuditDetailsModal({
       const catTitle = details.category_title || resolveCategoryTitle(details.category_id);
 
       return (
-        <div className="d-flex flex-column gap-2">
+        <div className="audit-details__stack">
           {/* Author */}
           {isGuest ? (
-            <div className="mb-2">
-              <span className="fw-bold">{t('admin.audit.details.author')}:</span>{' '}
+            <div className="audit-details__row">
+              <span className="audit-details__label">{t('admin.audit.details.author')}:</span>{' '}
               <span>
                 {details.guest_display_name || t('admin.audit.details.guest_author')}{' '}
-                <span className="badge bg-secondary ms-1">
+                <span className="audit-details__badge audit-details__badge--secondary audit-details__badge--spaced">
                   {t('admin.audit.details.guest_author')}
                 </span>
               </span>
@@ -150,19 +149,19 @@ export default function AuditDetailsModal({
 
           {/* Created at */}
           {details.created && (
-            <div className="mb-2">
-              <span className="fw-bold">{t('admin.audit.details.date')}:</span>{' '}
+            <div className="audit-details__row">
+              <span className="audit-details__label">{t('admin.audit.details.date')}:</span>{' '}
               <Timestamp date={details.created} />
             </div>
           )}
 
           {/* Topic */}
           {(details.topic_title || details.topic_id) && (
-            <div className="mb-2">
-              <span className="fw-bold">{t('admin.audit.details.topic')}:</span>{' '}
+            <div className="audit-details__row">
+              <span className="audit-details__label">{t('admin.audit.details.topic')}:</span>{' '}
               <strong>{details.topic_title || details.topic_id}</strong>
               {details.topic_id && details.topic_title && (
-                <span className="text-muted font-monospace ms-1" style={{ fontSize: '0.75rem' }}>
+                <span className="audit-details__id audit-details__id--spaced">
                   ({details.topic_id})
                 </span>
               )}
@@ -171,11 +170,11 @@ export default function AuditDetailsModal({
 
           {/* Category */}
           {(catTitle || details.category_id) && (
-            <div className="mb-2">
-              <span className="fw-bold">{t('admin.audit.details.category')}:</span>{' '}
+            <div className="audit-details__row">
+              <span className="audit-details__label">{t('admin.audit.details.category')}:</span>{' '}
               <strong>{catTitle || details.category_id}</strong>
               {details.category_id && catTitle && (
-                <span className="text-muted font-monospace ms-1" style={{ fontSize: '0.75rem' }}>
+                <span className="audit-details__id audit-details__id--spaced">
                   ({details.category_id})
                 </span>
               )}
@@ -183,9 +182,9 @@ export default function AuditDetailsModal({
           )}
 
           {/* Deletion context */}
-          <div className="mb-2">
-            <span className="fw-bold">{t('admin.audit.details.deleted_by')}:</span>{' '}
-            <span className="badge bg-info text-dark">
+          <div className="audit-details__row">
+            <span className="audit-details__label">{t('admin.audit.details.deleted_by')}:</span>{' '}
+            <span className="audit-details__badge audit-details__badge--info">
               {details.by_author
                 ? t('admin.audit.details.by_author')
                 : t('admin.audit.details.by_moderator')}
@@ -194,18 +193,9 @@ export default function AuditDetailsModal({
 
           {/* Post Content */}
           {details.content && (
-            <div className="mt-2">
-              <div className="fw-bold mb-1">{t('admin.audit.details.post_content')}:</div>
-              <div
-                className="p-3 rounded border border-secondary border-opacity-25"
-                style={{
-                  backgroundColor: 'var(--input-bg)',
-                  color: 'var(--text-color)',
-                  whiteSpace: 'pre-wrap',
-                  maxHeight: '250px',
-                  overflowY: 'auto',
-                }}
-              >
+            <div className="audit-details__content-wrap">
+              <div className="audit-details__subheading">{t('admin.audit.details.post_content')}:</div>
+<div className="audit-details__content audit-details__content--tall">
                 {details.content}
               </div>
             </div>
@@ -217,13 +207,13 @@ export default function AuditDetailsModal({
     // 2. Character Masks (§3.2)
     if (actionType === 'character_updated' || actionType === 'character_avatar_changed' || actionType === 'character_created' || actionType === 'character_deleted') {
       return (
-        <div className="d-flex flex-column gap-2">
+        <div className="audit-details__stack">
           {details.name && (
-            <div className="mb-2">
-              <span className="fw-bold">{t('admin.audit.details.mask')}:</span>{' '}
+            <div className="audit-details__row">
+              <span className="audit-details__label">{t('admin.audit.details.mask')}:</span>{' '}
               <strong>{details.name}</strong>
               {details.target_id && (
-                <span className="text-muted font-monospace ms-1" style={{ fontSize: '0.75rem' }}>
+                <span className="audit-details__id audit-details__id--spaced">
                   ({details.target_id})
                 </span>
               )}
@@ -232,7 +222,7 @@ export default function AuditDetailsModal({
           {renderUserPair(details.owner_id, t('admin.audit.details.owner'))}
 
           {actionType === 'character_avatar_changed' && (
-            <div className="alert alert-success py-2 px-3 mb-2 small">
+            <div className="ui-notice ui-notice--success audit-details__avatar-ok">
               ✓ {t('admin.audit.details.avatar_updated')}
             </div>
           )}
@@ -258,25 +248,25 @@ export default function AuditDetailsModal({
     ) {
       const targetUserId = details.target_id || details.user_id || details.id;
       return (
-        <div className="d-flex flex-column gap-2">
+        <div className="audit-details__stack">
           {targetUserId && renderUserPair(targetUserId, t('admin.audit.fields.targetId') || 'User')}
 
           {details.nickname && (
-            <div className="mb-1">
-              <span className="fw-bold">{t('admin.audit.fields.nickname')}:</span>{' '}
+            <div className="audit-details__row audit-details__row--tight">
+              <span className="audit-details__label">{t('admin.audit.fields.nickname')}:</span>{' '}
               <strong>{details.nickname}</strong>
             </div>
           )}
 
           {details.role && (
-            <div className="mb-1">
-              <span className="fw-bold">{t('admin.audit.fields.roleId')}:</span>{' '}
-              <span className="badge bg-secondary">{details.role}</span>
+            <div className="audit-details__row audit-details__row--tight">
+              <span className="audit-details__label">{t('admin.audit.fields.roleId')}:</span>{' '}
+              <span className="audit-details__badge audit-details__badge--secondary">{details.role}</span>
             </div>
           )}
 
           {actionType === 'root_transfer' && details.from && details.to && (
-            <div className="p-2 rounded border border-secondary border-opacity-10 bg-opacity-10 mb-2">
+            <div className="audit-details__transfer">
               <div>
                 <strong>From:</strong> {resolveUserName(details.from) || details.from} ({details.from})
               </div>
@@ -295,13 +285,13 @@ export default function AuditDetailsModal({
     if (actionType.startsWith('topic_') || actionType === 'post_edit' || actionType === 'dm_message_delete' || actionType.startsWith('reputation_')) {
       const catTitle = details.category_title || resolveCategoryTitle(details.category_id);
       return (
-        <div className="d-flex flex-column gap-2">
+        <div className="audit-details__stack">
           {(details.topic_title || details.title) && (
-            <div className="mb-1">
-              <span className="fw-bold">{t('admin.audit.details.topic')}:</span>{' '}
+            <div className="audit-details__row audit-details__row--tight">
+              <span className="audit-details__label">{t('admin.audit.details.topic')}:</span>{' '}
               <strong>{details.topic_title || details.title}</strong>
               {details.topic_id && (
-                <span className="text-muted font-monospace ms-1" style={{ fontSize: '0.75rem' }}>
+                <span className="audit-details__id audit-details__id--spaced">
                   ({details.topic_id})
                 </span>
               )}
@@ -309,11 +299,11 @@ export default function AuditDetailsModal({
           )}
 
           {(catTitle || details.category_id) && (
-            <div className="mb-1">
-              <span className="fw-bold">{t('admin.audit.details.category')}:</span>{' '}
+            <div className="audit-details__row audit-details__row--tight">
+              <span className="audit-details__label">{t('admin.audit.details.category')}:</span>{' '}
               <strong>{catTitle || details.category_id}</strong>
               {details.category_id && catTitle && (
-                <span className="text-muted font-monospace ms-1" style={{ fontSize: '0.75rem' }}>
+                <span className="audit-details__id audit-details__id--spaced">
                   ({details.category_id})
                 </span>
               )}
@@ -324,18 +314,9 @@ export default function AuditDetailsModal({
           {details.target_id && renderUserPair(details.target_id, t('admin.audit.fields.targetId') || 'Target')}
 
           {details.content && (
-            <div className="mt-2">
-              <div className="fw-bold mb-1">{t('admin.audit.details.post_content')}:</div>
-              <div
-                className="p-3 rounded border border-secondary border-opacity-25"
-                style={{
-                  backgroundColor: 'var(--input-bg)',
-                  color: 'var(--text-color)',
-                  whiteSpace: 'pre-wrap',
-                  maxHeight: '200px',
-                  overflowY: 'auto',
-                }}
-              >
+            <div className="audit-details__content-wrap">
+              <div className="audit-details__subheading">{t('admin.audit.details.post_content')}:</div>
+<div className="audit-details__content">
                 {details.content}
               </div>
             </div>
@@ -361,13 +342,13 @@ export default function AuditDetailsModal({
           : details.name || details.title;
 
       return (
-        <div className="d-flex flex-column gap-2">
+        <div className="audit-details__stack">
           {title && (
-            <div className="mb-1">
-              <span className="fw-bold">{t('admin.audit.fields.name') || 'Name'}:</span>{' '}
+            <div className="audit-details__row audit-details__row--tight">
+              <span className="audit-details__label">{t('admin.audit.fields.name') || 'Name'}:</span>{' '}
               <strong>{title}</strong>
               {details.target_id && (
-                <span className="text-muted font-monospace ms-1" style={{ fontSize: '0.75rem' }}>
+                <span className="audit-details__id audit-details__id--spaced">
                   ({details.target_id})
                 </span>
               )}
@@ -385,11 +366,11 @@ export default function AuditDetailsModal({
 
     const entries = Object.entries(details).filter(([, v]) => v !== null && v !== undefined && v !== '');
     if (entries.length === 0) {
-      return <div className="text-muted fst-italic">—</div>;
+      return <div className="audit-details__muted-italic">—</div>;
     }
 
     return (
-      <div className="d-flex flex-column gap-2">
+      <div className="audit-details__stack">
         {entries.map(([k, v]) => {
           if (k === 'changes' && typeof v === 'object') {
             return <div key={k}>{renderChangesDiff(v)}</div>;
@@ -405,17 +386,17 @@ export default function AuditDetailsModal({
           }
 
           return (
-            <div key={k} className="mb-1">
-              <span className="fw-bold">{label}:</span>{' '}
+            <div key={k} className="audit-details__row audit-details__row--tight">
+              <span className="audit-details__label">{label}:</span>{' '}
               {resolvedLabel ? (
                 <span>
                   <strong>{resolvedLabel}</strong>{' '}
-                  <span className="text-muted font-monospace" style={{ fontSize: '0.75rem' }}>
+                  <span className="audit-details__id">
                     ({v})
                   </span>
                 </span>
               ) : typeof v === 'object' ? (
-                <pre className="mt-1 p-2 rounded small" style={{ backgroundColor: 'var(--input-bg)' }}>
+                <pre className="audit-details__pre">
                   {JSON.stringify(v, null, 2)}
                 </pre>
               ) : (
@@ -435,56 +416,37 @@ export default function AuditDetailsModal({
       show={show}
       onHide={onHide}
       title={t('admin.audit.table_details')}
-      bodyClassName="small"
+      bodyClassName="audit-details__body"
     >
-      <div className="d-flex flex-column gap-3" style={{ wordBreak: 'break-word' }}>
+      <div className="audit-details">
         {/* Unified Header */}
-        <div
-          className="p-3 rounded border border-secondary border-opacity-25"
-          style={{ backgroundColor: 'var(--card-bg)', color: 'var(--text-color)' }}
-        >
-          <div className="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+<div className="audit-details__panel">
+          <div className="audit-details__head-row">
             <div>
               <span className="audit-badge">{auditActionLabel(log.action_type)}</span>
             </div>
-            <div className="text-muted small">
+            <div className="audit-details__head-time">
               {log.created_at ? <Timestamp date={log.created_at} /> : '...'}
             </div>
           </div>
           <div>
-            <div
-              className="fw-bold text-muted text-uppercase mb-1"
-              style={{ fontSize: '0.7rem' }}
-            >
+<div className="audit-details__section-label">
               {t('admin.audit.details.performer')}
             </div>
-            <div className="fw-bold">{performerDisplay}</div>
-            <div
-              className="text-muted font-monospace"
-              style={{ fontSize: '0.75rem' }}
-            >
+            <div className="audit-details__performer">{performerDisplay}</div>
+<div className="audit-details__id">
               ID: {log.performer_id}
             </div>
           </div>
         </div>
 
         {/* Structured Body */}
-        <div
-          className="p-3 rounded border border-secondary border-opacity-25"
-          style={{ backgroundColor: 'var(--card-bg)', color: 'var(--text-color)' }}
-        >
+<div className="audit-details__panel">
           {renderStructuredContent()}
         </div>
 
         {/* Footer info: Log ID */}
-        <div
-          style={{
-            color: 'var(--secondary-color)',
-            fontSize: '0.7rem',
-            fontFamily: 'monospace',
-            textAlign: 'right',
-          }}
-        >
+<div className="audit-details__log-id">
           {t('admin.audit.details.log_id') || 'Log ID'}: {log.id}
         </div>
       </div>

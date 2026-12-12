@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Row, Col, Form, Button, Badge, Alert } from 'react-bootstrap';
 import { KeyRound, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -111,15 +110,15 @@ export default function AdminSecretsSettings() {
 
   return (
     <div className="ui-card ui-card--spacing">
-      <div className="ui-card__header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div className="d-flex align-items-center gap-2">
-          <KeyRound size={18} className="text-primary" />
-          <h5 className="mb-0 text-primary">{t('admin.settings.secrets_section', 'Secrets & Integrations')}</h5>
+      <div className="ui-card__header admin-settings__head">
+        <div className="admin-settings__head-title">
+          <KeyRound size={18} className="admin-settings__head-icon" />
+          <h5 className="admin-settings__head-title-text">{t('admin.settings.secrets_section', 'Secrets & Integrations')}</h5>
         </div>
       </div>
 
       <div className="ui-card__body">
-        <p className="small text-muted mb-4">
+        <p className="admin-settings__intro">
           {t('admin.settings.secrets_help', 'API keys and credentials are stored securely in the database (admin-only). They are never exposed in public settings or env files.')}
         </p>
 
@@ -142,45 +141,46 @@ export default function AdminSecretsSettings() {
               saving={saving}
               saveDisabled={!maxmindKey.trim()}
               headerExtra={(
-                <Badge bg={snapshot?.has_maxmind_license_key ? 'success' : 'secondary'}>
+                <span className={snapshot?.has_maxmind_license_key ? 'admin-settings__badge admin-settings__badge--success' : 'admin-settings__badge admin-settings__badge--secondary'}>
                   {snapshot?.has_maxmind_license_key
                     ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.maxmind_license_key_masked}`
                     : t('admin.settings.secrets_not_set', 'Not set')}
-                </Badge>
+                </span>
               )}
             >
-              <Form.Group className="mb-2" controlId="maxmindLicenseKey">
-                <Form.Label className="small fw-bold">{t('admin.settings.maxmind_key_label', 'MaxMind License Key')}</Form.Label>
-                <Form.Control
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="secrets-maxmind-key">{t('admin.settings.maxmind_key_label', 'MaxMind License Key')}</label>
+                <input
+                  id="secrets-maxmind-key"
+                  className="ui-form__control"
                   type="password"
                   autoComplete="new-password"
                   placeholder={snapshot?.has_maxmind_license_key ? t('admin.settings.secrets_keep_placeholder', 'Leave blank to keep current value') : ''}
                   value={maxmindKey}
                   onChange={(e) => setMaxmindKey(e.target.value)}
                 />
-                <div className="small text-muted mt-1 opacity-75">
+                <div className="admin-settings__help">
                   {t('admin.settings.maxmind_key_help', 'Used exclusively on the server to download and update GeoLite2-City.mmdb. To get a key: sign up for GeoLite in your MaxMind account, then open Manage License Keys, generate a new key, and copy it immediately — it is shown only once.')}
                 </div>
-              </Form.Group>
+              </div>
 
               {snapshot?.has_maxmind_license_key && (
                 <div>
-                  <Button
+                  <button
                     type="button"
-                    variant="outline-secondary"
-                    size="sm"
+                    className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                     disabled={saving}
                     onClick={() => handleClearField({ clear_maxmind_license_key: true })}
                   >
                     {t('admin.settings.secrets_clear_btn', 'Clear')}
-                  </Button>
+                  </button>
                 </div>
               )}
 
-              <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2">
-                <div className="small text-muted">
+              <div className="admin-settings__geoip-row">
+                <div className="admin-settings__geoip-status">
                   {snapshot?.geoip_db_exists ? (
-                    <span className="text-success fw-semibold">
+                    <span className="admin-settings__geoip-ok">
                       {t('admin.settings.geoip_db_ready', 'GeoIP database installed')}
                       {snapshot?.geoip_updated_at
                         ? ` (${t('admin.settings.geoip_updated_at', 'Last updated')}: ${new Date(snapshot.geoip_updated_at).toLocaleString()})`
@@ -190,11 +190,9 @@ export default function AdminSecretsSettings() {
                     <span>{t('admin.settings.geoip_db_missing', 'GeoIP database not installed yet (locations show XX / Unknown)')}</span>
                   )}
                 </div>
-                <Button
+                <button
                   type="button"
-                  variant="outline-primary"
-                  size="sm"
-                  className="d-inline-flex align-items-center gap-2"
+                  className="ui-btn ui-btn--outline-primary ui-btn--sm"
                   disabled={downloadingGeoIP || !snapshot?.has_maxmind_license_key}
                   onClick={handleDownloadGeoIP}
                 >
@@ -202,7 +200,7 @@ export default function AdminSecretsSettings() {
                   {downloadingGeoIP
                     ? t('admin.settings.geoip_downloading', 'Updating...')
                     : t('admin.settings.geoip_download_btn', 'Update GeoIP DB')}
-                </Button>
+                </button>
               </div>
             </SpoilerCard>
 
@@ -232,43 +230,49 @@ export default function AdminSecretsSettings() {
               saving={saving}
               saveDisabled={mailDisabledByEnv}
               headerExtra={(
-                <Badge bg={mailDisabledByEnv ? 'warning' : 'info'}>
+                <span className={mailDisabledByEnv ? 'admin-settings__badge admin-settings__badge--warning' : 'admin-settings__badge admin-settings__badge--info'}>
                   {t('admin.settings.smtp_mode_label', 'Mail Mode')}: {snapshot?.mail_mode || 'dashboard'}
-                </Badge>
+                </span>
               )}
             >
               {mailDisabledByEnv && (
-                <Alert variant="warning" className="small">
+                <div className="ui-notice ui-notice--warning admin-settings__notice">
                   {t('admin.settings.smtp_disabled_hint', 'Outgoing mail is disabled by server environment (AERUN_MAIL_MODE=disabled).')}
-                </Alert>
+                </div>
               )}
 
-              <Form.Check
-                type="switch"
-                id="smtp-enabled-switch"
-                label={t('admin.settings.smtp_enabled', 'Enable SMTP delivery')}
-                className="mb-3 fw-bold"
-                checked={smtpEnabled}
-                disabled={mailDisabledByEnv}
-                onChange={(e) => setSmtpEnabled(e.target.checked)}
-              />
+              <label className={`ui-switch admin-settings__switch${mailDisabledByEnv ? ' ui-switch--disabled' : ''}`} htmlFor="smtp-enabled-switch">
+                <input
+                  type="checkbox"
+                  id="smtp-enabled-switch"
+                  className="ui-switch__input"
+                  checked={smtpEnabled}
+                  disabled={mailDisabledByEnv}
+                  onChange={(e) => setSmtpEnabled(e.target.checked)}
+                />
+                {t('admin.settings.smtp_enabled', 'Enable SMTP delivery')}
+              </label>
 
-              <Row>
-                <Col md={8}>
-                  <Form.Group className="mb-3" controlId="smtpHost">
-                    <Form.Label className="small fw-bold">{t('admin.settings.smtp_host', 'SMTP Host')}</Form.Label>
-                    <Form.Control
+              <div className="admin-settings__smtp-grid">
+                <div className="admin-settings__smtp-grid--wide">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-smtp-host">{t('admin.settings.smtp_host', 'SMTP Host')}</label>
+                    <input
+                  id="secrets-smtp-host"
+                      className="ui-form__control"
                       type="text"
                       disabled={mailDisabledByEnv}
                       value={smtpHost}
                       onChange={(e) => setSmtpHost(e.target.value)}
                     />
-                  </Form.Group>
-                </Col>
-                <Col md={4}>
-                  <Form.Group className="mb-3" controlId="smtpPort">
-                    <Form.Label className="small fw-bold">{t('admin.settings.smtp_port', 'SMTP Port')}</Form.Label>
-                    <Form.Control
+                  </div>
+                </div>
+                <div className="admin-settings__smtp-grid--narrow">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-smtp-port">{t('admin.settings.smtp_port', 'SMTP Port')}</label>
+                    <input
+                  id="secrets-smtp-port"
+                      className="ui-form__control"
                       type="number"
                       min="0"
                       max="65535"
@@ -276,26 +280,30 @@ export default function AdminSecretsSettings() {
                       value={smtpPort}
                       onChange={(e) => setSmtpPort(e.target.value)}
                     />
-                  </Form.Group>
-                </Col>
-                <Col md={6}>
-                  <Form.Group className="mb-3" controlId="smtpUsername">
-                    <Form.Label className="small fw-bold">{t('admin.settings.smtp_username', 'SMTP Username')}</Form.Label>
-                    <Form.Control
+                  </div>
+                </div>
+                <div className="admin-settings__smtp-grid--half">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-smtp-username">{t('admin.settings.smtp_username', 'SMTP Username')}</label>
+                    <input
+                  id="secrets-smtp-username"
+                      className="ui-form__control"
                       type="text"
                       disabled={mailDisabledByEnv}
                       value={smtpUsername}
                       onChange={(e) => setSmtpUsername(e.target.value)}
                     />
-                  </Form.Group>
-                </Col>
-                <Col md={6}>
-                  <Form.Group className="mb-3" controlId="smtpPassword">
-                    <Form.Label className="small fw-bold">
+                  </div>
+                </div>
+                <div className="admin-settings__smtp-grid--half">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-smtp-password">
                       {t('admin.settings.smtp_password', 'SMTP Password')}
                       {snapshot?.has_smtp_password ? ` (${snapshot.smtp_password_masked})` : ''}
-                    </Form.Label>
-                    <Form.Control
+                    </label>
+                    <input
+                  id="secrets-smtp-password"
+                      className="ui-form__control"
                       type="password"
                       autoComplete="new-password"
                       disabled={mailDisabledByEnv}
@@ -303,54 +311,62 @@ export default function AdminSecretsSettings() {
                       value={smtpPassword}
                       onChange={(e) => setSmtpPassword(e.target.value)}
                     />
-                  </Form.Group>
-                </Col>
-                <Col md={4}>
-                  <Form.Group className="mb-3" controlId="smtpAuthMethod">
-                    <Form.Label className="small fw-bold">{t('admin.settings.smtp_auth_method', 'Auth Method')}</Form.Label>
-                    <Form.Select
+                  </div>
+                </div>
+                <div className="admin-settings__smtp-grid--narrow">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-smtp-auth-method">{t('admin.settings.smtp_auth_method', 'Auth Method')}</label>
+                    <select
+                  id="secrets-smtp-auth-method"
+                      className="ui-form__select"
                       disabled={mailDisabledByEnv}
                       value={smtpAuthMethod}
                       onChange={(e) => setSmtpAuthMethod(e.target.value)}
                     >
                       <option value="PLAIN">PLAIN</option>
                       <option value="LOGIN">LOGIN</option>
-                    </Form.Select>
-                  </Form.Group>
-                </Col>
-                <Col md={4}>
-                  <Form.Group className="mb-3" controlId="mailSenderAddress">
-                    <Form.Label className="small fw-bold">{t('admin.settings.mail_sender_address', 'Sender Email Address')}</Form.Label>
-                    <Form.Control
+                    </select>
+                  </div>
+                </div>
+                <div className="admin-settings__smtp-grid--narrow">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-mail-sender-address">{t('admin.settings.mail_sender_address', 'Sender Email Address')}</label>
+                    <input
+                  id="secrets-mail-sender-address"
+                      className="ui-form__control"
                       type="email"
                       disabled={mailDisabledByEnv}
                       value={mailSenderAddress}
                       onChange={(e) => setMailSenderAddress(e.target.value)}
                     />
-                  </Form.Group>
-                </Col>
-                <Col md={4}>
-                  <Form.Group className="mb-3" controlId="mailSenderName">
-                    <Form.Label className="small fw-bold">{t('admin.settings.mail_sender_name', 'Sender Display Name')}</Form.Label>
-                    <Form.Control
+                  </div>
+                </div>
+                <div className="admin-settings__smtp-grid--narrow">
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="secrets-mail-sender-name">{t('admin.settings.mail_sender_name', 'Sender Display Name')}</label>
+                    <input
+                  id="secrets-mail-sender-name"
+                      className="ui-form__control"
                       type="text"
                       disabled={mailDisabledByEnv}
                       value={mailSenderName}
                       onChange={(e) => setMailSenderName(e.target.value)}
                     />
-                  </Form.Group>
-                </Col>
-              </Row>
+                  </div>
+                </div>
+              </div>
 
-              <Form.Check
-                type="switch"
-                id="smtp-tls-switch"
-                label={t('admin.settings.smtp_tls', 'Use TLS')}
-                className="fw-bold"
-                disabled={mailDisabledByEnv}
-                checked={smtpTls}
-                onChange={(e) => setSmtpTls(e.target.checked)}
-              />
+              <label className={`ui-switch${mailDisabledByEnv ? ' ui-switch--disabled' : ''}`} htmlFor="smtp-tls-switch">
+                <input
+                  type="checkbox"
+                  id="smtp-tls-switch"
+                  className="ui-switch__input"
+                  disabled={mailDisabledByEnv}
+                  checked={smtpTls}
+                  onChange={(e) => setSmtpTls(e.target.checked)}
+                />
+                {t('admin.settings.smtp_tls', 'Use TLS')}
+              </label>
             </SpoilerCard>
 
             {/* 4. Telemetry IP Hash Salt */}
@@ -366,26 +382,28 @@ export default function AdminSecretsSettings() {
               saving={saving}
               saveDisabled={!ipHashSalt.trim()}
               headerExtra={(
-                <Badge bg={snapshot?.has_ip_hash_salt ? 'success' : 'secondary'}>
+                <span className={snapshot?.has_ip_hash_salt ? 'admin-settings__badge admin-settings__badge--success' : 'admin-settings__badge admin-settings__badge--secondary'}>
                   {snapshot?.has_ip_hash_salt
                     ? `${t('admin.settings.secrets_configured', 'Configured')}: ${snapshot.ip_hash_salt_masked}`
                     : t('admin.settings.secrets_not_set', 'Not set')}
-                </Badge>
+                </span>
               )}
             >
-              <Form.Group controlId="ipHashSalt">
-                <Form.Label className="small fw-bold">{t('admin.settings.ip_hash_salt_label', 'Custom IP Hash Salt (optional)')}</Form.Label>
-                <Form.Control
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="secrets-ip-hash-salt">{t('admin.settings.ip_hash_salt_label', 'Custom IP Hash Salt (optional)')}</label>
+                <input
+                  id="secrets-ip-hash-salt"
+                  className="ui-form__control"
                   type="password"
                   autoComplete="new-password"
                   placeholder={snapshot?.has_ip_hash_salt ? t('admin.settings.secrets_keep_placeholder', 'Leave blank to keep current value') : ''}
                   value={ipHashSalt}
                   onChange={(e) => setIpHashSalt(e.target.value)}
                 />
-                <div className="small text-muted mt-1 opacity-75">
+                <div className="admin-settings__help">
                   {t('admin.settings.ip_hash_salt_help', 'Optional HMAC salt for IP anonymization hashes. Leave blank to keep existing.')}
                 </div>
-              </Form.Group>
+              </div>
             </SpoilerCard>
           </div>
         )}

@@ -118,8 +118,9 @@ export default function PushSettingsTab() {
       <section className="ui-card">
         <div className="ui-card__body ui-form">
           <h3 className="ui-subtitle">{t('admin.push.section_push')}</h3>
-          <label className="ui-switch">
+          <label className="ui-switch" htmlFor="push-enabled-switch">
             <input
+              id="push-enabled-switch"
               type="checkbox"
               className="ui-switch__input"
               checked={form.pushEnabled}

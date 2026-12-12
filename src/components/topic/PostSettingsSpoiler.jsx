@@ -97,7 +97,9 @@ const PostSettingsSpoiler = forwardRef(function PostSettingsSpoiler({
         open={open}
         onToggle={() => setOpen((prev) => !prev)}
       >
+        <div className="ui-settings-list">
         {showEditedNoteToggle && (
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="post-setting-hide-edited-note">
             <input
               type="checkbox"
@@ -108,9 +110,11 @@ const PostSettingsSpoiler = forwardRef(function PostSettingsSpoiler({
             />
             <span>{t('forum.post_setting_hide_edited_note')}</span>
           </label>
+          </div>
         )}
 
         {showCharChipToggle && (
+          <div className="ui-setting">
           <label className="ui-switch" htmlFor="post-setting-hide-char-chip">
             <input
               type="checkbox"
@@ -121,10 +125,12 @@ const PostSettingsSpoiler = forwardRef(function PostSettingsSpoiler({
             />
             <span>{t('forum.post_setting_hide_char_chip')}</span>
           </label>
+          </div>
         )}
 
+        </div>
         {showGameToggle && (
-          <div className="ui-form__group">
+          <div className="ui-setting">
             <label className="ui-switch" htmlFor="post-setting-exclude-from-game">
               <input
                 type="checkbox"

@@ -303,11 +303,12 @@ const TopicFormPage = () => {
 
           {canUseMasks && (
             <div className="topic-form-field">
-              <label className="topic-form-label" id="maskPickerLabel">
+              <label className="topic-form-label" id="maskPickerLabel" htmlFor="maskPickerToggle">
                 {t('forum.post_as')}
               </label>
               <MaskPicker
                 id="maskPickerToggle"
+                ariaLabelledBy="maskPickerLabel"
                 value={selectedCharacterId}
                 onChange={(charId) => {
                   const char = characters.find(c => c.id === charId);

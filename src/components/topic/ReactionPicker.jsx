@@ -274,6 +274,7 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
         <div className="reaction-picker__search">
           <Search size={15} className="reaction-picker__search-icon" aria-hidden="true" />
           <input
+            id="reaction-picker-search"
             ref={searchInputRef}
             type="text"
             className="reaction-picker__search-input"

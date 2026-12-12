@@ -129,10 +129,12 @@ for (const { guard, name } of guards) {
   }
 }
 
-// ── 2. fields gating a guard must be marked isInvalid ────────────────────────
+// ── 2. fields gating a guard must be marked invalid ──────────────────────────
 //
-// The group/category title pair legitimately shares one invalid state, so both
-// language inputs are expected to carry isInvalid together. Each entry lists
+// The marker is the conditional `ui-form__control--invalid` class (the
+// Sprint H native-controls migration replaced RB's isInvalid prop). The
+// group/category title pair legitimately shares one invalid state, so both
+// language inputs are expected to carry it together. Each entry lists
 // the EXACT expressions that gate the save: matching the whole `groupForm.`
 // prefix would also catch `order`, which no guard constrains.
 const GATED_FIELDS = [
@@ -155,15 +157,15 @@ for (const { paths, label } of GATED_FIELDS) {
 
     const marked = controls.every(([, ancestors]) => {
       const el = enclosingEl(ancestors);
-      // The control's own isInvalid is inside the element; the explanatory
-      // feedback sits in the same Form.Group right after it. One window covers
-      // both without needing the parent chain.
-      return el ? /isInvalid=/.test(code.slice(el.start, el.end + 400)) : false;
+      // The control's own invalid marker is inside the element; the
+      // explanatory feedback sits right after it in the same group. One
+      // window covers both without needing the parent chain.
+      return el ? /ui-form__control--invalid|isInvalid=/.test(code.slice(el.start, el.end + 400)) : false;
     });
 
     if (!marked) {
       failures.push(
-        `${label} (${p}) gates a save but nothing marks it isInvalid — ` +
+        `${label} (${p}) gates a save but nothing marks it invalid — ` +
         'the user sees a dead button with no reason'
       );
     }
@@ -270,12 +272,16 @@ for (const [n] of setters) {
   }
 }
 
-// Every isInvalid must trace back to an attempted flag.
+// Every invalid marker must trace back to an attempted flag.
 for (const [n] of all) {
-  if (n.type !== 'JSXAttribute' || n.name?.name !== 'isInvalid') continue;
+  if (n.type !== 'JSXAttribute') continue;
+  const isMarker =
+    n.name?.name === 'isInvalid' ||
+    (n.name?.name === 'className' && /ui-form__control--invalid/.test(src(n)));
+  if (!isMarker) continue;
   if (!reachesAttempted(src(n))) {
     failures.push(
-      `isInvalid at line ${n.loc.start.line} (${src(n).replace(/\s+/g, ' ')}) is not gated on an ` +
+      `invalid marker at line ${n.loc.start.line} (${src(n).replace(/\s+/g, ' ')}) is not gated on an ` +
       '"attempted" flag — the field turns red before the admin has done anything'
     );
   }

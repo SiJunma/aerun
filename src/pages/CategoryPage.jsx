@@ -284,8 +284,10 @@ const CategoryPage = () => {
               {isManaging && (
                 <span className="category-subtitle-check">
                   <input
+                    id="category-topics-select-all"
                     type="checkbox"
                     className="topic-select-input"
+                    aria-label={t('admin.users.bulk_select_all')}
                     checked={selectedTopicIds.length === currentTopics.length && currentTopics.length > 0}
                     onChange={selectAll}
                   />

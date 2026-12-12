@@ -289,7 +289,7 @@ for (const file of CSS_FILES.slice(1)) {
 
 // ── 6. Shared .ui-* classes must be defined in src/styles/ui.css ──────────
 
-const PURE_HOOK_CLASSES = new Set(['ui-nav-item__label']);
+const PURE_HOOK_CLASSES = new Set(['ui-nav-item__label', 'ui-form__check']); // ui-form__check lives in shared-surfaces.css
 const UI_JSX_FILES = [...JSX_FILES, ADMIN_PAGE, ADMIN_SECRETS];
 
 for (const file of UI_JSX_FILES) {

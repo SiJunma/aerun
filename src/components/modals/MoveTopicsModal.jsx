@@ -68,6 +68,7 @@ const MoveTopicsModal = ({ show, onHide, onConfirm, topicCount, excludeCategoryI
         {t('move_topics.description', { topicCount })}
       </div>
       <select
+        id="move-topics-forum-select"
         aria-label={t('move_topics.select_forum')}
         value={targetId}
         onChange={(e) => setTargetId(e.target.value)}

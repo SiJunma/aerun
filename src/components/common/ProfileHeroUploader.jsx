@@ -134,6 +134,8 @@ const ProfileHeroUploader = ({
       {mode === 'url' && (
         <div className="profile-hero-uploader__urlrow">
           <input
+            id="profile-hero-url"
+            aria-label={t('editor.image_url_label')}
             type="url"
             className="ui-form__control"
             value={urlInput}
@@ -152,6 +154,7 @@ const ProfileHeroUploader = ({
       )}
 
       <input
+        id="profile-hero-file-input"
         ref={fileInputRef}
         type="file"
         accept="image/png, image/jpeg, image/webp, image/gif"

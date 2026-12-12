@@ -349,8 +349,9 @@ function ProviderCard({ entry, state, pending, draft, setDraft, open, onToggle, 
       )}
     >
       <div className="auth-providers__toggle-row">
-        <label className={`ui-switch${busy || (!configured && !enabled) ? ' ui-switch--disabled' : ''}`}>
+        <label className={`ui-switch${busy || (!configured && !enabled) ? ' ui-switch--disabled' : ''}`} htmlFor={`provider-enabled-${entry.id}`}>
           <input
+            id={`provider-enabled-${entry.id}`}
             type="checkbox"
             className="ui-switch__input"
             disabled={busy || (!configured && !enabled)}

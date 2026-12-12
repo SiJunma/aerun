@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Button, Form, Alert } from 'react-bootstrap';
 import { ShieldAlert, CheckCircle2 } from 'lucide-react';
 import ForumModal from '../common/ForumModal';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -106,14 +105,14 @@ const TransferRootModal = ({
 
   const footer = (
     <>
-      <Button variant="link" className="text-decoration-none text-muted fw-bold me-2" onClick={onHide} disabled={busy}>
+      <button type="button" className="ui-btn ui-btn--link transfer-root__cancel" onClick={onHide} disabled={busy}>
         {t('transfer_root.cancel')}
-      </Button>
-      <Button variant="danger" className="px-4 fw-bold shadow-sm" onClick={handleSubmit} disabled={!canSubmit}>
+      </button>
+      <button type="button" className="ui-btn ui-btn--danger transfer-root__confirm" onClick={handleSubmit} disabled={!canSubmit}>
         {busy
           ? t('transfer_root.confirm_loading')
           : t('transfer_root.confirm_button')}
-      </Button>
+      </button>
     </>
   );
 
@@ -123,20 +122,20 @@ const TransferRootModal = ({
       onHide={onHide}
       size="lg"
       title={
-        <span className="d-inline-flex align-items-center gap-2">
-          <ShieldAlert size={20} className="text-danger" />
+        <span className="transfer-root__title">
+          <ShieldAlert size={20} className="transfer-root__title-icon" />
           {t('transfer_root.modal_title')}
         </span>
       }
       footer={footer}
     >
-      <Form onSubmit={handleSubmit}>
+      <form className="ui-form" onSubmit={handleSubmit}>
         {/* Consequences in full, before the first input. */}
-        <Alert variant="danger" className="small">
-          <p className="fw-bold mb-2">
+        <div className="ui-notice ui-notice--danger transfer-root__alert">
+          <p className="transfer-root__alert-title">
             {t('transfer_root.irreversible')}
           </p>
-          <ul className="mb-2 ps-3">
+          <ul className="transfer-root__alert-list">
             <li>
               {t('transfer_root.consequence_role', { currentNickname })}
             </li>
@@ -147,19 +146,20 @@ const TransferRootModal = ({
               {t('transfer_root.consequence_full_power')}
             </li>
           </ul>
-          <p className="mb-0">
+          <p className="transfer-root__alert-foot">
             {t('transfer_root.consequence_audit')}
           </p>
-        </Alert>
+        </div>
 
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="transfer-root-successor">
             {t('transfer_root.title')}
-          </Form.Label>
-          <Form.Select
+          </label>
+          <select
+                  id="transfer-root-successor"
+            className={`ui-form__select${submitted && !successorId ? ' ui-form__control--invalid' : ''}`}
             value={successorId}
             onChange={(e) => setSuccessorId(e.target.value)}
-            isInvalid={submitted && !successorId}
             disabled={busy}
           >
             <option value="">{t('transfer_root.select_placeholder')}</option>
@@ -168,76 +168,79 @@ const TransferRootModal = ({
                   {c.nickname}
                 </option>
               ))}
-          </Form.Select>
+          </select>
           {submitted && !successorId && (
-            <div className="invalid-feedback d-block">
+            <div className="ui-form__error">
               {t('transfer_root.select_required')}
             </div>
           )}
-        </Form.Group>
+        </div>
 
-        <Form.Group className="mb-3">
-          <Form.Label className="fw-bold">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="transfer-root-password">
             {t('transfer_root.password_label')}
-          </Form.Label>
-          <Form.Control
+          </label>
+          <input
+                  id="transfer-root-password"
             type="password"
+            className={`ui-form__control${submitted && !confirmed ? ' ui-form__control--invalid' : ''}`}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            isInvalid={submitted && !confirmed}
             disabled={busy}
             autoComplete="current-password"
             placeholder={t('transfer_root.password_placeholder')}
           />
-          <Form.Text className="text-muted">
+          <div className="ui-form__hint">
             {t('transfer_root.password_help')}
-          </Form.Text>
+          </div>
 
           {/* The alternative for an account that has no password to type. */}
-          <div className="mt-2 pt-2 border-top">
+          <div className="transfer-root__reauth">
             {reauthState === 'done' ? (
-              <div className="d-flex align-items-center gap-2 text-success small">
+              <div className="transfer-root__google-ok">
                 <CheckCircle2 size={14} />
                 {t('transfer_root.google_confirmed')}
               </div>
             ) : (
               <>
-                <Button
-                  variant="outline-secondary"
-                  size="sm"
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                   onClick={handleReauth}
                   disabled={busy || reauthState === 'busy' || !onReauthWithGoogle}
                 >
                   {reauthState === 'busy'
                     ? t('transfer_root.google_checking')
                     : t('transfer_root.google_button')}
-                </Button>
-                <Form.Text className="text-muted d-block mt-1">
+                </button>
+                <div className="ui-form__hint">
                   {t('transfer_root.google_help')}
-                </Form.Text>
+                </div>
                 {reauthState === 'error' && (
-                  <div className="text-danger small mt-1">
+                  <div className="ui-form__error">
                     {t('transfer_root.google_error')}
                   </div>
                 )}
               </>
             )}
           </div>
-        </Form.Group>
+        </div>
 
-        <Form.Group className="mb-2">
-          <Form.Label className="fw-bold">
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="transfer-root-phrase">
             {t('transfer_root.phrase_label', { phrase: TRANSFER_PHRASE })}
-          </Form.Label>
-          <Form.Control
+          </label>
+          <input
+                  id="transfer-root-phrase"
+            type="text"
+            className={`ui-form__control${submitted && !phraseOk ? ' ui-form__control--invalid' : ''}`}
             value={phrase}
             onChange={(e) => setPhrase(e.target.value)}
-            isInvalid={submitted && !phraseOk}
             disabled={busy}
             placeholder={TRANSFER_PHRASE}
           />
-        </Form.Group>
-      </Form>
+        </div>
+      </form>
     </ForumModal>
   );
 };

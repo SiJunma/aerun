@@ -52,10 +52,11 @@ const ReputationVoteModal = ({
             {repValue > 0 ? `+${repValue}` : repValue}
           </span>
         </p>
-        <p className="ui-muted">{t('profile.rep_add_comment')}</p>
+        <label className="ui-muted" htmlFor="rep-vote-comment">{t('profile.rep_add_comment')}</label>
       </div>
       <div className="ui-form__group">
         <textarea
+          id="rep-vote-comment"
           rows={3}
           className="ui-form__textarea"
           value={repComment}
