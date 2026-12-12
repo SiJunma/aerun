@@ -451,6 +451,12 @@
   margin-bottom: 1rem;
 }
 
+/* Skeleton width spacer: invisible filler that holds the content column
+   at text width while the post body loads. */
+.post-content__spacer {
+  visibility: hidden;
+}
+
 /* Edit mode: the editor REPLACES .post-content (a sibling, not nested
    inside it). The post body must be exactly the post body — controls
    (mask picker, overflow menu) are <a> elements and do not belong inside
@@ -880,6 +886,12 @@
 
 .topic-reply-notice__icon--danger {
   color: var(--role-banned);
+}
+
+/* Locked/restricted glyphs render at quarter strength (was Bootstrap
+   .opacity-25 on the icon itself; the circle behind stays full). */
+.topic-reply-notice__glyph--muted {
+  opacity: 0.25;
 }
 
 .topic-reply-notice__title {

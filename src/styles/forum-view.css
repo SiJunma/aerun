@@ -250,7 +250,7 @@
 }
 
 /* ── Medium viewport (<993px): narrower counters ───────────────
-   Mirrors the .forum-item--topic / .topic-item row grids so the
+   Mirrors the .topic-item row grid so the
    subtitle and the rows never disagree mid-range. Source order:
    placed after every base .category-subtitle rule. */
 @media screen and (max-width: 993px) {
@@ -319,15 +319,6 @@
 /* Error card wrapper (replaces p-3). */
 .forum-view-error {
   padding: 1rem;
-}
-
-/* Bottom pagination wrapper inside the list card (replaces
-   p-3 d-flex justify-content-center border-top). */
-.forum-view-pagination {
-  display: flex;
-  justify-content: center;
-  padding: 1rem;
-  border-top: 1px solid var(--forum-view-card-border);
 }
 
 /* Create-topic button under the empty state. */

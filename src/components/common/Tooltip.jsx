@@ -134,21 +134,32 @@ export function TooltipTrigger({ content, placement = 'top', delay = 300, childr
     return children ?? null;
   }
 
-  // Хост-span вместо клонирования ребёнка: события всплывают с ребёнка на
-  // хост, якорём служит хост (lint запрещает ref-клонирование в рендере).
-  // inline-flex не ломает вёрстку большинства мест; контексты, где ребёнок
-  // обязан быть прямым flex-ребёнком, задают свою остановку (см. ниже).
+  // Хост-span для событий и якоря: события всплывают с ребёнка на хост,
+  // якорь — первый потомок (lint запрещает ref-клонирование в рендере).
+  // aria-describedby при этом живёт на самом ребёнке, а не на хосте:
+  // хост — display:contents, у него нет бокса и роли, и скринридер не
+  // связывает описание с фокусируемым элементом. Клонирование только
+  // добавляет/расширяет aria-describedby, существующие пропсы ребёнка
+  // (включая его собственный aria-describedby) сохраняются; не-элемент
+  // (текст) остаётся как есть, с описанием на хосте как запасным путём.
+  const describedChild = React.isValidElement(children)
+    ? React.cloneElement(children, {
+        'aria-describedby': open
+          ? [children.props['aria-describedby'], tipId].filter(Boolean).join(' ')
+          : children.props['aria-describedby'],
+      })
+    : children;
   return (
     <span
       ref={hostRef}
       data-tooltip-host=""
-      aria-describedby={open ? tipId : undefined}
+      aria-describedby={open && !React.isValidElement(children) ? tipId : undefined}
       onMouseEnter={show}
       onMouseLeave={hide}
       onFocus={show}
       onBlur={hide}
     >
-      {children}
+      {describedChild}
       {open && anchorEl && (
         <Tooltip anchorEl={anchorEl} onClose={hide} placement={placement}>
           <span id={tipId}>{content}</span>

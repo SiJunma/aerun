@@ -125,7 +125,7 @@ export const TopicPostCard = ({
               <Skeleton width={40} height="0.9rem" />
             </header>
             <div className="post-content">
-              <span style={{ visibility: 'hidden' }}>{' '.repeat(180)}</span>
+              <span className="post-content__spacer" aria-hidden="true">{' '.repeat(180)}</span>
               {contentLines}
             </div>
             <footer className="post-footer">

@@ -5,7 +5,7 @@ import { useAuth } from './AuthProvider';
 import { fetchSingleDesign, resolveActiveDesign, toDesign, toDefaultDesign } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
 import { isThemeChoiceAllowed, parseForceVersion, shouldForceGuest } from '../utils/designForce';
-import { useCodePreview, previewValueFor } from '../utils/codePreview';
+import { useCodePreview, previewValueFor, clearCodePreview } from '../utils/codePreview';
 
 const DesignContext = createContext();
 
@@ -393,6 +393,30 @@ export const DesignProvider = ({ children }) => {
     }
     return { ...base, headerHtml, footerHtml };
   }, [settings, activeDesign, activeIdentity, previewCardHeader, previewCardFooter, previewSettingsHeader, previewSettingsFooter]);
+
+  // A preview whose text the saved code has caught up with is spent:
+  // saving the design (the editor's normal Apply → Save flow) makes the
+  // preview redundant, and leaving it in localStorage would let it
+  // resurrect over a LATER save. Clear each target whose preview now
+  // equals the saved value; a preview that still differs stays live.
+  // (Saving text that was never Applied leaves the preview in place by
+  // design — it is still the admin's working copy — until logout clears
+  // all previews; see AuthProvider.)
+  useEffect(() => {
+    const spent = [
+      ['design:css', previewValueFor(previewCss, activeIdentity), activeDesign?.css],
+      ['design:js', previewValueFor(previewJs, activeIdentity), activeDesign?.js],
+      ['design:header', previewValueFor(previewCardHeader, activeIdentity), activeDesign?.headerHtml],
+      ['design:footer', previewValueFor(previewCardFooter, activeIdentity), activeDesign?.customFooterHtml],
+      ['settings:header', previewValueFor(previewSettingsHeader, null),
+        typeof settings?.headerHtml === 'string' ? settings.headerHtml : null],
+      ['settings:footer', previewValueFor(previewSettingsFooter, null), settings?.customFooterHtml],
+    ];
+    for (const [target, preview, saved] of spent) {
+      if (preview != null && saved != null && preview === saved) clearCodePreview(target);
+    }
+  }, [previewCss, previewJs, previewCardHeader, previewCardFooter,
+    previewSettingsHeader, previewSettingsFooter, activeDesign, activeIdentity, settings]);
 
   useEffect(() => {
     // Sprint 6 hole 1: a null activeDesign BEFORE the settings snapshot

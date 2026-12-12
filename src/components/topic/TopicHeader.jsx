@@ -139,7 +139,7 @@ export const TopicHeader = ({
               />
             </span>
             <span className="topic-meta-separator">·</span>
-            <span className="topic-meta__item text-nowrap">
+            <span className="topic-meta__item">
               {t('forum.replies')}:{' '}
               <strong>{Math.max(0, (topic.posts_count || 1) - 1)}</strong>
             </span>

@@ -27,6 +27,7 @@ const designsTab = read('../src/components/admin/DesignsTab.jsx');
 const gateCard = read('../src/components/admin/GatePageCard.jsx');
 const provider = read('../src/contexts/DesignProvider.jsx');
 const gateShell = read('../src/components/layout/GateFormShell.jsx');
+const authProvider = read('../src/contexts/AuthProvider.jsx');
 const css = read('../src/components/admin/DesignsTab.css');
 const dictionary = read('../src/i18n/dictionary.js');
 
@@ -44,6 +45,9 @@ check('store notifies its own tab via a CustomEvent', store.includes("CODE_PREVI
 check('store crosses tabs via BroadcastChannel', store.includes("new BroadcastChannel(CHANNEL_NAME)") && store.includes("postMessage({ target })"));
 check('store subscribes other tabs via storage + channel listeners', store.includes("window.addEventListener('storage'") && store.includes("addEventListener?.('message', onChannel)"));
 check('empty publish clears the preview (reset to saved code)', store.includes("delete store[target]") && store.includes("raw.value !== ''"));
+check('clearAllCodePreviews wipes the whole store', store.includes('export function clearAllCodePreviews()') && store.includes('writeStore({})'));
+check('logout clears all previews (admin JS must not apply to the guest)', authProvider.includes('clearAllCodePreviews();'));
+check('spent preview clears when saved code catches up', provider.includes('clearCodePreview(target)') && provider.includes('preview === saved'));
 
 // ── Кнопка и проброс ────────────────────────────────────────────────────────
 check('CodeEditor renders Apply only with onApplyPreview', editor.includes('{onApplyPreview && (') && editor.includes("t('admin.designs.apply_preview')"));

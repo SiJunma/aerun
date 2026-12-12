@@ -25,6 +25,8 @@ const FILES = [
   '../src/components/common/AvatarUploader.jsx',
   '../src/components/common/ReputationHoverPreview.jsx',
   '../src/components/common/ForumCharacterBadge.jsx',
+  '../src/components/common/PostVotersModal.jsx',
+  '../src/components/common/RealtimeStatusBanner.jsx',
   '../src/components/modals/AuthModal.jsx',
   '../src/components/modals/BannedLogoutModal.jsx',
   '../src/components/modals/DeletedLogoutModal.jsx',
@@ -36,8 +38,29 @@ const FILES = [
   '../src/contexts/ToastProvider.jsx',
 ];
 
-const UTIL =
-  /\b(d-(flex|block|inline|none|grid|inline-flex)|flex-(row|column|wrap|fill|grow|shrink)|gap-\d+|m[stbexy]?-\d+|p[stbexy]?-\d+|text-(muted|secondary|warning|danger|success|primary|center|end|start|nowrap|white|body|start)|fw-(bold|semibold|normal|medium|light)|fs-\d|bg-(primary|secondary|dark|light|white|body|transparent|danger|success|warning|info|card)|border(-bottom|-top|-start|-end)?\b|rounded(-circle|-pill|-3|-4)?\b|btn|form-(control|select|group|check)|card|modal|container|position-(absolute|relative|fixed|sticky|static)|align-items-\w+|justify-content-\w+|w-(25|50|75|100)|h-(25|50|75|100)|\bsmall\b|badge|alert|spinner|dropdown-item|overflow-\w+|visually-hidden|ms-auto|me-auto|mx-auto|shadow-sm|shadow-lg|px-\d|py-\d)\b/;
+// Bootstrap utility detection, token-anchored. The old wide regex matched
+// substrings inside the project's own class names (post-voter-card,
+// role-badge, ui-modal__close-btn) and — worse — was never actually run:
+// the live check was a narrow alternation that let text-center through.
+// Instead: extract the static tokens of every className literal / template
+// (dynamic ${…} parts are dropped) and test each token against anchored
+// utility patterns, so own names that merely CONTAIN a utility word
+// (error-card__title, move-posts__badge, email-verification-btn-primary)
+// never false-positive, while a real utility token always fails.
+const UTIL_TOKEN =
+  /^(d-(flex|block|inline|inline-block|inline-flex|grid|none|table|table-cell)|flex-(row|column|wrap|nowrap|fill|grow-\d|shrink-\d)|gap-\d+|row-gap-\d+|column-gap-\d+|[mp][stbexy]?-(0|1|2|3|4|5|auto)|text-(muted|secondary|warning|danger|success|primary|info|center|end|start|nowrap|white|body|dark|light|decoration-none|uppercase|lowercase|capitalize)|fw-(bold|semibold|normal|medium|light|bolder|lighter)|fs-[1-6]|bg-(primary|secondary|dark|light|white|body|transparent|danger|success|warning|info)|border|border-(bottom|top|start|end|0|primary|secondary|danger|success|warning|info|dark|light|white)|rounded|rounded-(circle|pill|0|1|2|3|4|5)|btn|btn-(primary|secondary|success|danger|warning|info|light|dark|link|sm|lg|outline-\w+)|form-(control|select|group|check|label|text)|card|modal|container|container-fluid|row|col|col-\d+|position-(absolute|relative|fixed|sticky|static)|align-(items|self|content)-\w+|justify-content-\w+|[wh]-(25|50|75|100|auto)|small|badge|alert|alert-\w+|spinner-(border|grow)|dropdown-(item|menu|toggle)|overflow-(auto|hidden|visible|scroll)|visually-hidden|float-(start|end|none)|order-\d+|opacity-(0|25|50|75|100)|shadow|shadow-(sm|lg|none)|img-fluid|text-truncate|stretched-link|pe-none|user-select-none)$/;
+
+const classNameTokens = (code) => {
+  const tokens = [];
+  const attr = /className=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\}|\{'([^']*)'\}|\{"([^"]*)"\})/g;
+  for (const match of code.matchAll(attr)) {
+    const value = match.slice(1).find((group) => group !== undefined) || '';
+    // Template dynamics carry state classes (is-active, ui-toast--${type});
+    // only the static text around them is class-name evidence.
+    tokens.push(...value.replace(/\$\{[^}]*\}/g, ' ').split(/\s+/).filter(Boolean));
+  }
+  return tokens;
+};
 
 const failures = [];
 const check = (ok, message) => { if (!ok) failures.push(message); };
@@ -57,7 +80,8 @@ for (const rel of FILES) {
   const code = read(rel);
   const name = rel.split('/').pop();
   check(!/from\s+['"]react-bootstrap['"]/.test(code), `${name}: react-bootstrap import is back`);
-  check(!/className="[^"]*".*?\b(d-flex|text-muted|fw-bold|mb-\d|mt-\d|form-control|form-select)\b/.test(code), `${name}: Bootstrap utility className is back`);
+  const utilities = classNameTokens(code).filter((token) => UTIL_TOKEN.test(token));
+  check(utilities.length === 0, `${name}: Bootstrap utility className is back (${[...new Set(utilities)].join(', ')})`);
   const inlineStyles = code.match(/style=\{\{/g) || [];
   const allowed = DYNAMIC_STYLE_ALLOWLIST.get(name) || 0;
   check(inlineStyles.length <= allowed, `${name}: inline style={{ is back (${inlineStyles.length})`);
@@ -68,6 +92,9 @@ const modalCode = stripComments(modal);
 check(/createPortal/.test(modalCode), 'ForumModal: must render through createPortal (native shell)');
 check(!/<Modal[\s/>]/.test(modalCode), 'ForumModal: raw Bootstrap <Modal> is back');
 check(/if\s*\(!show\)\s*return null/.test(modalCode), 'ForumModal: the synchronous-unmount contract (if (!show) return null) must stay');
+check(/onHideRef\.current = onHide/.test(modalCode) && /backdropRef\.current = backdrop/.test(modalCode), 'ForumModal: onHide/backdrop must be read through refs (inline onHide identity must not re-run the stack effect)');
+check(/\}, \[show, stackEntry\]\);/.test(modalCode) && !/\[show, backdrop, onHide/.test(modalCode), 'ForumModal: the stack-registration effect must depend on [show, stackEntry] only — a parent re-render must not re-register the modal or steal focus');
+check(!/onKeyDown=\{handleKeyDown\}/.test(modalCode), 'ForumModal: no duplicate React onKeyDown on the wrapper — the document handler with the top-of-stack check owns Escape');
 
 const css = read('../src/styles/shared-surfaces.css');
 check(!/\[data-theme/.test(stripComments(css)), 'shared-surfaces.css: [data-theme=…] selectors are back — colours belong in --modal-*/--email-banner-* tokens');
