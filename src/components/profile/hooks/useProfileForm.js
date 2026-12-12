@@ -6,6 +6,11 @@ import { useToast } from '../../../contexts/ToastProvider';
 import { checkNicknameExists } from '../../../api/forum';
 import { fetchUserProfile, invalidateUserProfileCache } from '../../../api/auth-resources';
 import {
+  fetchEditableProfileFields,
+  saveMyProfileFieldValues,
+  saveUserProfileFieldValues,
+} from '../../../api/profile-fields';
+import {
   uploadMyAvatar, deleteMyAvatar, deleteUserAvatar, uploadUserAvatar,
   uploadMyHero, deleteMyHero, deleteUserHero, uploadUserHero,
 } from '../../../api/avatars';
@@ -166,6 +171,145 @@ export const useProfileForm = ({
     [diffTabFields]
   );
 
+  // ── Custom profile fields (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.3, §5) ────
+  // The editable set is a SEPARATE slice from the built-in profile keys:
+  // values save through their own command (PATCH /me/profile-fields or
+  // PATCH /users/{id}/profile-fields), never through the profile PATCH.
+  // The server decides who may edit what and ships `can_edit` +
+  // `hidden_reason` per field; the form renders exactly that.
+  //
+  //   - OWN profile: prefills from the staff/self projection (the empty
+  //     editable fields are not in the public DTO), falling back to the
+  //     visible DTO set when the projection refuses.
+  //   - FOREIGN profile (staff): the public DTO never carries values the
+  //     reader may not see, so the set comes from the staff projection
+  //     (GET /users/{id}/profile-fields?mode=edit), gated by the same
+  //     permission + rank matrix as the save.
+  //
+  // Dirty tracking mirrors the built-in tabs: a seed snapshot taken when
+  // the set is (re)seeded, diffed on save, re-seeded from the CONFIRMED
+  // values the server answered — an unsaved edit is never overwritten by
+  // a background profile refresh.
+
+  const [customFieldDefs, setCustomFieldDefs] = useState([]);
+  const [customFieldValues, setCustomFieldValues] = useState({});
+  const customFieldSeedRef = useRef({});
+  const customFieldUidRef = useRef(null);
+
+  const seedCustomFields = useCallback((defs) => {
+    const values = {};
+    for (const def of defs) {
+      values[def.key] = def.value ?? '';
+    }
+    setCustomFieldDefs(defs);
+    setCustomFieldValues(values);
+    customFieldSeedRef.current = { ...values };
+  }, []);
+
+  // Own profile: seed from the projection, DTO as fallback.
+  useEffect(() => {
+    if (!isOwn || !viewedProfile) return;
+    if (customFieldUidRef.current === uid) return;
+    customFieldUidRef.current = uid;
+    let cancelled = false;
+    (async () => {
+      try {
+        const projected = await fetchEditableProfileFields(uid);
+        if (cancelled) return;
+        if (projected.length > 0) {
+          seedCustomFields(projected);
+          return;
+        }
+      } catch {
+        // fall through to the DTO set below
+      }
+      if (!cancelled) {
+        const visible = Array.isArray(viewedProfile.custom_fields) ? viewedProfile.custom_fields : [];
+        seedCustomFields(visible.map((field) => ({ ...field, can_edit: true })));
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOwn, uid, viewedProfile?.uid]);
+
+  // Foreign profile (staff): seed from the staff projection only.
+  useEffect(() => {
+    if (isOwn || !canEditAnyAccount || !uid || !viewedProfile) return;
+    if (customFieldUidRef.current === uid) return;
+    customFieldUidRef.current = uid;
+    let cancelled = false;
+    (async () => {
+      try {
+        const projected = await fetchEditableProfileFields(uid);
+        if (!cancelled) seedCustomFields(projected);
+      } catch (err) {
+        console.warn('[useProfileForm] custom field projection failed:', err);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOwn, canEditAnyAccount, uid, viewedProfile?.uid]);
+
+  const updateCustomFieldValue = useCallback((key, value) => {
+    setCustomFieldValues((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  const customFieldDiff = useCallback(() => {
+    const seed = customFieldSeedRef.current || {};
+    const diff = {};
+    for (const def of customFieldDefs) {
+      const current = customFieldValues[def.key] ?? '';
+      if (current !== (seed[def.key] ?? '')) {
+        diff[def.key] = current;
+      }
+    }
+    return diff;
+  }, [customFieldDefs, customFieldValues]);
+
+  const isCustomFieldsDirty = Object.keys(customFieldDiff()).length > 0;
+
+  // saveCustomFieldsTab persists the diff through the values command and
+  // re-seeds from the confirmed values. Returns false on refusal so the
+  // caller can keep the form (and its dirty state) intact.
+  const saveCustomFieldsTab = useCallback(async () => {
+    const diff = customFieldDiff();
+    if (Object.keys(diff).length === 0) return true;
+    const saved = isOwn
+      ? await saveMyProfileFieldValues(diff)
+      : await saveUserProfileFieldValues(uid, diff);
+    const nextSeed = { ...(customFieldSeedRef.current || {}) };
+    for (const [key, value] of Object.entries(saved || {})) {
+      nextSeed[key] = value ?? '';
+    }
+    customFieldSeedRef.current = nextSeed;
+    setCustomFieldValues((prev) => {
+      const next = { ...prev };
+      for (const [key, value] of Object.entries(saved || {})) {
+        next[key] = value ?? '';
+      }
+      return next;
+    });
+    // Mirror the confirmed values into the public preview the same way the
+    // built-in fields do (confirmedPatch in saveAccountTab): rebuild this
+    // account's visible custom_fields from the editable set so the card
+    // under the stats shows the new values without a refetch.
+    setViewedProfile((prev) => {
+      if (!prev) return prev;
+      const nextFields = customFieldDefs
+        .map((def) => ({
+          key: def.key,
+          label: def.label,
+          type: def.type,
+          value: nextSeed[def.key] ?? '',
+          sort_order: def.sort_order ?? 0,
+        }))
+        .filter((field) => field.value)
+        .sort((a, b) => (a.sort_order - b.sort_order) || a.key.localeCompare(b.key));
+      return { ...prev, custom_fields: nextFields };
+    });
+    return true;
+  }, [customFieldDiff, customFieldDefs, isOwn, uid, setViewedProfile]);
+
   const buildSettingsPatch = useCallback((diff) => {
     const patch = {};
     if (diff.theme !== undefined) patch.theme = diff.theme;
@@ -300,7 +444,7 @@ export const useProfileForm = ({
         key: JSON.stringify(buildAccountForm({ ...source, hero_url: next })),
       };
     }
-  }, [isOwn, applyOwnHeroUrl, setViewedProfile, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedHero]);
+  }, [isOwn, applyOwnHeroUrl, setViewedProfile, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedHero]);
 
   const applyStagedHeroFile = async () => {
     if (!pendingMyHero) return '';
@@ -495,7 +639,11 @@ export const useProfileForm = ({
 
       const hasStagedAvatar = pendingMyAvatar !== null || pendingAvatarUrl !== null;
       const hasStagedHero = pendingMyHero !== null || pendingHeroUrl !== null;
-      if (Object.keys(updates).length === 0 && !hasStagedAvatar && !hasStagedHero) {
+      // Custom field values are a separate entity with their own command
+      // (§4.2): a save that changes ONLY custom fields must not read as
+      // "nothing to save" just because the built-in diff is empty.
+      const hasCustomFieldChanges = Object.keys(customFieldDiff()).length > 0;
+      if (Object.keys(updates).length === 0 && !hasStagedAvatar && !hasStagedHero && !hasCustomFieldChanges) {
         showToast(t('profile.no_changes'));
         setSavingAccount(false);
         return false;
@@ -626,6 +774,23 @@ export const useProfileForm = ({
           console.warn('[useProfileForm] profile re-read after a foreign save failed:', refreshErr);
         }
       }
+      // Custom fields save through their own command (§4.2), after the
+      // built-in profile patch: a refusal here must not roll back a profile
+      // already saved, so it reports on its own and the form keeps its
+      // dirty custom values for a retry.
+      if (hasCustomFieldChanges) {
+        try {
+          await saveCustomFieldsTab();
+          showToast(t('profile.custom_fields_saved'));
+        } catch (customErr) {
+          console.error(customErr);
+          showToast(
+            customErr?.message || t('profile.custom_fields_error'),
+            'danger',
+          );
+          return false;
+        }
+      }
       return true;
     } catch (err) {
       if ((appliedFileAvatarUrl || appliedFileHeroUrl) && !profilePatchDone && preAvatarSeed) {
@@ -688,5 +853,12 @@ export const useProfileForm = ({
     savePreferencesTab,
     saveNotificationsTab,
     saveSettingsTab,
+    // Custom profile fields (§3.3/§5): the editable set, its values, the
+    // dirty flag that joins the account tab's unsaved badge, and the
+    // per-field updater. The save itself rides saveAccountTab above.
+    customFieldDefs,
+    customFieldValues,
+    updateCustomFieldValue,
+    isCustomFieldsDirty,
   };
 };

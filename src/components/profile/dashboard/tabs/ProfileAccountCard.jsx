@@ -9,6 +9,7 @@ import RichEditor from '../../../common/RichEditor';
 import BBCode from '../../../common/BBCode';
 import ForumSpinner from '../../../common/ForumSpinner';
 import { PROFILE_TAB_KEYS, PROFILE_TAB_SETTINGS_KEYS } from '../../hooks/useProfileForm';
+import { resolveField } from '../../../../utils/text';
 
 const ACCOUNT_DIRTY_KEYS = [...PROFILE_TAB_KEYS, ...PROFILE_TAB_SETTINGS_KEYS];
 
@@ -22,7 +23,7 @@ const ProfileAccountCard = ({
   profileData,
   formState,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { profile, settings, hasPermission, PERMISSIONS } = useAuth();
   const { resolvedDesign } = useDesign();
 
@@ -52,6 +53,10 @@ const ProfileAccountCard = ({
     handleDeleteHero,
     isDirtyForKeys,
     saveAccountTab,
+    customFieldDefs,
+    customFieldValues,
+    updateCustomFieldValue,
+    isCustomFieldsDirty,
   } = formState;
 
   // Edit/Preview switch for the bio editor: preview re-renders the CURRENT
@@ -59,7 +64,7 @@ const ProfileAccountCard = ({
   // is checked here is what visitors will see after Save.
   const [bioPreview, setBioPreview] = useState(false);
 
-  const isDirty = isDirtyForKeys(ACCOUNT_DIRTY_KEYS) || hasStagedAvatar || hasStagedHero;
+  const isDirty = isDirtyForKeys(ACCOUNT_DIRTY_KEYS) || hasStagedAvatar || hasStagedHero || isCustomFieldsDirty;
   const showReplyFields = isOwn ? hasPermission(PERMISSIONS.POST_REPLY) : true;
 
   const handleSubmit = (e) => {
@@ -333,6 +338,70 @@ const ProfileAccountCard = ({
             )}
             {!canEditBioProfile && <p className="ui-form__hint">{t('profile.info_visibility_desc')}</p>}
           </div>
+
+          {/* Custom profile fields (§5): the editable set the server shipped
+              for THIS actor. Values save through their own command inside
+              saveAccountTab; the built-in profile PATCH never sees them.
+              A field the owner may not see never arrives; one they see but
+              may not edit renders disabled with the reason as a hint. The
+              pf-<key> contract also holds here, so a theme sees the same
+              surface in the form as on the public card. */}
+          {Array.isArray(customFieldDefs) && customFieldDefs.length > 0 && (
+            <>
+              <hr className="profile-divider" />
+              <div className="profile-section-heading">
+                <ClipboardList size={16} aria-hidden="true" />
+                <span>{t('profile.custom_fields_title')}</span>
+              </div>
+              {customFieldDefs.map((def) => {
+                const label = resolveField(def.label, lang) || def.key;
+                const value = customFieldValues?.[def.key] ?? '';
+                const editable = def.can_edit !== false && !savingAccount;
+                const hintKey = def.hidden_reason === 'owner_cannot_edit'
+                  ? 'profile.custom_field_owner_locked'
+                  : def.hidden_reason === 'not_visible'
+                    ? 'profile.custom_field_not_visible'
+                    : (!isOwn && def.visibility && def.visibility !== 'all'
+                      ? 'profile.custom_field_staff_only'
+                      : null);
+                return (
+                  <div
+                    key={def.key}
+                    className={`ui-form__group pf-${def.key}`}
+                    data-profile-field={def.key}
+                  >
+                    <label htmlFor={`profile-custom-${def.key}`} className="ui-form__label profile-label-row">
+                      <span>{label}</span>
+                      {!editable && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
+                    </label>
+                    {def.type === 'textarea' || def.type === 'html' ? (
+                      <textarea
+                        id={`profile-custom-${def.key}`}
+                        rows={def.type === 'html' ? 4 : 3}
+                        className="ui-form__textarea"
+                        value={value}
+                        disabled={!editable}
+                        placeholder={resolveField(def.placeholder, lang) || undefined}
+                        onChange={(e) => updateCustomFieldValue(def.key, e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        id={`profile-custom-${def.key}`}
+                        type="text"
+                        className="ui-form__control"
+                        value={value}
+                        disabled={!editable}
+                        placeholder={resolveField(def.placeholder, lang) || undefined}
+                        maxLength={def.max_length > 0 ? def.max_length : undefined}
+                        onChange={(e) => updateCustomFieldValue(def.key, e.target.value)}
+                      />
+                    )}
+                    {hintKey && <p className="ui-form__hint">{t(hintKey)}</p>}
+                  </div>
+                );
+              })}
+            </>
+          )}
 
           <div className="ui-actions">
             <button type="submit" className="ui-btn ui-btn--primary" disabled={savingAccount}>

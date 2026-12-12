@@ -11,6 +11,8 @@ import CopyQuoteButton from '../common/CopyQuoteButton';
 import PostReactionsBar from './PostReactionsBar';
 import { useReactions } from '../../contexts/ReactionsProvider';
 import { copyLink } from '../../utils/share';
+import { resolveField } from '../../utils/text';
+import ProfileFieldValue from '../common/ProfileFieldValue';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -300,6 +302,33 @@ export const TopicPostCard = ({
                     </dt>
                     <dd>{reputation}</dd>
                   </div>
+
+                  {/* Custom profile fields (§6): after reputation, in
+                      sort order (the DTO object preserves the server's
+                      order by key insertion — the backend built it in
+                      definition order). Only fields the admin opted into
+                      posts AND this reader may see arrive here; the
+                      owner is not an exception. The mobile icon-only
+                      row below deliberately does NOT grow.
+                      pf-<key> + data-profile-field are the theme
+                      contract, layered UNDER the meta-row base. */}
+                  {post.author?.custom_fields && Object.values(post.author.custom_fields)
+                    .filter((field) => field?.value)
+                    .map((field) => {
+                      const label = resolveField(field.label, lang) || field.key;
+                      return (
+                        <div
+                          key={field.key}
+                          className={`post-author__meta-row post-author__meta-row--custom-field pf-${field.key}`}
+                          data-profile-field={field.key}
+                        >
+                          <dt className="post-author__meta-label">{label}:</dt>
+                          <dd>
+                            <ProfileFieldValue field={{ ...field, label }} />
+                          </dd>
+                        </div>
+                      );
+                    })}
                 </dl>
 
                 {/* Mobile: icon-only stats */}

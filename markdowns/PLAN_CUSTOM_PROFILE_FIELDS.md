@@ -1,0 +1,81 @@
+# PLAN: Кастомные поля профиля — журнал реализации
+
+> Спецификация: `markdowns/CONCEPT_CUSTOM_PROFILE_FIELDS.md` (§11 дефолты приняты,
+> §12 — приёмка). Ветка: `feature/custom-profile-fields` (поверх merge
+> `feature/theming` + `main`). Scope v2 (§10 концепта) не делается.
+
+## Журнал
+
+### 2026-12-12 — реализация v1
+
+**Сверка концепта с живым кодом (ноябрьский текст устарел):**
+
+- Префикса `frontend/` нет: фронт живёт в `src/`. Живой navigation config админки —
+  `src/config/adminNavigation.js` (`src/navigation/*` — мёртвая копия).
+- Профиль перестроен: `ProfilePage.jsx` — тонкая обёртка над
+  `src/components/profile/*` (хуки `useProfileForm`/`useProfileData`, превью
+  `ProfilePreviewLayout`, форма `ProfileAccountCard`). Редактирование — в
+  существующей форме с её unsaved-хуками, как требовал бриф.
+- Модалки нативные (`ForumModal` в `src/components/common/ForumModal.jsx`,
+  `scripts/check-no-raw-modal.mjs`); `react-bootstrap` в `src/` — ноль импортов.
+- Последняя живая миграция — `1798700000`, новая — `1798800000_profile_fields.go`
+  (append-only, идемпотентная на повторном прогоне).
+- Эффективная роль — `users.role` (ADR-2 в `category_access.go`), а НЕ
+  `custom_role_id` из концепта §3.2: `custom_role_id` — строка реестра за
+  производной ролью, membership-тесты проекта её сознательно не консультируют.
+- Коллекции проекта — plain-text id, не `RelationField` (осознанная конвенция,
+  `1766100000`/`1768300000`): существование и владение резолвит командный слой.
+- `decoratePostAuthors` не знал читателя: reader (роль + авторизованность)
+  проброшен параметром — видимость в постах считается на сервере per-reader,
+  одним батч-запросом на страницу (`loadProfileFieldsForUsers`), как ник/аватар.
+- `custom_fields` в DTO поста — JSON-объект по ключам полей (как репутация и
+  число постов в том же DTO), каждая запись — `{key,label,type,value,sort_order}`:
+  карточка рендерит по типам и сортирует по `sort_order` (JSON-объект порядок
+  не хранит). В DTO профиля — массив в порядке определений (§4.2).
+- Право `manage_profile_fields` по умолчанию только у root (образец —
+  `view_raw_ip` в `adminDefaultPermissions`): §11.4 «по умолчанию у chief
+  admin / root» читается строго; кастомной роли выдаётся явно. Соответственно
+  обновлён тест матрицы `TestDefaultPermissionMatrixMirrorsLegacyRoles`.
+- Санитайзеру добавлен режим `sanitizeHtml(raw, { forbidStyle: true })`:
+  у значений атрибут `style` запрещён полностью (§7.1), баннеры/maintenance
+  сохраняют прежнее отфильтрованное поведение. В оба allowlist одновременно
+  добавлены `audio`/`video`/`source` и медиа-атрибуты
+  (`controls`/`loop`/`muted`/`preload`/`poster`); `autoplay` — нигде.
+- Профиль: отдельная карточка `ProfileCustomFieldsCard` под статами
+  (`ProfilePreviewLayout`), видна на любой вкладке; нет видимых заполненных
+  полей — карточки нет вообще. Редактирование — секция в существующей форме
+  `ProfileAccountCard`; чужой staff-контекст префиллится из
+  `GET /users/{id}/profile-fields?mode=edit` (публичный DTO значения
+  невидимого читателю не несёт), сейв — отдельной командой после profile PATCH.
+- Посты: строки в существующей `<dl class="post-author__meta">` после
+  репутации, класс `post-author__meta-row post-author__meta-row--custom-field
+  pf-<key>` + `data-profile-field`; мобильный icon-only ряд не расширен.
+- Админка: отдельный компонент `ProfileFieldsTab` (грид вместо таблицы,
+  `ForumModal` для формы, `CustomSelect` для селектов, `.ui-switch` для флагов,
+  валидация только после попытки сохранения, подсказка с примером значения и
+  классом `pf-<key>` — хинтом под формой, не плейсхолдером). Регистрация —
+  navigation config (`profile-fields`, после roles) + `canAccessTab` +
+  fallback-список табов + рендер-ветка; гейт `check-admin-nav-config` обновлён.
+- Аудит: чужие правки — `profile_field_edit` со старыми/новыми значениями;
+  подписи действия и полей добавлены в EN+RU (`check-audit-action-labels`
+  зелёный; поля `old_value`/`new_value` уже существовали — не дублированы).
+
+**Проверки:**
+
+- `npm run build` — зелёный; `npm test` целиком — зелёный (включая новый
+  `test:profile-fields` и ESLint).
+- `go build ./...`, `go vet ./...`, `gofmt -l` — чисто.
+- Полный `go test ./internal/platform/pocketbase/` на этой машине не укладывается в таймаут (25m): каждый тест платит ~4с инициализации TestApp, и на `TestGuestHeartbeatCreatesOneRowAndRefreshesIt` suite упирается в стек-дамп — сам тест проходит за 3с отдельно, а релевантные пакеты (profile/recompute/topic) все зелёные. Это пре-существующая характеристика окружения, не регрессия фичи; точечные прогоны по §12 — зелёные.
+- Go-тесты: `TestProfileFieldDefinitionLifecycle`,
+  `TestProfileFieldValuesOwnerRules`, `TestProfileFieldVisibilityInProfileDTO`,
+  `TestProfileFieldStaffEditAudited`, `TestProfileFieldInPostDTO`,
+  `TestProfileFieldPermissionInMatrix` (пакет pocketbase);
+  `TestProfileFieldsMigrationRestoresDictionaryRolesAndSch
+ema` (миграции).
+
+**Гейт** `scripts/check-profile-fields.mjs` (`npm run test:profile-fields`,
+включён в `npm test`): пинит отсутствие react-bootstrap импортов,
+Bootstrap-утилит и инлайн-стилей (кроме динамических CSS-переменных) в новых
+файлах, контракт `pf-<key>`/`data-profile-field` на всех поверхностях,
+нерасширение мобильного ряда, паритет allowlist обоих санитайзеров
+(включая запрет `autoplay`) и отсутствие `[data-theme]`/hex в новой CSS.

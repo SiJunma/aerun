@@ -24,6 +24,10 @@ export const PERMISSIONS = {
   // moderators edit content, these are personal facts.
   EDIT_SELF_PROFILE: 'edit_self_profile',
   EDIT_OTHERS_PROFILE: 'edit_others_profile',
+  // Custom profile field definitions (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.1).
+  // Root-only by default, like view_raw_ip: a definition renders to every
+  // reader, so minting one is a chief-admin act unless granted deliberately.
+  MANAGE_PROFILE_FIELDS: 'manage_profile_fields',
   MANAGE_ROLES: 'manage_roles',
   MANAGE_CATEGORIES: 'manage_categories',
   DELETE_USERS: 'delete_users',
@@ -141,6 +145,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.EDIT_SELF_SIGNATURE]: { en: 'Edit Own Signature', ru: 'Смена своей подписи' },
   [PERMISSIONS.EDIT_SELF_PROFILE]: { en: 'Edit Own Profile Fields', ru: 'Смена своих данных профиля' },
   [PERMISSIONS.EDIT_OTHERS_PROFILE]: { en: "Edit Others' Profile Fields", ru: 'Правка чужих данных профиля' },
+  [PERMISSIONS.MANAGE_PROFILE_FIELDS]: { en: 'Manage Profile Fields', ru: 'Управление полями профиля' },
   [PERMISSIONS.MANAGE_ROLES]: { en: 'Manage Roles', ru: 'Управление ролями' },
   [PERMISSIONS.MANAGE_CATEGORIES]: { en: 'Manage Categories', ru: 'Управление категориями' },
   [PERMISSIONS.DELETE_USERS]: { en: 'Delete Users', ru: 'Удаление пользователей' },
@@ -213,7 +218,9 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.CHANGE_ROLES,
       PERMISSIONS.MANAGE_ROLES,
       PERMISSIONS.MANAGE_CATEGORIES,
-      PERMISSIONS.VIEW_AUDIT_LOG
+      PERMISSIONS.VIEW_AUDIT_LOG,
+      // Custom profile field definitions — a chief-admin act by default.
+      PERMISSIONS.MANAGE_PROFILE_FIELDS
     ]
   },
   {

@@ -22,6 +22,7 @@ import {
   KeyRound,
   Mail,
   DoorOpen,
+  ListPlus,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -70,6 +71,7 @@ const ICON_MAP = {
   KeyRound,
   Mail,
   DoorOpen,
+  ListPlus,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */

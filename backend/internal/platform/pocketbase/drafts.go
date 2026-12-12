@@ -516,7 +516,7 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// re-render the fresh post with the account name and the mask appeared to
 		// vanish the moment the draft was published.
 		postOut := postPayload(post)
-		decoratePostAuthors(txApp, []map[string]any{postOut})
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		// Publishing turns a private row into forum content, so this is the first
 		// moment the answer needs the same per-reader redaction the list route

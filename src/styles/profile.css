@@ -1931,3 +1931,58 @@
   color: var(--secondary-color);
   cursor: not-allowed;
 }
+
+/* ── Custom profile fields (CONCEPT_CUSTOM_PROFILE_FIELDS.md §5, §7) ────────
+   The card itself is .ui-card.profile-card (shared base + profile delta);
+   the rows reuse the .profile-about-info anatomy. Only the field-value
+   rendering delta lives here: link truncation, image bounds, the
+   multi-line text treatment and the html-value box. The pf-<key> class on
+   each row is the theme contract — the default look needs none of it. */
+
+.profile-fields-card .profile-about-info-value {
+  min-width: 0;
+}
+
+.profile-field-value__text {
+  overflow-wrap: anywhere;
+}
+
+.profile-field-value__text--multiline {
+  white-space: pre-line;
+}
+
+.profile-field-value__link {
+  color: var(--content-link-color);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.profile-field-value__link:hover {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+.profile-field-value__image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--card-radius);
+  border: 1px solid var(--border-color);
+}
+
+.profile-field-value__html {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-field-value__html img,
+.profile-field-value__html video,
+.profile-field-value__html audio {
+  max-width: 100%;
+}
+
+.profile-field-value__html audio,
+.profile-field-value__html video {
+  width: 100%;
+}

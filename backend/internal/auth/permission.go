@@ -138,6 +138,17 @@ const (
 	PermViewVisitsDashboard Permission = "view_visits_dashboard"
 	PermViewRawIP           Permission = "view_raw_ip"
 	PermManageIPBans        Permission = "manage_ip_bans"
+
+	// PermManageProfileFields creates, edits and deactivates custom profile
+	// field definitions and opens the admin "Profile fields" section
+	// (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.1). It rides on the permission,
+	// not on `manage_forum` as a whole, so a custom role can be handed
+	// exactly this surface. By default only the chief admin holds it (see
+	// adminDefaultPermissions in role.go) — the same reservation as
+	// `view_raw_ip`: a field definition is shown to every reader, so who
+	// may mint one is deliberately narrower than who may hold the rest of
+	// the admin set.
+	PermManageProfileFields Permission = "manage_profile_fields"
 )
 
 // allPermissions is the sorted registry of every known permission key.
@@ -183,6 +194,7 @@ var allPermissions = func() []Permission {
 		PermManageDesigns,
 		PermManageForum,
 		PermManageIPBans,
+		PermManageProfileFields,
 		PermManageReactions,
 		PermManageRoles,
 		PermMentionAll,

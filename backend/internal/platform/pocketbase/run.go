@@ -419,6 +419,19 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// profile_commands.go for the two ways that failed.
 	group.PATCH("/me/profile", updateMyProfileHandler)
 	group.PATCH("/users/{id}/profile", updateUserProfileHandler).BindFunc(enforceIdempotency)
+	// Custom profile fields (CONCEPT_CUSTOM_PROFILE_FIELDS.md §4.1). Values
+	// are not `users` columns, so they never travel through the profile
+	// commands above — these routes are their only path. Definition writes
+	// are gated on `manage_profile_fields` at the route; value writes check
+	// ownership / `edit_others_profile` + the staff rank matrix in the
+	// handler, because the rank rule is not expressible as one permission.
+	group.PATCH("/me/profile-fields", updateMyProfileFieldsHandler).BindFunc(enforceIdempotency)
+	group.GET("/users/{id}/profile-fields", getUserProfileFieldsHandler)
+	group.PATCH("/users/{id}/profile-fields", updateUserProfileFieldsHandler).BindFunc(enforceIdempotency)
+	group.GET("/admin/profile-fields", listAdminProfileFieldsHandler).BindFunc(RequirePermission(auth.PermManageProfileFields))
+	group.POST("/admin/profile-fields", createAdminProfileFieldHandler).BindFunc(RequirePermission(auth.PermManageProfileFields)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/profile-fields/{id}", updateAdminProfileFieldHandler).BindFunc(RequirePermission(auth.PermManageProfileFields)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/profile-fields/{id}", deleteAdminProfileFieldHandler).BindFunc(RequirePermission(auth.PermManageProfileFields)).BindFunc(enforceIdempotency)
 	// Avatars of other members. No enforceIdempotency: the delete is a
 	// convergent clear — a retried request returns the same 200 with an empty
 	// avatar_url (see avatar_delete.go). The handler checks

@@ -1,6 +1,6 @@
 # CONCEPT: Кастомные поля профиля
 
-Статус: концепт.
+Статус: РЕАЛИЗОВАНО (ветка `feature/custom-profile-fields`, поверх merge `feature/theming` + `main`). Приёмка §12 закрыта тестами `profile_fields_test.go` / `1798800000_profile_fields_test.go` и гейтом `scripts/check-profile-fields.mjs` (`npm run test:profile-fields`). Отклонения от ноябрьского текста концепта — по живому коду: живой navigation config — `src/config/adminNavigation.js`; профиль — компоненты в `src/components/profile/*`; effective role — `users.role` (ADR-2), а не `custom_role_id`; право `manage_profile_fields` по умолчанию только у root (как `view_raw_ip`, §11.4); коллекции — plain-text id по конвенции проекта. Scope v2 (§10) не сделан.
 
 ## 0. Что это и зачем
 
@@ -381,23 +381,23 @@ html-значение нигде не рендерится без `sanitizeHtml`
 
 ## 12. Приёмка
 
-- [ ] Админ без `manage_profile_fields` не видит вкладку; с правом — создаёт
+- [x] Админ без `manage_profile_fields` не видит вкладку; с правом — создаёт
   поле, `key` после создания не меняется.
-- [ ] Поле с `show_in_profile = true` видно в «О себе», с `false` — нет;
+- [x] Поле с `show_in_profile = true` видно в «О себе», с `false` — нет;
   то же для `show_in_posts` в карточке автора.
-- [ ] Гость видит только `visibility = all`; залогиненный без нужной роли
+- [x] Гость видит только `visibility = all`; залогиненный без нужной роли
   не видит поле с `visibility = roles`; владелец с ролью вне списка не видит
   своё же поле ни в профиле, ни в форме редактирования.
-- [ ] Владелец правит своё поле при `owner_can_edit = true`, получает 403
+- [x] Владелец правит своё поле при `owner_can_edit = true`, получает 403
   при `false`; чужое значение правит только держатель `edit_others_profile`,
   правка пишется в `audit_logs`.
-- [ ] Неизвестный `key` в запросе значений — 400; `javascript:`-ссылка — 400;
+- [x] Неизвестный `key` в запросе значений — 400; `javascript:`-ссылка — 400;
   пустая строка стирает значение.
-- [ ] Значение типа `html` с `<script>`, `<iframe>`, `onerror=`, `javascript:`-ссылкой,
+- [x] Значение типа `html` с `<script>`, `<iframe>`, `onerror=`, `javascript:`-ссылкой,
   `style`-атрибутом и `autoplay` рендерится без них (тег/атрибут вырезан,
   остальное на месте); `<audio controls>` и `<video>` с `source` рендерятся;
   тот же allowlist действует в профиле и в постах.
-- [ ] Значение, поменянное в профиле, сразу новое во всех старых постах
+- [x] Значение, поменянное в профиле, сразу новое во всех старых постах
   (без пересохранения постов); страница темы делает не больше одного
   дополнительного запроса на всех авторов страницы.
 - [ ] `ESLint`, `go vet ./internal/platform/pocketbase/`, `npm run build` —

@@ -44,6 +44,15 @@ type authorDisplay struct {
 	// account may no longer act. Its MASKS still render: they are baked with
 	// the posts that used them (see decoratePostAuthor).
 	IsDeleted bool
+	// CustomFields carries the account's visible show_in_posts field values
+	// for the CURRENT reader (see attachAuthorCustomFields): a JSON object
+	// keyed by field key, each entry the same {key,label,type,value} shape
+	// the profile DTO serves, so the post card renders by type exactly like
+	// the profile card. It is filled by decoratePostAuthors BEFORE the
+	// payloads are decorated, in one batched query for the whole page —
+	// never per author (§5 of the concept). A nil map means "no fields
+	// resolved for this reader".
+	CustomFields map[string]map[string]any
 }
 
 // loadAuthorDisplays resolves the display projection for every id in userIDs.
@@ -444,6 +453,14 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 	if display.IsDeleted {
 		dto["deleted"] = true
 	}
+	// Custom fields ride the same DTO, resolved for the reader in one
+	// batched query by decoratePostAuthors. A deleted account carries none
+	// (§3.2: a deleted profile is baked counters, not personal facts) —
+	// the batch already honours that, and the guard here keeps it true
+	// even if a caller pre-fills the map by hand.
+	if !display.IsDeleted && len(display.CustomFields) > 0 {
+		dto["custom_fields"] = display.CustomFields
+	}
 
 	// THE MASK IS BAKED, SO IT STILL RENDERS.
 	//
@@ -468,14 +485,69 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 
 // decoratePostAuthors resolves and applies the author projection to a page of
 // post payloads.
-func decoratePostAuthors(app core.App, payloads []map[string]any) {
+//
+// The reader is threaded in because custom-field visibility is PER READER
+// (§3.2): the same page served to a guest and to a moderator carries
+// different field sets. The resolution itself is ONE extra batched query
+// for the whole page (loadProfileFieldsForUsers), on top of the displays
+// and masks queries above — never one query per author.
+func decoratePostAuthors(app core.App, payloads []map[string]any, reader profileFieldReader) {
 	if len(payloads) == 0 {
 		return
 	}
 	displays := loadAuthorDisplays(app, collectAuthorIDs(payloads, "author_id"))
+	attachAuthorCustomFields(app, displays, reader)
 	masks := loadCharacterDisplays(app, collectCharacterIDs(payloads, ""))
 	for _, payload := range payloads {
 		decoratePostAuthor(app, payload, displays, masks)
+	}
+}
+
+// attachAuthorCustomFields fills each display's CustomFields with the
+// values of the active show_in_posts definitions THIS reader may see.
+// Definitions that are inactive, not shown in posts, invisible to the
+// reader, or owned by a deleted account contribute nothing — the post card
+// then simply has no custom rows, exactly like a field nobody filled.
+func attachAuthorCustomFields(app core.App, displays map[string]authorDisplay, reader profileFieldReader) {
+	if len(displays) == 0 {
+		return
+	}
+	defs := loadProfileFieldDefinitions(app)
+	postDefs := make([]profileFieldDef, 0, len(defs))
+	for _, def := range defs {
+		if def.IsActive && def.ShowInPosts {
+			postDefs = append(postDefs, def)
+		}
+	}
+	if len(postDefs) == 0 {
+		return
+	}
+	authorIDs := make([]string, 0, len(displays))
+	for id, display := range displays {
+		if !display.IsDeleted {
+			authorIDs = append(authorIDs, id)
+		}
+	}
+	if len(authorIDs) == 0 {
+		return
+	}
+	valuesByUser := loadProfileFieldsForUsers(app, authorIDs, postDefs)
+	for _, def := range postDefs {
+		if !def.canView(reader) {
+			continue
+		}
+		for userID, values := range valuesByUser {
+			value, ok := values[def.ID]
+			if !ok || value == "" {
+				continue
+			}
+			display := displays[userID]
+			if display.CustomFields == nil {
+				display.CustomFields = make(map[string]map[string]any)
+			}
+			display.CustomFields[def.Key] = profileFieldDTO(def, value)
+			displays[userID] = display
+		}
 	}
 }
 

@@ -62,6 +62,11 @@ export const resolveField = (field, lang) => {
  *   - `style` values that contain expression(, url( or javascript:
  *     are dropped wholesale rather than parsed — a style attribute
  *     cannot smuggle execution through its value.
+ *   - `sanitizeHtml(raw, { forbidStyle: true })` drops the `style`
+ *     attribute outright: profile-field `html` values are member input,
+ *     and their look comes from the theme's `pf-<key>` CSS, never from an
+ *     inline style carried in the value (CONCEPT §7.1). Banner/maintenance
+ *     surfaces keep the filtered-style behaviour above.
  *
  * A tag not on the allowlist drops its whole subtree (children are never
  * re-walked out of a removed wrapper), and `on*` attributes are removed
@@ -69,9 +74,10 @@ export const resolveField = (field, lang) => {
  * input — because a fallback that returns the input is an XSS when the
  * sanitiser is unavailable.
  */
-export const sanitizeHtml = (rawHtml) => {
+export const sanitizeHtml = (rawHtml, options = {}) => {
   if (!rawHtml || typeof rawHtml !== 'string') return '';
   if (typeof window === 'undefined') return '';
+  const forbidStyle = options?.forbidStyle === true;
 
   let doc;
   try {
@@ -90,13 +96,22 @@ export const sanitizeHtml = (rawHtml) => {
     'blockquote', 'pre', 'code', 'q', 'cite',
     'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption',
     // Native disclosure widgets — kept in sync with BBCode.jsx's allowlist.
-    'details', 'summary'
+    'details', 'summary',
+    // Native media players (CONCEPT §7.1): a direct-file <audio>/<video>
+    // with <source> children, never an embedded page. `autoplay` is NOT in
+    // the attribute list below, so a player a member pastes can never start
+    // by itself. Kept in sync with BBCode.jsx's allowlist.
+    'audio', 'video', 'source'
   ]);
   const ALLOWED_HTML_ATTRS = new Set([
     'class', 'id', 'href', 'src', 'alt', 'title', 'width', 'height',
-    'colspan', 'rowspan', 'type', 'style', 'open'
+    'colspan', 'rowspan', 'type', 'style', 'open',
+    // Media attributes (CONCEPT §7.1). `controls`/`loop`/`muted` are
+    // boolean presence attributes; `preload`/`poster` carry values.
+    // `autoplay` is deliberately absent.
+    'controls', 'loop', 'muted', 'preload', 'poster'
   ]);
-  const URL_HTML_ATTRS = new Set(['href', 'src']);
+  const URL_HTML_ATTRS = new Set(['href', 'src', 'poster']);
 
   const isSafeHtmlUrl = (value) => {
     if (typeof value !== 'string') return false;
@@ -146,7 +161,7 @@ export const sanitizeHtml = (rawHtml) => {
           child.removeAttribute(attr.name);
           return;
         }
-        if (name === 'style' && !isSafeStyle(attr.value)) {
+        if (name === 'style' && (forbidStyle || !isSafeStyle(attr.value))) {
           child.removeAttribute(attr.name);
         }
       });

@@ -1,0 +1,68 @@
+/* Custom profile fields tab (CONCEPT_CUSTOM_PROFILE_FIELDS.md §8).
+   The shared .ui-* primitives (ui-card, ui-form, ui-btn, ui-switch,
+   ui-badge, ui-actions, ui-notice) carry every control; this file holds
+   only the tab's own delta: the definition grid and the meta list. No
+   tables — the list is a definition grid like the other admin grids.
+   Colours come from theme variables only; no [data-theme] rules here. */
+
+.profile-fields-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.profile-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.profile-fields-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.profile-fields-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.profile-fields-card__title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-color, inherit);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-fields-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.profile-fields-meta__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.profile-fields-meta__row dt {
+  color: var(--secondary-color, inherit);
+}
+
+.profile-fields-meta__row dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-color, inherit);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -149,7 +149,31 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 	if limit, err := characterLimitFor(e.App, record.Id); err == nil && limit > 0 {
 		payload["character_limit"] = limit
 	}
+
+	// Custom profile fields (§4.2): active show_in_profile definitions this
+	// reader may see, with their stored values. Unlike the bio block above
+	// the key is NOT login-gated — a field's own `visibility` decides, and
+	// `all` means guests included. A deleted account carries none (§3.2).
+	// The key is always present (possibly empty) so the client card can
+	// stay a pure render of the payload.
+	payload["custom_fields"] = visibleProfileDTOForUser(e, record)
 	return e.JSON(http.StatusOK, payload)
+}
+
+// visibleProfileDTOForUser resolves the profile page's custom_fields for
+// one account and the request's reader: active, show_in_profile, visible
+// to the reader, non-empty. Deleted accounts get an empty list.
+func visibleProfileDTOForUser(e *core.RequestEvent, record *core.Record) []map[string]any {
+	if record == nil || isUserDeleted(record) {
+		return []map[string]any{}
+	}
+	defs := loadProfileFieldDefinitions(e.App)
+	if len(defs) == 0 {
+		return []map[string]any{}
+	}
+	values := profileFieldValuesForUser(e.App, record.Id, defs)
+	reader := readerFromAuth(e.Auth)
+	return visibleProfileFieldDTOs(defs, values, reader)
 }
 
 // profileRole reports the role a profile response carries. A soft-deleted

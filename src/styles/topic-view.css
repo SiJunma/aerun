@@ -3675,3 +3675,30 @@
     display: inline-flex;
   }
 }
+
+/* Custom profile fields in the author card (CONCEPT §6): rows ride the
+   shared .post-author__meta-row base (flex, centred); only the value
+   wrapping delta lives here. The pf-<key> class + data-profile-field on
+   the row are the theme contract; the default render needs none of it.
+   One DOM for desktop and mobile — the mobile icon-only stats row is
+   untouched, and these rows simply flow in the same <dl>. */
+
+.post-author__meta-row--custom-field dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.post-author__meta-row--custom-field .profile-field-value__link {
+  overflow-wrap: anywhere;
+}
+
+.post-author__meta-row--custom-field .profile-field-value__image {
+  max-width: 100%;
+  height: auto;
+}
+
+.post-author__meta-row--custom-field .profile-field-value__html img,
+.post-author__meta-row--custom-field .profile-field-value__html video,
+.post-author__meta-row--custom-field .profile-field-value__html audio {
+  max-width: 100%;
+}

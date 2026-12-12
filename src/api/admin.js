@@ -677,3 +677,51 @@ export const fetchUsersContentCounts = async (ids) => {
     body: { ids }
   });
 };
+
+// ── Custom profile field definitions (manage_profile_fields) ──────────────
+// The server owns every rule (key grammar, type set, per-type ceilings,
+// the 50-active cap, delete-with-values refusal). These helpers only move
+// the payload and hand back the confirmed definition.
+
+/**
+ * fetchProfileFieldDefinitions lists every definition (including inactive
+ * ones) with its filled-value count: { fields: [...] }.
+ */
+export const fetchProfileFieldDefinitions = async () => {
+  const res = await sendApi('/api/aerun/admin/profile-fields');
+  return Array.isArray(res?.fields) ? res.fields : [];
+};
+
+/**
+ * createProfileFieldDefinition creates one field. The server answers the
+ * stored definition (with per-type max_length default applied).
+ */
+export const createProfileFieldDefinition = async (definition) => {
+  const res = await sendApi('/api/aerun/admin/profile-fields', {
+    method: 'POST',
+    body: definition,
+  });
+  return res?.field || null;
+};
+
+/**
+ * updateProfileFieldDefinition patches one definition by its record id.
+ * `key` is immutable server-side; a changed key is a 400 there.
+ */
+export const updateProfileFieldDefinition = async (id, definition) => {
+  const res = await sendApi(`/api/aerun/admin/profile-fields/${id}`, {
+    method: 'PATCH',
+    body: definition,
+  });
+  return res?.field || null;
+};
+
+/**
+ * deleteProfileFieldDefinition deletes a definition that holds no values.
+ * The server refuses with 409 while values exist (deactivate instead).
+ */
+export const deleteProfileFieldDefinition = async (id) => {
+  return sendApi(`/api/aerun/admin/profile-fields/${id}`, {
+    method: 'DELETE',
+  });
+};

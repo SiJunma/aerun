@@ -81,6 +81,13 @@ export const ADMIN_NAV_GROUPS = [
         icon: 'Shield',
         anyOf: [PERMISSIONS.MANAGE_ROLES],
       },
+      {
+        id: 'profile-fields',
+        path: 'profile-fields',
+        title: 'admin.tabs.profile_fields',
+        icon: 'ListPlus',
+        anyOf: [PERMISSIONS.MANAGE_PROFILE_FIELDS],
+      },
     ],
   },
   {

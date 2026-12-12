@@ -213,11 +213,14 @@ const isTrustedAdminRole = (roleId) => {
 // a tag or attribute that is not listed is dropped, never evaluated.
 //
 //   - ALLOWED_TAGS: presentational tags a role-play forum legitimately
-//     needs. Everything raw-active (script, style, iframe, object, embed,
-//     meta, link, form, input, button, textarea, select, base, audio, video,
-//     source, track, svg, math, template) is simply not in the list.
+//     needs, plus the native media players audio/video/source (direct files
+//     only — CONCEPT §7.1; `autoplay` stays forbidden). Everything raw-active
+//     (script, style, iframe, object, embed, meta, link, form, input,
+//     button, textarea, select, base, track, svg, math, template) is simply
+//     not in the list.
 //   - ALLOWED_ATTRS: the presentation surface only (class, id, href, src,
-//     alt, title, width, height, style, colspan, rowspan, type). No event
+//     alt, title, width, height, style, colspan, rowspan, type) plus the
+//     media attributes (controls, loop, muted, preload, poster). No event
 //     handler, no `srcdoc`, no `formaction`, no `xlink:href`.
 //   - URL attributes (href/src) go through isSafeUrl: a non-allowlisted
 //     scheme is dropped (javascript:, vbscript:, data:text/html, blob:,
@@ -236,13 +239,21 @@ const ALLOWED_TAGS = new Set([
   'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption',
   // Native disclosure widgets: inert markup the browser toggles itself —
   // the RP templates use them as collapsible blocks inside [html].
-  'details', 'summary'
+  'details', 'summary',
+  // Native media players (CONCEPT §7.1): direct-file <audio>/<video> with
+  // <source> children, never an embedded page. `autoplay` is NOT in
+  // ALLOWED_ATTRS below. Kept in sync with utils/text.js's allowlist.
+  'audio', 'video', 'source'
 ]);
 const ALLOWED_ATTRS = new Set([
   'class', 'id', 'href', 'src', 'alt', 'title', 'width', 'height',
-  'colspan', 'rowspan', 'type', 'style', 'open'
+  'colspan', 'rowspan', 'type', 'style', 'open',
+  // Media attributes (CONCEPT §7.1). `controls`/`loop`/`muted` are boolean
+  // presence attributes; `preload`/`poster` carry values. `autoplay` is
+  // deliberately absent.
+  'controls', 'loop', 'muted', 'preload', 'poster'
 ]);
-const URL_ATTRS = new Set(['href', 'src']);
+const URL_ATTRS = new Set(['href', 'src', 'poster']);
 
 /**
  * isSafeUrl(value) — is this attribute value safe to render as href/src?
@@ -397,12 +408,13 @@ const safeHtmlToReact = (htmlStr, index, isAdminAuthor) => {
             continue;
           }
 
-          // `open` is a boolean attribute: the DOM hands it over as ""
+          // Boolean presence attributes (`open` on <details>, the media
+          // `controls`/`loop`/`muted`): the DOM hands them over as ""
           // (present, no value) or absent entirely. React wants a real
           // boolean, and "" would warn / be dropped as authoritative — so
-          // a present `open` on <details> becomes `true`, explicitly.
-          if (attrName === 'open') {
-            attribs.open = true;
+          // a present one becomes `true`, explicitly.
+          if (attrName === 'open' || attrName === 'controls' || attrName === 'loop' || attrName === 'muted') {
+            attribs[attrName] = true;
             continue;
           }
 

@@ -47,6 +47,7 @@ import GatePagesSettings from '../components/admin/GatePagesSettings';
 import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
 import VisitsTab from '../components/admin/VisitsTab';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
+import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
@@ -616,6 +617,7 @@ const AdminPage = () => {
       case 'designs-assets': return hasPermission(PERMISSIONS.MANAGE_DESIGNS);
       case 'users': return hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES);
       case 'roles': return hasPermission(PERMISSIONS.MANAGE_ROLES);
+      case 'profile-fields': return hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS);
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
       case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
@@ -968,7 +970,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'categories', 'smiles', 'visits', 'audit'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'smiles', 'visits', 'audit'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable);
@@ -3362,6 +3364,7 @@ const AdminPage = () => {
           )}
           {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
+          {activeTab === 'profile-fields' && hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS) && <ProfileFieldsTab />}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
           {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (
             <SmilesReactionsTab

@@ -74,8 +74,11 @@ func adminDefaultPermissions() []Permission {
 	all := AllPermissions()
 	perms := make([]Permission, 0, len(all)-1)
 	for _, p := range all {
-		// PermViewRawIP is reserved strictly for Chief Admin (Root)
-		if p != PermViewRawIP {
+		// PermViewRawIP is reserved strictly for Chief Admin (Root).
+		// PermManageProfileFields is reserved the same way: a custom field
+		// definition is rendered to every reader, so minting fields is a
+		// chief-admin act unless an operator grants the key deliberately.
+		if p != PermViewRawIP && p != PermManageProfileFields {
 			perms = append(perms, p)
 		}
 	}

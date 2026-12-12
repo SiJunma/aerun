@@ -6,6 +6,7 @@ import ForumBreadcrumbs from '../../common/ForumBreadcrumbs';
 import ProfileSkeleton from '../ProfileSkeleton';
 import ProfileUserCard from './ProfileUserCard';
 import ProfileStatsCard from './ProfileStatsCard';
+import ProfileCustomFieldsCard from './ProfileCustomFieldsCard';
 import ProfileAboutTab from './tabs/ProfileAboutTab';
 import ProfileCharactersTab from './tabs/ProfileCharactersTab';
 import ProfileReputationTab from './tabs/ProfileReputationTab';
@@ -142,6 +143,12 @@ const ProfilePreviewLayout = ({
               myVote={myVote}
               onOpenVoteModal={reputationState.openVoteModal}
             />
+
+            {/* Custom fields sit under the stats on every tab: a visible
+                value must stay visible without hunting through tabs
+                (brief amendment to CONCEPT §5). The card renders nothing
+                when the server sent no visible filled fields. */}
+            <ProfileCustomFieldsCard viewedProfile={viewedProfile} />
 
             {loading || !viewedProfile ? (
               <ProfileSkeleton section="about" />
