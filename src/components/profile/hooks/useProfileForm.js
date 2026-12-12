@@ -206,7 +206,16 @@ export const useProfileForm = ({
     customFieldSeedRef.current = { ...values };
   }, []);
 
-  // Own profile: seed from the projection, DTO as fallback.
+  // Own profile: seed from the projection ONLY. A successful projection is
+  // the server's allowlist for this owner (fields they may not see or may
+  // not edit are absent by design, §3.2/§3.3) — an empty answer means
+  // "nothing editable", NOT "fall back". The public DTO must never
+  // resurrect a field the projection deliberately withheld: that DTO is
+  // the reader-filtered VIEW, and stamping can_edit: true on it would
+  // hand the owner an editor for fields the server refused to ship. A
+  // FAILED projection seeds nothing either (empty set): a form that
+  // cannot prove editability shows no custom controls rather than
+  // guessing. The public card still renders from the DTO regardless.
   useEffect(() => {
     if (!isOwn || !viewedProfile) return;
     if (customFieldUidRef.current === uid) return;
@@ -215,17 +224,9 @@ export const useProfileForm = ({
     (async () => {
       try {
         const projected = await fetchEditableProfileFields(uid);
-        if (cancelled) return;
-        if (projected.length > 0) {
-          seedCustomFields(projected);
-          return;
-        }
+        if (!cancelled) seedCustomFields(projected);
       } catch {
-        // fall through to the DTO set below
-      }
-      if (!cancelled) {
-        const visible = Array.isArray(viewedProfile.custom_fields) ? viewedProfile.custom_fields : [];
-        seedCustomFields(visible.map((field) => ({ ...field, can_edit: true })));
+        if (!cancelled) seedCustomFields([]);
       }
     })();
     return () => { cancelled = true; };
@@ -289,26 +290,27 @@ export const useProfileForm = ({
       }
       return next;
     });
-    // Mirror the confirmed values into the public preview the same way the
-    // built-in fields do (confirmedPatch in saveAccountTab): rebuild this
-    // account's visible custom_fields from the editable set so the card
-    // under the stats shows the new values without a refetch.
-    setViewedProfile((prev) => {
-      if (!prev) return prev;
-      const nextFields = customFieldDefs
-        .map((def) => ({
-          key: def.key,
-          label: def.label,
-          type: def.type,
-          value: nextSeed[def.key] ?? '',
-          sort_order: def.sort_order ?? 0,
-        }))
-        .filter((field) => field.value)
-        .sort((a, b) => (a.sort_order - b.sort_order) || a.key.localeCompare(b.key));
-      return { ...prev, custom_fields: nextFields };
-    });
+    // The public preview card re-reads the PUBLIC DTO instead of rebuilding
+    // custom_fields locally. A hand-rolled rebuild from the editable set
+    // cannot repeat the server's visibility logic faithfully: it showed
+    // show_in_profile = false fields in the card until reload, and on a
+    // foreign staff save it leaked the just-edited hidden value into the
+    // public card as if everyone could see it. The DTO the server builds
+    // for THIS reader is the only correct mirror. The re-read replaces
+    // viewedProfile wholesale — safe for the built-in tabs because their
+    // seed effect is JSON-keyed (an unchanged profile does not re-seed
+    // and clobber unsaved edits), and saveAccountTab already re-reads the
+    // same way after a foreign save. Best-effort: a failed re-read must
+    // not turn a confirmed save into an error.
+    invalidateUserProfileCache(uid);
+    try {
+      const fresh = await fetchUserProfile(uid);
+      if (fresh) setViewedProfile(fresh);
+    } catch (refreshErr) {
+      console.warn('[useProfileForm] profile re-read after a custom-field save failed:', refreshErr);
+    }
     return true;
-  }, [customFieldDiff, customFieldDefs, isOwn, uid, setViewedProfile]);
+  }, [customFieldDiff, isOwn, uid, setViewedProfile]);
 
   const buildSettingsPatch = useCallback((diff) => {
     const patch = {};

@@ -342,10 +342,13 @@ const ProfileAccountCard = ({
           {/* Custom profile fields (§5): the editable set the server shipped
               for THIS actor. Values save through their own command inside
               saveAccountTab; the built-in profile PATCH never sees them.
-              A field the owner may not see never arrives; one they see but
-              may not edit renders disabled with the reason as a hint. The
-              pf-<key> contract also holds here, so a theme sees the same
-              surface in the form as on the public card. */}
+              Server-side allowlist (§3.2/§3.3): a field the owner may not
+              see — or may see but not edit — never arrives here at all, so
+              there is no disabled-with-reason rendering on this surface.
+              What remains non-editable is only the STAFF projection's
+              deleted-account case, shipped with can_edit: false and the
+              reason as a hint. The pf-<key> contract holds here too, so a
+              theme sees the same surface in the form as on the public card. */}
           {Array.isArray(customFieldDefs) && customFieldDefs.length > 0 && (
             <>
               <hr className="profile-divider" />
@@ -357,13 +360,14 @@ const ProfileAccountCard = ({
                 const label = resolveField(def.label, lang) || def.key;
                 const value = customFieldValues?.[def.key] ?? '';
                 const editable = def.can_edit !== false && !savingAccount;
-                const hintKey = def.hidden_reason === 'owner_cannot_edit'
-                  ? 'profile.custom_field_owner_locked'
-                  : def.hidden_reason === 'not_visible'
-                    ? 'profile.custom_field_not_visible'
-                    : (!isOwn && def.visibility && def.visibility !== 'all'
-                      ? 'profile.custom_field_staff_only'
-                      : null);
+                // The only reason the staff projection still ships is a
+                // deleted account's frozen values; the owner's allowlist
+                // never carries a reason at all (see the server contract).
+                const hintKey = def.hidden_reason === 'deleted'
+                  ? 'profile.custom_field_deleted'
+                  : (!isOwn && def.visibility && def.visibility !== 'all'
+                    ? 'profile.custom_field_staff_only'
+                    : null);
                 return (
                   <div
                     key={def.key}

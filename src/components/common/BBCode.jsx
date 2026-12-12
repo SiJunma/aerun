@@ -421,6 +421,14 @@ const safeHtmlToReact = (htmlStr, index, isAdminAuthor) => {
           attribs[reactAttrName] = attrValue;
         }
 
+        // Media default (CONCEPT §7.1): a page full of players must not pull
+        // every file up front. An author-supplied preload survives; only a
+        // MISSING one defaults to "none". Mirrors sanitizeHtml in
+        // utils/text.js — both surfaces render media the same way.
+        if ((tagName === 'audio' || tagName === 'video') && attribs.preload === undefined) {
+          attribs.preload = 'none';
+        }
+
         const childNodes = Array.from(domNode.childNodes);
         const reactChildren = childNodes.map((child, i) => domNodeToReact(child, `${key}-${i}`)).filter(Boolean);
 
@@ -1001,7 +1009,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
         } else if (urlRaw.endsWith('.mp4') || urlRaw.endsWith('.webm') || urlRaw.endsWith('.ogg')) {
           return (
             <div key={index} className="bbcode-media-wrapper">
-              <video controls>
+              <video controls preload="none">
                 <source src={urlRaw} />
               </video>
             </div>

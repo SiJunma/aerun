@@ -304,7 +304,10 @@ export default function ProfileFieldsTab() {
                     <div className="profile-fields-meta__row">
                       <dt>{t('admin.profile_fields.col_key')}</dt>
                       <dd>
-                        <code className={`pf-${def.key}`} data-profile-field={def.key}>{def.key}</code>
+                        {/* No pf-<key> here: the theme contract lives on
+                            value rows (profile, posts, edit form). A
+                            custom theme must never have to hook the admin. */}
+                        <code>{def.key}</code>
                       </dd>
                     </div>
                     <div className="profile-fields-meta__row">

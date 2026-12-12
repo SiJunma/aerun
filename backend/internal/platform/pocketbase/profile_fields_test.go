@@ -548,6 +548,135 @@ func TestProfileFieldInPostDTO(t *testing.T) {
 // truth — root and admin hold manage_profile_fields by default (owner ruling,
 // superseding CONCEPT §11.4's root-only default), and AllPermissions carries
 // the key so the dictionary repair migration can extend roles.
+// TestProfileFieldEditProjectionOwnerAllowlist pins the P0 fix: the owner's
+// mode=edit projection is an ALLOWLIST. A field whose visibility excludes
+// the owner's role must not ship at all (neither definition nor value —
+// shipping it disabled with the secret inside is the leak §3.2/§5 forbid),
+// and a visible field with owner_can_edit=false must not ship in the
+// owner's form either, while still rendering on the public card. The staff
+// projection over a foreign account is unchanged: everything ships.
+func TestProfileFieldEditProjectionOwnerAllowlist(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	tokens["admin"] = createTestUser(t, app, fixAdminID, "admin@example.com", "AdminOne", auth.RoleAdmin, auth.StatusActive)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	pubID := seedProfileField(t, app, "pub_edit", "text", nil)
+	secretID := seedProfileField(t, app, "staff_secret", "text", map[string]any{
+		"visibility":    "roles",
+		"visible_roles": []string{"admin", "root"},
+	})
+	staffFilledID := seedProfileField(t, app, "staff_filled", "text", map[string]any{
+		"owner_can_edit": false,
+	})
+	inactiveID := seedProfileField(t, app, "inactive_field", "text", map[string]any{
+		"is_active": false,
+	})
+
+	collection, err := app.FindCollectionByNameOrId(profileFieldValuesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setValue := func(fieldID, value string) {
+		t.Helper()
+		record := core.NewRecord(collection)
+		record.Set("user_id", fixPlayerID)
+		record.Set("field_id", fieldID)
+		record.Set("value", value)
+		if err := app.Save(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setValue(pubID, "public-value")
+	setValue(secretID, "s3cr3t-value")
+	setValue(staffFilledID, "staff-filled-value")
+	setValue(inactiveID, "inactive-value")
+
+	editPath := "/api/aerun/users/" + fixPlayerID + "/profile-fields?mode=edit"
+
+	editableKeys := func(payload map[string]any) ([]string, map[string]map[string]any) {
+		t.Helper()
+		raw, _ := payload["editable_fields"].([]any)
+		keys := make([]string, 0, len(raw))
+		byKey := make(map[string]map[string]any, len(raw))
+		for _, item := range raw {
+			entry, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			key, _ := entry["key"].(string)
+			keys = append(keys, key)
+			byKey[key] = entry
+		}
+		return keys, byKey
+	}
+
+	// OWNER (player, outside the roles list): only pub_edit ships. The
+	// secret field is absent ENTIRELY — no entry, and its value nowhere in
+	// the payload. The staff-filled (visible, owner_can_edit=false) field
+	// is absent from the form projection too.
+	status, payload := getJSON(t, ts.URL, editPath, tokens["player"])
+	if status != http.StatusOK {
+		t.Fatalf("owner projection = %d, want 200", status)
+	}
+	keys, byKey := editableKeys(payload)
+	if len(keys) != 1 || keys[0] != "pub_edit" {
+		t.Fatalf("owner editable_fields = %v, want [pub_edit] only", keys)
+	}
+	if byKey["pub_edit"]["value"] != "public-value" {
+		t.Fatalf("owner pub_edit value = %v, want public-value", byKey["pub_edit"])
+	}
+	if _, leaked := byKey["staff_secret"]; leaked {
+		t.Fatal("owner projection leaks staff_secret (visibility=roles excludes player)")
+	}
+	if _, leaked := byKey["staff_filled"]; leaked {
+		t.Fatal("owner projection includes staff_filled (owner_can_edit=false must be absent from the form)")
+	}
+	encoded, _ := json.Marshal(payload)
+	if strings.Contains(string(encoded), "s3cr3t-value") {
+		t.Fatal("owner projection payload contains the secret value")
+	}
+	if strings.Contains(string(encoded), "staff-filled-value") {
+		t.Fatal("owner projection payload contains the staff-filled value")
+	}
+
+	// But the staff-filled field IS visible on the public profile card
+	// (owner_can_edit=false hides it from the FORM, not from the card).
+	status, payload = getJSON(t, ts.URL, "/api/aerun/users/"+fixPlayerID, tokens["player"])
+	if status != http.StatusOK {
+		t.Fatalf("owner public profile = %d, want 200", status)
+	}
+	pubKeys := customFieldKeysOf(payload)
+	if !strings.Contains(strings.Join(pubKeys, ","), "staff_filled") {
+		t.Fatalf("public DTO custom_fields = %v, want staff_filled present", pubKeys)
+	}
+	if strings.Contains(strings.Join(pubKeys, ","), "staff_secret") {
+		t.Fatalf("public DTO custom_fields = %v, want staff_secret absent for the owner", pubKeys)
+	}
+
+	// STAFF (admin over the player's account): the admin context still
+	// ships everything active, with can_edit flags — unchanged behaviour.
+	status, payload = getJSON(t, ts.URL, editPath, tokens["admin"])
+	if status != http.StatusOK {
+		t.Fatalf("staff projection = %d, want 200", status)
+	}
+	keys, byKey = editableKeys(payload)
+	joined := strings.Join(keys, ",")
+	for _, want := range []string{"pub_edit", "staff_secret", "staff_filled"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("staff editable_fields = %v, want %s included", keys, want)
+		}
+	}
+	if byKey["staff_secret"]["value"] != "s3cr3t-value" {
+		t.Fatalf("staff staff_secret value = %v, want s3cr3t-value (admin context sees all)", byKey["staff_secret"])
+	}
+	if strings.Contains(joined, "inactive_field") {
+		t.Fatalf("staff editable_fields = %v, want inactive field excluded", keys)
+	}
+}
+
 func TestProfileFieldPermissionInMatrix(t *testing.T) {
 	found := false
 	for _, value := range auth.AllPermissionValues() {

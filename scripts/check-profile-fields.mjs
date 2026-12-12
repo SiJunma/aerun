@@ -88,12 +88,14 @@ for (const rel of NEW_JSX) {
 }
 
 // ── 2. The pf-<key> theme contract on every field-row surface ──────────────
+// The contract lives on VALUE rows only: profile card, post card and the
+// profile edit form. The admin definitions list is deliberately outside it
+// — a custom theme must never have to (or get to) hook the admin.
 
 for (const rel of [
   'src/components/profile/preview/ProfileCustomFieldsCard.jsx',
   'src/components/topic/TopicPostCard.jsx',
   'src/components/profile/dashboard/tabs/ProfileAccountCard.jsx',
-  'src/components/admin/ProfileFieldsTab.jsx',
 ]) {
   const code = read(rel);
   if (!code.includes('pf-${')) {
@@ -102,6 +104,35 @@ for (const rel of [
   if (!code.includes('data-profile-field')) {
     fail(`${rel}: missing data-profile-field attribute on the field row`);
   }
+}
+
+const adminTab = read('src/components/admin/ProfileFieldsTab.jsx');
+if (adminTab.includes('pf-${') || adminTab.includes('data-profile-field')) {
+  fail('ProfileFieldsTab.jsx: the pf-<key> theme contract must not reach the admin definitions list');
+}
+
+// The owner's form projection is an allowlist on the server (fields the
+// owner may not see or edit never ship), so the form must not resurrect
+// disabled-with-reason owner branches — and the seed must never fall back
+// to the public DTO, which would stamp can_edit onto withheld fields.
+const accountCard = read('src/components/profile/dashboard/tabs/ProfileAccountCard.jsx');
+for (const dead of ["'not_visible'", "'owner_cannot_edit'", 'custom_field_not_visible', 'custom_field_owner_locked']) {
+  if (accountCard.includes(dead)) {
+    fail(`ProfileAccountCard.jsx: dead owner-projection branch ${dead} — the server allowlist makes it unreachable`);
+  }
+}
+const profileForm = read('src/components/profile/hooks/useProfileForm.js');
+if (profileForm.includes('can_edit: true') && profileForm.includes('viewedProfile.custom_fields')) {
+  fail('useProfileForm.js: seeding custom fields from the public DTO resurrects fields the projection withheld');
+}
+// The post-save preview mirror re-reads the public DTO; a local rebuild
+// from the editable set cannot repeat server visibility and leaks
+// show_in_profile=false / staff-hidden values into the public card.
+if (!/invalidateUserProfileCache\(uid\)[\s\S]*?fetchUserProfile\(uid\)/.test(profileForm)) {
+  fail('useProfileForm.js: the post-save preview must re-read the public DTO (fetchUserProfile), not rebuild custom_fields locally');
+}
+if (/custom_fields: nextFields/.test(profileForm)) {
+  fail('useProfileForm.js: local custom_fields rebuild is back — it leaks fields the public DTO would not serve to this reader');
 }
 
 // The post card's custom rows follow the meta rows and never join the
@@ -171,6 +202,19 @@ for (const [name, set] of [['text.js', textAttrs], ['BBCode.jsx', bbAttrs]]) {
     fail(`sanitiser parity: autoplay must stay forbidden in ${name} (CONCEPT §7.1)`);
   }
 }
+// Media default (CONCEPT §7.1): audio/video default to preload="none" in
+// BOTH sanitiser paths, without overwriting an author-supplied preload —
+// a topic page full of players must not pull every file up front.
+if (!/setAttribute\('preload', 'none'\)/.test(textJs) || !textJs.includes("!child.hasAttribute('preload')")) {
+  fail('text.js: sanitizeHtml must default audio/video to preload="none" when the author did not set one');
+}
+if (!/attribs\.preload = 'none'/.test(bbcode) || !bbcode.includes('attribs.preload === undefined')) {
+  fail('BBCode.jsx: safeHtmlToReact must default audio/video to preload="none" when the author did not set one');
+}
+if (!bbcode.includes('<video controls preload="none">')) {
+  fail('BBCode.jsx: the native [video] renderer must carry preload="none"');
+}
+
 // Values are sanitised with the style attribute forbidden; the banner
 // path keeps its filtered style. Pin both halves.
 if (!/forbidStyle/.test(textJs)) {

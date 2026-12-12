@@ -165,6 +165,13 @@ export const sanitizeHtml = (rawHtml, options = {}) => {
           child.removeAttribute(attr.name);
         }
       });
+      // Media default (CONCEPT §7.1): a topic page full of players must not
+      // pull every file up front. An author-supplied preload survives
+      // untouched; only a MISSING one defaults to "none". Mirrored in
+      // BBCode.jsx — both surfaces render media the same way.
+      if ((tag === 'audio' || tag === 'video') && !child.hasAttribute('preload')) {
+        child.setAttribute('preload', 'none');
+      }
       walk(child);
     });
   };

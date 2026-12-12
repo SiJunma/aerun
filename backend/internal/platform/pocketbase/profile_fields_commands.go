@@ -615,12 +615,24 @@ func updateUserProfileFieldsHandler(e *core.RequestEvent) error {
 }
 
 // getUserProfileFieldsHandler serves
-// GET /api/aerun/users/{id}/profile-fields?mode=edit — the staff-context
-// form projection (§3.2 admin exception, §3.3): every ACTIVE field with its
-// stored value, whether THIS actor may save it, and why not when they may
-// not. The public profile DTO must never carry values the reader may not
-// see, so the staff form reads them here, behind the same permission and
-// rank gates as the PATCH. Without an actor permission the route refuses.
+// GET /api/aerun/users/{id}/profile-fields?mode=edit — the form projection
+// (§3.2 admin exception, §3.3). TWO audiences with opposite rules:
+//
+//   - STAFF (foreign account): every ACTIVE field with its stored value —
+//     this is the admin context, where all values are visible. A field the
+//     actor may not save still ships, marked with `can_edit: false` and a
+//     `hidden_reason`, so the form can say why instead of silently
+//     disabling the control.
+//   - OWNER (own account): ONLY the fields the owner may actually edit —
+//     visible to them (§3.2) AND `owner_can_edit`. A field the owner must
+//     not see is ABSENT from the response entirely (neither definition nor
+//     value: §5 "в форме отсутствует вообще"), and so is a visible field
+//     the owner may not edit — it still renders on the public card via the
+//     profile DTO, never as a disabled control in the owner's form.
+//
+// The public profile DTO must never carry values the reader may not see,
+// so the staff form reads them here, behind the same permission and rank
+// gates as the PATCH. Without an actor permission the route refuses.
 func getUserProfileFieldsHandler(e *core.RequestEvent) error {
 	targetID := strings.TrimSpace(e.Request.PathValue("id"))
 	acc := AccessFrom(e)
@@ -658,16 +670,22 @@ func getUserProfileFieldsHandler(e *core.RequestEvent) error {
 		if !def.IsActive {
 			continue
 		}
+		if isOwner {
+			// The owner's form projection is an ALLOWLIST, not an annotated
+			// dump (§3.2/§5): a field the owner cannot see, or may see but
+			// not edit, does not exist here at all — no definition, no
+			// value, no disabled placeholder carrying the secret along.
+			if !def.canView(reader) || !def.OwnerCanEdit {
+				continue
+			}
+			items = append(items, editableProfileFieldDTO(def, values[def.ID], true, ""))
+			continue
+		}
 		value := values[def.ID]
 		canEdit := true
 		reason := ""
-		switch {
-		case !isOwner && isUserDeleted(target):
+		if isUserDeleted(target) {
 			canEdit, reason = false, "deleted"
-		case isOwner && !def.canView(reader):
-			canEdit, reason = false, "not_visible"
-		case isOwner && !def.OwnerCanEdit:
-			canEdit, reason = false, "owner_cannot_edit"
 		}
 		items = append(items, editableProfileFieldDTO(def, value, canEdit, reason))
 	}
