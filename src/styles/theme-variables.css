@@ -84,6 +84,10 @@ body {
    /* Bootstrap text-success / text-danger values, constant in all themes. */
    --notif-danger: #dc3545;
    --notif-success: #198754;
+   /* Per-type icon hues (Bootstrap text-info / text-warning of the old
+      TYPE_META.color palette), constant in all themes. */
+   --notif-type-info: #0dcaf0;
+   --notif-type-warning: #ffc107;
    /* Page-header icon box + card icon circle + DM preview box. */
    --notif-icon-bg: #f1f5f9;
    --notif-icon-color: #0f172a;
@@ -92,6 +96,11 @@ body {
    --notif-icon-sm-border: var(--border-color);
    --notif-preview-bg: #f8f9fa;
    --notif-preview-border: var(--border-color);
+   /* Card timestamp: one step paler than the theme's --secondary-color,
+      derived from the token itself (color-mix toward the card surface),
+      so every theme — light, dark, neutral — gets its own paler tone and
+      a custom design only has to restyle --secondary-color once. */
+   --notif-time-color: color-mix(in srgb, var(--secondary-color) 70%, var(--card-bg));
 
    /* ── Opaque member surfaces ───────────────────────────────── */
    /* The member card hover wash + the role-pill chip fill: translucent
@@ -121,6 +130,17 @@ body {
       this one value — a theme that restyles cards once restyles them all,
       and the corners can never drift apart again. */
    --card-radius: 12px;
+
+   /* ── Universal button radius ────────────────────────────── */
+   /* ONE radius for every button in the app — the .ui-btn family base and
+      all its size/variant modifiers read it, so a theme that restyles
+      buttons once restyles them all and no variant can drift to its own
+      corner again (the old .75rem regular/lg vs 6px base split, and the
+      50rem "pill" the notifications header briefly carried). Like
+      --card-radius this is a GEOMETRY token: the two universal radii are
+      the deliberate exception to "tokens are colours only", because their
+      whole job is to be the one shared value every surface inherits. */
+   --btn-radius: 6px;
 
    /* ── Category / Group tokens ──────────────────────────────── */
    /* Group header band on the main page (.category-group-header). */
@@ -495,6 +515,15 @@ body {
    --forum-view-btn-danger-text: #ffffff;
    --forum-view-btn-danger-hover-bg: #c82333;
 
+   /* ── Outline-danger button (.ui-btn--outline-danger in ui.css) ────
+      The out-of-the-box danger is Bootstrap's #dc3545 (the value the
+      primitive used to hardcode), but a flat red reads as an alarm
+      decal on the dark and neutral card surfaces. Dark softens it to a
+      muted rose and neutral to a clay red from its palette, both still
+      clearly "destructive"; the hover fill carries its own text token. */
+   --btn-danger: #dc3545;
+   --btn-danger-hover-text: #ffffff;
+
    /* ── Topic select checkboxes (manage mode) ────────────────── */
    --topic-check-border: var(--border-color);
    --topic-check-bg: var(--card-bg);
@@ -652,6 +681,10 @@ body {
    --danger-bg: #842029;
    --danger-text: #f8d7da;
    --danger-border: #dc3545;
+   /* Outline-danger, dark: the flat Bootstrap red screams on the slate
+      card — a muted rose keeps the destructive meaning at card volume. */
+   --btn-danger: #f87171;
+   --btn-danger-hover-text: #1e293b;
 
    /* ── Notifications ──────────────────────────────────────────── */
    --notif-icon-bg: #2d3d5a;
@@ -768,6 +801,12 @@ body {
    --notif-icon-sm-border: rgba(67, 52, 34, 0.15);
    --notif-preview-bg: #e8e4d8;
    --notif-preview-border: rgba(67, 52, 34, 0.12);
+
+   /* Outline-danger, neutral: the theme's pinned/locked reds are the
+      clay/brick pair (#78350f text, #b91c1c) — the outline follows the
+      brick; hover text is the theme's cream. */
+   --btn-danger: #b91c1c;
+   --btn-danger-hover-text: #fdf6e3;
 
    /* ── Profile tokens (neutral) ─────────────────────────────── */
    --profile-card-header-bg: #2c241a;

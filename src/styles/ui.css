@@ -195,7 +195,7 @@
   font-weight: 600;
   line-height: 1.3;
   padding: 0.5rem 1rem;
-  border-radius: 6px;
+  border-radius: var(--btn-radius, 6px);
   border: 1px solid transparent;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
@@ -278,13 +278,13 @@
 }
 
 /* Large button (was Bootstrap .btn-lg): 1.25rem text, .5rem/1rem padding.
-   The project .btn override carries the 0.75rem radius onto every button. */
+   Radius inherits the one universal --btn-radius like every other variant. */
 .ui-btn--lg {
   padding: 0.5rem 1rem;
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.5;
-  border-radius: 0.75rem;
+  border-radius: var(--btn-radius, 6px);
 }
 
 .ui-btn--outline-secondary.ui-btn--lg {
@@ -292,14 +292,15 @@
 }
 
 /* Regular Bootstrap-size button (was .btn as rendered: 1rem text, 1.5 line,
-   .375rem/.75rem padding, project 0.75rem radius, weight 500). Explicit
-   modifier so the 14px .ui-btn base stays untouched elsewhere. */
+   .375rem/.75rem padding, weight 500). Explicit modifier so the 14px
+   .ui-btn base stays untouched elsewhere. Radius inherits the one
+   universal --btn-radius like every other variant. */
 .ui-btn--regular {
   font-size: 1rem;
   font-weight: 500;
   line-height: 1.5;
   padding: 0.375rem 0.75rem;
-  border-radius: 0.75rem;
+  border-radius: var(--btn-radius, 6px);
 }
 
 .ui-btn--block {
@@ -323,14 +324,14 @@
 
 .ui-btn--outline-danger {
   background-color: transparent;
-  border-color: #dc3545;
-  color: #dc3545;
+  border-color: var(--btn-danger, #dc3545);
+  color: var(--btn-danger, #dc3545);
   font-weight: 500;
 }
 
 .ui-btn--outline-danger:hover:not(:disabled) {
-  background-color: #dc3545;
-  color: #ffffff;
+  background-color: var(--btn-danger, #dc3545);
+  color: var(--btn-danger-hover-text, #ffffff);
 }
 
 /* Secondary outline (Google button): project override paints it in
@@ -1488,6 +1489,28 @@
   font-size: 0.75em;
   line-height: 1;
   background-color: var(--nav-badge-danger-bg);
+}
+
+/* Inline pill badge: the same counter, flowing inside a heading or a card
+   header instead of sitting absolutely on an icon (no top/right, no
+   min-width). Colours are the project's badge tokens, so a theme that
+   recolours badges recolours both placements at once; size is a
+   contextual delta on the element class (e.g. the notifications header
+   count vs the per-card NEW label). */
+.ui-badge--inline {
+  position: static;
+  display: inline-block;
+  padding: 0.35em 0.65em;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--badge-text);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 50rem;
+  background-color: var(--badge-bg);
+  min-width: 0;
 }
 
 /* ── Avatar (`.ui-avatar`) ─────────────────────────────────────────────────── */

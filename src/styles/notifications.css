@@ -1,67 +1,48 @@
 /* Notifications page — one card pattern for every notification type.
- * Migrated off react-bootstrap (Sprint D): native elements + named classes,
- * all colours via theme tokens. No Bootstrap utilities, no inline styles. */
+ * Migrated off react-bootstrap (Sprint D); brought to the universal
+ * conventions 2026-12-11: semantic page/section/article DOM with id +
+ * data-notification-id/type hooks, `.is-*` states, shared `.ui-btn` /
+ * `.ui-badge` / `.ui-actions` primitives with page-context deltas on top.
+ * All colours via theme tokens. No Bootstrap, no inline styles. */
 
-.notification-card {
+/* ── Page shell ──────────────────────────────────────────────────────────────
+ * <main id="notifications-page"> (was Bootstrap Container). */
+.notifications-page {
+  width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+}
+
+/* Top breadcrumbs: the shared landmark id carries the same 1rem bottom
+ * spacing every other page gives its crumbs (.forum-view-breadcrumbs in
+ * forum-view.css, #topic-breadcrumbs-top in topic-view.css) — spacing is
+ * the page's business, per the forum-breadcrumbs.css contract. */
+.notifications-breadcrumbs {
   margin-bottom: 1rem;
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-left: 4px solid transparent;
-  border-radius: 0.375rem;
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-  transition: all var(--motion-duration-medium, 300ms) ease;
-  max-height: 500px;
-  overflow: hidden;
 }
 
-.notification-card.unread-notif {
-  border-left: 2px solid var(--primary-color);
-  border-top-left-radius: 4px;
-  border-bottom-left-radius: 4px;
-  background-color: var(--card-bg);
+/* ── Page header ─────────────────────────────────────────────────────────────
+ * <header id="notifications-header">: icon + title + unread count on the
+ * left, bulk actions on the right. The action buttons are the shared
+ * outline pair at the universal --btn-radius (no page shape of their own);
+ * only the neutral-theme outline-primary colour is a page delta (its
+ * token lives in theme-variables.css). */
+.notifications-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
 }
 
-.read-notif {
-  border-left: 2px solid transparent;
+.notifications-header__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
 }
 
-.notification-card.read-notif .notif-card-body {
-  background-color: var(--card-bg);
-  color: var(--text-color);
-}
-
-.notification-card:hover {
-  border-color: rgba(var(--primary-rgb), 0.3);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-
-.notification-card.archiving-exit {
-  margin-bottom: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  max-height: 0;
-  opacity: 0;
-  transform: translateX(30px);
-}
-
-.badge-new {
-  display: inline-block;
-  padding: 0.35em 0.5rem;
-  font-size: 0.6rem;
-  font-weight: 700;
-  line-height: 1;
-  text-align: center;
-  white-space: nowrap;
-  vertical-align: baseline;
-  border-radius: 50rem;
-  text-transform: uppercase;
-  background-color: var(--badge-bg);
-  color: var(--badge-text);
-  border: 1px solid var(--badge-bg);
-}
-
-.icon-box {
+.notifications-header__icon {
   width: 40px;
   height: 40px;
   display: flex;
@@ -75,7 +56,152 @@
   transition: transform 0.2s ease;
 }
 
-.icon-box-small {
+.notifications-header__title {
+  margin: 0;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Contextual delta on the shared inline badge: the header count reads
+ * larger than the per-card "NEW" label. */
+.notifications-header__count-badge {
+  font-size: 0.85rem;
+  padding: 0.35em 0.65em;
+}
+
+.notifications-header__actions {
+  margin-left: auto;
+}
+
+/* The header outline-primary reads the page's --notif-btn-primary tokens
+ * in EVERY theme (colour values live per theme in theme-variables.css) —
+ * no [data-theme=…] selectors here: recolouring is the design's job via
+ * the tokens, the page only binds the variant to them. */
+.notifications-header__action-btn.ui-btn--outline-primary {
+  border-color: var(--notif-btn-primary);
+  color: var(--notif-btn-primary);
+}
+
+.notifications-header__action-btn.ui-btn--outline-primary:hover:not(:disabled) {
+  background-color: var(--notif-btn-primary);
+  color: var(--notif-btn-primary-hover-text);
+}
+
+/* ── Pagination placement ────────────────────────────────────────────────────
+ * The layout variants (--top / --bottom) modify this shared placement. */
+.notifications-pagination {
+  display: flex;
+}
+.notifications-pagination--top {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+.notifications-pagination--bottom {
+  display: flex;
+  justify-content: center;
+  margin-top: 3rem;
+  margin-bottom: 1.5rem;
+}
+
+/* ── Loading ─────────────────────────────────────────────────────────────────
+ * Same geometry as .forum-view-empty (the list pages' loading wrapper),
+ * owned here so the page never borrows another page's block. */
+.notifications-loading {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--forum-view-empty-color);
+  font-size: 0.95rem;
+}
+
+/* ── List ────────────────────────────────────────────────────────────────────
+ * <section id="notifications-list"> */
+.notifications-list {
+  margin-bottom: 1.5rem;
+}
+
+/* ── Notification card ───────────────────────────────────────────────────────
+ * <article id="notification-{id}" data-notification-id data-notification-type>
+ * States: .is-unread (accent left border) / .is-read (plain) / .is-deleting
+ * (exit animation, before the row leaves the list). */
+.notification-item {
+  margin-bottom: 1rem;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid transparent;
+  border-radius: 0.375rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  transition: all var(--motion-duration-medium, 300ms) ease;
+  max-height: 500px;
+  overflow: hidden;
+}
+
+.notification-item.is-unread {
+  border-left: 2px solid var(--primary-color);
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+  background-color: var(--card-bg);
+}
+
+.notification-item.is-read {
+  border-left: 2px solid transparent;
+}
+
+.notification-item.is-read .notification-item__body {
+  background-color: var(--card-bg);
+  color: var(--text-color);
+}
+
+.notification-item:hover {
+  border-color: rgba(var(--primary-rgb), 0.3);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.notification-item.is-deleting {
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  max-height: 0;
+  opacity: 0;
+  transform: translateX(30px);
+}
+
+/* Per-type icon colour, keyed on the data hook — a theme repaints a type
+ * here, never in JS. Values are the old Bootstrap text-* palette the
+ * removed TYPE_META.color carried: primary (new_registration) and
+ * secondary (quoted / mentioned / hidden) already matched the circle's
+ * --primary-color look, so only the distinct hues are pinned; the
+ * reputation trend keeps its own success/danger modifiers below. */
+.notification-item[data-notification-type='new_registration'] .notification-item__icon,
+.notification-item[data-notification-type='role_change'] .notification-item__icon {
+  color: var(--notif-type-warning);
+}
+
+.notification-item[data-notification-type='topic_reply'] .notification-item__icon {
+  color: var(--notif-type-info);
+}
+
+/* ── Card elements ───────────────────────────────────────────────────────────
+   Was Bootstrap Row/Col inside the card. */
+.notification-item__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.notification-item__icon-col {
+  flex: 0 0 auto;
+  width: auto;
+  padding-top: 0.25rem;
+  flex-shrink: 0;
+}
+
+.notification-item__icon {
   width: 40px;
   height: 40px;
   display: flex;
@@ -87,7 +213,32 @@
   border-radius: 50%;
 }
 
-.message-preview-box {
+.notification-item__content {
+  flex: 1 0 0%;
+  min-width: 0;
+}
+
+.notification-item__icon--trend-up {
+  color: var(--notif-success);
+}
+
+.notification-item__icon--trend-down {
+  color: var(--notif-danger);
+}
+
+.notification-item__dm-preview {
+  color: var(--secondary-color);
+  margin-left: 0.35rem;
+}
+
+.notification-item__reg-email {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+}
+
+/* Quoted user text (admin message on a new registration, a reputation
+ * comment): admin/DTO text as-is, wrapped anywhere -- never a layout. */
+.notification-item__preview-box {
   margin-top: 0.5rem;
   padding: 1rem;
   border-radius: 0.5rem;
@@ -98,176 +249,20 @@
   overflow-wrap: anywhere;
 }
 
-/* Page shell (was Bootstrap Container). */
-.notif-page {
-  width: 100%;
-  max-width: 800px;
-  margin-inline: auto;
-  /* padding: 3rem 0.75rem; */
-}
-
-.notif-page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.notif-page-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.notif-page-title {
-  margin: 0;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.notif-count-badge {
-  display: inline-block;
-  padding: 0.35em 0.65em;
-  font-size: 0.85rem;
-  font-weight: 700;
-  line-height: 1;
-  text-align: center;
-  white-space: nowrap;
-  vertical-align: baseline;
-  border-radius: 50rem;
-  background-color: var(--badge-bg);
-  color: var(--badge-text);
-}
-
-.notif-page-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-
-/* Header action buttons (was Bootstrap outline-primary / outline-danger,
- * size sm, pill). Values are the project's own overrides from index.css:
- * outline-primary is var(--primary-color) here, not Bootstrap blue. */
-.notif-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 1rem;
-  font-size: 0.875rem;
-  font-weight: 400;
-  line-height: 1.5;
-  border-radius: 50rem;
-  border: 1px solid transparent;
-  background-color: transparent;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
-}
-
-.notif-btn--primary {
-  font-weight: 500;
-  color: var(--notif-btn-primary);
-  border-color: var(--notif-btn-primary);
-}
-
-.notif-btn--primary:hover {
-  background-color: var(--notif-btn-primary);
-  color: var(--notif-btn-primary-hover-text);
-}
-
-.notif-btn--primary:focus-visible {
-  outline: 2px solid var(--notif-btn-primary);
-  outline-offset: 2px;
-}
-
-.notif-btn--danger {
-  color: var(--notif-danger);
-  border-color: var(--notif-danger);
-}
-
-.notif-btn--danger:hover {
-  background-color: var(--notif-danger);
-  color: var(--forum-view-btn-danger-text);
-}
-
-.notif-btn--danger:focus-visible {
-  outline: 2px solid var(--notif-danger);
-  outline-offset: 2px;
-}
-
-.notif-list {
-  margin-bottom: 1.5rem;
-}
-
-.notif-pagination-top {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 1rem;
-}
-
-.notif-pagination-bottom {
-  display: flex;
-  justify-content: center;
-  margin-top: 3rem;
-  margin-bottom: 1.5rem;
-}
-
-/* Card row (was Bootstrap Row/Col). */
-.notif-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 1rem;
-}
-
-.notif-icon-col {
-  flex: 0 0 auto;
-  width: auto;
-  padding-top: 0.25rem;
-  flex-shrink: 0;
-}
-
-.notif-content-col {
-  flex: 1 0 0%;
-  min-width: 0;
-}
-
-.notif-trend-up {
-  color: var(--notif-success);
-}
-
-.notif-trend-down {
-  color: var(--notif-danger);
-}
-
-.notif-dm-preview {
-  color: var(--secondary-color);
-  margin-left: 0.35rem;
-}
-
-.notif-reg-email {
-  color: var(--secondary-color);
-  font-size: 0.875rem;
-}
-
 /* Reaction image inside the icon circle: never bigger than the circle. */
-.notif-reaction-thumb {
+.notification-item__reaction-thumb {
   width: 22px;
   height: 22px;
   object-fit: contain;
 }
 
-.notif-reaction-emoji {
+.notification-item__reaction-emoji {
   font-size: 1.25rem;
   line-height: 1;
 }
 
 /* Grouped reaction notification: the reactions of one card in a row. */
-.notif-reaction-strip {
+.notification-item__reaction-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -276,65 +271,109 @@
 }
 
 /* Card body: nickname and topic in bold accent colour. */
-.notif-card-body {
+.notification-item__body {
   position: relative;
   padding: 0.875rem 1rem 1rem;
 }
 
-.notif-head {
+.notification-item__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 0.5rem;
-  /* room for the absolutely positioned delete button */
-  padding-right: 2.5rem;
+  /* Room for the absolutely positioned NEW badge + delete button
+     (badge ~2.6rem incl. its offset + button 1.75rem + gaps), so the
+     headline text never slides under the corner stack. */
+  padding-right: 5.25rem;
 }
 
-.notif-type {
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--secondary-color);
+/* The headline sentence (WHO → WHAT → WHERE) at the body's own text size
+ * and weight — 14px regular, no caps, no tracking: it is a sentence, not
+ * a label. Its children are laid out as a flex row so the sender identity
+ * never rides up and down with the line box: the sender stays pinned to
+ * the first line, the action wraps after it, the topic tail follows. */
+.notification-item__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  column-gap: 0.35rem;
+  row-gap: 0.15rem;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  color: var(--text-color);
 }
 
-.notif-topic-link {
-  font-size: 0.875rem;
+.notification-item__action {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-color);
+}
+
+/* The card NEW label: the shared inline badge pinned to the card's
+ * top-right corner, in front of (left of) the delete button. Contextual
+ * delta only — smaller and louder than a plain count. It does not move
+ * with the headline's line wraps because it is out of flow. */
+.notification-item__new-badge {
+  position: absolute;
+  top: 0.75rem;
+  right: calc(0.75rem + 1.75rem + 0.5rem);
+  font-size: 0.6rem;
+  padding: 0.35em 0.5rem;
+  text-transform: uppercase;
+  border: 1px solid var(--badge-bg);
+  /* One shared top line with the delete button: the badge's box is
+     ~1.35rem tall (0.6rem text + padding + 1px borders), the button's
+     centre sits at top + 0.875rem — pull the badge down by the half
+     difference so their centres, not their tops, align. */
+  margin-top: 0.27rem;
+}
+
+.notification-item__topic-link {
+  font-size: 14px;
   font-weight: 700;
   color: var(--content-link-color);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.notif-topic-link:hover {
+.notification-item__topic-link:hover {
   color: var(--content-link-hover-color);
 }
 
-.notif-text {
+.notification-item__text {
   font-size: 0.875rem;
   color: var(--text-color);
 }
 
-.notif-accent {
+.notification-item__accent {
   font-weight: 700;
   color: var(--content-link-color);
 }
 
 /* New-registration body: nickname + email. */
-.notif-reg-line {
+.notification-item__reg-line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.notif-reg-nickname {
+.notification-item__reg-nickname {
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--content-link-color);
 }
 
-/* Meta row (timestamp), left-aligned under the body. */
-.notif-meta {
+/* Meta row (timestamp), left-aligned under the body. The timestamp is
+ * not part of the main text, so it reads paler than the meta tone — via
+ * the --notif-time-color token, which is derived from the theme's own
+ * --secondary-color (color-mix in theme-variables.css) and therefore
+ * stays readable and on-theme in light, dark and neutral alike. */
+.notification-item__meta {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -343,24 +382,72 @@
   color: var(--secondary-color);
 }
 
-.notif-time {
+.notification-item__time {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  color: var(--notif-time-color);
 }
 
-/* Number back in the card's bottom-left corner, plain (not bold). */
-.notif-index-corner {
+/* Who caused it: the shared author identity atom (author-meta.css —
+ * avatar 20px + nickname, one indivisible flex block that wraps inside
+ * itself but never splits) leading the headline. It is pinned to the
+ * first line (align-self: flex-start) inside the flex headline of
+ * .notification-item__summary, so no matter how many lines the sentence
+ * wraps to, the sender never rides up or down with the line box — the
+ * action and the topic tail flow after it. It also caps its own width:
+ * the nickname wraps inside, the action drops to the next line whole.
+ * Only the page deltas live here. */
+.notification-item__sender {
+  /* The shared identity block grows (flex: 1 1 auto in author-meta.css)
+     because on the forum it owns its meta row. Inside the flex headline
+     that growth would stretch the sender across the whole line and crush
+     the action into a narrow right-hand column at tablet widths — so
+     here it only takes its content width and shrinks when it must. */
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-self: flex-start;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.notification-item__sender-name {
+  color: var(--secondary-color);
+  font-weight: 400;
+}
+
+.notification-item__sender-name.notification-item__sender-link {
+  color: var(--content-link-color);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.notification-item__sender-name.notification-item__sender-link:hover {
+  color: var(--content-link-hover-color);
+}
+
+/* The sender avatar is the shared ForumAuthorAvatar atom at the
+ * AuthorMeta identity size (20px — author-meta.css owns the rule); this
+ * page only names the slot so a theme can hook it per surface. */
+.notification-item__sender-avatar {
+  flex-shrink: 0;
+}
+
+/* Number back in the card's bottom-left corner, plain (not bold). It is
+ * decoration, not content, so it takes the same paler --notif-time-color
+ * tone as the timestamp — the quietest text on the card. */
+.notification-item__index-corner {
   position: absolute;
   bottom: 5px;
   left: 7px;
   font-size: 0.8125rem;
   line-height: 1;
-  color: var(--secondary-color);
+  color: var(--notif-time-color);
 }
 
 /* Footer: one shared post link + mark-as-read. */
-.notif-footer {
+.notification-item__footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -368,37 +455,55 @@
   margin-top: 0.75rem;
 }
 
-.notif-view-link {
+.notification-item__view-link {
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--content-link-color);
   text-decoration: none;
 }
 
-.notif-view-link:hover {
+.notification-item__view-link:hover {
   color: var(--content-link-hover-color);
 }
 
-.notif-mark-btn {
-  display: inline-flex;
-  align-items: center;
+/* Contextual delta on the shared `.ui-btn--link`: muted, small, quieter
+ * than the primary header actions — the card's quiet affordance. The
+ * !important mirrors the shared link's own pinned colour (ui.css): the
+ * primitive paints its text with !important, so a plain delta loses at
+ * any specificity — this is the documented exception, scoped to the two
+ * colours only. */
+.notification-item__mark-btn.ui-btn--link {
   gap: 0.25rem;
-  background: none;
-  border: none;
-  padding: 0;
   font-size: 0.8125rem;
-  color: var(--secondary-color);
-  cursor: pointer;
+  color: var(--secondary-color) !important;
   white-space: nowrap;
 }
 
-.notif-mark-btn:hover {
-  color: var(--text-color);
+.notification-item__mark-btn.ui-btn--link:hover,
+.notification-item__mark-btn.ui-btn--link:focus {
+  color: var(--text-color) !important;
+}
+
+/* The small-button geometry the page header buttons rendered with before
+ * (Bootstrap btn-sm as overridden): the shared .ui-btn box is taller, so
+ * the outline pair carries its old padding/size literally here. Radius
+ * is NOT set here — it inherits the universal --btn-radius from .ui-btn. */
+.notifications-header__action-btn.ui-btn {
+  padding: 0.25rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.notifications-header__action-btn.ui-btn--outline-primary:focus-visible,
+.notifications-header__action-btn.ui-btn--outline-danger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 /* Delete button: pinned to the card's top-right corner, never moves
  * when the header wraps. */
-.notif-delete-btn {
+.notification-item__delete-btn {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
@@ -416,27 +521,32 @@
   z-index: 1;
 }
 
-.notif-delete-btn:hover {
+.notification-item__delete-btn:hover {
   color: var(--notif-danger);
   background-color: rgba(var(--primary-rgb), 0.08);
 }
 
 /* Mobile: balanced side paddings, tighter gutter. */
 @media (max-width: 575.98px) {
-  .notif-card-body {
+  .notification-item__body {
     padding: 0.75rem 0.875rem 0.875rem;
   }
 
-  .notif-row {
+  .notification-item__row {
     gap: 0.75rem;
   }
 
-  .notif-head {
-    padding-right: 2.25rem;
+  .notification-item__head {
+    padding-right: 4.75rem;
   }
 
-  .notif-delete-btn {
+  .notification-item__delete-btn {
     top: 0.625rem;
     right: 0.625rem;
+  }
+
+  .notification-item__new-badge {
+    top: 0.625rem;
+    right: calc(0.625rem + 1.75rem + 0.5rem);
   }
 }

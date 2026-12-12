@@ -12,10 +12,12 @@ import './styles/forum-view.css'
 import './styles/topic-row.css'
 import './styles/forum-breadcrumbs.css'
 import './styles/forum-pagination.css'
-import './styles/notifications.css'
 import './styles/topic-view.css'
 import './styles/author-meta.css'
 import './styles/ui.css'
+// Page modules load AFTER ui.css so their contextual deltas on the shared
+// primitives (.ui-btn/.ui-badge/…) win at equal specificity by order.
+import './styles/notifications.css'
 import './styles/auth-pages.css'
 import './styles/profile.css'
 import './styles/drafts.css'
