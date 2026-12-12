@@ -1,6 +1,5 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
-import { Container } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthProvider';
 import DirectMessages from '../components/dm/DirectMessages';
 import ErrorCard from '../components/common/ErrorCard';
@@ -40,31 +39,31 @@ const MessagesPage = () => {
   if (!profile) {
     if (timeoutExpired) {
       return (
-        <Container className="py-4">
+        <main id="messages-page" className="messages-page">
           <ErrorCard
             isNetworkError={true}
             title={t('forum.profile_load_error')}
             message={t('forum.server_timeout')}
             onRetry={() => window.location.reload()}
           />
-        </Container>
+        </main>
       );
     }
 
     return (
-      <Container className="p-5">
+      <main id="messages-page" className="messages-page">
         <ForumSpinner variant="block" labelKey="forum.connecting_messages" />
-      </Container>
+      </main>
     );
   }
 
   return (
-    <div className="messages-page-wrapper">
+    <main id="messages-page" className="messages-page">
       <DirectMessages
         mode={targetUid ? 'chat' : 'inbox'}
         targetUid={targetUid || null}
       />
-    </div>
+    </main>
   );
 };
 

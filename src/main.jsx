@@ -18,6 +18,7 @@ import './styles/ui.css'
 // Page modules load AFTER ui.css so their contextual deltas on the shared
 // primitives (.ui-btn/.ui-badge/…) win at equal specificity by order.
 import './styles/notifications.css'
+import './styles/messages.css'
 import './styles/auth-pages.css'
 import './styles/profile.css'
 import './styles/drafts.css'

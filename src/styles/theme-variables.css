@@ -102,6 +102,30 @@ body {
       a custom design only has to restyle --secondary-color once. */
    --notif-time-color: color-mix(in srgb, var(--secondary-color) 70%, var(--card-bg));
 
+   /* ── Direct messages ──────────────────────────────────────── */
+   /* Bubble contrast tokens. The outgoing (own) bubble is filled with
+      --primary-color and the incoming one with --block-bg, so link and
+      action colours inside a bubble must key off THE BUBBLE, not the
+      page: they used to be [data-theme=…] rules in index.css. Values are
+      the previous literals per theme:
+        light  — own bubble dark slate, peer bubble near-white;
+        dark   — own bubble near-white, peer bubble translucent dark;
+        neutral — own bubble tan/gold, peer bubble warm card. */
+   --dm-bubble-me-link: #38bdf8;
+   --dm-bubble-me-link-hover: #7dd3fc;
+   --dm-bubble-me-action: #7dd3fc;
+   --dm-bubble-me-action-hover: #e0f2fe;
+   --dm-bubble-peer-link: #0284c7;
+   --dm-bubble-peer-link-hover: #0369a1;
+   /* Unread counter (inbox rows + scroll-to-bottom pill): the shared
+      badge family, not Bootstrap bg-danger. */
+   --dm-unread-bg: var(--nav-badge-danger-bg);
+   --dm-unread-text: var(--nav-badge-danger-text);
+   /* Row delete affordance: full-strength secondary colour — the old
+      text-muted + opacity: 0.6 was too faint to notice. */
+   --dm-trash-color: var(--secondary-color);
+   --dm-trash-hover-color: var(--btn-danger, #dc3545);
+
    /* ── Opaque member surfaces ───────────────────────────────── */
    /* The member card hover wash + the role-pill chip fill: translucent
       --block-bg (2–4% alpha) is invisible over the page photo
@@ -686,6 +710,17 @@ body {
    --btn-danger: #f87171;
    --btn-danger-hover-text: #1e293b;
 
+   /* ── Direct messages (dark) ─────────────────────────────────── */
+   /* Own bubble is near-white here (its --primary-color), so links and
+      Edit/Delete read as deep blues on white; peer bubble is the dark
+      translucent surface, so sky tones carry. */
+   --dm-bubble-me-link: #1d4ed8;
+   --dm-bubble-me-link-hover: #1e40af;
+   --dm-bubble-me-action: #0e7490;
+   --dm-bubble-me-action-hover: #164e63;
+   --dm-bubble-peer-link: #38bdf8;
+   --dm-bubble-peer-link-hover: #7dd3fc;
+
    /* ── Notifications ──────────────────────────────────────────── */
    --notif-icon-bg: #2d3d5a;
    --notif-icon-color: #f8fafc;
@@ -807,6 +842,16 @@ body {
       brick; hover text is the theme's cream. */
    --btn-danger: #b91c1c;
    --btn-danger-hover-text: #fdf6e3;
+
+   /* ── Direct messages (neutral) ──────────────────────────────── */
+   /* Own bubble is tan/gold: white links/actions, warm gold on hover.
+      Peer bubble is the warm card: amber links. */
+   --dm-bubble-me-link: #ffffff;
+   --dm-bubble-me-link-hover: #fef08a;
+   --dm-bubble-me-action: #ffffff;
+   --dm-bubble-me-action-hover: #fef08a;
+   --dm-bubble-peer-link: #b45309;
+   --dm-bubble-peer-link-hover: #d97706;
 
    /* ── Profile tokens (neutral) ─────────────────────────────── */
    --profile-card-header-bg: #2c241a;

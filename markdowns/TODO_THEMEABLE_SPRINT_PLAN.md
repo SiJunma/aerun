@@ -538,14 +538,24 @@ SPEC: `markdowns/SPEC_forum-and-members-theme-dom.md`, разделы 17–37 + 
 2. **DraftsPage.jsx** (3 / 91): карточки черновиков (Bootstrap `Card` → `section`; legacy `.forum-group-card` — проверить, прежде чем трогать). Поведение не трогать: Guest-автор никогда, маска сохраняется при публикации.
 3. **TopicFormPage.jsx** (0 / 86): форма создания темы; `RichEditor` внутри — не трогать сам редактор (спринт G); submit/cancel.
 
-### Спринт E — DirectMessages + MessagesPage — ⏳ НЕ НАЧАТ
+### Спринт E — DirectMessages + MessagesPage — ✅ ГОТОВО (2026-12-11)
 
-> **Факт**: `DirectMessages` 33 / 187; `MessagesPage` 0 / 6.
+> **Факт**: `DirectMessages` 0 / 0, `MessagesPage` 0 / 0 — оба файла убраны с Bootstrap и инлайн-стилей.
 
-Файлы: `src/components/dm/DirectMessages.jsx` (33 / 169), `src/pages/MessagesPage.jsx` (0 / 10).
-Мини-спецификация в приложении.
+Файлы: `src/components/dm/DirectMessages.jsx`, `src/pages/MessagesPage.jsx`, `src/styles/messages.css` (новый, загружается после `ui.css` в `main.jsx`).
 
-Шаги: `.dm-container`, режимы inbox/chat; список диалогов (`.is-active` / `.is-unread`, unread-badge); сообщения sent/received; ввод + отправка; мобильный переход sidebar↔chat.
+Шаги: `.dm-container`, режимы inbox/chat; список диалогов (`.is-unread`, unread-badge); сообщения sent/received; ввод + отправка; мобильный переход sidebar↔chat.
+
+Итог миграции:
+- Семантика: `<main id="messages-page">`, `<section id="dm-container" data-dm-mode>`, `<header id="dm-inbox-header">` / `<header id="dm-chat-header">`, `<section id="dm-chat-messages">`, `<section id="dm-conversation-list">`, строки — `<article id="dm-conversation-{id}" data-conversation-id data-user-id>`, пузыри — `<article id="dm-message-{id}" data-message-id data-message-sender>`.
+- Примитивы: карточка — `.ui-card`; отправка — `.ui-btn--primary` в полный размер (была Bootstrap `sm`); удаление в шапке и «загрузить старше» — `.ui-btn--link`; оба счётчика непрочитанных — `.ui-badge--inline` компактно (0.68rem).
+- Контраст: корзинка в списке и Edit/Delete в пузыре — без `opacity` (было 0.6/0.5), цвет через `--dm-trash-color` / `--dm-bubble-me-action`.
+- Токены: все `[data-theme=…]`-правила пузыря/ссылок/действий из `index.css` переехали в `--dm-*` (`theme-variables.css`, значения по темам те же литералы).
+- Десктоп: поле ответа — `rows={4}` + CSS-пол `min-height: 6.5rem` (~4 строки); `autoResize` оставлен, но пол перебивает его инлайн-высоту для короткого текста. На мобильной ширине пол заменён компактным `38px !important`.
+- Мобайл: контракт сохранён 1:1 — полноэкранный мессенджер (`100dvh − 56px`, без радиуса, футер скрыт, композер у нижнего края); панель BBCode на мобиле ещё компактнее (иконки 12px, минимальные паддинги).
+- Гейт: `scripts/check-messages-page.mjs` (`test:messages-page`, в `npm test`).
+
+Отклонения от мини-спецификации приложения: пузыри путёвок `is-active` у строки нет (активный диалог — отдельное представление `dm-mode=chat`, не строка списка); `dm-message-sent/received` заменены на `data-message-sender` + `.dm-bubble-me/.dm-bubble-peer` (сохранены имена пузырей из `index.css`).
 
 ### Спринт F — Auth + служебные страницы — ⚠️ В ОСНОВНОМ ВЫПОЛНЕН
 
