@@ -1097,6 +1097,25 @@
   color: var(--secondary-color);
 }
 
+/* ── Realtime status banner (RealtimeStatusBanner) ───────────────────────── */
+/* Was Bootstrap utilities (d-flex align-items-center justify-content-center
+   gap-2 py-1 px-3 small text-muted + flex-shrink-0 on the icon): the strip
+   renders on EVERY non-gate page when the transport degrades to polling, so
+   at Sprint J its unstyled collapse would have been site-wide. */
+.realtime-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.realtime-status-banner__icon {
+  flex-shrink: 0;
+}
+
 /* ── Toasts ──────────────────────────────────────────────────────────────── */
 
 .ui-toast-stack {

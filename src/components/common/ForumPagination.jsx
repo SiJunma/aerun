@@ -38,7 +38,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
         {firstDisabled ? (
           <span className="page-link">
             <span aria-hidden="true"><ChevronsLeft size={16} /></span>
-            <span className="visually-hidden">First</span>
+            <span className="forum-pagination__sr-only">First</span>
           </span>
         ) : (
           <button
@@ -47,7 +47,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
             onClick={() => onPageChange(1)}
           >
             <span aria-hidden="true"><ChevronsLeft size={16} /></span>
-            <span className="visually-hidden">First</span>
+            <span className="forum-pagination__sr-only">First</span>
           </button>
         )}
       </li>
@@ -56,7 +56,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
         <li className="page-item disabled">
           <span className="page-link">
             <span aria-hidden="true">…</span>
-            <span className="visually-hidden">More</span>
+            <span className="forum-pagination__sr-only">More</span>
           </span>
         </li>
       )}
@@ -66,7 +66,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
           {p === currentPage ? (
             <span className="page-link" aria-current="page">
               {p}
-              <span className="visually-hidden">(current)</span>
+              <span className="forum-pagination__sr-only">(current)</span>
             </span>
           ) : (
             <button
@@ -84,7 +84,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
         <li className="page-item disabled">
           <span className="page-link">
             <span aria-hidden="true">…</span>
-            <span className="visually-hidden">More</span>
+            <span className="forum-pagination__sr-only">More</span>
           </span>
         </li>
       )}
@@ -93,7 +93,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
         {lastDisabled ? (
           <span className="page-link">
             <span aria-hidden="true"><ChevronsRight size={16} /></span>
-            <span className="visually-hidden">Last</span>
+            <span className="forum-pagination__sr-only">Last</span>
           </span>
         ) : (
           <button
@@ -102,7 +102,7 @@ const ForumPagination = ({ currentPage, totalPages, onPageChange, className = ''
             onClick={() => onPageChange(totalPages)}
           >
             <span aria-hidden="true"><ChevronsRight size={16} /></span>
-            <span className="visually-hidden">Last</span>
+            <span className="forum-pagination__sr-only">Last</span>
           </button>
         )}
       </li>

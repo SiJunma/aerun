@@ -5,6 +5,17 @@
 > **Спецификации DOM**: `markdowns/SPEC_forum-index-theme-dom.md`, `markdowns/SPEC_forum-and-members-theme-dom.md`, `markdowns/SPEC_forum-topic-view-theme-dom.md`, `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md`, `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md`.
 >
 > **⚠️ Статус на 2026-12-11 (актуализация ниже): темизация НЕ закончена, но вся не-админская поверхность теперь на `.ui-*`.** Спринты A, C, E, I выполнены целиком; B закрыт (`ForumModal` — нативный портал, бейджи на `.role-badge`); D закрыт (Notifications + DraftsPage — последний `[data-theme]` в `drafts.css` ушёл в токен `--drafts-back-hover-text`); F закрыт (`ForgotPasswordForm` + `AuthModal` + logout-модалки); G — точечно закрыт (RichEditor/SmilesPicker `.form-*` → `.editor-input/.editor-select`, BBCode инлайн-данные пользователя остались по дизайну спринта). **Осталось: H (админка — последняя) и J (снятие Bootstrap после H).** Не-админских react-bootstrap импортов не осталось; гейт `check-shared-surfaces` пинит модальное ядро/баннеры/ErrorCard/Toast. Актуализация 2026-12-11 — подраздел «Актуализация 2026-12-11» в «Журнале» ниже; статусы также проставлены на месте в разделах спринтов A–J. Аудиты 2026-11-17/18 и актуализация 2026-12-09 сохранены как история и supersede-ятся актуализацией от 2026-12-11. (Историческая запись от 2026-11-25: в `main` влито промежуточное состояние, мерж `588f511`.)
+>
+> **⚠️ Честный пред-J хвост (2026-12-11, сверено с кодом перед Спринтом H) — это НЕ «только админка»:**
+> - `RealtimeStatusBanner` — был на 8 Bootstrap-утилитах (рендерится на каждой не-gate странице) → **закрыт 2026-12-11** (`.realtime-status-banner` в `shared-surfaces.css`).
+> - `BBCode.jsx` — было 20 `style={{`: **статика вынесена в классы** (`bbcode-media-wrapper` cap, `bbcode-content` pre-wrap, `bbcode-align-justify`, дайсы, ссылка цитаты) → осталось **2** инлайна по дизайну: `[color]` и `[size]` — данные пользователя поста.
+> - A-микрохвост: `PostInlineEditor`/`TopicReplyComposer` чистые; в `TopicModalsContainer` **НЕ** Bootstrap-утилиты, а собственные `.topic-*` (утилиты в аудите = ложные срабатывания префиксов `text-`/`mb-` внутри своих имён). Остался мёртвый CSS `.forum-item--topic` (16 правил, 0 JSX) + обёртка пагинации категории `<nav id="forum-pagination-bottom" class="forum-view-pagination">` (п.5 Спринта A) — **на J не ломается, но висит**.
+> - `visually-hidden` ×7 в `ForumPagination` без своего правила → **закрыт 2026-12-11** (`.forum-pagination__sr-only`; на J молча показал бы лейблы на экране).
+> - `form-control` в `DirectMessages` (textarea редактирования) → **закрыт 2026-12-11** (`.ui-form__textarea`; блок `.form-control` в `index.css` ещё жив ради админки/J).
+> - sub-14px шрифты (0.7–0.85rem) переехали в `shared-surfaces.css` как есть (~15 мест: модалки, тосты, баннеры) — **не J-риск**, но там фиксируется как факт, а не как «чисто».
+> - Вложенные модалки: стек + Escape-только-верхняя + счётчик scroll-lock + фокус-ловушка верхней → **закрыт 2026-12-11** (`ForumModal.jsx`).
+> - `gofmt`: `user_profile.go` (CRLF против `eol=lf`) + `user_profile_test.go` (1 строка doc-комментария) → **закрыт 2026-12-11**, `gofmt -l backend/` чист.
+> Перед Sprint J хвост обязан быть пустым по этому списку + админка H; ничего сверх перечисленного на J всплыть не должно.
 
 ---
 

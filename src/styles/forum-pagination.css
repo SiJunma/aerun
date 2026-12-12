@@ -123,6 +123,22 @@
   min-width: 1.5rem;
 }
 
+/* Screen-reader-only labels (First/More/Last/(current)): was the
+   Bootstrap `visually-hidden` utility, whose rule lived in
+   bootstrap.min.css — at Sprint J the labels would have painted
+   on screen silently. Own rule now (same shape as .ui-sr-only). */
+.forum-pagination__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 @media (max-width: 576px) {
   .forum-pagination {
     gap: 0.1rem;

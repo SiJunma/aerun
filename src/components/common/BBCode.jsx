@@ -706,7 +706,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
         if (match) {
           const videoId = match[1];
           return (
-            <div key={`${index}-${i}`} className="bbcode-media-wrapper bbcode-media-ratio" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={`${index}-${i}`} className="bbcode-media-wrapper bbcode-media-ratio">
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}
                 title="YouTube auto-embed"
@@ -770,7 +770,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
                   <TooltipTrigger content={t('bbcode.goto_message')}><a
  href={topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`}
  className="bbcode-quote-link"
- style={{ color: 'inherit', userSelect: 'text', cursor: 'pointer' }}
+ 
  draggable="false"
  onClick={(e) => {
  e.preventDefault();
@@ -886,13 +886,13 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
       case 'left': return <div key={index} className="bbcode-align-left">{content}</div>;
       case 'center': return <div key={index} className="bbcode-align-center">{content}</div>;
       case 'right': return <div key={index} className="bbcode-align-right">{content}</div>;
-      case 'justify': return <div key={index} style={{ textAlign: 'justify' }}>{content}</div>;
+      case 'justify': return <div key={index} className="bbcode-align-justify">{content}</div>;
       case 'align': {
         const value = (params.default || 'left').toLowerCase();
         if (value === 'left') return <div key={index} className="bbcode-align-left">{content}</div>;
         if (value === 'center') return <div key={index} className="bbcode-align-center">{content}</div>;
         if (value === 'right') return <div key={index} className="bbcode-align-right">{content}</div>;
-        if (value === 'justify') return <div key={index} style={{ textAlign: 'justify' }}>{content}</div>;
+        if (value === 'justify') return <div key={index} className="bbcode-align-justify">{content}</div>;
         return <div key={index} className="bbcode-align-left">{content}</div>;
       }
       case 'dice': {
@@ -904,14 +904,10 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
           <div
             key={index}
             className="bbcode-dice"
-            style={{
-              backgroundColor: 'var(--input-bg)',
-              border: '1px solid var(--input-border)'
-            }}
           >
             <div className="bbcode-dice-row">
-              <Dices size={18} style={{ color: 'var(--secondary-color)' }} />
-              <div className="bbcode-dice-label" style={{ color: 'var(--input-text)' }}>
+              <Dices size={18} className="bbcode-dice-icon" />
+              <div className="bbcode-dice-label">
                 {t('bbcode.dice_roll_pending', { sides })}
               </div>
             </div>
@@ -936,10 +932,10 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
 
         if (!canSee) {
           return (
-            <div key={index} className="bbcode-dice" style={{ backgroundColor: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
+            <div key={index} className="bbcode-dice">
               <div className="bbcode-dice-row">
-                <EyeOff size={18} style={{ color: 'var(--secondary-color)' }} />
-                <div className="bbcode-dice-label" style={{ color: 'var(--input-text)', opacity: 0.8 }}>
+                <EyeOff size={18} className="bbcode-dice-icon" />
+                <div className="bbcode-dice-label bbcode-dice-label--muted">
                   {t('bbcode.master_roll_hidden')}
                 </div>
               </div>
@@ -951,18 +947,14 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
           <div
             key={index}
             className="bbcode-dice"
-            style={{
-              backgroundColor: 'var(--input-bg)',
-              border: '1px solid var(--input-border)'
-            }}
           >
             <div className="bbcode-dice-row">
-              <Dices size={18} style={{ color: isMaster ? 'var(--primary-color)' : 'var(--secondary-color)' }} />
-              <div className="bbcode-dice-values" style={{ lineHeight: 1.2 }}>
-                <span className="bbcode-dice-value" style={{ color: 'var(--input-text)', fontSize: '1.1rem' }}>
+              <Dices size={18} className={isMaster ? 'bbcode-dice-icon bbcode-dice-icon--master' : 'bbcode-dice-icon'} />
+              <div className="bbcode-dice-values">
+                <span className="bbcode-dice-value">
                   {roll.value}
                 </span>
-                <span style={{ fontSize: '0.7rem', color: 'var(--secondary-color)' }}>
+                <span className="bbcode-dice-meta">
                   {t('bbcode.of_sides', { sides: roll.sides })}
                   {isMaster && t('bbcode.master_badge')}
                 </span>
@@ -984,7 +976,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
 
         if (videoId) {
           return (
-            <div key={index} className="bbcode-media-wrapper bbcode-media-ratio" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={index} className="bbcode-media-wrapper bbcode-media-ratio">
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}
                 title="YouTube video player"
@@ -996,7 +988,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
           );
         } else if (urlRaw.endsWith('.mp4') || urlRaw.endsWith('.webm') || urlRaw.endsWith('.ogg')) {
           return (
-            <div key={index} className="bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={index} className="bbcode-media-wrapper">
               <video controls>
                 <source src={urlRaw} />
               </video>
@@ -1232,7 +1224,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
   }
 
   return (
-    <div className="bbcode-content" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', width: '100%' }}>
+    <div className="bbcode-content">
       {orphanTexts.map((text, i) => renderNode(text, i))}
       {processedTree.map((node, i) => renderNode(node, i))}
     </div>

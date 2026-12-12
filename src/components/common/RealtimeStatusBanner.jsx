@@ -42,11 +42,11 @@ const RealtimeStatusBanner = ({ uid }) => {
 
   return (
     <div
-      className="d-flex align-items-center justify-content-center gap-2 py-1 px-3 small text-muted"
+      className="realtime-status-banner"
       role="status"
       aria-live="polite"
     >
-      <CloudOff size={13} className="flex-shrink-0" />
+      <CloudOff size={13} className="realtime-status-banner__icon" />
       {/* "Updates may be delayed" rather than "realtime is broken": the member is
           being told the thing they will notice, which is that a reply might not
           appear instantly — not the name of a transport they did not ask for. */}

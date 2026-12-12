@@ -285,7 +285,7 @@ func TestPublicProfileStillCarriesWhatThePageRenders(t *testing.T) {
 // another account -- the banner card paints both -- but never the signup
 // INSTANT:
 //
-//     "created":   "2026-04-17 22:45:57.744Z"
+//	"created":   "2026-04-17 22:45:57.744Z"
 //
 // A millisecond-exact registration timestamp is a fingerprint, not a date:
 // it seats a member inside a signup burst, inside a timezone, and relative

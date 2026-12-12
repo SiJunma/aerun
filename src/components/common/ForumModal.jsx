@@ -1,5 +1,24 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+// ── Nested-modal stack ────────────────────────────────────────────────────────
+// Every OPEN ForumModal registers here. The stack is what makes nesting safe:
+//   - Escape closes only the TOP modal (each instance used to listen on its
+//     own and one press closed the whole nest);
+//   - the body scroll lock is counted: released only when the stack empties
+//     (closing an inner modal must not unlock the page under its parent);
+//   - focus returns down the stack: each modal remembers the element focused
+//     at ITS open time, which for a nested modal is inside its parent —
+//     restoring in LIFO order lands focus back in the parent, not on the page.
+// Focus-trap is enforced by the top instance only (see the effect below).
+const modalStack = [];
+const MODAL_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function releaseBodyLockIfLast() {
+  if (modalStack.length > 0) return;
+  document.body.style.overflow = '';
+  document.body.classList.remove('overflow-hidden');
+}
 
 /**
  * Unified Modal component for Aerun Forum — the ONLY sanctioned way to render
@@ -69,6 +88,10 @@ const ForumModal = ({
 }) => {
   const dialogRef = useRef(null);
   const restoreFocusRef = useRef(null);
+  // Unique identity of THIS instance in the module stack (see top of file);
+  // a lazy state initializer keeps the object stable for the component's
+  // whole lifetime without touching a ref during render.
+  const [stackEntry] = useState(() => ({}));
   // `animation` intentionally unused: kept in the signature so existing
   // callers passing it do not change behaviour.
   void animation;
@@ -83,25 +106,52 @@ const ForumModal = ({
 
   useEffect(() => {
     if (!show) return undefined;
+    const entry = stackEntry;
+    modalStack.push(entry);
     restoreFocusRef.current = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
     document.body.classList.add('overflow-hidden');
     document.body.style.overflow = 'hidden';
     dialogRef.current?.focus({ preventScroll: true });
+
     const onKey = (e) => {
-      if (e.key === 'Escape' && backdrop !== 'static') onHide?.();
+      // Only the topmost modal reacts: a nested modal above us (or below,
+      // for a parent listening earlier) must not close in the same press.
+      if (modalStack[modalStack.length - 1] !== entry) return;
+      if (e.key === 'Escape' && backdrop !== 'static') {
+        onHide?.();
+        return;
+      }
+      // Focus trap (top modal only): Tab cycles through the dialog's
+      // focusable elements instead of leaking focus to the page behind.
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(MODAL_FOCUSABLE);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
-      document.body.classList.remove('overflow-hidden');
+      const idx = modalStack.indexOf(entry);
+      if (idx !== -1) modalStack.splice(idx, 1);
+      releaseBodyLockIfLast();
       const restore = restoreFocusRef.current;
       if (restore && typeof restore.focus === 'function') {
         try { restore.focus({ preventScroll: true }); } catch { /* detached */ }
       }
     };
-  }, [show, backdrop, onHide]);
+  }, [show, backdrop, onHide, stackEntry]);
 
   if (!show) return null;
   const withHeader = showHeader ?? title != null;

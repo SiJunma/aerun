@@ -1222,7 +1222,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
                           <div className="dm-message__edit">
                             <textarea
                               ref={dmEditTextareaRef}
-                              className="form-control dm-message__edit-textarea"
+                              className="ui-form__textarea dm-message__edit-textarea"
                               value={editingText}
                               onChange={(e) => {
                                 setEditingText(e.target.value);

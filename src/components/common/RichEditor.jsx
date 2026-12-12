@@ -296,6 +296,13 @@ const RichEditor = forwardRef(({
     addToHistory(newValue);
     onChange({ target: { value: newValue } });
     el.focus();
+    // Empty pair: park the caret INSIDE the tags so typing goes straight
+    // into the wrapped region ([hide][/hide] → [hide|][/hide]); with a
+    // selection the caret lands after the wrapped text instead.
+    const caret = selectedText ? start + newText.length : start + openTag.length;
+    requestAnimationFrame(() => {
+      try { el.setSelectionRange(caret, caret); } catch { /* detached */ }
+    });
   }, [value, onChange, addToHistory]);
 
   // Insert a complete snippet (link, image, smile, dice roll) at the caret,
