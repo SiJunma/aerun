@@ -20,7 +20,11 @@ const toNotification = (n) => ({
   archived: !!n.archived,
   created_at: n.created,
   payload: n.payload || {},
-  title: n.title
+  title: n.title,
+  // Who caused it — resolved server-side at read time (author projection),
+  // so the card can show avatar + nickname next to the sender's name in the
+  // body text. Null on legacy rows without a sender_id.
+  sender: n.sender || null
 });
 
 /**
