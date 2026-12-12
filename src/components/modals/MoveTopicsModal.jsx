@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Form, Button } from 'react-bootstrap';
 import ForumModal from '../common/ForumModal';
 import { subscribeToCategoryGroups } from '../../api/categories';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -56,22 +55,23 @@ const MoveTopicsModal = ({ show, onHide, onConfirm, topicCount, excludeCategoryI
       title={t('move_topics.title')}
       footer={
         <>
-          <Button variant="link" onClick={onHide} className="text-decoration-none text-muted">
+          <button type="button" className="ui-btn ui-btn--link" onClick={onHide}>
             {t('common.cancel')}
-          </Button>
-          <Button variant="primary" onClick={handleConfirm} disabled={!targetId}>
+          </button>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={handleConfirm} disabled={!targetId}>
             {t('move_topics.move')}
-          </Button>
+          </button>
         </>
       }
     >
-      <div className="mb-3">
+      <div className="move-modal__text">
         {t('move_topics.description', { topicCount })}
       </div>
-      <Form.Select 
-        value={targetId} 
+      <select
+        aria-label={t('move_topics.select_forum')}
+        value={targetId}
         onChange={(e) => setTargetId(e.target.value)}
-        className="mb-2"
+        className="ui-form__select move-modal__select"
       >
         <option value="">{t('move_topics.select_forum')}</option>
         {groupsWithCats.map(group => (
@@ -94,7 +94,7 @@ const MoveTopicsModal = ({ show, onHide, onConfirm, topicCount, excludeCategoryI
             ))}
           </optgroup>
         )}
-      </Form.Select>
+      </select>
     </ForumModal>
   );
 };

@@ -1146,7 +1146,7 @@ const RichEditor = forwardRef(({
           <input
             id="linkText"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={linkData.text}
             onChange={e => setLinkData({ ...linkData, text: e.target.value })}
             placeholder={t('editor.link_text_placeholder')}
@@ -1157,7 +1157,7 @@ const RichEditor = forwardRef(({
           <input
             id="linkUrl"
             type="url"
-            className="form-control"
+            className="editor-input"
             value={linkData.url}
             onChange={e => setLinkData({ ...linkData, url: e.target.value })}
             required
@@ -1169,7 +1169,7 @@ const RichEditor = forwardRef(({
 
       {/* Spoiler Modal — the title prompt the spoiler button used to offer:
           empty title inserts a plain [spoiler]. The input is the forum's
-          shared .form-control, like every other input in the theme. */}
+          shared .editor-input, like every other input in the theme. */}
       <ForumModal
         show={showSpoilerModal}
         onHide={() => closeModalWithFocus(setShowSpoilerModal)}
@@ -1190,7 +1190,7 @@ const RichEditor = forwardRef(({
           <input
             id="spoilerTitle"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={spoilerTitle}
             onChange={e => setSpoilerTitle(e.target.value)}
             placeholder={t('editor.spoiler_title_placeholder')}
@@ -1221,7 +1221,7 @@ const RichEditor = forwardRef(({
           <input
             id="abbrText"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={abbrData.text}
             onChange={e => setAbbrData({ ...abbrData, text: e.target.value })}
             placeholder={t('editor.abbr_text_placeholder')}
@@ -1233,7 +1233,7 @@ const RichEditor = forwardRef(({
           <input
             id="abbrTitle"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={abbrData.title}
             onChange={e => setAbbrData({ ...abbrData, title: e.target.value })}
             placeholder={t('editor.abbr_title_placeholder')}
@@ -1264,7 +1264,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageAlt"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={imageData.alt}
             onChange={e => setImageData({ ...imageData, alt: e.target.value })}
             placeholder={t('editor.image_alt_placeholder')}
@@ -1275,7 +1275,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageWidth"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={imageData.width || ''}
             onChange={e => setImageData({ ...imageData, width: e.target.value })}
             placeholder={t('editor.image_width_placeholder')}
@@ -1286,7 +1286,7 @@ const RichEditor = forwardRef(({
           <input
             id="imageUrl"
             type="url"
-            className="form-control"
+            className="editor-input"
             value={imageData.url}
             onChange={e => setImageData({ ...imageData, url: e.target.value })}
             required
@@ -1320,7 +1320,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="diceSides">{t('editor.dice_select_label')}</label>
           <select
             id="diceSides"
-            className="form-select"
+            className="editor-select"
             value={diceData.sides}
             onChange={e => setDiceData({ ...diceData, sides: parseInt(e.target.value) })}
           >
@@ -1340,7 +1340,7 @@ const RichEditor = forwardRef(({
             <label className="editor-modal-label" htmlFor="diceType">{t('editor.dice_type_label')}</label>
             <select
               id="diceType"
-              className="form-select"
+              className="editor-select"
               value={diceData.type}
               onChange={e => setDiceData({ ...diceData, type: e.target.value })}
             >
@@ -1384,7 +1384,7 @@ const RichEditor = forwardRef(({
               <input
                 type="number"
                 id="hideThreshold"
-                className="form-control editor-modal-input--small"
+                className="editor-input editor-input--sm editor-modal-input--small"
                 value={hideData.threshold}
                 onChange={(e) => setHideData(prev => ({ ...prev, threshold: e.target.value }))}
                 min="1"
@@ -1453,7 +1453,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="columnsCount">{t('editor.columns_count_label')}</label>
           <select
             id="columnsCount"
-            className="form-select"
+            className="editor-select"
             value={columnsData.count}
             onChange={(e) => setColumnsData({ ...columnsData, count: parseInt(e.target.value) })}
           >
@@ -1467,7 +1467,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="columnsStack">{t('editor.columns_stack_label')}</label>
           <select
             id="columnsStack"
-            className="form-select"
+            className="editor-select"
             value={columnsData.stack}
             onChange={(e) => setColumnsData({ ...columnsData, stack: e.target.value })}
           >
@@ -1501,7 +1501,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableRows">{t('editor.table_rows_label')}</label>
           <select
             id="tableRows"
-            className="form-select"
+            className="editor-select"
             value={tableData.rows}
             onChange={(e) => setTableData({ ...tableData, rows: parseInt(e.target.value) })}
           >
@@ -1522,7 +1522,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableCols">{t('editor.table_cols_label')}</label>
           <select
             id="tableCols"
-            className="form-select"
+            className="editor-select"
             value={tableData.cols}
             onChange={(e) => setTableData({ ...tableData, cols: parseInt(e.target.value) })}
           >
@@ -1543,7 +1543,7 @@ const RichEditor = forwardRef(({
           <label className="editor-modal-label" htmlFor="tableLayout">{t('editor.table_layout_label')}</label>
           <select
             id="tableLayout"
-            className="form-select"
+            className="editor-select"
             value={tableData.layout}
             onChange={(e) => setTableData({ ...tableData, layout: e.target.value })}
           >
@@ -1557,7 +1557,7 @@ const RichEditor = forwardRef(({
           <input
             id="tableWidth"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={tableData.width}
             onChange={(e) => setTableData({ ...tableData, width: e.target.value })}
             placeholder="100%"
@@ -1570,7 +1570,7 @@ const RichEditor = forwardRef(({
           <input
             id="tableBorder"
             type="text"
-            className="form-control"
+            className="editor-input"
             value={tableData.border}
             onChange={(e) => setTableData({ ...tableData, border: e.target.value })}
             placeholder="#cccccc"

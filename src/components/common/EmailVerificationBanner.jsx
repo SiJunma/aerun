@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Button, Alert } from 'react-bootstrap';
 import { Mail, RefreshCw, Send, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -132,73 +131,73 @@ const EmailVerificationBanner = () => {
   const resendingBanner = isPendingChange ? resendingChange : resending;
 
   return (
-    <Container className="email-verification-banner-wrapper py-2">
-      <div className="email-verification-banner d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 py-3 px-4 rounded-3">
+    <div className="ui-container email-verification-banner-wrapper">
+      <div className="email-verification-banner">
         {/* The left half (icon + text) and the right half (buttons) get their own
-            hook classes: the mobile layout in index.css has to collapse the two
-            halves independently, and Bootstrap utility classes alone could not
-            express "keep the icon on top of the text" on phones. */}
-        <div className="email-verification-left d-flex align-items-start gap-3">
-          <div className="email-verification-icon-box flex-shrink-0">
-            <Mail size={22} />
+            hook classes: the mobile layout in shared-surfaces.css collapses
+            the two halves independently, keeping the icon on top of the
+            text on phones. */}
+        <div className="email-verification-left">
+          <div className="email-verification-icon-box">
+            <Mail size={22} aria-hidden="true" />
           </div>
           <div>
-            <div className="email-verification-title fs-6 d-flex align-items-center gap-2">
+            <div className="email-verification-title">
               {bannerTitle}
             </div>
-            <div className="email-verification-desc mt-1">
+            <div className="email-verification-desc">
               {bannerDesc}
             </div>
             {bannerSent && (
-              <div className="email-verification-success mt-1 d-flex align-items-start gap-1">
-                <CheckCircle size={14} />
+              <div className="email-verification-success">
+                <CheckCircle size={14} aria-hidden="true" />
                 <span>{bannerSentText}</span>
               </div>
             )}
             {bannerError && (
-              <Alert variant="danger" className="py-1 px-2 small mt-2 mb-0 d-flex align-items-center gap-2">
-                <AlertTriangle size={14} className="flex-shrink-0" />
+              <div role="alert" className="ui-notice ui-notice--danger email-verification-error">
+                <AlertTriangle size={14} aria-hidden="true" />
                 <span>{bannerErrorLabel}: {bannerError}</span>
-              </Alert>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="email-verification-actions d-flex align-items-center gap-2 flex-shrink-0 flex-wrap">
-          <Button
-            size="sm"
-            className="email-verification-btn-primary d-flex align-items-center gap-2 px-3 shadow-sm border-0"
+        <div className="email-verification-actions">
+          <button
+            type="button"
+            className="ui-btn ui-btn--sm email-verification-btn-primary"
             onClick={handleResendBanner}
             disabled={resendingBanner || cooldown > 0}
           >
             {resendingBanner ? (
               <ForumSpinner size="sm" />
             ) : (
-              <Send size={15} />
+              <Send size={15} aria-hidden="true" />
             )}
             <span>
-              {cooldown > 0 
-                ? `${t('auth.resend_in') || 'Resend in'} ${cooldown}s` 
+              {cooldown > 0
+                ? `${t('auth.resend_in') || 'Resend in'} ${cooldown}s`
                 : (t('auth.resend_verification_email') || 'Resend Email')}
             </span>
-          </Button>
+          </button>
 
-          <Button
-            size="sm"
-            className="email-verification-btn-secondary d-flex align-items-center gap-2 px-3 shadow-sm"
+          <button
+            type="button"
+            className="ui-btn ui-btn--sm email-verification-btn-secondary"
             onClick={handleCheck}
             disabled={checking}
           >
             {checking ? (
               <ForumSpinner size="sm" />
             ) : (
-              <RefreshCw size={15} />
+              <RefreshCw size={15} aria-hidden="true" />
             )}
             <span>{t('auth.check_status') || 'Check Status'}</span>
-          </Button>
+          </button>
         </div>
       </div>
-    </Container>
+    </div>
   );
 };
 

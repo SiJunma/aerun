@@ -126,6 +126,75 @@ body {
    --dm-trash-color: var(--secondary-color);
    --dm-trash-hover-color: var(--btn-danger, #dc3545);
 
+   /* ── Shared surfaces (modal core, banners, toasts) ────────────── */
+   /* ForumModal on its native .ui-modal* shell (shared-surfaces.css):
+      the [data-theme=…] rules of the old Bootstrap .premium-modal
+      block, as literals. The footer wash dark/neutral share is
+      rgba(var(--primary-rgb), 0.02) — one token, two themes. */
+   --modal-content-bg: var(--card-bg);
+   --modal-content-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+   --modal-footer-bg: transparent;
+   --modal-backdrop-bg: rgba(0, 0, 0, 0.7);
+   /* MovePostsModal rows: hover/selected washes + the neutral accent. */
+   --move-post-hover-bg: rgba(var(--primary-rgb), 0.05);
+   --move-post-selected-bg: rgba(var(--primary-rgb), 0.08);
+   --move-post-selected-accent: var(--primary-color);
+   /* Reputation hover popover: shell colours + arrow colours. */
+   --rep-preview-bg: var(--card-bg);
+   --rep-preview-border: var(--border-color);
+   --rep-preview-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+   --rep-preview-arrow-outer: var(--border-color);
+   --rep-preview-arrow-inner: var(--card-bg);
+   /* Email verification banner (light values; dark/neutral below). */
+   --email-banner-bg: linear-gradient(135deg, rgba(254, 243, 199, 0.9) 0%, rgba(253, 230, 138, 0.65) 100%);
+   --email-banner-border: rgba(245, 158, 11, 0.35);
+   --email-banner-accent: #d97706;
+   --email-banner-shadow: 0 4px 15px -1px rgba(217, 119, 6, 0.1);
+   --email-banner-icon-bg: rgba(245, 158, 11, 0.2);
+   --email-banner-icon-color: #b45309;
+   --email-banner-icon-border: rgba(217, 119, 6, 0.25);
+   --email-banner-title-color: #92400e;
+   --email-banner-desc-color: #4b5563;
+   --email-banner-desc-strong-color: #1f2937;
+   --email-banner-success-color: #15803d;
+   --email-banner-btn-primary-bg: #f59e0b;
+   --email-banner-btn-primary-border: #d97706;
+   --email-banner-btn-primary-text: #1e293b;
+   --email-banner-btn-primary-hover-bg: #d97706;
+   --email-banner-btn-primary-hover-border: #b45309;
+   --email-banner-btn-primary-hover-text: #ffffff;
+   --email-banner-btn-secondary-bg: rgba(255, 255, 255, 0.95);
+   --email-banner-btn-secondary-border: #cbd5e1;
+   --email-banner-btn-secondary-text: #334155;
+   --email-banner-btn-secondary-hover-bg: #ffffff;
+   --email-banner-btn-secondary-hover-border: #94a3b8;
+   --email-banner-btn-secondary-hover-text: #0f172a;
+   /* Connection banner: the hard red strip, constant in every theme
+      (was an inline style + one .btn-dismiss exception). */
+   --connection-banner-bg: #b02a37;
+   --connection-banner-text: #ffffff;
+   --connection-banner-border: rgba(0, 0, 0, 0.2);
+   --connection-banner-dismiss-hover-bg: rgba(255, 255, 255, 0.18);
+   /* ErrorCard: the danger accent bar + icon chip + dimmed code box. */
+   --error-card-accent: var(--btn-danger, #dc3545);
+   --error-card-icon-bg: rgba(220, 53, 69, 0.1);
+   --error-card-code-bg: var(--block-bg, rgba(0, 0, 0, 0.1));
+   /* Toasts: left accent per variant (Bootstrap --bs-* as rendered). */
+   --toast-success: var(--bs-success, #198754);
+   --toast-danger: var(--bs-danger, #dc3545);
+   --toast-warning: var(--bs-warning, #ffc107);
+   --toast-info: var(--bs-info, #0dcaf0);
+   /* AvatarUploader uploading disc: Bootstrap bg-secondary as rendered
+      (index.css remaps it to --secondary-color in every theme). */
+   --avatar-uploader-progress-bg: var(--secondary-color);
+   --email-banner-blur: 8px;
+   --drafts-back-hover-text: #ffffff;
+   --modal-inner-card-bg: #fdfdfd;
+   --modal-inner-card-border: var(--border-color);
+   /* Bootstrap .form-select chevron per theme (index.css literals) —
+      consumed by the editor .editor-select veil in shared-surfaces. */
+   --select-arrow-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+
    /* ── Opaque member surfaces ───────────────────────────────── */
    /* The member card hover wash + the role-pill chip fill: translucent
       --block-bg (2–4% alpha) is invisible over the page photo
@@ -710,6 +779,47 @@ body {
    --btn-danger: #f87171;
    --btn-danger-hover-text: #1e293b;
 
+   /* ── Shared surfaces (dark) ─────────────────────────────────── */
+   /* The premium modal's dark overrides: deeper shadow, the shared
+      footer wash (also neutral below), the move-post washes and the
+      rep-preview border/shadow. */
+   --modal-content-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+   --modal-footer-bg: rgba(var(--primary-rgb), 0.02);
+   --move-post-hover-bg: rgba(255, 255, 255, 0.04);
+   --move-post-selected-bg: rgba(var(--primary-rgb), 0.12);
+   --rep-preview-border: rgba(255, 255, 255, 0.1);
+   --rep-preview-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+   --rep-preview-arrow-outer: rgba(255, 255, 255, 0.1);
+   --email-banner-blur: 12px;
+   --drafts-back-hover-text: #0f172a;
+   --modal-inner-card-bg: #131c2e;
+   --modal-inner-card-border: rgba(255, 255, 255, 0.08);
+   --select-arrow-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+   /* Email banner, dark. */
+   --email-banner-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(30, 41, 59, 0.88) 100%);
+   --email-banner-border: rgba(245, 158, 11, 0.3);
+   --email-banner-accent: #f59e0b;
+   --email-banner-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 15px -3px rgba(245, 158, 11, 0.15);
+   --email-banner-icon-bg: rgba(245, 158, 11, 0.18);
+   --email-banner-icon-color: #fbbf24;
+   --email-banner-icon-border: rgba(245, 158, 11, 0.35);
+   --email-banner-title-color: #fde68a;
+   --email-banner-desc-color: #cbd5e1;
+   --email-banner-desc-strong-color: #f8fafc;
+   --email-banner-success-color: #4ade80;
+   --email-banner-btn-primary-bg: #f59e0b;
+   --email-banner-btn-primary-border: #f59e0b;
+   --email-banner-btn-primary-text: #0f172a;
+   --email-banner-btn-primary-hover-bg: #fbbf24;
+   --email-banner-btn-primary-hover-border: #fcd34d;
+   --email-banner-btn-primary-hover-text: #0f172a;
+   --email-banner-btn-secondary-bg: rgba(255, 255, 255, 0.08);
+   --email-banner-btn-secondary-border: rgba(255, 255, 255, 0.2);
+   --email-banner-btn-secondary-text: #e2e8f0;
+   --email-banner-btn-secondary-hover-bg: rgba(255, 255, 255, 0.16);
+   --email-banner-btn-secondary-hover-border: rgba(255, 255, 255, 0.35);
+   --email-banner-btn-secondary-hover-text: #ffffff;
+
    /* ── Direct messages (dark) ─────────────────────────────────── */
    /* Own bubble is near-white here (its --primary-color), so links and
       Edit/Delete read as deep blues on white; peer bubble is the dark
@@ -852,6 +962,42 @@ body {
    --dm-bubble-me-action-hover: #fef08a;
    --dm-bubble-peer-link: #b45309;
    --dm-bubble-peer-link-hover: #d97706;
+
+   /* ── Shared surfaces (neutral) ──────────────────────────────── */
+   --modal-footer-bg: rgba(var(--primary-rgb), 0.02);
+   --move-post-hover-bg: rgba(140, 113, 82, 0.06);
+   --move-post-selected-bg: rgba(140, 113, 82, 0.1);
+   --move-post-selected-accent: #8c7152;
+   --rep-preview-bg: #fffcf5;
+   --rep-preview-border: rgba(140, 113, 82, 0.2);
+   --rep-preview-arrow-outer: rgba(140, 113, 82, 0.2);
+   --rep-preview-arrow-inner: #fffcf5;
+   --modal-inner-card-bg: #fffcf5;
+   --select-arrow-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23433422' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+   /* Email banner, neutral. */
+   --email-banner-bg: linear-gradient(135deg, rgba(254, 243, 199, 0.6) 0%, rgba(244, 241, 234, 0.95) 100%);
+   --email-banner-border: rgba(180, 83, 9, 0.25);
+   --email-banner-accent: #b45309;
+   --email-banner-shadow: 0 4px 16px -2px rgba(56, 45, 29, 0.08);
+   --email-banner-icon-bg: rgba(180, 83, 9, 0.15);
+   --email-banner-icon-color: #92400e;
+   --email-banner-icon-border: rgba(180, 83, 9, 0.25);
+   --email-banner-title-color: #78350f;
+   --email-banner-desc-color: #451a03;
+   --email-banner-desc-strong-color: #1f1105;
+   --email-banner-success-color: #166534;
+   --email-banner-btn-primary-bg: #d97706;
+   --email-banner-btn-primary-border: #b45309;
+   --email-banner-btn-primary-text: var(--email-banner-btn-primary-hover-text);
+   --email-banner-btn-primary-hover-bg: #b45309;
+   --email-banner-btn-primary-hover-border: #92400e;
+   --email-banner-btn-primary-hover-text: #ffffff;
+   --email-banner-btn-secondary-bg: rgba(255, 252, 245, 0.9);
+   --email-banner-btn-secondary-border: #d2ccba;
+   --email-banner-btn-secondary-text: #382d1d;
+   --email-banner-btn-secondary-hover-bg: #fffcf5;
+   --email-banner-btn-secondary-hover-border: #8c7152;
+   --email-banner-btn-secondary-hover-text: #1f160e;
 
    /* ── Profile tokens (neutral) ─────────────────────────────── */
    --profile-card-header-bg: #2c241a;

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Form, Button, Badge } from 'react-bootstrap';
 import ForumModal from '../common/ForumModal';
 import { subscribeToCategoryGroups } from '../../api/categories';
 import { fetchSecuredTopics } from '../../api/forum';
@@ -176,16 +175,17 @@ const MovePostsModal = ({
       title={t('forum.move_posts_title')}
       footer={
         <>
-          <Button
-            variant="link"
+          <button
+            type="button"
+            className="ui-btn ui-btn--link"
             onClick={onHide}
-            className="text-decoration-none text-muted"
             disabled={submitting}
           >
             {t('common.cancel')}
-          </Button>
-          <Button
-            variant="primary"
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary"
             onClick={handleConfirm}
             disabled={!canConfirm}
           >
@@ -193,43 +193,38 @@ const MovePostsModal = ({
               ? t('forum.move_posts_moving')
               : t('forum.move_posts_btn').replace('{n}', selectedPostIds.size)
             }
-          </Button>
+          </button>
         </>
       }
     >
       {/* ── Post list section ──────────────────────────────────────────────── */}
-      <div className="mb-4">
-        <div className="d-flex align-items-center justify-content-between mb-2">
-          <div className="fw-semibold small">
+      <div className="move-posts">
+        <div className="move-posts__head">
+          <div className="move-posts__heading">
             {t('forum.move_posts_select_heading')}
             {selectedPostIds.size > 0 && (
-              <Badge bg="primary" className="ms-2" style={{ fontSize: '0.7rem' }}>
+              <span className="ui-badge--inline move-posts__badge">
                 {selectedPostIds.size}
-              </Badge>
+              </span>
             )}
           </div>
           {posts.length > 0 && (
-            <Button
-              variant="link"
-              size="sm"
-              className="text-decoration-none p-0"
-              style={{ fontSize: '0.8rem' }}
+            <button
+              type="button"
+              className="ui-btn--link move-posts__toggle-page"
               onClick={toggleAllOnPage}
             >
               {allPageSelected
                 ? t('forum.move_posts_deselect_page')
                 : t('forum.move_posts_select_page')
               }
-            </Button>
+            </button>
           )}
         </div>
 
-        <div
-          className="border rounded move-posts-list"
-          style={{ maxHeight: '350px', overflowY: 'auto' }}
-        >
+        <div className="move-posts__list">
           {posts.length === 0 ? (
-            <div className="p-3 text-muted text-center small">
+            <div className="move-posts__empty">
               {t('forum.move_posts_no_posts')}
             </div>
           ) : (
@@ -242,14 +237,14 @@ const MovePostsModal = ({
               return (
                 <div
                   key={post.id}
-                  className={`move-post-row d-flex align-items-start gap-2 px-3 py-2${isSelected ? ' move-post-row--selected' : ''}`}
-                  style={{ cursor: 'pointer' }}
+                  className={`move-post-row${isSelected ? ' move-post-row--selected' : ''}`}
                   onClick={() => togglePost(post.id)}
                 >
                   {/* Checkbox */}
-                  <div style={{ marginTop: '2px', flexShrink: 0 }} onClick={e => e.stopPropagation()}>
-                    <Form.Check
+                  <div className="move-post-row__check" onClick={e => e.stopPropagation()}>
+                    <input
                       type="checkbox"
+                      className="ui-form__check"
                       checked={isSelected}
                       onChange={() => togglePost(post.id)}
                       id={`move-post-check-${post.id}`}
@@ -257,36 +252,23 @@ const MovePostsModal = ({
                   </div>
 
                   {/* Post number */}
-                  <div
-                    className="text-muted fw-semibold flex-shrink-0"
-                    style={{ fontSize: '0.78rem', minWidth: '36px', paddingTop: '2px' }}
-                  >
+                  <div className="move-post-row__number">
                     #{globalIndex}
                   </div>
 
                   {/* Content preview */}
-                  <div className="flex-grow-1 overflow-hidden">
-                    <div className="d-flex align-items-baseline gap-2 flex-wrap">
-                      <span className="fw-semibold" style={{ fontSize: '0.82rem' }}>
+                  <div className="move-post-row__body">
+                    <div className="move-post-row__meta">
+                      <span className="move-post-row__author">
                         {post.author?.display_name}
                       </span>
                       {isFirst && (
-                        <span className="text-warning fw-semibold" style={{ fontSize: '0.72rem' }}>
+                        <span className="move-post-row__first">
                           {t('forum.move_posts_first_post_warn')}
                         </span>
                       )}
                     </div>
-                    <div
-                      className="text-muted"
-                      style={{
-                        fontSize: '0.76rem',
-                        lineHeight: '1.35',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                      }}
-                    >
+                    <div className="move-post-row__preview">
                       {preview || '—'}
                     </div>
                   </div>
@@ -298,16 +280,16 @@ const MovePostsModal = ({
       </div>
 
       {/* ── Target selection section ───────────────────────────────────────── */}
-      <div>
-        <div className="fw-semibold small mb-2">
+      <div className="move-target">
+        <div className="move-target__heading">
           {t('forum.move_posts_target_heading')}
         </div>
 
         {/* Forum select */}
-        <Form.Select
+        <select
           value={targetCategoryId}
           onChange={e => handleCategoryChange(e.target.value)}
-          className="mb-2"
+          className="ui-form__select move-modal__select"
           aria-label={t('forum.move_posts_select_forum')}
         >
           <option value="">{t('forum.move_posts_select_forum')}</option>
@@ -332,12 +314,13 @@ const MovePostsModal = ({
               ))}
             </optgroup>
           )}
-        </Form.Select>
+        </select>
 
         {/* Topic select */}
-        <Form.Select
+        <select
           value={targetTopicId}
           onChange={e => setTargetTopicId(e.target.value)}
+          className="ui-form__select"
           disabled={!targetCategoryId || loadingTopics || topics.length === 0}
           aria-label={t('forum.move_posts_select_topic')}
         >
@@ -347,7 +330,7 @@ const MovePostsModal = ({
               {topic.title}
             </option>
           ))}
-        </Form.Select>
+        </select>
       </div>
     </ForumModal>
   );

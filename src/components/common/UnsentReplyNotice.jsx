@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Button } from 'react-bootstrap';
 import { FileText } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -110,20 +109,17 @@ const UnsentReplyNotice = () => {
           than one rescue the button still opens the newest; the modal's close
           brings the rest back into reach one at a time. */}
       {!openRescue && (
-        <div
-          className="position-fixed"
-          style={{ right: '1.25rem', bottom: '1.25rem', zIndex: 1040 }}
-        >
-          <Button
-            variant="warning"
-            className="rounded-pill shadow-sm d-flex align-items-center gap-2 px-3 py-2"
+        <div className="unsent-reply-notice">
+          <button
+            type="button"
+            className="ui-btn unsent-reply-notice__btn"
             onClick={() => setOpen((prev) => ({ topicId: rescues[0].topicId, nonce: prev.nonce + 1 }))}
           >
-            <FileText size={16} />
+            <FileText size={16} aria-hidden="true" />
             {rescues.length === 1
               ? t('unsent_reply.notice_one', 'У вас есть неотправленный ответ')
               : t('unsent_reply.notice_many', 'У вас есть неотправленные ответы ({n})', { n: rescues.length })}
-          </Button>
+          </button>
         </div>
       )}
     </>

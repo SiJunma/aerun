@@ -402,7 +402,7 @@ const SmilesPicker = ({ onSelect }) => {
               <input
                 id="smile-rename-input"
                 type="text"
-                className="form-control"
+                className="editor-input"
                 value={renameValue}
                 onChange={(e) => setRenameDraft(e.target.value)}
                 maxLength={40}
@@ -440,7 +440,7 @@ const SmilesPicker = ({ onSelect }) => {
               <input
                 id="smile-create-group-input"
                 type="text"
-                className="form-control"
+                className="editor-input"
                 value={newGroupInput}
                 onChange={(e) => setNewGroupInput(e.target.value)}
                 placeholder={t('smiles.new_group_placeholder')}
@@ -467,7 +467,7 @@ const SmilesPicker = ({ onSelect }) => {
               <input
                 id="smile-url-input"
                 type="url"
-                className="form-control"
+                className="editor-input"
                 value={newUrl}
                 onChange={(e) => {
                   setNewUrl(e.target.value);
@@ -485,7 +485,7 @@ const SmilesPicker = ({ onSelect }) => {
               <input
                 id="smile-code-input"
                 type="text"
-                className="form-control"
+                className="editor-input"
                 value={newCode}
                 onChange={(e) => {
                   setNewCode(e.target.value);
@@ -532,7 +532,7 @@ const SmilesPicker = ({ onSelect }) => {
               </label>
               <textarea
                 id="bulk-import-textarea"
-                className="form-control"
+                className="editor-input"
                 value={bulkUrls}
                 onChange={(e) => {
                   setBulkUrls(e.target.value);

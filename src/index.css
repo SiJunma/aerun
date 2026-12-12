@@ -479,29 +479,8 @@ label.fw-bold {
   color: var(--primary-color) !important;
 }
 
-/* Dismiss control on the connection banner.
-   `.btn-link` is globally painted `var(--link-color) !important` (above), which
-   tints this X in the theme accent instead of white on the red banner. The
-   `text-white` utility on the button cannot win that: both declarations carry
-   !important and have identical specificity, so source order decides — and this
-   file comes after Bootstrap. An inline style would not settle it either,
-   because an !important declaration in a stylesheet outranks an inline one.
-   Scoping the selector under the banner raises specificity above `.btn-link`,
-   which does win. The hover rule needs its own `:hover` for the same reason
-   `.btn-link:hover` would otherwise paint the accent back in. */
-.connection-status-banner .btn-dismiss {
-  color: #ffffff !important;
-  opacity: 0.9;
-  border-radius: 4px;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
-}
-
-.connection-status-banner .btn-dismiss:hover,
-.connection-status-banner .btn-dismiss:focus-visible {
-  color: #ffffff !important;
-  opacity: 1;
-  background-color: rgba(255, 255, 255, 0.18);
-}
+/* The connection banner's dismiss lives in shared-surfaces.css now
+   (.connection-status-banner__dismiss, no .btn-link to fight). */
 
 /* Stackable Table for Mobile */
 @media (max-width: 991.98px) {
@@ -1590,79 +1569,10 @@ strike:hover,
  * lives in src/styles/ui.css (.ui-empty-state*) since the theming migration —
  * it no longer depends on the Bootstrap .card it used to render. */
 
-/* Premium Modal Styles (Used for Characters, Categories, and Confirms) */
-.premium-modal .modal-content,
-.confirm-modal .modal-content {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: var(--card-radius);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: var(--text-color);
-  overflow: hidden;
-  /* Ensure header/footer backgrounds don't bleed out */
-}
-
-.premium-modal .modal-header,
-.confirm-modal .modal-header {
-  background: transparent !important;
-  border-bottom: 1px solid var(--border-color) !important;
-  padding: 0.75rem 1.25rem;
-  /* Reduced padding for a sleeker look */
-}
-
-.premium-modal .modal-body {
-  background: transparent !important;
-  padding: 1.25rem !important;
-  /* Adjusted body padding */
-}
-
-.premium-modal .modal-footer,
-.confirm-modal .modal-footer {
-  background: transparent !important;
-  border-top: 1px solid var(--border-color) !important;
-  padding: 1rem 1.25rem !important;
-}
-
-[data-theme='dark'] .premium-modal .modal-content,
-[data-theme='dark'] .confirm-modal .modal-content {
-  background: var(--card-bg);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-}
-
-[data-theme='dark'] .premium-modal .modal-footer,
-[data-theme='dark'] .confirm-modal .modal-footer,
-[data-theme='neutral'] .premium-modal .modal-footer,
-[data-theme='neutral'] .confirm-modal .modal-footer {
-  background: rgba(var(--primary-rgb), 0.02) !important;
-}
-
-.modal-section-themed {
-  background-color: var(--input-bg) !important;
-  color: var(--text-color) !important;
-  border: 1px solid var(--border-color) !important;
-  border-left: 3px solid var(--primary-color);
-  /* Add a tiny accent line to differentiate from inputs */
-}
-
-.modal-inner-card {
-  background: #fdfdfd;
-  /* Raised white for light cards */
-  border: 1px solid var(--border-color) !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-[data-theme='dark'] .modal-inner-card {
-  background: #131c2e;
-  /* Deep navy slate, more neutral than #2d3d5a */
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-[data-theme='neutral'] .modal-inner-card {
-  background: #fffcf5;
-  /* Lighter sepia for "raised" effect */
-}
+/* The premium modal shell and the modal inner card live in
+   src/styles/shared-surfaces.css (.ui-modal*, .modal-inner-card) since
+   the theming migration — ForumModal is a native portal now, and the
+   colours read the --modal-* tokens in theme-variables.css. */
 
 /* Character card bottom action bar */
 /* ── Profile Sidebar – responsive card ──────────────────────────────────── */
@@ -1725,12 +1635,6 @@ strike:hover,
   transform: translateY(-1px);
 }
 
-.confirm-modal-backdrop {
-  background-color: rgba(0, 0, 0, 0.7) !important;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
 /* Belt-and-suspenders for the "stuck modal" family of bugs. A react-bootstrap
    modal without .show is invisible (opacity 0) yet keeps display:block — the
    leftover of an interrupted exit transition sits in the flow swallowing every
@@ -1743,76 +1647,8 @@ strike:hover,
   pointer-events: none !important;
 }
 
-.premium-modal .modal-header .btn-close,
-.confirm-modal .modal-header .btn-close {
-  filter: var(--theme-invert, none);
-}
-
-.premium-modal .modal-title,
-.confirm-modal .modal-title {
-  color: var(--text-color);
-  font-size: 1.1rem;
-  /* Slightly smaller text */
-  font-weight: 600;
-}
-
-.premium-modal .btn-primary,
-.premium-modal .btn-danger,
-.confirm-modal .btn-primary,
-.confirm-modal .btn-danger {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.premium-modal .btn-primary:hover,
-.confirm-modal .btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-}
-
-/* ── MovePostsModal — post list rows ─────────────────────────────────────── */
-.move-posts-list {
-  border-color: var(--border-color) !important;
-}
-
-.move-post-row {
-  border-bottom: 1px solid var(--border-color);
-  transition: background-color 0.12s ease;
-  user-select: none;
-}
-
-.move-post-row:last-child {
-  border-bottom: none;
-}
-
-.move-post-row:not(.move-post-row--disabled):hover {
-  background-color: rgba(var(--primary-rgb), 0.05);
-}
-
-.move-post-row--selected {
-  background-color: rgba(var(--primary-rgb), 0.08) !important;
-  border-left: 3px solid var(--primary-color);
-}
-
-.move-post-row--disabled {
-  opacity: 0.45;
-}
-
-[data-theme='dark'] .move-post-row:not(.move-post-row--disabled):hover {
-  background-color: rgba(255, 255, 255, 0.04);
-}
-
-[data-theme='dark'] .move-post-row--selected {
-  background-color: rgba(var(--primary-rgb), 0.12) !important;
-}
-
-[data-theme='neutral'] .move-post-row:not(.move-post-row--disabled):hover {
-  background-color: rgba(140, 113, 82, 0.06);
-}
-
-[data-theme='neutral'] .move-post-row--selected {
-  background-color: rgba(140, 113, 82, 0.1) !important;
-  border-left-color: #8c7152;
-}
+/* MovePostsModal rows live in shared-surfaces.css (.move-post-*) with
+   --move-post-* tokens since the theming migration. */
 
 /* Role badges live in src/styles/ui.css (.role-badge + modifiers) since
    Sprint B p.4 — ForumRoleBadge / ForumCharacterBadge and the admin panel no
@@ -2088,14 +1924,9 @@ a.badge.bg-danger:hover {
 }
 
 /* ── Post Voters Modal Cards ─────────────────────────────────────────────── */
-.post-voters-modal .modal-content {
-  border-radius: var(--card-radius);
-}
-
-/* Override Modal.Body padding so scroll area fills edge-to-edge */
-.post-voters-modal .modal-body {
-  padding: 0 !important;
-}
+/* The modal shell rules (.post-voters-modal .modal-content/.modal-body)
+   died with the Bootstrap modal: .ui-modal__content carries the radius
+   and PostVotersModal passes bodyClassName="ui-modal__body--zero". */
 
 .post-voters-scroll {
   max-height: 70vh;
@@ -2436,177 +2267,6 @@ a.badge.bg-danger:hover {
   }
 }
 
-/* ── Reputation Hover Preview Popover ───────────────────────────────────── */
-.rep-preview-trigger {
-  display: inline-flex;
-  align-items: center;
-}
-
-.rep-preview-popover {
-  min-width: 180px;
-  max-width: 250px;
-  border: 1px solid var(--border-color) !important;
-  background-color: var(--card-bg) !important;
-  color: var(--text-color) !important;
-  border-radius: 0.75rem !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18) !important;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-
-[data-theme='dark'] .rep-preview-popover {
-  background-color: var(--card-bg) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45) !important;
-}
-
-[data-theme='neutral'] .rep-preview-popover {
-  background-color: #fffcf5 !important;
-  border-color: rgba(140, 113, 82, 0.2) !important;
-}
-
-/* Popover Arrow colors positioning styling */
-.rep-preview-popover[data-popper-placement^="top"] .popover-arrow::before {
-  border-top-color: var(--border-color) !important;
-}
-
-.rep-preview-popover[data-popper-placement^="top"] .popover-arrow::after {
-  border-top-color: var(--card-bg) !important;
-}
-
-.rep-preview-popover[data-popper-placement^="bottom"] .popover-arrow::before {
-  border-bottom-color: var(--border-color) !important;
-}
-
-.rep-preview-popover[data-popper-placement^="bottom"] .popover-arrow::after {
-  border-bottom-color: var(--card-bg) !important;
-}
-
-/* Dark theme overrides */
-[data-theme='dark'] .rep-preview-popover[data-popper-placement^="top"] .popover-arrow::before {
-  border-top-color: rgba(255, 255, 255, 0.1) !important;
-}
-
-[data-theme='dark'] .rep-preview-popover[data-popper-placement^="top"] .popover-arrow::after {
-  border-top-color: var(--card-bg) !important;
-}
-
-[data-theme='dark'] .rep-preview-popover[data-popper-placement^="bottom"] .popover-arrow::before {
-  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
-}
-
-[data-theme='dark'] .rep-preview-popover[data-popper-placement^="bottom"] .popover-arrow::after {
-  border-bottom-color: var(--card-bg) !important;
-}
-
-/* Neutral theme overrides */
-[data-theme='neutral'] .rep-preview-popover[data-popper-placement^="top"] .popover-arrow::before {
-  border-top-color: rgba(140, 113, 82, 0.2) !important;
-}
-
-[data-theme='neutral'] .rep-preview-popover[data-popper-placement^="top"] .popover-arrow::after {
-  border-top-color: #fffcf5 !important;
-}
-
-[data-theme='neutral'] .rep-preview-popover[data-popper-placement^="bottom"] .popover-arrow::before {
-  border-bottom-color: rgba(140, 113, 82, 0.2) !important;
-}
-
-[data-theme='neutral'] .rep-preview-popover[data-popper-placement^="bottom"] .popover-arrow::after {
-  border-bottom-color: #fffcf5 !important;
-}
-
-
-.rep-preview-inner {
-  padding: 0.25rem 0;
-}
-
-.rep-preview-title {
-  font-size: 0.73rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.55;
-}
-
-.rep-preview-status {
-  padding: 0.5rem 0.85rem;
-  opacity: 0.6;
-}
-
-.rep-preview-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.rep-preview-item {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.3rem 0.85rem;
-  transition: background-color 0.15s ease;
-}
-
-.rep-preview-item:hover {
-  background-color: rgba(var(--primary-rgb, 13, 110, 253), 0.06);
-}
-
-/* 0.875rem = the 14px floor, not a taste call. Every badge here names something
-   the reader has to act on — a group they are looking at, the action an audit
-   entry records — and at 0.65rem (≈10.4px) that name was the smallest text on
-   the row. Padding stays in `em` so the box grows with the label instead of
-   clipping it at the new size. */
-.rep-preview-badge {
-  font-size: 0.875rem !important;
-  padding: 0.2em 0.4em !important;
-  border-radius: 4px !important;
-  /* Grown with the text: the old 26px floor was sized for "+1" at 10.4px and
-     would have left the taller digits off-centre. */
-  min-width: 30px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-.rep-preview-name {
-  font-size: 0.82rem;
-  color: var(--text-color);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 170px;
-}
-
-a.rep-preview-name:hover {
-  color: var(--primary-color);
-  text-decoration: underline;
-}
-
-.rep-preview-more {
-  font-size: 0.72rem;
-  opacity: 0.5;
-  text-align: right;
-}
-
-.rep-preview-detail-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-color);
-  opacity: 0.6;
-  border-radius: 4px;
-  padding: 2px;
-  transition: all 0.15s ease;
-}
-
-.rep-preview-detail-link:hover {
-  color: var(--primary-color) !important;
-  opacity: 1;
-  background-color: rgba(var(--primary-rgb, 13, 110, 253), 0.1);
-}
-
-
 /* Highlight Animation for Reputation Table Row */
 .highlight-rep-row {
   animation: highlight-row-fade 3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
@@ -2746,28 +2406,11 @@ a.rep-preview-name:hover {
   }
 }
 
-/* Modal enter: fade + slight rise/scale of the dialog on open. There is
-   deliberately no exit animation (see ForumModal): the modal unmounts
-   synchronously on close. The animation targets .modal-content, not
-   .modal-dialog, so it never fights the default dialog transition. */
-.forum-modal-enter .modal-content {
-  animation: modal-enter var(--motion-duration-medium) var(--motion-easing);
-}
-
-@keyframes modal-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* Toast enter: short fade/slide on appearance. Display duration
-   (4000 ms) is unchanged. */
+/* Modal enter lives on .ui-modal__content in shared-surfaces.css
+   (ui-modal-enter) since ForumModal became a native portal; there is
+   still no exit animation — the modal unmounts synchronously on close.
+   Toast enter: short fade/slide on appearance (display duration
+   unchanged); the rule stays here because .global-toast is the hook. */
 .global-toast {
   animation: toast-enter var(--motion-duration-medium) var(--motion-easing);
 }
@@ -3380,278 +3023,6 @@ a.rep-preview-name:hover {
   color: #fbbf24 !important;
   /* Amber 400 - more vibrant in dark */
 }
-
-/* ── Email Verification Banner Theme Adaptations ────────────────────────── */
-.email-verification-banner {
-  background: linear-gradient(135deg, rgba(254, 243, 199, 0.9) 0%, rgba(253, 230, 138, 0.65) 100%);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  border-left: 4px solid #d97706;
-  box-shadow: 0 4px 15px -1px rgba(217, 119, 6, 0.1);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.email-verification-icon-box {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background-color: rgba(245, 158, 11, 0.2);
-  color: #b45309;
-  border: 1px solid rgba(217, 119, 6, 0.25);
-  transition: all 0.25s ease;
-}
-
-.email-verification-title {
-  font-weight: 700;
-  color: #92400e;
-  letter-spacing: -0.01em;
-}
-
-.email-verification-desc {
-  font-size: 0.875rem;
-  color: #4b5563;
-  line-height: 1.45;
-}
-
-.email-verification-desc strong {
-  color: #1f2937;
-  font-weight: 600;
-}
-
-.email-verification-success {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #15803d;
-}
-
-.email-verification-btn-primary {
-  background-color: #f59e0b !important;
-  border: 1px solid #d97706 !important;
-  color: #1e293b !important;
-  font-weight: 600;
-  transition: all 0.15s ease-in-out;
-}
-
-.email-verification-btn-primary:hover:not(:disabled) {
-  background-color: #d97706 !important;
-  border-color: #b45309 !important;
-  color: #ffffff !important;
-  transform: translateY(-1px);
-}
-
-.email-verification-btn-primary:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.email-verification-btn-secondary {
-  background-color: rgba(255, 255, 255, 0.95) !important;
-  border: 1px solid #cbd5e1 !important;
-  color: #334155 !important;
-  font-weight: 500;
-  transition: all 0.15s ease-in-out;
-}
-
-.email-verification-btn-secondary:hover:not(:disabled) {
-  background-color: #ffffff !important;
-  border-color: #94a3b8 !important;
-  color: #0f172a !important;
-  transform: translateY(-1px);
-}
-
-.email-verification-btn-secondary:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-/* Dark Theme */
-[data-theme='dark'] .email-verification-banner {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(30, 41, 59, 0.88) 100%) !important;
-  border: 1px solid rgba(245, 158, 11, 0.3) !important;
-  border-left: 4px solid #f59e0b !important;
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 15px -3px rgba(245, 158, 11, 0.15) !important;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-[data-theme='dark'] .email-verification-icon-box {
-  background-color: rgba(245, 158, 11, 0.18) !important;
-  color: #fbbf24 !important;
-  border: 1px solid rgba(245, 158, 11, 0.35) !important;
-}
-
-[data-theme='dark'] .email-verification-title {
-  color: #fde68a !important;
-}
-
-[data-theme='dark'] .email-verification-desc {
-  color: #cbd5e1 !important;
-}
-
-[data-theme='dark'] .email-verification-desc strong {
-  color: #f8fafc !important;
-}
-
-[data-theme='dark'] .email-verification-success {
-  color: #4ade80 !important;
-}
-
-[data-theme='dark'] .email-verification-btn-primary {
-  background-color: #f59e0b !important;
-  border-color: #f59e0b !important;
-  color: #0f172a !important;
-  font-weight: 600;
-}
-
-[data-theme='dark'] .email-verification-btn-primary:hover:not(:disabled) {
-  background-color: #fbbf24 !important;
-  border-color: #fcd34d !important;
-  color: #0f172a !important;
-}
-
-[data-theme='dark'] .email-verification-btn-secondary {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  color: #e2e8f0 !important;
-}
-
-[data-theme='dark'] .email-verification-btn-secondary:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.16) !important;
-  border-color: rgba(255, 255, 255, 0.35) !important;
-  color: #ffffff !important;
-}
-
-/* Neutral Theme */
-[data-theme='neutral'] .email-verification-banner {
-  background: linear-gradient(135deg, rgba(254, 243, 199, 0.6) 0%, rgba(244, 241, 234, 0.95) 100%) !important;
-  border: 1px solid rgba(180, 83, 9, 0.25) !important;
-  border-left: 4px solid #b45309 !important;
-  box-shadow: 0 4px 16px -2px rgba(56, 45, 29, 0.08) !important;
-}
-
-[data-theme='neutral'] .email-verification-icon-box {
-  background-color: rgba(180, 83, 9, 0.15) !important;
-  color: #92400e !important;
-  border: 1px solid rgba(180, 83, 9, 0.25) !important;
-}
-
-[data-theme='neutral'] .email-verification-title {
-  color: #78350f !important;
-}
-
-[data-theme='neutral'] .email-verification-desc {
-  color: #451a03 !important;
-}
-
-[data-theme='neutral'] .email-verification-desc strong {
-  color: #1f1105 !important;
-}
-
-[data-theme='neutral'] .email-verification-success {
-  color: #166534 !important;
-}
-
-[data-theme='neutral'] .email-verification-btn-primary {
-  background-color: #d97706 !important;
-  border-color: #b45309 !important;
-  color: #ffffff !important;
-}
-
-[data-theme='neutral'] .email-verification-btn-primary:hover:not(:disabled) {
-  background-color: #b45309 !important;
-  border-color: #92400e !important;
-  color: #ffffff !important;
-}
-
-[data-theme='neutral'] .email-verification-btn-secondary {
-  background-color: rgba(255, 252, 245, 0.9) !important;
-  border: 1px solid #d2ccba !important;
-  color: #382d1d !important;
-}
-
-[data-theme='neutral'] .email-verification-btn-secondary:hover:not(:disabled) {
-  background-color: #fffcf5 !important;
-  border-color: #8c7152 !important;
-  color: #1f160e !important;
-}
-
-/* ── Email Verification Banner: mobile adaptations ────────────────────────── */
-/* Tablet and below (was phones only, 767.98px): the banner broke apart on
-   tablets too, where the buttons used to stretch to the full row width and
-   the text column was vertically centred against them. The breakpoint is
-   raised so the two halves stack from 992px down, and the buttons keep
-   their natural width instead of being forced to 100% — a full-width
-   button row on a phone looked like a form, not a banner. */
-@media (max-width: 991.98px) {
-  .email-verification-banner {
-    /* Top-aligned, so a two-line description stays next to its icon
-       instead of drifting to the vertical middle of the banner. */
-    align-items: flex-start;
-    gap: 1.25rem;
-  }
-
-  /* The icon must not be squeezed by the flex row — a squashed mail icon
-     was the visible symptom of the missing `flex-shrink: 0`. */
-  .email-verification-icon-box {
-    flex-shrink: 0 !important;
-  }
-
-  /* The "link sent" confirmation line is a text paragraph with an icon;
-     centring it made the icon float away from the first line. */
-  .email-verification-success {
-    align-items: start !important;
-  }
-
-  .email-verification-success .lucide-icon,
-  .email-verification-success svg {
-    flex-shrink: 0 !important;
-    /* Nudge the icon down so it sits on the first text line's baseline. */
-    margin-top: 5px;
-  }
-
-  .email-verification-actions {
-    /* `width: auto` (not 100%) — the buttons keep their content width and
-       wrap under the text on narrow screens. */
-    width: auto !important;
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 0.75rem !important;
-  }
-
-  .email-verification-actions .email-verification-btn-primary,
-  .email-verification-actions .email-verification-btn-secondary {
-    width: auto !important;
-    /* Still bounded: a long translated label must not overflow the banner. */
-    max-width: 100%;
-    justify-content: center;
-  }
-
-  /* Icons inside the buttons were being compressed into a sliver when the
-     button was squeezed — keep them rigid. */
-  .email-verification-actions .email-verification-btn-primary .lucide-icon,
-  .email-verification-actions .email-verification-btn-secondary .lucide-icon,
-  .email-verification-actions .email-verification-btn-primary svg,
-  .email-verification-actions .email-verification-btn-secondary svg {
-    flex-shrink: 0 !important;
-  }
-}
-
-/* ── Email Verification Banner: small mobile (< 768px) ────────────────────── */
-/* Only on phones does the LEFT half itself stack: the icon moves above the
-   text, because at 360px there is no room for icon + title + description
-   side by side. */
-@media (max-width: 767.98px) {
-  .email-verification-left {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 0.75rem !important;
-  }
-}
-
 
 .line-clamp-1 {
   display: -webkit-box;

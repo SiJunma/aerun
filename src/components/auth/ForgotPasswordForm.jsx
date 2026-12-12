@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Form, Alert } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { fetchMyAuthState } from '../../api/account-credentials';
@@ -55,59 +54,59 @@ const ForgotPasswordForm = ({ onSuccess, onBackToLogin }) => {
 
   return (
     <div className="text-center">
-      <h2 className="mb-4">
+      <h2 className="forgot-password__title">
         {t('auth.forgot_password_title')}
       </h2>
-      <p className="text-muted mb-4 px-2">
+      <p className="forgot-password__desc">
         {t('auth.forgot_password_desc')}
       </p>
 
       {error && (
-        <Alert variant="danger" className="py-2 small mb-4 fw-bold">
+        <div role="alert" className="ui-notice ui-notice--danger forgot-password__notice">
           {error}
-        </Alert>
+        </div>
       )}
-      
+
       {success && (
-        <Alert variant="success" className="py-2 small mb-4 fw-bold">
+        <div role="alert" className="ui-notice ui-notice--success forgot-password__notice">
           {success}
-        </Alert>
+        </div>
       )}
 
       {mailEnabled === false && (
-        <Alert variant="warning" className="py-2 small mb-4">
+        <div role="alert" className="ui-notice ui-notice--warning forgot-password__notice">
           {t('auth.mail_disabled')}
-        </Alert>
+        </div>
       )}
 
-      <Form onSubmit={handleReset}>
-        <Form.Group className="mb-4 text-start">
-          <Form.Label className="fw-bold">{t('common.email')}</Form.Label>
-          <Form.Control
+      <form onSubmit={handleReset} className="ui-form">
+        <div className="ui-form__group forgot-password__group">
+          <label htmlFor="forgot-password-email" className="ui-form__label">{t('common.email')}</label>
+          <input
+            id="forgot-password-email"
             type="email"
+            className="ui-form__control"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
             disabled={loading || success}
           />
-        </Form.Group>
+        </div>
 
-        <Button
+        <button
           type="submit"
-          variant="primary"
-          size="lg"
+          className="ui-btn ui-btn--primary ui-btn--lg forgot-password__submit"
           disabled={loading || success || !email.trim() || mailEnabled === false}
-          className="w-100 mb-3 fw-bold"
         >
           {loading ? <ForumSpinner size="sm" /> : t('auth.send_reset_link')}
-        </Button>
-      </Form>
+        </button>
+      </form>
 
       {onBackToLogin && (
-        <div className="mt-3">
-          <Button variant="link" className="text-muted text-decoration-none small" onClick={onBackToLogin}>
+        <div className="forgot-password__back">
+          <button type="button" className="ui-btn--link forgot-password__back-link" onClick={onBackToLogin}>
             &larr; {t('common.back_to_main')}
-          </Button>
+          </button>
         </div>
       )}
     </div>

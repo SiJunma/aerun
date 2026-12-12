@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Button } from 'react-bootstrap';
 import { Copy, Trash2, FileText, AlertTriangle, Lock } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -68,71 +67,57 @@ const UnsentReplyModal = ({ show, rescue, onHide, onDelete }) => {
       title={t('unsent_reply.title', 'Неотправленный ответ')}
       size="lg"
     >
-      <div className="py-2">
-        <div className="d-flex align-items-start gap-3 mb-3">
-          <div
-            className="d-inline-flex p-3 rounded-circle flex-shrink-0"
-            style={{ background: 'rgba(245, 158, 11, 0.12)', border: '2px solid rgba(245, 158, 11, 0.2)' }}
-          >
+      <div className="unsent-reply">
+        <div className="unsent-reply__intro">
+          <div className="unsent-reply__icon">
             {unavailable
-              ? <AlertTriangle size={28} style={{ color: '#f59e0b' }} />
-              : <Lock size={28} style={{ color: '#f59e0b' }} />}
+              ? <AlertTriangle size={28} aria-hidden="true" />
+              : <Lock size={28} aria-hidden="true" />}
           </div>
           <div>
-            <p className="mb-2">
+            <p className="unsent-reply__reason">
               {unavailable
                 ? t('unsent_reply.reason_unavailable', 'Тема была удалена или скрыта, поэтому отправить ответ в неё уже нельзя. Текст сохранён — скопируйте его, чтобы не потерять.')
                 : t('unsent_reply.reason_closed', 'Тема закрыта для новых ответов, поэтому отправить его не получилось. Текст сохранён — скопируйте его, чтобы не потерять.')}
             </p>
             {rescue.saved_at && (
-              <p className="text-muted small mb-0">
+              <p className="unsent-reply__saved">
                 {t('unsent_reply.saved_at', 'Сохранено:')} {new Date(rescue.saved_at).toLocaleString()}
               </p>
             )}
           </div>
         </div>
 
-        {/* user-select is explicit: the whole point of this block is that the
-            member can select it by hand when the clipboard is refused. */}
-        <pre
-          className="p-3 rounded mb-3"
-          style={{
-            maxHeight: '45vh',
-            overflowY: 'auto',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-            background: 'rgba(0, 0, 0, 0.04)',
-            userSelect: 'text',
-            fontSize: '0.95rem',
-            marginBottom: 0
-          }}
-        >
+        {/* user-select is explicit (.unsent-reply__text): the whole point of
+            this block is that the member can select it by hand when the
+            clipboard is refused. */}
+        <pre className="unsent-reply__text">
           {rescue.content}
         </pre>
 
-        <div className="d-flex flex-wrap gap-2 justify-content-end mt-3">
-          <Button variant="outline-secondary" onClick={onHide} className="rounded-pill px-3">
+        <div className="unsent-reply__actions">
+          <button type="button" className="ui-btn ui-btn--secondary unsent-reply__close" onClick={onHide}>
             {t('common.close', 'Закрыть')}
-          </Button>
-          <Button
-            variant={confirming ? 'danger' : 'link'}
-            className={confirming ? 'rounded-pill px-3' : 'footer-link'}
+          </button>
+          <button
+            type="button"
+            className={confirming ? 'ui-btn ui-btn--outline-danger unsent-reply__delete-confirm' : 'ui-btn ui-btn--link unsent-reply__delete'}
             onClick={handleDelete}
           >
-            <Trash2 size={14} className="me-1" />
+            <Trash2 size={14} aria-hidden="true" />
             {confirming
               ? t('unsent_reply.delete_confirm', 'Точно удалить?')
               : t('unsent_reply.delete', 'Удалить этот текст')}
-          </Button>
-          <Button variant="primary" onClick={handleCopy} className="rounded-pill px-4">
-            <Copy size={16} className="me-1" />
+          </button>
+          <button type="button" className="ui-btn ui-btn--primary unsent-reply__copy" onClick={handleCopy}>
+            <Copy size={16} aria-hidden="true" />
             {t('unsent_reply.copy', 'Копировать')}
-          </Button>
+          </button>
         </div>
 
         {confirming && (
-          <p className="text-danger small text-end mt-2 mb-0">
-            <FileText size={12} className="me-1" />
+          <p className="unsent-reply__warning">
+            <FileText size={12} aria-hidden="true" />
             {t('unsent_reply.delete_warning', 'После удаления восстановить текст будет нельзя.')}
           </p>
         )}

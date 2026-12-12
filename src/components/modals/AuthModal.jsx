@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button } from 'react-bootstrap';
 import LoginForm from '../auth/LoginForm';
 import RegisterForm from '../auth/RegisterForm';
 import ForgotPasswordForm from '../auth/ForgotPasswordForm';
@@ -55,33 +54,32 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
   const wantsSplit = (gateCfg.layout === 'split' || (gateCfg.layout !== 'centered' && gateCfg.imageUrl)) && gateCfg.imageUrl;
 
   return (
-    // The header no longer carries pb-0: the body already starts with pt-0, and
-    // the extra header padding pushed the title away from the close button.
-    // `border-0` stays — the modal draws its own separator.
+    // borderless header (ForumModal's "border-0" default) — the modal shell
+    // draws its own separator; the body uses the premium 1.25rem padding
+    // with no top inset, so the title sits next to the close button.
     <ForumModal
       show={show}
       onHide={onHide}
       size={wantsSplit ? 'lg' : 'md'}
       showHeader
-      headerClassName="border-0"
       title={mode === 'login' ? t('auth.sign_in_title') : mode === 'forgot_password' ? t('auth.forgot_password_title') : t('auth.register_title')}
-      bodyClassName="px-4 pb-4 pt-0"
-      contentClassName="shadow-lg rounded-4 overflow-hidden bg-card"
+      bodyClassName="auth-modal__body"
     >
       <GateFormShell page={gatePageKey} inModal suppressTerms={gatePageKey === 'register'}>
         {mode === 'login' ? (
             <>
               <LoginForm onSuccess={onHide} onForgotPassword={() => setMode('forgot_password')} />
               {settings?.registrationEnabled !== false && (
-                <div className="mt-4 text-center small border-top pt-3">
-                  <span className="text-muted">{t('auth.dont_have_account')}</span>
-                  <Button
-                    variant="link"
-                    className="p-0 mb-1 fw-bold text-decoration-none text-primary"
+                <div className="auth-modal__switch">
+                  <span className="auth-modal__switch-label">{t('auth.dont_have_account')}</span>
+                  {' '}
+                  <button
+                    type="button"
+                    className="ui-btn--link auth-modal__switch-link"
                     onClick={() => setMode('register')}
                   >
                     {t('auth.register_link')}
-                  </Button>
+                  </button>
                 </div>
               )}
             </>
@@ -90,15 +88,16 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
           ) : (
             <>
               <RegisterForm onSuccess={onHide} registerAs="modal" />
-              <div className="mt-4 text-center small border-top pt-3">
-                <span className="text-muted">{t('auth.already_have_account')}</span>
-                <Button
-                  variant="link"
-                  className="p-0 mb-1 fw-bold text-decoration-none text-primary"
+              <div className="auth-modal__switch">
+                <span className="auth-modal__switch-label">{t('auth.already_have_account')}</span>
+                {' '}
+                <button
+                  type="button"
+                  className="ui-btn--link auth-modal__switch-link"
                   onClick={() => setMode('login')}
                 >
                   {t('auth.login_link')}
-                </Button>
+                </button>
               </div>
             </>
           )}

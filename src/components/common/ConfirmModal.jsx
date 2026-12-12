@@ -1,5 +1,4 @@
 import React from 'react';
-import { Button } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumModal from './ForumModal';
 
@@ -23,24 +22,24 @@ const ConfirmModal = ({
 
   const footer = (
     <>
-      <Button
-        variant="link"
-        className="text-decoration-none text-muted fw-bold me-2"
+      <button
+        type="button"
+        className="ui-btn ui-btn--link confirm-modal__cancel"
         onClick={onHide}
       >
         {cancelText || t('common.cancel') || 'Cancel'}
-      </Button>
+      </button>
       {!hideConfirm && (
-        <Button
-          variant={variant}
-          className="px-4 fw-bold shadow-sm"
+        <button
+          type="button"
+          className={`ui-btn ${variant === 'danger' ? 'ui-btn--outline-danger' : 'ui-btn--primary'} confirm-modal__confirm`}
           onClick={() => {
             onConfirm();
             onHide();
           }}
         >
           {confirmText || t('common.confirm') || 'Confirm'}
-        </Button>
+        </button>
       )}
     </>
   );
@@ -53,7 +52,7 @@ const ConfirmModal = ({
       footer={footer}
       className="premium-modal confirm-modal"
     >
-      <p className="mb-0 text-muted">
+      <p className="confirm-modal__message">
         {message || t('common.confirm_message') || 'Are you sure you want to proceed?'}
       </p>
       {children}

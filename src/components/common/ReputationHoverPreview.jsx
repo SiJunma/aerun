@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Overlay, Popover, Badge } from 'react-bootstrap';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { MessageSquare } from 'lucide-react';
 import { fetchPostVoters } from '../../api/reputation';
@@ -90,88 +90,120 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
     };
   }, []);
 
+  // Positioned popover: anchored to the trigger's rect, flipped below
+  // when there is no room above (the old Overlay placement="top" flip).
+  // Rendered in a portal so a clipping ancestor cannot cut it off.
+  // (Hooks live above the disabled early-return — rules of hooks.)
+  const [placement, setPlacement] = useState('top');
+  const [anchor, setAnchor] = useState(null);
+
+  useEffect(() => {
+    if (!show || !triggerRef.current) {
+      setAnchor(null);
+      return undefined;
+    }
+    const update = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const place = rect.top < 220 ? 'bottom' : 'top';
+      setPlacement(place);
+      setAnchor({ left: rect.left + rect.width / 2, top: place === 'top' ? rect.top : rect.bottom });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [show]);
+
   if (disabled) return children;
 
-  const popover = (
-    <Popover
+  const popover = show && anchor ? (
+    <div
       id={`rep-preview-${postId}`}
       className="rep-preview-popover"
+      data-placement={placement}
+      style={{
+        left: anchor.left,
+        top: anchor.top,
+        transform: placement === 'top' ? 'translate(-50%, calc(-100% - 10px))' : 'translate(-50%, 10px)',
+      }}
       onMouseEnter={keepOpen}
       onMouseLeave={handleMouseLeave}
     >
-      <Popover.Body className="p-0">
-        <div className="rep-preview-inner">
-          {loading && (
-            <div className="rep-preview-status text-muted small">
-              {t('reputation.loading')}
-            </div>
-          )}
+      <span className="rep-preview-popover__arrow" aria-hidden="true" />
+      <div className="rep-preview-inner">
+        {loading && (
+          <div className="rep-preview-status">
+            {t('reputation.loading')}
+          </div>
+        )}
 
-          {!loading && error && (
-            <div className="rep-preview-status text-muted small">
-              {t('reputation.load_error')}
-            </div>
-          )}
+        {!loading && error && (
+          <div className="rep-preview-status">
+            {t('reputation.load_error')}
+          </div>
+        )}
 
-          {!loading && !error && voters !== null && voters.length === 0 && (
-            <div className="rep-preview-status text-muted small">
-              {t('reputation.none')}
-            </div>
-          )}
+        {!loading && !error && voters !== null && voters.length === 0 && (
+          <div className="rep-preview-status">
+            {t('reputation.none')}
+          </div>
+        )}
 
-          {!loading && !error && voters && voters.length > 0 && (
-            <>
-              <div className="rep-preview-title small text-muted px-3 pt-2 pb-1">
-                {t('reputation.voted')}
-              </div>
-              <ul className="rep-preview-list">
-                {voters.map((v, i) => (
-                  <li key={v.voter_id ?? `anon-${i}`} className="rep-preview-item">
-                    <Badge
-                      bg={v.value > 0 ? 'success' : 'danger'}
-                      className="rep-preview-badge"
-                    >
-                      {v.value > 0 ? '+1' : '−1'}
-                    </Badge>
-                    {v.voter_id ? (
-                      <div className="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+        {!loading && !error && voters && voters.length > 0 && (
+          <>
+            <div className="rep-preview-title">
+              {t('reputation.voted')}
+            </div>
+            <ul className="rep-preview-list">
+              {voters.map((v, i) => (
+                <li key={v.voter_id ?? `anon-${i}`} className="rep-preview-item">
+                  <span
+                    className={`rep-preview-badge ${v.value > 0 ? 'rep-preview-badge--success' : 'rep-preview-badge--danger'}`}
+                  >
+                    {v.value > 0 ? '+1' : '−1'}
+                  </span>
+                  {v.voter_id ? (
+                    <div className="rep-preview-name-row">
+                      <Link
+                        to={`/profile/${v.voter_id}`}
+                        className="rep-preview-name"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {v.voter_nickname || v.voter_id}
+                      </Link>
+                      {targetUid && user && (
                         <Link
-                          to={`/profile/${v.voter_id}`}
-                          className="rep-preview-name"
+                          to={`/profile/${targetUid}?tab=reputation&log=${v.voter_id}_post_${postId}`}
+                          className="rep-preview-detail-link"
+                          title={t('reputation.view_comment')}
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {v.voter_nickname || v.voter_id}
+                          <MessageSquare size={12} aria-hidden="true" />
                         </Link>
-                        {targetUid && user && (
-                          <Link
-                            to={`/profile/${targetUid}?tab=reputation&log=${v.voter_id}_post_${postId}`}
-                            className="rep-preview-detail-link ms-auto"
-                            title={t('reputation.view_comment')}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <MessageSquare size={12} />
-                          </Link>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="rep-preview-name text-muted">
-                        {t('reputation.anonymous')}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {total > voters.length && (
-                <div className="rep-preview-more small text-muted px-3 pb-2 pt-1 border-top mt-1">
-                  {t('reputation.more', { count: total - voters.length })}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </Popover.Body>
-    </Popover>
-  );
+                      )}
+                    </div>
+                  ) : (
+                    <span className="rep-preview-name">
+                      {t('reputation.anonymous')}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {total > voters.length && (
+              <div className="rep-preview-more">
+                {t('reputation.more', { count: total - voters.length })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -184,25 +216,7 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
         {children}
       </span>
 
-      <Overlay
-        show={show}
-        target={triggerRef.current}
-        placement="top"
-        flip
-      >
-        {({ placement, arrowProps, show: _show, popper: _popper, ...props }) => {
-          // Prevent React/Popper warning about ref by passing a wrapped overlay element
-          return React.cloneElement(popover, {
-            ...props,
-            arrowProps,
-            placement,
-            style: {
-              ...props.style,
-              position: 'absolute',
-            }
-          });
-        }}
-      </Overlay>
+      {popover ? createPortal(popover, document.body) : null}
     </>
   );
 };

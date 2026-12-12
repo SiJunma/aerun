@@ -4,7 +4,7 @@
 > **Ветка**: `feature/theming`, HEAD `4f4b2ffd` (2026-12-09; 289 коммитов после точки аудита `68bb9bc` от 2026-11-18). Источник правды — ветка на GitHub, а не локальные копии.
 > **Спецификации DOM**: `markdowns/SPEC_forum-index-theme-dom.md`, `markdowns/SPEC_forum-and-members-theme-dom.md`, `markdowns/SPEC_forum-topic-view-theme-dom.md`, `markdowns/SPEC_REFACTOR_ADMIN_PAGE_ARCHITECTURE.md`, `markdowns/SPEC_REFACTOR_PROFILE_PAGE_ARCHITECTURE.md`.
 >
-> **⚠️ Статус на 2026-12-09: темизация НЕ закончена, но существенно продвинулась.** Спринты A, I выполнены целиком; B — почти; D и G — частично; F — в основном (state pages + gate-воркстрим). Не начаты C, E, H (кроме DesignsTab) и J. Актуализация 2026-12-09 — подраздел «Актуализация 2026-12-09» в «Журнале» ниже; статусы также проставлены на месте в разделах спринтов A–J. Аудиты 2026-11-17/18 сохранены как история и supersede-ятся актуализацией. (Историческая запись от 2026-11-25: в `main` влито промежуточное состояние, мерж `588f511`.)
+> **⚠️ Статус на 2026-12-11 (актуализация ниже): темизация НЕ закончена, но вся не-админская поверхность теперь на `.ui-*`.** Спринты A, C, E, I выполнены целиком; B закрыт (`ForumModal` — нативный портал, бейджи на `.role-badge`); D закрыт (Notifications + DraftsPage — последний `[data-theme]` в `drafts.css` ушёл в токен `--drafts-back-hover-text`); F закрыт (`ForgotPasswordForm` + `AuthModal` + logout-модалки); G — точечно закрыт (RichEditor/SmilesPicker `.form-*` → `.editor-input/.editor-select`, BBCode инлайн-данные пользователя остались по дизайну спринта). **Осталось: H (админка — последняя) и J (снятие Bootstrap после H).** Не-админских react-bootstrap импортов не осталось; гейт `check-shared-surfaces` пинит модальное ядро/баннеры/ErrorCard/Toast. Актуализация 2026-12-11 — подраздел «Актуализация 2026-12-11» в «Журнале» ниже; статусы также проставлены на месте в разделах спринтов A–J. Аудиты 2026-11-17/18 и актуализация 2026-12-09 сохранены как история и supersede-ятся актуализацией от 2026-12-11. (Историческая запись от 2026-11-25: в `main` влито промежуточное состояние, мерж `588f511`.)
 
 ---
 
@@ -274,19 +274,14 @@ Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) �
 | Пустое состояние | `ForumEmptyState.jsx` → `.ui-empty-state*` (`ui.css`, с 2026-12-10) | 10 страниц-потребителей (`MainPage`, `CategoryPage`, `ActiveTopicsPage`, `NewRepliesPage`, `SubscriptionsPage`, `DraftsPage`, `NotificationsPage`, `ProfilePage` + профильные табы) | Нативная разметка, 0 react-bootstrap / 0 утилит (пинит `check-shared-ui-components` + `check-forum-empty-state`); списочные страницы передают `className="forum-view-empty-state"`. |
 | BBCode / RichEditor | `BBCode.jsx`, `RichEditor.jsx` | Посты, композер ответа, редактор поста, форма новой темы | Отдельный воркстрим, не «перевести в классы 1:1»: часть инлайн-стилей — данные пользователя (`[color]`, `[size]`, параметры `[table]`/`[td]`, свотчи палитры, динамическая ширина), часть Bootstrap-утилит (92 в `BBCode.jsx`) — в рендере пользовательского контента, снятие `bootstrap.min.css` сломает посты, пока они не заменены. |
 
-#### Порядок следующих шагов (обновлено 2026-12-10)
+#### Порядок следующих шагов (обновлено 2026-12-11)
 
-> **⚠️ supersede**: порядок ниже заменяет список от 2026-11-17 (он сохранён в git-истории). Фактическое состояние спринтов см. в «Актуализации 2026-12-09» + журнале 2026-12-10 ниже.
+> **⚠️ supersede**: порядок ниже заменяет список от 2026-12-10. Фактическое состояние — «Актуализация 2026-12-11» ниже.
 
-1. **Спринт C** — MembersPage (+ `MembersRowSkeleton`, таблица → грид).
-2. **Спринт E** — DirectMessages + MessagesPage.
-3. **DraftsPage** (остаток D).
-4. **Хвосты B/F** — `ForumModal` (последним осознанно), бейджи (`Badge`), `ForgotPasswordForm`, `AuthModal`, logout-модалки; п.5 Спринта A (пагинация категории) + мёртвый `.forum-item--topic`. (`ForumEmptyState` и `ForumTabs` закрыты 2026-12-10 — см. журнал ниже.)
-5. **Спринт G (точечно)** — BBCode инлайн-данные пользователя, RichEditor `.form-control/.form-select` имена; массовой миграции не делать.
-6. **Спринт H** — AdminPage: 5 таблиц → гриды по одной, табы-users/roles/categories/audit/settings/email-templates, `EmailTemplatesSettings`, `TransferRootModal`, `AdminSidebar` RB-`Offcanvas/Tooltip` — в конце; заодно новые долги `AdminSecretsSettings`, `AuditDetailsModal`, `SkeletonDebugPage`.
-7. **Спринт J** — снятие Bootstrap (`bootstrap.min.css` из `main.jsx`, `bootstrap`/`react-bootstrap` из зависимостей) + финальная проверка.
+1. **Спринт H** — AdminPage: 5 таблиц → гриды по одной, табы-users/roles/categories/audit/settings/email-templates, `EmailTemplatesSettings`, `TransferRootModal`, `AdminSidebar` RB-`Offcanvas/Tooltip` — в конце; заодно новые долги `AdminSecretsSettings`, `AuditDetailsModal`, `SkeletonDebugPage`. **Админка — последняя по решению владельца.**
+2. **Спринт J** — снятие Bootstrap (`bootstrap.min.css` из `main.jsx`, `bootstrap`/`react-bootstrap` из зависимостей) + финальная проверка. До J не снимать: админка ещё на react-bootstrap, а `BBCode` рендерит пользовательский контент.
 
-Спринты A и I закрыты; I был выполнен вне очереди 2026-12-05, DesignsTab внутри H — тоже вне очереди.
+Спринты A, B, C, D, E, F, G (точечно) и I закрыты; I был выполнен вне очереди 2026-12-05, DesignsTab внутри H — тоже вне очереди. Не-админский остаток на 2026-12-11: только легитимные динамики (BBCode инлайн-данные пользователя, `ForumBackground` opacity, `Skeleton` размер, `AvatarUploader` CSS-var размера аватара, якорь поповера репутации).
 
 Цифры остатка выше (аудиты 2026-11-17/18) — история. Актуальный пересчёт — «Актуализация 2026-12-09» (HEAD `4f4b2ffd`).
 
@@ -304,6 +299,23 @@ Layout-таблицы (`<Table>` из react-bootstrap и голые `<table>`) �
 3. Статус тестов: на момент актуализации 2026-12-09 полный прогон НЕ выполнялся (только статический пересчёт остатка) — первый шаг следующей сессии: `npm run build` + `npm test` и зафиксировать результат здесь. Последняя зафиксированная в документе точка — HEAD `68bb9bc`: build OK, 88 OK, lint 0 ошибок / 15 предсуществующих предупреждений. Учти: в `npm test` с тех пор добавлены проверки `check-shared-ui-components.mjs` (запрет react-bootstrap/инлайн-стилей/Bootstrap-утилит в новом UI) и `check-no-raw-modal.mjs`.
 4. Перед чисткой `index.css` — `grep` по `src --include='*.jsx'`: `.forum-table*` и `.empty-state-*` пересекаются с немигрированными страницами; файл до сих пор ~4981 строка, ~283 строки с hex.
 5. Новые токены — только `theme-variables.css`, новые правила — только `src/styles/*.css`; `grep -n '!important' src/styles/*.css` должен давать только комментарии.
+
+#### Актуализация 2026-12-11 (HEAD `1fa2aab4` + незакоммиченная работа спринта)
+
+Сверено с кодом (аудит `scripts/audit-theme-debt.mjs` — разовый, ложные срабатывания на своих классах вида `.page-link`/`.ui-*` вычитаются вручную). Реальных не-админских react-bootstrap импортов **не осталось** (кроме комментариев); `style={{` в не-админке — только BBCode данные пользователя + легитимные динамики. `bootstrap.min.css` по-прежнему в `main.jsx` — до Спринта J не снимать.
+
+| Спринт | Статус 2026-12-11 | Что сделано |
+|---|---|---|
+| **A** (топик) | **ВЫПОЛНЕН** | как в актуализации 2026-12-09 |
+| **B** (общие атомы) | **ВЫПОЛНЕН** | `ForumModal` переписан на нативный портал (`.ui-modal*`, `shared-surfaces.css`, тот же публичный API; admin-потребители не тронуты); `ForumRoleBadge`/`ForumCharacterBadge` на `.role-badge` + CSS-тултип `.ui-tooltip`; `ToastProvider` — нативный стек `.ui-toast*`; `ErrorCard` — `.error-card*` без `Card/Collapse`; баннеры (connection/email) и `AvatarUploader` — нативные на токенах. Гейт `check-shared-surfaces`. |
+| **C** (MembersPage) | **ВЫПОЛНЕН** | грид + `check-members-page` (был сделан раньше актуализации 2026-12-09) |
+| **D** (Notifications/Drafts/TopicForm) | **ВЫПОЛНЕН** | Notifications — `d70351bf`; DraftsPage — на `.drafts-*`, последний `[data-theme='dark']` оверрайд кнопки ушёл в токен `--drafts-back-hover-text` |
+| **E** (DM) | **ВЫПОЛНЕН** | `1fa2aab4` (Sprint E) + мобильное/ui правки |
+| **F** (Auth + служебные) | **ВЫПОЛНЕН** | `ForgotPasswordForm` на `.ui-form`/`.ui-notice`; `AuthModal` без RB `Button`; logout-модалки (Banned/Deleted/Maintenance) на `.logout-modal*`; `ConfirmModal` на `.ui-btn` |
+| **G** (BBCode/RichEditor) | **ТОЧЕЧНО ВЫПОЛНЕН** | RichEditor/SmilesPicker: `.form-control/.form-select` → `.editor-input/.editor-select` (+ `.editor-input--sm`); BBCode инлайн-стили `[color]/[size]/[table]` — данные пользователя, по дизайну спринта остаются |
+| **H** (Admin) | **НЕ НАЧАТ**, кроме DesignsTab | осознанно последним (решение владельца). `ForumModal` уже нативный — админка получает его бесплатно; остаток внутри админки прежний |
+| **I** (Profile) | **ВЫПОЛНЕН ВНЕ ОЧЕРЕДИ** | как в актуализации 2026-12-09 |
+| **J** (снятие Bootstrap) | **НЕ НАЧАТ** | после H |
 
 #### Актуализация 2026-12-09 (HEAD `4f4b2ffd`)
 

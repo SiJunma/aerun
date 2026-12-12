@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Card, Button, Collapse } from 'react-bootstrap';
 import { AlertTriangle, WifiOff, RefreshCw, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 
@@ -41,7 +40,7 @@ const ErrorCard = ({
   // already has the server's explanation, and dumping the stack trace is
   // noise, not help.
   hideTechnicalDetails = false,
-  className = 'my-4'
+  className = ''
 }) => {
   const { t } = useI18n();
   const [showDetails, setShowDetails] = useState(false);
@@ -82,82 +81,77 @@ const ErrorCard = ({
   };
 
   return (
-    <Card className={`border-0 shadow-sm ${className}`} style={{ background: 'var(--card-bg)', overflow: 'hidden' }}>
-      <div style={{ height: '4px', background: 'var(--bs-danger, #dc3545)' }} />
-      <Card.Body className="p-4 text-center">
-        <div className="mb-3 d-inline-flex p-3 rounded-circle" style={{ background: 'rgba(220, 53, 69, 0.1)', color: 'var(--bs-danger, #dc3545)' }}>
-          {isNetwork ? <WifiOff size={36} /> : <AlertTriangle size={36} />}
+    <section className={`ui-card error-card ${className}`.trim()} aria-label={title || defaultTitle}>
+      <div className="error-card__accent" aria-hidden="true" />
+      <div className="error-card__body">
+        <div className="error-card__icon">
+          {isNetwork ? <WifiOff size={36} aria-hidden="true" /> : <AlertTriangle size={36} aria-hidden="true" />}
         </div>
 
-        <h5 className="fw-bold mb-2">{title || defaultTitle}</h5>
-        <p className="text-muted mb-4 mx-auto" style={{ maxWidth: '600px', fontSize: '0.95rem', lineHeight: '1.5' }}>
+        <h5 className="error-card__title">{title || defaultTitle}</h5>
+        <p className="error-card__message">
           {message || defaultMessage}
         </p>
 
-        <div className="d-flex flex-wrap justify-content-center gap-2 mb-3">
+        <div className="error-card__actions">
           {onRetry && (
-            <Button variant="primary" onClick={onRetry} className="d-flex align-items-center gap-2 px-3">
-              <RefreshCw size={16} />
+            <button type="button" className="ui-btn ui-btn--primary" onClick={onRetry}>
+              <RefreshCw size={16} aria-hidden="true" />
               {t('error.retry')}
-            </Button>
+            </button>
           )}
-          <Button
-            variant="outline-secondary"
+          <button
+            type="button"
+            className="ui-btn ui-btn--outline-secondary"
             onClick={() => window.location.reload()}
-            className="d-flex align-items-center gap-2 px-3"
           >
             {t('error.reload_page')}
-          </Button>
+          </button>
           {!hideTechnicalDetails && errorString && (
-            <Button
-              variant="outline-danger"
-              size="sm"
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-danger ui-btn--sm"
               onClick={() => setShowDetails(!showDetails)}
-              className="d-flex align-items-center gap-1"
+              aria-expanded={showDetails}
             >
               {t('error.technical_details')}
-              {showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </Button>
+              {showDetails ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            </button>
           )}
         </div>
 
-        {!hideTechnicalDetails && errorString && (
-          <Collapse in={showDetails}>
-            <div className="mt-3 text-start mx-auto" style={{ maxWidth: '700px' }}>
-              <div className="p-3 rounded" style={{ background: 'var(--block-bg, rgba(0,0,0,0.1))', border: '1px solid var(--border-color)', fontSize: '0.8rem', fontFamily: 'monospace' }}>
-                <div className="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
-                  <span className="text-muted fw-bold">
-                    {t('error.error_report')}
-                  </span>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={handleCopy}
-                    className="p-0 text-decoration-none d-flex align-items-center gap-1"
-                  >
-                    {copied ? (
-                      <>
-                        <Check size={14} className="text-success" />
-                        <span className="text-success">{t('error.copied')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={14} />
-                        <span>{t('error.copy')}</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-                <div className="text-danger mb-1 fw-bold">{error?.message || errorString.split('\n')[0]}</div>
-                <div className="text-muted" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '150px', overflowY: 'auto' }}>
-                  {errorString}
-                </div>
-              </div>
+        {!hideTechnicalDetails && errorString && showDetails && (
+          <div className="error-card__details">
+            <div className="error-card__details-head">
+              <span className="error-card__details-label">
+                {t('error.error_report')}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className={`error-card__copy-btn ${copied ? 'is-copied' : ''}`.trim()}
+              >
+                {copied ? (
+                  <>
+                    <Check size={14} aria-hidden="true" />
+                    <span>{t('error.copied')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={14} aria-hidden="true" />
+                    <span>{t('error.copy')}</span>
+                  </>
+                )}
+              </button>
             </div>
-          </Collapse>
+            <div className="error-card__details-msg">{error?.message || errorString.split('\n')[0]}</div>
+            <div className="error-card__details-text">
+              {errorString}
+            </div>
+          </div>
         )}
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   );
 };
 

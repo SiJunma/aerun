@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { Image as BSImage, Button, Form, InputGroup } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { identityAvatar } from '../../utils/identity';
@@ -208,24 +207,21 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
   };
 
   return (
-    <div className="d-flex flex-column align-items-start gap-2 mb-2">
-      {label && <div className="fw-bold small">{label}</div>}
+    <div className="avatar-uploader" style={{ '--avatar-uploader-size': `${size}px` }}>
+      {label && <div className="avatar-uploader__label">{label}</div>}
 
       {/* Preview */}
-      <div className="position-relative" style={{ width: size, height: size }}>
+      <div className="avatar-uploader__preview">
         {uploading ? (
-          <div
-            className="d-flex flex-column align-items-center justify-content-center rounded-circle bg-secondary text-white"
-            style={{ width: size, height: size, fontSize: '0.7rem' }}
-          >
+          <div className="avatar-uploader__progress">
             <ForumSpinner size="sm" className="forum-spinner--gap-bottom" />
             {progress}%
           </div>
         ) : (
-          <BSImage
+          <img
             src={displaySrc}
-            roundedCircle
-            style={{ width: size, height: size, objectFit: 'cover' }}
+            alt=""
+            className="avatar-uploader__img"
             onError={(e) => { e.target.onerror = null; e.target.src = placeholderSrc; }}
           />
         )}
@@ -234,35 +230,35 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
       {/* Controls */}
       {mode === 'preview' && !disabled && (
         <>
-          <div className="d-flex gap-2">
+          <div className="avatar-uploader__controls">
             {canUpload && isStorageEnabled && (
-              <Button
-                variant="outline-secondary"
-                size="sm"
+              <button
+                type="button"
+                className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
               >
                 📁 {t('profile.upload_file')}
-              </Button>
+              </button>
             )}
-            <Button
-              variant="outline-secondary"
-              size="sm"
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-secondary ui-btn--sm"
               disabled={uploading}
               onClick={() => { setUrlInput(value || ''); setMode('url'); }}
             >
               🔗 {t('profile.by_url')}
-            </Button>
+            </button>
           </div>
           {canUpload && (
-            <div className="text-muted" style={{ fontSize: '0.7rem', opacity: 0.8 }}>
+            <div className="avatar-uploader__help">
               {t('profile.avatar_help', { size: 2 })}
             </div>
           )}
           {stagedPreview && typeof onClearStaged === 'function' && (
             <button
               type="button"
-              className="btn btn-link btn-sm p-0 text-danger"
+              className="avatar-uploader__clear"
               onClick={onClearStaged}
             >
               {t('profile.avatar_staged_cancel')}
@@ -272,23 +268,24 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
       )}
 
       {mode === 'url' && (
-        <div className="d-flex flex-column gap-2 w-100" style={{ maxWidth: 360 }}>
-          <Form.Control
+        <div className="avatar-uploader__url">
+          <input
             type="url"
             value={urlInput}
             autoFocus
             placeholder="https://..."
             onChange={(e) => setUrlInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleUrlConfirm(); if (e.key === 'Escape') setMode('preview'); }}
-            className="form-control-sm"
+            className="ui-form__control"
+            aria-label="https://..."
           />
-          <div className="d-flex gap-2">
-            <Button variant="primary" size="sm" onClick={handleUrlConfirm} className="px-3">
+          <div className="avatar-uploader__url-actions">
+            <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={handleUrlConfirm}>
               OK
-            </Button>
-            <Button variant="outline-secondary" size="sm" onClick={() => setMode('preview')} className="px-3">
+            </button>
+            <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => setMode('preview')}>
               {t('common.cancel') || '✕'}
-            </Button>
+            </button>
           </div>
         </div>
       )}
@@ -298,11 +295,11 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
         ref={fileInputRef}
         type="file"
         accept={allowGifs ? "image/png, image/jpeg, image/webp, image/gif" : "image/png, image/jpeg, image/webp"}
-        style={{ display: 'none' }}
+        className="avatar-uploader__file"
         onChange={handleFileChange}
       />
 
-      {error && <div className="text-danger small">{error}</div>}
+      {error && <div className="avatar-uploader__error" role="alert">{error}</div>}
     </div>
   );
 };

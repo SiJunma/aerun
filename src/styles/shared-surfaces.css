@@ -1,0 +1,1572 @@
+/* ── Shared surfaces: the modal core and the global banners ──────────────── */
+/* ForumModal's native shell (.ui-modal*), the connection / email banners,
+   ErrorCard and the toast stack — everything every page mounts through
+   ForumModal and the global chrome. The geometry is the old Bootstrap
+   .premium-modal look as actually rendered (index.css), moved 1:1; the
+   colours read the --modal-, --connection-banner-, --email-banner-,
+   --error-card- and --toast- tokens (theme-variables.css), so a custom
+   design recolours them all from there and no per-theme selector
+   lives here. Loaded after ui.css (main.jsx): the .ui-btn delta rules
+   below (logout close button, confirm footer) win by order. */
+
+/* ── Modal core (ForumModal) ─────────────────────────────────────────────── */
+/* The stuck-modal class is impossible by construction: ForumModal returns
+   null when closed, so there is no exit transition to interrupt and no
+   leftover node to swallow clicks (see ForumModal.jsx). The backdrop is
+   the dialog's own dim layer; a click on it (not on the dialog) closes —
+   Bootstrap's backdrop behaviour — except the static variant. */
+
+.ui-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  outline: 0;
+}
+
+.ui-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--modal-backdrop-bg);
+  /* No backdrop blur: the old Bootstrap backdrop was a plain dim
+     (index.css .confirm-modal-backdrop carried blur(8px) over it, but
+     the rendered screenshot contract is the flat dim — owner call
+     2026-12-11: blur was never asked for and reads as a regression). */
+}
+
+.ui-modal--centered {
+  align-items: center;
+}
+
+.ui-modal__dialog {
+  position: relative;
+  z-index: 1;
+  /* Bootstrap's modal-dialog: width 100% up to the size cap — the width
+     comes from the size variant below, never from the content, so a
+     short form does not shrink the dialog (screenshot 2026-12-11). */
+  width: 100%;
+  max-width: calc(100% - 3.5rem);
+  margin: 1.75rem auto;
+  pointer-events: none;
+}
+
+.ui-modal--centered .ui-modal__dialog {
+  min-height: calc(100% - 3.5rem);
+  display: flex;
+  align-items: center;
+}
+
+/* Size variants carry the WIDTH (Bootstrap: .modal-sm 300px,
+   default/md 500px, lg 800px, xl 1140px), each capped by the viewport
+   gutter from the base rule. The no-size default is the Bootstrap
+   default dialog size (500px) — RichEditor's editor modals pass no
+   size and rendered at exactly this width before the migration. */
+.ui-modal__dialog--sm {
+  max-width: min(300px, calc(100% - 3.5rem));
+}
+
+.ui-modal__dialog--md {
+  max-width: min(500px, calc(100% - 3.5rem));
+}
+
+.ui-modal__dialog--lg {
+  max-width: min(800px, calc(100% - 3.5rem));
+}
+
+.ui-modal__dialog--xl {
+  max-width: min(1140px, calc(100% - 3.5rem));
+}
+
+.ui-modal__dialog:not([class*='ui-modal__dialog--']) {
+  max-width: min(500px, calc(100% - 3.5rem));
+}
+
+.ui-modal__dialog--fullscreen {
+  width: 100vw;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+}
+.ui-modal__content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  pointer-events: auto;
+  background-color: var(--modal-content-bg);
+  background-clip: padding-box;
+  border: 1px solid var(--border-color);
+  border-radius: var(--card-radius);
+  box-shadow: var(--modal-content-shadow);
+  color: var(--text-color);
+  overflow: hidden;
+  outline: 0;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  /* Enter: fade + slight rise/scale on open (was .forum-modal-enter in
+     index.css). No exit animation — the modal unmounts synchronously. */
+  animation: ui-modal-enter var(--motion-duration-medium, 300ms) var(--motion-easing, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+@keyframes ui-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ui-modal__dialog--fullscreen .ui-modal__content {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.ui-modal__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.25rem;
+  background-color: transparent;
+  border-bottom: 1px solid var(--border-color);
+  border-top-left-radius: var(--card-radius);
+  border-top-right-radius: var(--card-radius);
+}
+
+.ui-modal__header--borderless {
+  border-bottom: 0;
+}
+
+.ui-modal__title {
+  margin-bottom: 0;
+  color: var(--text-color);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ui-modal__title--bold {
+  font-weight: 700;
+}
+
+.ui-modal__close-btn {
+  box-sizing: content-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  padding: 0.25em;
+  margin: -0.25em -0.25em -0.25em auto;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-color);
+  background: transparent;
+  border: 0;
+  border-radius: var(--btn-radius, 6px);
+  opacity: 0.75;
+  cursor: pointer;
+  filter: var(--theme-invert, none);
+}
+
+.ui-modal__close-btn svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ui-modal__close-btn:hover {
+  opacity: 1;
+}
+
+.ui-modal__close-btn:focus-visible {
+  opacity: 1;
+  outline: 0;
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+.ui-modal__body {
+  position: relative;
+  flex: 1 1 auto;
+  padding: 1.25rem;
+  background-color: transparent;
+}
+
+/* Bootstrap .p-4 (1.5rem) — the ForumModal historical default; the
+   premium block's 1.25rem base above was the rendered padding, so the
+   roomy variant is the opt-in. */
+.ui-modal__body--roomy {
+  padding: 1.5rem;
+}
+
+.ui-modal__body--zero {
+  padding: 0;
+}
+
+.ui-modal__footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  background-color: var(--modal-footer-bg);
+  border-top: 1px solid var(--border-color);
+  border-bottom-right-radius: var(--card-radius);
+  border-bottom-left-radius: var(--card-radius);
+}
+
+.ui-modal__footer--borderless {
+  border-top: 0;
+}
+
+/* The old .premium-modal .btn-primary/.btn-danger hover lift. */
+.ui-modal .ui-btn--primary,
+.ui-modal .ui-btn--danger {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ui-modal .ui-btn--primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+}
+
+/* role="dialog" subtree content must be clickable (dialog layer is
+   pointer-events:none so the backdrop receives its own clicks). */
+.ui-modal__dialog [role='dialog'] {
+  pointer-events: auto;
+}
+
+/* ── Modal inner card (profile vote editor, shared) ──────────────────────── */
+
+.modal-inner-card {
+  padding: 1rem;
+  background-color: var(--modal-inner-card-bg);
+  border: 1px solid var(--modal-inner-card-border);
+  border-radius: var(--card-radius);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+/* ── Logout explanation modals (Banned / Deleted / Maintenance) ──────────── */
+/* The icon disc + centred copy + one centred close column (was d-grid
+   gap-2 col-md-8 mx-auto: single column, 2⁄3 width at ≥768px). Icon hues
+   are the old inline literals per modal, now disc variants. */
+
+.logout-modal {
+  text-align: center;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.logout-modal__icon {
+  display: inline-flex;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  border-radius: 50%;
+  border: 2px solid;
+}
+
+.logout-modal__icon--danger {
+  background: rgba(220, 53, 69, 0.1);
+  border-color: rgba(220, 53, 69, 0.2);
+  color: var(--btn-danger, #dc3545);
+}
+
+.logout-modal__icon--muted {
+  background: rgba(108, 117, 125, 0.1);
+  border-color: rgba(108, 117, 125, 0.2);
+  color: var(--secondary-color);
+}
+
+.logout-modal__icon--warning {
+  background: rgba(255, 193, 7, 0.1);
+  border-color: rgba(255, 193, 7, 0.2);
+  color: var(--topic-pinned-color, #f59e0b);
+}
+
+.logout-modal__message {
+  font-size: 1.25rem;
+  margin-bottom: 1.5rem;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.logout-modal__reason {
+  margin-bottom: 0.5rem;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.logout-modal__until {
+  margin-bottom: 1.5rem;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  color: var(--secondary-color);
+}
+
+.logout-modal__actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (min-width: 768px) {
+  .logout-modal__actions {
+    width: 66.66667%;
+  }
+}
+
+.logout-modal__close {
+  font-weight: 700;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+/* ── ConfirmModal ────────────────────────────────────────────────────────── */
+
+.confirm-modal__cancel {
+  font-weight: 700;
+  color: var(--secondary-color);
+  margin-right: 0.5rem;
+}
+
+.confirm-modal__cancel.ui-btn--link:hover,
+.confirm-modal__cancel.ui-btn--link:focus-visible {
+  color: var(--text-color);
+}
+
+.confirm-modal__confirm {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+  font-weight: 700;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.confirm-modal__message {
+  margin-bottom: 0;
+  color: var(--secondary-color);
+}
+
+/* ── AuthModal mode-switch links + hint block ────────────────────────────── */
+
+/* Was Bootstrap px-4 pb-4 pt-0 on the modal body (1.5rem sides/bottom,
+   no top inset — the close button sits next to the title). */
+.auth-modal__body {
+  padding: 0 1.5rem 1.5rem;
+}
+
+.auth-modal__switch {
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.auth-modal__switch-label {
+  color: var(--secondary-color);
+}
+
+.auth-modal__switch-link {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+  color: var(--content-link-color);
+  text-decoration: none;
+}
+
+.auth-modal__switch-link:hover {
+  color: var(--primary-color);
+}
+
+/* ── ForgotPasswordForm (inside AuthModal / gate pages) ──────────────────── */
+
+.forgot-password__title {
+  margin-bottom: 1.5rem;
+  text-align: center;
+}
+
+.forgot-password__desc {
+  text-align: center;
+  color: var(--secondary-color);
+  margin-bottom: 1.5rem;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.forgot-password__notice {
+  margin-bottom: 1.5rem;
+  font-weight: 700;
+}
+
+.forgot-password__group {
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+
+.forgot-password__submit {
+  width: 100%;
+  margin-bottom: 0.75rem;
+  font-weight: 700;
+}
+
+.forgot-password__back {
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.forgot-password__back-link {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.forgot-password__back-link:hover {
+  color: var(--text-color);
+}
+/* ── MoveTopicsModal / MovePostsModal ────────────────────────────────────── */
+
+.move-modal__text {
+  margin-bottom: 1rem;
+}
+
+.move-modal__select {
+  margin-bottom: 0.5rem;
+}
+
+.move-posts {
+  margin-bottom: 1.5rem;
+}
+
+.move-posts__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.move-posts__heading {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.move-posts__badge.ui-badge--inline {
+  margin-left: 0.5rem;
+  font-size: 0.7rem;
+}
+
+/* The select-page link: Bootstrap .btn-link as rendered in index.css
+   (--link-color, undecorated). */
+.move-posts__toggle-page {
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--link-color);
+  text-decoration: none;
+}
+
+.move-posts__toggle-page:hover {
+  color: var(--primary-color);
+}
+
+.move-posts__list {
+  max-height: 350px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--btn-radius, 6px);
+}
+
+.move-posts__empty {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.move-post-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.12s ease;
+  user-select: none;
+  cursor: pointer;
+}
+
+.move-post-row:last-child {
+  border-bottom: none;
+}
+
+.move-post-row:not(.move-post-row--disabled):hover {
+  background-color: var(--move-post-hover-bg);
+}
+
+.move-post-row--selected {
+  background-color: var(--move-post-selected-bg);
+  border-left: 3px solid var(--move-post-selected-accent);
+}
+
+.move-post-row--disabled {
+  opacity: 0.45;
+}
+
+.move-post-row__check {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.move-post-row__number {
+  flex-shrink: 0;
+  min-width: 36px;
+  padding-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--secondary-color);
+}
+
+.move-post-row__body {
+  flex-grow: 1;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.move-post-row__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.move-post-row__author {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.move-post-row__first {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--topic-pinned-color, #f59e0b);
+}
+
+.move-post-row__preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--secondary-color);
+}
+
+.move-target {
+  margin-top: 0;
+}
+
+.move-target__heading {
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+/* ── UnsentReplyModal + Notice ───────────────────────────────────────────── */
+
+.unsent-reply {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.unsent-reply__intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.unsent-reply__icon {
+  display: inline-flex;
+  padding: 1rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(245, 158, 11, 0.12);
+  border: 2px solid rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+}
+
+.unsent-reply__reason {
+  margin-bottom: 0.5rem;
+}
+
+.unsent-reply__saved {
+  margin-bottom: 0;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+/* user-select is explicit: the member must be able to select the text by
+   hand when the clipboard is refused — the whole point of this block. */
+.unsent-reply__text {
+  max-height: 45vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: rgba(0, 0, 0, 0.04);
+  user-select: text;
+  font-size: 0.95rem;
+  padding: 1rem;
+  border-radius: var(--btn-radius, 6px);
+  margin-bottom: 1rem;
+}
+
+.unsent-reply__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.unsent-reply__close {
+  border-radius: 999px;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.unsent-reply__delete {
+  border-radius: 999px;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.unsent-reply__delete-confirm {
+  border-radius: 999px;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  background-color: var(--btn-danger, #dc3545);
+  border-color: var(--btn-danger, #dc3545);
+  color: var(--btn-danger-hover-text, #ffffff);
+}
+
+.unsent-reply__copy {
+  border-radius: 999px;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.unsent-reply__warning {
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+  font-size: 0.875rem;
+  color: var(--btn-danger, #dc3545);
+  text-align: right;
+}
+
+.unsent-reply__warning svg {
+  margin-right: 0.25rem;
+}
+
+/* The floating notice button (was position-fixed inline + warning pill). */
+.unsent-reply-notice {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 1040;
+}
+
+.unsent-reply-notice__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background-color: #ffc107;
+  border: 1px solid #ffc107;
+  color: #000;
+  font-weight: 500;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.unsent-reply-notice__btn:hover {
+  background-color: #ffca2c;
+  border-color: #ffc720;
+}
+/* ── Connection banner ───────────────────────────────────────────────────── */
+
+.connection-status-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1050;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  background-color: var(--connection-banner-bg);
+  color: var(--connection-banner-text);
+  font-size: 0.9rem;
+  border-bottom: 1px solid var(--connection-banner-border);
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.connection-status-banner__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.connection-status-banner__main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.connection-status-banner__main svg {
+  flex-shrink: 0;
+}
+
+.connection-status-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+/* Bootstrap .btn-light sm with the 0.8rem inline pin, as rendered. */
+.connection-status-banner__reload {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #212529;
+  background-color: #f8f9fa;
+  border: 1px solid #f8f9fa;
+  border-radius: var(--btn-radius, 6px);
+  cursor: pointer;
+}
+
+.connection-status-banner__reload:hover {
+  background-color: #d3d4d5;
+  border-color: #c6c7c8;
+}
+
+.connection-status-banner__dismiss {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--connection-banner-text);
+  opacity: 0.9;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.connection-status-banner__dismiss:hover,
+.connection-status-banner__dismiss:focus-visible {
+  opacity: 1;
+  background-color: var(--connection-banner-dismiss-hover-bg);
+}
+/* ── Email verification banner ───────────────────────────────────────────── */
+/* The full block from index.css (3384-3635), colours tokenised. */
+
+.email-verification-banner-wrapper {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.email-verification-banner {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--btn-radius, 6px);
+  background: var(--email-banner-bg);
+  border: 1px solid var(--email-banner-border);
+  border-left: 4px solid var(--email-banner-accent);
+  box-shadow: var(--email-banner-shadow);
+  -webkit-backdrop-filter: blur(var(--email-banner-blur));
+  backdrop-filter: blur(var(--email-banner-blur));
+  transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+@media (min-width: 768px) {
+  .email-verification-banner {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.email-verification-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.email-verification-icon-box {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background-color: var(--email-banner-icon-bg);
+  color: var(--email-banner-icon-color);
+  border: 1px solid var(--email-banner-icon-border);
+  transition: all 0.25s ease;
+}
+
+.email-verification-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--email-banner-title-color);
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.email-verification-desc {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--email-banner-desc-color);
+  line-height: 1.45;
+}
+
+.email-verification-desc strong {
+  color: var(--email-banner-desc-strong-color);
+  font-weight: 600;
+}
+
+.email-verification-success {
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--email-banner-success-color);
+}
+
+/* The inline danger line under the description (was the Bootstrap
+   Alert py-1 px-2 small mt-2 mb-0 flex row). */
+.email-verification-error {
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.email-verification-error svg {
+  flex-shrink: 0;
+}
+
+.email-verification-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.email-verification-btn-primary.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  border: 0;
+  background-color: var(--email-banner-btn-primary-bg);
+  border-color: var(--email-banner-btn-primary-border);
+  color: var(--email-banner-btn-primary-text);
+  font-weight: 600;
+  transition: all 0.15s ease-in-out;
+}
+
+.email-verification-btn-primary.ui-btn:hover:not(:disabled) {
+  background-color: var(--email-banner-btn-primary-hover-bg);
+  border-color: var(--email-banner-btn-primary-hover-border);
+  color: var(--email-banner-btn-primary-hover-text);
+  transform: translateY(-1px);
+}
+
+.email-verification-btn-primary.ui-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.email-verification-btn-secondary.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+  background-color: var(--email-banner-btn-secondary-bg);
+  border: 1px solid var(--email-banner-btn-secondary-border);
+  color: var(--email-banner-btn-secondary-text);
+  font-weight: 500;
+  transition: all 0.15s ease-in-out;
+}
+
+.email-verification-btn-secondary.ui-btn:hover:not(:disabled) {
+  background-color: var(--email-banner-btn-secondary-hover-bg);
+  border-color: var(--email-banner-btn-secondary-hover-border);
+  color: var(--email-banner-btn-secondary-hover-text);
+  transform: translateY(-1px);
+}
+
+.email-verification-btn-secondary.ui-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+/* Tablet and below (≤991.98px): the two halves stack, buttons keep their
+   natural width — the contract from index.css, kept 1:1. */
+@media (max-width: 991.98px) {
+  .email-verification-banner {
+    align-items: flex-start;
+    gap: 1.25rem;
+  }
+
+  .email-verification-icon-box {
+    flex-shrink: 0;
+  }
+
+  .email-verification-success {
+    align-items: start;
+  }
+
+  .email-verification-success svg {
+    flex-shrink: 0;
+    margin-top: 5px;
+  }
+
+  .email-verification-actions {
+    width: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .email-verification-actions .email-verification-btn-primary,
+  .email-verification-actions .email-verification-btn-secondary {
+    width: auto;
+    max-width: 100%;
+    justify-content: center;
+  }
+
+  .email-verification-actions svg {
+    flex-shrink: 0;
+  }
+}
+
+/* Only on phones (<768px) does the LEFT half itself stack. */
+@media (max-width: 767.98px) {
+  .email-verification-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+}
+
+/* ── ErrorCard ───────────────────────────────────────────────────────────── */
+/* Was a Bootstrap Card + inline styles; the geometry is the card's literal
+   (4px accent bar, centred body, dimmed code box), colours tokenised. */
+
+.error-card {
+  border: 0;
+  overflow: hidden;
+  background: var(--card-bg);
+}
+
+.error-card__accent {
+  height: 4px;
+  background: var(--error-card-accent);
+}
+
+.error-card__body {
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.error-card__icon {
+  display: inline-flex;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border-radius: 50%;
+  background: var(--error-card-icon-bg);
+  color: var(--error-card-accent);
+}
+
+.error-card__title {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.error-card__message {
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-bottom: 1.5rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--secondary-color);
+}
+
+.error-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.error-card__details {
+  max-width: 700px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 1rem;
+  text-align: left;
+  font-size: 0.8rem;
+  font-family: monospace;
+  background: var(--error-card-code-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--btn-radius, 6px);
+  padding: 1rem;
+}
+
+.error-card__details-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.error-card__details-label {
+  color: var(--secondary-color);
+  font-weight: 700;
+}
+
+.error-card__copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--text-color);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.error-card__copy-btn.is-copied {
+  color: var(--success-text, #0f5132);
+}
+
+.error-card__details-msg {
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+  color: var(--btn-danger, #dc3545);
+}
+
+.error-card__details-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 150px;
+  overflow-y: auto;
+  color: var(--secondary-color);
+}
+
+/* ── Toasts ──────────────────────────────────────────────────────────────── */
+
+.ui-toast-stack {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 9999;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(420px, calc(100vw - 2rem));
+}
+
+.ui-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  border: 0;
+  border-left: 4px solid var(--toast-info);
+  border-radius: var(--btn-radius, 6px);
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  animation: toast-enter var(--motion-duration-medium) var(--motion-easing);
+}
+
+.ui-toast--success {
+  border-left-color: var(--toast-success);
+}
+
+.ui-toast--danger {
+  border-left-color: var(--toast-danger);
+}
+
+.ui-toast--warning {
+  border-left-color: var(--toast-warning);
+}
+
+.ui-toast--info {
+  border-left-color: var(--toast-info);
+}
+
+.ui-toast__icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ui-toast__icon--success {
+  color: var(--toast-success);
+}
+
+.ui-toast__icon--danger {
+  color: var(--toast-danger);
+}
+
+.ui-toast__icon--warning {
+  color: var(--toast-warning);
+}
+
+.ui-toast__icon--info {
+  color: var(--toast-info);
+}
+
+.ui-toast__message {
+  flex: 1 1 auto;
+  margin-right: auto;
+  font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--text-color);
+}
+
+.ui-toast__close {
+  display: inline-flex;
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--text-color);
+  opacity: 0.6;
+  cursor: pointer;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.ui-toast__close:hover {
+  opacity: 1;
+}
+/* ── AvatarUploader ──────────────────────────────────────────────────────── */
+
+.avatar-uploader {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.avatar-uploader__label {
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.avatar-uploader__preview {
+  position: relative;
+  width: var(--avatar-uploader-size, 80px);
+  height: var(--avatar-uploader-size, 80px);
+}
+
+.avatar-uploader__img {
+  display: block;
+  width: var(--avatar-uploader-size, 80px);
+  height: var(--avatar-uploader-size, 80px);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-uploader__progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-uploader-size, 80px);
+  height: var(--avatar-uploader-size, 80px);
+  border-radius: 50%;
+  background-color: var(--avatar-uploader-progress-bg);
+  color: #ffffff;
+  font-size: 0.7rem;
+}
+
+.avatar-uploader__controls {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.avatar-uploader__help {
+  font-size: 0.7rem;
+  opacity: 0.8;
+  color: var(--secondary-color);
+}
+
+.avatar-uploader__clear {
+  padding: 0;
+  font-size: 0.875rem;
+  color: var(--btn-danger, #dc3545);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.avatar-uploader__url {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 360px;
+}
+
+.avatar-uploader__url-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.avatar-uploader__url-actions .ui-btn {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.avatar-uploader__file {
+  display: none;
+}
+
+.avatar-uploader__error {
+  font-size: 0.875rem;
+  color: var(--btn-danger, #dc3545);
+}
+
+/* ── Reputation hover popover ────────────────────────────────────────────── */
+
+.rep-preview-trigger {
+  display: inline-flex;
+  align-items: center;
+}
+
+.rep-preview-popover {
+  position: absolute;
+  z-index: 1070;
+  min-width: 180px;
+  max-width: 250px;
+  padding: 0;
+  color: var(--text-color);
+  background-color: var(--rep-preview-bg);
+  border: 1px solid var(--rep-preview-border);
+  border-radius: 0.75rem;
+  box-shadow: var(--rep-preview-shadow);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.rep-preview-popover__arrow {
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-left: 0.4rem solid transparent;
+  border-right: 0.4rem solid transparent;
+}
+
+.rep-preview-popover[data-placement='top'] .rep-preview-popover__arrow {
+  bottom: -0.4rem;
+  transform: translateX(-50%);
+  border-top: 0.4rem solid var(--rep-preview-arrow-inner);
+}
+
+.rep-preview-popover[data-placement='bottom'] .rep-preview-popover__arrow {
+  top: -0.4rem;
+  transform: translateX(-50%) rotate(180deg);
+  border-top: 0.4rem solid var(--rep-preview-arrow-inner);
+}
+
+.rep-preview-inner {
+  padding: 0.25rem 0;
+}
+
+.rep-preview-title {
+  font-size: 0.73rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+  color: var(--secondary-color);
+  padding: 0.5rem 0.85rem 0.25rem;
+}
+
+.rep-preview-status {
+  padding: 0.5rem 0.85rem;
+  opacity: 0.6;
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+}
+
+.rep-preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rep-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.85rem;
+  transition: background-color 0.15s ease;
+}
+
+.rep-preview-item:hover {
+  background-color: rgba(var(--primary-rgb, 13, 110, 253), 0.06);
+}
+
+/* 0.875rem = the 14px floor (see index.css history). */
+.rep-preview-badge {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.2em 0.4em;
+  border-radius: 4px;
+  min-width: 30px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.rep-preview-badge--success {
+  background-color: var(--bs-success, #198754);
+  color: #ffffff;
+}
+
+.rep-preview-badge--danger {
+  background-color: var(--bs-danger, #dc3545);
+  color: #ffffff;
+}
+
+.rep-preview-name {
+  font-size: 0.82rem;
+  color: var(--text-color);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+a.rep-preview-name:hover {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+.rep-preview-more {
+  font-size: 0.72rem;
+  opacity: 0.5;
+  text-align: right;
+  color: var(--secondary-color);
+  padding: 0.25rem 0.85rem 0.5rem;
+  border-top: 1px solid var(--border-color);
+  margin-top: 0.25rem;
+}
+
+.rep-preview-detail-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-color);
+  opacity: 0.6;
+  border-radius: 4px;
+  padding: 2px;
+  transition: all 0.15s ease;
+  margin-left: auto;
+}
+
+.rep-preview-detail-link:hover {
+  color: var(--primary-color);
+  opacity: 1;
+  background-color: rgba(var(--primary-rgb, 13, 110, 253), 0.1);
+}
+
+.rep-preview-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+/* ── Character badge tooltip ─────────────────────────────────────────────── */
+/* CSS-only hover tooltip for ForumCharacterBadge (was RB OverlayTrigger +
+   Tooltip). The badge itself is .role-badge.badge-character in ui.css. */
+
+.ui-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+
+.ui-tooltip__tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1070;
+  max-width: 220px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--reaction-tooltip-text, #f1f5f9);
+  background-color: var(--reaction-tooltip-bg, #0f172a);
+  border-radius: var(--btn-radius, 6px);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.ui-tooltip:hover .ui-tooltip__tip,
+.ui-tooltip:focus-within .ui-tooltip__tip {
+  opacity: 1;
+}
+
+/* ── Editor modal inputs (RichEditor / SmilesPicker veil) ────────────────── */
+/* The static styles the two editors painted with the Bootstrap
+   .form-control/.form-select names (index.css:286-387 literals). The
+   chevron comes from the --select-arrow-image token, per theme. */
+
+.editor-input {
+  display: block;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--input-text);
+  background-color: var(--input-bg);
+  background-clip: padding-box;
+  border: 1px solid var(--input-border);
+  border-radius: var(--btn-radius, 6px);
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.editor-input:focus {
+  color: var(--input-text);
+  background-color: var(--input-bg);
+  border-color: var(--input-focus-border, var(--primary-color));
+  outline: 0;
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.1);
+}
+
+.editor-input::placeholder {
+  color: var(--input-placeholder);
+  opacity: 1;
+}
+
+.editor-input--sm {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  border-radius: calc(var(--btn-radius, 6px) * 0.85);
+}
+
+.editor-select {
+  display: block;
+  width: 100%;
+  padding: 0.375rem 2.25rem 0.375rem 0.75rem;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--input-text);
+  background-color: var(--input-bg);
+  background-image: var(--select-arrow-image);
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--btn-radius, 6px);
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.editor-select:focus {
+  border-color: var(--input-focus-border, var(--primary-color));
+  outline: 0;
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.1);
+}
+
+.editor-select--sm {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.875rem;
+}
+
+/* Native checkbox inside the shared surfaces (MovePostsModal rows):
+   the Bootstrap .form-check-input literals from index.css. */
+.ui-form__check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.25em;
+  vertical-align: top;
+  background-color: var(--input-bg);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  border: 1px solid var(--input-border);
+  border-radius: 0.25em;
+  cursor: pointer;
+}
+
+.ui-form__check:checked {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+}
+
+.ui-form__check:focus {
+  border-color: var(--primary-color);
+  outline: 0;
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-color-rgb, 13, 110, 253), 0.15);
+}

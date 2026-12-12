@@ -1,5 +1,5 @@
-import React from 'react';
-import { Modal } from 'react-bootstrap';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * Unified Modal component for Aerun Forum — the ONLY sanctioned way to render
@@ -27,6 +27,19 @@ import { Modal } from 'react-bootstrap';
  *
  * The optional *ClassName props default to the historical markup, so callers
  * can migrate a raw <Modal> without any visual change.
+ *
+ * NATIVE PORTAL (themable-sprint): the shell is a plain div tree
+ * (.ui-modal* in shared-surfaces.css) rendered through createPortal, with
+ * the SAME public API the Bootstrap wrapper exposed — show/onHide/title/
+ * footer/size/centered/animation/backdrop + the *ClassName hooks and the
+ * pass-through ...props (aria-*, data-*). `animation` is accepted for
+ * compatibility and ignored: the enter animation is CSS on the content
+ * box, and there is still no exit animation (synchronous unmount).
+ * `backdrop` keeps Bootstrap's values: true = click to close, 'static' =
+ * backdrop click does not close, false = no backdrop layer at all.
+ * Escape closes unless backdrop is 'static' (Bootstrap's keyboard rule).
+ * While open the body scroll is locked (the old ModalManager job) and
+ * the previously focused element is restored on close.
  */
 const ForumModal = ({
   show,
@@ -36,6 +49,8 @@ const ForumModal = ({
   footer,
   size,
   centered = true,
+  // Accepted for API compatibility; the native shell always animates the
+  // enter in CSS and never animates the exit (synchronous unmount).
   animation = true,
   backdrop = true,
   className = "premium-modal",
@@ -48,40 +63,120 @@ const ForumModal = ({
   titleClassName = "fw-bold",
   bodyClassName = "p-4",
   footerClassName = "border-0",
+  contentClassName,
+  dialogClassName,
   ...props
 }) => {
+  const dialogRef = useRef(null);
+  const restoreFocusRef = useRef(null);
+  // `animation` intentionally unused: kept in the signature so existing
+  // callers passing it do not change behaviour.
+  void animation;
+
+  const handleBackdropClick = useCallback(() => {
+    if (backdrop === true) onHide?.();
+  }, [backdrop, onHide]);
+
+  const handleKeyDown = useCallback((e) => {
+    if (e.key === 'Escape' && backdrop !== 'static') onHide?.();
+  }, [backdrop, onHide]);
+
+  useEffect(() => {
+    if (!show) return undefined;
+    restoreFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.classList.add('overflow-hidden');
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key === 'Escape' && backdrop !== 'static') onHide?.();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      document.body.classList.remove('overflow-hidden');
+      const restore = restoreFocusRef.current;
+      if (restore && typeof restore.focus === 'function') {
+        try { restore.focus({ preventScroll: true }); } catch { /* detached */ }
+      }
+    };
+  }, [show, backdrop, onHide]);
+
   if (!show) return null;
   const withHeader = showHeader ?? title != null;
+  const sizeVariant = size ? `ui-modal__dialog--${size}` : '';
 
-  return (
-    <Modal
-      show={true}
-      onHide={onHide}
-      centered={centered}
-      animation={animation}
-      backdrop={backdrop}
-      size={size}
-      className={`${className} forum-modal-enter`}
-      backdropClassName={backdropClassName}
-      enforceFocus={false}
-      restoreFocus={false}
+  const dialog = (
+    <div
+      className={`ui-modal ${centered ? 'ui-modal--centered' : ''} ${className}`.trim()}
+      onKeyDown={handleKeyDown}
       {...props}
     >
-      {withHeader && (
-        <Modal.Header closeButton={showCloseButton} className={headerClassName}>
-          {title ? <Modal.Title className={titleClassName}>{title}</Modal.Title> : null}
-        </Modal.Header>
+      {backdrop !== false && (
+        <div
+          className={`ui-modal__backdrop ${backdropClassName}`.trim()}
+          onClick={handleBackdropClick}
+          aria-hidden="true"
+        />
       )}
-      <Modal.Body className={bodyClassName}>
-        {children}
-      </Modal.Body>
-      {footer && (
-        <Modal.Footer className={footerClassName}>
-          {footer}
-        </Modal.Footer>
-      )}
-    </Modal>
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : undefined}
+        className={`ui-modal__dialog ${sizeVariant} ${dialogClassName || ''}`.trim()}
+      >
+        <div className={`ui-modal__content ${contentClassName || ''}`.trim()}>
+          {withHeader && (
+            <div
+              className={`ui-modal__header ${headerClassName === 'border-0' ? 'ui-modal__header--borderless' : ''} ${headerClassName !== 'border-0' ? headerClassName : ''}`.trim()}
+            >
+              {title ? (
+                <h5 className={`ui-modal__title ${titleClassName === 'fw-bold' ? 'ui-modal__title--bold' : ''} ${titleClassName !== 'fw-bold' ? titleClassName : ''}`.trim()}>
+                  {title}
+                </h5>
+              ) : null}
+              {showCloseButton && (
+                <button
+                  type="button"
+                  className="ui-modal__close-btn"
+                  aria-label="Close"
+                  onClick={onHide}
+                >
+                  <svg
+                    width="1em"
+                    height="1em"
+                    viewBox="0 0 16 16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          )}
+          <div
+            className={`ui-modal__body ${bodyClassName === 'p-4' ? 'ui-modal__body--roomy' : ''} ${bodyClassName !== 'p-4' ? bodyClassName : ''}`.trim()}
+          >
+            {children}
+          </div>
+          {footer && (
+            <div
+              className={`ui-modal__footer ${footerClassName === 'border-0' ? 'ui-modal__footer--borderless' : ''} ${footerClassName !== 'border-0' ? footerClassName : ''}`.trim()}
+            >
+              {footer}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
+
+  return createPortal(dialog, document.body);
 };
 
 export default ForumModal;

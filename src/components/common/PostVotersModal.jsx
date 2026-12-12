@@ -145,6 +145,7 @@ const PostVotersModal = ({
       title={modalTitle}
       className="post-voters-modal"
       size="md"
+      bodyClassName="ui-modal__body--zero"
     >
       {showBothTabs && (
         <div className="post-voters-tabs" role="tablist">

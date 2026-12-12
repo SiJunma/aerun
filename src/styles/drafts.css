@@ -328,12 +328,7 @@
 .drafts-page__back:hover,
 .drafts-page__back:focus-visible {
   background-color: var(--secondary-color);
-  color: #ffffff;
-}
-
-[data-theme='dark'] .drafts-page__back:hover,
-[data-theme='dark'] .drafts-page__back:focus-visible {
-  color: #0f172a;
+  color: var(--drafts-back-hover-text, #ffffff);
 }
 
 /* ── Mobile (≤768px) ────────────────────────────────────────────

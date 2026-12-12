@@ -1,5 +1,4 @@
 import React from 'react';
-import { OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 
 /**
@@ -53,20 +52,16 @@ const ForumCharacterBadge = ({
     return badgeElement;
   }
 
-  const renderTooltip = (props) => (
-    <Tooltip id="character-owner-tooltip" {...props}>
-      {t('character.player_tooltip', { ownerName })}
-    </Tooltip>
-  );
-
+  // CSS-only tooltip (.ui-tooltip): the badge wraps in a hover/focus
+  // shell that reveals the tip — the old OverlayTrigger+Tooltip shape,
+  // without the portal/positioning machinery.
   return (
-    <OverlayTrigger
-      placement="top"
-      overlay={renderTooltip}
-      delay={{ show: 200, hide: 200 }}
-    >
+    <span className="ui-tooltip" tabIndex={0} aria-label={t('character.player_tooltip', { ownerName })}>
       {badgeElement}
-    </OverlayTrigger>
+      <span className="ui-tooltip__tip" role="tooltip">
+        {t('character.player_tooltip', { ownerName })}
+      </span>
+    </span>
   );
 };
 
