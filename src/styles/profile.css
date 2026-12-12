@@ -104,6 +104,26 @@
   color: var(--profile-card-header-text);
 }
 
+/* Primary buttons inside the dark dashboard header (the characters
+   manager's Add): the shared .ui-btn--primary fill (--primary-color)
+   is near-identical to this nav-coloured bar in the light theme, so
+   the button disappears into it. Invert the pair locally: the header
+   text colour becomes the fill, the header colour the text — the same
+   contrast the button already has in the dark theme, where
+   --primary-color is near-white. */
+#profile-dashboard .ui-card__header .ui-btn--primary {
+  background-color: var(--profile-card-header-text);
+  border-color: var(--profile-card-header-text);
+  color: var(--profile-card-header-bg);
+}
+
+#profile-dashboard .ui-card__header .ui-btn--primary:hover:not(:disabled) {
+  background-color: var(--profile-card-header-text);
+  border-color: var(--profile-card-header-text);
+  color: var(--profile-card-header-bg);
+  opacity: 0.9;
+}
+
 /* The embedded Preview tab renders the PUBLIC profile inside
    #profile-dashboard — it must look exactly like the standalone public view,
    not like a dashboard card. The rules above scope by context (#profile-

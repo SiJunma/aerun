@@ -76,6 +76,8 @@ check(/\.ui-modal__dialog\s*\{[^}]*width:\s*100%/.test(css), 'shared-surfaces: t
 check(/\.ui-modal__footer\s*\{[^}]*gap:\s*0\.5rem/.test(css), 'shared-surfaces: the modal footer needs its button gap (screenshot 2026-12-11: buttons stuck together)');
 check(/\.ui-modal__close-btn\s*\{[^}]*font-size:\s*1\.5rem/.test(css), 'shared-surfaces: the close button must render at a readable size (1.5rem box)');
 check(/\.ui-modal__header\s*\{[^}]*border-bottom:\s*1px solid/.test(css) && /\.ui-modal__footer\s*\{[^}]*border-top:\s*1px solid/.test(css) && !/borderless/.test(css), 'shared-surfaces: header/footer divider lines must stay (the old border-0 defaults never won over the premium rules — screenshot 2026-12-11)');
+check(/\.ui-modal__body\s*\{[^}]*padding:\s*1\.25rem/.test(css) && !/ui-modal__body--roomy/.test(modalCode), 'shared-surfaces: modal body padding is 1.25rem everywhere (the old p-4 default must not resurrect the 1.5rem roomy variant — owner call 2026-12-11)');
+check(/--modal-backdrop-bg:\s*rgba\(0, 0, 0, 0\.5\)/.test(read('../src/styles/theme-variables.css')), 'theme-variables: the modal dim stays at the Bootstrap 0.5, not 0.7 (owner call 2026-12-11)');
 check(/\.ui-modal__content\s*\{[^}]*background-color:\s*var\(--modal-content-bg\)/.test(css), 'shared-surfaces: .ui-modal__content must read --modal-content-bg');
 check(/\.connection-status-banner\s*\{[^}]*background-color:\s*var\(--connection-banner-bg\)/.test(css), 'shared-surfaces: connection banner must read --connection-banner-bg');
 check(/\.email-verification-banner\s*\{[^}]*background:\s*var\(--email-banner-bg\)/.test(css), 'shared-surfaces: email banner must read --email-banner-bg');

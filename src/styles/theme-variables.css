@@ -134,7 +134,7 @@ body {
    --modal-content-bg: var(--card-bg);
    --modal-content-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
    --modal-footer-bg: transparent;
-   --modal-backdrop-bg: rgba(0, 0, 0, 0.7);
+   --modal-backdrop-bg: rgba(0, 0, 0, 0.5);
    /* MovePostsModal rows: hover/selected washes + the neutral accent. */
    --move-post-hover-bg: rgba(var(--primary-rgb), 0.05);
    --move-post-selected-bg: rgba(var(--primary-rgb), 0.08);

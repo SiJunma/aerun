@@ -160,7 +160,7 @@ const ForumModal = ({
             </div>
           )}
           <div
-            className={`ui-modal__body ${bodyClassName === 'p-4' ? 'ui-modal__body--roomy' : ''} ${bodyClassName !== 'p-4' ? bodyClassName : ''}`.trim()}
+            className={`ui-modal__body ${bodyClassName === 'p-4' ? '' : bodyClassName}`.trim()}
           >
             {children}
           </div>
