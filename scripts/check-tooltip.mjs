@@ -101,6 +101,9 @@ check('TooltipTrigger never stamps a native title on the child', !/cloneElement[
 const indexCss = read('../src/index.css');
 check('bubble width is capped (max-width 260px)', /\.tooltip-bubble \{[^}]*max-width:\s*260px/.test(indexCss));
 
+const uiCss = read('../src/styles/ui.css');
+check('tooltip host creates no box of its own (display: contents)', /\[data-tooltip-host\] \{\s*display: contents;/.test(uiCss));
+
 const button = read('../src/components/common/Button.jsx');
 check('Button routes hints through TooltipTrigger and drops native title', button.includes('TooltipTrigger') && /title:\s*_title/.test(button));
 

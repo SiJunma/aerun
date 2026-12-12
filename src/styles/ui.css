@@ -184,14 +184,16 @@
   gap: 1rem;
 }
 
-/* ── Tooltip host (`.ui-tooltip-host` via [data-tooltip-host]) ─────────────── */
+/* ── Tooltip host ([data-tooltip-host]) ──────────────────────────────────── */
 /* TooltipTrigger wraps its child in this span: the hover/focus events bubble
-   up from the child, and the bubble anchors to the host's rect. inline-flex
-   keeps block children (divs in reputation cells) and inline buttons from
-   gaining a stray line box; it must never carry margins of its own. */
+   up from the child (DOM tree, unaffected by this). The host must NOT create
+   its own box: display:contents lets the child participate in its parent's
+   layout exactly as before — an inline-flex host inserted a phantom line
+   above absolutely-positioned children (the notifications delete button)
+   and turned flex/grid children into grandchildren. The bubble anchors to
+   the host's first element child instead (a contents box has no rect). */
 [data-tooltip-host] {
-  display: inline-flex;
-  max-width: 100%;
+  display: contents;
 }
 
 /* ── Buttons ─────────────────────────────────────────────────────────────── */

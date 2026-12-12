@@ -48,6 +48,7 @@ check('empty publish clears the preview (reset to saved code)', store.includes("
 // ── Кнопка и проброс ────────────────────────────────────────────────────────
 check('CodeEditor renders Apply only with onApplyPreview', editor.includes('{onApplyPreview && (') && editor.includes("t('admin.designs.apply_preview')"));
 check('CodeEditorField publishes by previewTarget/owner', field.includes('publishCodePreview(previewTarget, text, previewOwner ?? null)'));
+check('Apply button shows a one-second applying state', editor.includes('const [applying, setApplying] = useState(false)') && editor.includes('setTimeout(() => setApplying(false), 1000)') && editor.includes('disabled={applying}') && editor.includes("t('admin.designs.apply_preview_applying')"));
 
 // ── Поля с целями ───────────────────────────────────────────────────────────
 for (const target of ['design:css', 'design:js', 'design:header', 'design:footer', 'settings:header', 'settings:footer']) {

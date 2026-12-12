@@ -38,6 +38,7 @@ import CodeEditorField from './CodeEditorField';
 import { TooltipTrigger } from '../common/Tooltip';
 import RawHtml from '../common/RawHtml';
 import ForumSpinner from '../common/ForumSpinner';
+import { useSearchParams } from 'react-router-dom';
 import './DesignsTab.css';
 
 const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
@@ -211,6 +212,21 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // The forum-settings updater arrives as the `updateSettings` prop; the
   // viewer's OWN theme goes through AuthProvider's updateSettings instead.
   const { updateSettings: updateMySettings } = useAuth();
+
+  // Деталь дизайна в адресной строке (как табы у админки): ?design=<id|key>
+  // рядом с ?tab=. Открытие карточки пишет параметр (replace, без шага в
+  // истории), закрытие/сохранение убирают; ссылка с параметром открывает
+  // ту же карточку напрямую (см. эффект ниже).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const designParam = searchParams.get('design');
+  const setDesignParam = useCallback((identity) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (identity) next.set('design', identity);
+      else next.delete('design');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
 
   const [showDetail, setShowDetail] = useState(false);
   // { kind: 'custom' | 'default', id, key? } — null when creating a custom design.
@@ -434,6 +450,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     }
     const nonce = ++openNonceRef.current;
     setEditingTarget(target);
+    setDesignParam(target.kind === 'default' ? target.key : target.id);
     setModalLoading(true);
     setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(target.card, settings) });
     setShowDetail(true);
@@ -465,7 +482,29 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     resetNavbarLogoStaging();
     resetPendingUploads();
     setShowDetail(false);
+    setDesignParam(null);
   };
+
+  // Прямая ссылка на карточку: ?design=<id|key> открывает ту же деталь.
+  // Ищется в ОБОИХ списках (custom id или default key): ссылка, сделанная на
+  // странице Custom Designs, должна открывать карточку и с Built-in, и
+  // наоборот. Неизвестный identity молча игнорируется (список покажет себя сам).
+  const handleOpenDetailRef = useRef(handleOpenDetail);
+  handleOpenDetailRef.current = handleOpenDetail;
+  useEffect(() => {
+    if (!designParam || showDetail) return;
+    const custom = designs?.find((d) => d.id === designParam);
+    if (custom) {
+      handleOpenDetailRef.current({ kind: 'custom', id: custom.id, card: custom });
+      return;
+    }
+    const builtin = defaultDesigns?.find((d) => d.key === designParam || d.id === designParam);
+    if (builtin) {
+      handleOpenDetailRef.current({ kind: 'default', key: builtin.key, card: builtin });
+    }
+    // handleOpenDetail сам пишет параметр обратно (тот же) — эффекта нет.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designParam, designs, defaultDesigns]);
 
   const isDefaultTarget = editingTarget?.kind === 'default';
 
@@ -708,6 +747,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       resetPendingUploads();
       showToast(t('admin.designs.toast_saved'), 'success');
       setShowDetail(false);
+      setDesignParam(null);
     } catch (err) {
       console.error(err);
       showToast(t('admin.designs.error_save'), 'danger');

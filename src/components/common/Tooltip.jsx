@@ -109,7 +109,10 @@ export function TooltipTrigger({ content, placement = 'top', delay = 300, childr
     if (!content) return;
     clearTimer();
     const openNow = () => {
-      setAnchorEl(hostRef.current);
+      // Хост — display:contents (своего бокса нет), поэтому якорь — первый
+      // потомок-элемент; у самого хоста rect нулевой.
+      const host = hostRef.current;
+      setAnchorEl(host?.firstElementChild || host);
       setOpen(true);
     };
     if (delay > 0) {

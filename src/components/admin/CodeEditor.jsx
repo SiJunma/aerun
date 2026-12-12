@@ -1,11 +1,11 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import CodeMirror, { EditorState, EditorView } from '@uiw/react-codemirror';
 import { css } from '@codemirror/lang-css';
 import { javascript } from '@codemirror/lang-javascript';
 import { html } from '@codemirror/lang-html';
 import { indentUnit } from '@codemirror/language';
 import beautify from 'js-beautify';
-import { Wand2, Play } from 'lucide-react';
+import { Wand2, Play, Loader2 } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { TooltipTrigger } from '../common/Tooltip';
@@ -149,8 +149,19 @@ const CodeEditor = ({
   // «Применить»: форс-применение текущего текста на клиенте (живое превью
   // поверх сохранённого кода, во всех вкладках). Пустой редактор = сброс
   // превью к сохранённому значению — это делает сам стор.
+  // На ~1 секунду кнопка показывает состояние применения (спиннер +
+  // подпись + disabled), чтобы клик был визуально подтверждён.
+  const [applying, setApplying] = useState(false);
+  const applyTimerRef = useRef(null);
+  useEffect(() => () => {
+    if (applyTimerRef.current) clearTimeout(applyTimerRef.current);
+  }, []);
   const handleApplyClick = () => {
+    if (applying) return;
     if (onApplyPreview) onApplyPreview(value || '');
+    setApplying(true);
+    if (applyTimerRef.current) clearTimeout(applyTimerRef.current);
+    applyTimerRef.current = setTimeout(() => setApplying(false), 1000);
   };
 
   const errorMessage = typeof error === 'string' ? error : error?.message;
@@ -172,10 +183,14 @@ const CodeEditor = ({
  type="button"
  className="ui-btn ui-btn--primary ui-btn--sm"
  onClick={handleApplyClick}
- 
+ disabled={applying}
 >
-              <Play size={15} />
-              <span>{t('admin.designs.apply_preview')}</span>
+              {applying ? (
+                <Loader2 size={15} className="designs-transfer__spinner" aria-hidden="true" />
+              ) : (
+                <Play size={15} />
+              )}
+              <span>{applying ? t('admin.designs.apply_preview_applying') : t('admin.designs.apply_preview')}</span>
             </button></TooltipTrigger>
           )}
           <button
