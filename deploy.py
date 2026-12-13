@@ -25,6 +25,15 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(ROOT, ".deploy")
 BACKUP_DIR = os.path.join(WORK, "backups")
 BACKUP_GLOB = "pb_data-backup-*.tgz"
+# Remote backup catalog (PLAN_Admin_Backups.md phase 0): backups live in
+# their own directory instead of the project root, so they can be counted,
+# pruned and eventually moved to a separate volume without touching deploy
+# artifacts. Archives created before this move are migrated on first use.
+REMOTE_PROJECT = "/home/deploy/project"
+REMOTE_BACKUP_DIR = "~/project/backups"
+REMOTE_BACKUP_DIR_ABS = REMOTE_PROJECT + "/backups"
+REMOTE_PB_DATA_ABS = REMOTE_PROJECT + "/backend/pb_data"
+DEFAULT_BACKUP_RETENTION = 7
 FRONT_LOCAL = os.path.join(WORK, "dist.tgz")
 BACK_LOCAL = os.path.join(WORK, "aerun-linux.tar.gz")
 BACK_BIN = os.path.join(WORK, "aerun-linux")
@@ -68,6 +77,388 @@ def sha256_file(path):
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def sha256_dir_bytes(base):
+    """SHA-256 of a directory's CONTENTS (PLAN_Admin_Backups.md phase 0).
+
+    The archive's own sha256 cannot live inside the archive, so the manifest
+    carries the hash of what it protects instead: every file under `base`,
+    ordered by relative path, hashed as ``<relpath> NUL <bytes> NUL``. The
+    Go backend verifies uploads with exactly this construction and reports
+    the .tgz size from the filesystem, never from the manifest."""
+    h = hashlib.sha256()
+    for dirpath, dirs, files in os.walk(base):
+        dirs.sort()
+        for name in sorted(files):
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, base).replace(os.sep, "/")
+            h.update(rel.encode("utf-8"))
+            h.update(b"\0")
+            with open(path, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            h.update(b"\0")
+    return h.hexdigest()
+
+
+def dir_size_bytes(base):
+    total = 0
+    for dirpath, _dirs, files in os.walk(base):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, name))
+            except OSError:
+                pass
+    return total
+
+
+def _pocketbase_version():
+    """PocketBase version from backend/go.mod (no network, no build)."""
+    gomod = os.path.join(ROOT, "backend", "go.mod")
+    try:
+        with open(gomod, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("github.com/pocketbase/pocketbase "):
+                    return line.split()[-1].lstrip("v")
+    except OSError:
+        pass
+    return ""
+
+
+def _app_commit():
+    try:
+        out = run(["git", "rev-parse", "HEAD"], capture=True)
+        commit = out.strip().splitlines()[0].strip()
+        return commit[:7] if commit else ""
+    except Exception:
+        return ""
+
+
+def ensure_remote_backup_dir() -> None:
+    """Create ~/project/backups and move pre-phase-0 archives into it."""
+    ssh(
+        "mkdir -p %s && "
+        "for f in ~/project/%s; do "
+        "[ -e \"$f\" ] && mv -n \"$f\" %s/ ; "
+        "done; true" % (REMOTE_BACKUP_DIR_ABS, BACKUP_GLOB, REMOTE_BACKUP_DIR_ABS)
+    )
+
+
+def remote_latest_backup_name():
+    """Newest backup file name in the remote catalog (by mtime), or None."""
+    out = ssh("ls -1t %s/%s 2>/dev/null | head -n 1" % (REMOTE_BACKUP_DIR, BACKUP_GLOB))
+    name = out.strip().splitlines()[0].strip() if out.strip() else ""
+    return name or None
+
+
+def remote_backup_retention():
+    """backup_retention_count from the forum config (phase 1), else default.
+
+    deploy.py reads the live data.db with the system sqlite3 CLI when it is
+    available; a missing column/row (pre-phase-1 database) or a missing CLI
+    falls back to DEFAULT_BACKUP_RETENTION. The manual console backup and
+    the admin-panel backup therefore obey one retention rule
+    (PLAN_Admin_Backups.md phase 0 step 3)."""
+    db = REMOTE_PB_DATA_ABS + "/data.db"
+    code, out, _err = ssh_exec(
+        "sqlite3 %s \"SELECT backup_retention_count FROM forum_settings "
+        "WHERE id='forumsettings01' LIMIT 1;\" 2>/dev/null; true" % db
+    )
+    if code == 0:
+        try:
+            value = int(out.strip().splitlines()[0].strip())
+            if value >= 1:
+                return value
+        except (ValueError, IndexError):
+            pass
+    return DEFAULT_BACKUP_RETENTION
+
+
+def prune_remote_backups(keep: int) -> None:
+    """Delete all but the newest `keep` backups in the remote catalog."""
+    ensure_remote_backup_dir()
+    out = ssh("ls -1t %s/%s 2>/dev/null" % (REMOTE_BACKUP_DIR, BACKUP_GLOB))
+    names = [n.strip() for n in out.splitlines() if n.strip()]
+    if keep < 1:
+        keep = 1
+    for name in names[keep:]:
+        log(f"  prune old backup: {name}")
+        ssh("rm -f %s/%s" % (REMOTE_BACKUP_DIR_ABS, name))
+
+
+def build_backup_manifest(stamp, data_dir_abs, created_by="manual"):
+    """Manifest dict for a new archive (PLAN_Admin_Backups.md phase 0 step 4).
+
+    forum_id is the forum_settings.instance_id stable identifier (added by
+    the phase-1 migration; empty on a pre-phase-1 database, which the
+    backend then treats as 'no manifest identity', not as a foreign forum).
+    migration_head/migration_count come from the live _migrations table.
+    sha256 is the content hash (see sha256_dir_bytes); the .tgz size is
+    NEVER trusted from the manifest -- reads take it from the filesystem."""
+    manifest = {
+        "forum_id": "",
+        "forum_name": "",
+        "domain": "",
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "created_by": created_by,
+        "size_bytes": 0,
+        "sha256": "",
+        "migration_head": 0,
+        "migration_count": 0,
+        "app_commit": _app_commit(),
+        "pocketbase_version": _pocketbase_version(),
+        "pb_data_size_bytes": dir_size_bytes(data_dir_abs),
+    }
+    db = data_dir_abs + "/data.db"
+    code, out, _err = ssh_exec(
+        "sqlite3 %s \"SELECT "
+        "COALESCE((SELECT CAST(substr(file,1,10) AS INTEGER) FROM _migrations "
+        "ORDER BY file DESC LIMIT 1),0) || '|' || "
+        "(SELECT COUNT(*) FROM _migrations) || '|' || "
+        "COALESCE((SELECT instance_id FROM forum_settings "
+        "WHERE id='forumsettings01' LIMIT 1),'') || '|' || "
+        "COALESCE((SELECT forum_name FROM forum_settings "
+        "WHERE id='forumsettings01' LIMIT 1),'');\" 2>/dev/null; true" % db
+    )
+    if code == 0 and out.strip():
+        parts = out.strip().splitlines()[0].split("|")
+        if len(parts) >= 2:
+            try:
+                manifest["migration_head"] = int(parts[0].strip() or 0)
+                manifest["migration_count"] = int(parts[1].strip() or 0)
+            except ValueError:
+                pass
+        if len(parts) >= 3:
+            manifest["forum_id"] = parts[2].strip()
+        if len(parts) >= 4:
+            manifest["forum_name"] = parts[3].strip()
+    manifest["sha256"] = sha256_dir_bytes(data_dir_abs)
+    return manifest
+
+
+# Remote backup builder (PLAN_Admin_Backups.md phase 0 step 4), shipped to
+# the VPS as base64 so the snapshot, the manifest and the archive are all
+# produced next to the data. It stages a copy of pb_data, replaces data.db
+# with a consistent SQLite backup-API snapshot (the old plain tar of a live
+# WAL database could tear), writes manifest.json at the archive root next
+# to pb_data/, builds the .tgz with normalized mtimes, fixed-points
+# size_bytes, and verifies the result before anything is kept. The Go
+# backend (phase 1) implements the identical manifest contract.
+REMOTE_BACKUP_HELPER = r"""
+import hashlib, json, os, shutil, sqlite3, sys, tarfile, time
+root, stamp, dest, domain, pbver, commit, created_by = sys.argv[1:8]
+data = os.path.join(root, "backend/pb_data")
+catalog = os.path.join(root, "backups")
+os.makedirs(catalog, exist_ok=True)
+stage = os.path.join(catalog, ".staging-" + stamp)
+if os.path.exists(stage):
+    shutil.rmtree(stage)
+os.makedirs(stage)
+
+def content_hash(base):
+    h = hashlib.sha256()
+    for dp, dns, fns in os.walk(base):
+        dns.sort()
+        for fn in sorted(fns):
+            p = os.path.join(dp, fn)
+            rel = os.path.relpath(p, base).replace(os.sep, "/")
+            h.update(rel.encode("utf-8"))
+            h.update(b"\0")
+            with open(p, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            h.update(b"\0")
+    return h.hexdigest()
+
+def dir_size(base):
+    total = 0
+    for dp, _d, fns in os.walk(base):
+        for fn in fns:
+            try:
+                total += os.path.getsize(os.path.join(dp, fn))
+            except OSError:
+                pass
+    return total
+
+try:
+    shutil.copytree(
+        data,
+        os.path.join(stage, "pb_data"),
+        ignore=shutil.ignore_patterns("data.db", "data.db-wal", "data.db-shm"),
+    )
+    src = sqlite3.connect(
+        "file:%s?mode=ro" % os.path.join(data, "data.db"), uri=True
+    )
+    dst = sqlite3.connect(os.path.join(stage, "pb_data", "data.db"))
+    src.backup(dst)
+    dst.close()
+    head = count = 0
+    fid = ""
+    fname = ""
+    try:
+        cur = src.cursor()
+        cur.execute("SELECT file FROM _migrations ORDER BY file DESC LIMIT 1")
+        row = cur.fetchone()
+        if row:
+            head = int(str(row[0])[:10])
+        cur.execute("SELECT COUNT(*) FROM _migrations")
+        count = int(cur.fetchone()[0])
+    except Exception:
+        pass
+    try:
+        cur = src.cursor()
+        cur.execute(
+            "SELECT instance_id, forum_name FROM forum_settings "
+            "WHERE id='forumsettings01' LIMIT 1"
+        )
+        row = cur.fetchone()
+        if row:
+            fid = row[0] or ""
+            fname = row[1] or ""
+    except Exception:
+        pass
+    src.close()
+    staged = os.path.join(stage, "pb_data")
+    manifest = {
+        "forum_id": fid,
+        "forum_name": fname,
+        "domain": domain,
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "created_by": created_by,
+        "size_bytes": 0,
+        "sha256": content_hash(staged),
+        "migration_head": head,
+        "migration_count": count,
+        "app_commit": commit,
+        "pocketbase_version": pbver,
+        "pb_data_size_bytes": dir_size(staged),
+    }
+
+    def build(m):
+        mpath = os.path.join(stage, "manifest.json")
+        with open(mpath, "w", encoding="utf-8") as f:
+            json.dump(m, f, indent=2, sort_keys=True)
+            f.write("\n")
+        tmp = dest + ".tmp"
+        entries = []
+        for dp, dns, fns in os.walk(stage):
+            dns.sort()
+            for fn in sorted(fns):
+                entries.append(os.path.join(dp, fn))
+        entries.sort(
+            key=lambda p: os.path.relpath(p, stage).replace(os.sep, "/")
+        )
+        with tarfile.open(tmp, "w:gz") as tar:
+            for p in entries:
+                arc = os.path.relpath(p, stage).replace(os.sep, "/")
+                ti = tar.gettarinfo(p, arc)
+                ti.mtime = 0
+                with open(p, "rb") as fh:
+                    tar.addfile(ti, fh)
+        return tmp
+
+    tmp = build(manifest)
+    size = os.path.getsize(tmp)
+    for _ in range(3):
+        if manifest["size_bytes"] == size:
+            break
+        manifest["size_bytes"] = size
+        tmp = build(manifest)
+        size = os.path.getsize(tmp)
+    with tarfile.open(tmp, "r:gz") as tar:
+        names = tar.getnames()
+        assert "manifest.json" in names, "manifest.json missing from archive"
+        assert "pb_data/data.db" in names, "pb_data/data.db missing"
+        got = json.load(tar.extractfile("manifest.json"))
+        assert got["sha256"] == manifest["sha256"], "manifest sha256 mismatch"
+        assert got["size_bytes"] == size, "manifest size_bytes mismatch"
+        assert tar.getmember("pb_data/data.db").size > 0, "data.db empty"
+    os.replace(tmp, dest)
+    print("BACKUP_SIZE", size)
+    print("BACKUP_SHA256_CONTENT", manifest["sha256"])
+finally:
+    shutil.rmtree(stage, ignore_errors=True)
+"""
+
+
+def _python3_base64(script: str) -> str:
+    import base64
+
+    return base64.b64encode(script.encode("utf-8")).decode("ascii")
+
+
+def _remote_python3_or_fail() -> None:
+    code, _out, _err = ssh_exec("python3 --version 2>/dev/null; true")
+    if code != 0:
+        raise Fail("python3 is required on the VPS for db backup (phase 0 helper)")
+
+
+def remote_backup_retention_via_python():
+    """Retention from forum_settings via python3 sqlite3 (single dependency).
+
+    Returns DEFAULT_BACKUP_RETENTION when the column/row is absent
+    (pre-phase-1 database) or python3 is missing -- the manual console
+    backup then still prunes to the plan's default instead of never."""
+    script = (
+        "import sqlite3,sys\n"
+        "p=sys.argv[1]\n"
+        "try:\n"
+        "    c=sqlite3.connect('file:%s?mode=ro' % p, uri=True)\n"
+        "    r=c.execute(\"SELECT backup_retention_count FROM forum_settings "
+        "WHERE id='forumsettings01' LIMIT 1\").fetchone()\n"
+        "    print(int(r[0]) if r and r[0] else 0)\n"
+        "except Exception:\n"
+        "    print(0)\n"
+    )
+    db = REMOTE_PB_DATA_ABS + "/data.db"
+    code, out, _err = ssh_exec(
+        "printf %s %s | base64 -d | python3 - %s 2>/dev/null; true"
+        % (_python3_base64(script), db)
+    )
+    if code == 0:
+        try:
+            value = int(out.strip().splitlines()[0].strip())
+            if value >= 1:
+                return value
+        except (ValueError, IndexError):
+            pass
+    return DEFAULT_BACKUP_RETENTION
+
+
+def run_remote_backup_builder(stamp, dest_abs):
+    _remote_python3_or_fail()
+    from urllib.parse import urlparse
+
+    domain = urlparse(PROD_URL).hostname or ""
+    b64 = _python3_base64(REMOTE_BACKUP_HELPER)
+    cmd = (
+        "printf %s " + b64 + " | base64 -d | python3 - "
+        + REMOTE_PROJECT + " " + stamp + " " + dest_abs + " " + domain + " "
+        + (_pocketbase_version() or "unknown") + " "
+        + (_app_commit() or "unknown") + " manual"
+    )
+    out = ssh(cmd, timeout=1800)
+    log(out.strip()[-500:] if out.strip() else "  (builder produced no output)")
+
+
+def remote_backup_path(name):
+    """Resolve a backup name/path to the VPS path to download or restore.
+
+    Explicit absolute or ~/ paths are honored as given (old locations keep
+    working). A bare file name is looked up in the new catalog first, then
+    in the project root (phase-0 migration window)."""
+    if name.startswith(("/", "~/")):
+        return name
+    bare = name.lstrip("~/")
+    code, _out, _err = ssh_exec("test -f %s/%s && echo yes; true" % (REMOTE_BACKUP_DIR_ABS, bare))
+    if code == 0 and "yes" in _out:
+        return REMOTE_BACKUP_DIR_ABS + "/" + bare
+    code, _out, _err = ssh_exec("test -f ~/project/%s && echo yes; true" % bare)
+    if code == 0 and "yes" in _out:
+        return "~/project/" + bare
+    return REMOTE_BACKUP_DIR_ABS + "/" + bare
 
 
 def _key():
@@ -140,7 +531,15 @@ def sftp_download(remote: str, local: str) -> None:
 
 
 def latest_backup():
-    """Newest pb_data-backup-*.tgz on the VPS (by mtime), or None."""
+    """Newest pb_data-backup-*.tgz on the VPS (by mtime), or None.
+
+    Phase 0 moved the catalog to ~/project/backups/; the pre-move location
+    in the project root is still consulted so a download right after the
+    upgrade keeps working before ensure_remote_backup_dir has run."""
+    ensure_remote_backup_dir()
+    name = remote_latest_backup_name()
+    if name:
+        return name
     out = ssh("ls -1t ~/project/%s 2>/dev/null | head -n 1" % BACKUP_GLOB)
     name = out.strip().splitlines()[0].strip() if out.strip() else ""
     return name or None
@@ -154,7 +553,7 @@ def cmd_backup_download(args) -> None:
         if not name:
             raise Fail("no %s found on VPS - run: python deploy.py db backup" % BACKUP_GLOB)
         log(f"  newest: {name}")
-    remote = name if name.startswith(("/","~/")) else "~/project/" + name.lstrip("~/")
+    remote = remote_backup_path(name)
     if args.out:
         local = args.out
     else:
@@ -447,7 +846,13 @@ def cmd_db(args) -> None:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         dest = "~/project/pb_data-backup-%s.tgz" % stamp
         log("== db backup -> %s ==" % dest)
-        ssh("cd ~/project && tar -czf %s backend/pb_data && ls -la %s" % (dest, dest))
+        ensure_remote_backup_dir()
+        dest_abs = REMOTE_BACKUP_DIR_ABS + "/pb_data-backup-%s.tgz" % stamp
+        run_remote_backup_builder(stamp, dest_abs)
+        ssh("ls -la %s" % dest_abs)
+        retention = remote_backup_retention_via_python()
+        log(f"  retention: keeping newest {retention} backup(s)")
+        prune_remote_backups(retention)
         log("BACKUP OK")
     elif args.db_action == "migrate":
         log("== db migrate (restart; Go migrations auto-apply on start) ==")
@@ -464,9 +869,11 @@ def cmd_db(args) -> None:
         ).lower() != "y":
             raise Fail("aborted")
         log("== db restore %s ==" % args.file)
+        remote_path = remote_backup_path(args.file)
         ssh("systemctl stop aerun.service", user=ROOT_USER, timeout=300)
         ssh("cd ~/project && test -f %s && rm -rf backend/pb_data"
-            " && tar -xzf %s && ls backend/pb_data | head" % (args.file, args.file))
+            " && tar -xzf %s -C ~/project && ls backend/pb_data | head"
+            % (remote_path, remote_path))
         ssh("systemctl start aerun.service", user=ROOT_USER, timeout=300)
         time.sleep(6)
         wait_for_health()
@@ -548,7 +955,7 @@ def cmd_status() -> None:
     log("== status ==")
     ssh("systemctl status aerun.service --no-pager -n 5", user=ROOT_USER)
     ssh("cd ~/project && git rev-parse --abbrev-ref HEAD && git rev-parse --short HEAD"
-        " && du -sh backend/pb_data dist 2>/dev/null; ss -ltnp | grep 8090 || true")
+        " && du -sh backend/pb_data dist backups 2>/dev/null; ss -ltnp | grep 8090 || true")
     public_health()
 
 
