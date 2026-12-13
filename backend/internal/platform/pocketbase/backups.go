@@ -128,6 +128,12 @@ func backupCatalogDir(app core.App) string {
 }
 
 func backupCatalogDirFor(dataDir string) string {
+	// The configured data dir may be relative (./pb_data under the
+	// service WorkingDirectory backend/); absolutize before the
+	// backend/ test, or the catalog lands in backend/backups again.
+	if abs, err := filepath.Abs(dataDir); err == nil {
+		dataDir = abs
+	}
 	parent := filepath.Dir(filepath.Clean(dataDir))
 	if filepath.Base(parent) == "backend" {
 		return filepath.Join(filepath.Dir(parent), "backups")
@@ -213,11 +219,40 @@ func backupFileName(t time.Time) string {
 	return "pb_data-backup-" + t.UTC().Format(backupStampLayout) + ".tgz"
 }
 
+// migrateLegacyRootBackups moves pre-phase-0 archives from the project
+// root (the catalog's parent) into the catalog, mirroring deploy.py's
+// ensure_remote_backup_dir: the panel must show backups taken before
+// the catalog existed without waiting for a console db backup to run
+// the migration. Never overwrites an existing catalog file; failures
+// are ignored (listing must not fail over a stray archive).
+func migrateLegacyRootBackups(catalog string) {
+	parent := filepath.Dir(catalog)
+	des, err := os.ReadDir(parent)
+	if err != nil {
+		return
+	}
+	for _, de := range des {
+		name := de.Name()
+		if de.IsDir() || !backupNamePattern.MatchString(name) {
+			continue
+		}
+		dst := filepath.Join(catalog, name)
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		if err := os.MkdirAll(catalog, 0o700); err != nil {
+			return
+		}
+		_ = os.Rename(filepath.Join(parent, name), dst)
+	}
+}
+
 // listBackupEntries scans the catalog and returns entries newest first.
 // A missing catalog reads as an empty list, never as an error: the
 // section must render on a fresh install that has taken no backup yet.
 func listBackupEntries(app core.App) ([]backupEntry, error) {
 	dir := backupCatalogDir(app)
+	migrateLegacyRootBackups(dir)
 	hardenBackupCatalogPermissions(dir)
 	des, err := os.ReadDir(dir)
 	if err != nil {

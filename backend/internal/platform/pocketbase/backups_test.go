@@ -38,7 +38,6 @@ func TestBackupCatalogDirFor(t *testing.T) {
 	cases := map[string]string{
 		"/home/deploy/project/backend/pb_data": "/home/deploy/project/backups",
 		"/srv/forum/pb_data":                   "/srv/forum/backups",
-		"./pb_data":                            "backups",
 	}
 	for in, want := range cases {
 		if got := backupCatalogDirFor(in); got != filepath.FromSlash(want) {
