@@ -464,6 +464,15 @@ export default function BackupCloudTab() {
             )}
           </div>
         </section>
+
+        <section className="ui-card">
+          <div className="ui-card__header">
+            <h3 className="ui-subtitle">{t('admin.backups.cloud_restore_title')}</h3>
+          </div>
+          <div className="ui-card__body ui-form">
+            <div className="ui-form__hint">{t('admin.backups.cloud_restore_help')}</div>
+          </div>
+        </section>
       </>
     );
   }
