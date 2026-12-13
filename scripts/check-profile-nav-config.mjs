@@ -92,6 +92,21 @@ if (accountCardSource.includes('customFieldDefs') || accountCardSource.includes(
 if (!additionalFieldsCardSource.includes('saveCustomFieldsTab') || !additionalFieldsCardSource.includes('data-profile-field')) {
   fail('ProfileAdditionalFieldsCard must own the custom-field form and save');
 }
+if (!/customFieldDefs\.length === 0\) return null/.test(additionalFieldsCardSource)) {
+  fail('ProfileAdditionalFieldsCard must render nothing when there is nothing editable');
+}
+
+// Additional Fields is DATA-gated on top of the permission tree: the static
+// config above says who MAY open it; ProfilePage hides the item once the
+// projection settles empty, so an account with nothing editable never gets
+// an empty tab with a Save that can only answer "no changes".
+const profilePageSource = read('../src/pages/ProfilePage.jsx');
+if (!profilePageSource.includes("item.path !== 'additional-fields'")) {
+  fail("ProfilePage must drop the additional-fields item once the projection settles empty");
+}
+if (!profilePageSource.includes('customFieldsLoaded')) {
+  fail('ProfilePage must gate the additional-fields item on the settled projection (customFieldsLoaded), not on a not-yet-loaded empty set');
+}
 
 // Ordinary viewer with no staff perms cannot enter staff edit mode
 if (canStaffModerateProfile(() => false, { enableCharacters: true, enableReputation: true })) {

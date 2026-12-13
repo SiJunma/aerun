@@ -34,6 +34,12 @@ const ProfileAdditionalFieldsCard = ({ isOwn, formState }) => {
     }
   };
 
+  // Nothing editable for this actor (no definitions, none visible, none
+  // owner-editable): the tab item is hidden by ProfilePage once the
+  // projection settles, and until then this card renders nothing rather
+  // than an empty form whose Save can only answer "no changes".
+  if (!Array.isArray(customFieldDefs) || customFieldDefs.length === 0) return null;
+
   return (
     <section className="ui-card profile-card">
       <header className="ui-card__header profile-card__header">

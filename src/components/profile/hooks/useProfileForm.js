@@ -193,6 +193,12 @@ export const useProfileForm = ({
 
   const [customFieldDefs, setCustomFieldDefs] = useState([]);
   const [customFieldValues, setCustomFieldValues] = useState({});
+  // Whether the projection for the CURRENT uid has settled (success or
+  // failure). The Additional Fields nav item is data-gated on top of the
+  // permission tree: shown only once settled AND non-empty, so an account
+  // with nothing editable never gets an empty tab — and the item does not
+  // flicker out before the answer arrives.
+  const [customFieldsLoaded, setCustomFieldsLoaded] = useState(false);
   const customFieldSeedRef = useRef({});
   const customFieldUidRef = useRef(null);
 
@@ -220,13 +226,20 @@ export const useProfileForm = ({
     if (!isOwn || !viewedProfile) return;
     if (customFieldUidRef.current === uid) return;
     customFieldUidRef.current = uid;
+    setCustomFieldsLoaded(false);
     let cancelled = false;
     (async () => {
       try {
         const projected = await fetchEditableProfileFields(uid);
-        if (!cancelled) seedCustomFields(projected);
+        if (!cancelled) {
+          seedCustomFields(projected);
+          setCustomFieldsLoaded(true);
+        }
       } catch {
-        if (!cancelled) seedCustomFields([]);
+        if (!cancelled) {
+          seedCustomFields([]);
+          setCustomFieldsLoaded(true);
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -238,13 +251,18 @@ export const useProfileForm = ({
     if (isOwn || !canEditAnyAccount || !uid || !viewedProfile) return;
     if (customFieldUidRef.current === uid) return;
     customFieldUidRef.current = uid;
+    setCustomFieldsLoaded(false);
     let cancelled = false;
     (async () => {
       try {
         const projected = await fetchEditableProfileFields(uid);
-        if (!cancelled) seedCustomFields(projected);
+        if (!cancelled) {
+          seedCustomFields(projected);
+          setCustomFieldsLoaded(true);
+        }
       } catch (err) {
         console.warn('[useProfileForm] custom field projection failed:', err);
+        if (!cancelled) setCustomFieldsLoaded(true);
       }
     })();
     return () => { cancelled = true; };
@@ -851,10 +869,13 @@ export const useProfileForm = ({
     saveSettingsTab,
     // Custom profile fields (§3.3/§5): the Additional Fields tab's editable
     // set, its values, dirty flag, per-field updater and standalone save.
+    // `customFieldsLoaded` settles with the projection; ProfilePage hides
+    // the tab while it is unset (no flicker) or once settled empty.
     customFieldDefs,
     customFieldValues,
     updateCustomFieldValue,
     isCustomFieldsDirty,
+    customFieldsLoaded,
     saveCustomFieldsTab,
   };
 };

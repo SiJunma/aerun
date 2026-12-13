@@ -169,6 +169,14 @@ if (!postCard.includes('post-author__meta-row--custom-field')) {
   fail('TopicPostCard.jsx: custom rows must ride the post-author__meta-row base');
 }
 
+// The edit card renders nothing without an editable set: the tab item is
+// hidden by ProfilePage once the projection settles empty, and this guard
+// covers the in-flight/bookmarked window so no empty form (whose Save can
+// only answer "no changes") ever paints.
+if (!/customFieldDefs\.length === 0\) return null/.test(additionalFieldsCard)) {
+  fail('ProfileAdditionalFieldsCard.jsx: must render nothing when there is nothing editable');
+}
+
 // The profile card renders nothing without visible filled fields.
 const card = read('src/components/profile/preview/ProfileCustomFieldsCard.jsx');
 if (!/fields\.length === 0\) return null/.test(card)) {

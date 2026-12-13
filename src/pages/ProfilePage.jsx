@@ -82,10 +82,37 @@ const ProfilePage = () => {
     return isOwn;
   }, [isGuestOnMe, modeParam, canEnterEditMode, isOwn]);
 
-  const navGroups = useMemo(
-    () => filterProfileNav(isOwn ? OWNER_PROFILE_NAV_GROUPS : STAFF_PROFILE_NAV_GROUPS, hasPermission, navCtx),
-    [isOwn, hasPermission, navCtx]
-  );
+  // The form hook runs BEFORE the nav groups are derived: the Additional
+  // Fields item is data-gated on its projection (see below), so the groups
+  // must be built from the settled state, not the static permission tree
+  // alone.
+  const formState = useProfileForm({
+    uid: targetUid,
+    isOwn,
+    viewedProfile,
+    setViewedProfile,
+    canEditAnyAccount,
+    onRequestConfirm: requestConfirm,
+  });
+
+  const navGroups = useMemo(() => {
+    const tree = filterProfileNav(isOwn ? OWNER_PROFILE_NAV_GROUPS : STAFF_PROFILE_NAV_GROUPS, hasPermission, navCtx);
+    // Additional Fields is a DATA-gated tab on top of the permission tree:
+    // once the projection has settled empty (the account has nothing this
+    // actor may edit — no fields defined, none visible, none editable),
+    // the item disappears instead of opening an empty form whose Save can
+    // only answer "no changes". While the projection is still in flight
+    // the item stays (no flicker); the card itself renders nothing empty
+    // in that window either (ProfileAdditionalFieldsCard).
+    const showAdditionalFields = !formState.customFieldsLoaded || formState.customFieldDefs.length > 0;
+    if (showAdditionalFields) return tree;
+    return tree
+      .map((group) => ({
+        ...group,
+        children: (group.children || []).filter((item) => item.path !== 'additional-fields'),
+      }))
+      .filter((group) => group.children.length > 0);
+  }, [isOwn, hasPermission, navCtx, formState.customFieldsLoaded, formState.customFieldDefs]);
   const visibleDashboardPaths = useMemo(() => collectProfileTabPaths(navGroups), [navGroups]);
 
   const requestedTab = searchParams.get('tab');
@@ -126,15 +153,6 @@ const ProfilePage = () => {
     targetUid
     && ((!isEditMode || activeDashboardTab === 'preview') && effectivePreviewTab === 'posts')
   );
-
-  const formState = useProfileForm({
-    uid: targetUid,
-    isOwn,
-    viewedProfile,
-    setViewedProfile,
-    canEditAnyAccount,
-    onRequestConfirm: requestConfirm,
-  });
 
   const charactersState = useProfileCharacters({
     uid: targetUid,
