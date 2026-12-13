@@ -551,6 +551,33 @@ func attachAuthorCustomFields(app core.App, displays map[string]authorDisplay, r
 	}
 }
 
+// authorCustomFieldsForReader resolves ONE account's post-surface custom
+// fields for one reader — the single-account twin of attachAuthorCustomFields
+// above, for payloads that carry no author DTO to decorate (a draft). The
+// rules are identical: active show_in_posts definitions the reader may see,
+// non-empty values, deleted accounts carry none. Internally it reuses the
+// batched displays path with a one-entry map, so draft and post projections
+// cannot drift apart. Drafts are private to their author, so the reader here
+// is the author themselves; the published post's field set is re-decided per
+// reader at publish/read time regardless, so nothing about other readers'
+// visibility is decided (or leaked) by shipping the author's own set here.
+func authorCustomFieldsForReader(app core.App, userID string, reader profileFieldReader) map[string]map[string]any {
+	if userID == "" {
+		return nil
+	}
+	record, err := app.FindRecordById(usersCollectionName, userID)
+	if err != nil || record == nil || isUserDeleted(record) {
+		return nil
+	}
+	displays := map[string]authorDisplay{userID: {}}
+	attachAuthorCustomFields(app, displays, reader)
+	fields := displays[userID].CustomFields
+	if len(fields) == 0 {
+		return nil
+	}
+	return fields
+}
+
 // decorateTopicAuthor resolves the author display fields into the nested
 // AuthorRef DTOs a topic row and the forum index render.
 //

@@ -339,6 +339,27 @@ check(
   'convergedAuthorDTO must carry is_character — after publish the card reads the mask flag from ' +
     'the DTO, and without it the mask badge flips to the account role (F-22)'
 );
+// Custom-field metadata rides the same DTOs. The draft payload carries the
+// author's post-surface fields (author_custom_fields, resolved server-side
+// for the reader); decorateDraft must fold them into the draft card's DTO,
+// the publish path must thread them into the optimistic DTO, and the
+// convergence must prefer the server's set. Without all three the draft
+// card silently lacks the metadata block a published post shows — and the
+// just-published card loses it again when the answer lands.
+check(
+  /custom_fields: draft\.author_custom_fields/.test(code.topicPage),
+  'decorateDraft must carry author_custom_fields into the draft author DTO — the draft card ' +
+    'renders through the same post card, which reads the metadata rows from author.custom_fields'
+);
+check(
+  /publishedDraft\?\.author_custom_fields/.test(code.topicPage),
+  'the draft publish path must thread author_custom_fields into the optimistic author DTO'
+);
+check(
+  /serverAuthor\.custom_fields[\s\S]{0,200}pubAuthorDTO\.custom_fields/.test(code.topicPage),
+  'convergedAuthorDTO must carry custom_fields (server set first, draft set as fallback) — ' +
+    'without it the published card loses its metadata rows when the publish answer lands'
+);
 // ── F-23: the optimistic card must not remount on confirm ──
 // The row's React key must stay the temp id after the server answers and the
 // row's id becomes the real one — otherwise React unmounts the optimistic

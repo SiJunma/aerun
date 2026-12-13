@@ -141,6 +141,23 @@ if (/custom_fields: nextFields/.test(profileForm)) {
   fail('useProfileForm.js: local custom_fields rebuild is back — it leaks fields the public DTO would not serve to this reader');
 }
 
+// Drafts render like posts: the draft payload carries the author's
+// post-surface fields as `author_custom_fields` (server-resolved for the
+// reader), and the server side must resolve them through the SAME
+// projection posts use — never the profile one, which would leak
+// show_in_profile-only (and profile-visible) values onto the post surface.
+const draftsGo = read('backend/internal/platform/pocketbase/drafts.go');
+if (!draftsGo.includes('"author_custom_fields"')) {
+  fail('drafts.go: draft payload must carry author_custom_fields (the post-surface projection)');
+}
+if (!draftsGo.includes('authorCustomFieldsForReader')) {
+  fail('drafts.go: draft fields must resolve via authorCustomFieldsForReader (the post projection twin)');
+}
+const forumAuthorsGo = read('backend/internal/platform/pocketbase/forum_authors.go');
+if (!/func authorCustomFieldsForReader[\s\S]*?attachAuthorCustomFields\(app, displays, reader\)/.test(forumAuthorsGo)) {
+  fail('forum_authors.go: authorCustomFieldsForReader must reuse attachAuthorCustomFields so draft and post projections cannot drift');
+}
+
 // The post card's custom rows follow the meta rows and never join the
 // mobile icon-only stats row (§6: that row stays posts/reputation only).
 const postCard = read('src/components/topic/TopicPostCard.jsx');

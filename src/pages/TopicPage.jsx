@@ -199,7 +199,14 @@ export default function TopicPage() {
   const effectiveMinChars = isStaffMember ? 0 : (topicReplyMin > 0 ? topicReplyMin : 0);
 
   // 2. Author DTO builder (defined early to prevent TDZ ReferenceErrors)
-  const buildAuthorDTO = useCallback((charId) => {
+  // `customFields` is the SERVER's post-surface projection for this reader
+  // (active show_in_posts fields the reader may see). It is threaded in
+  // only where the client legitimately holds it — the draft being
+  // published carries it as `author_custom_fields`. The profile's
+  // `custom_fields` is a DIFFERENT projection (show_in_profile) and must
+  // never be stamped onto a post card. An ordinary reply's optimistic card
+  // simply has none until the server answer lands.
+  const buildAuthorDTO = useCallback((charId, customFields) => {
     const selChar = characters.find((c) => c.id === charId);
     return {
       kind: user ? 'member' : 'guest',
@@ -222,6 +229,7 @@ export default function TopicPage() {
       // (same rule as the server's applyMask: owner_name lives in the DTO,
       // only when masked).
       ...(selChar ? { owner_name: profile?.nickname || user?.displayName || '' } : {}),
+      ...(customFields && Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
     };
   }, [characters, user, profile]);
 
@@ -265,6 +273,14 @@ export default function TopicPage() {
         // applyMask: owner_name lives in the DTO, only when masked (F-22).
         // Without it the draft card shows the mask badge with no tooltip.
         ...(char ? { owner_name: profile?.nickname || user?.displayName || '' } : {}),
+        // Custom-field metadata, exactly like a published post: the draft
+        // payload carries the author's post-surface projection (resolved
+        // server-side for this reader), and the card renders it through the
+        // same rows. Without it the draft card silently drops the metadata
+        // block until the draft is published and re-read.
+        ...(draft.author_custom_fields && Object.keys(draft.author_custom_fields).length > 0
+          ? { custom_fields: draft.author_custom_fields }
+          : {}),
       },
     };
   };
@@ -906,7 +922,10 @@ export default function TopicPage() {
       updateLocalTopicLastPost?.(id);
     }
 
-    const pubAuthorDTO = buildAuthorDTO(topic?.forbid_mask_posts ? '' : publishedDraft?.author_character_id);
+    const pubAuthorDTO = buildAuthorDTO(
+      topic?.forbid_mask_posts ? '' : publishedDraft?.author_character_id,
+      publishedDraft?.author_custom_fields,
+    );
     const optimisticPost = {
       topic_id: id,
       author_id: user?.uid || null,
@@ -982,6 +1001,14 @@ export default function TopicPage() {
               status_line: serverAuthor.status_line ?? pubAuthorDTO.status_line ?? '',
               signature: serverAuthor.signature ?? pubAuthorDTO.signature ?? '',
               ...(serverAuthor.owner_name || pubAuthorDTO.owner_name ? { owner_name: serverAuthor.owner_name || pubAuthorDTO.owner_name } : {}),
+              // Metadata too: the server DTO is the authority on the
+              // post-surface field set for this
+              // reader; the draft's carried set (pubAuthorDTO) is the
+              // fallback. Without this the just-published card loses its
+              // metadata rows the moment the publish answer lands.
+              ...((serverAuthor.custom_fields && Object.keys(serverAuthor.custom_fields).length > 0)
+                ? { custom_fields: serverAuthor.custom_fields }
+                : (pubAuthorDTO.custom_fields ? { custom_fields: pubAuthorDTO.custom_fields } : {})),
             };
             return prev.map((p) => {
               if (p.id === tempId) {

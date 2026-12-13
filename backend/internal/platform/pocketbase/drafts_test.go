@@ -287,6 +287,145 @@ func TestDraftKeepsItsMaskThroughPublish(t *testing.T) {
 	}
 }
 
+// TestDraftCarriesPostCustomFields pins that a draft renders the same
+// metadata block as a published post: the draft payload carries the author's
+// POST-surface custom fields (active show_in_posts fields visible to the
+// reader), resolved server-side — and the publish answer's decorated author
+// carries the same set. A profile-only field must not leak in, and neither
+// must a field the author themselves may not see (visibility is per-reader
+// even for the owner, §3.2).
+func TestDraftCarriesPostCustomFields(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	topicID := seedDraftTopic(t, app, fixPlayerID, "Draft fields topic")
+
+	discordID := seedProfileField(t, app, "discord", "text", map[string]any{
+		"show_in_posts":   true,
+		"show_in_profile": true,
+	})
+	profileOnlyID := seedProfileField(t, app, "profile_only", "text", nil) // show_in_posts=false
+	staffSecretID := seedProfileField(t, app, "staff_secret", "text", map[string]any{
+		"show_in_posts": true,
+		"visibility":    "roles",
+		"visible_roles": []string{"admin", "root"},
+	})
+
+	collection, err := app.FindCollectionByNameOrId(profileFieldValuesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setValue := func(fieldID, value string) {
+		t.Helper()
+		record := core.NewRecord(collection)
+		record.Set("user_id", fixPlayerID)
+		record.Set("field_id", fieldID)
+		record.Set("value", value)
+		if err := app.Save(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setValue(discordID, "arin#4242")
+	setValue(profileOnlyID, "profile-only-value")
+	setValue(staffSecretID, "s3cr3t-value")
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	assertDraftFields := func(where string, draft map[string]any) {
+		t.Helper()
+		fields, ok := draft["author_custom_fields"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: author_custom_fields missing in draft %v", where, draft)
+		}
+		entry, ok := fields["discord"].(map[string]any)
+		if !ok || entry["value"] != "arin#4242" {
+			t.Fatalf("%s: discord entry = %v, want value arin#4242", where, fields)
+		}
+		if _, leaked := fields["profile_only"]; leaked {
+			t.Fatalf("%s: profile_only (show_in_posts=false) leaked into the draft: %v", where, fields)
+		}
+		if _, leaked := fields["staff_secret"]; leaked {
+			t.Fatalf("%s: staff_secret (visibility excludes player) leaked into the author's own draft: %v", where, fields)
+		}
+		encoded, _ := json.Marshal(draft)
+		if strings.Contains(string(encoded), "s3cr3t-value") || strings.Contains(string(encoded), "profile-only-value") {
+			t.Fatalf("%s: draft payload contains a value the post projection must not serve: %s", where, encoded)
+		}
+	}
+
+	// 1. The upsert answer carries the fields — this is what the topic page
+	// renders the freshly saved draft card from.
+	status, payload := doJSON(t, server.URL, http.MethodPut, "/api/aerun/topics/"+topicID+"/draft",
+		tokens["player"], "draft-fields-1", `{"content":"unfinished reply"}`)
+	if status != http.StatusOK {
+		t.Fatalf("upsert draft: %d %v", status, payload)
+	}
+	draft, _ := payload["draft"].(map[string]any)
+	if draft == nil {
+		t.Fatalf("no draft in upsert response: %v", payload)
+	}
+	assertDraftFields("upsert", draft)
+	draftID, _ := draft["id"].(string)
+
+	// 2. The single-draft read and the topic context agree.
+	status, payload = doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID+"/draft",
+		tokens["player"], "", "")
+	if status != http.StatusOK {
+		t.Fatalf("get draft: %d %v", status, payload)
+	}
+	gotDraft, _ := payload["draft"].(map[string]any)
+	if gotDraft == nil {
+		t.Fatalf("no draft in get response: %v", payload)
+	}
+	assertDraftFields("get", gotDraft)
+
+	status, payload = getJSON(t, server.URL, "/api/aerun/topics/"+topicID+"/context", tokens["player"])
+	if status != http.StatusOK {
+		t.Fatalf("topic context: %d %v", status, payload)
+	}
+	ctxDraft, _ := payload["draft"].(map[string]any)
+	if ctxDraft == nil {
+		t.Fatalf("no draft in context response: %v", payload)
+	}
+	assertDraftFields("context", ctxDraft)
+
+	// 3. The drafts-page feed resolves the same set (once for the feed).
+	status, payload = doJSON(t, server.URL, http.MethodGet, "/api/aerun/me/drafts", tokens["player"], "", "")
+	if status != http.StatusOK {
+		t.Fatalf("drafts feed: %d %v", status, payload)
+	}
+	items, _ := payload["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("drafts feed items = %v, want exactly one draft", payload["items"])
+	}
+	feedDraft, _ := items[0].(map[string]any)
+	assertDraftFields("feed", feedDraft)
+
+	// 4. Publishing answers with the decorated post whose author carries the
+	// same post-surface set — the card must not lose its metadata rows when
+	// the publish answer replaces the draft card.
+	status, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/drafts/"+draftID+"/publish",
+		tokens["player"], "draft-fields-publish", "")
+	if status != http.StatusOK {
+		t.Fatalf("publish draft: %d %v", status, payload)
+	}
+	published, _ := payload["post"].(map[string]any)
+	authorDTO, _ := published["author"].(map[string]any)
+	fields, ok := authorDTO["custom_fields"].(map[string]any)
+	if !ok {
+		t.Fatalf("published author carries no custom_fields: %v", published)
+	}
+	entry, ok := fields["discord"].(map[string]any)
+	if !ok || entry["value"] != "arin#4242" {
+		t.Fatalf("published discord entry = %v, want value arin#4242", fields)
+	}
+	if _, leaked := fields["profile_only"]; leaked {
+		t.Fatalf("profile_only leaked into the published post: %v", fields)
+	}
+}
+
 // TestDraftMaskCannotBeBorrowed is the security half: the draft command resolves
 // the mask through the same server-owned helper createPostHandler uses, so a
 // hand-crafted request cannot file a draft under another member's mask and have

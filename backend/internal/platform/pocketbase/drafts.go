@@ -33,7 +33,37 @@ import (
 
 // draftPayload renders a draft row for the drafts page. Topic fields are
 // attached by the caller when the topic is alive.
-func draftPayload(r *core.Record) map[string]any {
+//
+// `author_custom_fields` carries the author's post-surface custom fields for
+// THIS reader (the author themselves — a draft is private to its author), so
+// the draft card in the topic renders the same metadata block a published
+// post does. It is the post projection (§6: active, show_in_posts, visible to
+// the reader), NOT the profile projection: a field opted out of posts must
+// not appear on the draft either. Absent when the author has none.
+// draftPayloadWithFields is draftPayload with the author's post-surface
+// fields already resolved. The drafts list resolves them ONCE for the whole
+// feed (every row is the caller's own) instead of once per row.
+func draftPayloadWithFields(r *core.Record, authorFields map[string]map[string]any) map[string]any {
+	payload := draftPayloadBase(r)
+	if len(authorFields) > 0 {
+		payload["author_custom_fields"] = authorFields
+	}
+	return payload
+}
+
+func draftPayload(app core.App, r *core.Record, reader profileFieldReader) map[string]any {
+	payload := draftPayloadBase(r)
+	// The author's post-surface metadata, resolved for the reader (the
+	// author). One extra batched read per draft payload — a drafts page
+	// holds the caller's own rows only, and the definitions read is the
+	// same one post pages already pay.
+	if fields := authorCustomFieldsForReader(app, r.GetString("author_id"), reader); len(fields) > 0 {
+		payload["author_custom_fields"] = fields
+	}
+	return payload
+}
+
+func draftPayloadBase(r *core.Record) map[string]any {
 	payload := map[string]any{
 		"id":       r.Id,
 		"topic_id": r.GetString("topic_id"),
@@ -208,7 +238,7 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to save draft", err)
 		}
 		return http.StatusOK, map[string]any{
-			"draft":      draftPayload(post),
+			"draft":      draftPayload(txApp, post, readerFromAccess(AccessFrom(e), e.Auth != nil)),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -236,7 +266,7 @@ func getDraftHandler(e *core.RequestEvent) error {
 	)
 	var payload any
 	if post != nil {
-		payload = draftPayload(post)
+		payload = draftPayload(e.App, post, readerFromAccess(AccessFrom(e), e.Auth != nil))
 	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"draft":      payload,
@@ -259,10 +289,14 @@ func listMyDraftsHandler(e *core.RequestEvent) error {
 		return internalError("failed to query drafts", err)
 	}
 
+	// Every row is the caller's own draft, so the author's post-surface
+	// fields resolve ONCE for the whole feed, not once per row.
+	authorFields := authorCustomFieldsForReader(e.App, e.Auth.Id, readerFromAccess(AccessFrom(e), true))
+
 	type item = draftItem
 	items := make([]item, 0, len(records))
 	for _, r := range records {
-		it := item{payload: draftPayload(r), orphan: true, updated: r.GetDateTime("updated").String()}
+		it := item{payload: draftPayloadWithFields(r, authorFields), orphan: true, updated: r.GetDateTime("updated").String()}
 		topic, err := e.App.FindRecordById(topicsCollectionName, r.GetString("topic_id"))
 		if err == nil && topic != nil {
 			it.orphan = false
