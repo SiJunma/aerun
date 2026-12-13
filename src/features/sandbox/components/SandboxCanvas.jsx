@@ -1,11 +1,36 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { MemoryRouter } from 'react-router-dom';
+import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom';
 import { resolveDesignBaseTheme } from '../../../api/designs';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { PortalTargetProvider } from '../../../contexts/PortalTargetContext';
 
 const INITIAL_SRCDOC = '<!doctype html><html><head></head><body><div id="root"></div></body></html>';
+
+// Stories render <Link>s but must never navigate the real app router — and a
+// second <Router> inside the app's <BrowserRouter> is a hard invariant error
+// in react-router v7 (found on the stand, Phase A3). The canvas therefore
+// provides the two contexts a <Link> actually reads — a static location and
+// a noop navigator — instead of mounting <MemoryRouter>. Clicks are still
+// intercepted at the document level below, so no history entry is created.
+const STATIC_LOCATION_CONTEXT = {
+  location: { pathname: '/', search: '', hash: '', state: null, key: 'sandbox' },
+  navigationType: 'POP',
+};
+const SANDBOX_NAVIGATOR = {
+  push() {},
+  replace() {},
+  go() {},
+  createHref: (to) => (typeof to === 'string' ? to : to?.pathname || '/'),
+};
+// NavigationContext value shape ({ basename, navigator, static, ... }) —
+// verified against the installed react-router Router implementation; the
+// bare navigator object is NOT what <Link> reads.
+const NAVIGATION_CONTEXT_VALUE = {
+  basename: '/',
+  navigator: SANDBOX_NAVIGATOR,
+  static: false,
+};
 
 const isClonableHeadStyleNode = (node) => {
   if (!node || node.nodeType !== 1) return false;
@@ -285,11 +310,13 @@ const SandboxCanvas = ({
           className="asb-canvas__iframe"
         />
         {mountNode && canvasDoc?.body && createPortal(
-          <MemoryRouter>
-            <PortalTargetProvider target={canvasDoc.body}>
-              {children}
-            </PortalTargetProvider>
-          </MemoryRouter>,
+          <UNSAFE_NavigationContext.Provider value={NAVIGATION_CONTEXT_VALUE}>
+            <UNSAFE_LocationContext.Provider value={STATIC_LOCATION_CONTEXT}>
+              <PortalTargetProvider target={canvasDoc.body}>
+                {children}
+              </PortalTargetProvider>
+            </UNSAFE_LocationContext.Provider>
+          </UNSAFE_NavigationContext.Provider>,
           mountNode
         )}
       </div>

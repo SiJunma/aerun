@@ -1,4 +1,11 @@
 import { DEFAULT_GLOBAL_SETTINGS } from '../../../api/admin';
+import { makeAvatarDataUri } from './assets';
+
+// Local identity placeholders (data-URI): a photoless fixture author must
+// resolve to these, never to the DiceBear external fallback in identity.js —
+// the sandbox makes no external requests (check-sandbox-isolation).
+export const SANDBOX_NO_AVATAR_PLACEHOLDER = makeAvatarDataUri('?', '#6b7280');
+export const SANDBOX_GUEST_PLACEHOLDER = makeAvatarDataUri('G', '#374151');
 
 export const SETTINGS_VARIANTS = {
   open: {
@@ -11,6 +18,8 @@ export const SETTINGS_VARIANTS = {
     enableReputation: true,
     enableReactions: true,
     defaultDesignId: 'dark',
+    noAvatarAvatar: SANDBOX_NO_AVATAR_PLACEHOLDER,
+    guestAvatar: SANDBOX_GUEST_PLACEHOLDER,
   },
   white_wall: {
     ...DEFAULT_GLOBAL_SETTINGS,
@@ -20,6 +29,8 @@ export const SETTINGS_VARIANTS = {
     registrationEnabled: true,
     requireApproval: true,
     defaultDesignId: 'dark',
+    noAvatarAvatar: SANDBOX_NO_AVATAR_PLACEHOLDER,
+    guestAvatar: SANDBOX_GUEST_PLACEHOLDER,
   },
   maintenance: {
     ...DEFAULT_GLOBAL_SETTINGS,
@@ -29,6 +40,8 @@ export const SETTINGS_VARIANTS = {
     showMaintenanceMessage: true,
     maintenanceMessage: 'Scheduled world maintenance in progress.',
     defaultDesignId: 'dark',
+    noAvatarAvatar: SANDBOX_NO_AVATAR_PLACEHOLDER,
+    guestAvatar: SANDBOX_GUEST_PLACEHOLDER,
   },
   features_off: {
     ...DEFAULT_GLOBAL_SETTINGS,
@@ -40,6 +53,8 @@ export const SETTINGS_VARIANTS = {
     enableReputation: false,
     enableReactions: false,
     defaultDesignId: 'dark',
+    noAvatarAvatar: SANDBOX_NO_AVATAR_PLACEHOLDER,
+    guestAvatar: SANDBOX_GUEST_PLACEHOLDER,
   },
 };
 
