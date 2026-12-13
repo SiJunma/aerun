@@ -369,9 +369,13 @@
 /* ── AuthModal mode-switch links + hint block ────────────────────────────── */
 
 /* Was Bootstrap px-4 pb-4 pt-0 on the modal body (1.5rem sides/bottom,
-   no top inset — the close button sits next to the title). */
+   no top inset) — that pt-0 belonged to the no-divider-header era, when
+   the title sat next to the close button. The header divider line is
+   back (owner, 2026-12-11), so the top inset is even with the rest:
+   with 0 on top the greeting/split image butted straight against the
+   divider and read as a lost top margin. */
 .auth-modal__body {
-  padding: 0 1.5rem 1.5rem;
+  padding: 1.5rem;
 }
 
 .auth-modal__switch {

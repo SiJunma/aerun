@@ -54,8 +54,9 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
   const wantsSplit = (gateCfg.layout === 'split' || (gateCfg.layout !== 'centered' && gateCfg.imageUrl)) && gateCfg.imageUrl;
 
   return (
-    // The body uses no top inset, so the title sits next to the close
-    // button; the header keeps the shell's divider line.
+    // The body pads evenly (auth-modal__body, 1.5rem on every side);
+    // the old Bootstrap pt-0 left the form/image flush against the
+    // header divider, which reads as a lost top margin.
     <ForumModal
       show={show}
       onHide={onHide}

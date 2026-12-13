@@ -390,12 +390,6 @@
   margin-bottom: 1.5rem;
 }
 
-/* The nickname group also carried mt-4 in the old markup: on top of the
-   previous group's mb-3 the gap above it was 2.5rem in total. */
-.auth-form__field--spaced {
-  margin-top: 1.5rem;
-}
-
 /* Forgot-password row under the password field (right-aligned, like a
    hint under a control: .25rem below the input). */
 .auth-form__forgot-row {
