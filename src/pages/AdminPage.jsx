@@ -196,6 +196,8 @@ const AUDIT_ACTION_REGISTRY = [
       'backup_cloud_test_ok',
       'backup_cloud_test_failed',
       'backup_cloud_oauth_connected',
+      'backup_cloud_oauth_started',
+      'backup_cloud_oauth_failed',
     ],
   },
   {

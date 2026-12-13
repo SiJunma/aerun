@@ -39,11 +39,14 @@ const blankForm = (d) => ({
   prefix: d?.prefix || '',
   region: d?.region || '',
   access_key_id: '',
+  clear_access_key_id: false,
   secret_access_key: '',
   clear_secret_access_key: false,
   client_id: d?.client_id || '',
   client_secret: '',
   clear_client_secret: false,
+  refresh_token: '',
+  clear_refresh_token: false,
   folder_id: d?.folder_id || '',
   folder_path: d?.folder_path || '',
 });
@@ -141,12 +144,18 @@ export default function BackupCloudTab() {
     bucket: form.bucket,
     prefix: form.prefix,
     region: form.region,
-    access_key_id: form.access_key_id,
+    // Empty ID fields mean "keep the stored one" (same rule as the
+    // secret fields below) — sending "" used to wipe the stored
+    // Access Key ID on every save.
+    access_key_id: form.access_key_id || undefined,
+    clear_access_key_id: !!form.clear_access_key_id,
     secret_access_key: form.secret_access_key || undefined,
     clear_secret_access_key: !!form.clear_secret_access_key,
-    client_id: form.client_id,
+    client_id: form.client_id || undefined,
     client_secret: form.client_secret || undefined,
     clear_client_secret: !!form.clear_client_secret,
+    refresh_token: form.refresh_token || undefined,
+    clear_refresh_token: !!form.clear_refresh_token,
     folder_id: form.folder_id,
     folder_path: form.folder_path,
   });
@@ -240,7 +249,7 @@ export default function BackupCloudTab() {
     });
   };
 
-  const handleSavePassphrase = async () => {
+  const savePassphraseNow = async () => {
     setPassBusy(true);
     try {
       const data = await updateCloudEncryption({ passphrase });
@@ -254,7 +263,7 @@ export default function BackupCloudTab() {
     }
   };
 
-  const handleClearPassphrase = async () => {
+  const clearPassphraseNow = async () => {
     setPassBusy(true);
     try {
       const data = await updateCloudEncryption({ clear: true });
@@ -265,6 +274,33 @@ export default function BackupCloudTab() {
     } finally {
       setPassBusy(false);
     }
+  };
+
+  // Rotating or clearing the passphrase strands every archive already
+  // in the cloud under the old key (they stay restorable only with
+  // it) — that consequence must be confirmed explicitly, not discovered.
+  const askSavePassphrase = () => {
+    if (passphrase.length < 12) return;
+    setConfirmState({
+      show: true,
+      title: t('admin.backups.cloud_passphrase_rotate_title'),
+      message: encryption?.encryption_configured
+        ? t('admin.backups.cloud_passphrase_rotate_message')
+        : t('admin.backups.cloud_passphrase_set_message'),
+      onConfirm: savePassphraseNow,
+    });
+  };
+
+  const askClearPassphrase = () => {
+    const anyEnabled = destinations.some((d) => d.enabled);
+    setConfirmState({
+      show: true,
+      title: t('admin.backups.cloud_passphrase_clear_title'),
+      message: t(anyEnabled
+        ? 'admin.backups.cloud_passphrase_clear_message_enabled'
+        : 'admin.backups.cloud_passphrase_clear_message'),
+      onConfirm: clearPassphraseNow,
+    });
   };
 
   const statusLine = (d) => {
@@ -283,14 +319,23 @@ export default function BackupCloudTab() {
         <span className="ui-badge ui-badge--inline ui-badge--danger-soft backup-cloud-status">
           {t('admin.backups.cloud_status_error')}
           {d.last_error ? ` · ${d.last_error}` : ''}
-          {d.last_attempt_at ? ` · ${formatBackupDate(d.last_attempt_at, lang)}` : ''}
+          {d.last_attempt_at ? ` · ${t('admin.backups.cloud_last_attempt')} ${formatBackupDate(d.last_attempt_at, lang)}` : ''}
+        </span>
+      );
+    }
+    if (d.last_status === 'pending') {
+      return (
+        <span className="ui-badge ui-badge--inline ui-badge--warning-soft backup-cloud-status">
+          {t('admin.backups.cloud_status_pending')}
+          {d.last_error ? ` · ${d.last_error}` : ''}
+          {d.last_attempt_at ? ` · ${t('admin.backups.cloud_last_attempt')} ${formatBackupDate(d.last_attempt_at, lang)}` : ''}
         </span>
       );
     }
     return (
       <span className="ui-muted backup-cloud-status">
         {t('admin.backups.cloud_status_never')}
-        {d.last_attempt_at ? ` · ${formatBackupDate(d.last_attempt_at, lang)}` : ''}
+        {d.last_attempt_at ? ` · ${t('admin.backups.cloud_last_attempt')} ${formatBackupDate(d.last_attempt_at, lang)}` : ''}
       </span>
     );
   };
@@ -306,7 +351,7 @@ export default function BackupCloudTab() {
             <div className="ui-form__hint">{t('admin.backups.cloud_encryption_help')}</div>
             {encryption?.encryption_configured ? (
               <div className="ui-form__hint">
-                {t('admin.backups.cloud_encryption_configured', { masked: encryption.passphrase_masked || '****' })}
+                {t('admin.backups.cloud_encryption_configured', { key: encryption.key_id || '—' })}
               </div>
             ) : (
               <div className="ui-notice ui-notice--warning" role="alert">
@@ -328,16 +373,17 @@ export default function BackupCloudTab() {
               />
             </div>
             <div className="ui-actions">
-              <button type="button" className="ui-btn ui-btn--primary" onClick={handleSavePassphrase} disabled={passBusy || passphrase.length < 12}>
+              <button type="button" className="ui-btn ui-btn--primary" onClick={askSavePassphrase} disabled={passBusy || passphrase.length < 12}>
                 <KeyRound size={16} aria-hidden="true" />
                 <span>{t('admin.backups.cloud_encryption_set')}</span>
               </button>
               {encryption?.encryption_configured && (
-                <button type="button" className="ui-btn ui-btn--danger" onClick={handleClearPassphrase} disabled={passBusy}>
+                <button type="button" className="ui-btn ui-btn--danger-solid" onClick={askClearPassphrase} disabled={passBusy}>
                   <span>{t('admin.backups.cloud_encryption_clear')}</span>
                 </button>
               )}
             </div>
+            <div className="ui-form__hint">{t('admin.backups.cloud_encryption_db_note')}</div>
           </div>
         </section>
 
@@ -393,6 +439,12 @@ export default function BackupCloudTab() {
                       {providerName(d.provider)}
                       {d.bucket ? ` · ${d.bucket}` : ''}
                       {d.folder_path ? ` · ${d.folder_path}` : ''}
+                      {' · '}
+                      {d.enabled ? (
+                        <span className="ui-badge ui-badge--inline ui-badge--success">{t('admin.backups.cloud_enabled_badge')}</span>
+                      ) : (
+                        <span className="ui-badge ui-badge--inline ui-badge--secondary">{t('admin.backups.cloud_disabled_badge')}</span>
+                      )}
                     </span>
                     {statusLine(d)}
                   </div>
@@ -445,7 +497,7 @@ export default function BackupCloudTab() {
               <p className="ui-form__hint">
                 {t('admin.backups.cloud_oauth_redirect_help')}{' '}
                 <code className="backup-cloud-redirect">
-                  {`${window.location.origin}/api/aerun/admin/backups/cloud/oauth/callback?provider=${form.provider}`}
+                  {`${window.location.origin}/auth/backup-cloud-oauth`}
                 </code>
               </p>
             )}
@@ -484,6 +536,7 @@ export default function BackupCloudTab() {
               <div className="ui-form__hint">{t('admin.backups.cloud_label_help')}</div>
             </div>
             {renderProviderFields()}
+            <div className="ui-form__hint">{t('admin.backups.cloud_test_note')}</div>
             <div className="backup-cloud-detail__actions">
               <span className="backup-cloud-detail__try">
                 {detail?.id && (
@@ -512,7 +565,7 @@ export default function BackupCloudTab() {
                 )}
               </span>
               {detail?.id && detailDest && (
-                <button type="button" className="ui-btn ui-btn--danger" onClick={() => askDelete(detailDest)} disabled={busy}>
+                <button type="button" className="ui-btn ui-btn--danger-solid" onClick={() => askDelete(detailDest)} disabled={busy}>
                   <Trash2 size={16} aria-hidden="true" />
                   <span>{t('admin.backups.cloud_delete')}</span>
                 </button>
@@ -567,7 +620,7 @@ export default function BackupCloudTab() {
           <label className="ui-form__label" htmlFor="backup-cloud-secret-key">
             {t('admin.backups.cloud_secret_access_key')}
           </label>
-          <input id="backup-cloud-secret-key" type="password" className="ui-form__control" value={form.secret_access_key} placeholder={detailDest?.has_secret_access_key ? detailDest.secret_access_key_masked : ''} disabled={busy || form.clear_secret_access_key} onChange={(e) => setField('secret_access_key', e.target.value)} />
+          <input id="backup-cloud-secret-key" type="password" autoComplete="off" className="ui-form__control" value={form.secret_access_key} placeholder={detailDest?.has_secret_access_key ? detailDest.secret_access_key_masked : ''} disabled={busy || form.clear_secret_access_key} onChange={(e) => setField('secret_access_key', e.target.value)} />
           <div className="ui-form__hint">{t('admin.backups.cloud_secret_keep')}</div>
           {detailDest?.has_secret_access_key && (
             <label className="ui-switch" htmlFor="backup-cloud-clear-secret">
@@ -593,7 +646,7 @@ export default function BackupCloudTab() {
           <label className="ui-form__label" htmlFor="backup-cloud-client-secret">
             {t('admin.backups.cloud_client_secret')}
           </label>
-          <input id="backup-cloud-client-secret" type="password" className="ui-form__control" value={form.client_secret} placeholder={detailDest?.has_client_secret ? '****' : ''} disabled={busy || form.clear_client_secret} onChange={(e) => setField('client_secret', e.target.value)} />
+          <input id="backup-cloud-client-secret" type="password" autoComplete="off" className="ui-form__control" value={form.client_secret} placeholder={detailDest?.has_client_secret ? '****' : ''} disabled={busy || form.clear_client_secret} onChange={(e) => setField('client_secret', e.target.value)} />
           <div className="ui-form__hint">{t('admin.backups.cloud_secret_keep')}</div>
           {detailDest?.has_client_secret && (
             <label className="ui-switch" htmlFor="backup-cloud-clear-client">
@@ -624,6 +677,19 @@ export default function BackupCloudTab() {
           {detailDest?.has_refresh_token
             ? t('admin.backups.cloud_oauth_connected')
             : t('admin.backups.cloud_oauth_not_connected')}
+        </div>
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="backup-cloud-refresh-token">
+            {t('admin.backups.cloud_refresh_token_manual')}
+          </label>
+          <input id="backup-cloud-refresh-token" type="password" autoComplete="off" className="ui-form__control" value={form.refresh_token} placeholder={detailDest?.has_refresh_token ? '****' : ''} disabled={busy || form.clear_refresh_token} onChange={(e) => setField('refresh_token', e.target.value)} />
+          <div className="ui-form__hint">{t('admin.backups.cloud_refresh_token_manual_help')}</div>
+          {detailDest?.has_refresh_token && (
+            <label className="ui-switch" htmlFor="backup-cloud-clear-refresh">
+              <input id="backup-cloud-clear-refresh" type="checkbox" className="ui-switch__input" checked={!!form.clear_refresh_token} disabled={busy} onChange={(e) => setField('clear_refresh_token', e.target.checked)} />
+              <span>{t('admin.backups.cloud_refresh_token_clear')}</span>
+            </label>
+          )}
         </div>
       </>
     );

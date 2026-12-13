@@ -9,21 +9,26 @@ package pocketbase
 // their REST APIs with OAuth refresh tokens.
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -104,14 +109,17 @@ func cloudConsoleURL(d cloudDestination) string {
 }
 
 const (
-	googleDriveScope   = "https://www.googleapis.com/auth/drive.file"
-	yandexDiskScope    = "cloud_api:disk.write"
-	yandexDiskMaxBytes = int64(1) << 30
-	defaultYandexPath  = "aerun-backups"
-	encryptedSuffix    = ".aerbenc"
-	cloudStatusOK      = "ok"
-	cloudStatusError   = "error"
-	cloudStatusPending = "pending"
+	googleDriveScope = "https://www.googleapis.com/auth/drive.file"
+	// Yandex needs BOTH: write for uploads, read for the folder
+	// check / list the retention + backfill paths rely on.
+	yandexDiskScope       = "cloud_api:disk.read cloud_api:disk.write"
+	yandexDiskMaxBytes    = int64(1) << 30
+	defaultYandexPath     = "aerun-backups"
+	encryptedSuffix       = ".aerbenc"
+	cloudStatusOK         = "ok"
+	cloudStatusError      = "error"
+	cloudStatusPending    = "pending"
+	cloudOAuthStateTTLSec = 600
 )
 
 var errCloudNotFound = errors.New("cloud destination not found")
@@ -229,12 +237,33 @@ func backupCloudPassphrase(app core.App) string {
 	return strings.TrimSpace(rec.GetString("backup_cloud_encryption_passphrase"))
 }
 
-func (d cloudDestination) objectName(backupName string) string {
-	enc := strings.TrimSuffix(backupName, ".tgz") + encryptedSuffix
+// objectNameFor builds the remote name for one backup under the
+// CURRENT passphrase fingerprint: pb_data-backup-<ts>.k<fp>.aerbenc.
+// The fingerprint sits next to the copy itself, so after a passphrase
+// rotation it is visible in the bucket which archives the old key
+// protects (the v2 header carries the same fingerprint).
+func (d cloudDestination) objectNameFor(backupName, keyIDHex string) string {
+	base := strings.TrimSuffix(backupName, ".tgz")
+	if keyIDHex != "" {
+		base += ".k" + keyIDHex
+	}
+	enc := base + encryptedSuffix
 	if p := strings.Trim(d.Prefix, "/"); p != "" {
 		return p + "/" + enc
 	}
 	return enc
+}
+
+func cloudKeyIDHex(app core.App) string {
+	pass := backupCloudPassphrase(app)
+	if pass == "" {
+		return ""
+	}
+	return backupcrypto.KeyIDHex(pass)
+}
+
+func (d cloudDestination) objectName(backupName string) string {
+	return d.objectNameFor(backupName, "")
 }
 
 var cloudHTTPClient = &http.Client{Timeout: 10 * time.Minute}
@@ -244,12 +273,12 @@ var cloudHTTPClient = &http.Client{Timeout: 10 * time.Minute}
 func providerBaseURL(provider string) string {
 	switch provider {
 	case cloudProviderGoogleDrive:
-		if v := strings.TrimSpace(os.Getenv("AERUN_GOOGLE_DRIVE_API_BASE")); v != "" {
+		if v := envOverride("AERUN_GOOGLE_DRIVE_API_BASE"); v != "" {
 			return strings.TrimRight(v, "/")
 		}
 		return "https://www.googleapis.com"
 	case cloudProviderYandexDisk:
-		if v := strings.TrimSpace(os.Getenv("AERUN_YANDEX_DISK_API_BASE")); v != "" {
+		if v := envOverride("AERUN_YANDEX_DISK_API_BASE"); v != "" {
 			return strings.TrimRight(v, "/")
 		}
 		return "https://cloud-api.yandex.net"
@@ -260,12 +289,12 @@ func providerBaseURL(provider string) string {
 func tokenURL(provider string) string {
 	switch provider {
 	case cloudProviderGoogleDrive:
-		if v := strings.TrimSpace(os.Getenv("AERUN_GOOGLE_TOKEN_URL")); v != "" {
+		if v := envOverride("AERUN_GOOGLE_TOKEN_URL"); v != "" {
 			return v
 		}
 		return "https://oauth2.googleapis.com/token"
 	case cloudProviderYandexDisk:
-		if v := strings.TrimSpace(os.Getenv("AERUN_YANDEX_TOKEN_URL")); v != "" {
+		if v := envOverride("AERUN_YANDEX_TOKEN_URL"); v != "" {
 			return v
 		}
 		return "https://oauth.yandex.ru/token"
@@ -290,6 +319,69 @@ func oauthScope(provider string) string {
 	return yandexDiskScope
 }
 
+// cloudRetryableDO retries idempotent requests (GET/HEAD/DELETE) on
+// 429/5xx with short backoff. Uploads (PUT with a file body) are NOT
+// retried here — the caller re-seeks and retries the whole upload when
+// the provider semantics allow it; a half-sent PUT must never be
+// blindly replayed.
+const cloudMaxRetries = 2
+
+func cloudRetryableStatus(code int) bool {
+	return code == http.StatusTooManyRequests || code >= 500
+}
+
+func cloudSleepBackoff(ctx context.Context, attempt int) {
+	delay := time.Duration(1<<attempt) * time.Second
+	select {
+	case <-ctx.Done():
+	case <-time.After(delay):
+	}
+}
+
+// cloudTransportErr strips the full URL out of a transport error:
+// Drive resumable session URLs and Yandex upload hrefs are capability
+// URLs — they must never land in last_error, the audit log or the
+// server log via %w on a *url.Error.
+func cloudTransportErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		return ue.Err
+	}
+	return err
+}
+
+// ourArchiveObjectPattern matches ONLY this forum's encrypted archive
+// object names (canonical backup name + encryption suffix + optional
+// key-id suffix). Cloud retention/backfill must never touch foreign
+// objects that merely end in .aerbenc — a shared bucket or Drive root
+// is not ours to prune.
+var ourArchiveObjectPattern = regexp.MustCompile(`^pb_data-backup-\d{8}-\d{6}(?:\.k[0-9a-f]{8})?\.aerbenc$`)
+
+func isOurArchiveObjectName(name string) bool {
+	return ourArchiveObjectPattern.MatchString(filepathBase(name))
+}
+
+// cloudErrorCode reduces a provider error to a moderator-safe code
+// for the audit log: audit details are readable by moderators, so
+// provider bodies (hosts, bucket names, object paths, capability
+// URLs) stay in last_error for the root-only panel and never in audit.
+func cloudErrorCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	if i := strings.Index(msg, "(HTTP "); i >= 0 {
+		rest := msg[i+len("(HTTP "):]
+		if j := strings.Index(rest, ")"); j > 0 {
+			return "http_" + rest[:j]
+		}
+	}
+	return "provider_error"
+}
+
 func cloudErrorSnippet(body []byte) string {
 	s := strings.TrimSpace(string(body))
 	if len(s) > 300 {
@@ -298,8 +390,16 @@ func cloudErrorSnippet(body []byte) string {
 	return s
 }
 
-// oauthToken is a short-lived access token minted from the refresh token.
-type oauthToken struct{ accessToken string }
+// oauthToken is a short-lived access token minted from the refresh
+// token. rotatedRefresh carries a NEW refresh token when the provider
+// rotated it during this refresh (Yandex does; Google usually doesn't)
+// — the caller must persist it, or the stored token dies with the next
+// rotation.
+type oauthToken struct {
+	accessToken    string
+	rotatedRefresh string
+	destinationID  string
+}
 
 func refreshOAuthToken(ctx context.Context, d cloudDestination) (*oauthToken, error) {
 	if strings.TrimSpace(d.RefreshToken) == "" {
@@ -318,7 +418,7 @@ func refreshOAuthToken(ctx context.Context, d cloudDestination) (*oauthToken, er
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := cloudHTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("cloud: token refresh: %w", err)
+		return nil, fmt.Errorf("cloud: token refresh: %w", cloudTransportErr(err))
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -326,12 +426,31 @@ func refreshOAuthToken(ctx context.Context, d cloudDestination) (*oauthToken, er
 		return nil, fmt.Errorf("cloud: token refresh failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
 	}
 	var tok struct {
-		AccessToken string `json:"access_token"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
 	}
 	if err := json.Unmarshal(body, &tok); err != nil || tok.AccessToken == "" {
 		return nil, errors.New("cloud: token refresh returned no access token")
 	}
-	return &oauthToken{accessToken: tok.AccessToken}, nil
+	out := &oauthToken{accessToken: tok.AccessToken, destinationID: d.ID}
+	if tok.RefreshToken != "" && tok.RefreshToken != d.RefreshToken {
+		out.rotatedRefresh = tok.RefreshToken
+	}
+	return out, nil
+}
+
+// persistRotatedRefreshToken stores a rotated refresh token back on
+// the destination row. Called by every site that minted a token.
+func persistRotatedRefreshToken(app core.App, tok *oauthToken) {
+	if tok == nil || tok.rotatedRefresh == "" || tok.destinationID == "" {
+		return
+	}
+	rec, err := app.FindRecordById(backupCloudDestinationsCollection, tok.destinationID)
+	if err != nil || rec == nil {
+		return
+	}
+	rec.Set("refresh_token", tok.rotatedRefresh)
+	_ = app.Save(rec)
 }
 
 func exchangeOAuthCode(ctx context.Context, d cloudDestination, code, redirectURI string) (string, error) {
@@ -373,6 +492,86 @@ func exchangeOAuthCode(ctx context.Context, d cloudDestination, code, redirectUR
 
 type s3Uploader struct{}
 
+// cloudEnvOverrideAllowed gates the AERUN_*_API_BASE/_TOKEN_URL test
+// overrides: they exist so tests can point a provider at httptest, and
+// a production binary must never silently obey them (a stray env var
+// would redirect cloud credentials to an attacker host).
+func cloudEnvOverrideAllowed() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("AERUN_ENV")), "production")
+}
+
+func envOverride(key string) string {
+	if !cloudEnvOverrideAllowed() {
+		return ""
+	}
+	return strings.TrimSpace(os.Getenv(key))
+}
+
+// validateS3Bucket enforces the S3 bucket naming rules that matter for
+// URL safety: 3–63 chars, lowercase letters/digits/hyphens/dots, not an
+// IP literal, no leading/trailing dot or hyphen. A bucket is
+// concatenated into the request HOST, so '/', '@', ':' or uppercase in
+// it can reshape the URL (and the signed PUT) onto a different host.
+var s3BucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+
+func validateS3Bucket(bucket string) error {
+	b := strings.TrimSpace(bucket)
+	if len(b) < 3 || len(b) > 63 {
+		return errors.New("cloud: bucket name must be 3–63 characters")
+	}
+	if net.ParseIP(b) != nil {
+		return errors.New("cloud: bucket name must not look like an IP address")
+	}
+	if !s3BucketPattern.MatchString(b) {
+		return errors.New("cloud: bucket name may contain only lowercase letters, digits, dots and hyphens, and must start and end with a letter or digit")
+	}
+	if strings.Contains(b, "..") || strings.Contains(b, ".-") || strings.Contains(b, "-.") {
+		return errors.New("cloud: bucket name must not contain consecutive dots or dot-hyphen sequences")
+	}
+	return nil
+}
+
+// validateCloudEndpoint enforces: https everywhere except loopback
+// (tests and genuinely-local self-hosted S3), no userinfo/query/
+// fragment/path beyond "/", and no private/non-loopback IP literal
+// hosts. Decision (fixed in PLAN_Admin_Backups.md): private-network
+// S3 endpoints are NOT supported — a compromised settings row must not
+// become an SSRF lever into the LAN; hostname-based self-hosted S3
+// over https still works.
+func validateCloudEndpoint(ep string) error {
+	ep = strings.TrimSpace(ep)
+	if ep == "" {
+		return errors.New("cloud: S3 endpoint is empty")
+	}
+	if !strings.Contains(ep, "://") {
+		ep = "https://" + ep
+	}
+	u, err := url.Parse(ep)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("cloud: invalid S3 endpoint %q", ep)
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("cloud: S3 endpoint must not contain credentials, query or fragment")
+	}
+	if u.Path != "" && u.Path != "/" {
+		return errors.New("cloud: S3 endpoint must be scheme://host only, without a path")
+	}
+	host := u.Hostname()
+	isLoopback := host == "localhost" || host == "127.0.0.1" || host == "::1"
+	if u.Scheme == "http" && !isLoopback {
+		return errors.New("cloud: S3 endpoint must use https (plain http is allowed only for localhost endpoints)")
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return fmt.Errorf("cloud: S3 endpoint scheme %q is not supported", u.Scheme)
+	}
+	if ip := net.ParseIP(host); ip != nil && !isLoopback {
+		if ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
+			return errors.New("cloud: S3 endpoint must not point at a private or non-routable IP address")
+		}
+	}
+	return nil
+}
+
 func s3EndpointURL(d cloudDestination) (*url.URL, error) {
 	ep := strings.TrimSpace(d.Endpoint)
 	if ep == "" {
@@ -398,6 +597,39 @@ func s3ObjectURL(d cloudDestination, key string) (string, error) {
 		parts[i] = url.PathEscape(p)
 	}
 	return u.Scheme + "://" + d.Bucket + "." + u.Host + "/" + strings.Join(parts, "/"), nil
+}
+
+// canonicalS3Query rebuilds the query string the SigV4 way: sorted
+// keys, RFC3986 encoding with %20 for space. url.Values.Encode writes
+// '+' for spaces, which the canonical request must never contain — a
+// prefix with a space used to sign a different string than the one
+// sent after a proxy round-trip.
+func canonicalS3Query(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	vals, err := url.ParseQuery(raw)
+	if err != nil {
+		return raw
+	}
+	keys := make([]string, 0, len(vals))
+	for k := range vals {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, k := range keys {
+		sorted := append([]string(nil), vals[k]...)
+		sort.Strings(sorted)
+		for _, v := range sorted {
+			parts = append(parts, s3QueryEscape(k)+"="+s3QueryEscape(v))
+		}
+	}
+	return strings.Join(parts, "&")
+}
+
+func s3QueryEscape(s string) string {
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }
 
 func hmacSHA256(key, data []byte) []byte {
@@ -427,7 +659,7 @@ func signS3Request(req *http.Request, d cloudDestination, payloadHash string, no
 		canonicalURI = "/"
 	}
 	canonicalRequest := strings.Join([]string{
-		req.Method, canonicalURI, req.URL.RawQuery, canonicalHeaders, signedHeaders, payloadHash,
+		req.Method, canonicalURI, canonicalS3Query(req.URL.RawQuery), canonicalHeaders, signedHeaders, payloadHash,
 	}, "\n")
 	scope := dateStamp + "/" + region + "/s3/aws4_request"
 	sum := sha256.Sum256([]byte(canonicalRequest))
@@ -443,30 +675,56 @@ func signS3Request(req *http.Request, d cloudDestination, payloadHash string, no
 }
 
 func s3Do(ctx context.Context, d cloudDestination, method, rawURL string, body io.Reader, payloadHash string) (*http.Response, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
-	if err != nil {
-		return nil, nil, err
+	// Only bodyless idempotent verbs retry (list/head/delete); each
+	// attempt re-signs because the signature covers the timestamp.
+	retryable := body == nil && (method == http.MethodGet || method == http.MethodHead || method == http.MethodDelete)
+	attempts := 1
+	if retryable {
+		attempts = cloudMaxRetries + 1
 	}
-	signS3Request(req, d, payloadHash, time.Now())
-	resp, err := cloudHTTPClient.Do(req)
-	if err != nil {
-		host := rawURL
-		if u, uerr := url.Parse(rawURL); uerr == nil {
-			host = u.Host
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			cloudSleepBackoff(ctx, attempt)
 		}
-		return nil, nil, fmt.Errorf("cloud: %s %s: %w", method, host, err)
+		req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
+		if err != nil {
+			return nil, nil, err
+		}
+		signS3Request(req, d, payloadHash, time.Now())
+		resp, err := cloudHTTPClient.Do(req)
+		if err != nil {
+			host := rawURL
+			if u, uerr := url.Parse(rawURL); uerr == nil {
+				host = u.Host
+			}
+			lastErr = fmt.Errorf("cloud: %s %s: %w", method, host, cloudTransportErr(err))
+			if retryable && attempt < attempts-1 {
+				continue
+			}
+			return nil, nil, lastErr
+		}
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		if retryable && attempt < attempts-1 && cloudRetryableStatus(resp.StatusCode) {
+			continue
+		}
+		// Re-wrap the body so callers read the same shape as before.
+		resp.Body = io.NopCloser(bytes.NewReader(data))
+		return resp, data, nil
 	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	return resp, data, nil
+	return nil, nil, lastErr
 }
 
 func (s3Uploader) test(ctx context.Context, d cloudDestination) error {
 	if strings.TrimSpace(d.AccessKeyID) == "" || strings.TrimSpace(d.SecretAccessKey) == "" {
 		return errors.New("cloud: access key id and secret access key are required")
 	}
-	if strings.TrimSpace(d.Bucket) == "" {
-		return errors.New("cloud: bucket is required")
+	if err := validateS3Bucket(d.Bucket); err != nil {
+		return err
+	}
+	if err := validateCloudEndpoint(d.Endpoint); err != nil {
+		return err
 	}
 	u, err := s3EndpointURL(d)
 	if err != nil {
@@ -477,13 +735,49 @@ func (s3Uploader) test(ctx context.Context, d cloudDestination) error {
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode == http.StatusOK {
-		return nil
-	}
 	if resp.StatusCode == http.StatusForbidden {
 		return errors.New("cloud: bucket exists but the credentials cannot access it (HTTP 403)")
 	}
-	return fmt.Errorf("cloud: S3 test failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("cloud: S3 test failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
+	}
+	// A HEAD that succeeds can still hide a read-only key. Prove the
+	// write path the backups actually need: PUT a probe object under
+	// the destination prefix, then remove it. (The encryption
+	// passphrase is NOT part of this test — it is only exercised by a
+	// real upload; the UI says so.)
+	probeName := "connection-test-" + strconv.FormatInt(time.Now().Unix(), 10) + ".txt"
+	probeKey := probeName
+	if p := strings.Trim(d.Prefix, "/"); p != "" {
+		probeKey = p + "/" + probeName
+	}
+	probeURL, err := s3ObjectURL(d, probeKey)
+	if err != nil {
+		return err
+	}
+	payload := []byte("aerun backup cloud connection test\n")
+	sum := sha256.Sum256(payload)
+	probeReq, err := http.NewRequestWithContext(ctx, http.MethodPut, probeURL, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	probeReq.ContentLength = int64(len(payload))
+	signS3Request(probeReq, d, hex.EncodeToString(sum[:]), time.Now())
+	putResp, err := cloudHTTPClient.Do(probeReq)
+	if err != nil {
+		return fmt.Errorf("cloud: S3 write probe: %w", cloudTransportErr(err))
+	}
+	putBody, _ := io.ReadAll(io.LimitReader(putResp.Body, 1<<20))
+	putResp.Body.Close()
+	if putResp.StatusCode < 200 || putResp.StatusCode >= 300 {
+		return fmt.Errorf("cloud: S3 write probe failed (HTTP %d): %s", putResp.StatusCode, cloudErrorSnippet(putBody))
+	}
+	if _, _, err := s3Do(ctx, d, http.MethodDelete, probeURL, nil, emptyPayloadHashValue); err != nil {
+		// The probe object may linger in the prefix; it is not an
+		// archive name, so retention ignores it. Surface nothing.
+		_ = err
+	}
+	return nil
 }
 
 func (s3Uploader) upload(ctx context.Context, d cloudDestination, objectName, path string, size int64, _ *oauthToken) error {
@@ -559,8 +853,7 @@ func (s3Uploader) list(ctx context.Context, d cloudDestination, _ *oauthToken) (
 			return nil, fmt.Errorf("cloud: S3 list response unreadable: %w", err)
 		}
 		for _, c := range lr.Contents {
-			baseName := c.Key[strings.LastIndex(c.Key, "/")+1:]
-			if strings.HasSuffix(baseName, encryptedSuffix) {
+			if isOurArchiveObjectName(c.Key) {
 				names = append(names, c.Key)
 			}
 		}
@@ -623,7 +916,15 @@ func (googleDriveUploader) upload(ctx context.Context, d cloudDestination, objec
 			return err
 		}
 	}
-	meta := map[string]any{"name": filepathBase(objectName)}
+	// Idempotence against retries/double-clicks: Drive allows duplicate
+	// names, so an object with this name already present means a
+	// previous attempt landed — do not create a second copy.
+	baseName := filepathBase(objectName)
+	drive := googleDriveUploader{}
+	if ids, err := drive.findByName(ctx, d, tok, baseName); err == nil && len(ids) > 0 {
+		return nil
+	}
+	meta := map[string]any{"name": baseName}
 	if strings.TrimSpace(d.FolderID) != "" {
 		meta["parents"] = []string{strings.TrimSpace(d.FolderID)}
 	}
@@ -674,30 +975,43 @@ func (googleDriveUploader) upload(ctx context.Context, d cloudDestination, objec
 }
 
 func googleDriveList(ctx context.Context, d cloudDestination, tok *oauthToken) ([]cloudObject, error) {
-	q := "name contains '.aerbenc'"
+	q := "name contains '.aerbenc' and trashed=false"
 	if fid := strings.TrimSpace(d.FolderID); fid != "" {
 		q = "'" + fid + "' in parents and " + q
 	}
-	u := providerBaseURL(d.Provider) + "/drive/v3/files?fields=files(id,name,modifiedTime)&pageSize=1000&q=" + url.QueryEscape(q)
-	resp, body, err := driveRequest(ctx, tok, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("cloud: Drive list failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
-	}
-	var out struct {
-		Files []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"files"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, fmt.Errorf("cloud: Drive list unreadable: %w", err)
-	}
-	objs := make([]cloudObject, 0, len(out.Files))
-	for _, f := range out.Files {
-		objs = append(objs, cloudObject{id: f.ID, name: f.Name})
+	var objs []cloudObject
+	pageToken := ""
+	for page := 0; page < 50; page++ {
+		u := providerBaseURL(d.Provider) + "/drive/v3/files?fields=files(id,name,modifiedTime),nextPageToken&pageSize=1000&q=" + url.QueryEscape(q)
+		if pageToken != "" {
+			u += "&pageToken=" + url.QueryEscape(pageToken)
+		}
+		resp, body, err := driveRequest(ctx, tok, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("cloud: Drive list failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
+		}
+		var out struct {
+			Files []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"files"`
+			NextPageToken string `json:"nextPageToken"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, fmt.Errorf("cloud: Drive list unreadable: %w", err)
+		}
+		for _, f := range out.Files {
+			if isOurArchiveObjectName(f.Name) {
+				objs = append(objs, cloudObject{id: f.ID, name: f.Name})
+			}
+		}
+		if out.NextPageToken == "" {
+			break
+		}
+		pageToken = out.NextPageToken
 	}
 	sort.Slice(objs, func(i, j int) bool { return objs[i].name > objs[j].name })
 	return objs, nil
@@ -715,17 +1029,21 @@ func (googleDriveUploader) listNames(ctx context.Context, d cloudDestination, to
 	return names, nil
 }
 
-func (googleDriveUploader) findByName(ctx context.Context, d cloudDestination, tok *oauthToken, name string) (string, bool) {
+// findByName returns ALL ids carrying this name (retries can leave
+// duplicates; a delete that removes only the first match lies about
+// the copy being gone). A list error is an error, never "not found".
+func (googleDriveUploader) findByName(ctx context.Context, d cloudDestination, tok *oauthToken, name string) ([]string, error) {
 	objs, err := googleDriveList(ctx, d, tok)
 	if err != nil {
-		return "", false
+		return nil, err
 	}
+	var ids []string
 	for _, o := range objs {
 		if o.name == name {
-			return o.id, true
+			ids = append(ids, o.id)
 		}
 	}
-	return "", false
+	return ids, nil
 }
 
 func (googleDriveUploader) remove(ctx context.Context, d cloudDestination, objectName string, tok *oauthToken) error {
@@ -735,19 +1053,24 @@ func (googleDriveUploader) remove(ctx context.Context, d cloudDestination, objec
 			return err
 		}
 	}
-	id, ok := googleDriveUploader{}.findByName(ctx, d, tok, filepathBase(objectName))
-	if !ok {
-		return nil
-	}
-	u := providerBaseURL(d.Provider) + "/drive/v3/files/" + url.PathEscape(id)
-	resp, body, err := driveRequest(ctx, tok, http.MethodDelete, u, nil)
+	ids, err := googleDriveUploader{}.findByName(ctx, d, tok, filepathBase(objectName))
 	if err != nil {
-		return err
+		// A failed LIST is not "nothing to delete" — reporting success
+		// here once made the audit claim a deletion that never ran.
+		return fmt.Errorf("cloud: Drive delete: list before delete: %w", err)
 	}
-	if resp.StatusCode == http.StatusNotFound || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
-		return nil
+	for _, id := range ids {
+		u := providerBaseURL(d.Provider) + "/drive/v3/files/" + url.PathEscape(id)
+		resp, body, err := driveRequest(ctx, tok, http.MethodDelete, u, nil)
+		if err != nil {
+			return err
+		}
+		if resp.StatusCode == http.StatusNotFound || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
+			continue
+		}
+		return fmt.Errorf("cloud: Drive delete failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
 	}
-	return fmt.Errorf("cloud: Drive delete failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
+	return nil
 }
 
 func filepathBase(p string) string {
@@ -793,27 +1116,43 @@ func yandexRequest(ctx context.Context, tok *oauthToken, method, rawURL string, 
 	return resp, data, nil
 }
 
+// yandexEnsureFolder creates the folder path component by component
+// (PUT /resources only creates ONE level; a nested FolderPath used to
+// fail with 404 on the parent). Paths are disk-relative (no leading
+// "disk:/" — the API accepts both for GET, PUT wants the plain path).
 func yandexEnsureFolder(ctx context.Context, d cloudDestination, tok *oauthToken) error {
-	path := yandexFolder(d)
-	u := providerBaseURL(d.Provider) + "/v1/disk/resources?path=" + url.QueryEscape(path)
-	resp, _, err := yandexRequest(ctx, tok, http.MethodGet, u, nil)
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode == http.StatusOK {
-		return nil
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		putResp, body, err := yandexRequest(ctx, tok, http.MethodPut, u, nil)
+	parts := strings.Split(strings.Trim(yandexFolder(d), "/"), "/")
+	current := ""
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		if current == "" {
+			current = part
+		} else {
+			current += "/" + part
+		}
+		u := providerBaseURL(d.Provider) + "/v1/disk/resources?path=" + url.QueryEscape(current)
+		resp, _, err := yandexRequest(ctx, tok, http.MethodGet, u, nil)
 		if err != nil {
 			return err
 		}
-		if putResp.StatusCode >= 200 && putResp.StatusCode < 300 {
-			return nil
+		if resp.StatusCode == http.StatusOK {
+			continue
 		}
-		return fmt.Errorf("cloud: Yandex folder create failed (HTTP %d): %s", putResp.StatusCode, cloudErrorSnippet(body))
+		if resp.StatusCode == http.StatusNotFound {
+			putResp, body, err := yandexRequest(ctx, tok, http.MethodPut, u, nil)
+			if err != nil {
+				return err
+			}
+			if putResp.StatusCode >= 200 && putResp.StatusCode < 300 {
+				continue
+			}
+			return fmt.Errorf("cloud: Yandex folder create failed (HTTP %d): %s", putResp.StatusCode, cloudErrorSnippet(body))
+		}
+		return fmt.Errorf("cloud: Yandex disk check failed (HTTP %d)", resp.StatusCode)
 	}
-	return fmt.Errorf("cloud: Yandex disk check failed (HTTP %d)", resp.StatusCode)
+	return nil
 }
 
 func (yandexUploader) test(ctx context.Context, d cloudDestination) error {
@@ -875,32 +1214,38 @@ func (yandexUploader) upload(ctx context.Context, d cloudDestination, objectName
 }
 
 func yandexList(ctx context.Context, d cloudDestination, tok *oauthToken) ([]cloudObject, error) {
-	u := providerBaseURL(d.Provider) + "/v1/disk/resources?path=" + url.QueryEscape(yandexFolder(d)) + "&limit=1000"
-	resp, body, err := yandexRequest(ctx, tok, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, nil
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("cloud: Yandex list failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
-	}
-	var out struct {
-		Embedded struct {
-			Items []struct {
-				Name string `json:"name"`
-				Path string `json:"path"`
-			} `json:"items"`
-		} `json:"_embedded"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, fmt.Errorf("cloud: Yandex list unreadable: %w", err)
-	}
-	objs := make([]cloudObject, 0, len(out.Embedded.Items))
-	for _, it := range out.Embedded.Items {
-		if strings.HasSuffix(it.Name, encryptedSuffix) {
-			objs = append(objs, cloudObject{id: it.Path, name: it.Name})
+	var objs []cloudObject
+	for offset := 0; offset <= 100000; offset += 1000 {
+		u := providerBaseURL(d.Provider) + "/v1/disk/resources?path=" + url.QueryEscape(yandexFolder(d)) +
+			fmt.Sprintf("&limit=1000&offset=%d", offset)
+		resp, body, err := yandexRequest(ctx, tok, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return objs, nil
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("cloud: Yandex list failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
+		}
+		var out struct {
+			Embedded struct {
+				Items []struct {
+					Name string `json:"name"`
+					Path string `json:"path"`
+				} `json:"items"`
+			} `json:"_embedded"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, fmt.Errorf("cloud: Yandex list unreadable: %w", err)
+		}
+		for _, it := range out.Embedded.Items {
+			if isOurArchiveObjectName(it.Name) {
+				objs = append(objs, cloudObject{id: it.Path, name: it.Name})
+			}
+		}
+		if len(out.Embedded.Items) < 1000 {
+			break
 		}
 	}
 	sort.Slice(objs, func(i, j int) bool { return objs[i].name > objs[j].name })
@@ -915,7 +1260,7 @@ func (yandexUploader) remove(ctx context.Context, d cloudDestination, objectName
 		}
 	}
 	remotePath := "disk:/" + yandexFolder(d) + "/" + filepathBase(objectName)
-	u := providerBaseURL(d.Provider) + "/v1/disk/resources?path=" + url.QueryEscape(remotePath)
+	u := providerBaseURL(d.Provider) + "/v1/disk/resources?path=" + url.QueryEscape(remotePath) + "&permanently=true"
 	resp, body, err := yandexRequest(ctx, tok, http.MethodDelete, u, nil)
 	if err != nil {
 		return err
@@ -1032,22 +1377,117 @@ func uploadBackupToDestination(ctx context.Context, app core.App, d cloudDestina
 		if tok, err = refreshOAuthToken(ctx, d); err != nil {
 			return err
 		}
+		persistRotatedRefreshToken(app, tok)
 	}
-	if err := up.upload(ctx, d, d.objectName(backupName), encPath, encSize, tok); err != nil {
+	// Yandex precheck BEFORE encrypting more archives: the fan-out has
+	// already encrypted backupName, but backfill below encrypts per
+	// archive, so refuse the whole run up front when the new archive
+	// alone busts the 1 GiB free-tier limit.
+	if d.Provider == cloudProviderYandexDisk {
+		if info, err := os.Stat(filepath.Join(backupCatalogDir(app), backupName)); err == nil && info.Size() > yandexDiskMaxBytes {
+			return fmt.Errorf("cloud: archive is %d bytes, over the Yandex Disk 1 GiB free upload limit; refusing before encryption", info.Size())
+		}
+	}
+	keyID := cloudKeyIDHex(app)
+	if err := up.upload(ctx, d, d.objectNameFor(backupName, keyID), encPath, encSize, tok); err != nil {
 		return err
 	}
+	if err := backfillCloudDestination(ctx, app, d, up, tok, backupName); err != nil {
+		// The new archive landed; the lag is recorded by the caller as
+		// a pending/error status with this reason, never swallowed.
+		return err
+	}
+	return applyCloudRetention(ctx, app, d, up, tok)
+}
+
+// backfillCloudDestination uploads every local catalog archive that is
+// missing from this destination (a failed earlier attempt otherwise
+// stranded that archive forever, while last_status kept showing the
+// previous "ok"). Best-effort per archive: the first failure aborts the
+// run with a lag error so the status stays honest.
+func backfillCloudDestination(ctx context.Context, app core.App, d cloudDestination, up cloudUploader, tok *oauthToken, justUploaded string) error {
+	entries, err := listBackupEntries(app)
+	if err != nil {
+		return nil // cannot list locally; retention will surface cloud errors
+	}
+	remote, err := cloudListNames(ctx, d, up, tok)
+	if err != nil {
+		return fmt.Errorf("cloud backfill list: %w", err)
+	}
+	present := map[string]bool{}
+	for _, n := range remote {
+		present[n] = true
+	}
+	catalog := backupCatalogDir(app)
+	keyID := cloudKeyIDHex(app)
+	var lagging []string
+	for _, e := range entries {
+		if e.Name == justUploaded {
+			continue
+		}
+		// A copy under ANY key fingerprint counts as present: after a
+		// passphrase rotation the old archives stay restorable with
+		// the old passphrase (their headers say so) — re-encrypting
+		// them under the new key is a manual job, not a silent one.
+		hasCopy := present[d.objectName(e.Name)] || (keyID != "" && present[d.objectNameFor(e.Name, keyID)])
+		if !hasCopy {
+			// Also accept any other fingerprint present remotely.
+			for remoteName := range present {
+				if strings.HasPrefix(filepathBase(remoteName), strings.TrimSuffix(e.Name, ".tgz")+".") {
+					hasCopy = true
+					break
+				}
+			}
+		}
+		if hasCopy {
+			continue
+		}
+		lagging = append(lagging, e.Name)
+	}
+	if len(lagging) == 0 {
+		return nil
+	}
+	for _, name := range lagging {
+		encPath, encSize, err := prepareEncryptedTemp(app, catalog, name)
+		if err != nil {
+			return fmt.Errorf("cloud backfill prepare %s: %w", name, err)
+		}
+		upErr := up.upload(ctx, d, d.objectNameFor(name, keyID), encPath, encSize, tok)
+		os.Remove(encPath)
+		if upErr != nil {
+			return fmt.Errorf("cloud backfill upload %s: %w", name, upErr)
+		}
+		_ = recordAuditLog(app, "backup_cloud_uploaded", "", map[string]any{
+			"destination_id": d.ID, "provider": d.Provider, "name": name, "size_bytes": encSize, "backfill": true,
+		})
+	}
+	return nil
+}
+
+// applyCloudRetention trims the destination to the local retention
+// count. It NEVER panics on a short list (the first uploads of a fresh
+// destination are the common case, not an edge case) and it reports
+// list/delete failures as errors so the destination status shows an
+// honest retention problem instead of a clean "ok" over a dirty bucket.
+func applyCloudRetention(ctx context.Context, app core.App, d cloudDestination, up cloudUploader, tok *oauthToken) error {
 	keep := clampBackupRetention(loadForumSettings(app).BackupRetentionCount)
 	names, err := cloudListNames(ctx, d, up, tok)
 	if err != nil {
-		app.Logger().Warn("cloud retention list failed", "destination", d.ID, "error", err)
+		return fmt.Errorf("cloud retention list: %w", err)
+	}
+	if len(names) <= keep {
 		return nil
 	}
+	var firstErr error
 	for _, name := range names[keep:] {
 		if err := up.remove(ctx, d, name, tok); err != nil {
-			app.Logger().Warn("cloud retention delete failed", "destination", d.ID, "name", name, "error", err)
+			app.Logger().Warn("cloud retention delete failed", "destination", d.ID, "error", err)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("cloud retention delete: %w", err)
+			}
 		}
 	}
-	return nil
+	return firstErr
 }
 
 // dispatchCloudUploads is the async fan-out after a successful local
@@ -1059,6 +1499,13 @@ var cloudUploadMu sync.Mutex
 func dispatchCloudUploads(app core.App, backupName, performerID string) {
 	cloudUploadMu.Lock()
 	defer cloudUploadMu.Unlock()
+	// Belt and suspenders: a panic in the fan-out must never take the
+	// backend down with it (the P0 retention panic did exactly that).
+	defer func() {
+		if r := recover(); r != nil {
+			app.Logger().Error("cloud upload dispatch panicked", "panic", r)
+		}
+	}()
 	dests, err := listCloudDestinations(app)
 	if err != nil {
 		app.Logger().Warn("cloud destinations list failed", "error", err)
@@ -1073,6 +1520,20 @@ func dispatchCloudUploads(app core.App, backupName, performerID string) {
 	if len(enabled) == 0 {
 		return
 	}
+	// Yandex 1 GiB precheck BEFORE encrypting anything: refusing after
+	// the archive is sealed would burn the run for nothing.
+	for _, d := range enabled {
+		if d.Provider == cloudProviderYandexDisk {
+			if info, err := os.Stat(filepath.Join(backupCatalogDir(app), backupName)); err == nil && info.Size() > yandexDiskMaxBytes {
+				now := time.Now()
+				msg := fmt.Sprintf("cloud: archive is %d bytes, over the Yandex Disk 1 GiB free upload limit; refusing before encryption", info.Size())
+				recordCloudAttempt(app, d.ID, cloudStatusError, msg, backupName, 0, now)
+				_ = recordAuditLog(app, "backup_cloud_upload_failed", performerID, map[string]any{
+					"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error_code": "archive_too_large",
+				})
+			}
+		}
+	}
 	encPath, encSize, err := prepareEncryptedTemp(app, backupCatalogDir(app), backupName)
 	if err != nil {
 		app.Logger().Warn("cloud upload prepare failed", "error", err)
@@ -1080,7 +1541,7 @@ func dispatchCloudUploads(app core.App, backupName, performerID string) {
 		for _, d := range enabled {
 			recordCloudAttempt(app, d.ID, cloudStatusError, err.Error(), backupName, 0, now)
 			_ = recordAuditLog(app, "backup_cloud_upload_failed", performerID, map[string]any{
-				"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error": err.Error(),
+				"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error_code": cloudErrorCode(err),
 			})
 		}
 		return
@@ -1091,14 +1552,30 @@ func dispatchCloudUploads(app core.App, backupName, performerID string) {
 		wg.Add(1)
 		go func(d cloudDestination) {
 			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					app.Logger().Error("cloud upload panicked", "destination", d.ID, "panic", r)
+					recordCloudAttempt(app, d.ID, cloudStatusError, "internal panic during cloud upload", backupName, 0, time.Now())
+					_ = recordAuditLog(app, "backup_cloud_upload_failed", performerID, map[string]any{
+						"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error": "internal panic",
+					})
+				}
+			}()
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 			defer cancel()
 			now := time.Now()
 			if err := uploadBackupToDestination(ctx, app, d, backupName, encPath, encSize); err != nil {
 				app.Logger().Warn("cloud upload failed", "destination", d.ID, "error", err)
-				recordCloudAttempt(app, d.ID, cloudStatusError, err.Error(), backupName, 0, now)
+				// The new archive may have landed while backfill or
+				// retention lagged behind: that is "pending" (copy
+				// present, destination behind), not a clean error.
+				status := cloudStatusError
+				if strings.Contains(err.Error(), "backfill") || strings.Contains(err.Error(), "retention") {
+					status = cloudStatusPending
+				}
+				recordCloudAttempt(app, d.ID, status, err.Error(), backupName, 0, now)
 				_ = recordAuditLog(app, "backup_cloud_upload_failed", performerID, map[string]any{
-					"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error": err.Error(),
+					"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error_code": cloudErrorCode(err),
 				})
 				return
 			}
@@ -1111,20 +1588,25 @@ func dispatchCloudUploads(app core.App, backupName, performerID string) {
 	wg.Wait()
 }
 
-// deleteBackupFromClouds removes one archive from every enabled
-// destination after a local delete. Best-effort: cloud failures are
-// recorded + audited and never undo the local delete.
+// deleteBackupFromClouds removes one archive from EVERY destination
+// that holds a copy — enabled or not (a disabled destination keeping
+// an orphaned copy of a locally deleted backup is exactly the leak
+// phase 6 promises to prevent). Best-effort: failures are recorded +
+// audited and never undo the local delete. The "deleted" audit is
+// written only when the provider call actually ran without error.
 func deleteBackupFromClouds(app core.App, backupName, performerID string) {
 	cloudUploadMu.Lock()
 	defer cloudUploadMu.Unlock()
+	defer func() {
+		if r := recover(); r != nil {
+			app.Logger().Error("cloud delete panicked", "panic", r)
+		}
+	}()
 	dests, err := listCloudDestinations(app)
 	if err != nil {
 		return
 	}
 	for _, d := range dests {
-		if !d.Enabled {
-			continue
-		}
 		up := cloudUploaderFor(d)
 		if up == nil {
 			continue
@@ -1139,11 +1621,20 @@ func deleteBackupFromClouds(app core.App, backupName, performerID string) {
 				continue
 			}
 		}
-		if err := up.remove(ctx, d, d.objectName(backupName), tok); err != nil {
-			app.Logger().Warn("cloud delete failed", "destination", d.ID, "error", err)
-			recordCloudAttempt(app, d.ID, cloudStatusError, err.Error(), backupName, 0, time.Now())
+		// Delete BOTH name shapes: the current fingerprint name and
+		// the legacy v1 name (copies uploaded before key-ids existed).
+		// Audit "deleted" only when a provider delete actually ran.
+		deleteErr := up.remove(ctx, d, d.objectName(backupName), tok)
+		if deleteErr == nil {
+			if keyID := cloudKeyIDHex(app); keyID != "" {
+				deleteErr = up.remove(ctx, d, d.objectNameFor(backupName, keyID), tok)
+			}
+		}
+		if deleteErr != nil {
+			app.Logger().Warn("cloud delete failed", "destination", d.ID, "provider", d.Provider, "name", backupName)
+			recordCloudAttempt(app, d.ID, cloudStatusError, deleteErr.Error(), backupName, 0, time.Now())
 			_ = recordAuditLog(app, "backup_cloud_delete_failed", performerID, map[string]any{
-				"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error": err.Error(),
+				"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error_code": cloudErrorCode(deleteErr),
 			})
 		} else {
 			_ = recordAuditLog(app, "backup_cloud_deleted", performerID, map[string]any{
@@ -1170,10 +1661,11 @@ func cloudDestinationPayloads(app core.App) []map[string]any {
 
 func cloudEncryptionPayload(app core.App) map[string]any {
 	pass := backupCloudPassphrase(app)
+	// Only configured/not + fingerprint: a mask revealing the last 4
+	// chars and an exact length both leak passphrase shape for free.
 	return map[string]any{
 		"encryption_configured": pass != "",
-		"passphrase_masked":     maskSecret(pass),
-		"passphrase_length":     len(pass),
+		"key_id":                backupcrypto.KeyIDHex(pass),
 	}
 }
 
@@ -1186,22 +1678,24 @@ func listCloudDestinationsHandler(e *core.RequestEvent) error {
 }
 
 type cloudDestinationForm struct {
-	Provider        *string `json:"provider"`
-	Enabled         *bool   `json:"enabled"`
-	Label           *string `json:"label"`
-	Endpoint        *string `json:"endpoint"`
-	Bucket          *string `json:"bucket"`
-	Prefix          *string `json:"prefix"`
-	Region          *string `json:"region"`
-	AccessKeyID     *string `json:"access_key_id"`
-	SecretAccessKey *string `json:"secret_access_key"`
-	ClearSecret     *bool   `json:"clear_secret_access_key"`
-	ClientID        *string `json:"client_id"`
-	ClientSecret    *string `json:"client_secret"`
-	ClearClient     *bool   `json:"clear_client_secret"`
-	RefreshToken    *string `json:"refresh_token"`
-	FolderID        *string `json:"folder_id"`
-	FolderPath      *string `json:"folder_path"`
+	Provider          *string `json:"provider"`
+	Enabled           *bool   `json:"enabled"`
+	Label             *string `json:"label"`
+	Endpoint          *string `json:"endpoint"`
+	Bucket            *string `json:"bucket"`
+	Prefix            *string `json:"prefix"`
+	Region            *string `json:"region"`
+	AccessKeyID       *string `json:"access_key_id"`
+	ClearAccessKeyID  *bool   `json:"clear_access_key_id"`
+	SecretAccessKey   *string `json:"secret_access_key"`
+	ClearSecret       *bool   `json:"clear_secret_access_key"`
+	ClientID          *string `json:"client_id"`
+	ClientSecret      *string `json:"client_secret"`
+	ClearClient       *bool   `json:"clear_client_secret"`
+	RefreshToken      *string `json:"refresh_token"`
+	ClearRefreshToken *bool   `json:"clear_refresh_token"`
+	FolderID          *string `json:"folder_id"`
+	FolderPath        *string `json:"folder_path"`
 }
 
 func validateCloudDestination(d *cloudDestination) error {
@@ -1212,8 +1706,14 @@ func validateCloudDestination(d *cloudDestination) error {
 		if strings.TrimSpace(d.Endpoint) == "" {
 			return validationError("endpoint is required for S3-compatible destinations")
 		}
+		if err := validateCloudEndpoint(d.Endpoint); err != nil {
+			return validationError(err.Error())
+		}
 		if strings.TrimSpace(d.Bucket) == "" {
 			return validationError("bucket is required")
+		}
+		if err := validateS3Bucket(d.Bucket); err != nil {
+			return validationError(err.Error())
 		}
 		if d.AccessKeyID == "" || d.SecretAccessKey == "" {
 			return validationError("access key id and secret access key are required")
@@ -1232,7 +1732,29 @@ func validateCloudDestination(d *cloudDestination) error {
 
 func applyCloudForm(dst *cloudDestination, form *cloudDestinationForm, isNew bool) {
 	if form.Provider != nil {
-		dst.Provider = strings.TrimSpace(*form.Provider)
+		next := strings.TrimSpace(*form.Provider)
+		if next != dst.Provider && dst.Provider != "" {
+			// Provider switched: the other provider's credentials are
+			// meaningless here and must not linger in the row.
+			wasS3 := cloudProviderIsS3(dst.Provider)
+			isS3 := cloudProviderIsS3(next)
+			if wasS3 && !isS3 {
+				dst.AccessKeyID = ""
+				dst.SecretAccessKey = ""
+				dst.Endpoint = ""
+				dst.Bucket = ""
+				dst.Region = ""
+			}
+			if !wasS3 && isS3 {
+				dst.ClientID = ""
+				dst.ClientSecret = ""
+				dst.RefreshToken = ""
+				dst.OAuthState = ""
+				dst.FolderID = ""
+				dst.FolderPath = ""
+			}
+		}
+		dst.Provider = next
 	}
 	if form.Enabled != nil {
 		dst.Enabled = *form.Enabled
@@ -1262,13 +1784,20 @@ func applyCloudForm(dst *cloudDestination, form *cloudDestinationForm, isNew boo
 	} else if v := ptrString(form.ClientSecret); v != "" {
 		dst.ClientSecret = v
 	}
-	if form.AccessKeyID != nil {
-		dst.AccessKeyID = strings.TrimSpace(*form.AccessKeyID)
+	// Empty/omitted ID fields keep the stored value (the form sends
+	// undefined for untouched fields); explicit clear flags wipe.
+	if form.ClearAccessKeyID != nil && *form.ClearAccessKeyID {
+		dst.AccessKeyID = ""
+	} else if v := ptrString(form.AccessKeyID); v != "" {
+		dst.AccessKeyID = v
 	}
-	if form.ClientID != nil {
-		dst.ClientID = strings.TrimSpace(*form.ClientID)
+	if v := ptrString(form.ClientID); v != "" {
+		dst.ClientID = v
 	}
-	if v := ptrString(form.RefreshToken); v != "" {
+	if form.ClearRefreshToken != nil && *form.ClearRefreshToken {
+		dst.RefreshToken = ""
+		dst.OAuthState = ""
+	} else if v := ptrString(form.RefreshToken); v != "" {
 		dst.RefreshToken = v
 	}
 	if form.FolderID != nil {
@@ -1388,7 +1917,7 @@ func testCloudDestinationHandler(e *core.RequestEvent) error {
 	defer cancel()
 	if err := up.test(ctx, *d); err != nil {
 		_ = recordAuditLog(e.App, "backup_cloud_test_failed", e.Auth.Id, map[string]any{
-			"destination_id": d.ID, "provider": d.Provider, "error": err.Error(),
+			"destination_id": d.ID, "provider": d.Provider, "error_code": cloudErrorCode(err),
 		})
 		return validationError("cloud connection test failed: " + err.Error())
 	}
@@ -1401,10 +1930,35 @@ func testCloudDestinationHandler(e *core.RequestEvent) error {
 }
 
 // cloudOAuthRedirectURI is the single redirect URI the provider apps
-// must allowlist.
-func cloudOAuthRedirectURI(e *core.RequestEvent, provider string) string {
+// must allowlist: the FRONTEND callback page. The provider redirects
+// the browser there (no Authorization header possible), the page
+// forwards code+state to the authenticated exchange endpoint, and the
+// server does the token swap. The old API GET callback behind
+// requireRoot could never be reached by a provider redirect.
+func cloudOAuthRedirectURI(e *core.RequestEvent) string {
 	base := strings.TrimRight(publicURLFrom(e), "/")
-	return base + "/api/aerun/admin/backups/cloud/oauth/callback?provider=" + provider
+	return base + "/auth/backup-cloud-oauth"
+}
+
+// encodeOAuthState packs provider + random state + expiry
+// ("<provider>.<hex>.<unix>") into the single oauth_state column, so
+// the callback knows which provider issued the code without trusting
+// anything in the redirect query (providers don't forward custom
+// parameters). A stale callback is refused without a new column.
+func encodeOAuthState(provider, state string, expiresAt time.Time) string {
+	return provider + "." + state + "." + strconv.FormatInt(expiresAt.Unix(), 10)
+}
+
+func decodeOAuthState(stored string) (provider, state string, expiresAt time.Time, ok bool) {
+	parts := strings.Split(stored, ".")
+	if len(parts) != 3 {
+		return "", "", time.Time{}, false
+	}
+	exp, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil {
+		return "", "", time.Time{}, false
+	}
+	return parts[0], parts[1], time.Unix(exp, 0), true
 }
 
 func startCloudOAuthHandler(e *core.RequestEvent) error {
@@ -1424,17 +1978,23 @@ func startCloudOAuthHandler(e *core.RequestEvent) error {
 		return internalError("failed to mint OAuth state", err)
 	}
 	state := hex.EncodeToString(stateBytes[:])
-	rec.Set("oauth_state", state)
+	expiresAt := time.Now().Add(time.Duration(cloudOAuthStateTTLSec) * time.Second)
+	rec.Set("oauth_state", encodeOAuthState(d.Provider, state, expiresAt))
 	if err := e.App.Save(rec); err != nil {
 		return internalError("failed to store OAuth state", err)
 	}
-	redirectURI := cloudOAuthRedirectURI(e, d.Provider)
+	_ = recordAuditLog(e.App, "backup_cloud_oauth_started", e.Auth.Id, map[string]any{
+		"destination_id": d.ID, "provider": d.Provider,
+	})
+	redirectURI := cloudOAuthRedirectURI(e)
 	q := url.Values{
 		"response_type": {"code"},
 		"client_id":     {d.ClientID},
 		"redirect_uri":  {redirectURI},
 		"scope":         {oauthScope(d.Provider)},
-		"state":         {state},
+		// The packed state rides through the provider redirect so the
+		// frontend callback page can recover the provider from it.
+		"state": {encodeOAuthState(d.Provider, state, expiresAt)},
 	}
 	if d.Provider == cloudProviderGoogleDrive {
 		q.Set("access_type", "offline")
@@ -1447,10 +2007,23 @@ func startCloudOAuthHandler(e *core.RequestEvent) error {
 	})
 }
 
-func cloudOAuthCallbackHandler(e *core.RequestEvent) error {
-	provider := strings.TrimSpace(e.Request.URL.Query().Get("provider"))
-	code := strings.TrimSpace(e.Request.URL.Query().Get("code"))
-	state := strings.TrimSpace(e.Request.URL.Query().Get("state"))
+// cloudOAuthExchangeHandler is the authenticated half of the OAuth
+// flow: the frontend callback page POSTs {provider, code, state} here
+// with the root's session. State is compared in constant time, must be
+// unexpired, and is cleared on ANY outcome (success or failure) so a
+// leaked callback URL is single-use.
+func cloudOAuthExchangeHandler(e *core.RequestEvent) error {
+	body := struct {
+		Provider string `json:"provider"`
+		Code     string `json:"code"`
+		State    string `json:"state"`
+	}{}
+	if err := e.BindBody(&body); err != nil {
+		return validationError("invalid OAuth exchange payload")
+	}
+	provider := strings.TrimSpace(body.Provider)
+	code := strings.TrimSpace(body.Code)
+	state := strings.TrimSpace(body.State)
 	if provider == "" || code == "" || state == "" {
 		return validationError("missing OAuth callback parameters")
 	}
@@ -1460,13 +2033,29 @@ func cloudOAuthCallbackHandler(e *core.RequestEvent) error {
 	}
 	var target *cloudDestination
 	for i := range dests {
-		if dests[i].Provider == provider && dests[i].OAuthState == state {
-			target = &dests[i]
-			break
+		if dests[i].Provider != provider || dests[i].OAuthState == "" {
+			continue
 		}
+		stateProvider, wantState, expiresAt, ok := decodeOAuthState(dests[i].OAuthState)
+		if !ok || stateProvider != provider {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(wantState), []byte(state)) != 1 {
+			continue
+		}
+		if time.Now().After(expiresAt) {
+			// Expired: clear so it cannot be replayed later.
+			if rec, _, ferr := findCloudDestination(e.App, dests[i].ID); ferr == nil && rec != nil {
+				rec.Set("oauth_state", "")
+				_ = e.App.Save(rec)
+			}
+			continue
+		}
+		target = &dests[i]
+		break
 	}
 	if target == nil {
-		return validationError("OAuth state does not match any pending connection")
+		return validationError("OAuth state does not match any pending connection (expired or already used)")
 	}
 	rec, _, err := findCloudDestination(e.App, target.ID)
 	if err != nil {
@@ -1474,8 +2063,15 @@ func cloudOAuthCallbackHandler(e *core.RequestEvent) error {
 	}
 	ctx, cancel := context.WithTimeout(e.Request.Context(), 60*time.Second)
 	defer cancel()
-	refresh, err := exchangeOAuthCode(ctx, *target, code, cloudOAuthRedirectURI(e, provider))
+	refresh, err := exchangeOAuthCode(ctx, *target, code, cloudOAuthRedirectURI(e))
 	if err != nil {
+		// Clear the state on failure too — the code is single-use at
+		// the provider, and a retry must start a fresh consent.
+		rec.Set("oauth_state", "")
+		_ = e.App.Save(rec)
+		_ = recordAuditLog(e.App, "backup_cloud_oauth_failed", e.Auth.Id, map[string]any{
+			"destination_id": target.ID, "provider": provider,
+		})
 		return validationError("OAuth token exchange failed: " + err.Error())
 	}
 	rec.Set("refresh_token", refresh)
@@ -1531,7 +2127,13 @@ func updateCloudEncryptionHandler(e *core.RequestEvent) error {
 }
 
 // uploadLatestToCloudHandler is the card's manual "upload latest now".
+// It runs under the same locks as the automatic path: cloudUploadMu
+// serializes it against dispatch/delete (so a manual push can never
+// resurrect a just-deleted backup), and the route carries
+// enforceIdempotency against double-clicks.
 func uploadLatestToCloudHandler(e *core.RequestEvent) error {
+	cloudUploadMu.Lock()
+	defer cloudUploadMu.Unlock()
 	id := strings.TrimSpace(e.Request.PathValue("id"))
 	_, d, err := findCloudDestination(e.App, id)
 	if err != nil {
@@ -1553,7 +2155,7 @@ func uploadLatestToCloudHandler(e *core.RequestEvent) error {
 	if err := uploadBackupToDestination(ctx, e.App, *d, backupName, encPath, encSize); err != nil {
 		recordCloudAttempt(e.App, d.ID, cloudStatusError, err.Error(), backupName, 0, now)
 		_ = recordAuditLog(e.App, "backup_cloud_upload_failed", e.Auth.Id, map[string]any{
-			"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error": err.Error(),
+			"destination_id": d.ID, "provider": d.Provider, "name": backupName, "error_code": cloudErrorCode(err),
 		})
 		return validationError("cloud upload failed: " + err.Error())
 	}

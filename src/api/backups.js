@@ -203,6 +203,21 @@ export const startCloudOAuth = async (id) => {
   }
 };
 
+// exchangeCloudOAuth completes the provider OAuth flow: the frontend
+// callback page (/auth/backup-cloud-oauth) forwards the provider's
+// code+state here with the root session attached by sendApi.
+export const exchangeCloudOAuth = async ({ provider, code, state }) => {
+  try {
+    return await sendApi('/api/aerun/admin/backups/cloud/oauth/exchange', {
+      method: 'POST',
+      body: { provider, code, state },
+    });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
 export const updateCloudEncryption = async (payload) => {
   try {
     return await sendApi('/api/aerun/admin/backups/cloud/encryption', { method: 'PATCH', body: payload });

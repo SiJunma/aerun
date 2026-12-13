@@ -7,6 +7,7 @@ package pocketbase
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -302,7 +303,8 @@ func TestCloudUploadAfterBackup(t *testing.T) {
 	waitCloudStatus(t, ts, tokens["root"], goodID, cloudStatusOK)
 	waitCloudStatus(t, ts, tokens["root"], deadID, cloudStatusError)
 
-	wantKey := "backups/" + strings.TrimSuffix(name, ".tgz") + ".aerbenc"
+	keyID := backupcrypto.KeyIDHex("test-passphrase-123")
+	wantKey := "backups/" + strings.TrimSuffix(name, ".tgz") + ".k" + keyID + ".aerbenc"
 	ciphertext, ok := fake.objects[wantKey]
 	if !ok {
 		t.Fatalf("fake S3 objects = %v, want %q", fake.keys(), wantKey)
@@ -339,6 +341,191 @@ func TestCloudDisabledDestinationSkipped(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	if keys := fake.keys(); len(keys) != 0 {
 		t.Fatalf("disabled destination must receive nothing, got %v", keys)
+	}
+}
+
+// TestCloudFirstUploadEmptyBucketKeep7 is the P0 regression test: the
+// first upload into an empty destination with the default retention
+// (7) used to panic on names[keep:] and kill the whole backend from
+// the dispatch goroutine. It must land cleanly with status ok.
+func TestCloudFirstUploadEmptyBucketKeep7(t *testing.T) {
+	ts, fake, _, endpoint, tokens := setupCloudTest(t)
+	setCloudPassphrase(t, ts, tokens["root"])
+	destID := createS3Destination(t, ts, tokens["root"], "http://"+endpoint, "aerun-test", true)
+
+	status, body := cloudCall(t, http.MethodPost, ts.URL+"/api/aerun/admin/backups", `{}`, tokens["root"], "idem-cloud-first-backup")
+	if status != http.StatusOK {
+		t.Fatalf("create backup: want 200, got %d (%s)", status, body)
+	}
+	waitCloudStatus(t, ts, tokens["root"], destID, cloudStatusOK)
+	if keys := fake.keys(); len(keys) != 1 {
+		t.Fatalf("first upload into empty bucket: want exactly 1 object, got %v", keys)
+	}
+	keys := fake.keys()
+	if !strings.Contains(keys[0], ".k") || !strings.HasSuffix(keys[0], ".aerbenc") {
+		t.Fatalf("object name must carry the key fingerprint, got %q", keys[0])
+	}
+}
+
+// TestCloudDeleteReachesDisabledDestination: a local delete removes
+// the cloud copy even from a DISABLED destination.
+func TestCloudDeleteReachesDisabledDestination(t *testing.T) {
+	ts, fake, _, endpoint, tokens := setupCloudTest(t)
+	setCloudPassphrase(t, ts, tokens["root"])
+	destID := createS3Destination(t, ts, tokens["root"], "http://"+endpoint, "aerun-test", true)
+
+	status, body := cloudCall(t, http.MethodPost, ts.URL+"/api/aerun/admin/backups", `{}`, tokens["root"], "idem-cloud-del-backup")
+	if status != http.StatusOK {
+		t.Fatalf("create backup: want 200, got %d (%s)", status, body)
+	}
+	var created struct {
+		Backup struct {
+			Name string `json:"name"`
+		} `json:"backup"`
+	}
+	_ = json.Unmarshal(body, &created)
+	name := created.Backup.Name
+	waitCloudStatusForBackup(t, ts, tokens["root"], destID, name)
+	if len(fake.keys()) != 1 {
+		t.Fatalf("want 1 cloud object before disable, got %v", fake.keys())
+	}
+
+	status, body = cloudCall(t, http.MethodPatch, ts.URL+"/api/aerun/admin/backups/cloud/"+destID,
+		`{"enabled":false}`, tokens["root"], "idem-cloud-disable-1")
+	if status != http.StatusOK {
+		t.Fatalf("disable destination: want 200, got %d (%s)", status, body)
+	}
+	status, body = cloudCall(t, http.MethodDelete, ts.URL+"/api/aerun/admin/backups/"+name, ``, tokens["root"], "idem-cloud-del-1")
+	if status != http.StatusOK {
+		t.Fatalf("local delete: want 200, got %d (%s)", status, body)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) && len(fake.keys()) != 0 {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(fake.keys()) != 0 {
+		t.Fatalf("disabled destination must still lose its copy on local delete, keys=%v", fake.keys())
+	}
+}
+
+// TestCloudRefreshTokenRotation: a provider that rotates the refresh
+// token on refresh must surface the new token to the caller (which
+// persists it), or the next refresh uses a dead token.
+func TestCloudRefreshTokenRotation(t *testing.T) {
+	var mu sync.Mutex
+	seen := []string{}
+	tokSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		mu.Lock()
+		seen = append(seen, r.Form.Get("refresh_token"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"rt-2","expires_in":3600}`))
+	}))
+	defer tokSrv.Close()
+	t.Setenv("AERUN_GOOGLE_TOKEN_URL", tokSrv.URL)
+
+	d := cloudDestination{ID: "dest-rotate", Provider: cloudProviderGoogleDrive, ClientID: "cid", ClientSecret: "csec", RefreshToken: "rt-1"}
+	tok, err := refreshOAuthToken(context.Background(), d)
+	if err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if tok.accessToken != "at-1" {
+		t.Fatalf("access token = %q, want at-1", tok.accessToken)
+	}
+	if tok.rotatedRefresh != "rt-2" {
+		t.Fatalf("rotated refresh = %q, want rt-2 surfaced for persistence", tok.rotatedRefresh)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 1 || seen[0] != "rt-1" {
+		t.Fatalf("token endpoint saw refresh tokens %v, want [rt-1]", seen)
+	}
+}
+
+// TestCloudRetentionPrunePropagates: a retention-pruned local backup
+// loses its cloud copy too (applyBackupRetention fans out deletes).
+func TestCloudRetentionPrunePropagates(t *testing.T) {
+	ts, fake, _, endpoint, tokens := setupCloudTest(t)
+	setCloudPassphrase(t, ts, tokens["root"])
+	destID := createS3Destination(t, ts, tokens["root"], "http://"+endpoint, "aerun-test", true)
+
+	status, body := cloudCall(t, http.MethodPatch, ts.URL+"/api/aerun/admin/backups/settings",
+		`{"retention_count":1}`, tokens["root"], "idem-cloud-prune-set")
+	if status != http.StatusOK {
+		t.Fatalf("set retention 1: want 200, got %d (%s)", status, body)
+	}
+	makeBackup := func(idem string) string {
+		s, b := cloudCall(t, http.MethodPost, ts.URL+"/api/aerun/admin/backups", `{}`, tokens["root"], idem)
+		if s != http.StatusOK {
+			t.Fatalf("create backup: want 200, got %d (%s)", s, b)
+		}
+		var out struct {
+			Backup struct {
+				Name string `json:"name"`
+			} `json:"backup"`
+		}
+		_ = json.Unmarshal(b, &out)
+		return out.Backup.Name
+	}
+	first := makeBackup("idem-cloud-prune-1")
+	waitCloudStatusForBackup(t, ts, tokens["root"], destID, first)
+	time.Sleep(1100 * time.Millisecond)
+	second := makeBackup("idem-cloud-prune-2")
+	waitCloudStatusForBackup(t, ts, tokens["root"], destID, second)
+
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) && len(fake.keys()) != 1 {
+		time.Sleep(100 * time.Millisecond)
+	}
+	keys := fake.keys()
+	if len(keys) != 1 {
+		t.Fatalf("cloud must hold exactly the newest copy after local prune, got %v", keys)
+	}
+	if strings.Contains(keys[0], strings.TrimSuffix(first, ".tgz")) {
+		t.Fatalf("pruned backup %s must be gone from cloud, keys=%v", first, keys)
+	}
+	if !strings.Contains(keys[0], strings.TrimSuffix(second, ".tgz")) {
+		t.Fatalf("newest backup %s must remain in cloud, keys=%v", second, keys)
+	}
+}
+
+// TestCloudEndpointAndBucketValidation pins the P1-10 rules: https
+// (loopback excepted), S3 bucket grammar, no private-IP endpoints.
+func TestCloudEndpointAndBucketValidation(t *testing.T) {
+	for _, ep := range []string{
+		"https://123456789012.r2.cloudflarestorage.com",
+		"https://s3.us-west-001.backblazeb2.com",
+		"http://127.0.0.1:9000",
+		"http://localhost:9000",
+	} {
+		if err := validateCloudEndpoint(ep); err != nil {
+			t.Fatalf("endpoint %q must validate: %v", ep, err)
+		}
+	}
+	for _, ep := range []string{
+		"http://s3.example.com",
+		"https://user:pass@s3.example.com",
+		"https://s3.example.com/path",
+		"https://s3.example.com/?x=1",
+		"https://10.0.0.5",
+		"https://192.168.1.20:9000",
+		"https://172.16.0.9",
+		"ftp://s3.example.com",
+	} {
+		if err := validateCloudEndpoint(ep); err == nil {
+			t.Fatalf("endpoint %q must be refused", ep)
+		}
+	}
+	for _, b := range []string{"aerun-backups", "a.b-c.1", "abc"} {
+		if err := validateS3Bucket(b); err != nil {
+			t.Fatalf("bucket %q must validate: %v", b, err)
+		}
+	}
+	for _, b := range []string{"ab", "Aerun", "a/b", "a@evil.com", "1.2.3.4", "-abc", "abc-", "a..b", "a.-b", strings.Repeat("x", 64)} {
+		if err := validateS3Bucket(b); err == nil {
+			t.Fatalf("bucket %q must be refused", b)
+		}
 	}
 }
 

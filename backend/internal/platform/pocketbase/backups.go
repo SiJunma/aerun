@@ -617,12 +617,17 @@ func writeBackupArchive(stageDir string, man *backupManifest, destPath string) e
 	if err != nil {
 		return err
 	}
-	// Pad the manifest to a fixed block size: size_bytes digit-count
+	// Pad the manifest to a FIXED total size: size_bytes digit-count
 	// changes must not change the manifest length, or the fixed-point
-	// loop in buildBackupArchive can oscillate at a digit boundary
-	// (observed: "backup size did not converge" on a ~1 MB archive).
+	// loop in buildBackupArchive can oscillate at a digit boundary.
+	// Padding to a multiple-of-2048 boundary was not enough — when the
+	// raw JSON itself crosses a boundary as the digit count grows, the
+	// padded length jumps by a whole block and the point never
+	// converges ("backup size did not converge" in the cloud tests).
+	// A fixed 4096-byte manifest removes the variable entirely.
 	// Trailing spaces are legal JSON whitespace for every reader.
-	for len(raw)%2048 != 2047 {
+	const manifestPaddedSize = 4096
+	for len(raw) < manifestPaddedSize-1 {
 		raw = append(raw, ' ')
 	}
 	raw = append(raw, '\n')
@@ -941,6 +946,12 @@ func applyBackupRetention(app core.App, performerID string) ([]string, error) {
 				"name": e.Name,
 			})
 		}
+	}
+	// Phase 6: a retention-pruned local backup must not leave its
+	// cloud copies behind either. Async fan-out, same as the manual
+	// delete path; failures are recorded per destination.
+	for _, name := range removed {
+		go deleteBackupFromClouds(app, name, performerID)
 	}
 	return removed, nil
 }

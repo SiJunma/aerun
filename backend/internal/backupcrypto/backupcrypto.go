@@ -12,6 +12,12 @@
 //	  salt       16 bytes  random per archive
 //	  base_nonce 12 bytes  random per archive (chunk nonces derive from it)
 //
+// "AERBENC2" is identical plus an 8-byte key-id fingerprint right after
+// the version byte (the first 8 hex chars of sha256(passphrase), raw
+// bytes): which key encrypted this copy is visible next to the copy
+// itself, so a rotated passphrase never silently orphans archives.
+// Decrypt accepts both magics; Encrypt writes v2.
+//
 //	body: the plaintext cut into 1 MiB chunks; chunk i is sealed with
 //	AES-256-GCM under PBKDF2-HMAC-SHA256(passphrase, salt), nonce =
 //	base_nonce with its last 4 bytes XORed by big-endian i. Each sealed
@@ -36,6 +42,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -44,10 +51,20 @@ import (
 )
 
 const (
-	// Magic identifies an AERBENC1 archive.
+	// Magic identifies an AERBENC1 archive (no key-id field).
 	Magic = "AERBENC1"
-	// VersionByte is the only format version written today.
+	// MagicV2 identifies an AERBENC2 archive (key-id field present).
+	MagicV2 = "AERBENC2"
+	// VersionByte is the v1 format version.
 	VersionByte = 0x01
+	// VersionByteV2 is the v2 format version (key-id after version).
+	VersionByteV2 = 0x02
+	// MaxIterations bounds the header's PBKDF2 count on decrypt: a
+	// hostile header must not turn the recovery tool into a CPU
+	// denial-of-service against the operator's own machine.
+	MaxIterations uint32 = 10_000_000
+	// MinIterations is the floor accepted on decrypt.
+	MinIterations uint32 = 1_000
 	// DefaultIterations is the PBKDF2 work factor for new archives:
 	// 600_000 matches the current OWASP guidance for
 	// PBKDF2-HMAC-SHA256. Decryption honours the count in the header,
@@ -62,7 +79,9 @@ const (
 const (
 	saltLen     = 16
 	nonceLen    = 12
-	headerLen   = 8 + 1 + 4 + saltLen + nonceLen // 41
+	keyIDLen    = 8
+	headerLen   = 8 + 1 + 4 + saltLen + nonceLen // 41 (v1)
+	headerLenV2 = headerLen + keyIDLen           // 49 (v2: + key-id)
 	chunkSize   = 1 << 20                        // 1 MiB plaintext per chunk
 	lengthBytes = 4
 	// terminatorIndex is the chunk counter reserved for the final
@@ -74,11 +93,27 @@ const (
 // from structural damage only to shape the operator-facing message --
 // both fail closed. ErrWrongPassphrase also covers a corrupted chunk.
 var (
-	ErrBadMagic           = errors.New("backupcrypto: not an AERBENC1 encrypted backup")
+	ErrBadMagic           = errors.New("backupcrypto: not an AERBENC encrypted backup")
 	ErrWrongPassphrase    = errors.New("backupcrypto: decryption failed (wrong passphrase or corrupted archive)")
 	ErrTruncated          = errors.New("backupcrypto: encrypted backup is truncated")
+	ErrTrailingData       = errors.New("backupcrypto: trailing data after the encrypted stream terminator")
 	ErrUnsupportedVersion = errors.New("backupcrypto: unsupported encrypted backup version")
 )
+
+// KeyID is the passphrase fingerprint stored in v2 headers: the first
+// 8 bytes of sha256(passphrase). It identifies the KEY, not the
+// archive — knowing it must never help decrypt anything.
+func KeyID(passphrase string) []byte {
+	sum := sha256.Sum256([]byte(passphrase))
+	out := make([]byte, keyIDLen)
+	copy(out, sum[:keyIDLen])
+	return out
+}
+
+// KeyIDHex is KeyID rendered for object names and logs (8 hex chars).
+func KeyIDHex(passphrase string) string {
+	return hex.EncodeToString(KeyID(passphrase))
+}
 
 // deriveKey runs PBKDF2-HMAC-SHA256(passphrase, salt) -> AES-256 key.
 func deriveKey(passphrase string, salt []byte, iterations uint32) []byte {
@@ -144,9 +179,10 @@ func Encrypt(w io.Writer, r io.Reader, passphrase string) (int64, error) {
 		return 0, err
 	}
 
-	header := make([]byte, 0, headerLen)
-	header = append(header, Magic...)
-	header = append(header, VersionByte)
+	header := make([]byte, 0, headerLenV2)
+	header = append(header, MagicV2...)
+	header = append(header, VersionByteV2)
+	header = append(header, KeyID(passphrase)...)
 	var iterBytes [4]byte
 	binary.BigEndian.PutUint32(iterBytes[:], DefaultIterations)
 	header = append(header, iterBytes[:]...)
@@ -197,23 +233,40 @@ func Decrypt(w io.Writer, r io.Reader, passphrase string) (int64, error) {
 	if _, err := io.ReadFull(r, magic); err != nil {
 		return 0, ErrTruncated
 	}
-	if string(magic) != Magic {
+	version := byte(0)
+	tailLen := headerLen - 8
+	switch string(magic) {
+	case Magic:
+		version = VersionByte
+	case MagicV2:
+		version = VersionByteV2
+		tailLen = headerLenV2 - 8
+	default:
 		return 0, ErrBadMagic
 	}
-	rest := make([]byte, headerLen-8)
+	rest := make([]byte, tailLen)
 	if _, err := io.ReadFull(r, rest); err != nil {
 		return 0, ErrTruncated
 	}
 	header := append(magic, rest...)
-	if header[8] != VersionByte {
-		return 0, fmt.Errorf("%w: 0x%02x", ErrUnsupportedVersion, header[8])
+	// v2 layout after magic: version(1) keyid(8) iters(4) salt(16) nonce(12)
+	// v1 layout after magic: version(1) iters(4) salt(16) nonce(12)
+	off := 8
+	if header[off] != version {
+		return 0, fmt.Errorf("%w: 0x%02x", ErrUnsupportedVersion, header[off])
 	}
-	iterations := binary.BigEndian.Uint32(header[9:13])
-	if iterations == 0 {
-		return 0, ErrTruncated
+	off++
+	if version == VersionByteV2 {
+		off += keyIDLen // fingerprint only; correctness is proven by GCM tags
 	}
-	salt := header[13 : 13+saltLen]
-	baseNonce := header[13+saltLen : headerLen]
+	iterations := binary.BigEndian.Uint32(header[off : off+4])
+	off += 4
+	if iterations < MinIterations || iterations > MaxIterations {
+		return 0, fmt.Errorf("%w: kdf iterations %d out of accepted range", ErrUnsupportedVersion, iterations)
+	}
+	salt := header[off : off+saltLen]
+	off += saltLen
+	baseNonce := header[off : off+nonceLen]
 	gcm, err := newGCM(passphrase, salt, iterations)
 	if err != nil {
 		return 0, err
@@ -254,6 +307,14 @@ func Decrypt(w io.Writer, r io.Reader, passphrase string) (int64, error) {
 		// stream cleanly; anything else is a wrong passphrase,
 		// corruption, or a forged/truncated tail.
 		if _, err := gcm.Open(nil, chunkNonce(baseNonce, terminatorIndex), sealed, nil); err == nil {
+			// Anything after the terminator is a different file
+			// glued on (or corruption): fail closed instead of
+			// quietly accepting a spliced archive.
+			if extra, err := io.ReadAll(r); err == nil && len(extra) > 0 {
+				return total, ErrTrailingData
+			} else if err != nil {
+				return total, ErrTruncated
+			}
 			return total, nil
 		}
 		return total, ErrWrongPassphrase

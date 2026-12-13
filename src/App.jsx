@@ -7,6 +7,7 @@ import RegisterPage from './pages/RegisterPage';
 import ConfirmVerificationPage from './pages/ConfirmVerificationPage';
 import ConfirmPasswordResetPage from './pages/ConfirmPasswordResetPage';
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
+import BackupCloudOAuthPage from './pages/BackupCloudOAuthPage';
 import PendingPage from './pages/PendingPage';
 import BannedPage from './pages/BannedPage';
 import MaintenancePage from './pages/MaintenancePage';
@@ -164,6 +165,11 @@ const App = () => {
           <Route path="/auth/confirm-verification/:token" element={<ConfirmVerificationPage />} />
           <Route path="/auth/confirm-password-reset/:token" element={<ConfirmPasswordResetPage />} />
           <Route path="/auth/confirm-email-change/:token" element={<ConfirmEmailChangePage />} />
+          {/* Offsite backup OAuth landing (phase 6 P0-2): the provider
+              redirects the browser here with ?code&state; the page
+              forwards them to the authenticated exchange endpoint. No
+              ProtectedRoute — a redirect there would swallow the code. */}
+          <Route path="/auth/backup-cloud-oauth" element={<BackupCloudOAuthPage />} />
           <Route path="/pending" element={<ProtectedRoute requireActive={false}><PendingPage /></ProtectedRoute>} />
           <Route path="/banned" element={<ProtectedRoute requireActive={false}><BannedPage /></ProtectedRoute>} />
           <Route path="/maintenance" element={<ProtectedRoute requireActive={false} allowGuest><MaintenancePage /></ProtectedRoute>} />

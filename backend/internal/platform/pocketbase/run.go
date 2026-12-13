@@ -432,11 +432,16 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/backups/cloud/{id}/test", testCloudDestinationHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
 	group.POST("/admin/backups/cloud/{id}/upload-latest", uploadLatestToCloudHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.POST("/admin/backups/cloud/{id}/oauth/start", startCloudOAuthHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
-	group.GET("/admin/backups/cloud/oauth/callback", cloudOAuthCallbackHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	// OAuth exchange (phase-6 fix P0-2): the provider redirects the
+	// BROWSER to a frontend page (/auth/backup-cloud-oauth), which
+	// forwards code+state here with the root's own session header —
+	// the old GET callback behind requireRoot was unreachable because
+	// a provider redirect carries no Authorization header.
+	group.POST("/admin/backups/cloud/oauth/exchange", cloudOAuthExchangeHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
 
 	// Sign-in providers (Sprint 7): the catalog the admin panel renders
 	// cards from, and the one-card save with live-apply. PermManageForum,
