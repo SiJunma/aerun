@@ -85,7 +85,7 @@ func backupSummaryFor(app core.App, entries []backupEntry) backupSummary {
 	if len(entries) > 0 {
 		sum.LastBackupBytes = entries[0].SizeBytes
 	}
-	if free, total, err := diskStats(backupCatalogDir(app)); err == nil {
+	if free, total, err := diskStatsExisting(backupCatalogDir(app)); err == nil {
 		sum.FreeBytes = int64(free)
 		sum.DiskTotalBytes = int64(total)
 		if sum.LastBackupBytes > 0 && sum.FreeBytes > 0 && sum.FreeBytes < 2*sum.LastBackupBytes {

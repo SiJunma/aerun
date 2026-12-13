@@ -112,16 +112,45 @@ type backupEntry struct {
 }
 
 // backupCatalogDir resolves the catalog directory for an app: the
-// AERUN_BACKUP_DIR environment override wins, otherwise
-// <dataDir>/../backups -- on the VPS that is ~/project/backups next to
-// backend/pb_data (phase 0), locally backend/backups. The directory is
-// OUTSIDE pb_data on purpose: a backup that lives inside the data it
-// backs up is one `rm -rf pb_data` away from not existing.
+// AERUN_BACKUP_DIR environment override wins, otherwise the backups/
+// folder at the project root -- on the VPS ~/project/backups, two
+// levels up from backend/pb_data (phase 0; deploy.py, the restore
+// watcher and the pre-feature archives all live there). A data dir
+// that is not nested under backend/ keeps the catalog next to it.
+// The directory is OUTSIDE pb_data on purpose: a backup that lives
+// inside the data it backs up is one `rm -rf pb_data` away from not
+// existing.
 func backupCatalogDir(app core.App) string {
 	if v := strings.TrimSpace(os.Getenv("AERUN_BACKUP_DIR")); v != "" {
 		return v
 	}
-	return filepath.Join(filepath.Dir(app.DataDir()), "backups")
+	return backupCatalogDirFor(app.DataDir())
+}
+
+func backupCatalogDirFor(dataDir string) string {
+	parent := filepath.Dir(filepath.Clean(dataDir))
+	if filepath.Base(parent) == "backend" {
+		return filepath.Join(filepath.Dir(parent), "backups")
+	}
+	return filepath.Join(parent, "backups")
+}
+
+// diskStatsExisting is diskStats for a path that may not exist yet
+// (a fresh catalog): it walks up to the nearest existing ancestor,
+// which sits on the same volume, so the summary can show real free
+// space instead of 0 before the first backup creates the folder.
+func diskStatsExisting(dir string) (uint64, uint64, error) {
+	for {
+		free, total, err := diskStats(dir)
+		if err == nil {
+			return free, total, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return 0, 0, err
+		}
+		dir = parent
+	}
 }
 
 // ensureBackupCatalogDir creates the catalog private (0700) and tightens

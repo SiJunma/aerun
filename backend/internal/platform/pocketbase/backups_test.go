@@ -29,6 +29,27 @@ func withBackupCatalog(t *testing.T) string {
 	return dir
 }
 
+// TestBackupCatalogDirFor pins the catalog location: the VPS layout
+// backend/pb_data resolves to the project-root backups/ where
+// deploy.py, the restore watcher and pre-feature archives live --
+// not backend/backups, which rendered an empty catalog and 0 free
+// space on prod (2026-12-13).
+func TestBackupCatalogDirFor(t *testing.T) {
+	cases := map[string]string{
+		"/home/deploy/project/backend/pb_data": "/home/deploy/project/backups",
+		"/srv/forum/pb_data":                   "/srv/forum/backups",
+		"./pb_data":                            "backups",
+	}
+	for in, want := range cases {
+		if got := backupCatalogDirFor(in); got != filepath.FromSlash(want) {
+			t.Fatalf("backupCatalogDirFor(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if free, total, err := diskStatsExisting(filepath.Join(t.TempDir(), "nope", "backups")); err != nil || total == 0 || free == 0 {
+		t.Fatalf("diskStatsExisting on missing dir: free=%d total=%d err=%v", free, total, err)
+	}
+}
+
 // TestBackupNameAndCompat unit-tests the name grammar and the §1.6
 // compatibility rule.
 func TestBackupNameAndCompat(t *testing.T) {
