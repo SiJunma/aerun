@@ -290,7 +290,8 @@ try:
     shutil.copytree(
         data,
         os.path.join(stage, "pb_data"),
-        ignore=shutil.ignore_patterns("data.db", "data.db-wal", "data.db-shm"),
+        # geoip/ is a re-downloadable lookup database, not forum data.
+        ignore=shutil.ignore_patterns("data.db", "data.db-wal", "data.db-shm", "geoip"),
     )
     src = sqlite3.connect(
         "file:%s?mode=ro" % os.path.join(data, "data.db"), uri=True

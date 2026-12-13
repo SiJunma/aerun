@@ -501,8 +501,8 @@ func snapshotDataDB(app core.App, dest string) error {
 }
 
 // stagePBData builds the staging tree for one backup: a consistent
-// data.db snapshot plus a copy of everything else (storage/, geoip/,
-// auxiliary). Ordering is the consistency story: the DB snapshot is
+// data.db snapshot plus a copy of everything else (storage/,
+// auxiliary; geoip/ excluded as re-downloadable). Ordering is the consistency story: the DB snapshot is
 // taken FIRST, then the file tree is copied, then a second pass copies
 // anything that appeared or changed during the first pass. The staged
 // storage is therefore a superset of what the snapshot can reference --
@@ -556,6 +556,12 @@ func copyPBDataTree(dataDir, staged string) error {
 		}
 		if rel == "data.db" || rel == "data.db-wal" || rel == "data.db-shm" {
 			return nil
+		}
+		// geoip/ is a re-downloadable lookup database, not forum data:
+		// it was ~49 MiB of every archive on prod (2026-12-13) and
+		// restores fine without it (visits show XX until it is back).
+		if rel == "geoip" && d.IsDir() {
+			return filepath.SkipDir
 		}
 		target := filepath.Join(staged, rel)
 		if d.IsDir() {
@@ -778,7 +784,11 @@ func buildBackupArchive(app core.App, source string, now time.Time) (string, err
 	// stagedBytes/2 guess assumed compression that storage/ (already
 	// compressed uploads) does not provide.
 	var stagedBytes int64
-	_ = filepath.WalkDir(app.DataDir(), func(_ string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(app.DataDir(), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && d.Name() == "geoip" &&
+			filepath.Dir(path) == filepath.Clean(app.DataDir()) {
+			return filepath.SkipDir
+		}
 		if err == nil && d.Type().IsRegular() {
 			if info, err2 := d.Info(); err2 == nil {
 				stagedBytes += info.Size()
