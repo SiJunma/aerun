@@ -33,7 +33,8 @@ Then one of these commands:
 | Just check whether production is alive | `python deploy.py health` (safe) |
 | Service state + which commit is on the VPS | `python deploy.py status` |
 | Restart the service on the VPS | `python deploy.py restart` |
-| Pull git on the VPS without uploading | `python deploy.py sync` |
+| Fetch git on the VPS without uploading (fetch only, no reset) | `python deploy.py sync` |
+| Caddy reverse proxy: install / reload / restart / status | `python deploy.py caddy install` (or `reload`, `restart`, `status`) |
 
 Via npm (the same thing): `npm run deploy:vps -- --yes`,
 `npm run deploy:vps:frontend -- --yes`, `npm run deploy:vps:backend -- --yes`.
@@ -52,13 +53,71 @@ restarts `aerun.service` and checks health locally, on the VPS and publicly.
 | Download a specific backup | `python deploy.py backup --file pb_data-backup-<date>.tgz` |
 | Download to my own path / overwrite an existing one | `python deploy.py backup --out <path>` / add `--overwrite` |
 | Apply migrations (restart, they apply themselves) | `python deploy.py db migrate` |
-| Restore the database from a backup | `python deploy.py db restore --file ~/project/pb_data-backup-<date>.tgz` |
+| Restore the database from a backup | `python deploy.py db restore --file pb_data-backup-<date>.tgz` |
+| Decrypt a cloud backup archive (`.aerbenc`) | `python deploy.py decrypt` |
+| Install the panel-restore executor on the VPS (once) | `python deploy.py restore-helper install` |
+| Check the restore executor / run a queued restore now | `python deploy.py restore-helper status` / `python deploy.py restore-helper run` |
 
-`db restore` asks for confirmation and stops the service while replacing.
+`db restore` asks for confirmation, validates and stages the archive
+before stopping anything, and rolls back if the restored forum does
+not come up healthy. Both archive layouts work (current
+`manifest.json` + `pb_data/`, legacy `backend/pb_data/`).
 
 Downloaded archives go to `.deploy/backups/` (gitignored, like `.deploy/`),
 and are verified by sha256 against the server file. A download without
 `--overwrite` will not overwrite a file that already sits locally.
+
+## Backups: panel, catalog and cloud
+
+Day to day, backups live in the forum admin panel (**Admin → Backups**):
+create, download, upload, delete, restore, automatic schedule and
+retention, plus offsite cloud destinations under the **Cloud** sub-tab
+(Cloudflare R2, S3, Backblaze B2, Wasabi, Google Drive, Yandex Disk).
+The panel restore is queued and executed on the VPS by a systemd
+path/service pair — install it once after the first deploy that carries
+it, then check it any time:
+
+```text
+python deploy.py deploy --yes
+python deploy.py restore-helper install
+python deploy.py restore-helper status
+```
+
+`aerun-restore.path` should read `active (waiting)`; the service is
+`inactive (dead)` until a restore is queued — that is normal. A restore
+queued before the install needs one `python deploy.py restore-helper run`.
+
+Archives on the VPS live in `~/project/backups/` (the catalog), named
+`pb_data-backup-YYYYMMDD-HHMMSS.tgz` in UTC. The `geoip/` lookup
+database is not part of an archive; it is re-downloadable.
+
+### Restoring from cloud storage
+
+Cloud copies are encrypted before they leave the VPS, so the file in
+the bucket ends in `.aerbenc` — that is expected. To recover:
+
+1. Open the storage (the **Open storage** button on the destination
+   card in the panel) and download the newest archive. The backup date
+   and time in UTC are in the file name
+   (`pb_data-backup-YYYYMMDD-HHMMSS...`), so sort by name and take the
+   latest; the Modified column only shows when it was uploaded.
+2. In the project folder run `python deploy.py decrypt`. It finds the
+   newest `.aerbenc` in Downloads, the project folder or
+   `.deploy/backups/` (or pass `--file <path>`), asks for the
+   encryption passphrase — typing is hidden, characters do not appear
+   on screen, just type and press Enter — and writes the plain
+   `pb_data-backup-<date>.tgz` next to it. Add `--force` to overwrite
+   an existing decrypted file.
+3. Restore that `.tgz` the usual way: upload it in the panel's local
+   Backups section, or `python deploy.py db restore --file <name>`.
+4. Delete the decrypted `.tgz` when done — it holds the whole forum
+   database.
+
+Without the passphrase the cloud copies cannot be decrypted by anyone,
+which is why a copy of it must live off the VPS (password manager).
+Rotating the passphrase in the panel does not re-encrypt old copies:
+they stay restorable only with the old passphrase, and the key-id
+suffix in the cloud file name (`.k<...>`) says which key made them.
 
 ## If something goes wrong
 
