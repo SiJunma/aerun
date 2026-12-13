@@ -91,15 +91,18 @@ func requestRestoreHandler(e *core.RequestEvent) error {
 		return internalError("failed to stat backup", err)
 	}
 
-	// One restore task at a time, and never while a backup is being
-	// created: the helper stops the service, so racing either would
-	// corrupt the snapshot the task is about to replace.
-	if backupWriteLock.Held() {
+	// One restore task at a time, and never while a backup operation
+	// is running: the helper stops the service, so racing creation,
+	// upload or delete would corrupt the snapshot the task is about
+	// to replace. The lock is HELD (not just peeked) across pre-flight
+	// and queueing so no backup operation can start in between.
+	if !backupWriteLock.TryAcquire() {
 		apiErr := newContractError(http.StatusConflict, errKindConflict,
 			"a backup is in progress; try again in a moment", nil)
 		apiErr.Data["backup_in_progress"] = true
 		return apiErr
 	}
+	defer backupWriteLock.Release()
 	if _, err := os.Stat(restoreTaskPath(e.App)); err == nil {
 		return conflictError("a restore is already queued")
 	}
@@ -156,11 +159,12 @@ func requestRestoreHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return internalError("failed to queue the restore", err)
 	}
-	if err := os.MkdirAll(backupCatalogDir(e.App), 0o755); err != nil {
+	if _, err := ensureBackupCatalogDir(e.App); err != nil {
 		return internalError("failed to prepare the backup catalog", err)
 	}
+	hardenBackupCatalogPermissions(backupCatalogDir(e.App))
 	tmp := restoreTaskPath(e.App) + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return internalError("failed to queue the restore", err)
 	}
 	if err := os.Rename(tmp, restoreTaskPath(e.App)); err != nil {

@@ -183,12 +183,12 @@ const EmailTemplatesSettings = ({ forumName }) => {
           </div>
           <div>
             {isCustom ? (
-              <span className="admin-email__badge admin-email__badge--info">
+              <span className="ui-badge ui-badge--inline ui-badge--info admin-email__badge">
                 <CheckCircle2 size={12} className="admin-email__badge-icon" />
                 {t('admin.email_templates.custom_badge')}
               </span>
             ) : (
-              <span className="admin-email__badge admin-email__badge--muted">
+              <span className="ui-badge ui-badge--inline ui-badge--secondary admin-email__badge">
                 {t('admin.email_templates.default_badge')}
               </span>
             )}
@@ -269,7 +269,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
             {isCustom && (
               <button
                 type="button"
-                className="ui-btn ui-btn--outline-warning ui-btn--sm"
+                className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                 onClick={() => setShowResetConfirm(true)}
                 disabled={saving}
               >

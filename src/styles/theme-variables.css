@@ -71,6 +71,43 @@ body {
    --danger-bg: #f8d7da;
    --danger-text: #842029;
    --danger-border: #f5c2c7;
+   /* Solid status badges (.ui-badge--success/--warning/--danger/--info/
+      --secondary in ui.css; admin status chips, email-template state).
+      The fills are the long-standing status palette; each theme block
+      below restates them so a theme can soften a fill without touching
+      component CSS. Secondary follows the theme's own muted tone, and
+      its text is the page background colour — white on the dark theme's
+      slate-400 secondary was unreadable. */
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   /* Soft status tints (backup compatibility badges, KPI warning):
+      a translucent wash of the status hue with a text tone dark enough
+      to read on the light card; dark/neutral restate the text tone. */
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #b45309;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #b91c1c;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   /* Toggle switch, OFF state (.ui-switch__input in ui.css). Light and
+      neutral keep the border/card pair; dark lifts the track and knob
+      so OFF does not dissolve into the dark card. */
+   --switch-off-bg: var(--border-color);
+   --switch-off-knob: var(--card-bg);
+   --switch-off-hover-bg: var(--border-color);
+   /* Permission chips in the Roles tab (.role-badge.badge-perm): the
+      badge-secondary ghost in light/neutral; dark paints flat slate
+      tiles because the ghost wash vanishes on the dark card. */
+   --perm-chip-bg: rgba(75, 85, 99, 0.08);
+   --perm-chip-text: var(--role-spectator);
+   --perm-chip-border: rgba(75, 85, 99, 0.2);
    --forum-footer-text: var(--secondary-color);
    --forum-footer-border: var(--footer-border);
    --forum-status-maintenance-bg: #dc3545;
@@ -778,6 +815,34 @@ body {
       card — a muted rose keeps the destructive meaning at card volume. */
    --btn-danger: #f87171;
    --btn-danger-hover-text: #1e293b;
+   /* Status badges (dark): solid fills unchanged; secondary text flips
+      with --bg-color. Soft-tint text keeps the bright status hues,
+      which read on the dark card. */
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #f59e0b;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #ef4444;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   /* Switch OFF (dark): track slate-600, knob slate-300, hover
+      slate-500 — dimmer than ON, still clearly a control. */
+   --switch-off-bg: #475569;
+   --switch-off-knob: #cbd5e1;
+   --switch-off-hover-bg: #64748b;
+   /* Permission chips (dark): slate-400 wash at 22%, faint 10% border,
+      slate-200 text. */
+   --perm-chip-bg: rgba(148, 163, 184, 0.22);
+   --perm-chip-text: #e2e8f0;
+   --perm-chip-border: rgba(148, 163, 184, 0.1);
 
    /* ── Shared surfaces (dark) ─────────────────────────────────── */
    /* The premium modal's dark overrides: deeper shadow, the shared
@@ -863,6 +928,27 @@ body {
 }
 
 [data-theme='light'] {
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #b45309;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #b91c1c;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   --switch-off-bg: var(--border-color);
+   --switch-off-knob: var(--card-bg);
+   --switch-off-hover-bg: var(--border-color);
+   --perm-chip-bg: rgba(75, 85, 99, 0.08);
+   --perm-chip-text: var(--role-spectator);
+   --perm-chip-border: rgba(75, 85, 99, 0.2);
    --category-head-bg: #f9f9f9;
    --topic-post-muted-color: #475569;
    --topic-post-strong-color: #1e293b;
@@ -952,6 +1038,29 @@ body {
       brick; hover text is the theme's cream. */
    --btn-danger: #b91c1c;
    --btn-danger-hover-text: #fdf6e3;
+   /* Status badges / switch / permission chips (neutral): same solid
+      palette, warm soft-tint text tones. */
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #92400e;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #b91c1c;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   --switch-off-bg: var(--border-color);
+   --switch-off-knob: var(--card-bg);
+   --switch-off-hover-bg: var(--border-color);
+   --perm-chip-bg: rgba(75, 85, 99, 0.08);
+   --perm-chip-text: var(--role-spectator);
+   --perm-chip-border: rgba(75, 85, 99, 0.2);
 
    /* ── Direct messages (neutral) ──────────────────────────────── */
    /* Own bubble is tan/gold: white links/actions, warm gold on hover.

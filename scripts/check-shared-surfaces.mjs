@@ -10,7 +10,7 @@
 // dynamic style is AvatarUploader's CSS-variable size (data, not paint).
 //
 // Run: node scripts/check-shared-surfaces.mjs
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
@@ -101,7 +101,7 @@ check(!/\[data-theme/.test(stripComments(css)), 'shared-surfaces.css: [data-them
 check(!/\.ui-modal__backdrop\s*\{[^}]*backdrop-filter/.test(css), 'shared-surfaces: the backdrop must stay a flat dim — no backdrop-filter blur (owner call 2026-12-11)');
 check(/\.ui-modal__dialog\s*\{[^}]*width:\s*100%/.test(css), 'shared-surfaces: the dialog width must come from the size variant (width: 100%), never from content');
 check(/\.ui-modal__footer\s*\{[^}]*gap:\s*0\.5rem/.test(css), 'shared-surfaces: the modal footer needs its button gap (screenshot 2026-12-11: buttons stuck together)');
-check(/\.ui-modal__close-btn\s*\{[^}]*font-size:\s*1\.5rem/.test(css), 'shared-surfaces: the close button must render at a readable size (1.5rem box)');
+check(/\.ui-modal__close-btn\s*\{[^}]*width:\s*2\.75rem/.test(css) && /\.ui-modal__close-btn svg\s*\{[^}]*width:\s*28px/.test(css), 'shared-surfaces: the close button must render at a readable size (2.75rem hit box, 28px glyph)');
 check(/\.ui-modal__header\s*\{[^}]*border-bottom:\s*1px solid/.test(css) && /\.ui-modal__footer\s*\{[^}]*border-top:\s*1px solid/.test(css) && !/borderless/.test(css), 'shared-surfaces: header/footer divider lines must stay (the old border-0 defaults never won over the premium rules — screenshot 2026-12-11)');
 check(/\.ui-modal__body\s*\{[^}]*padding:\s*1\.25rem/.test(css) && !/ui-modal__body--roomy/.test(modalCode), 'shared-surfaces: modal body padding is 1.25rem everywhere (the old p-4 default must not resurrect the 1.5rem roomy variant — owner call 2026-12-11)');
 check(/\.auth-modal__body\s*\{[^}]*padding:\s*1\.5rem/.test(css), 'shared-surfaces: the auth modal body keeps its top inset (the old Bootstrap pt-0 made the form/image butt against the header divider — reported 2026-12-12)');
@@ -120,6 +120,80 @@ check(/import\s+'\.\/styles\/shared-surfaces\.css'/.test(main), 'main.jsx: share
 const tokens = read('../src/styles/theme-variables.css');
 for (const name of ['--modal-content-bg', '--modal-backdrop-bg', '--move-post-hover-bg', '--rep-preview-bg', '--email-banner-bg', '--connection-banner-bg', '--error-card-accent', '--toast-success', '--avatar-uploader-progress-bg']) {
   check(tokens.includes(name + ':'), `theme-variables.css: ${name} token missing`);
+}
+
+// Modal footer button standard: Cancel/Close is ui-btn--outline-secondary,
+// the main action ui-btn--primary, a destructive action ui-btn--danger-solid.
+// The paint lives in those ui-btn variants — shared-surfaces.css must not
+// grow a footer repaint block again, and no footer button may carry a
+// straggler variant (link/ghost/secondary/outline-danger/outline-warning/
+// ghost-danger). The editor footers use the topic-btn family via
+// <Button variant=…> and are not ui-btn markup, so they are out of scope.
+check(!/\.ui-modal__footer\s+\.ui-btn/.test(stripComments(css)),
+  'shared-surfaces: modal footer repaint block is back — footer buttons carry the standard ui-btn variant classes instead');
+const FOOTER_BANNED = new Set([
+  'ui-btn--link', 'ui-btn--ghost', 'ui-btn--secondary',
+  'ui-btn--outline-danger', 'ui-btn--outline-warning', 'ui-btn--danger',
+]);
+// Extract a footer={…} / const footer = (…); segment by brace balance,
+// skipping string/template contents (template ${…} re-enters code).
+const footerSegment = (code, start) => {
+  let depth = 0;
+  let i = start;
+  while (i < code.length) {
+    const ch = code[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      i += 1;
+      while (i < code.length && code[i] !== ch) {
+        if (code[i] === '\\') i += 1;
+        else if (ch === '`' && code[i] === '$' && code[i + 1] === '{') {
+          depth += 1;
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '{' || ch === '(') depth += 1;
+    else if (ch === '}' || ch === ')') {
+      depth -= 1;
+      if (depth === 0) return code.slice(start, i + 1);
+    }
+    i += 1;
+  }
+  return code.slice(start);
+};
+const walkJsx = (dir) => readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
+  .flatMap((entry) => (entry.isDirectory()
+    ? walkJsx(`${dir}${entry.name}/`)
+    : entry.name.endsWith('.jsx') ? [`${dir}${entry.name}`] : []));
+for (const rel of walkJsx('../src/')) {
+  const code = read(rel);
+  for (const match of code.matchAll(/footer=\{|const footer = \(/g)) {
+    const open = match.index + match[0].length - 1;
+    const segment = footerSegment(code, open);
+    for (const token of classNameTokens(segment)) {
+      check(!FOOTER_BANNED.has(token),
+        `${rel.replace('../', '')}: modal footer button carries "${token}" — the footer standard is ui-btn--outline-secondary / ui-btn--primary / ui-btn--danger-solid`);
+    }
+  }
+  // Modals that render their actions inline instead of through the footer
+  // prop (UnsentReplyModal's __actions row) are the same surface: the
+  // neutral action is outline-secondary there too, never the pale
+  // secondary/ghost/link variants whose mixed looks the old repaint block
+  // used to mask. In-body text links (auth switch, move-posts toggle) are
+  // not action rows and stay out of scope.
+  if (rel.includes('/modals/')) {
+    for (const match of code.matchAll(/className="[^"]*__actions[^"]*"/g)) {
+      const segment = code.slice(match.index, match.index + 2000);
+      for (const token of classNameTokens(segment)) {
+        check(!FOOTER_BANNED.has(token) || token === 'ui-btn--outline-danger',
+          `${rel.replace('../', '')}: modal actions button carries "${token}" — the modal action standard is ui-btn--outline-secondary / ui-btn--primary / ui-btn--danger-solid`);
+      }
+    }
+  }
 }
 
 if (failures.length) {

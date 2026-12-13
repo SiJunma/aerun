@@ -13,8 +13,11 @@ package pocketbase
 // dedupe store, so a restart mid-window does not double-run).
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -66,10 +69,22 @@ var backupWriteLock backupLock
 //   - the /admin/backups routes themselves (creation, delete, upload,
 //     settings -- they own the lock or refuse themselves);
 //   - presence leave/heartbeat, so a member can still depart cleanly
-//     during the window;
+//     during the window. Presence rows are ephemeral (TTL-pruned,
+//     rebuilt on the next heartbeat), so a snapshot that misses or
+//     half-sees one loses nothing durable -- unlike a post or a
+//     session, which is why those are refused;
+//   - /api/realtime subscription POSTs: in-memory subscription state
+//     only, no database write, and refusing them would drop every
+//     live client for the whole backup window;
 //   - /auth/* sign-in commands are NOT exempt -- a sign-in writes a
 //     session row, and a backup taken mid-sign-in is exactly the tear
 //     the lock exists to prevent.
+//
+// Bound at the ROUTER level (run.go) as well as on the /api/aerun
+// group, so PocketBase's native /api/collections/* and /api/admins/*
+// mutations are refused during a backup too, not just Aerun routes.
+// Background cron jobs are not HTTP and cannot be refused this way;
+// stagePBData's snapshot-first ordering covers their writes.
 func backupWriteGuard(e *core.RequestEvent) error {
 	switch e.Request.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -82,6 +97,9 @@ func backupWriteGuard(e *core.RequestEvent) error {
 	if strings.HasSuffix(path, "/presence/leave") ||
 		strings.HasSuffix(path, "/presence/guest/leave") ||
 		strings.HasSuffix(path, "/presence/heartbeat") {
+		return e.Next()
+	}
+	if path == "/api/realtime" {
 		return e.Next()
 	}
 	if backupWriteLock.Held() {
@@ -161,30 +179,195 @@ func registerAutoBackupCron(app core.App) error {
 }
 
 // runAutoBackupTick checks the schedule once. Failures notify the
-// chief admin (in-app notification + audit) and are shown in the
-// section with a retry button (§2.5); nothing is pruned on failure.
+// chief admin (in-app notification + audit) ONCE per failure episode
+// and retry with backoff instead of every five minutes (§2.5); nothing
+// is pruned on failure. The episode state lives in a dotfile in the
+// catalog (filesystem is the source of truth for backups), so a
+// restart does not reset the backoff or re-notify.
 func runAutoBackupTick(app core.App) {
 	settings := loadForumSettings(app)
 	if !settings.AutoBackupEnabled {
 		return
 	}
 	now := time.Now()
-	if !autoBackupDue(settings, now) {
+	effective := autoBackupScheduleSettings(app, settings)
+	if !autoBackupDue(effective, now) {
+		return
+	}
+	moment, ok := scheduledMoment(effective, now)
+	if !ok {
+		return
+	}
+	state := loadAutoBackupFailureState(app)
+	attempt, _ := autoBackupRetryDecision(state, moment, now)
+	if !attempt {
 		return
 	}
 	// A manual backup running right now wins the race quietly -- the
-	// tick simply skips; the next tick re-evaluates against the
-	// fresh LastSuccessAt.
+	// tick simply skips without counting a failure; the next tick
+	// re-evaluates.
 	name, err := runBackupCreation(app, backupSourceAuto, "", now)
 	if err != nil {
 		if err == errBackupInProgress {
 			return
 		}
 		app.Logger().Warn("auto-backup failed", "error", err)
-		notifyRootBackupFailure(app, err)
+		next, notify := recordAutoBackupFailure(state, moment, now, err)
+		saveAutoBackupFailureState(app, next)
+		if notify {
+			notifyRootBackupFailure(app, err)
+		}
 		return
 	}
+	clearAutoBackupFailureState(app)
 	app.Logger().Info("auto-backup created", "name", name)
+}
+
+// autoBackupScheduleSettings returns the settings view the scheduler
+// arithmetic must use: BackupLastSuccessAt replaced by the newest
+// AUTO backup in the catalog. Manual/uploaded backups update the
+// display state (backup_last_success_at) but must not shift the
+// every_n_days anchor or cover a scheduled moment -- manual and auto
+// bookkeeping are separate. The catalog manifest (created_by=auto) is
+// the persistent record, so this survives restarts without a new
+// settings column. If every auto archive was pruned/deleted, the
+// anchor is empty and the next moment is simply due.
+func autoBackupScheduleSettings(app core.App, s forumSettings) forumSettings {
+	s.BackupLastSuccessAt = lastAutoBackupSuccessAt(app)
+	return s
+}
+
+// lastAutoBackupSuccessAt is the stamp of the newest auto-source
+// archive in the catalog (RFC3339), or "" when none exists.
+func lastAutoBackupSuccessAt(app core.App) string {
+	entries, err := listBackupEntries(app)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries { // newest first
+		if e.Source == backupSourceAuto {
+			return e.CreatedAt
+		}
+	}
+	return ""
+}
+
+// autoBackupFailureState is one failure episode: the scheduled moment
+// being served, how many attempts failed, when the next retry may run,
+// and whether the chief admin was already notified for this episode.
+type autoBackupFailureState struct {
+	Moment      string `json:"moment"`
+	Failures    int    `json:"failures"`
+	NextRetryAt string `json:"next_retry_at"`
+	Notified    bool   `json:"notified"`
+	LastError   string `json:"last_error,omitempty"`
+}
+
+func autoBackupFailureStatePath(app core.App) string {
+	return filepath.Join(backupCatalogDir(app), ".auto-backup-failure.json")
+}
+
+func loadAutoBackupFailureState(app core.App) autoBackupFailureState {
+	raw, err := os.ReadFile(autoBackupFailureStatePath(app))
+	if err != nil {
+		return autoBackupFailureState{}
+	}
+	var state autoBackupFailureState
+	if err := json.Unmarshal(raw, &state); err != nil {
+		return autoBackupFailureState{}
+	}
+	return state
+}
+
+func saveAutoBackupFailureState(app core.App, state autoBackupFailureState) {
+	if _, err := ensureBackupCatalogDir(app); err != nil {
+		return
+	}
+	raw, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := autoBackupFailureStatePath(app) + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, autoBackupFailureStatePath(app))
+}
+
+func clearAutoBackupFailureState(app core.App) {
+	_ = os.Remove(autoBackupFailureStatePath(app))
+}
+
+// autoBackupBackoff is the retry delay after the n-th consecutive
+// failure of one episode: 15m, 30m, 1h, 2h, 4h, then capped at 6h.
+// The five-minute tick still runs; it just does not attempt (or
+// notify) until the backoff expires.
+func autoBackupBackoff(failures int) time.Duration {
+	delays := []time.Duration{
+		15 * time.Minute, 30 * time.Minute, time.Hour,
+		2 * time.Hour, 4 * time.Hour, 6 * time.Hour,
+	}
+	if failures < 1 {
+		failures = 1
+	}
+	if failures > len(delays) {
+		failures = len(delays)
+	}
+	return delays[failures-1]
+}
+
+// autoBackupRetryDecision reports whether an attempt may run now for
+// the given scheduled moment. A state from an older moment is a new
+// episode (attempt immediately, notification re-armed).
+func autoBackupRetryDecision(state autoBackupFailureState, moment, now time.Time) (attempt bool, newEpisode bool) {
+	if state.Moment != moment.UTC().Format(time.RFC3339) || state.Failures == 0 {
+		return true, true
+	}
+	next, err := time.Parse(time.RFC3339, state.NextRetryAt)
+	if err != nil {
+		return true, false
+	}
+	return !now.Before(next), false
+}
+
+// recordAutoBackupFailure folds one failed attempt into the episode
+// state and reports whether this failure should notify (first failure
+// of the episode only).
+func recordAutoBackupFailure(state autoBackupFailureState, moment, now time.Time, cause error) (autoBackupFailureState, bool) {
+	momentKey := moment.UTC().Format(time.RFC3339)
+	if state.Moment != momentKey {
+		state = autoBackupFailureState{Moment: momentKey}
+	}
+	state.Failures++
+	state.NextRetryAt = now.Add(autoBackupBackoff(state.Failures)).UTC().Format(time.RFC3339)
+	if cause != nil {
+		state.LastError = cause.Error()
+		if len(state.LastError) > 512 {
+			state.LastError = state.LastError[:512]
+		}
+	}
+	notify := !state.Notified
+	state.Notified = true
+	return state, notify
+}
+
+// nextAutoBackupRunAt is the panel's "next run": the failure-episode
+// retry moment while a due run is backing off, otherwise the next
+// scheduled moment (auto-anchor based, like the tick).
+func nextAutoBackupRunAt(app core.App, s forumSettings, now time.Time) (time.Time, bool) {
+	effective := autoBackupScheduleSettings(app, s)
+	if autoBackupDue(effective, now) {
+		if moment, ok := scheduledMoment(effective, now); ok {
+			state := loadAutoBackupFailureState(app)
+			if attempt, _ := autoBackupRetryDecision(state, moment, now); !attempt {
+				if next, err := time.Parse(time.RFC3339, state.NextRetryAt); err == nil {
+					return next, true
+				}
+			}
+			return now, true
+		}
+	}
+	return nextAutoBackupTime(effective, now)
 }
 
 // notifyRootBackupFailure sends the chief admin an in-app notification

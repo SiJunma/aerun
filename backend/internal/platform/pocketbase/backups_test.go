@@ -7,7 +7,9 @@ package pocketbase
 // the pure helpers are unit-tested directly.
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -535,5 +537,272 @@ func TestBackupWriteLockShape(t *testing.T) {
 		`{"title":"x"}`, tokens["player"], "idem-lock-topic-2")
 	if status == http.StatusServiceUnavailable {
 		t.Fatal("lock release must restore writes")
+	}
+}
+
+// TestAutoBackupFailureBackoff covers the §2.5 failure episode: first
+// failure notifies, retries back off (15m/30m/1h...), no re-notify
+// inside one episode, a new scheduled moment re-arms everything.
+func TestAutoBackupFailureBackoff(t *testing.T) {
+	moment := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
+	now := moment.Add(5 * time.Minute)
+
+	var state autoBackupFailureState
+	attempt, newEpisode := autoBackupRetryDecision(state, moment, now)
+	if !attempt || !newEpisode {
+		t.Fatalf("fresh episode must attempt, got attempt=%v new=%v", attempt, newEpisode)
+	}
+	state, notify := recordAutoBackupFailure(state, moment, now, errBackupInProgress)
+	if !notify {
+		t.Fatal("first failure of an episode must notify")
+	}
+	if state.Failures != 1 {
+		t.Fatalf("failures = %d, want 1", state.Failures)
+	}
+	// Five minutes later (next tick): backoff holds, no attempt.
+	attempt, _ = autoBackupRetryDecision(state, moment, now.Add(5*time.Minute))
+	if attempt {
+		t.Fatal("tick inside backoff must not attempt")
+	}
+	// After 15 minutes the retry may run; its failure does not re-notify.
+	retryAt := now.Add(15 * time.Minute)
+	attempt, _ = autoBackupRetryDecision(state, moment, retryAt)
+	if !attempt {
+		t.Fatal("retry after backoff must attempt")
+	}
+	state, notify = recordAutoBackupFailure(state, moment, retryAt, errBackupInProgress)
+	if notify {
+		t.Fatal("second failure of the same episode must not re-notify")
+	}
+	if got := autoBackupBackoff(2); got != 30*time.Minute {
+		t.Fatalf("backoff(2) = %v, want 30m", got)
+	}
+	if got := autoBackupBackoff(99); got != 6*time.Hour {
+		t.Fatalf("backoff cap = %v, want 6h", got)
+	}
+	// Next day's moment is a new episode: attempt + notify re-armed
+	// even though the old backoff has not expired.
+	nextMoment := moment.Add(24 * time.Hour)
+	attempt, newEpisode = autoBackupRetryDecision(state, nextMoment, retryAt.Add(time.Minute))
+	if !attempt || !newEpisode {
+		t.Fatal("new scheduled moment must start a new episode")
+	}
+	_, notify = recordAutoBackupFailure(state, nextMoment, retryAt, errBackupInProgress)
+	if !notify {
+		t.Fatal("first failure of the new episode must notify again")
+	}
+}
+
+// rawBackupArchive builds a .tgz from explicit entries for gate tests.
+// A nil data with linkname set writes a symlink entry.
+func rawBackupArchive(t *testing.T, entries map[string][]byte, linkName, linkTarget string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "raw.tgz")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for name, data := range entries {
+		hdr := &tar.Header{Name: name, Mode: 0o600, Size: int64(len(data))}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if linkName != "" {
+		hdr := &tar.Header{Name: linkName, Typeflag: tar.TypeSymlink, Linkname: linkTarget}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestBackupUploadEntryGateAndCap covers the unpacked-size cap and the
+// entry gate: outside-root entries, symlinks and traversal are refused
+// before anything is extracted or repacked.
+func TestBackupUploadEntryGateAndCap(t *testing.T) {
+	man := []byte(`{"forum_id":"x","sha256":"abc"}`)
+	good := map[string][]byte{
+		"manifest.json":   man,
+		"pb_data/data.db": []byte("db"),
+		"pb_data/big.bin": bytes.Repeat([]byte("a"), 4096),
+	}
+	// Cap below the cumulative unpacked size -> refused.
+	oldCap := backupUploadMaxUnpackedBytes
+	backupUploadMaxUnpackedBytes = 1024
+	defer func() { backupUploadMaxUnpackedBytes = oldCap }()
+	if err := verifyUploadedArchive(rawBackupArchive(t, good, "", "")); err == nil ||
+		!strings.Contains(err.Error(), "unpacks to more") {
+		t.Fatalf("oversized unpack must be refused, got %v", err)
+	}
+	backupUploadMaxUnpackedBytes = oldCap
+
+	outside := map[string][]byte{
+		"manifest.json":   man,
+		"pb_data/data.db": []byte("db"),
+		"etc/cron.d/evil": []byte("pwned"),
+	}
+	if err := verifyUploadedArchive(rawBackupArchive(t, outside, "", "")); err == nil ||
+		!strings.Contains(err.Error(), "outside pb_data/") {
+		t.Fatalf("outside-root entry must be refused, got %v", err)
+	}
+	traversal := map[string][]byte{
+		"manifest.json":   man,
+		"pb_data/data.db": []byte("db"),
+		"../evil.txt":     []byte("pwned"),
+	}
+	if err := verifyUploadedArchive(rawBackupArchive(t, traversal, "", "")); err == nil {
+		t.Fatal("traversal entry must be refused")
+	}
+	symlink := map[string][]byte{
+		"manifest.json":   man,
+		"pb_data/data.db": []byte("db"),
+	}
+	if err := verifyUploadedArchive(rawBackupArchive(t, symlink, "pb_data/evil", "/etc/passwd")); err == nil ||
+		!strings.Contains(err.Error(), "link or special") {
+		t.Fatalf("symlink entry must be refused, got %v", err)
+	}
+	// Repack applies the same gate (defense in depth).
+	if _, err := repackUploadedArchive(rawBackupArchive(t, outside, "", ""), t.TempDir()); err == nil {
+		t.Fatal("repack must refuse outside-root entries")
+	}
+}
+
+// TestBackupSpaceNeedAndFreeName pins the free-space estimate (staging
+// + full archive, not staged/2) and same-second name advancement.
+func TestBackupSpaceNeedAndFreeName(t *testing.T) {
+	if got := backupSpaceNeed(0); got != 0 {
+		t.Fatalf("space need for empty = %d, want 0", got)
+	}
+	staged := int64(100 << 20)
+	if got := backupSpaceNeed(staged); got < 2*staged {
+		t.Fatalf("space need %d must cover staging + archive (>= %d)", got, 2*staged)
+	}
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
+	if err := os.WriteFile(filepath.Join(dir, backupFileName(now)), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name, _, used, err := freeBackupName(dir, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != backupFileName(now.Add(time.Second)) || !used.Equal(now.Add(time.Second)) {
+		t.Fatalf("collision must advance one second, got %s (%v)", name, used)
+	}
+}
+
+// TestBackupCatalogPermissionsHardened: pre-existing world-readable
+// catalog files are tightened on list; the directory goes 0700.
+func TestBackupCatalogPermissionsHardened(t *testing.T) {
+	catalog := withBackupCatalog(t)
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	if err := os.Chmod(catalog, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(catalog, "pb_data-backup-20261201-030000.tgz")
+	if err := os.WriteFile(archive, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listBackupEntries(app); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(catalog); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("catalog mode = %v (err %v), want 0700", info.Mode().Perm(), err)
+	}
+	if info, err := os.Stat(archive); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("archive mode = %v (err %v), want 0600", info.Mode().Perm(), err)
+	}
+}
+
+// TestBackupUploadLockAndNativeGuard: upload serializes on the write
+// lock (409 while held), and PocketBase native collection mutations
+// are refused during a backup, not just /api/aerun routes.
+func TestBackupUploadLockAndNativeGuard(t *testing.T) {
+	_ = withBackupCatalog(t)
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	tokens := seedIdentityFixtures(t, app)
+	data := buildTestBackupArchive(t)
+
+	if !backupWriteLock.TryAcquire() {
+		t.Fatal("could not acquire the test lock")
+	}
+	status, body := uploadBackupCall(t, ts.URL+"/api/aerun/admin/backups/upload",
+		tokens["root"], "pb_data-backup-20261210-030000.tgz", data, false)
+	if status != http.StatusConflict || !strings.Contains(string(body), `"backup_in_progress":true`) {
+		t.Fatalf("upload during backup: want 409 backup_in_progress, got %d (%s)", status, body)
+	}
+	status, body, _ = categoryCall(t, http.MethodPost,
+		ts.URL+"/api/collections/users/records",
+		`{"email":"x@example.com"}`, tokens["root"], "idem-lock-native")
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("native collection mutation during backup: want 503, got %d (%s)", status, body)
+	}
+	backupWriteLock.Release()
+
+	status, body = uploadBackupCall(t, ts.URL+"/api/aerun/admin/backups/upload",
+		tokens["root"], "pb_data-backup-20261210-030000.tgz", data, false)
+	if status != http.StatusOK {
+		t.Fatalf("upload after lock release: want 200, got %d (%s)", status, body)
+	}
+}
+
+// TestLastAutoBackupAnchorIgnoresManual: the scheduler anchor is the
+// newest AUTO archive; a newer manual backup must not shift it.
+func TestLastAutoBackupAnchorIgnoresManual(t *testing.T) {
+	catalog := withBackupCatalog(t)
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	write := func(name, source string) {
+		dir := t.TempDir()
+		pb := filepath.Join(dir, "pb_data")
+		if err := os.MkdirAll(pb, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pb, "data.db"), []byte("db"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		hash, _, err := contentHashDir(pb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		man := &backupManifest{CreatedBy: source, SHA256: hash, MigrationHead: currentMigrationHead()}
+		out := filepath.Join(catalog, name)
+		for pass := 0; pass < 4; pass++ {
+			if err := writeBackupArchive(dir, man, out); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if man.SizeBytes == info.Size() {
+				break
+			}
+			man.SizeBytes = info.Size()
+		}
+	}
+	write("pb_data-backup-20261205-030000.tgz", backupSourceAuto)
+	write("pb_data-backup-20261212-030000.tgz", backupSourceManual)
+	if got := lastAutoBackupSuccessAt(app); got != "2026-12-05T03:00:00Z" {
+		t.Fatalf("auto anchor = %q, want the auto archive stamp", got)
 	}
 }

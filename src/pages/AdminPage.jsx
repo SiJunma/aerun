@@ -536,21 +536,35 @@ const AdminPage = () => {
   // captured when the dialog opened, so it reads the CURRENT values here,
   // not the stale ones from open time.
   const [banReason, setBanReason] = useState('');
-  const [banUntil, setBanUntil] = useState('');
+  const [banUntilDate, setBanUntilDate] = useState('');
+  const [banUntilTime, setBanUntilTime] = useState('');
   const banReasonRef = useRef('');
   const banUntilRef = useRef('');
   // The ban-until fields are a date and a 24-hour time pair (owner): the
   // composed value stays the `YYYY-MM-DDTHH:MM` string the server reads,
   // and the ref mirror is updated here so the confirm handler (captured
-  // at dialog-open time) always sees the current composition. A missing
-  // half falls back to the other half's counterpart / midnight-start so
-  // typing in one field never clears the other.
-  const commitBanUntil = (datePart, timePart) => {
-    const date = datePart || banUntil.slice(0, 10);
-    const time = timePart || banUntil.slice(11, 16) || '00:00';
-    const next = date ? `${date}T${time}` : '';
-    banUntilRef.current = next;
-    return next;
+  // at dialog-open time) always sees the current composition.
+  // Clearing is explicit: an empty date clears BOTH fields and the
+  // composed value — that is the permanent ban the hint promises (the
+  // old fallback to the previous value made a set date impossible to
+  // clear). An empty time with a date set defaults to 00:00, shown in
+  // the field, never applied silently. A time typed before any date is
+  // kept in its field but composes to '' (permanent) until a date is
+  // picked, so entry order does not matter.
+  const commitBanUntil = (field, value) => {
+    const date = field === 'date' ? value : banUntilDate;
+    if (field === 'date' && !value) {
+      // The date field itself was cleared: explicit clear of both.
+      setBanUntilDate('');
+      setBanUntilTime('');
+      banUntilRef.current = '';
+      return;
+    }
+    const rawTime = field === 'time' ? value : banUntilTime;
+    const time = date ? (rawTime || '00:00') : rawTime;
+    setBanUntilDate(date);
+    setBanUntilTime(time);
+    banUntilRef.current = date ? `${date}T${time}` : '';
   };
   // Preview of what the "delete all their content" option destroys: how many
   // topics and posts the purge would remove. The SINGLE delete dialog counts
@@ -1721,7 +1735,8 @@ const AdminPage = () => {
 
   const handleBanUser = async (uid) => {
     setBanReason('');
-    setBanUntil('');
+    setBanUntilDate('');
+    setBanUntilTime('');
     banReasonRef.current = '';
     banUntilRef.current = '';
     setConfirmState({
@@ -2669,9 +2684,9 @@ const AdminPage = () => {
                       legacy app encoded it as role_id "banned"/"pending"; the
                       target contract split them, and reading role_id here meant
                       a freshly banned account still rendered as Active. */}
-                  {u.status !== 'pending' && u.status !== 'banned' && <span className="admin-badge admin-badge--success">{t('admin.users.status_active')}</span>}
-                  {u.status === 'pending' && <span className="admin-badge admin-badge--warning">{t('admin.users.status_pending')}</span>}
-                  {u.status === 'banned' && <span className="admin-badge admin-badge--danger">{t('admin.users.status_banned')}</span>}
+                  {u.status !== 'pending' && u.status !== 'banned' && <span className="ui-badge ui-badge--inline ui-badge--success admin-badge">{t('admin.users.status_active')}</span>}
+                  {u.status === 'pending' && <span className="ui-badge ui-badge--inline ui-badge--warning admin-badge">{t('admin.users.status_pending')}</span>}
+                  {u.status === 'banned' && <span className="ui-badge ui-badge--inline ui-badge--danger admin-badge">{t('admin.users.status_banned')}</span>}
                 </span>
                 <span className="admin-grid__cell admin-users__cell-role">
                   <span className="admin-grid__cell-label">{t('admin.users.table_role')}</span>
@@ -2778,7 +2793,7 @@ const AdminPage = () => {
                        the CURRENT chief admin it also offers the handover — it is
                        the one account that can act on it at all. */
                     <div className="admin-users__row-actions">
-                      <span className="admin-badge admin-badge--secondary">{t('admin.users.protected')}</span>
+                      <span className="ui-badge ui-badge--inline ui-badge--secondary admin-badge">{t('admin.users.protected')}</span>
                       {isSelfRoot && (
                         <button
                           type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm admin-btn--nowrap"
@@ -3035,7 +3050,7 @@ const AdminPage = () => {
                 {groups.map(group => (
                   <div key={group.id} className="admin-group-scaffold__row">
                     <div className="admin-group-scaffold__head">
-                      <span className="admin-badge admin-badge--secondary admin-group-badge">
+                      <span className="ui-badge ui-badge--inline ui-badge--secondary admin-badge admin-group-badge">
                         {t('admin.categories.group_row_label')}
                       </span>
                       <span className="admin-group-scaffold__name">
@@ -3071,7 +3086,7 @@ const AdminPage = () => {
                           the same place a category title does — which looked
                           like the group had been duplicated into a category. */}
                           <span className="admin-grid__group-label">
-                            <span className="admin-badge admin-badge--secondary admin-group-badge">
+                            <span className="ui-badge ui-badge--inline ui-badge--secondary admin-badge admin-group-badge">
                               {t('admin.categories.group_row_label')}
                             </span>
                             <span className="admin-group-scaffold__name">
@@ -3773,7 +3788,7 @@ const AdminPage = () => {
             <div className="admin-perm-overrides__head">
               <span className="admin-perm-overrides__title">{t('admin.categories.perms_override_toggle')}</span>
               {overrideCount > 0 && (
-                <span className="admin-badge admin-badge--warning admin-badge--shrink">
+                <span className="ui-badge ui-badge--inline ui-badge--warning admin-badge admin-badge--shrink">
                   {overrideCount}
                 </span>
               )}
@@ -4109,20 +4124,15 @@ const AdminPage = () => {
                 id="ban-until-input"
                 type="date"
                 className="ui-form__control admin-confirm__control--tight"
-                value={banUntil.slice(0, 10)}
-                onChange={e => {
-                  const next = commitBanUntil(e.target.value, banUntil.slice(11, 16));
-                  setBanUntil(next);
-                }}
+                value={banUntilDate}
+                onChange={e => commitBanUntil('date', e.target.value)}
               />
               <input
+                id="ban-until-time-input"
                 type="time"
                 className="ui-form__control admin-confirm__control--tight"
-                value={banUntil.slice(11, 16)}
-                onChange={e => {
-                  const next = commitBanUntil(banUntil.slice(0, 10), e.target.value);
-                  setBanUntil(next);
-                }}
+                value={banUntilTime}
+                onChange={e => commitBanUntil('time', e.target.value)}
                 aria-label={t('admin.users.ban_until_time_label', 'Ban until time (24-hour)')}
               />
             </div>

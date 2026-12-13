@@ -139,10 +139,10 @@ def _app_commit():
 def ensure_remote_backup_dir() -> None:
     """Create ~/project/backups and move pre-phase-0 archives into it."""
     ssh(
-        "mkdir -p %s && "
+        "mkdir -p %s && chmod 700 %s && "
         "for f in ~/project/%s; do "
         "[ -e \"$f\" ] && mv -n \"$f\" %s/ ; "
-        "done; true" % (REMOTE_BACKUP_DIR_ABS, BACKUP_GLOB, REMOTE_BACKUP_DIR_ABS)
+        "done; true" % (REMOTE_BACKUP_DIR_ABS, REMOTE_BACKUP_DIR_ABS, BACKUP_GLOB, REMOTE_BACKUP_DIR_ABS)
     )
 
 
@@ -251,7 +251,11 @@ import hashlib, json, os, shutil, sqlite3, sys, tarfile, time
 root, stamp, dest, domain, pbver, commit, created_by = sys.argv[1:8]
 data = os.path.join(root, "backend/pb_data")
 catalog = os.path.join(root, "backups")
-os.makedirs(catalog, exist_ok=True)
+os.makedirs(catalog, mode=0o700, exist_ok=True)
+try:
+    os.chmod(catalog, 0o700)
+except OSError:
+    pass
 stage = os.path.join(catalog, ".staging-" + stamp)
 if os.path.exists(stage):
     shutil.rmtree(stage)
@@ -339,8 +343,11 @@ try:
     def build(m):
         mpath = os.path.join(stage, "manifest.json")
         with open(mpath, "w", encoding="utf-8") as f:
-            json.dump(m, f, indent=2, sort_keys=True)
-            f.write("\n")
+            text = json.dumps(m, indent=2, sort_keys=True)
+            # Fixed-block padding: size_bytes digit changes must not
+            # change manifest length (fixed-point oscillation).
+            text += " " * (2047 - len(text) % 2048)
+            f.write(text + "\n")
         tmp = dest + ".tmp"
         entries = []
         for dp, dns, fns in os.walk(stage):
@@ -361,7 +368,7 @@ try:
 
     tmp = build(manifest)
     size = os.path.getsize(tmp)
-    for _ in range(3):
+    for _ in range(8):
         if manifest["size_bytes"] == size:
             break
         manifest["size_bytes"] = size
@@ -376,6 +383,7 @@ try:
         assert got["size_bytes"] == size, "manifest size_bytes mismatch"
         assert tar.getmember("pb_data/data.db").size > 0, "data.db empty"
     os.replace(tmp, dest)
+    os.chmod(dest, 0o600)
     print("BACKUP_SIZE", size)
     print("BACKUP_SHA256_CONTENT", manifest["sha256"])
 finally:
@@ -441,6 +449,183 @@ def run_remote_backup_builder(stamp, dest_abs):
     )
     out = ssh(cmd, timeout=1800)
     log(out.strip()[-500:] if out.strip() else "  (builder produced no output)")
+
+
+# Remote restore helper for `db restore`, shipped to the VPS as base64
+# (same pattern as REMOTE_BACKUP_HELPER). Modes:
+#   stage    <project> <archive> <stamp>  validate + extract to staging
+#   swap     <project> <stage>   <stamp>  old pb_data aside, staged in
+#   rollback <project> -         <stamp>  remove swapped, old back
+#   cleanup  <project> -         <stamp>  drop the renamed-aside old tree
+# Validation happens in `stage`, BEFORE deploy.py stops the service:
+# both archive layouts are accepted (new: manifest.json + pb_data/;
+# legacy: backend/pb_data/), absolute/traversing/link/device entries
+# and entries outside those roots are refused, data.db must be
+# non-empty, and a manifest content hash, when present, must match the
+# staged tree. Extraction is manual (regular files only, 0600/0700) --
+# archive owner/permission bits are never honoured.
+REMOTE_RESTORE_HELPER = r"""
+import hashlib, json, os, re, shutil, sys, tarfile
+mode, root, arg, stamp = sys.argv[1:5]
+if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9]+", stamp):
+    sys.exit("bad stamp")
+backend = os.path.join(root, "backend")
+pb_data = os.path.join(backend, "pb_data")
+old_data = os.path.join(backend, ".pb_data-pre-restore-" + stamp)
+catalog = os.path.join(root, "backups")
+
+def content_hash(base):
+    h = hashlib.sha256()
+    for dp, dns, fns in os.walk(base):
+        dns.sort()
+        for fn in sorted(fns):
+            p = os.path.join(dp, fn)
+            rel = os.path.relpath(p, base).replace(os.sep, "/")
+            h.update(rel.encode("utf-8")); h.update(b"\0")
+            with open(p, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            h.update(b"\0")
+    return h.hexdigest()
+
+if mode == "stage":
+    archive = arg
+    stage = os.path.join(catalog, ".restore-stage-" + stamp)
+    if os.path.exists(stage):
+        shutil.rmtree(stage)
+    os.makedirs(stage, mode=0o700)
+    try:
+        fmt = None
+        manifest = None
+        db_size = 0
+        with tarfile.open(archive, "r:gz") as tar:
+            members = tar.getmembers()
+            plan = []
+            for m in members:
+                name = m.name
+                while name.startswith("./"):
+                    name = name[2:]
+                if not name or name == ".":
+                    continue
+                if name.startswith("/") or ".." in name.split("/"):
+                    sys.exit("unsafe entry name: %r" % m.name)
+                if m.issym() or m.islnk() or m.isdev() or m.isfifo():
+                    sys.exit("link/device entry refused: %r" % m.name)
+                if not (m.isfile() or m.isdir()):
+                    sys.exit("unsupported entry type: %r" % m.name)
+                if name == "manifest.json":
+                    if m.size <= 0 or m.size > (1 << 20):
+                        sys.exit("manifest.json has an impossible size")
+                    manifest = m
+                    plan.append((m, name))
+                elif name == "pb_data" or name.startswith("pb_data/"):
+                    fmt = fmt or "new"
+                    if name == "pb_data/data.db":
+                        db_size = m.size
+                    plan.append((m, name))
+                elif name in ("backend", "backend/pb_data") or name.startswith("backend/pb_data/"):
+                    fmt = fmt or "legacy"
+                    if name == "backend/pb_data/data.db":
+                        db_size = m.size
+                    plan.append((m, name[len("backend/"):] if name.startswith("backend/") else name))
+                else:
+                    sys.exit("entry outside pb_data/ + manifest.json: %r" % m.name)
+            if db_size <= 0:
+                sys.exit("pb_data/data.db is missing or empty")
+            for m, rel in plan:
+                if not rel or rel == "backend":
+                    continue
+                target = os.path.join(stage, rel)
+                if os.path.commonpath([stage, target]) != stage:
+                    sys.exit("entry escapes staging: %r" % m.name)
+                if m.isdir():
+                    os.makedirs(target, mode=0o700, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+                src = tar.extractfile(m)
+                if src is None:
+                    sys.exit("cannot read entry: %r" % m.name)
+                with open(target, "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+                os.chmod(target, 0o600)
+        staged_db = os.path.join(stage, "pb_data", "data.db")
+        if not os.path.isfile(staged_db) or os.path.getsize(staged_db) == 0:
+            sys.exit("staged data.db missing or empty")
+        if manifest is not None:
+            with open(os.path.join(stage, "manifest.json"), encoding="utf-8") as f:
+                man = json.load(f)
+            want = str(man.get("sha256") or "").strip().lower()
+            if want:
+                got = content_hash(os.path.join(stage, "pb_data"))
+                if got != want:
+                    sys.exit("manifest content hash mismatch (archive corrupt or tampered)")
+        print("FORMAT", fmt or "new")
+        print("STAGE", stage)
+    except SystemExit:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    except Exception as exc:
+        shutil.rmtree(stage, ignore_errors=True)
+        sys.exit("archive validation failed: %s" % exc)
+elif mode == "swap":
+    stage = arg
+    if os.path.commonpath([catalog, stage]) != catalog or not os.path.basename(stage).startswith(".restore-stage-"):
+        sys.exit("stage path outside the backup catalog")
+    staged = os.path.join(stage, "pb_data")
+    if not os.path.isfile(os.path.join(staged, "data.db")):
+        sys.exit("staged pb_data/data.db missing; refusing to swap")
+    moved_old = False
+    try:
+        if os.path.isdir(pb_data):
+            if os.path.exists(old_data):
+                sys.exit("pre-restore tree already exists: %s" % old_data)
+            os.rename(pb_data, old_data)
+            moved_old = True
+        os.rename(staged, pb_data)
+    except Exception as exc:
+        if moved_old and not os.path.isdir(pb_data) and os.path.isdir(old_data):
+            os.rename(old_data, pb_data)
+        sys.exit("swap failed (original restored): %s" % exc)
+    shutil.rmtree(stage, ignore_errors=True)
+    print("OLD", old_data if moved_old else "none")
+elif mode == "rollback":
+    if os.path.isdir(old_data):
+        shutil.rmtree(pb_data, ignore_errors=True)
+        os.rename(old_data, pb_data)
+        print("ROLLED_BACK", pb_data)
+    else:
+        print("NO_OLD_TREE")
+elif mode == "cleanup":
+    if os.path.isdir(old_data):
+        shutil.rmtree(old_data)
+    print("CLEANED")
+else:
+    sys.exit("unknown mode: %s" % mode)
+"""
+
+
+def run_remote_restore_helper(mode, arg, stamp, timeout=1800):
+    """Run REMOTE_RESTORE_HELPER on the VPS as the deploy user.
+
+    Returns stdout; raises Fail with the helper's message on error.
+    File operations run as deploy (the service user), so the restored
+    tree is correctly owned without a root chown."""
+    _remote_python3_or_fail()
+    b64 = _python3_base64(REMOTE_RESTORE_HELPER)
+    cmd = ("printf %s " + b64 + " | base64 -d | python3 - "
+           + mode + " " + REMOTE_PROJECT + " " + arg + " " + stamp)
+    code, out, err = ssh_exec(cmd, timeout=timeout)
+    if code != 0:
+        detail = (out + "\n" + err).strip()
+        raise Fail("restore helper (%s) failed: %s" % (mode, detail[-500:]))
+    return out
+
+
+def _remote_abs(path):
+    """Expand a ~/ remote path to absolute for the restore helper."""
+    if path.startswith("~/"):
+        return "/home/" + DEPLOY_USER + path[1:]
+    return path
 
 
 def remote_backup_path(name):
@@ -843,11 +1028,22 @@ def cmd_caddy(args) -> None:
 
 def cmd_db(args) -> None:
     if args.db_action == "backup":
-        stamp = time.strftime("%Y%m%d-%H%M%S")
+        ensure_remote_backup_dir()
+        # Same-second collision must not overwrite the previous backup:
+        # advance the stamp to the next free second (bounded).
+        stamp = None
+        base = time.time()
+        for step in range(120):
+            candidate = time.strftime("%Y%m%d-%H%M%S", time.localtime(base + step))
+            dest_abs = REMOTE_BACKUP_DIR_ABS + "/pb_data-backup-%s.tgz" % candidate
+            code, out, _err = ssh_exec("test -e %s && echo yes; true" % dest_abs)
+            if "yes" not in out:
+                stamp = candidate
+                break
+        if stamp is None:
+            raise Fail("no free backup name within two minutes; retry shortly")
         dest = "~/project/pb_data-backup-%s.tgz" % stamp
         log("== db backup -> %s ==" % dest)
-        ensure_remote_backup_dir()
-        dest_abs = REMOTE_BACKUP_DIR_ABS + "/pb_data-backup-%s.tgz" % stamp
         run_remote_backup_builder(stamp, dest_abs)
         ssh("ls -la %s" % dest_abs)
         retention = remote_backup_retention_via_python()
@@ -869,17 +1065,115 @@ def cmd_db(args) -> None:
         ).lower() != "y":
             raise Fail("aborted")
         log("== db restore %s ==" % args.file)
-        remote_path = remote_backup_path(args.file)
-        ssh("systemctl stop aerun.service", user=ROOT_USER, timeout=300)
-        ssh("cd ~/project && test -f %s && rm -rf backend/pb_data"
-            " && tar -xzf %s -C ~/project && ls backend/pb_data | head"
-            % (remote_path, remote_path))
-        ssh("systemctl start aerun.service", user=ROOT_USER, timeout=300)
-        time.sleep(6)
-        wait_for_health()
+        remote_path = _remote_abs(remote_backup_path(args.file))
+        stamp = time.strftime("%Y%m%d-%H%M%S") + "-" + str(os.getpid())
+        # 1. Validate + stage BEFORE stopping anything. Both layouts
+        #    are handled (new manifest.json + pb_data/, legacy
+        #    backend/pb_data/); a bad archive fails here with the
+        #    service still running and pb_data untouched.
+        ensure_remote_backup_dir()
+        out = run_remote_restore_helper("stage", remote_path, stamp)
+        stage = ""
+        fmt = "new"
+        for line in out.splitlines():
+            if line.startswith("STAGE "):
+                stage = line.split(None, 1)[1].strip()
+            if line.startswith("FORMAT "):
+                fmt = line.split(None, 1)[1].strip()
+        if not stage:
+            raise Fail("restore staging produced no stage path; service untouched")
+        log("  archive validated (%s format), staged at %s" % (fmt, stage))
+        # 2. Stop, swap (old tree renamed aside, never deleted yet),
+        #    start, health-check. Any failure after the stop rolls
+        #    back to the renamed-aside tree and restarts the service.
+        stopped = False
+        try:
+            ssh("systemctl stop aerun.service", user=ROOT_USER, timeout=300)
+            stopped = True
+            out = run_remote_restore_helper("swap", stage, stamp)
+            log("  swapped: " + out.strip().splitlines()[-1])
+            ssh("systemctl start aerun.service", user=ROOT_USER, timeout=300)
+            time.sleep(6)
+            wait_for_health()
+        except Exception as exc:
+            log("  RESTORE FAILED after staging: %s" % exc)
+            if stopped:
+                log("  rolling back to the pre-restore pb_data ...")
+                try:
+                    ssh("systemctl stop aerun.service", user=ROOT_USER, timeout=300)
+                    out = run_remote_restore_helper("rollback", "-", stamp)
+                    log("  rollback: " + out.strip().splitlines()[-1])
+                    ssh("systemctl start aerun.service", user=ROOT_USER, timeout=300)
+                    time.sleep(6)
+                    wait_for_health()
+                    log("  rollback complete; forum is back on pre-restore data")
+                except Exception as rb_exc:
+                    raise Fail(
+                        "restore failed (%s) AND rollback failed (%s); "
+                        "the pre-restore tree is kept at "
+                        "~/project/backend/.pb_data-pre-restore-%s -- "
+                        "fix manually on the VPS" % (exc, rb_exc, stamp))
+            raise Fail("restore failed, rolled back: %s" % exc)
+        # 3. Health is green: only now drop the pre-restore tree.
+        run_remote_restore_helper("cleanup", "-", stamp)
         log("RESTORE OK")
     else:
         raise Fail("unknown db action: %s" % (args.db_action,))
+
+
+def cmd_restore_helper(args) -> None:
+    """Install/inspect/run the systemd restore executor.
+
+    The admin panel only queues a restore task; aerun-restore.path
+    watches for it and aerun-restore.service runs
+    scripts/restore-backup.sh as root. Units live in the repo at
+    backend/deploy/aerun-restore.{path,service} (IaC); install copies
+    them from the VPS clone, so sync the repo first."""
+    action = args.rh_action
+    if action == "install":
+        log("== install aerun-restore.path/.service from the VPS clone ==")
+        code, out, err = ssh_exec(
+            "test -f /home/deploy/project/backend/deploy/aerun-restore.path "
+            "&& test -f /home/deploy/project/backend/deploy/aerun-restore.service "
+            "&& test -f /home/deploy/project/scripts/restore-backup.sh "
+            "&& echo present; true")
+        if "present" not in out:
+            raise Fail(
+                "restore units/script not found in the VPS clone; "
+                "sync the repo first (git pull in ~/project), then retry")
+        ssh("chmod +x /home/deploy/project/scripts/restore-backup.sh")
+        ssh(
+            "cp /home/deploy/project/backend/deploy/aerun-restore.path "
+            "/home/deploy/project/backend/deploy/aerun-restore.service "
+            "/etc/systemd/system/ && systemctl daemon-reload "
+            "&& systemctl enable --now aerun-restore.path",
+            user=ROOT_USER, timeout=120)
+        out = ssh("systemctl is-active aerun-restore.path", user=ROOT_USER)
+        log("  aerun-restore.path: " + out.strip())
+        log("RESTORE-HELPER INSTALL OK -- panel-queued restores now "
+            "execute automatically; if a task was queued before "
+            "install, run: python deploy.py restore-helper run")
+    elif action == "status":
+        code, out, err = ssh_exec(
+            "systemctl status aerun-restore.path aerun-restore.service "
+            "--no-pager -n 10; true", user=ROOT_USER)
+        log(out.strip() or err.strip())
+        code, out, err = ssh_exec(
+            "ls -la ~/project/backups/.restore-task.json "
+            "~/project/backups/.restore-status.json 2>/dev/null; true")
+        log(out.strip() or "  (no restore task/status files)")
+    elif action == "run":
+        log("== run restore helper now (consumes a queued task) ==")
+        code, out, err = ssh_exec(
+            "systemctl start aerun-restore.service", user=ROOT_USER, timeout=3600)
+        diag = ssh_exec(
+            "journalctl -u aerun-restore.service --no-pager -n 30",
+            user=ROOT_USER)[1]
+        log(diag.strip()[-2000:])
+        if code != 0:
+            raise Fail("restore helper exited non-zero; see journal above "
+                       "and ~/project/backups/.restore-status.json")
+        log("RESTORE-HELPER RUN OK")
 
 
 def build_parser():
@@ -913,6 +1207,10 @@ def build_parser():
                         help="local path (default: .deploy/backups/<name>)")
     backup.add_argument("--overwrite", action="store_true",
                         help="overwrite existing local file")
+    rh = sub.add_parser(
+        "restore-helper",
+        help="systemd path/service that executes panel-queued restores")
+    rh.add_argument("rh_action", choices=["install", "status", "run"])
     return p
 
 
@@ -1003,6 +1301,8 @@ def main() -> int:
             cmd_db(args)
         elif args.cmd == "backup":
             cmd_backup_download(args)
+        elif args.cmd == "restore-helper":
+            cmd_restore_helper(args)
         return 0
     except Fail as exc:
         log("FATAL: %s" % exc)
