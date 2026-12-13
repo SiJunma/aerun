@@ -1205,6 +1205,51 @@ def cmd_restore_helper(args) -> None:
         log("RESTORE-HELPER RUN OK")
 
 
+def cmd_decrypt(args) -> None:
+    """Decrypt a cloud backup archive with a hidden passphrase prompt.
+
+    Finds the newest *.aerbenc in .deploy/backups/, the project root
+    or ~/Downloads (or takes --file), asks for the encryption
+    passphrase without echo, and writes the plain .tgz next to the
+    encrypted file. The passphrase travels via environment only.
+    """
+    import getpass
+    import glob as glob_mod
+
+    src = args.file
+    if not src:
+        candidates = []
+        for folder in (BACKUP_DIR, ROOT, os.path.join(os.path.expanduser("~"), "Downloads")):
+            candidates += glob_mod.glob(os.path.join(folder, "*.aerbenc"))
+        if not candidates:
+            raise Fail(
+                "no *.aerbenc found in .deploy/backups/, the project root "
+                "or ~/Downloads -- download one from the cloud storage "
+                "first, or pass --file <path>")
+        src = max(candidates, key=os.path.getmtime)
+    if not os.path.isfile(src):
+        raise Fail("not a file: %s" % src)
+    out = src[:-len(".aerbenc")] if src.endswith(".aerbenc") else src + ".tgz"
+    if os.path.exists(out) and not args.force:
+        raise Fail("%s already exists (use --force to overwrite)" % out)
+    log("== decrypt %s ==" % src)
+    phrase = getpass.getpass("Backup encryption passphrase: ")
+    if not phrase:
+        raise Fail("empty passphrase")
+    env = dict(os.environ, AERUN_BACKUP_PASSPHRASE=phrase)
+    cmd = ["go", "run", "./cmd/backup-decrypt",
+           "-in", os.path.abspath(src), "-out", os.path.abspath(out),
+           "-passphrase-env", "AERUN_BACKUP_PASSPHRASE"]
+    if args.force:
+        cmd.append("-force")
+    proc = subprocess.run(cmd, cwd=os.path.join(ROOT, "backend"), env=env)
+    if proc.returncode != 0:
+        raise Fail("decrypt failed (exit %d) -- wrong passphrase or "
+                   "corrupted archive" % proc.returncode)
+    log("DECRYPT OK: %s" % out)
+    log("  this .tgz holds the whole forum database -- delete it when done")
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="deploy.py",
                                 description="Aerun VPS deploy CLI (PocketBase branch)")
@@ -1240,6 +1285,14 @@ def build_parser():
         "restore-helper",
         help="systemd path/service that executes panel-queued restores")
     rh.add_argument("rh_action", choices=["install", "status", "run"])
+    dec = sub.add_parser(
+        "decrypt",
+        help="decrypt a cloud backup (.aerbenc) with a passphrase prompt")
+    dec.add_argument("--file", default=None,
+                     help="encrypted archive (default: newest *.aerbenc in "
+                          ".deploy/backups/, project root or ~/Downloads)")
+    dec.add_argument("--force", action="store_true",
+                     help="overwrite the decrypted .tgz if it exists")
     return p
 
 
@@ -1332,6 +1385,8 @@ def main() -> int:
             cmd_backup_download(args)
         elif args.cmd == "restore-helper":
             cmd_restore_helper(args)
+        elif args.cmd == "decrypt":
+            cmd_decrypt(args)
         return 0
     except Fail as exc:
         log("FATAL: %s" % exc)
