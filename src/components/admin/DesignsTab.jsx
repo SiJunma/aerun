@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft, Download, Loader2 } from 'lucide-react';
+import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft, Download, Loader2, FlaskConical } from 'lucide-react';
 import SpoilerCard from '../common/SpoilerCard';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
@@ -859,6 +859,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     window.open(`/?preview_design=${designId}`, '_blank');
   };
 
+  const handleSandbox = (designRef) => {
+    if (!designRef) return;
+    window.open(`/sandbox/${encodeURIComponent(designRef)}`, '_blank', 'noopener');
+  };
+
   // ── ZIP transfer ──────────────────────────────────────────────────────────
   // Export downloads the design's transfer package (manifest + bundled
   // images) through a temporary object URL — the same save shape
@@ -1542,6 +1547,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 >
                     <Palette size={16} />
                   </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.sandbox')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
+ onClick={() => handleSandbox(design.id)}
+ aria-label={t('admin.designs.sandbox')}
+>
+                    <FlaskConical size={16} />
+                  </button></TooltipTrigger>
                   <TooltipTrigger content={t('admin.designs.edit')}><button
  type="button"
  className="ui-btn ui-btn--ghost ui-btn--icon"
@@ -1629,6 +1642,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
  aria-label={t('admin.designs.preview')}
 >
                     <Palette size={16} />
+                  </button></TooltipTrigger>
+                  <TooltipTrigger content={t('admin.designs.sandbox')}><button
+ type="button"
+ className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--preview"
+ onClick={() => handleSandbox(card.key || card.id)}
+ aria-label={t('admin.designs.sandbox')}
+>
+                    <FlaskConical size={16} />
                   </button></TooltipTrigger>
                   <TooltipTrigger content={t('admin.designs.edit')}><button
  type="button"

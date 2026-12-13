@@ -1,0 +1,198 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { fetchSingleDesign } from '../../api/designs';
+import { useAuth } from '../../contexts/AuthProvider';
+import { useI18n } from '../../contexts/I18nProvider';
+import { usePageTitle } from '../../contexts/TitleProvider';
+import ForumSpinner from '../../components/common/ForumSpinner';
+import ErrorCard from '../../components/common/ErrorCard';
+import SandboxHeader from './components/SandboxHeader';
+import SandboxSidebar from './components/SandboxSidebar';
+import SandboxCanvas from './components/SandboxCanvas';
+import SandboxControls from './components/SandboxControls';
+import { STORIES, DEFAULT_STORY_ID, findStoryById } from './registry';
+import { VIEWPORT_PRESETS, DEFAULT_VIEWPORT_ID } from './constants';
+import './styles/sandbox.css';
+
+// S9 seam: designer access (edit_assigned_designs + card assignment) will extend
+// this predicate without rewriting SandboxPage or SandboxCanvas.
+const canAccessSandboxCard = (card, { hasPermission, PERMISSIONS }) => {
+  if (!card) return false;
+  return Boolean(hasPermission(PERMISSIONS.MANAGE_DESIGNS));
+};
+
+const getDefaultControlValues = (story) => {
+  const values = {};
+  for (const ctrl of story?.controls || []) {
+    values[ctrl.key] = ctrl.defaultValue;
+  }
+  return values;
+};
+
+const SandboxPage = () => {
+  const { designRef } = useParams();
+  const { user, settings, hasPermission, PERMISSIONS } = useAuth();
+  const { lang, t } = useI18n();
+  const { setPageTitle } = usePageTitle();
+
+  const [card, setCard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [notFound, setNotFound] = useState(false);
+
+  const [activeStoryId, setActiveStoryId] = useState(DEFAULT_STORY_ID);
+  const [viewportId, setViewportId] = useState(DEFAULT_VIEWPORT_ID);
+  const [measuredSize, setMeasuredSize] = useState(null);
+  const [controlsByStory, setControlsByStory] = useState({});
+
+  const loadDesign = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    setNotFound(false);
+    try {
+      const fetched = await fetchSingleDesign(designRef);
+      if (!fetched) {
+        setCard(null);
+        setNotFound(true);
+      } else {
+        setCard(fetched);
+      }
+    } catch (err) {
+      setCard(null);
+      setLoadError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [designRef]);
+
+  useEffect(() => {
+    loadDesign();
+  }, [loadDesign]);
+
+  useEffect(() => {
+    const label = card?.name || designRef;
+    setPageTitle(label ? `${t('sandbox.title')}: ${label}` : t('sandbox.title'));
+    return () => setPageTitle('');
+  }, [card?.name, designRef, setPageTitle, t]);
+
+  const activeStory = useMemo(() => findStoryById(activeStoryId), [activeStoryId]);
+  const activeViewport = useMemo(
+    () => VIEWPORT_PRESETS.find((v) => v.id === viewportId) || VIEWPORT_PRESETS[0],
+    [viewportId]
+  );
+
+  const controlValues = useMemo(
+    () => ({
+      ...getDefaultControlValues(activeStory),
+      ...(controlsByStory[activeStory.id] || {}),
+    }),
+    [activeStory, controlsByStory]
+  );
+
+  const handleControlChange = useCallback((key, value) => {
+    setControlsByStory((prev) => ({
+      ...prev,
+      [activeStory.id]: {
+        ...(prev[activeStory.id] || {}),
+        [key]: value,
+      },
+    }));
+  }, [activeStory.id]);
+
+  const handleSandboxAction = useCallback((actionName, detail) => {
+    console.info('[Sandbox]', actionName, detail);
+  }, []);
+
+  const hasCardAccess = card
+    ? canAccessSandboxCard(card, { hasPermission, PERMISSIONS })
+    : true;
+
+  const StoryComponent = activeStory.component;
+  const storyProps = activeStory.getProps
+    ? activeStory.getProps(controlValues, { user, lang, settings })
+    : controlValues;
+
+  return (
+    <div className="asb-shell">
+      <SandboxHeader
+        card={card}
+        designRef={designRef}
+        viewportId={viewportId}
+        onSelectViewport={setViewportId}
+        measuredSize={measuredSize}
+      />
+
+      {loading ? (
+        <div className="asb-state">
+          <ForumSpinner variant="block" size="lg" labelKey="sandbox.loading_design" />
+        </div>
+      ) : loadError ? (
+        <div className="asb-state">
+          <div className="asb-state__card">
+            <ErrorCard
+              title={t('sandbox.load_error_title')}
+              message={t('sandbox.load_error_message')}
+              error={loadError}
+              onRetry={loadDesign}
+            />
+          </div>
+        </div>
+      ) : notFound || !card ? (
+        <div className="asb-state">
+          <div className="asb-state__card">
+            <ErrorCard
+              title={t('sandbox.not_found_title')}
+              message={t('sandbox.not_found_message', { ref: designRef })}
+              onRetry={loadDesign}
+              hideTechnicalDetails
+            />
+          </div>
+        </div>
+      ) : !hasCardAccess ? (
+        <div className="asb-state">
+          <div className="asb-state__card">
+            <ErrorCard
+              title={t('sandbox.access_denied_title')}
+              message={t('sandbox.access_denied_message')}
+              hideTechnicalDetails
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="asb-workspace">
+          <SandboxSidebar
+            stories={STORIES}
+            activeStoryId={activeStory.id}
+            onSelectStory={setActiveStoryId}
+          />
+
+          <main className="asb-stage">
+            <div className="asb-stage__meta">
+              <h2 className="asb-stage__story-title">{t(activeStory.titleKey)}</h2>
+              <span className="asb-stage__story-id">{activeStory.id}</span>
+            </div>
+
+            <SandboxCanvas
+              card={card}
+              settings={settings}
+              storyId={activeStory.id}
+              viewport={activeViewport}
+              onViewportMeasure={setMeasuredSize}
+              onSandboxAction={handleSandboxAction}
+            >
+              <StoryComponent {...storyProps} />
+            </SandboxCanvas>
+
+            <SandboxControls
+              controls={activeStory.controls}
+              values={controlValues}
+              onChange={handleControlChange}
+            />
+          </main>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SandboxPage;

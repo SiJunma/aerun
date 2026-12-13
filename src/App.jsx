@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import ProtectedRoute from './components/common/ProtectedRoute';
+import ForumSpinner from './components/common/ForumSpinner';
+import { PERMISSIONS } from './constants/permissions';
 import Layout from './components/layout/Layout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -26,6 +28,7 @@ import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
 import MessagesPage from './pages/MessagesPage';
 import SkeletonDebugPage from './pages/SkeletonDebugPage';
+const SandboxPage = lazy(() => import('./features/sandbox/SandboxPage'));
 import { useAuth } from './contexts/AuthProvider';
 import GlobalModals from './components/common/GlobalModals';
 import ForumBackground from './components/layout/ForumBackground';
@@ -128,7 +131,29 @@ const App = () => {
     || pathname === '/maintenance'
     || pathname.startsWith('/auth/')
   );
+  const isSandboxPath = pathname === '/sandbox' || pathname.startsWith('/sandbox/');
   const showForumBackground = !isGatePath;
+
+  if (isSandboxPath) {
+    return (
+      <>
+        <PwaManifestLink />
+        <Suspense fallback={<ForumSpinner variant="block" size="lg" />}>
+          <Routes>
+            <Route
+              path="/sandbox/:designRef"
+              element={
+                <ProtectedRoute requirePermission={PERMISSIONS.MANAGE_DESIGNS}>
+                  <SandboxPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </>
+    );
+  }
 
   return (
     <>

@@ -1,0 +1,295 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { MemoryRouter } from 'react-router-dom';
+import { resolveDesignBaseTheme } from '../../../api/designs';
+import { useI18n } from '../../../contexts/I18nProvider';
+
+const INITIAL_SRCDOC = '<!doctype html><html><head></head><body><div id="root"></div></body></html>';
+
+const isClonableHeadStyleNode = (node) => {
+  if (!node || node.nodeType !== 1) return false;
+  if (node.tagName === 'LINK') {
+    return (node.rel || '').toLowerCase() === 'stylesheet';
+  }
+  if (node.tagName === 'STYLE') {
+    // Never leak the viewer's own active custom design CSS into the sandboxed card.
+    return node.id !== 'custom-design-style';
+  }
+  return false;
+};
+
+const syncLinkAttributes = (src, dest) => {
+  const resolvedHref = src.href || src.getAttribute('href') || '';
+  if (dest.getAttribute('href') !== resolvedHref) {
+    dest.setAttribute('href', resolvedHref);
+  }
+  const media = src.getAttribute('media');
+  if (media) dest.setAttribute('media', media);
+  else dest.removeAttribute('media');
+  if (src.crossOrigin) dest.crossOrigin = src.crossOrigin;
+  dest.disabled = Boolean(src.disabled);
+};
+
+const syncStyleNodeContent = (src, dest) => {
+  const text = src.textContent || '';
+  if (dest.textContent !== text) {
+    dest.textContent = text;
+  }
+  const media = src.getAttribute('media');
+  if (media) dest.setAttribute('media', media);
+  else dest.removeAttribute('media');
+  const viteId = src.getAttribute('data-vite-dev-id');
+  if (viteId) dest.setAttribute('data-vite-dev-id', viteId);
+};
+
+const createClonedStyleNode = (targetDoc, src) => {
+  if (src.tagName === 'LINK') {
+    const link = targetDoc.createElement('link');
+    link.rel = 'stylesheet';
+    if (src.type) link.type = src.type;
+    link.setAttribute('data-asb-cloned-style', '1');
+    syncLinkAttributes(src, link);
+    return link;
+  }
+  const style = targetDoc.createElement('style');
+  if (src.type) style.type = src.type;
+  style.setAttribute('data-asb-cloned-style', '1');
+  syncStyleNodeContent(src, style);
+  return style;
+};
+
+const SandboxCanvas = ({
+  card,
+  settings,
+  storyId,
+  viewport,
+  onViewportMeasure,
+  onSandboxAction,
+  children,
+}) => {
+  const { t } = useI18n();
+  const iframeRef = useRef(null);
+  const [canvasDoc, setCanvasDoc] = useState(null);
+  const [mountNode, setMountNode] = useState(null);
+  const onActionRef = useRef(onSandboxAction);
+  useEffect(() => {
+    onActionRef.current = onSandboxAction;
+  }, [onSandboxAction]);
+
+  const initIframeDocument = useCallback(() => {
+    const iframe = iframeRef.current;
+    const doc = iframe?.contentDocument;
+    if (!doc || !doc.head || !doc.body) return;
+
+    let root = doc.getElementById('root');
+    if (!root) {
+      root = doc.createElement('div');
+      root.id = 'root';
+      doc.body.appendChild(root);
+    }
+    setCanvasDoc(doc);
+    setMountNode(root);
+  }, []);
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return undefined;
+    if (iframe.contentDocument?.readyState === 'complete') {
+      initIframeDocument();
+    }
+    return undefined;
+  }, [initIframeDocument]);
+
+  // Measure live CSS dimensions of the iframe (especially useful for Fluid preset).
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe || typeof ResizeObserver === 'undefined') return undefined;
+    const notifySize = () => {
+      onViewportMeasure?.({
+        width: Math.round(iframe.clientWidth),
+        height: Math.round(iframe.clientHeight),
+      });
+    };
+    notifySize();
+    const ro = new ResizeObserver(notifySize);
+    ro.observe(iframe);
+    return () => ro.disconnect();
+  }, [onViewportMeasure, viewport?.id]);
+
+  // Clone all stylesheets from the parent document head in exact main.jsx order,
+  // excluding #custom-design-style, and keep them synced with HMR mutations.
+  useEffect(() => {
+    if (!canvasDoc?.head || typeof document === 'undefined') return undefined;
+
+    const clonedMap = new Map();
+    let rafId = null;
+
+    const syncStylesheets = () => {
+      const targetHead = canvasDoc.head;
+      const customStyleEl = canvasDoc.getElementById('custom-design-style');
+      const sourceNodes = Array.from(document.head.children).filter(isClonableHeadStyleNode);
+      const activeSourceSet = new Set(sourceNodes);
+
+      for (const [srcNode, destNode] of clonedMap.entries()) {
+        if (!activeSourceSet.has(srcNode)) {
+          destNode.remove();
+          clonedMap.delete(srcNode);
+        }
+      }
+
+      for (const srcNode of sourceNodes) {
+        let destNode = clonedMap.get(srcNode);
+        if (!destNode || destNode.tagName !== srcNode.tagName) {
+          if (destNode) destNode.remove();
+          destNode = createClonedStyleNode(canvasDoc, srcNode);
+          clonedMap.set(srcNode, destNode);
+        } else if (srcNode.tagName === 'LINK') {
+          syncLinkAttributes(srcNode, destNode);
+        } else {
+          syncStyleNodeContent(srcNode, destNode);
+        }
+
+        // Maintain exact source order before #custom-design-style.
+        if (customStyleEl) {
+          if (destNode.parentNode !== targetHead || destNode.nextSibling !== customStyleEl) {
+            targetHead.insertBefore(destNode, customStyleEl);
+          }
+        } else {
+          targetHead.appendChild(destNode);
+        }
+      }
+    };
+
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncStylesheets();
+      });
+    };
+
+    syncStylesheets();
+
+    const observer = new MutationObserver(scheduleSync);
+    observer.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['href', 'rel', 'media', 'disabled'],
+    });
+
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      for (const destNode of clonedMap.values()) {
+        destNode.remove();
+      }
+      clonedMap.clear();
+    };
+  }, [canvasDoc]);
+
+  // Apply body theme attributes and card CSS (#custom-design-style last in head).
+  useEffect(() => {
+    if (!canvasDoc?.head || !canvasDoc?.body) return undefined;
+
+    const baseTheme = card?.isDefaultDesign
+      ? (card.key || 'dark')
+      : resolveDesignBaseTheme(card, settings);
+
+    canvasDoc.body.setAttribute('data-theme', baseTheme);
+    canvasDoc.body.setAttribute('data-theme-engine', 'themeable');
+    if (card && !card.isDefaultDesign && card.id) {
+      canvasDoc.body.setAttribute('data-custom-design', card.id);
+    } else {
+      canvasDoc.body.removeAttribute('data-custom-design');
+    }
+
+    let styleEl = canvasDoc.getElementById('custom-design-style');
+    if (!styleEl) {
+      styleEl = canvasDoc.createElement('style');
+      styleEl.id = 'custom-design-style';
+    }
+    canvasDoc.head.appendChild(styleEl);
+    styleEl.textContent = card?.overwriteCss ? (card.css || '') : '';
+
+    return undefined;
+  }, [canvasDoc, card, settings]);
+
+  // Inject card JS (#custom-design-script) at the end of body.
+  // Re-created when card or storyId changes (never when viewport changes).
+  useEffect(() => {
+    if (!canvasDoc?.body) return undefined;
+
+    const existing = canvasDoc.getElementById('custom-design-script');
+    if (existing) existing.remove();
+
+    if (card?.overwriteJs && card?.js) {
+      const scriptEl = canvasDoc.createElement('script');
+      scriptEl.id = 'custom-design-script';
+      scriptEl.textContent = card.js;
+      canvasDoc.body.appendChild(scriptEl);
+    }
+
+    return () => {
+      canvasDoc.getElementById('custom-design-script')?.remove();
+    };
+  }, [canvasDoc, card, storyId]);
+
+  // Keep links and form submissions inside the sandbox without navigating the iframe.
+  useEffect(() => {
+    if (!canvasDoc) return undefined;
+
+    const handleSubmit = (event) => {
+      event.preventDefault();
+      onActionRef.current?.('form.submit', {
+        action: event.target?.getAttribute?.('action') || '',
+      });
+    };
+
+    const handleClick = (event) => {
+      if (event.defaultPrevented) return;
+      const anchor = event.target?.closest?.('a[href]');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') || '';
+      if (href.startsWith('#')) return;
+      event.preventDefault();
+      onActionRef.current?.('link.click', { href });
+    };
+
+    canvasDoc.addEventListener('submit', handleSubmit);
+    canvasDoc.addEventListener('click', handleClick);
+    return () => {
+      canvasDoc.removeEventListener('submit', handleSubmit);
+      canvasDoc.removeEventListener('click', handleClick);
+    };
+  }, [canvasDoc]);
+
+  const isFluid = !viewport?.width;
+  const frameStyle = isFluid
+    ? undefined
+    : { width: `${viewport.width}px`, height: `${viewport.height}px` };
+
+  return (
+    <div className={`asb-canvas-well ${isFluid ? 'asb-canvas-well--fluid' : ''}`}>
+      <div
+        className={`asb-canvas__frame ${isFluid ? 'asb-canvas__frame--fluid' : ''}`}
+        style={frameStyle}
+      >
+        <iframe
+          ref={iframeRef}
+          title={t('sandbox.canvas_title')}
+          srcDoc={INITIAL_SRCDOC}
+          onLoad={initIframeDocument}
+          className="asb-canvas__iframe"
+        />
+        {mountNode && createPortal(
+          <MemoryRouter>{children}</MemoryRouter>,
+          mountNode
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default SandboxCanvas;

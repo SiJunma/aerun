@@ -11,8 +11,9 @@ import { useAuth } from '../../contexts/AuthProvider';
  *  requireRootAdmin{boolean} – if true, only root/chief-admin may enter (default: false)
  *  requirePosting  {boolean} – if true, spectators are bounced (cannot post/create, default: false)
  *  requireDm       {boolean} – if true, requires USE_DIRECT_MESSAGES permission (default: false)
+ *  requirePermission {string|string[]|null} – permission key (or array where any grants access)
  */
-const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, requireRootAdmin = false, requirePosting = false, requireDm = false, allowGuest = false }) => {
+const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, requireRootAdmin = false, requirePosting = false, requireDm = false, requirePermission = null, allowGuest = false }) => {
   const { user: firebaseUser, profile, settings, loading, hasPermission, PERMISSIONS, isRootAdmin, gate } = useAuth();
   const location = useLocation();
 
@@ -160,6 +161,16 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // DM-required route: requires USE_DIRECT_MESSAGES permission
   if (requireDm && !hasPermission(PERMISSIONS.USE_DIRECT_MESSAGES)) {
     return <Navigate to="/" replace />;
+  }
+
+  // Permission-gated route: single key or array of keys (any matching key grants access)
+  if (requirePermission) {
+    const allowed = Array.isArray(requirePermission)
+      ? requirePermission.some((perm) => hasPermission(perm))
+      : hasPermission(requirePermission);
+    if (!allowed) {
+      return <Navigate to="/" replace />;
+    }
   }
 
   return children;
