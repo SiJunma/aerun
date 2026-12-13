@@ -607,7 +607,7 @@ export default function BackupsTab({ subTab = null }) {
                   <span className="admin-grid__cell backups-cell--nowrap">{formatBackupDate(entry.created_at, lang)}</span>
                   <span className="admin-grid__cell backups-cell--nowrap">{formatBackupSize(entry.size_bytes)}</span>
                   <span className="admin-grid__cell">{sourceLabel(entry.source)}</span>
-                  <span className="admin-grid__cell backups-cell--nowrap">
+                  <span className="admin-grid__cell backups-cell--migration">
                     {entry.migration_head ? String(entry.migration_head) : '—'}{' '}
                     {compatBadge(entry)}
                   </span>

@@ -94,6 +94,21 @@
   white-space: nowrap;
 }
 
+/* Migration cell: head number + compatibility badge wrap inside the
+   column instead of overflowing into the actions cell. */
+.backups-cell--migration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.backups-cell--migration .ui-badge--inline {
+  white-space: normal;
+  line-height: 1.25;
+}
+
 .backups-progress {
   width: 100%;
   height: 10px;
