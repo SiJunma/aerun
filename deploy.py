@@ -1230,6 +1230,12 @@ def cmd_decrypt(args) -> None:
     if not os.path.isfile(src):
         raise Fail("not a file: %s" % src)
     out = src[:-len(".aerbenc")] if src.endswith(".aerbenc") else src + ".tgz"
+    # Cloud object names carry a .k<key-id> suffix before .aerbenc;
+    # the plain archive name is the canonical backup name again.
+    import re as _re
+    out = _re.sub(r"\.k[0-9a-f]{16}$", "", out)
+    if not out.endswith(".tgz"):
+        out += ".tgz"
     if os.path.exists(out) and not args.force:
         raise Fail("%s already exists (use --force to overwrite)" % out)
     log("== decrypt %s ==" % src)
