@@ -48,6 +48,7 @@ import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSe
 import VisitsTab from '../components/admin/VisitsTab';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
+import BackupsTab from '../components/admin/BackupsTab';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
@@ -621,6 +622,7 @@ const AdminPage = () => {
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
       case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
+      case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
       default: return false;
     }
@@ -970,7 +972,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'smiles', 'visits', 'audit'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'smiles', 'visits', 'backups', 'audit'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable);
@@ -3374,6 +3376,7 @@ const AdminPage = () => {
             />
           )}
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
+          {activeTab === 'backups' && isSelfRoot && <BackupsTab />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
           </div>
         </div>

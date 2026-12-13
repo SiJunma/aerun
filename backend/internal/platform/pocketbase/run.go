@@ -91,6 +91,13 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerVisitsRetentionCron(se.App); err != nil {
 			return err
 		}
+		// Auto-backup scheduler (PLAN_Admin_Backups.md phase 2): a
+		// five-minute tick that starts a run when the configured
+		// moment arrives. Lives in-process on purpose -- no service,
+		// no backups.
+		if err := registerAutoBackupCron(se.App); err != nil {
+			return err
+		}
 		// Fail fast on a binary/data-directory mismatch. touchMemberLastSeen
 		// cannot report this: it is best-effort by design, so a missing column
 		// would degrade the members table to registration dates with a 200 on
@@ -307,6 +314,12 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group := se.Router.Group("/api/aerun")
 	group.BindFunc(errorContractMiddleware)
 	group.BindFunc(resolver.Middleware())
+	// Backup write lock (PLAN_Admin_Backups.md phase 2): while a
+	// backup snapshot runs, mutating requests outside the backup
+	// routes are refused with 503 + backup_in_progress. Bound right
+	// after the resolver so the refusal still carries the contract
+	// envelope, and before every other middleware that could write.
+	group.BindFunc(backupWriteGuard)
 	// A soft-deleted account is out of circulation. The gate is here, on the
 	// group, rather than in a list of handlers: a list is a promise the next
 	// handler breaks, and the handlers that consult the status already do so
@@ -364,6 +377,36 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.POST("/admin/geoip/download", downloadGeoIPHandler).
 		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+
+	// Admin backups (PLAN_Admin_Backups.md phases 1-2). Chief admin
+	// ONLY: PermAdminAccess is the cheap first gate, requireRoot is
+	// the prohibition -- a non-root admin gets 403 on every route.
+	// Create/delete/upload/settings carry enforceIdempotency like
+	// every other mutation; upload is multipart and instead relies on
+	// the staging+rename atomicity (same deviation as the image
+	// uploads above). The write-lock guard exempts this prefix
+	// itself -- these handlers own the lock.
+	group.GET("/admin/backups", listBackupsHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups", createBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.GET("/admin/backups/{name}/download", downloadBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.DELETE("/admin/backups/{name}", deleteBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/upload", uploadBackupHandler).
+		Bind(apis.BodyLimit(backupUploadMaxBytes)).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.PATCH("/admin/backups/settings", updateBackupSettingsHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/run-now", runNowBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	// Restore (phase 4): the endpoint verifies and queues; the swap
+	// itself runs in the external helper while the service is stopped.
+	group.POST("/admin/backups/{name}/restore", requestRestoreHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/restore-status/clear", clearRestoreStatusHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
 
 	// Sign-in providers (Sprint 7): the catalog the admin panel renders
 	// cards from, and the one-card save with live-apply. PermManageForum,

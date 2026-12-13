@@ -23,6 +23,7 @@ import {
   Mail,
   DoorOpen,
   ListPlus,
+  DatabaseBackup,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -72,6 +73,7 @@ const ICON_MAP = {
   Mail,
   DoorOpen,
   ListPlus,
+  DatabaseBackup,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */

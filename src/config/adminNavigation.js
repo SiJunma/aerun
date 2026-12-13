@@ -233,6 +233,21 @@ export const ADMIN_NAV_GROUPS = [
         anyOf: [PERMISSIONS.VIEW_VISITS_DASHBOARD],
       },
       {
+        id: 'backups',
+        path: 'backups',
+        title: 'admin.tabs.backups',
+        icon: 'DatabaseBackup',
+        // Chief-admin only (PLAN_Admin_Backups.md). Gated on
+        // `view_raw_ip` -- the one permission an ordinary administrator
+        // does NOT hold by default (adminDefaultPermissions reserves
+        // it for root) -- so the section is visible to the chief
+        // admin out of the box and to nobody else unless root grants
+        // the key. The server is the real prohibition: every backup
+        // route refuses non-root callers with 403 (requireRoot in
+        // run.go), so visibility here is only the front-end half.
+        anyOf: [PERMISSIONS.VIEW_RAW_IP],
+      },
+      {
         id: 'audit',
         path: 'audit',
         title: 'admin.tabs.audit',

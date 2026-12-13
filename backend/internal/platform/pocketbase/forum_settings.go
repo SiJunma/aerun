@@ -15,6 +15,7 @@ package pocketbase
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -144,6 +145,25 @@ type forumSettings struct {
 	// panel writes (decoded like every other bilingual settings leaf).
 	ShowMaintenanceMessage bool
 	MaintenanceMessage     map[string]any
+
+	// Backup configuration and run state (migration 1799000000,
+	// PLAN_Admin_Backups.md phases 1-2). InstanceID is the stable
+	// per-install identifier the backup manifest carries as forum_id.
+	// The LastRun*/LastSuccessAt fields are DISPLAY state written by the
+	// scheduler after each attempt -- never configuration, and the
+	// generic settings write has no allowlist entry for them.
+	InstanceID             string
+	BackupRetentionCount   int
+	AutoBackupEnabled      bool
+	AutoBackupFrequency    string
+	AutoBackupIntervalDays int
+	AutoBackupTime         string
+	AutoBackupWeekday      int
+	AutoBackupTimezone     string
+	BackupLastRunAt        string
+	BackupLastRunStatus    string
+	BackupLastRunError     string
+	BackupLastSuccessAt    string
 }
 
 // Default PWA manifest values: what the hardcoded public/manifest.webmanifest
@@ -243,6 +263,16 @@ func loadForumSettings(app core.App) forumSettings {
 		AllowGifAvatars:       true,
 		AllowGifInPosts:       true,
 		AllowUserCustomDesign: true,
+		// Backup defaults (migration 1799000000 seeds the same values;
+		// they are repeated here because a pre-migration database reads
+		// 0/"" for every one of these columns, and 0 retention must never
+		// mean "keep nothing" -- the clamp below turns it into the
+		// default instead).
+		BackupRetentionCount:   defaultBackupRetentionCount,
+		AutoBackupFrequency:    "daily",
+		AutoBackupIntervalDays: 7,
+		AutoBackupTime:         "03:00",
+		AutoBackupTimezone:     "America/Toronto",
 	}
 
 	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
@@ -308,6 +338,34 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.GatePages = decodeGatePages(record)
 	settings.ShowMaintenanceMessage = record.GetBool("show_maintenance_message")
 	settings.MaintenanceMessage = decodeBilingualMap(record.Get("maintenance_message"))
+	// Backup configuration (migration 1799000000). Every read is clamped
+	// or defaulted: a pre-migration row reads 0/"" everywhere, and 0
+	// retention would mean "keep nothing" -- the clamp turns it into the
+	// plan default instead. The run-state strings travel as stored.
+	settings.InstanceID = record.GetString("instance_id")
+	if n := record.GetInt("backup_retention_count"); n > 0 {
+		settings.BackupRetentionCount = clampBackupRetention(n)
+	}
+	settings.AutoBackupEnabled = record.GetBool("auto_backup_enabled")
+	if v := strings.TrimSpace(record.GetString("auto_backup_frequency")); v != "" {
+		settings.AutoBackupFrequency = v
+	}
+	if n := record.GetInt("auto_backup_interval_days"); n > 0 {
+		settings.AutoBackupIntervalDays = clampAutoBackupIntervalDays(n)
+	}
+	if v := strings.TrimSpace(record.GetString("auto_backup_time")); v != "" {
+		settings.AutoBackupTime = v
+	}
+	if v := record.GetInt("auto_backup_weekday"); v >= 0 && v <= 6 {
+		settings.AutoBackupWeekday = v
+	}
+	if v := strings.TrimSpace(record.GetString("auto_backup_timezone")); v != "" {
+		settings.AutoBackupTimezone = v
+	}
+	settings.BackupLastRunAt = record.GetString("backup_last_run_at")
+	settings.BackupLastRunStatus = record.GetString("backup_last_run_status")
+	settings.BackupLastRunError = record.GetString("backup_last_run_error")
+	settings.BackupLastSuccessAt = record.GetString("backup_last_success_at")
 	rawTemplates := record.Get("email_templates")
 	switch v := rawTemplates.(type) {
 	case string:
