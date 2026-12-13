@@ -128,10 +128,15 @@ const AdminSidebar = ({
   }, []);
 
   const handleItemClick = useCallback(
-    (tabId) => {
+    (tabId, hasSubTabs = false) => {
       if (onSelectTab) onSelectTab(tabId);
       if (onSelect) onSelect(tabId);
-      if (onCloseMobile) onCloseMobile();
+      // A section WITH third-level tabs stays open (owner): tapping the
+      // section only activates it so its subnav renders underneath —
+      // closing the drawer here would slam it shut before the subtab
+      // could be picked. Picking the subtab (handleSubItemClick) is
+      // what closes the drawer. Sections without subtabs close at once.
+      if (!hasSubTabs && onCloseMobile) onCloseMobile();
     },
     [onSelectTab, onSelect, onCloseMobile]
   );
@@ -212,7 +217,7 @@ const AdminSidebar = ({
                         isActive ? 'ui-nav-item--active is-active' : ''
                       }`}
                       data-tab={item.path}
-                      onClick={() => handleItemClick(item.path)}
+                      onClick={() => handleItemClick(item.path, subTabs.length > 0)}
                       aria-current={isActive ? 'page' : undefined}
                       aria-expanded={subTabs.length > 0 ? showSubNav : undefined}
                     >

@@ -272,13 +272,25 @@ export default function ProfileFieldsTab() {
 
   return (
     <div className="profile-fields-tab">
-      <div className="ui-actions">
-        <button type="button" className="ui-btn ui-btn--primary" onClick={openCreate}>
-          <Plus size={16} aria-hidden="true" />
-          <span>{t('admin.profile_fields.create_btn')}</span>
-        </button>
-        <span className="ui-muted">{t('admin.profile_fields.desc')}</span>
-      </div>
+      {/* Header as a card (owner): title + description + create button on
+          a card surface, like the other admin lists — not bare controls
+          floating on the page background. */}
+      <section className="ui-card profile-fields-intro-card" aria-labelledby="profile-fields-title">
+        <div className="ui-card__body profile-fields-intro">
+          <div className="profile-fields-intro__text">
+            <h5 id="profile-fields-title" className="admin-list__title profile-fields-intro__title">
+              {t('admin.profile_fields.title')}
+            </h5>
+            <p className="ui-muted profile-fields-intro__desc">
+              {t('admin.profile_fields.desc')}
+            </p>
+          </div>
+          <button type="button" className="ui-btn ui-btn--primary profile-fields-intro__btn" onClick={openCreate}>
+            <Plus size={16} aria-hidden="true" />
+            <span>{t('admin.profile_fields.create_btn')}</span>
+          </button>
+        </div>
+      </section>
 
       {error && <div className="ui-notice ui-notice--danger">{error}</div>}
 
@@ -374,7 +386,7 @@ export default function ProfileFieldsTab() {
             </button>
             <button
               type="button"
-              className="ui-btn ui-btn--secondary"
+              className="ui-btn ui-btn--outline-secondary"
               onClick={() => setModalOpen(false)}
               disabled={saving}
             >

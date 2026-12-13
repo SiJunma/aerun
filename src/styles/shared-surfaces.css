@@ -141,7 +141,13 @@
 .ui-modal__header {
   display: flex;
   flex-shrink: 0;
-  align-items: center;
+  /* The close button pins to the TOP of the header (owner): centring
+     it against the title put the cross mid-height whenever a long
+     title wrapped to two lines, instead of in the top-right corner.
+     `flex-start` on the cross axis keeps it on the first title row;
+     the title itself is vertically centred by its own line-height
+     against the button's 2.5rem box. */
+  align-items: flex-start;
   justify-content: space-between;
   padding: 0.75rem 1.25rem;
   background-color: transparent;
@@ -156,6 +162,13 @@
   font-size: 1.1rem;
   font-weight: 600;
   line-height: 1.5;
+  /* Optical centring against the close button pinned at the header's
+     top (owner): the button's glyph box is 1.75rem tall (2.75rem hit
+     area minus its 0.5rem padding) starting at the header's top
+     padding; the title's line box is 1.65rem. The 0.05rem nudge puts
+     the first title line's optical centre on the glyph's — without
+     the larger offsets tried before, which read as stray top padding. */
+  padding-top: 0.05rem;
 }
 
 .ui-modal__title--bold {
@@ -163,28 +176,37 @@
 }
 
 .ui-modal__close-btn {
-  box-sizing: content-box;
+  /* Explicit px geometry (owner): the em-based sizing shrank the glyph
+     twice (1em, then 2em at a reset font-size). The cross itself is
+     28px; with the 0.5rem padding the hit area is 44px, the standard
+     touch target. The negative margins cancel the padding so the
+     optical box stays flush with the header's padding edge. */
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1em;
-  height: 1em;
-  padding: 0.25em;
-  margin: -0.25em -0.25em -0.25em auto;
-  font-size: 1.5rem;
-  line-height: 1;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.5rem;
+  margin: -0.5rem -0.5rem -0.5rem auto;
+  flex-shrink: 0;
   color: var(--text-color);
   background: transparent;
   border: 0;
   border-radius: var(--btn-radius, 6px);
   opacity: 0.75;
   cursor: pointer;
-  filter: var(--theme-invert, none);
 }
 
 .ui-modal__close-btn svg {
   display: block;
   flex-shrink: 0;
+  /* Belt and braces (owner): the glyph size lives in the SVG's own
+     width/height attributes (28px in ForumModal.jsx) — CSS here wins
+     over presentation attributes at equal specificity, so the cross
+     keeps its size even if the attributes are ever edited back. */
+  width: 28px;
+  height: 28px;
 }
 
 .ui-modal__close-btn:hover {
@@ -238,6 +260,56 @@
   border-bottom-left-radius: var(--card-radius);
 }
 
+/* ── Modal footer button standard (owner) ──────────────────────────────────── */
+/* Every modal footer speaks the same three buttons, nothing else:
+   - Cancel / Close ........ ui-btn--outline-secondary (neutral outline)
+   - the main action ....... ui-btn--primary (filled)
+   - a destructive action .. ui-btn--danger-solid (filled red)
+   The rules below are the enforcement half: a footer button that still
+   carries a pale link/ghost cancel or a merely-outlined danger is
+   repainted to the standard here, so a new modal cannot reintroduce
+   the old mix by copying a neighbouring footer. Markup should still
+   use the standard classes directly (done across the modals); this
+   catches stragglers and the topic-btn family used by the editor. */
+.ui-modal__footer .ui-btn--link,
+.ui-modal__footer .ui-btn--secondary,
+.ui-modal__footer .ui-btn--ghost:not(.ui-btn--danger) {
+  background-color: transparent;
+  border: 1px solid var(--secondary-color);
+  color: var(--secondary-color);
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+}
+
+.ui-modal__footer .ui-btn--link:hover:not(:disabled),
+.ui-modal__footer .ui-btn--link:focus-visible:not(:disabled),
+.ui-modal__footer .ui-btn--secondary:hover:not(:disabled),
+.ui-modal__footer .ui-btn--secondary:focus-visible:not(:disabled),
+.ui-modal__footer .ui-btn--ghost:not(.ui-btn--danger):hover:not(:disabled),
+.ui-modal__footer .ui-btn--ghost:not(.ui-btn--danger):focus-visible:not(:disabled) {
+  background-color: var(--secondary-color);
+  border-color: var(--secondary-color);
+  color: #ffffff;
+}
+
+.ui-modal__footer .ui-btn--outline-danger,
+.ui-modal__footer .ui-btn--ghost.ui-btn--danger {
+  background-color: var(--btn-danger, #dc3545);
+  border-color: var(--btn-danger, #dc3545);
+  color: var(--btn-danger-hover-text, #ffffff);
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+}
+
+.ui-modal__footer .ui-btn--outline-danger:hover:not(:disabled),
+.ui-modal__footer .ui-btn--outline-danger:focus-visible:not(:disabled),
+.ui-modal__footer .ui-btn--ghost.ui-btn--danger:hover:not(:disabled),
+.ui-modal__footer .ui-btn--ghost.ui-btn--danger:focus-visible:not(:disabled) {
+  background-color: var(--forum-view-btn-danger-hover-bg, #c82333);
+  border-color: var(--forum-view-btn-danger-hover-bg, #c82333);
+  color: var(--btn-danger-hover-text, #ffffff);
+}
+
 /* The old .premium-modal .btn-primary/.btn-danger hover lift. */
 .ui-modal .ui-btn--primary,
 .ui-modal .ui-btn--danger {
@@ -253,6 +325,81 @@
    pointer-events:none so the backdrop receives its own clicks). */
 .ui-modal__dialog [role='dialog'] {
   pointer-events: auto;
+}
+
+/* ── Mobile frame: reclaim the side padding (owner) ──────────────────────── */
+/* On a phone the dialog's viewport gutter (3.5rem total) stacked on the
+   1.25rem side padding of header/body/footer and left the content a
+   narrow strip. At ≤768px the gutter shrinks to 1rem total and the
+   side padding of all three bands to 0.75rem (vertical rhythm
+   untouched), so forms use nearly the full width. The size caps
+   (300/500/800/1140px) stay — only their viewport-relative gutter
+   changes. Fullscreen dialogs are excluded by their own rule above
+   (max-width: none wins by order at equal specificity within the
+   media query only if repeated — so it is repeated here). */
+@media (max-width: 768px) {
+  .ui-modal__dialog {
+    max-width: calc(100% - 1rem);
+    margin: 0.5rem auto;
+  }
+
+  .ui-modal__dialog--sm {
+    max-width: min(300px, calc(100% - 1rem));
+  }
+
+  .ui-modal__dialog--md,
+  .ui-modal__dialog:not([class*='ui-modal__dialog--']) {
+    max-width: min(500px, calc(100% - 1rem));
+  }
+
+  .ui-modal__dialog--lg {
+    max-width: min(800px, calc(100% - 1rem));
+  }
+
+  .ui-modal__dialog--xl {
+    max-width: min(1140px, calc(100% - 1rem));
+  }
+
+  .ui-modal--centered .ui-modal__dialog {
+    min-height: calc(100% - 1rem);
+  }
+
+  .ui-modal__dialog--fullscreen {
+    width: 100vw;
+    max-width: none;
+    height: 100%;
+    margin: 0;
+  }
+
+  .ui-modal__content {
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .ui-modal__dialog--fullscreen .ui-modal__content {
+    max-height: none;
+  }
+
+  .ui-modal__header,
+  .ui-modal__footer {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .ui-modal__body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .ui-modal__body--roomy {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  /* AuthModal overrides the body padding with its own class. */
+  .auth-modal__body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
 }
 
 /* ── Modal inner card (profile vote editor, shared) ──────────────────────── */
@@ -1864,32 +2011,6 @@ a.rep-preview-name:hover {
   font-size: 0.875rem;
 }
 
-/* Native checkbox inside the shared surfaces (MovePostsModal rows):
-   the Bootstrap .form-check-input literals from index.css. */
-.ui-form__check {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 1em;
-  height: 1em;
-  margin-top: 0.25em;
-  vertical-align: top;
-  background-color: var(--input-bg);
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  border: 1px solid var(--input-border);
-  border-radius: 0.25em;
-  cursor: pointer;
-}
-
-.ui-form__check:checked {
-  background-color: var(--primary-color);
-  border-color: var(--primary-color);
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
-}
-
-.ui-form__check:focus {
-  border-color: var(--primary-color);
-  outline: 0;
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-color-rgb, 13, 110, 253), 0.15);
-}
+/* The native checkbox component (.ui-form__check) lives in ui.css —
+   one checkbox for the whole app (owner); nothing checkbox-shaped is
+   painted in this file any more. */

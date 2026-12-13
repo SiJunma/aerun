@@ -692,6 +692,80 @@
   transform: translateX(18px);
 }
 
+/* Dark theme, OFF state (owner): the track was --border-color
+   (#334155) on the card (#1e293b) and the knob --card-bg — the whole
+   switch dissolved into the surface. Lift the track to slate-600
+   (#475569, the dark --link-color) and the knob to slate-300
+   (#cbd5e1) so OFF reads as a control, still clearly dimmer than ON. */
+[data-theme='dark'] .ui-switch__input:not(:checked) {
+  background-color: #475569;
+  border-color: #475569;
+}
+
+[data-theme='dark'] .ui-switch__input:not(:checked)::after {
+  background-color: #cbd5e1;
+}
+
+[data-theme='dark'] .ui-switch__input:not(:checked):hover:not(:disabled) {
+  background-color: #64748b;
+  border-color: #64748b;
+}
+
+/* ── Checkbox (the one native checkbox) ──────────────────────────────────── */
+/* The single checkbox component for the whole app (owner): form fields,
+   role/category permission lists, users-table selection, move-posts rows.
+   Contexts layer only their delta — the dark table-head inversion in
+   admin-settings.css, the manage-mode tokens in forum-view.css — never
+   a second paint. Checked fill is --primary-color; the tick takes the
+   text colour that sits on that fill (--topic-btn-primary-text), so in
+   the dark theme (near-white fill) the tick is dark instead of the
+   white-on-white it used to be. */
+.ui-form__check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  vertical-align: middle;
+  background-color: var(--input-bg);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 72%;
+  border: 1.5px solid var(--input-border);
+  border-radius: 0.3rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ui-form__check:hover:not(:disabled) {
+  border-color: var(--secondary-color);
+}
+
+.ui-form__check:checked {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  /* Light tick on the dark light-theme fill; the dark-theme rule
+     below recolours it (the fill there is near-white). */
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5 6.5 12 13 4.5'/%3E%3C/svg%3E");
+}
+
+[data-theme='dark'] .ui-form__check:checked {
+  /* Dark tick on the near-white dark-theme fill (was white on white). */
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230f172a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5 6.5 12 13 4.5'/%3E%3C/svg%3E");
+}
+
+.ui-form__check:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.ui-form__check:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 /* Settings stack: one .ui-setting block per option (switch + optional hint /
    sub-field), separated by a divider. The block wrapper is what keeps
    consecutive inline-flex switches from lining up on one row — the bug the
@@ -1038,7 +1112,7 @@
 
 .ui-spoiler-card__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
   width: 100%;
@@ -1068,12 +1142,18 @@
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
+  /* The status badge (headerExtra) must never eat the title (owner):
+     on narrow screens the row wraps — title first, badge drops under
+     it instead of truncating the section name to "G…". */
+  flex-wrap: wrap;
 }
 
 .ui-spoiler-card__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Titles wrap, never ellipsize (owner): a section name cut to
+     "Telemetry IP Ha…" is info lost, not layout saved. Long titles
+     take two lines; the chevron stays pinned to the header's top. */
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .ui-spoiler-card__chevron {
@@ -2188,4 +2268,22 @@
   background: var(--bs-gray-700);
   color: white;
   font-weight: 400 !important;
+}
+
+/* Dark theme only (owner): the chips above inherit the badge-secondary
+   ghost, whose rgb is theme-constant (75, 85, 99) — an 8% wash of it
+   over the dark card (#1e293b) is nearly the card colour itself, the
+   20% border vanishes into it, and the only thing left to read is the
+   slate-400 text. Painted as flat slate tiles instead (owner,
+   reference screenshot): a slate-400 wash at 22% over the card, no
+   visible outline (the border drops to a faint 10% of the same wash),
+   and slate-200 text. Light and neutral keep the ghost as-is. The
+   !important flags mirror the base chip's, which is what keeps them
+   winning. */
+[data-theme='dark'] .role-badge.badge-perm {
+  background-color: rgba(148, 163, 184, 0.22) !important;
+  /* Slate 400 — the dark --secondary-color / --role-spectator */
+  color: #e2e8f0 !important;
+  /* Slate 200 */
+  border-color: rgba(148, 163, 184, 0.1) !important;
 }

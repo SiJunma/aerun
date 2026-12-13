@@ -1578,7 +1578,7 @@ const RichEditor = forwardRef(({
           <input
             type="checkbox"
             id="tableNoBorders"
-            className="topic-select-input"
+            className="ui-form__check topic-select-input"
             checked={tableData.noBorders}
             onChange={(e) => setTableData({ ...tableData, noBorders: e.target.checked })}
           />

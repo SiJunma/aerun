@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef, forwardRef } from 'react';
 import CodeMirror, { EditorState, EditorView } from '@uiw/react-codemirror';
 import { css } from '@codemirror/lang-css';
 import { javascript } from '@codemirror/lang-javascript';
@@ -89,7 +89,7 @@ const BASIC_SETUP = {
   tabSize: 2,
 };
 
-const CodeEditor = ({
+const CodeEditor = forwardRef(({
   id,
   language,
   value,
@@ -100,7 +100,7 @@ const CodeEditor = ({
   error,
   placeholder = '',
   minHeight = '140px',
-}) => {
+}, ref) => {
   const { t } = useI18n();
   const { theme } = useTheme();
   const [bodyTheme, setBodyTheme] = useState(
@@ -206,6 +206,7 @@ const CodeEditor = ({
 
       <div className="designs-code-field__editor" id={id}>
         <CodeMirror
+          ref={ref}
           value={value || ''}
           onChange={(val) => onChange(val)}
           theme={isDark ? 'dark' : 'light'}
@@ -228,6 +229,8 @@ const CodeEditor = ({
       )}
     </div>
   );
-};
+});
+
+CodeEditor.displayName = 'CodeEditor';
 
 export default CodeEditor;

@@ -218,7 +218,9 @@
 .admin-email__badge--muted {
   background-color: var(--secondary-color);
   color: #ffffff;
-  opacity: 0.75;
+  /* No opacity fade (owner): at 0.75 the whole chip — fill and text —
+     washed out on the dark card. Full-strength secondary reads as a
+     proper status chip in every theme. */
 }
 
 .admin-email__placeholders {
@@ -235,30 +237,54 @@
 }
 
 .admin-email__placeholders-hint {
-  display: flex;
-  align-items: center;
+  /* Plain text flow, NOT flex (owner): the Code glyph is an inline
+     element inside the first line, so wrapped lines flow under the
+     text start instead of hanging indent under the icon column. */
   font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--secondary-color);
+  min-width: 0;
+  flex: 1 1 14rem;
 }
 
 .admin-email__placeholders-icon {
-  margin-right: 0.25rem;
+  display: inline-block;
+  vertical-align: -0.18rem;
+  margin-right: 0.4rem;
+  width: 1rem;
+  height: 1rem;
   color: var(--primary-color);
-  flex-shrink: 0;
 }
 
 .admin-email__placeholders-tags {
   display: flex;
   gap: 0.5rem;
+  /* Tags wrap as whole buttons instead of squeezing (owner): the
+     «+ {TAG}» labels used to break onto two lines inside --sm. */
+  flex-wrap: wrap;
 }
 
 .admin-email__tag-btn {
-  padding-top: 0;
-  padding-bottom: 0;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  padding: 0.35rem 0.6rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.875rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Mobile (owner): hint takes the full row width first, the tag
+   buttons follow below it at a comfortable touch size, and the
+   «+» never wraps away from its tag. */
+@media (max-width: 768px) {
+  .admin-email__placeholders-hint {
+    flex: 1 1 100%;
+  }
+
+  .admin-email__tag-btn {
+    /* Back to the compact desktop height (owner): the 0.5rem mobile
+       padding made the tag buttons tall slabs. */
+    padding: 0.35rem 0.6rem;
+  }
 }
 
 .admin-email__editor {
@@ -281,9 +307,41 @@
   border-top: 1px solid var(--border-color);
 }
 
+/* Buttons in this footer carry icons (owner): keep the glyph and its
+   label on one aligned line at a readable size — the 15px icons sat
+   small and off-baseline next to the 14px label. */
+.admin-email__actions .ui-btn svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+}
+
+/* Reset is a neutral, reversible action, not a warning (owner): the
+   outline-warning paint (#664d03 text on transparent) was unreadable
+   in the dark theme. Neutral outline, same as Ban/Unban. */
+.admin-email__actions .ui-btn--outline-warning {
+  border-color: var(--secondary-color);
+  color: var(--secondary-color);
+}
+
+.admin-email__actions .ui-btn--outline-warning:hover:not(:disabled) {
+  background-color: var(--secondary-color);
+  border-color: var(--secondary-color);
+  color: #ffffff;
+}
+
 .admin-email__actions-left {
   display: flex;
   gap: 0.5rem;
+  /* Wrap instead of crushing (owner): three labelled buttons plus
+     Save do not fit one phone row — the left group wraps, Save stays
+     at the row's end. */
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.admin-email__actions-left .ui-btn {
+  flex-shrink: 0;
 }
 
 .admin-email__save {
@@ -304,6 +362,30 @@
   height: 100%;
   border: none;
   display: block;
+}
+
+/* Mobile (owner): the footer buttons go full-size (the --sm paint
+   made their labels cramped touch targets), the editor head keeps
+   its Beautify button clear of the title, and the header wraps the
+   status badge under the title instead of crushing it. */
+@media (max-width: 768px) {
+  .admin-email__actions-left .ui-btn {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .admin-email__save {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+
+  .admin-email__head {
+    align-items: flex-start;
+  }
+
+  .designs-code-field__header .ui-btn {
+    flex-shrink: 0;
+  }
 }
 
 /* ── AdminPage grids (was Bootstrap <Table hover responsive>) ─────────────── */
@@ -330,6 +412,18 @@
   border-bottom: 2px solid var(--border-color);
   font-size: 0.875rem;
   font-weight: 700;
+}
+
+/* Separators between rows in the table view (owner): consecutive rows
+   used to touch with no line between them, which made a long list read
+   as one block. A 1px --border-color line under every row except the
+   last row of a group; group separators already carry their own tint. */
+.admin-grid:not([data-view='list']) .admin-grid__row {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.admin-grid:not([data-view='list']) .admin-grid__row:last-child {
+  border-bottom: 0;
 }
 
 .admin-grid__row:hover {
@@ -367,7 +461,10 @@
 }
 
 .admin-grid__check {
-  margin-top: 0.25em;
+  /* No top margin (owner): in the list card the box is absolutely
+     positioned, and the old 0.25em table-cell nudge pushed it down
+     from the corner it was pinned to. */
+  margin-top: 0;
 }
 
 /* Header select-all on the dark --nav-bg head: the base check paint
@@ -448,9 +545,59 @@
   grid-template-columns: 36px minmax(180px, 1.4fr) minmax(130px, 0.8fr) minmax(110px, 0.6fr) minmax(220px, 1.2fr);
 }
 
+/* Users in the TABLE view (owner): the wrapper scrolls, the cells hold.
+   Row min-width matches the sum of the track minimums (676px) so the
+   first paint is already the full table, not a squeezed one.
+   The actions cell is the wide track: its nowrap buttons (Ban/Unban +
+   Delete + IP, three of them) wrap INSIDE the cell instead of spilling
+   past the card edge. Long single values (nicknames) cannot stretch
+   the row either — the cell clips, the identity link wraps its text. */
+.admin-grid--users:not([data-view='list']) .admin-grid__head,
+.admin-grid--users:not([data-view='list']) .admin-grid__row {
+  min-width: 676px;
+}
+
+.admin-grid--users:not([data-view='list']) .admin-grid__cell {
+  overflow: hidden;
+}
+
+.admin-grid--users:not([data-view='list']) .admin-users__row-actions {
+  flex-wrap: wrap;
+}
+
+/* The meta wrapper exists for the LIST view only (owner): in the
+   table it must be transparent, or it becomes a fifth grid item and
+   shifts every column (role into Status, actions mid-row). */
+.admin-grid--users:not([data-view='list']) .admin-users__meta {
+  display: contents;
+}
+
+.admin-grid--users:not([data-view='list']) .admin-users__cell-status,
+.admin-grid--users:not([data-view='list']) .admin-users__cell-role {
+  display: block;
+}
+
+.admin-grid--users:not([data-view='list']) .admin-users__cell-label {
+  margin-bottom: 0.15rem;
+}
+
+.admin-grid--users:not([data-view='list']) .admin-users__cell-actions .ui-btn {
+  flex-shrink: 0;
+}
+
 .admin-grid--roles .admin-grid__head,
 .admin-grid--roles .admin-grid__row {
   grid-template-columns: minmax(140px, 0.7fr) minmax(260px, 2fr) minmax(110px, 0.5fr);
+}
+
+/* Roles table rows: cell contents align to the TOP edge, not the centre
+   (owner). The permissions cell is many rows tall, so the shared
+   `align-items: center` left the role badge and the Edit/Delete buttons
+   floating mid-cell. The header row keeps the shared centring — its
+   labels are single-line either way. List view already starts at the
+   top (its own rule below), so this only speaks to the table view. */
+.admin-grid--roles:not([data-view='list']) .admin-grid__row {
+  align-items: start;
 }
 
 .admin-grid--groups .admin-grid__head,
@@ -468,18 +615,32 @@
   grid-template-columns: 170px minmax(130px, 0.7fr) minmax(150px, 0.8fr) minmax(220px, 1.6fr);
 }
 
+/* Roles: the permissions pseudo-cell carried its own 0.25rem top/bottom
+   padding plus a 0.25rem bottom margin on every group, on top of the
+   0.75rem cell padding — a stack of dead space around the chips
+   (owner, screenshot 3). The cell padding alone is the rhythm. */
+.admin-grid--roles:not([data-view='list']) .admin-roles__perms {
+  padding-top: 0;
+  padding-bottom: 0;
+  /* The container's own 0.5rem flex gap stacked on the sibling margin-top
+     below into a full 1rem between groups — one rhythm only. */
+  gap: 0;
+}
+
+.admin-grid--roles:not([data-view='list']) .admin-roles__perm-group {
+  margin-bottom: 0;
+}
+
+.admin-grid--roles:not([data-view='list']) .admin-roles__perm-group + .admin-roles__perm-group {
+  margin-top: 0.5rem;
+}
+
 .admin-grid__cell--date {
   min-width: 150px;
 }
 
 .admin-grid__cell--details {
   min-width: 200px;
-}
-
-@media (max-width: 768px) {
-  .admin-grid__head {
-    display: none;
-  }
 }
 
 /* ── Table ↔ adaptive-list presentation (data-view on the grid root) ───────── */
@@ -513,6 +674,36 @@
 }
 
 /* Section-head rows that host the toggle next to the title/create button. */
+/* Shared head of every admin list card (Users / Roles / Categories
+   groups + forums), owner: the title and its create button form one
+   group on the LEFT and the Table/List toggle sits alone on the RIGHT —
+   on mobile too, where the row used to wrap into a tall stack with the
+   toggle in the middle. The head itself is a flex row that wraps only
+   as a last resort; the left group may shrink (and the title wrap)
+   before the toggle is pushed off the line. */
+.admin-list__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+}
+
+.admin-list__head-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.admin-list__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
 .admin-section__controls {
   display: flex;
   align-items: center;
@@ -577,35 +768,78 @@
   border-radius: 0.5rem;
 }
 
-/* Users list: check pinned as its own track, identity + role on the header
-   row, status (labelled) under the identity, actions in their own row. */
+/* Users list (desktop/tablet, owner): check in its own left track,
+   identity on the header row, status AND role on ONE line under it at
+   the left, actions bottom-right. The status/role pair shares their
+   row via nested grid areas — role no longer sits top-right (where
+   the mobile absolute checkbox now lives, and where it collided on
+   desktop). */
 .admin-grid[data-view='list'].admin-grid--users .admin-grid__row {
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  /* position: relative anchors the mobile absolute checkbox — without
+     it the box flew to the document top (owner, regression). */
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
-    "check user role"
-    "check status role"
-    "check actions actions";
+    "check user"
+    "check meta"
+    "check actions";
   column-gap: 1rem;
-  row-gap: 0.5rem;
+  row-gap: 0.75rem;
   padding: 0.85rem 1rem;
   align-items: start;
 }
 
 [data-view='list'] .admin-users__cell-check { grid-area: check; }
 [data-view='list'] .admin-users__cell-user { grid-area: user; }
-[data-view='list'] .admin-users__cell-role { grid-area: role; text-align: right; }
-[data-view='list'] .admin-users__cell-status { grid-area: status; }
-[data-view='list'] .admin-users__cell-actions {
-  grid-area: actions;
-  text-align: start;
+/* Status and role on ONE left-aligned line under the identity (owner):
+   each keeps its own track, both left-aligned from the meta column. */
+/* Status + role share ONE left line under the identity (owner): the
+   status cell is the flex host, the role cell merges into it — the
+   role badge sits right beside the status pill, no middle track. */
+/* Status + role share ONE left line under the identity (owner):
+   `.admin-users__meta` is a real grid item wrapping both cells (in
+   DOM order: status, then role), inside it a plain flex row — the
+   role badge sits right beside the status pill, no middle track.
+   (The earlier `display: contents` dissolved the role cell into
+   grid auto-flow and dumped it above the meta row.) */
+.admin-grid[data-view='list'].admin-grid--users .admin-users__meta {
+  grid-area: meta;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
+/* Inside the meta row each cell is itself a horizontal pair (owner):
+   «Status [pill]» and «Role [badge]» side by side, label left of its
+   value, the two groups separated by the meta gap — never a stacked
+   label-over-value column. */
+.admin-grid[data-view='list'].admin-grid--users .admin-users__cell-status,
+.admin-grid[data-view='list'].admin-grid--users .admin-users__cell-role {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-grid[data-view='list'].admin-grid--users .admin-grid__cell-label {
+  margin-bottom: 0;
+}
+[data-view='list'] .admin-users__cell-actions {
+  grid-area: actions;
+  text-align: end;
+}
+
+/* Action buttons sit at the card's right side (owner): pushed to
+   the end of their row by the flex-end pack — with the normal card
+   padding as their inset. An earlier negative-margin dock slammed
+   them against the card border; the inset is back. */
 [data-view='list'] .admin-users__cell-actions .admin-users__row-actions {
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 [data-view='list'] .admin-users__cell-role .admin-users__role-cell {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 /* Roles list: name header row, permissions (labelled) under it, actions last. */
@@ -623,6 +857,33 @@
 [data-view='list'] .admin-roles__cell-name { grid-area: name; }
 [data-view='list'] .admin-roles__cell-perms { grid-area: perms; }
 [data-view='list'] .admin-roles__cell-actions { grid-area: actions; }
+
+/* Roles list cards: the permissions cell is a full card row here, so the
+   same dead paddings are dropped (see the table-view rule above) — the
+   labelled block below the role name starts flush.
+   The cell padding goes too — on EVERY cell, not just permissions
+   (owner): the card row already carries `padding: 0.85rem 1rem`, and
+   the shared 0.75rem cell padding stacked on top of it left the role
+   badge and the Edit button inset from the card edge while
+   "Permissions" started flush. The name/perms/actions classes stay —
+   they carry the grid-area placement — but they no longer pad; the
+   row-gap spaces the card's rows. */
+.admin-grid[data-view='list'].admin-grid--roles .admin-grid__cell {
+  padding: 0;
+}
+[data-view='list'] .admin-roles__perms {
+  padding-top: 0;
+  padding-bottom: 0;
+  gap: 0;
+}
+
+[data-view='list'] .admin-roles__perm-group {
+  margin-bottom: 0;
+}
+
+[data-view='list'] .admin-roles__perm-group + .admin-roles__perm-group {
+  margin-top: 0.5rem;
+}
 
 /* Groups list: order rides the header row, EN/RU titles (labelled) below. */
 .admin-grid[data-view='list'].admin-grid--groups .admin-grid__row {
@@ -659,21 +920,40 @@
 [data-view='list'] .admin-cats__cell-stats { grid-area: stats; text-align: right; }
 [data-view='list'] .admin-cats__cell-actions { grid-area: actions; }
 
+/* List cards carry their own padding (0.85rem 1rem on the row), so the
+   shared 0.75rem cell padding only ever stacked on top of it (owner,
+   same disease as roles): the Order cell inset from the card edge
+   while the titles below started flush. Cells keep their grid-area
+   placement classes; they just no longer pad. Table view is
+   untouched — there the cell padding IS the table geometry. */
+.admin-grid[data-view='list'].admin-grid--groups .admin-grid__cell,
+.admin-grid[data-view='list'].admin-grid--categories .admin-grid__cell,
+.admin-grid[data-view='list'].admin-grid--users .admin-grid__cell {
+  padding: 0;
+}
+
+/* Same removal, stated at the list-view level (owner): the categories
+   list kept its cell padding on phones even with the rule above in
+   place — the minified build had merged it into the shared selector
+   list and the deployed copy lagged a build. This broad form covers
+   every admin-grid list cell (users/groups/categories), so no
+   per-grid selector list can silently drop it again. */
+.admin-grid[data-view='list'] .admin-grid__cell {
+  padding: 0;
+}
+
 /* Narrow desktop: the header identity keeps its column, the meta cells fold
    under it and the actions drop to their own full-width row. */
 @media (max-width: 993px) {
+  /* Tablet (owner): status and role stay on ONE left-aligned line
+     under the identity, exactly as on desktop — do not stack them. */
   .admin-grid[data-view='list'].admin-grid--users .admin-grid__row {
-    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
       "check user"
-      "check status"
-      "check role"
+      "check meta"
       "check actions";
-    row-gap: 0.6rem;
-  }
-
-  [data-view='list'] .admin-users__cell-role {
-    text-align: start;
+    row-gap: 0.75rem;
   }
 
   [data-view='list'] .admin-users__cell-role .admin-users__role-cell {
@@ -702,23 +982,49 @@
   }
 }
 
-/* Mobile: both views rebuild into one column (the table view already hides
-   its header at ≤768px; in the list the labelled cells simply stack). */
+/* Mobile: both views rebuild into one column (in the list the labelled
+   cells simply stack; the table view keeps its header and scrolls). */
 @media (max-width: 768px) {
+  /* Users cards on phones (owner): identity/status/role/actions stack
+     in one column; the selection checkbox is ABSOLUTE in the card's
+     top-right corner (see the base list rule) — no track, fixed or
+     auto, can pull it away from the edge. Actions stay docked to the
+     right edge at the bottom. The cell keeps its width/padding resets
+     here because this breakpoint's own cell--check geometry is the
+     one that used to push it left. */
   .admin-grid[data-view='list'].admin-grid--users .admin-grid__row {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "user"
-      "status"
-      "role"
+      "meta"
       "actions";
-    row-gap: 0.6rem;
+    /* Tighter stack on phones (owner): the 0.75rem row-gap plus the
+       meta row's own height left two tall empty bands. The actions
+       row keeps a clear separation from the meta line below it. */
+    row-gap: 0.4rem;
     padding: 0.9rem 0.85rem;
   }
 
-  [data-view='list'] .admin-users__cell-check {
-    grid-area: auto;
-    justify-self: end;
+  .admin-grid[data-view='list'].admin-grid--users .admin-users__meta {
+    /* When the status/role pair wraps on a narrow screen, its wrapped
+       rows sit close (owner); the horizontal separation stays. */
+    gap: 0.35rem 0.75rem;
+  }
+
+  .admin-grid[data-view='list'].admin-grid--users .admin-users__cell-actions {
+    margin-top: 0.6rem;
+  }
+
+  .admin-grid[data-view='list'].admin-grid--users .admin-users__cell-check {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.5rem;
+    width: auto;
+  }
+
+  .admin-grid[data-view='list'].admin-grid--users .admin-grid__cell--check {
+    width: auto;
+    padding: 0;
   }
 
   .admin-grid[data-view='list'] {
@@ -733,6 +1039,129 @@
       "title-ru"
       "actions";
     padding: 0.9rem 0.85rem;
+  }
+
+  /* Roles on mobile (owner): a permission group's chips drop UNDER its
+     label instead of sitting in the column beside it. The desktop row
+     pins the label to a fixed 120px track, which on a phone leaves the
+     chips a narrow vertical strip; stacked, the label heads the block
+     and the chips take the full width and wrap freely. Applies to both
+     views — the group markup is shared, and in the list the label was
+     never the column it is in the table. The fixed width/margin belong
+     to the side-by-side row, so they are released here. */
+  .admin-roles__perm-group {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-roles__perm-group-name {
+    width: auto;
+    margin-right: 0;
+    margin-bottom: 0.35rem;
+  }
+}
+
+/* ── Mobile frame: reclaim the side padding (owner) ──────────────────────── */
+/* On a phone the side inset stacked to 2.5rem before any content: the
+   dashboard body (1rem) + the card body (1.5rem). At ≤768px the admin
+   reads nearly full-width instead — dashboard body 0.5rem, card body
+   0.75rem on the sides (vertical rhythm untouched), and the list/card
+   rows keep their existing inner padding, which is how the content
+   itself is spaced. Scoped to #admin-page so the profile dashboard,
+   which shares .ui-dashboard-body/.ui-card, keeps its frame. */
+@media (max-width: 768px) {
+  #admin-page .ui-dashboard-body {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  #admin-page .ui-card__body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  #admin-page .ui-card__header {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  /* Spoiler-card header (Secrets & Integrations, Default Settings):
+     its own 1.25rem sides plus the card body's — same unification. */
+  #admin-page .ui-spoiler-card__header {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Mobile list-card head (owner): title + create button stay on the
+     left and take the first line; the view toggle drops to its own
+     line, pushed RIGHT. The old layout let the row wrap freely, so the
+     toggle landed mid-card under the title. */
+  .admin-list__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The two-class form out-specifies the later per-section heads
+     (.admin-roles__head / .admin-categories__head), whose
+     `justify-content: space-between` otherwise wins by file order at
+     equal specificity and undoes the column above. */
+  .admin-roles__head.admin-list__head,
+  .admin-categories__head.admin-list__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-list__head-left {
+    /* Title over button, both flush left (owner): in a row the button
+       was pushed to the card's right edge by the title's width and sat
+       mid-head like a stray element. margin-right: auto also pins the
+       group to the LEFT edge regardless of justify-content — the
+       per-section heads further down this file carry
+       `justify-content: space-between` at the same specificity. */
+    flex-direction: column;
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    margin-right: auto;
+  }
+
+  .admin-list__head-left .ui-btn {
+    flex-shrink: 0;
+  }
+
+  .admin-list__head .admin-section__controls {
+    margin-left: auto;
+    flex-wrap: nowrap;
+  }
+
+  /* Table view on mobile: the header row is NOT hidden any more (owner)
+     — it disappeared at <=768px while the rows kept their 640px
+     min-width, so the columns lost their names. The grid wrapper
+     scrolls horizontally and the dark head scrolls together with
+     every row, keeping the columns aligned. */
+  .admin-grid:not([data-view='list']) {
+    overflow-x: auto;
+  }
+
+  /* Table view on a narrow screen: the wrapper is the scrollport, and
+     it must be allowed to shrink — a flex/grid ancestor without
+     min-width: 0 sizes to its widest child (the 640px+ rows) and the
+     table then overflows the CARD instead of scrolling inside it,
+     which is how the Users action buttons ended up past the edge
+     (owner). The card body is not a flex item of the dashboard body,
+     but the dashboard body itself is, so pin the whole chain. */
+  #admin-page .ui-dashboard-body,
+  #admin-page .admin-tab,
+  #admin-page .ui-card,
+  #admin-page .ui-card__body {
+    min-width: 0;
+  }
+
+  .admin-grid:not([data-view='list']) {
+    overflow-x: auto;
+    min-width: 0;
+    max-width: 100%;
   }
 }
 
@@ -770,10 +1199,6 @@
 .admin-badge--secondary {
   background-color: var(--secondary-color);
   color: #ffffff;
-}
-
-.admin-badge--faded {
-  opacity: 0.5;
 }
 
 .admin-badge--shrink {
@@ -974,8 +1399,11 @@
 
 /* ── Users ────────────────────────────────────────────────────────────────── */
 
+/* The search sits in the card body, directly above the list (owner):
+   it used to share the header strip with the view toggle. */
 .admin-users__search {
   max-width: 400px;
+  margin-bottom: 1rem;
 }
 
 .admin-users__bulkbar {
@@ -1044,6 +1472,25 @@
 .admin-users__role-btn:hover .admin-users__role-pencil,
 .admin-users__role-btn:focus-visible .admin-users__role-pencil {
   opacity: 1;
+}
+
+/* «Выбрать всех» row above the user cards in LIST view (owner): the
+   table head carrying the select-all is hidden in list mode, so the
+   list keeps the same control as its own row. Table view hides this
+   row — its head already carries the checkbox. */
+.admin-users__select-all-list {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--secondary-color);
+}
+
+.admin-grid[data-view='list'].admin-grid--users .admin-users__select-all-list {
+  display: flex;
 }
 
 .admin-users__row-actions {
@@ -1521,11 +1968,33 @@
   margin-bottom: 0.5rem;
   margin-top: 1rem;
   cursor: pointer;
+  /* Label text sits on the first line, the box beside it: nudge the
+     box down so its centre meets that line (owner: the box drifted
+     up-left of its label). The label's own flex gap is the only
+     horizontal spacing — the box carries no right margin. */
+  font-size: 0.875rem;
+  line-height: 1.45;
 }
 
 .admin-confirm__check {
-  margin-right: 0.5rem;
   flex-shrink: 0;
+  margin-top: 0.12em;
+}
+
+/* Ban-until date + 24-hour time pair (owner): they share one row, the
+   date taking the flexible width and the time its natural width. */
+.admin-confirm__datetime {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-confirm__datetime .ui-form__control[type='date'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.admin-confirm__datetime .ui-form__control[type='time'] {
+  flex: 0 0 auto;
 }
 
 /* ── Blocked-delete list ──────────────────────────────────────────────────── */

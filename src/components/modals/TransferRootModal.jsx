@@ -105,10 +105,10 @@ const TransferRootModal = ({
 
   const footer = (
     <>
-      <button type="button" className="ui-btn ui-btn--link transfer-root__cancel" onClick={onHide} disabled={busy}>
+      <button type="button" className="ui-btn ui-btn--outline-secondary transfer-root__cancel" onClick={onHide} disabled={busy}>
         {t('transfer_root.cancel')}
       </button>
-      <button type="button" className="ui-btn ui-btn--danger transfer-root__confirm" onClick={handleSubmit} disabled={!canSubmit}>
+      <button type="button" className="ui-btn ui-btn--danger-solid transfer-root__confirm" onClick={handleSubmit} disabled={!canSubmit}>
         {busy
           ? t('transfer_root.confirm_loading')
           : t('transfer_root.confirm_button')}

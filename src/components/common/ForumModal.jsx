@@ -210,8 +210,8 @@ const ForumModal = ({
                   onClick={onHide}
                 >
                   <svg
-                    width="1em"
-                    height="1em"
+                    width="28"
+                    height="28"
                     viewBox="0 0 16 16"
                     fill="currentColor"
                     aria-hidden="true"

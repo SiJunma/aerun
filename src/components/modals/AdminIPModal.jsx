@@ -85,7 +85,7 @@ export default function AdminIPModal({
               dossier.is_banned ? (
                 <button
                   type="button"
-                  className="ui-btn ui-btn--ghost ui-btn--activate"
+                  className="ui-btn ui-btn--outline-secondary"
                   onClick={handleUnban}
                   disabled={unbanning}
                 >
@@ -96,7 +96,7 @@ export default function AdminIPModal({
               ) : rawBanTarget ? (
                 <button
                   type="button"
-                  className="ui-btn ui-btn--ghost ui-btn--danger"
+                  className="ui-btn ui-btn--danger-solid"
                   onClick={() => {
                     onHide();
                     if (onOpenBanModal) {
@@ -109,7 +109,7 @@ export default function AdminIPModal({
               ) : null
             )}
           </div>
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={onHide}>
             {t('admin.visits.dossier.close', 'Close')}
           </button>
         </div>

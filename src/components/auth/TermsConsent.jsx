@@ -41,7 +41,7 @@ const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange, checked:
         <input
           id={termsCheckboxId}
           type="checkbox"
-          className="terms-consent__checkbox"
+          className="ui-form__check terms-consent__checkbox"
           checked={checked}
           onChange={handleChange}
         />

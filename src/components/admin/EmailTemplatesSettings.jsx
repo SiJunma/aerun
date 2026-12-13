@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Mail, Eye, Send, RotateCcw, Save, AlertCircle, CheckCircle2, Code } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -15,6 +15,9 @@ const EmailTemplatesSettings = ({ forumName }) => {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // CodeMirror handle ({ view, state }) from the wrapper editor, so a
+  // placeholder tag can be inserted at the cursor instead of appended.
+  const wrapperEditorRef = useRef(null);
   const [sendingTest, setSendingTest] = useState(false);
   const [wrapper, setWrapper] = useState('');
   const [isCustom, setIsCustom] = useState(false);
@@ -54,6 +57,16 @@ const EmailTemplatesSettings = ({ forumName }) => {
   // The editor is CodeMirror now, not a textarea: there is no caret to
   // restore, so a placeholder tag is appended at the end of the wrapper.
   const insertPlaceholder = (tag) => {
+    const view = wrapperEditorRef.current?.view;
+    if (view) {
+      const { from, to } = view.state.selection.main;
+      view.dispatch({
+        changes: { from, to, insert: tag },
+        selection: { anchor: from + tag.length },
+      });
+      view.focus();
+      return;
+    }
     setWrapper((prev) => (prev || '') + tag);
   };
 
@@ -186,14 +199,15 @@ const EmailTemplatesSettings = ({ forumName }) => {
         <div className="admin-email__placeholders">
           <div className="admin-email__placeholders-hint">
             <Code size={15} className="admin-email__placeholders-icon" />
-            {t('admin.email_templates.placeholders_hint')}
+            <span className="admin-email__placeholders-text">
+              {t('admin.email_templates.placeholders_hint')}
+            </span>
           </div>
           <div className="admin-email__placeholders-tags">
             {['{TITLE}', '{APP_NAME}', '{CONTENT}'].map((tag) => (
-              <TooltipTrigger content={`Insert ${tag}`}><button
- key={tag}
+              <TooltipTrigger key={tag} content={`Insert ${tag}`}><button
  type="button"
- className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-email__tag-btn"
+ className="ui-btn ui-btn--outline-secondary admin-email__tag-btn"
  onMouseDown={(e) => e.preventDefault()}
  onClick={() => insertPlaceholder(tag)}>
                 + {tag}
@@ -207,6 +221,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
             validator and pass it; the {CONTENT} tag check stays separate. */}
         <div className="admin-email__editor">
           <HtmlEditorField
+            ref={wrapperEditorRef}
             id="emailWrapperEditor"
             label={t('admin.email_templates.wrapper_label')}
             value={wrapper}
@@ -292,7 +307,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
         title={t('admin.email_templates.preview_title')}
         size="lg"
         footer={
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setShowPreview(false)}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setShowPreview(false)}>
             {t('common.cancel', 'Close')}
           </button>
         }

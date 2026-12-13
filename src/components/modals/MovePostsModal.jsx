@@ -177,7 +177,7 @@ const MovePostsModal = ({
         <>
           <button
             type="button"
-            className="ui-btn ui-btn--link"
+            className="ui-btn ui-btn--outline-secondary"
             onClick={onHide}
             disabled={submitting}
           >

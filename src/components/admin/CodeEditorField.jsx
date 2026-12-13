@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense, forwardRef } from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { validateCode } from './codeValidation';
 import { publishCodePreview } from '../../utils/codePreview';
@@ -26,7 +26,7 @@ const CodeEditor = lazy(() => import('./CodeEditor'));
  * wrapper, and an effect that re-ran on every fresh callback identity would
  * loop. The ref always holds the latest callback without re-running.
  */
-const CodeEditorField = ({
+const CodeEditorField = forwardRef(({
   id,
   language,
   label,
@@ -36,7 +36,7 @@ const CodeEditorField = ({
   minHeight,
   previewTarget,
   previewOwner,
-}) => {
+}, ref) => {
   const { t } = useI18n();
   const [error, setError] = useState(null);
   const validityRef = useRef(onValidityChange);
@@ -54,6 +54,7 @@ const CodeEditorField = ({
   return (
     <Suspense fallback={<div className="designs-code-skeleton">{t('common.loading')}</div>}>
       <CodeEditor
+        ref={ref}
         id={id}
         language={language}
         label={label}
@@ -75,10 +76,12 @@ const CodeEditorField = ({
       />
     </Suspense>
   );
-};
+});
+
+CodeEditorField.displayName = 'CodeEditorField';
 
 export default CodeEditorField;
 
-export const HtmlEditorField = (props) => <CodeEditorField {...props} language="html" />;
-export const CssEditorField = (props) => <CodeEditorField {...props} language="css" />;
-export const JsEditorField = (props) => <CodeEditorField {...props} language="javascript" />;
+export const HtmlEditorField = forwardRef((props, ref) => <CodeEditorField ref={ref} {...props} language="html" />);
+export const CssEditorField = forwardRef((props, ref) => <CodeEditorField ref={ref} {...props} language="css" />);
+export const JsEditorField = forwardRef((props, ref) => <CodeEditorField ref={ref} {...props} language="javascript" />);

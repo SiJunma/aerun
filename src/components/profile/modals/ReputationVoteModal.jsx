@@ -26,12 +26,12 @@ const ReputationVoteModal = ({
       className="reputation-modal"
       footer={
         <div className="ui-actions">
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide} disabled={submittingRep}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={onHide} disabled={submittingRep}>
             {t('common.cancel')}
           </button>
           <button
             type="button"
-            className={`ui-btn ui-btn--primary ${repValue > 0 ? 'ui-btn--activate' : 'ui-btn--danger'}`}
+            className={repValue > 0 ? 'ui-btn ui-btn--primary' : 'ui-btn ui-btn--danger-solid'}
             onClick={onSubmit}
             disabled={submittingRep}
           >

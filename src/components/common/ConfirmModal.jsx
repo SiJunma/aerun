@@ -24,7 +24,7 @@ const ConfirmModal = ({
     <>
       <button
         type="button"
-        className="ui-btn ui-btn--link confirm-modal__cancel"
+        className="ui-btn ui-btn--outline-secondary confirm-modal__cancel"
         onClick={onHide}
       >
         {cancelText || t('common.cancel') || 'Cancel'}
@@ -32,7 +32,7 @@ const ConfirmModal = ({
       {!hideConfirm && (
         <button
           type="button"
-          className={`ui-btn ${variant === 'danger' ? 'ui-btn--outline-danger' : 'ui-btn--primary'} confirm-modal__confirm`}
+          className={`ui-btn ${variant === 'danger' ? 'ui-btn--danger-solid' : 'ui-btn--primary'} confirm-modal__confirm`}
           onClick={() => {
             onConfirm();
             onHide();
