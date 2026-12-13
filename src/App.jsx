@@ -143,7 +143,7 @@ const App = () => {
             <Route
               path="/sandbox/:designRef"
               element={
-                <ProtectedRoute requirePermission={PERMISSIONS.MANAGE_DESIGNS}>
+                <ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}>
                   <SandboxPage />
                 </ProtectedRoute>
               }

@@ -17,11 +17,17 @@ import { STORIES, DEFAULT_STORY_ID, findStoryById } from './registry';
 import { VIEWPORT_PRESETS, DEFAULT_VIEWPORT_ID } from './constants';
 import './styles/sandbox.css';
 
-// S9 seam: designer access (edit_assigned_designs + card assignment) will extend
-// this predicate without rewriting SandboxPage or SandboxCanvas.
+// S9: manage_designs opens any card; a hired designer (edit_assigned_designs)
+// opens ONLY the card the server marked assigned_to_me in their authorised
+// fetch — the gate route admits both rights, this predicate does the rest.
 const canAccessSandboxCard = (card, { hasPermission, PERMISSIONS }) => {
   if (!card) return false;
-  return Boolean(hasPermission(PERMISSIONS.MANAGE_DESIGNS));
+  if (hasPermission(PERMISSIONS.MANAGE_DESIGNS)) return true;
+  return Boolean(
+    hasPermission(PERMISSIONS.EDIT_ASSIGNED_DESIGNS)
+    && card.assignedToMe === true
+    && !card.isDefaultDesign,
+  );
 };
 
 const getDefaultControlValues = (story) => {

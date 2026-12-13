@@ -35,6 +35,7 @@ import SpinnerUploader from './SpinnerUploader';
 import NavbarLogoUploader from './NavbarLogoUploader';
 import AvatarUploader from '../common/AvatarUploader';
 import CodeEditorField from './CodeEditorField';
+import UserMultiSelect from '../common/UserMultiSelect';
 import { TooltipTrigger } from '../common/Tooltip';
 import RawHtml from '../common/RawHtml';
 import ForumSpinner from '../common/ForumSpinner';
@@ -76,6 +77,9 @@ const DEFAULT_FORM = {
   bgMobileUrl: '',
   placeholderNoAvatarUrl: '',
   placeholderGuestUrl: '',
+  // Designer assignment (S9): account id + the picker chip object.
+  assignedUserId: '',
+  assignedUser: null,
 };
 
 const BG_FIELD_BY_KIND = {
@@ -425,6 +429,10 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     bgMobileUrl: card.bgMobileUrl || '',
     placeholderNoAvatarUrl: card.placeholderNoAvatarUrl || '',
     placeholderGuestUrl: card.placeholderGuestUrl || '',
+    assignedUserId: card.assignedUserId || '',
+    assignedUser: card.assignedUserId
+      ? { id: card.assignedUserId, nickname: card.assignedUserId, avatar_url: '' }
+      : null,
   });
 
   // The cards this tab renders are LIST SUMMARIES (id/name/show_in_list/
@@ -767,12 +775,13 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       }
       // The description field was removed from the editor (F): a clone must
       // not carry the stale, now uneditable value along.
-      const { id: _id, description: _description, ...data } = full;
+      const { id: _id, description: _description, assignedUserId: _assignedUserId, assignedToMe: _assignedToMe, ...data } = full;
       await createDesign({
         ...data,
         name: `${data.name} (Copy)`,
         isActive: false,
         showInList: false,
+        assignedUserId: '',
       });
       showToast(t('admin.designs.toast_saved'), 'success');
     } catch (err) {
@@ -2006,6 +2015,32 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           </OverwriteField>
         </section>
 
+        {!isDefaultTarget && (
+          <section className="designs-detail-section" aria-label={t('admin.designs.assigned_designer')}>
+            <h5 className="designs-detail-section__title">{t('admin.designs.assigned_designer')}</h5>
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="design-assigned-user">
+                {t('admin.designs.assigned_designer')}
+              </label>
+              <UserMultiSelect
+                inputId="design-assigned-user"
+                placeholder={t('admin.designs.assigned_designer_placeholder')}
+                selectedUsers={form.assignedUser ? [form.assignedUser] : []}
+                onChange={(users) => {
+                  const next = users[users.length - 1] || null;
+                  setForm((prev) => ({
+                    ...prev,
+                    assignedUser: next,
+                    assignedUserId: next?.id || '',
+                  }));
+                }}
+                t={t}
+              />
+              <div className="ui-form__hint">{t('admin.designs.assigned_designer_hint')}</div>
+            </div>
+          </section>
+        )}
+
         <section className="designs-detail-section" aria-label={t('admin.designs.section_code')}>
           <h5 className="designs-detail-section__title">{t('admin.designs.section_code')}</h5>
           <OverwriteField
@@ -2044,6 +2079,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               previewOwner={previewOwner}
               minHeight="120px"
             />
+            <div className="ui-form__hint">{t('admin.designs.js_existence_hint')}</div>
           </OverwriteField>
         </section>
 

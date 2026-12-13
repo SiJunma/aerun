@@ -126,11 +126,6 @@ func uploadSettingsFaviconHandler(e *core.RequestEvent) error {
 
 // uploadDesignFaviconHandler serves PUT /api/aerun/designs/{id}/favicon.
 func uploadDesignFaviconHandler(e *core.RequestEvent) error {
-	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermManageDesigns) {
-		return router.NewForbiddenError("missing manage_designs permission", nil)
-	}
-
 	id := strings.TrimSpace(e.Request.PathValue("id"))
 	if id == "" {
 		return validationError("design id is required")
@@ -139,6 +134,9 @@ func uploadDesignFaviconHandler(e *core.RequestEvent) error {
 	rec, err := e.App.FindRecordById(designsCollectionName, id)
 	if err != nil || rec == nil {
 		return notFoundError("design not found")
+	}
+	if err := requireCanMutateCustomDesign(e, rec); err != nil {
+		return err
 	}
 
 	url, err := storeOwnedFavicon(e, rec, true)
@@ -154,7 +152,7 @@ func uploadDesignFaviconHandler(e *core.RequestEvent) error {
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"favicon_url": url,
-		"design":      designRecordPayload(rec),
+		"design":      actorDesignPayload(e, rec),
 		"request_id":  requestIDFrom(e),
 	})
 }

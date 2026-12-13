@@ -105,11 +105,6 @@ func uploadSettingsSpinnerHandler(e *core.RequestEvent) error {
 
 // uploadDesignSpinnerHandler serves PUT /api/aerun/designs/{id}/spinner.
 func uploadDesignSpinnerHandler(e *core.RequestEvent) error {
-	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermManageDesigns) {
-		return router.NewForbiddenError("missing manage_designs permission", nil)
-	}
-
 	id := strings.TrimSpace(e.Request.PathValue("id"))
 	if id == "" {
 		return validationError("design id is required")
@@ -118,6 +113,9 @@ func uploadDesignSpinnerHandler(e *core.RequestEvent) error {
 	rec, err := e.App.FindRecordById(designsCollectionName, id)
 	if err != nil || rec == nil {
 		return notFoundError("design not found")
+	}
+	if err := requireCanMutateCustomDesign(e, rec); err != nil {
+		return err
 	}
 
 	url, err := storeOwnedSpinner(e, rec, true)
@@ -133,7 +131,7 @@ func uploadDesignSpinnerHandler(e *core.RequestEvent) error {
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"spinner_url": url,
-		"design":      designRecordPayload(rec),
+		"design":      actorDesignPayload(e, rec),
 		"request_id":  requestIDFrom(e),
 	})
 }

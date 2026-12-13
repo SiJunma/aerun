@@ -143,9 +143,6 @@ func findDesignByID(app core.App, id string) (*core.Record, error) {
 
 // uploadDesignBackgroundHandler serves PUT /api/aerun/designs/{id}/background/{kind}.
 func uploadDesignBackgroundHandler(e *core.RequestEvent) error {
-	if err := requireManageDesigns(e); err != nil {
-		return err
-	}
 	kind := strings.TrimSpace(e.Request.PathValue("kind"))
 	fields, ok := designBackgroundKinds[kind]
 	if !ok {
@@ -158,6 +155,9 @@ func uploadDesignBackgroundHandler(e *core.RequestEvent) error {
 	rec, err := findDesignByID(e.App, id)
 	if err != nil || rec == nil {
 		return notFoundError("design not found")
+	}
+	if err := requireCanMutateCustomDesign(e, rec); err != nil {
+		return err
 	}
 
 	url, err := storeCardBackground(e, rec, fields.fileField, fields.urlField)
@@ -172,7 +172,7 @@ func uploadDesignBackgroundHandler(e *core.RequestEvent) error {
 
 	return e.JSON(http.StatusOK, map[string]any{
 		fields.urlField: url,
-		"design":        designRecordPayload(rec),
+		"design":        actorDesignPayload(e, rec),
 		"request_id":    requestIDFrom(e),
 	})
 }
@@ -216,9 +216,6 @@ func uploadDefaultDesignBackgroundHandler(e *core.RequestEvent) error {
 
 // uploadDesignPlaceholderHandler serves PUT /api/aerun/designs/{id}/placeholder/{kind}.
 func uploadDesignPlaceholderHandler(e *core.RequestEvent) error {
-	if err := requireManageDesigns(e); err != nil {
-		return err
-	}
 	kind := strings.TrimSpace(e.Request.PathValue("kind"))
 	fields, ok := cardPlaceholderKinds[kind]
 	if !ok {
@@ -231,6 +228,9 @@ func uploadDesignPlaceholderHandler(e *core.RequestEvent) error {
 	rec, err := findDesignByID(e.App, id)
 	if err != nil || rec == nil {
 		return notFoundError("design not found")
+	}
+	if err := requireCanMutateCustomDesign(e, rec); err != nil {
+		return err
 	}
 
 	url, err := storeCardPlaceholder(e, rec, fields.fileField, fields.urlField)
@@ -245,7 +245,7 @@ func uploadDesignPlaceholderHandler(e *core.RequestEvent) error {
 
 	return e.JSON(http.StatusOK, map[string]any{
 		fields.urlField: url,
-		"design":        designRecordPayload(rec),
+		"design":        actorDesignPayload(e, rec),
 		"request_id":    requestIDFrom(e),
 	})
 }

@@ -6,6 +6,9 @@ export const PERMISSIONS = {
   MANAGE_IP_BANS: 'manage_ip_bans',
   MANAGE_FORUM: 'manage_forum',
   MANAGE_DESIGNS: 'manage_designs',
+  // Hired-designer right (Theme Sandbox S9): edit only the custom card(s)
+  // assigned to the account. Granted to no system role by default.
+  EDIT_ASSIGNED_DESIGNS: 'edit_assigned_designs',
   MANAGE_REACTIONS: 'manage_reactions',
   APPROVE_USERS: 'approve_users',
   BAN_USERS: 'ban_users',
@@ -131,6 +134,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.ADMIN_ACCESS]: { en: 'Admin Panel Access', ru: 'Доступ к админке' },
   [PERMISSIONS.MANAGE_FORUM]: { en: 'Manage Forum Settings', ru: 'Настройки форума' },
   [PERMISSIONS.MANAGE_DESIGNS]: { en: 'Manage Custom Designs', ru: 'Управление дизайнами' },
+  [PERMISSIONS.EDIT_ASSIGNED_DESIGNS]: { en: 'Edit Assigned Designs', ru: 'Редактирование назначенных дизайнов' },
   [PERMISSIONS.MANAGE_REACTIONS]: { en: 'Manage Reactions & Smiles', ru: 'Управление реакциями и смайлами' },
   [PERMISSIONS.APPROVE_USERS]: { en: 'Approve Users', ru: 'Одобрение пользователей' },
   [PERMISSIONS.BAN_USERS]: { en: 'Ban Users', ru: 'Блокировка пользователей' },
@@ -211,6 +215,7 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.ADMIN_ACCESS,
       PERMISSIONS.MANAGE_FORUM,
       PERMISSIONS.MANAGE_DESIGNS,
+      PERMISSIONS.EDIT_ASSIGNED_DESIGNS,
       PERMISSIONS.MANAGE_REACTIONS,
       PERMISSIONS.APPROVE_USERS,
       PERMISSIONS.BAN_USERS,

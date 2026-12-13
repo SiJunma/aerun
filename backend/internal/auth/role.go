@@ -76,7 +76,12 @@ func adminDefaultPermissions() []Permission {
 	for _, p := range all {
 		// PermViewRawIP is reserved strictly for Chief Admin (Root) — the
 		// one key an ordinary administrator does not hold by default.
-		if p != PermViewRawIP {
+		//
+		// PermEditAssignedDesigns is likewise reserved: the designer right
+		// is handed out per custom role by the owner (Theme Sandbox S9),
+		// never inherited by the administrator role. Root keeps it via
+		// AllPermissions().
+		if p != PermViewRawIP && p != PermEditAssignedDesigns {
 			perms = append(perms, p)
 		}
 	}

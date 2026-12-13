@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
 const designsCollectionName = "designs"
@@ -57,6 +60,62 @@ func designRecordPayload(r *core.Record) map[string]any {
 		payload[name] = r.GetBool(name)
 	}
 	return payload
+}
+
+// designRecordPayloadForActor is the actor-aware twin of designRecordPayload
+// (Theme Sandbox S9, plan §2.4): the assigned designer's account learns
+// "this card is mine" from `assigned_to_me`, never from a public payload
+// carrying somebody else's uid. `assigned_user_id` itself rides ONLY a
+// manage_designs holder's response (the admin editor needs it to render
+// the current assignment); guests and ordinary members never see it.
+func designRecordPayloadForActor(r *core.Record, actorID string, canManage bool) map[string]any {
+	payload := designRecordPayload(r)
+	assigned := strings.TrimSpace(r.GetString("assigned_user_id"))
+	if actorID != "" {
+		payload["assigned_to_me"] = assigned != "" && assigned == actorID
+	}
+	if canManage {
+		payload["assigned_user_id"] = assigned
+	}
+	return payload
+}
+
+// canMutateCustomDesign reports whether the caller may mutate this custom
+// card: a manage_designs holder always; otherwise the hired designer
+// (edit_assigned_designs) only on the card assigned to their own account.
+func canMutateCustomDesign(e *core.RequestEvent, rec *core.Record) bool {
+	acc := AccessFrom(e)
+	if auth.Has(acc.Permissions, auth.PermManageDesigns) {
+		return true
+	}
+	if !auth.Has(acc.Permissions, auth.PermEditAssignedDesigns) {
+		return false
+	}
+	assigned := strings.TrimSpace(rec.GetString("assigned_user_id"))
+	return assigned != "" && e.Auth != nil && assigned == e.Auth.Id
+}
+
+// requireCanMutateCustomDesign is canMutateCustomDesign as a handler gate:
+// guests get 401 (same split as RequirePermission), everyone else 403.
+func requireCanMutateCustomDesign(e *core.RequestEvent, rec *core.Record) error {
+	if canMutateCustomDesign(e, rec) {
+		return nil
+	}
+	acc := AccessFrom(e)
+	if acc.Role == auth.RoleGuest {
+		return router.NewUnauthorizedError("authentication is required for this action", nil)
+	}
+	return router.NewForbiddenError("you are not allowed to edit this design", nil)
+}
+
+// actorDesignPayload builds the single-GET response for the calling actor.
+func actorDesignPayload(e *core.RequestEvent, rec *core.Record) map[string]any {
+	acc := AccessFrom(e)
+	actorID := ""
+	if e.Auth != nil {
+		actorID = e.Auth.Id
+	}
+	return designRecordPayloadForActor(rec, actorID, auth.Has(acc.Permissions, auth.PermManageDesigns))
 }
 
 // designSummaryPayload is the lightweight list shape for GET /api/aerun/designs:
@@ -113,7 +172,7 @@ func getDesignHandler(e *core.RequestEvent) error {
 		return notFoundError("design not found")
 	}
 
-	return e.JSON(http.StatusOK, designRecordPayload(rec))
+	return e.JSON(http.StatusOK, actorDesignPayload(e, rec))
 }
 
 type designMutationForm struct {
@@ -314,6 +373,25 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		if err != nil || rec == nil {
 			return 0, nil, notFoundError("design not found")
 		}
+		if gateErr := requireCanMutateCustomDesign(e, rec); gateErr != nil {
+			return 0, nil, gateErr
+		}
+		acc := AccessFrom(e)
+		canManage := auth.Has(acc.Permissions, auth.PermManageDesigns)
+		// The assignment itself is admin-only (S9): a designer PATCH that
+		// carries assigned_user_id — even on their own card — is refused
+		// outright rather than silently dropped, so the editor's intent
+		// can never be misread as saved.
+		if assignedRaw, ok := form["assigned_user_id"]; ok {
+			if !canManage {
+				return 0, nil, router.NewForbiddenError("only manage_designs may change the designer assignment", nil)
+			}
+			if s, ok := assignedRaw.(string); ok {
+				rec.Set("assigned_user_id", strings.TrimSpace(s))
+			} else if assignedRaw == nil {
+				rec.Set("assigned_user_id", "")
+			}
+		}
 
 		if nameRaw, ok := form["name"]; ok {
 			if s, ok := nameRaw.(string); ok {
@@ -397,7 +475,7 @@ func updateDesignHandler(e *core.RequestEvent) error {
 			"name":      rec.GetString("name"),
 		})
 
-		return http.StatusOK, designRecordPayload(rec), nil
+		return http.StatusOK, actorDesignPayload(e, rec), nil
 	})
 	return writeCommandResult(e, outcome, err)
 }

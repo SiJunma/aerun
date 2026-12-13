@@ -70,20 +70,25 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 	}
 
 	gotAdmin := DefaultPermissions(RoleAdmin)
-	// One key is reserved to the chief admin by default: view_raw_ip.
+	// Two keys are reserved to the chief admin by default: view_raw_ip and
+	// edit_assigned_designs (the hired-designer right is handed out per
+	// custom role, never inherited by the administrator role — S9).
 	// manage_profile_fields is NOT reserved — administrators hold it by
 	// default (owner ruling, superseding CONCEPT §11.4's root-only default).
-	if len(gotAdmin) != len(all)-1 {
-		t.Fatalf("%s must hold every permission except view_raw_ip, got %d of %d", RoleAdmin, len(gotAdmin), len(all)-1)
+	if len(gotAdmin) != len(all)-2 {
+		t.Fatalf("%s must hold every permission except view_raw_ip and edit_assigned_designs, got %d of %d", RoleAdmin, len(gotAdmin), len(all)-2)
 	}
 	if Has(gotAdmin, PermViewRawIP) {
 		t.Fatalf("%s must NOT hold %q by default", RoleAdmin, PermViewRawIP)
+	}
+	if Has(gotAdmin, PermEditAssignedDesigns) {
+		t.Fatalf("%s must NOT hold %q by default", RoleAdmin, PermEditAssignedDesigns)
 	}
 	if !Has(gotAdmin, PermManageProfileFields) {
 		t.Fatalf("%s must hold %q by default", RoleAdmin, PermManageProfileFields)
 	}
 	for _, perm := range all {
-		if perm != PermViewRawIP && !Has(gotAdmin, perm) {
+		if perm != PermViewRawIP && perm != PermEditAssignedDesigns && !Has(gotAdmin, perm) {
 			t.Fatalf("%s is missing %q", RoleAdmin, perm)
 		}
 	}

@@ -147,6 +147,15 @@ const (
 	// hold it (see adminDefaultPermissions in role.go); it is NOT one of
 	// the reserved-for-root keys.
 	PermManageProfileFields Permission = "manage_profile_fields"
+
+	// PermEditAssignedDesigns is the hired-designer right (Theme Sandbox
+	// S9, plan §2.4): edit ONLY the custom design card(s) an administrator
+	// assigned to the account (`designs.assigned_user_id`). It is granted
+	// to NO system role by default — not even administrators (see
+	// adminDefaultPermissions) — because the owner creates the designer
+	// role deliberately; the chief admin holds it via AllPermissions()
+	// like every other key.
+	PermEditAssignedDesigns Permission = "edit_assigned_designs"
 )
 
 // allPermissions is the sorted registry of every known permission key.
@@ -171,6 +180,7 @@ var allPermissions = func() []Permission {
 		PermDeleteSelfReputation,
 		PermDeleteSelfTopic,
 		PermDeleteUsers,
+		PermEditAssignedDesigns,
 		PermEditOthersAvatars,
 		PermEditOthersMask,
 		PermEditOthersNicknames,

@@ -587,12 +587,17 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/designs", listDesignsHandler).BindFunc(requireAdmitted)
 	group.GET("/designs/{id}", getDesignHandler).BindFunc(requireAdmitted)
 	group.POST("/designs", createDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
-	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
-	group.PUT("/designs/{id}/favicon", uploadDesignFaviconHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
-	group.PUT("/designs/{id}/spinner", uploadDesignSpinnerHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
-	group.PUT("/designs/{id}/navbar-logo", uploadDesignNavbarLogoHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
-	group.PUT("/designs/{id}/background/{kind}", uploadDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
-	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	// Custom-card mutations are gated INSIDE the handlers by
+	// requireCanMutateCustomDesign (Theme Sandbox S9): manage_designs
+	// always, edit_assigned_designs only on the card assigned to the
+	// caller. The route-level RequirePermission would refuse the designer
+	// before the handler could compare the assignment.
+	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(enforceIdempotency)
+	group.PUT("/designs/{id}/favicon", uploadDesignFaviconHandler)
+	group.PUT("/designs/{id}/spinner", uploadDesignSpinnerHandler)
+	group.PUT("/designs/{id}/navbar-logo", uploadDesignNavbarLogoHandler)
+	group.PUT("/designs/{id}/background/{kind}", uploadDesignBackgroundHandler)
+	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler)
 	group.DELETE("/designs/{id}", deleteDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 	// ZIP transfer (design_transfer.go): export streams one design as a
 	// .zip; import creates a new inactive design from such an archive.
