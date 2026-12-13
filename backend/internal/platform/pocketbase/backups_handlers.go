@@ -57,7 +57,7 @@ func backupSettingsPayloadFor(app core.App) backupSettingsPayload {
 		MigrationHead:    currentMigrationHead(),
 	}
 	if s.AutoBackupEnabled {
-		if next, ok := nextAutoBackupTime(s, time.Now()); ok {
+		if next, ok := nextAutoBackupRunAt(app, s, time.Now()); ok {
 			p.NextRunAt = next.UTC().Format(time.RFC3339)
 		}
 	}
@@ -236,6 +236,19 @@ func deleteBackupHandler(e *core.RequestEvent) error {
 // when the caller sent overwrite=true (the frontend asks first when
 // sizes differ).
 func uploadBackupHandler(e *core.RequestEvent) error {
+	// Serialize with creation/delete/restore/retention: without the
+	// lock an upload could install over a backup being created in the
+	// same second, or retention from a concurrent creation could prune
+	// the archive mid-install. Held for the whole verify+repack+
+	// install+retention pipeline; a concurrent backup operation gets
+	// the same 409 shape as everywhere else.
+	if !backupWriteLock.TryAcquire() {
+		apiErr := newContractError(http.StatusConflict, errKindConflict,
+			"a backup is in progress; try again in a moment", nil)
+		apiErr.Data["backup_in_progress"] = true
+		return apiErr
+	}
+	defer backupWriteLock.Release()
 	overwrite := e.Request.FormValue("overwrite") == "true"
 	src, fileHeader, err := e.Request.FormFile("file")
 	if err != nil || fileHeader == nil {
@@ -244,10 +257,20 @@ func uploadBackupHandler(e *core.RequestEvent) error {
 	defer src.Close()
 
 	now := time.Now().UTC()
-	name := uploadTargetName(fileHeader.Filename, now)
-	catalog := backupCatalogDir(e.App)
-	if err := os.MkdirAll(catalog, 0o755); err != nil {
+	catalog, err := ensureBackupCatalogDir(e.App)
+	if err != nil {
 		return internalError("failed to prepare the backup catalog", err)
+	}
+	hardenBackupCatalogPermissions(catalog)
+	name := uploadTargetName(fileHeader.Filename, now)
+	// A non-canonical upload name takes the upload moment; if that
+	// second is taken, advance instead of failing a collision the
+	// operator never chose. A canonical name keeps the explicit
+	// collision/overwrite contract below.
+	if _, canonical := parseBackupStamp(filepath.Base(fileHeader.Filename)); !canonical {
+		if freeName, _, _, ferr := freeBackupName(catalog, now); ferr == nil {
+			name = freeName
+		}
 	}
 	dest := filepath.Join(catalog, name)
 
@@ -271,7 +294,7 @@ func uploadBackupHandler(e *core.RequestEvent) error {
 	}
 	defer os.RemoveAll(stageDir)
 	stagedPath := filepath.Join(stageDir, "upload.tgz")
-	out, err := os.Create(stagedPath)
+	out, err := os.OpenFile(stagedPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return internalError("failed to stage the upload", err)
 	}
@@ -310,20 +333,39 @@ func uploadBackupHandler(e *core.RequestEvent) error {
 		return internalError("failed to install the uploaded backup", err)
 	}
 
+	_ = os.Chmod(dest, 0o600)
 	_ = recordAuditLog(e.App, "backup_uploaded", e.Auth.Id, map[string]any{
 		"name": name, "replaced": replaced,
 	})
 	// Retention applies after a successful upload exactly like after a
-	// creation (§1.5).
-	_, _ = applyBackupRetention(e.App, e.Auth.Id)
+	// creation (§1.5). An old-timestamp upload can be pruned by that
+	// very retention pass; surface it instead of returning a phantom
+	// catalog row for a file that no longer exists.
+	removed, _ := applyBackupRetention(e.App, e.Auth.Id)
+	retentionPruned := false
+	for _, r := range removed {
+		if r == name {
+			retentionPruned = true
+		}
+	}
+	if retentionPruned {
+		_ = recordAuditLog(e.App, "backup_upload_retention_pruned", e.Auth.Id, map[string]any{
+			"name": name,
+		})
+	}
 
 	entries, _ := listBackupEntries(e.App)
+	var uploaded any
+	if !retentionPruned {
+		uploaded = findBackupEntry(entries, name)
+	}
 	return e.JSON(http.StatusOK, map[string]any{
-		"backup":     findBackupEntry(entries, name),
-		"backups":    entries,
-		"summary":    backupSummaryFor(e.App, entries),
-		"settings":   backupSettingsPayloadFor(e.App),
-		"request_id": requestIDFrom(e),
+		"backup":           uploaded,
+		"retention_pruned": retentionPruned,
+		"backups":          entries,
+		"summary":          backupSummaryFor(e.App, entries),
+		"settings":         backupSettingsPayloadFor(e.App),
+		"request_id":       requestIDFrom(e),
 	})
 }
 
@@ -356,6 +398,51 @@ func findBackupEntry(entries []backupEntry, name string) map[string]any {
 	return map[string]any{"name": name}
 }
 
+// checkBackupArchiveEntry validates one tar entry of an uploaded (or
+// restore-queued) archive and accounts its unpacked size. Only regular
+// files and directories under pb_data/ plus manifest.json at the root
+// are allowed: absolute/traversing names, symlink/hardlink/device/fifo
+// entries and anything outside those roots are rejected, and the
+// cumulative unpacked size is capped (backupUploadMaxUnpackedBytes) so
+// a gzip bomb cannot fill the staging disk. Returns the normalized
+// name and the new cumulative total.
+func checkBackupArchiveEntry(hdr *tar.Header, unpacked int64) (string, int64, error) {
+	name := hdr.Name
+	for strings.HasPrefix(name, "./") {
+		name = strings.TrimPrefix(name, "./")
+	}
+	name = filepath.ToSlash(name)
+	if name == "" || name == "." {
+		return name, unpacked, nil
+	}
+	if strings.HasPrefix(name, "/") {
+		return "", unpacked, fmt.Errorf("archive contains an absolute path: %q", hdr.Name)
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == ".." {
+			return "", unpacked, fmt.Errorf("archive contains a path outside pb_data/: %q", hdr.Name)
+		}
+	}
+	switch hdr.Typeflag {
+	case tar.TypeReg, tar.TypeRegA, tar.TypeDir:
+	default:
+		return "", unpacked, fmt.Errorf("archive contains a link or special entry: %q", hdr.Name)
+	}
+	if name != "manifest.json" && name != "pb_data" && !strings.HasPrefix(name, "pb_data/") {
+		return "", unpacked, fmt.Errorf("archive contains an entry outside pb_data/ and manifest.json: %q", hdr.Name)
+	}
+	if hdr.Typeflag != tar.TypeDir {
+		if hdr.Size < 0 {
+			return "", unpacked, fmt.Errorf("archive entry %q has a negative size", hdr.Name)
+		}
+		unpacked += hdr.Size
+		if unpacked > backupUploadMaxUnpackedBytes {
+			return "", unpacked, fmt.Errorf("archive unpacks to more than the %d-byte limit", backupUploadMaxUnpackedBytes)
+		}
+	}
+	return name, unpacked, nil
+}
+
 // verifyUploadedArchive is the §1.5 gate: readable gzip tar holding
 // pb_data/ with a non-empty data.db and a manifest.json whose content
 // hash matches the extracted pb_data.
@@ -373,6 +460,7 @@ func verifyUploadedArchive(path string) error {
 	tr := tar.NewReader(gz)
 	var man *backupManifest
 	dbSeen := false
+	var unpacked int64
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -381,7 +469,11 @@ func verifyUploadedArchive(path string) error {
 		if err != nil {
 			return fmt.Errorf("archive is unreadable: %v", err)
 		}
-		name := strings.TrimPrefix(filepath.ToSlash(hdr.Name), "./")
+		var name string
+		name, unpacked, err = checkBackupArchiveEntry(hdr, unpacked)
+		if err != nil {
+			return err
+		}
 		switch {
 		case name == "manifest.json":
 			if hdr.Size <= 0 || hdr.Size > 1<<20 {
@@ -431,6 +523,7 @@ func verifyUploadContentHash(archivePath string, man *backupManifest) error {
 		return err
 	}
 	defer os.RemoveAll(root)
+	var unpacked int64
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -439,7 +532,11 @@ func verifyUploadContentHash(archivePath string, man *backupManifest) error {
 		if err != nil {
 			return fmt.Errorf("archive is unreadable: %v", err)
 		}
-		name := strings.TrimPrefix(filepath.ToSlash(hdr.Name), "./")
+		var name string
+		name, unpacked, err = checkBackupArchiveEntry(hdr, unpacked)
+		if err != nil {
+			return err
+		}
 		if !strings.HasPrefix(name, "pb_data/") || hdr.Typeflag == tar.TypeDir {
 			continue
 		}
@@ -449,14 +546,14 @@ func verifyUploadContentHash(archivePath string, man *backupManifest) error {
 		if err != nil || strings.HasPrefix(rel, "..") {
 			return fmt.Errorf("archive contains a path outside pb_data/")
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
-		out, err := os.Create(target)
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if err != nil {
 			return err
 		}
-		if _, err := io.Copy(out, tr); err != nil {
+		if _, err := io.Copy(out, io.LimitReader(tr, hdr.Size)); err != nil {
 			out.Close()
 			return err
 		}
@@ -477,7 +574,7 @@ func verifyUploadContentHash(archivePath string, man *backupManifest) error {
 // path inside stageDir.
 func repackUploadedArchive(srcPath, stageDir string) (string, error) {
 	extractDir := filepath.Join(stageDir, "tree")
-	if err := os.MkdirAll(extractDir, 0o755); err != nil {
+	if err := os.MkdirAll(extractDir, 0o700); err != nil {
 		return "", err
 	}
 	f, err := os.Open(srcPath)
@@ -491,6 +588,7 @@ func repackUploadedArchive(srcPath, stageDir string) (string, error) {
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
+	var unpacked int64
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -499,26 +597,36 @@ func repackUploadedArchive(srcPath, stageDir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		name := strings.TrimPrefix(filepath.ToSlash(hdr.Name), "./")
+		// Same gate as verification, re-applied: only pb_data/ +
+		// manifest.json survive into the repacked archive, links and
+		// special entries are refused, unpacked size is capped.
+		var name string
+		name, unpacked, err = checkBackupArchiveEntry(hdr, unpacked)
+		if err != nil {
+			return "", err
+		}
+		if name == "" || name == "." {
+			continue
+		}
 		target := filepath.Join(extractDir, filepath.FromSlash(name))
 		rel, err := filepath.Rel(extractDir, target)
 		if err != nil || strings.HasPrefix(rel, "..") {
 			return "", fmt.Errorf("archive contains a path outside the backup tree")
 		}
 		if hdr.Typeflag == tar.TypeDir {
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := os.MkdirAll(target, 0o700); err != nil {
 				return "", err
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return "", err
 		}
-		out, err := os.Create(target)
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if err != nil {
 			return "", err
 		}
-		if _, err := io.Copy(out, tr); err != nil {
+		if _, err := io.Copy(out, io.LimitReader(tr, hdr.Size)); err != nil {
 			out.Close()
 			return "", err
 		}

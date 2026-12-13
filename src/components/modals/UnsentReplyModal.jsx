@@ -96,12 +96,12 @@ const UnsentReplyModal = ({ show, rescue, onHide, onDelete }) => {
         </pre>
 
         <div className="unsent-reply__actions">
-          <button type="button" className="ui-btn ui-btn--secondary unsent-reply__close" onClick={onHide}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary unsent-reply__close" onClick={onHide}>
             {t('common.close', 'Закрыть')}
           </button>
           <button
             type="button"
-            className={confirming ? 'ui-btn ui-btn--outline-danger unsent-reply__delete-confirm' : 'ui-btn ui-btn--link unsent-reply__delete'}
+            className={confirming ? 'ui-btn ui-btn--danger-solid unsent-reply__delete-confirm' : 'ui-btn ui-btn--outline-danger unsent-reply__delete'}
             onClick={handleDelete}
           >
             <Trash2 size={14} aria-hidden="true" />

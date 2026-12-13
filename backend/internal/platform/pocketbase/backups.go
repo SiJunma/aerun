@@ -124,6 +124,48 @@ func backupCatalogDir(app core.App) string {
 	return filepath.Join(filepath.Dir(app.DataDir()), "backups")
 }
 
+// ensureBackupCatalogDir creates the catalog private (0700) and tightens
+// an existing one: archives hold the whole database plus storage, so
+// the catalog must never be world-readable. Best-effort on the chmod --
+// a catalog owned by another user (restore helper ran as root) must not
+// fail the operation that merely wanted to list it.
+func ensureBackupCatalogDir(app core.App) (string, error) {
+	dir := backupCatalogDir(app)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	_ = os.Chmod(dir, 0o700)
+	return dir, nil
+}
+
+// hardenBackupCatalogPermissions tightens pre-existing catalog files to
+// 0600 (archives, restore task/status, insurance copies). Symlinks are
+// never followed -- a planted link must not chmod its target. Errors
+// are ignored per-file: files owned by root (helper-written status)
+// stay as the helper left them, and listing must not fail over modes.
+func hardenBackupCatalogPermissions(dir string) {
+	_ = os.Chmod(dir, 0o700)
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, de := range des {
+		name := de.Name()
+		if !backupNamePattern.MatchString(name) &&
+			name != ".restore-task.json" && name != ".restore-status.json" &&
+			!strings.HasPrefix(name, ".pb_data-pre-restore-") {
+			continue
+		}
+		info, err := de.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if info.Mode().Perm() != 0o600 {
+			_ = os.Chmod(filepath.Join(dir, name), 0o600)
+		}
+	}
+}
+
 // parseBackupStamp extracts the UTC moment from a canonical backup name.
 func parseBackupStamp(name string) (time.Time, bool) {
 	m := backupNamePattern.FindStringSubmatch(name)
@@ -147,6 +189,7 @@ func backupFileName(t time.Time) string {
 // section must render on a fresh install that has taken no backup yet.
 func listBackupEntries(app core.App) ([]backupEntry, error) {
 	dir := backupCatalogDir(app)
+	hardenBackupCatalogPermissions(dir)
 	des, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -393,12 +436,20 @@ func snapshotDataDB(app core.App, dest string) error {
 	return err
 }
 
-// stagePBData builds the staging tree for one backup: a copy of
-// pb_data with data.db replaced by the consistent snapshot. Everything
-// else (storage/, geoip/, auxiliary) copies as plain files; the
-// snapshot runs while the write lock is held, so no writer is active
-// and the file copy cannot tear either -- but the snapshot is still
-// taken last so it is the newest thing in the tree.
+// stagePBData builds the staging tree for one backup: a consistent
+// data.db snapshot plus a copy of everything else (storage/, geoip/,
+// auxiliary). Ordering is the consistency story: the DB snapshot is
+// taken FIRST, then the file tree is copied, then a second pass copies
+// anything that appeared or changed during the first pass. The staged
+// storage is therefore a superset of what the snapshot can reference --
+// a file uploaded by a background job after the snapshot may ride along
+// as a harmless orphan, but a file the snapshot references is never
+// missing because it was copied before the row existed. (The write lock
+// refuses HTTP mutations during the backup; background cron jobs are
+// not HTTP and can still write, which is exactly the race this ordering
+// closes. A file deleted by a cron job between snapshot and copy can
+// still be absent -- the second pass cannot resurrect it -- but that
+// needs a delete of a just-referenced file inside the backup window.)
 func stagePBData(app core.App, stageDir string) (string, error) {
 	dataDir := app.DataDir()
 	info, err := os.Stat(filepath.Join(dataDir, "data.db"))
@@ -406,10 +457,29 @@ func stagePBData(app core.App, stageDir string) (string, error) {
 		return "", fmt.Errorf("data.db is missing or empty -- refusing to back up nothing")
 	}
 	staged := filepath.Join(stageDir, "pb_data")
-	if err := os.MkdirAll(staged, 0o755); err != nil {
+	if err := os.MkdirAll(staged, 0o700); err != nil {
 		return "", err
 	}
-	err = filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
+	if err := snapshotDataDB(app, filepath.Join(staged, "data.db")); err != nil {
+		return "", fmt.Errorf("snapshot data.db: %w", err)
+	}
+	_ = os.Chmod(filepath.Join(staged, "data.db"), 0o600)
+	for pass := 0; pass < 2; pass++ {
+		if err := copyPBDataTree(dataDir, staged); err != nil {
+			return "", err
+		}
+	}
+	return staged, nil
+}
+
+// copyPBDataTree copies every regular file under dataDir into staged,
+// skipping data.db and its WAL/SHM (the snapshot replaces them) and any
+// non-regular entry (symlink, socket, fifo -- following a planted link
+// would smuggle outside files into the archive). Files already staged
+// with the same size and mtime are left alone, which is what makes the
+// second pass in stagePBData cheap.
+func copyPBDataTree(dataDir, staged string) error {
+	return filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -420,40 +490,44 @@ func stagePBData(app core.App, stageDir string) (string, error) {
 		if rel == "." {
 			return nil
 		}
-		// data.db and its WAL/SHM are replaced by the snapshot below;
-		// copying them too would either duplicate or, worse, shadow
-		// the snapshot with torn files.
 		if rel == "data.db" || rel == "data.db-wal" || rel == "data.db-shm" {
 			return nil
 		}
 		target := filepath.Join(staged, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return os.MkdirAll(target, 0o700)
 		}
-		return copyFileBytes(path, target)
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		srcInfo, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if dstInfo, err := os.Stat(target); err == nil &&
+			dstInfo.Size() == srcInfo.Size() &&
+			!dstInfo.ModTime().Before(srcInfo.ModTime()) {
+			return nil
+		}
+		if err := copyFileBytes(path, target); err != nil {
+			return err
+		}
+		// Preserve mtime so the second pass can tell "unchanged" apart
+		// from "rewritten during the backup".
+		_ = os.Chtimes(target, srcInfo.ModTime(), srcInfo.ModTime())
+		return nil
 	})
-	if err != nil {
-		return "", err
-	}
-	if err := snapshotDataDB(app, filepath.Join(staged, "data.db")); err != nil {
-		return "", fmt.Errorf("snapshot data.db: %w", err)
-	}
-	return staged, nil
 }
 
-// copyFileBytes copies one file (no metadata theatrics: the archive
-// normalizes mtimes anyway, and mode bits ride along from the source).
+// copyFileBytes copies one file privately (0600): staged trees hold the
+// whole database, and nothing in pb_data needs group/other access.
 func copyFileBytes(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
-	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -473,11 +547,19 @@ func writeBackupArchive(stageDir string, man *backupManifest, destPath string) e
 	if err != nil {
 		return err
 	}
+	// Pad the manifest to a fixed block size: size_bytes digit-count
+	// changes must not change the manifest length, or the fixed-point
+	// loop in buildBackupArchive can oscillate at a digit boundary
+	// (observed: "backup size did not converge" on a ~1 MB archive).
+	// Trailing spaces are legal JSON whitespace for every reader.
+	for len(raw)%2048 != 2047 {
+		raw = append(raw, ' ')
+	}
 	raw = append(raw, '\n')
-	if err := os.WriteFile(filepath.Join(stageDir, "manifest.json"), raw, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(stageDir, "manifest.json"), raw, 0o600); err != nil {
 		return err
 	}
-	out, err := os.Create(destPath)
+	out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -499,7 +581,14 @@ func writeBackupArchive(stageDir string, man *backupManifest, destPath string) e
 		if err != nil {
 			return err
 		}
-		files = append(files, filepath.ToSlash(rel))
+		rel = filepath.ToSlash(rel)
+		// Only the archive contract goes in: manifest.json + pb_data/**.
+		// Anything else in staging (a stray temp file) must not ride
+		// along -- the upload gate rightly refuses such archives.
+		if rel != "manifest.json" && !strings.HasPrefix(rel, "pb_data/") {
+			return nil
+		}
+		files = append(files, rel)
 		return nil
 	})
 	if err != nil {
@@ -529,7 +618,7 @@ func writeBackupArchive(stageDir string, man *backupManifest, destPath string) e
 		}
 		hdr := &tar.Header{
 			Name:    rel,
-			Mode:    int64(info.Mode().Perm()),
+			Mode:    0o600,
 			Size:    info.Size(),
 			ModTime: time.Time{},
 		}
@@ -613,27 +702,39 @@ func verifyBackupArchive(path string) error {
 // stage -> hash -> manifest -> archive (size fixed-point) -> verify ->
 // atomic rename into the catalog. Caller holds the write lock.
 func buildBackupArchive(app core.App, source string, now time.Time) (string, error) {
-	catalog := backupCatalogDir(app)
-	if err := os.MkdirAll(catalog, 0o755); err != nil {
+	catalog, err := ensureBackupCatalogDir(app)
+	if err != nil {
 		return "", err
 	}
-	// Free-space precheck: staging roughly duplicates pb_data, the
-	// archive adds a compressed copy -- require headroom before start
-	// so a full disk fails cheap instead of mid-archive.
+	hardenBackupCatalogPermissions(catalog)
+	// Free-space precheck: the staging tree duplicates pb_data in full
+	// and the archive adds up to another full (incompressible) copy
+	// plus tar/gzip overhead. Require staging + archive estimate up
+	// front so a full disk fails cheap instead of mid-archive; the old
+	// stagedBytes/2 guess assumed compression that storage/ (already
+	// compressed uploads) does not provide.
 	var stagedBytes int64
 	_ = filepath.WalkDir(app.DataDir(), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
+		if err == nil && d.Type().IsRegular() {
 			if info, err2 := d.Info(); err2 == nil {
 				stagedBytes += info.Size()
 			}
 		}
 		return nil
 	})
-	if free, _, err := diskStats(catalog); err == nil && stagedBytes > 0 && int64(free) < stagedBytes/2 {
-		return "", fmt.Errorf("not enough free space for a backup (free %d bytes)", free)
+	if need := backupSpaceNeed(stagedBytes); need > 0 {
+		if free, _, err := diskStats(catalog); err == nil && int64(free) < need {
+			return "", fmt.Errorf("not enough free space for a backup (need ~%d bytes for staging + archive, free %d bytes)", need, free)
+		}
 	}
-	name := backupFileName(now)
-	dest := filepath.Join(catalog, name)
+	// Same-second collision: a second backup inside one second must
+	// never silently overwrite the first via rename. Advance the
+	// stamp to the next free second (bounded); the manifest
+	// CreatedAt follows the name actually used.
+	name, dest, now, err := freeBackupName(catalog, now)
+	if err != nil {
+		return "", err
+	}
 	stageDir, err := os.MkdirTemp(catalog, ".staging-*")
 	if err != nil {
 		return "", err
@@ -666,7 +767,7 @@ func buildBackupArchive(app core.App, source string, now time.Time) (string, err
 	// its size field changes the archive it describes. With normalized
 	// mtimes and sorted entries the build is deterministic, and the
 	// digit count of size_bytes stabilizes within a couple of passes.
-	for pass := 0; pass < 4; pass++ {
+	for pass := 0; pass < 8; pass++ {
 		if err := writeBackupArchive(stageDir, man, tmpDest); err != nil {
 			os.Remove(tmpDest)
 			return "", err
@@ -680,7 +781,7 @@ func buildBackupArchive(app core.App, source string, now time.Time) (string, err
 			break
 		}
 		man.SizeBytes = info.Size()
-		if pass == 3 {
+		if pass == 7 {
 			os.Remove(tmpDest)
 			return "", fmt.Errorf("backup size did not converge")
 		}
@@ -689,11 +790,44 @@ func buildBackupArchive(app core.App, source string, now time.Time) (string, err
 		os.Remove(tmpDest)
 		return "", fmt.Errorf("backup verification failed: %w", err)
 	}
-	if err := os.Rename(tmpDest, dest); err != nil {
+	// Install without overwriting: link(2) fails if dest appeared in
+	// the meantime (external deploy.py backup in the same second),
+	// where rename(2) would silently replace it.
+	if err := os.Link(tmpDest, dest); err != nil {
 		os.Remove(tmpDest)
-		return "", err
+		return "", fmt.Errorf("backup name %s was taken during creation; retry: %w", name, err)
 	}
+	os.Remove(tmpDest)
+	_ = os.Chmod(dest, 0o600)
 	return name, nil
+}
+
+// backupSpaceNeed estimates free bytes a creation needs: the full
+// staging copy plus a worst-case archive (incompressible contents +
+// ~5% tar/gzip overhead + slack). Zero/negative input needs nothing.
+func backupSpaceNeed(stagedBytes int64) int64 {
+	if stagedBytes <= 0 {
+		return 0
+	}
+	archiveEstimate := stagedBytes + stagedBytes/20 + (1 << 20)
+	return stagedBytes + archiveEstimate
+}
+
+// freeBackupName resolves a canonical name at or after `now` whose file
+// does not exist yet, advancing one second at a time (bounded, so a
+// catalog stuffed with future stamps fails instead of looping).
+func freeBackupName(catalog string, now time.Time) (string, string, time.Time, error) {
+	for step := 0; step < 120; step++ {
+		candidate := now.Add(time.Duration(step) * time.Second)
+		name := backupFileName(candidate)
+		dest := filepath.Join(catalog, name)
+		if _, err := os.Stat(dest); os.IsNotExist(err) {
+			return name, dest, candidate, nil
+		} else if err != nil {
+			return "", "", now, err
+		}
+	}
+	return "", "", now, fmt.Errorf("no free backup name within two minutes of %s", now.UTC().Format(time.RFC3339))
 }
 
 // pocketBaseVersionString mirrors deploy.py's manifest field: the
@@ -766,6 +900,12 @@ const defaultBackupRetentionCount = 7
 // realistic pb_data archive while keeping a stray mega-upload from
 // starving the staging disk. Bound per-route via apis.BodyLimit.
 const backupUploadMaxBytes int64 = 2 << 30
+
+// backupUploadMaxUnpackedBytes caps the CUMULATIVE unpacked size of an
+// uploaded archive, tied to the body limit: a small .tgz must not expand
+// into an unbounded staging tree (gzip bomb) during verification and
+// repacking. A var, not a const, so tests can lower it.
+var backupUploadMaxUnpackedBytes int64 = backupUploadMaxBytes
 
 // requireRoot is the backup gate: chief admin only, server-side.
 // Non-root authenticated callers get 403 with the standard contract

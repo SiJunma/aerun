@@ -320,6 +320,13 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// after the resolver so the refusal still carries the contract
 	// envelope, and before every other middleware that could write.
 	group.BindFunc(backupWriteGuard)
+	// Router-level bind of the same guard: PocketBase's native
+	// /api/collections/* and /api/admins/* mutations bypass the
+	// /api/aerun group, and a backup snapshot must not race those
+	// writes either. The guard is idempotent, so Aerun routes seeing
+	// it twice (router + group) is harmless; reads and the documented
+	// exemptions (presence, realtime) pass through both times.
+	se.Router.BindFunc(backupWriteGuard)
 	// A soft-deleted account is out of circulation. The gate is here, on the
 	// group, rather than in a list of handlers: a list is a promise the next
 	// handler breaks, and the handlers that consult the status already do so

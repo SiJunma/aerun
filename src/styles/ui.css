@@ -663,8 +663,8 @@
   width: 42px;
   height: 24px;
   border-radius: 999px;
-  background-color: var(--border-color);
-  border: 1px solid var(--border-color);
+  background-color: var(--switch-off-bg);
+  border: 1px solid var(--switch-off-bg);
   position: relative;
   cursor: inherit;
   flex-shrink: 0;
@@ -692,23 +692,18 @@
   transform: translateX(18px);
 }
 
-/* Dark theme, OFF state (owner): the track was --border-color
-   (#334155) on the card (#1e293b) and the knob --card-bg — the whole
-   switch dissolved into the surface. Lift the track to slate-600
-   (#475569, the dark --link-color) and the knob to slate-300
-   (#cbd5e1) so OFF reads as a control, still clearly dimmer than ON. */
-[data-theme='dark'] .ui-switch__input:not(:checked) {
-  background-color: #475569;
-  border-color: #475569;
+/* OFF state colours come from the --switch-off-* tokens
+   (theme-variables.css): light/neutral keep the border/card pair,
+   dark lifts track and knob so the switch does not dissolve into
+   the dark card, still clearly dimmer than ON. The knob token is
+   OFF-only — the checked knob keeps --card-bg above. */
+.ui-switch__input:not(:checked)::after {
+  background-color: var(--switch-off-knob);
 }
 
-[data-theme='dark'] .ui-switch__input:not(:checked)::after {
-  background-color: #cbd5e1;
-}
-
-[data-theme='dark'] .ui-switch__input:not(:checked):hover:not(:disabled) {
-  background-color: #64748b;
-  border-color: #64748b;
+.ui-switch__input:not(:checked):hover:not(:disabled) {
+  background-color: var(--switch-off-hover-bg);
+  border-color: var(--switch-off-hover-bg);
 }
 
 /* ── Checkbox (the one native checkbox) ──────────────────────────────────── */
@@ -1800,6 +1795,45 @@
   min-width: 0;
 }
 
+/* Status variants of the inline badge (admin user status, group and
+   email-template state chips, backup compatibility): solid fills and
+   soft tints, colours only from the --ui-badge-* tokens. Contexts
+   layer geometry deltas on top, never a second paint. */
+.ui-badge--success {
+  background-color: var(--ui-badge-success-bg);
+  color: var(--ui-badge-success-text);
+}
+
+.ui-badge--warning {
+  background-color: var(--ui-badge-warning-bg);
+  color: var(--ui-badge-warning-text);
+}
+
+.ui-badge--danger {
+  background-color: var(--ui-badge-danger-bg);
+  color: var(--ui-badge-danger-text);
+}
+
+.ui-badge--info {
+  background-color: var(--ui-badge-info-bg);
+  color: var(--ui-badge-info-text);
+}
+
+.ui-badge--secondary {
+  background-color: var(--ui-badge-secondary-bg);
+  color: var(--ui-badge-secondary-text);
+}
+
+.ui-badge--warning-soft {
+  background-color: var(--ui-badge-warning-soft-bg);
+  color: var(--ui-badge-warning-soft-text);
+}
+
+.ui-badge--danger-soft {
+  background-color: var(--ui-badge-danger-soft-bg);
+  color: var(--ui-badge-danger-soft-text);
+}
+
 /* ── Avatar (`.ui-avatar`) ─────────────────────────────────────────────────── */
 /* Round-cropped user image. Sizes are contextual deltas on top of this base
    (the navbar uses 32px). */
@@ -2261,29 +2295,15 @@
   margin-right: 0.5rem;
 }
 
-/* Permission chips in the Roles tab (were Bootstrap Badge bg-secondary with
-   an inline solid grey): the solid fill and the normal weight are the delta
-   over the badge-secondary ghost above. */
+/* Permission chips in the Roles tab: colours from the --perm-chip-*
+   tokens (theme-variables.css) — the badge-secondary ghost in
+   light/neutral, flat slate tiles in dark, where the ghost wash
+   vanishes on the dark card. The !important flags stay: the base
+   .role-badge ghost declarations are !important, so a normal
+   declaration here could never win at any specificity. */
 .role-badge.badge-perm {
-  background: var(--bs-gray-700);
-  color: white;
+  background-color: var(--perm-chip-bg) !important;
+  color: var(--perm-chip-text) !important;
+  border-color: var(--perm-chip-border) !important;
   font-weight: 400 !important;
-}
-
-/* Dark theme only (owner): the chips above inherit the badge-secondary
-   ghost, whose rgb is theme-constant (75, 85, 99) — an 8% wash of it
-   over the dark card (#1e293b) is nearly the card colour itself, the
-   20% border vanishes into it, and the only thing left to read is the
-   slate-400 text. Painted as flat slate tiles instead (owner,
-   reference screenshot): a slate-400 wash at 22% over the card, no
-   visible outline (the border drops to a faint 10% of the same wash),
-   and slate-200 text. Light and neutral keep the ghost as-is. The
-   !important flags mirror the base chip's, which is what keeps them
-   winning. */
-[data-theme='dark'] .role-badge.badge-perm {
-  background-color: rgba(148, 163, 184, 0.22) !important;
-  /* Slate 400 — the dark --secondary-color / --role-spectator */
-  color: #e2e8f0 !important;
-  /* Slate 200 */
-  border-color: rgba(148, 163, 184, 0.1) !important;
 }

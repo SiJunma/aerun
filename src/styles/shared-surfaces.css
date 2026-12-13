@@ -265,50 +265,10 @@
    - Cancel / Close ........ ui-btn--outline-secondary (neutral outline)
    - the main action ....... ui-btn--primary (filled)
    - a destructive action .. ui-btn--danger-solid (filled red)
-   The rules below are the enforcement half: a footer button that still
-   carries a pale link/ghost cancel or a merely-outlined danger is
-   repainted to the standard here, so a new modal cannot reintroduce
-   the old mix by copying a neighbouring footer. Markup should still
-   use the standard classes directly (done across the modals); this
-   catches stragglers and the topic-btn family used by the editor. */
-.ui-modal__footer .ui-btn--link,
-.ui-modal__footer .ui-btn--secondary,
-.ui-modal__footer .ui-btn--ghost:not(.ui-btn--danger) {
-  background-color: transparent;
-  border: 1px solid var(--secondary-color);
-  color: var(--secondary-color);
-  font-weight: 600;
-  padding: 0.5rem 1rem;
-}
-
-.ui-modal__footer .ui-btn--link:hover:not(:disabled),
-.ui-modal__footer .ui-btn--link:focus-visible:not(:disabled),
-.ui-modal__footer .ui-btn--secondary:hover:not(:disabled),
-.ui-modal__footer .ui-btn--secondary:focus-visible:not(:disabled),
-.ui-modal__footer .ui-btn--ghost:not(.ui-btn--danger):hover:not(:disabled),
-.ui-modal__footer .ui-btn--ghost:not(.ui-btn--danger):focus-visible:not(:disabled) {
-  background-color: var(--secondary-color);
-  border-color: var(--secondary-color);
-  color: #ffffff;
-}
-
-.ui-modal__footer .ui-btn--outline-danger,
-.ui-modal__footer .ui-btn--ghost.ui-btn--danger {
-  background-color: var(--btn-danger, #dc3545);
-  border-color: var(--btn-danger, #dc3545);
-  color: var(--btn-danger-hover-text, #ffffff);
-  font-weight: 600;
-  padding: 0.5rem 1rem;
-}
-
-.ui-modal__footer .ui-btn--outline-danger:hover:not(:disabled),
-.ui-modal__footer .ui-btn--outline-danger:focus-visible:not(:disabled),
-.ui-modal__footer .ui-btn--ghost.ui-btn--danger:hover:not(:disabled),
-.ui-modal__footer .ui-btn--ghost.ui-btn--danger:focus-visible:not(:disabled) {
-  background-color: var(--forum-view-btn-danger-hover-bg, #c82333);
-  border-color: var(--forum-view-btn-danger-hover-bg, #c82333);
-  color: var(--btn-danger-hover-text, #ffffff);
-}
+   The paint lives in those ui-btn variants (ui.css); the markup carries
+   the standard classes directly — no footer repaint block here, the
+   check-shared-surfaces gate fails any modal footer still carrying a
+   straggler variant (link/ghost/secondary/outline-danger/...). */
 
 /* The old .premium-modal .btn-primary/.btn-danger hover lift. */
 .ui-modal .ui-btn--primary,

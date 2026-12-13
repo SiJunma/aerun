@@ -190,37 +190,19 @@
   color: var(--secondary-color);
 }
 
-.admin-email__badge {
+/* Geometry delta over .ui-badge.ui-badge--inline (ui.css): the fill
+   comes from the ui-badge status variant on the element. */
+.ui-badge.admin-email__badge {
   display: inline-flex;
   align-items: center;
   padding: 0.25rem 0.5rem;
   font-size: 0.875rem;
   font-weight: 600;
-  line-height: 1;
-  color: var(--badge-text);
-  text-align: center;
-  white-space: nowrap;
-  vertical-align: baseline;
-  border-radius: 50rem;
-  background-color: var(--badge-bg);
 }
 
 .admin-email__badge-icon {
   margin-right: 0.25rem;
   flex-shrink: 0;
-}
-
-.admin-email__badge--info {
-  background-color: #0dcaf0;
-  color: #000000;
-}
-
-.admin-email__badge--muted {
-  background-color: var(--secondary-color);
-  color: #ffffff;
-  /* No opacity fade (owner): at 0.75 the whole chip — fill and text —
-     washed out on the dark card. Full-strength secondary reads as a
-     proper status chip in every theme. */
 }
 
 .admin-email__placeholders {
@@ -314,20 +296,6 @@
   width: 1.1rem;
   height: 1.1rem;
   flex-shrink: 0;
-}
-
-/* Reset is a neutral, reversible action, not a warning (owner): the
-   outline-warning paint (#664d03 text on transparent) was unreadable
-   in the dark theme. Neutral outline, same as Ban/Unban. */
-.admin-email__actions .ui-btn--outline-warning {
-  border-color: var(--secondary-color);
-  color: var(--secondary-color);
-}
-
-.admin-email__actions .ui-btn--outline-warning:hover:not(:disabled) {
-  background-color: var(--secondary-color);
-  border-color: var(--secondary-color);
-  color: #ffffff;
 }
 
 .admin-email__actions-left {
@@ -613,6 +581,16 @@
 .admin-grid--audit .admin-grid__head,
 .admin-grid--audit .admin-grid__row {
   grid-template-columns: 170px minmax(130px, 0.7fr) minmax(150px, 0.8fr) minmax(220px, 1.6fr);
+}
+
+/* Backups catalog: created / size / source / migration / actions. No
+   list-view toggle on this tab, so no data-view variants; the wrapper
+   scrolls horizontally under the track minimums (870px), same as the
+   other admin grids. */
+.admin-grid--backups .admin-grid__head,
+.admin-grid--backups .admin-grid__row {
+  grid-template-columns: minmax(170px, 1.1fr) minmax(100px, 0.5fr) minmax(110px, 0.6fr) minmax(170px, 1fr) minmax(320px, 1.4fr);
+  min-width: 870px;
 }
 
 /* Roles: the permissions pseudo-cell carried its own 0.25rem top/bottom
@@ -1165,43 +1143,16 @@
   }
 }
 
-/* ── Admin badges (was RB Badge bg-*) ─────────────────────────────────────── */
+/* ── Admin badges ─────────────────────────────────────────────────────────── */
+/* Delta over .ui-badge.ui-badge--inline (ui.css): admin status chips sit
+   at the 14px floor, and the paint comes from the ui-badge status
+   variant on the element (--success/--warning/--danger/--secondary). */
 
-.admin-badge {
-  display: inline-block;
-  padding: 0.35em 0.65em;
+.ui-badge.admin-badge {
   font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--badge-text);
-  text-align: center;
-  white-space: nowrap;
-  vertical-align: baseline;
-  border-radius: 50rem;
-  background-color: var(--badge-bg);
 }
 
-.admin-badge--success {
-  background-color: #198754;
-  color: #ffffff;
-}
-
-.admin-badge--warning {
-  background-color: #ffc107;
-  color: #000000;
-}
-
-.admin-badge--danger {
-  background-color: #dc3545;
-  color: #ffffff;
-}
-
-.admin-badge--secondary {
-  background-color: var(--secondary-color);
-  color: #ffffff;
-}
-
-.admin-badge--shrink {
+.ui-badge.admin-badge--shrink {
   flex-shrink: 0;
 }
 

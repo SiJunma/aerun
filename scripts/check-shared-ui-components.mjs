@@ -23,7 +23,9 @@
 //   7. src/styles/ui.css is imported once from src/main.jsx, AdminPage wraps
 //      every tab in <div className="admin-tab" data-tab={activeTab}>, and
 //      deleted legacy stylesheets (admin.css, AdminSidebar.css) stay gone;
-//   8. layer discipline across all of src/:
+//   8. layer discipline across all of src/;
+//   9. admin badge base, ban-until clear, backups layering/grid, and
+//      switch/permission-chip/status colours as theme tokens.
 //      - no contextual primitive class (e.g. admin-btn, admin-card, ...)
 //        appears in JSX without its matching ui-* base class in the same
 //        className attribute;
@@ -375,6 +377,114 @@ for (const absFile of walkSrc(path.join(ROOT, 'src'), /\.css$/)) {
       }
     }
   }
+}
+
+// ── 9. Admin badge / ban-until / backups / token pins ────────────────────────
+//
+// The admin status badge is a delta over .ui-badge.ui-badge--inline, never
+// a standalone primitive; the ban-until date field must be clearable
+// (empty date = permanent ban); the backups tab layers ui bases and the
+// shared admin-grid; switch/permission-chip/status colours live in
+// theme tokens, not hex in component CSS.
+
+for (const value of classNameValues(adminPage)) {
+  const tokens = value.split(/\s+/).filter(Boolean);
+  if (tokens.includes('admin-badge') && !(tokens.includes('ui-badge') && tokens.includes('ui-badge--inline'))) {
+    fail(`src/pages/AdminPage.jsx: "admin-badge" used without its base "ui-badge ui-badge--inline" in className "${value}"`);
+  }
+}
+const adminSettingsCss = read('../src/styles/admin-settings.css');
+for (const { selector } of parseCss(adminSettingsCss)) {
+  for (const part of selector.split(',')) {
+    const classes = [...part.matchAll(/\.([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
+    if (classes.includes('admin-badge') && !classes.includes('ui-badge')) {
+      fail(`src/styles/admin-settings.css: standalone ".admin-badge" selector "${part.trim()}" — attach the ".ui-badge" base`);
+    }
+  }
+}
+if (/\.admin-badge--(success|warning|danger|secondary)\s*\{/.test(adminSettingsCss)) {
+  fail('src/styles/admin-settings.css: admin-badge status paint is back — the ui-badge--* variants in ui.css carry it');
+}
+if (/admin-email__actions \.ui-btn--outline-warning/.test(adminSettingsCss)) {
+  fail('src/styles/admin-settings.css: email Reset outline-warning repaint is back — the button carries ui-btn--outline-secondary');
+}
+const emailTemplates = read('../src/components/admin/EmailTemplatesSettings.jsx');
+if (!/ui-btn--outline-secondary ui-btn--sm"[^>]*onClick=\{\(\) => setShowResetConfirm\(true\)\}/.test(emailTemplates)
+  && !emailTemplates.includes('ui-btn ui-btn--outline-secondary ui-btn--sm')) {
+  fail('src/components/admin/EmailTemplatesSettings.jsx: Reset must carry ui-btn--outline-secondary');
+}
+if (emailTemplates.includes('ui-btn--outline-warning')) {
+  fail('src/components/admin/EmailTemplatesSettings.jsx: ui-btn--outline-warning is back on a neutral action');
+}
+
+// Ban-until: clearing the date clears the composed value (permanent ban);
+// an empty time with a date defaults visibly to 00:00. The old fallback to
+// the previous composed value must not return.
+if (!/field === 'date' && !value/.test(adminPage) || !/banUntilRef\.current = ''/.test(adminPage)) {
+  fail('src/pages/AdminPage.jsx: ban-until date clear must reset banUntilRef to "" (permanent ban)');
+}
+if (/banUntil\.slice/.test(adminPage)) {
+  fail('src/pages/AdminPage.jsx: ban-until is composed from the previous value again — a set date becomes impossible to clear');
+}
+if (!/rawTime \|\| '00:00'/.test(adminPage)) {
+  fail('src/pages/AdminPage.jsx: ban-until empty time with a date must default to 00:00');
+}
+
+// Backups tab: ui bases on header/KPI, shared admin-grid catalog, token
+// colours only.
+const backupsTab = read('../src/components/admin/BackupsTab.jsx');
+const backupsCss = read('../src/components/admin/BackupsTab.css');
+for (const [needle, label] of [
+  ['ui-title backups-header__title', 'header title carries ui-title'],
+  ['ui-muted backups-header__desc', 'header description carries ui-muted'],
+  ['ui-card backups-kpi-card', 'KPI cards carry ui-card'],
+  ['admin-grid admin-grid--backups', 'catalog is the shared admin-grid'],
+  ['ui-badge--warning-soft', 'compatibility warning badge is the ui soft variant'],
+  ['ui-badge--danger-soft', 'compatibility danger badge is the ui soft variant'],
+]) {
+  if (!backupsTab.includes(needle)) fail(`src/components/admin/BackupsTab.jsx: ${label} ("${needle}" missing)`);
+}
+if (/<table|backups-table|backups-badge--/.test(backupsTab) || /\.backups-table|\.backups-badge--/.test(backupsCss)) {
+  fail('BackupsTab: the standalone table/badge paint is back — admin-grid + ui-badge variants carry it');
+}
+if (/#[0-9a-fA-F]{3,8}\b/.test(backupsCss.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+  fail('src/components/admin/BackupsTab.css: hex colour — colours come from theme tokens');
+}
+if (!/\.admin-grid--backups \.admin-grid__head/.test(adminSettingsCss)) {
+  fail('src/styles/admin-settings.css: .admin-grid--backups template missing');
+}
+
+// Switch / permission-chip / status-badge colours are theme tokens,
+// defined in every theme block, consumed by ui.css without hex.
+const themeVars = read('../src/styles/theme-variables.css');
+const themeBlocks = {
+  body: themeVars.slice(0, themeVars.indexOf("\n[data-theme='dark'] {")),
+  dark: themeVars.slice(themeVars.indexOf("\n[data-theme='dark'] {"), themeVars.indexOf("\n[data-theme='light'] {")),
+  light: themeVars.slice(themeVars.indexOf("\n[data-theme='light'] {"), themeVars.indexOf("\n[data-theme='neutral'] {")),
+  neutral: themeVars.slice(themeVars.indexOf("\n[data-theme='neutral'] {")),
+};
+for (const token of [
+  '--switch-off-bg', '--switch-off-knob', '--switch-off-hover-bg',
+  '--perm-chip-bg', '--perm-chip-text', '--perm-chip-border',
+  '--ui-badge-success-bg', '--ui-badge-warning-bg', '--ui-badge-danger-bg',
+  '--ui-badge-info-bg', '--ui-badge-secondary-bg',
+  '--ui-badge-warning-soft-text', '--ui-badge-danger-soft-text',
+]) {
+  for (const [theme, block] of Object.entries(themeBlocks)) {
+    if (!block.includes(`${token}:`)) {
+      fail(`src/styles/theme-variables.css: ${token} is not defined in the ${theme} block`);
+    }
+  }
+  if (!uiCss.includes(`var(${token})`) && token !== '--status-warning-text') {
+    // --ui-badge-*-bg tokens are consumed by the ui-badge variants;
+    // soft-text tokens likewise. A token nobody reads is dead paint.
+    if (!backupsCss.includes(`var(${token})`)) {
+      fail(`src/styles/ui.css: ${token} is defined but never consumed`);
+    }
+  }
+}
+if (/\[data-theme='dark'\] \.ui-switch__input/.test(uiCss) || /\[data-theme='dark'\] \.role-badge\.badge-perm/.test(uiCss)) {
+  fail('src/styles/ui.css: dark-only switch/permission-chip paint is back — the --switch-off-*/--perm-chip-* tokens carry it');
 }
 
 if (failures.length > 0) {

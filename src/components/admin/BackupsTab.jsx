@@ -30,9 +30,11 @@ import './BackupsTab.css';
 // and asks before destructive acts.
 //
 // Theming: shared .ui-* primitives carry every control (ui-card,
-// ui-form, ui-btn, ui-switch, ui-notice, ui-badge--inline); the tab's
-// CSS holds only the backups-context delta. No react-bootstrap, no
-// Bootstrap utilities, no inline styles.
+// ui-form, ui-btn, ui-switch, ui-notice, ui-badge--inline, ui-title,
+// ui-muted) and the catalog is the shared admin-grid; the tab's CSS
+// holds only the backups-context delta. No react-bootstrap, no
+// Bootstrap utilities, no inline styles (the upload progress width is
+// dynamic data, not paint).
 
 // formatBackupSize / formatBackupDate live in utils/backupFormat.js
 // (this file exports only its component).
@@ -249,7 +251,7 @@ export default function BackupsTab() {
     try {
       const data = await uploadBackup(file, { overwrite });
       applyPayload(data);
-      showToast(t('admin.backups.toast_uploaded'), 'success');
+      showToast(t(data?.retention_pruned ? 'admin.backups.toast_uploaded_pruned' : 'admin.backups.toast_uploaded'), data?.retention_pruned ? 'warning' : 'success');
       setUploadState({ active: false, pct: 100, name: '' });
     } catch (err) {
       setUploadState({ active: false, pct: 0, name: '' });
@@ -307,17 +309,17 @@ export default function BackupsTab() {
   const compatBadge = (entry) => {
     switch (entry.compatibility) {
       case 'older':
-        return <span className="ui-badge ui-badge--inline backups-badge--older">{t('admin.backups.badge_older')}</span>;
+        return <span className="ui-badge ui-badge--inline ui-badge--warning-soft">{t('admin.backups.badge_older')}</span>;
       case 'newer':
-        return <span className="ui-badge ui-badge--inline backups-badge--newer">{t('admin.backups.badge_newer')}</span>;
+        return <span className="ui-badge ui-badge--inline ui-badge--danger-soft">{t('admin.backups.badge_newer')}</span>;
       case 'foreign':
-        return <span className="ui-badge ui-badge--inline backups-badge--foreign">{t('admin.backups.badge_foreign')}</span>;
+        return <span className="ui-badge ui-badge--inline ui-badge--danger-soft">{t('admin.backups.badge_foreign')}</span>;
       case 'broken':
-        return <span className="ui-badge ui-badge--inline backups-badge--broken">{t('admin.backups.badge_broken')}</span>;
+        return <span className="ui-badge ui-badge--inline ui-badge--danger-soft">{t('admin.backups.badge_broken')}</span>;
       case 'no_manifest':
         return <span className="ui-badge ui-badge--inline">{t('admin.backups.badge_no_manifest')}</span>;
       case 'unverifiable':
-        return <span className="ui-badge ui-badge--inline backups-badge--unverifiable">{t('admin.backups.badge_unverifiable')}</span>;
+        return <span className="ui-badge ui-badge--inline ui-badge--warning-soft">{t('admin.backups.badge_unverifiable')}</span>;
       default:
         return null;
     }
@@ -331,8 +333,8 @@ export default function BackupsTab() {
     <div className="backups-tab">
       <div className="backups-header">
         <div>
-          <h2 className="backups-header__title">{t('admin.backups.title')}</h2>
-          <p className="backups-header__desc">{t('admin.backups.description')}</p>
+          <h2 className="ui-title backups-header__title">{t('admin.backups.title')}</h2>
+          <p className="ui-muted backups-header__desc">{t('admin.backups.description')}</p>
         </div>
         <div className="ui-actions">
           <button type="button" className="ui-btn ui-btn--primary" onClick={handleCreate} disabled={busy || loading}>
@@ -419,20 +421,20 @@ export default function BackupsTab() {
       )}
 
       <div className="backups-kpi-grid">
-        <div className="backups-kpi-card">
-          <div className="backups-kpi-label">{t('admin.backups.kpi_count')}</div>
+        <div className="ui-card backups-kpi-card">
+          <div className="ui-muted backups-kpi-label">{t('admin.backups.kpi_count')}</div>
           <div className="backups-kpi-value">{summary?.count ?? backups.length}</div>
-          <div className="backups-kpi-subtext">{t('admin.backups.kpi_count_hint')}</div>
+          <div className="ui-muted">{t('admin.backups.kpi_count_hint')}</div>
         </div>
-        <div className="backups-kpi-card">
-          <div className="backups-kpi-label">{t('admin.backups.kpi_total')}</div>
+        <div className="ui-card backups-kpi-card">
+          <div className="ui-muted backups-kpi-label">{t('admin.backups.kpi_total')}</div>
           <div className="backups-kpi-value">{formatBackupSize(summary?.total_bytes)}</div>
-          <div className="backups-kpi-subtext">{t('admin.backups.kpi_total_hint')}</div>
+          <div className="ui-muted">{t('admin.backups.kpi_total_hint')}</div>
         </div>
-        <div className="backups-kpi-card">
-          <div className="backups-kpi-label">{t('admin.backups.kpi_free')}</div>
+        <div className="ui-card backups-kpi-card">
+          <div className="ui-muted backups-kpi-label">{t('admin.backups.kpi_free')}</div>
           <div className="backups-kpi-value">{formatBackupSize(summary?.free_bytes)}</div>
-          <div className="backups-kpi-subtext">
+          <div className="ui-muted">
             {summary?.disk_total_bytes
               ? t('admin.backups.kpi_free_of', { total: formatBackupSize(summary.disk_total_bytes) })
               : t('admin.backups.kpi_free_hint')}
@@ -550,7 +552,7 @@ export default function BackupsTab() {
             </div>
           </div>
 
-          <div className="backups-last-run">
+          <div className="ui-muted backups-last-run">
             <span>
               {t('admin.backups.next_run')}:{' '}
               <strong>{settings?.next_run_at ? formatBackupDate(settings.next_run_at, lang) : '—'}</strong>
@@ -583,64 +585,58 @@ export default function BackupsTab() {
           {loading ? (
             <p className="ui-muted">{t('admin.backups.loading')}</p>
           ) : backups.length === 0 ? (
-            <div className="backups-empty">{t('admin.backups.empty')}</div>
+            <div className="ui-muted backups-empty">{t('admin.backups.empty')}</div>
           ) : (
-            <div className="backups-table-scroll">
-              <table className="backups-table">
-                <thead>
-                  <tr>
-                    <th>{t('admin.backups.col_created')}</th>
-                    <th>{t('admin.backups.col_size')}</th>
-                    <th>{t('admin.backups.col_source')}</th>
-                    <th>{t('admin.backups.col_migration')}</th>
-                    <th>{t('admin.backups.col_actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {backups.map((entry) => (
-                    <tr key={entry.name}>
-                      <td className="backups-table__nowrap">{formatBackupDate(entry.created_at, lang)}</td>
-                      <td className="backups-table__nowrap">{formatBackupSize(entry.size_bytes)}</td>
-                      <td>{sourceLabel(entry.source)}</td>
-                      <td className="backups-table__nowrap">
-                        {entry.migration_head ? String(entry.migration_head) : '—'}{' '}
-                        {compatBadge(entry)}
-                      </td>
-                      <td>
-                        <div className="backups-table__actions">
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--secondary ui-btn--sm"
-                            onClick={() => handleDownload(entry)}
-                            disabled={busy}
-                          >
-                            <Download size={16} aria-hidden="true" />
-                            <span>{t('admin.backups.download_btn')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--outlined ui-btn--sm"
-                            onClick={() => askRestore(entry)}
-                            disabled={busy || entry.restore_allowed === false}
-                          >
-                            <History size={16} aria-hidden="true" />
-                            <span>{t('admin.backups.restore_btn')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--danger ui-btn--sm"
-                            onClick={() => askDelete(entry)}
-                            disabled={busy}
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                            <span>{t('admin.backups.delete_btn')}</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="admin-grid admin-grid--backups">
+              <div className="admin-grid__head">
+                <span className="admin-grid__cell">{t('admin.backups.col_created')}</span>
+                <span className="admin-grid__cell">{t('admin.backups.col_size')}</span>
+                <span className="admin-grid__cell">{t('admin.backups.col_source')}</span>
+                <span className="admin-grid__cell">{t('admin.backups.col_migration')}</span>
+                <span className="admin-grid__cell">{t('admin.backups.col_actions')}</span>
+              </div>
+              {backups.map((entry) => (
+                <div className="admin-grid__row" key={entry.name}>
+                  <span className="admin-grid__cell backups-cell--nowrap">{formatBackupDate(entry.created_at, lang)}</span>
+                  <span className="admin-grid__cell backups-cell--nowrap">{formatBackupSize(entry.size_bytes)}</span>
+                  <span className="admin-grid__cell">{sourceLabel(entry.source)}</span>
+                  <span className="admin-grid__cell backups-cell--nowrap">
+                    {entry.migration_head ? String(entry.migration_head) : '—'}{' '}
+                    {compatBadge(entry)}
+                  </span>
+                  <span className="admin-grid__cell">
+                    <span className="ui-actions">
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={() => handleDownload(entry)}
+                        disabled={busy}
+                      >
+                        <Download size={16} aria-hidden="true" />
+                        <span>{t('admin.backups.download_btn')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--outlined ui-btn--sm"
+                        onClick={() => askRestore(entry)}
+                        disabled={busy || entry.restore_allowed === false}
+                      >
+                        <History size={16} aria-hidden="true" />
+                        <span>{t('admin.backups.restore_btn')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--danger ui-btn--sm"
+                        onClick={() => askDelete(entry)}
+                        disabled={busy}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                        <span>{t('admin.backups.delete_btn')}</span>
+                      </button>
+                    </span>
+                  </span>
+                </div>
+              ))}
             </div>
           )}
         </div>
