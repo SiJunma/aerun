@@ -82,7 +82,7 @@ export const TelegramWidget = ({ botUsername, onAuth, disabled }) => {
   );
 };
 
-const ProviderButtons = ({ providers, loadingId, onOAuth2, onTelegram, signInLabel, disabled }) => {
+const ProviderButtons = ({ providers, loadingId, onOAuth2, onTelegram, signInLabel, dividerLabel, disabled }) => {
   const { t } = useI18n();
   if (!providers?.length) return null;
 
@@ -90,7 +90,7 @@ const ProviderButtons = ({ providers, loadingId, onOAuth2, onTelegram, signInLab
     <>
       <div className="auth-form__divider">
         <div className="auth-form__divider-line"></div>
-        <div className="auth-form__divider-text">{t('auth.or_continue_with')}</div>
+        <div className="auth-form__divider-text">{dividerLabel || t('auth.or_continue_with')}</div>
         <div className="auth-form__divider-line"></div>
       </div>
 
@@ -109,16 +109,18 @@ const ProviderButtons = ({ providers, loadingId, onOAuth2, onTelegram, signInLab
           const busy = loadingId === provider.id;
           const label = signInLabel ? signInLabel(provider) : provider.name || provider.id;
           return (
-            <TooltipTrigger content={label}><button
- key={provider.id}
- type="button"
- className="ui-btn ui-btn--outline-secondary auth-form__provider-btn"
- onClick={() => onOAuth2?.(provider)}
- disabled={disabled || !!loadingId}
- aria-label={label}>
-              {busy ? <ForumSpinner size="sm" /> : <ProviderIcon id={provider.id} />}
-              <span className="auth-form__provider-btn-name">{provider.name || provider.id}</span>
-            </button></TooltipTrigger>
+            <TooltipTrigger key={provider.id} content={label}>
+              <button
+                type="button"
+                className="ui-btn ui-btn--outline-secondary auth-form__provider-btn"
+                onClick={() => onOAuth2?.(provider)}
+                disabled={disabled || !!loadingId}
+                aria-label={label}
+              >
+                {busy ? <ForumSpinner size="sm" /> : <ProviderIcon id={provider.id} />}
+                <span className="auth-form__provider-btn-name">{provider.name || provider.id}</span>
+              </button>
+            </TooltipTrigger>
           );
         })}
       </div>

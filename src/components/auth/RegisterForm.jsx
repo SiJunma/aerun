@@ -248,7 +248,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
 
       {step === 1 ? (
         <form onSubmit={handleNextStep} className="ui-form ui-form--no-gap auth-form__body">
-          <div className="ui-form__group ui-form__group--no-gap auth-form__field auth-form__field--spaced">
+          <div className="ui-form__group ui-form__group--no-gap auth-form__field">
             <label className="ui-form__label" htmlFor="register-nickname">{t('auth.optional_nickname')}</label>
             <input
               id="register-nickname"
@@ -365,6 +365,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
               onOAuth2={handleProviderRegister}
               onTelegram={handleTelegramRegister}
               disabled={loadingEmail || !termsAccepted}
+              dividerLabel={t('auth.or_register_with')}
               signInLabel={(provider) =>
                 t('auth.sign_up_with_provider', { name: provider.name || provider.id })}
             />

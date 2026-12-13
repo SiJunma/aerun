@@ -59,6 +59,8 @@ assert.match(loginForm, /ProviderButtons/, 'LoginForm must render the shared pro
 assert.match(loginForm, /gate\?\.authProviders/, 'LoginForm providers must come from the gate bootstrap');
 assert.match(registerForm, /ProviderButtons/, 'RegisterForm must render the shared provider buttons');
 assert.match(registerForm, /loginWithProvider\(provider\.id\)/, 'RegisterForm must sign in with the clicked provider id');
+assert.match(registerForm, /dividerLabel=\{t\('auth\.or_register_with'\)\}/, 'the register provider divider must say register, not the login "or continue with"');
+assert.match(providerButtons, /dividerLabel \|\| t\('auth\.or_continue_with'\)/, 'ProviderButtons must fall back to the login divider text');
 assert.ok(!/gstatic\.com/.test(loginForm) && !/gstatic\.com/.test(registerForm),
   'no third-party CDN provider icons on the auth surfaces');
 assert.match(providerButtons, /data-telegram-login/, 'telegram widget must use the script-tag integration');
@@ -71,6 +73,11 @@ assert.ok(!/ui-btn--block auth-form__provider/.test(providerButtons),
   'provider buttons must not be full-width block buttons');
 assert.ok(/aria-label=\{label\}/.test(providerButtons),
   'icon-only provider buttons must carry an accessible label');
+// The key must sit on the element `map` RETURNS (TooltipTrigger), not on
+// the nested <button> — React warns "each child should have a unique key"
+// on open otherwise (screenshot 2026-12-12: key was on the button).
+assert.match(providerButtons, /<TooltipTrigger key=\{provider\.id\} content=\{label\}/,
+  'provider list keys must be on the returned TooltipTrigger, not the nested button');
 
 // ── Admin: providers tab exists, google card has exactly one home ──────────
 assert.match(nav, /sub: 'providers'/, 'navigation must offer the providers sub-tab');
