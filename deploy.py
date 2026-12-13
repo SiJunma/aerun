@@ -1131,16 +1131,18 @@ def cmd_restore_helper(args) -> None:
     them from the VPS clone, so sync the repo first."""
     action = args.rh_action
     if action == "install":
-        log("== install aerun-restore.path/.service from the VPS clone ==")
-        code, out, err = ssh_exec(
-            "test -f /home/deploy/project/backend/deploy/aerun-restore.path "
-            "&& test -f /home/deploy/project/backend/deploy/aerun-restore.service "
-            "&& test -f /home/deploy/project/scripts/restore-backup.sh "
-            "&& echo present; true")
-        if "present" not in out:
-            raise Fail(
-                "restore units/script not found in the VPS clone; "
-                "sync the repo first (git pull in ~/project), then retry")
+        # Upload the units + helper from this checkout: the VPS clone is
+        # fetch-only by design (step_sync_repo never resets it), so it may
+        # lag main and not carry these files yet.
+        log("== install aerun-restore.path/.service (upload from this checkout) ==")
+        here = os.path.dirname(os.path.abspath(__file__))
+        ssh("mkdir -p ~/project/backend/deploy ~/project/scripts")
+        sftp_put(os.path.join(here, "backend", "deploy", "aerun-restore.path"),
+                 "/home/deploy/project/backend/deploy/aerun-restore.path")
+        sftp_put(os.path.join(here, "backend", "deploy", "aerun-restore.service"),
+                 "/home/deploy/project/backend/deploy/aerun-restore.service")
+        sftp_put(os.path.join(here, "scripts", "restore-backup.sh"),
+                 "/home/deploy/project/scripts/restore-backup.sh")
         ssh("chmod +x /home/deploy/project/scripts/restore-backup.sh")
         ssh(
             "cp /home/deploy/project/backend/deploy/aerun-restore.path "
