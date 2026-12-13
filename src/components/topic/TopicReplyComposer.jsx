@@ -68,7 +68,7 @@ export const TopicReplyComposer = React.forwardRef(({
 
   // Spectator mode / no permission
   if (!hasPermission(PERMISSIONS.POST_REPLY, { category })) {
-    if (user && profile?.role !== 'pending' && profile?.role !== 'banned') {
+    if (user && profile?.status !== 'pending' && profile?.status !== 'banned') {
       return (
         <div className="topic-reply-notice" ref={ref}>
           <div className="topic-reply-notice__stack">
@@ -87,7 +87,7 @@ export const TopicReplyComposer = React.forwardRef(({
 
   // Topic restricted by allowed_posters
   if (topic?.viewer_can_post === false) {
-    if (profile?.role !== 'pending' && profile?.role !== 'banned') {
+    if (profile?.status !== 'pending' && profile?.status !== 'banned') {
       return (
         <div className="topic-reply-notice" ref={ref}>
           <div className="topic-reply-notice__stack">

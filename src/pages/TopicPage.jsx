@@ -2287,7 +2287,7 @@ export default function TopicPage() {
         currentPage={currentPage}
         totalPages={paginationTotalPages}
         onPageChange={onPageChange}
-        showSubscription={!!(user && profile?.role !== 'pending' && profile?.role !== 'banned' && profile?.role !== 'spectator')}
+        showSubscription={!!(user && profile?.status !== 'pending' && profile?.status !== 'banned' && profile?.role !== 'spectator')}
         isSubscribed={isSubscribed}
         togglingSub={togglingSub}
         onToggleSubscription={handleToggleSubscription}

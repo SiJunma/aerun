@@ -217,7 +217,7 @@ export const TopicPostCard = ({
   // `post.author` — the server AuthorRef DTO — carries no role at all, so the
   // old `post.author?.role_id` fallback was always undefined; the role comes
   // from the authorStats row or nothing.
-  const isBannedAuthor = authorDataForDm?.role === 'banned';
+  const isBannedAuthor = authorDataForDm?.status === 'banned';
   const canDm = !!(
     user &&
     authorId &&

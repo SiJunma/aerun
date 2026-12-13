@@ -298,7 +298,7 @@ const Navigation = () => {
           )}
 
           {/* Notifications bell */}
-          {user && profile?.role !== 'banned' && profile?.role !== 'pending' && profile?.role !== 'spectator' && (
+          {user && profile?.status !== 'banned' && profile?.status !== 'pending' && profile?.role !== 'spectator' && (
             <Link
               to="/notifications"
               onClick={() => setExpanded(false)}

@@ -127,7 +127,7 @@ const ProfileAccountCard = ({
                 allowGifs={settings?.allowGifAvatars !== false}
                 storagePath={`users/${uid}/avatar`}
                 size={100}
-                canUpload={profile?.role !== 'pending'}
+                canUpload={profile?.status !== 'pending'}
                 disabled={false}
               />
               {accountFormData.avatar_url && (
@@ -153,7 +153,7 @@ const ProfileAccountCard = ({
                 onStageUrl={stageHeroUrl}
                 stagedPreview={stagedHeroPreview}
                 onClearStaged={clearStagedHero}
-                canUpload={profile?.role !== 'pending'}
+                canUpload={profile?.status !== 'pending'}
                 disabled={false}
               />
               {accountFormData.hero_url && (

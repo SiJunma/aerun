@@ -86,7 +86,7 @@ const TopicRow = ({
   const isLocallyRead = effectiveLastVisitMs >= lastPostMs;
   const isUnreadByServer = serverUnread !== null ? serverUnread : true;
   const isUnreadByState = isUnreadByServer && !isLocallyRead;
-  const hasUnread = !!user && profile?.role !== 'pending' && topic.last_post_author_ref?.user_id !== user?.uid && isUnreadByState;
+  const hasUnread = !!user && profile?.status !== 'pending' && topic.last_post_author_ref?.user_id !== user?.uid && isUnreadByState;
 
   const stateClasses = [
     topic.is_pinned ? 'is-pinned' : '',

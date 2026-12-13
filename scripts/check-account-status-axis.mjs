@@ -65,16 +65,51 @@ if (roleBody !== null && /status\s*:/.test(roleBody)) {
 }
 
 // --- 3. Account-state decisions must read `status` ---------------------------
+// Both spellings of the role column are pinned: the legacy `role_id` and the
+// normalized profile `role`. A check on either can never fire for a pending
+// or banned account (their role is a real role), which is exactly how the
+// unread indicators and upload gates silently misbehaved. Comments are
+// stripped first: Navbar documents the old `role === 'pending'` bug in
+// prose, and prose about the bug is not the bug.
+const stripComments = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/^\s*\/\/.*$/gm, '')
+  .replace(/([^:'"`])\/\/[^\n]*/g, '$1');
 const roleStateReads = [];
 const scan = (src, label) => {
+  const code = stripComments(src);
   for (const pseudo of PSEUDO_ROLES) {
-    const re = new RegExp(`\\.?role_id\\s*[!=]==?\\s*['"\`]${pseudo}['"\`]`, 'g');
-    const hits = src.match(re);
-    if (hits) roleStateReads.push(`${label}: ${hits.length} check(s) on role_id === '${pseudo}'`);
+    const re = new RegExp(`\\.?role(?:_id)?\\s*[!=]==?\\s*['"\`]${pseudo}['"\`]`, 'g');
+    const hits = code.match(re);
+    if (hits) roleStateReads.push(`${label}: ${hits.length} check(s) on role === '${pseudo}'`);
   }
 };
 scan(page, 'src/pages/AdminPage.jsx');
 scan(guard, 'src/components/common/ProtectedRoute.jsx');
+
+// Whole-tree sweep (2026-12-13, sandbox Phase A): the pseudo-role-as-role
+// pattern was found in TopicRow, Navbar, TopicReplyComposer, TitleProvider,
+// MainPage, TopicPage, ProfileAccountCard and TopicPostCard — reading the
+// role for an account-state decision. Pin the whole src/ tree so a new
+// occurrence fails here instead of shipping silently.
+const walkSrc = (dir, out = []) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) walkSrc(path, out);
+    else if (/\.(jsx?|tsx?)$/.test(entry.name)) out.push(path);
+  }
+  return out;
+};
+for (const file of walkSrc('src')) {
+  const rel = file.replace(/\\/g, '/');
+  if (rel === 'src/pages/AdminPage.jsx' || rel === 'src/components/common/ProtectedRoute.jsx') continue;
+  const code = stripComments(readFileSync(file, 'utf8'));
+  for (const pseudo of PSEUDO_ROLES) {
+    const re = new RegExp(`\\.?role(?:_id)?\\s*[!=]==?\\s*['"\`]${pseudo}['"\`]`, 'g');
+    const hits = code.match(re);
+    if (hits) roleStateReads.push(`${rel}: ${hits.length} check(s) on role === '${pseudo}'`);
+  }
+}
 for (const r of roleStateReads) {
   failures.push(
     `${r} — account state lives in the status column, so these checks never fire ` +
