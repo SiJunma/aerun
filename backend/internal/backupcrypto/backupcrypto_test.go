@@ -131,3 +131,32 @@ func TestBackupCryptoV1StillDecrypts(t *testing.T) {
 		t.Fatal("v1 roundtrip mismatch")
 	}
 }
+
+// TestKeyIDFingerprint pins the post-fix fingerprint contract: empty
+// passphrase has no fingerprint, the hex form is KeyIDHexLen long, and
+// the slow-KDF fingerprint differs from the legacy fast sha256 one
+// (which must stay available only for recognising pre-fix copies).
+func TestKeyIDFingerprint(t *testing.T) {
+	if got := KeyIDHex(""); got != "" {
+		t.Fatalf("KeyIDHex(\"\") = %q, want \"\"", got)
+	}
+	if got := LegacyKeyIDHex(""); got != "" {
+		t.Fatalf("LegacyKeyIDHex(\"\") = %q, want \"\"", got)
+	}
+	if KeyID("") != nil {
+		t.Fatal("KeyID(\"\") must be nil")
+	}
+	hexID := KeyIDHex("test-passphrase-123")
+	if len(hexID) != KeyIDHexLen || KeyIDHexLen != 16 {
+		t.Fatalf("KeyIDHex length = %d (KeyIDHexLen %d), want 16", len(hexID), KeyIDHexLen)
+	}
+	if hexID == LegacyKeyIDHex("test-passphrase-123") {
+		t.Fatal("slow-KDF fingerprint must differ from the legacy sha256 fingerprint")
+	}
+	if len(LegacyKeyIDHex("test-passphrase-123")) != KeyIDHexLen {
+		t.Fatal("legacy fingerprint must have the same hex length (object-name shape unchanged)")
+	}
+	if KeyIDHex("test-passphrase-123") != hexID {
+		t.Fatal("fingerprint must be deterministic for the same passphrase")
+	}
+}

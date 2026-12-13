@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CheckCircle2, AlertTriangle, ArrowRight, CloudUpload } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
@@ -8,7 +8,8 @@ import ForumSpinner from '../components/common/ForumSpinner';
 import { exchangeCloudOAuth } from '../api/backups';
 
 // OAuth landing page for offsite backup destinations (phase 6 fix
-// P0-2). The provider redirects the BROWSER here with ?code&state —
+// P0-2). The provider redirects the BROWSER here with ?code&state
+// (or ?error=… when consent is denied/failed) —
 // a redirect cannot carry an Authorization header, which is why the
 // token swap itself lives behind the authenticated exchange endpoint
 // and this page only forwards what it received. Route /auth/* is
@@ -29,12 +30,43 @@ const BackupCloudOAuthPage = () => {
   const providerFromState = stateParts.length === 3 ? stateParts[0] : '';
   const state = stateParts.length === 3 ? stateParts[1] : rawState;
   const providerFromQuery = providerFromState || params.get('provider') || '';
+  // A denied/failed consent comes back as ?error=… (e.g. access_denied,
+  // usually with error_description) and NO code. That is a provider
+  // answer, not a malformed link: say so honestly and never attempt an
+  // exchange. Length-capped — both values are provider/URL supplied
+  // text rendered back to the admin.
+  const providerError = (params.get('error') || '').slice(0, 100);
+  const providerErrorDescription = (params.get('error_description') || '').slice(0, 300);
+  const providerErrorMessage = !providerError
+    ? null
+    : providerError === 'access_denied'
+      ? t('admin.backups.cloud_oauth_provider_denied')
+      : providerErrorDescription
+        ? t('admin.backups.cloud_oauth_provider_error_detail', {
+          error: providerError,
+          description: providerErrorDescription,
+        })
+        : t('admin.backups.cloud_oauth_provider_error', { error: providerError });
 
-  const [loading, setLoading] = useState(Boolean(code && state));
+  const [loading, setLoading] = useState(Boolean(!providerError && code && state));
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState(() =>
-    code && state ? null : t('admin.backups.cloud_oauth_missing_params')
+    providerErrorMessage
+    || (code && state ? null : t('admin.backups.cloud_oauth_missing_params'))
   );
+
+  // code/state (and any error detail) have been read into memory above;
+  // scrub them from the address bar and this history entry before paint
+  // so they cannot leak via a copied URL, a screenshot, or Back. A raw
+  // replaceState, not a router navigation: the router location keeps
+  // the params this render already captured, and history.state (the
+  // router's own entry state) is preserved. The fragment goes too —
+  // this page uses none, and OAuth errors can ride in it.
+  useLayoutEffect(() => {
+    if (window.location.search || window.location.hash) {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
+  }, []);
 
   useEffect(() => {
     setPageTitle(t('admin.backups.cloud_oauth_page_title'));
@@ -45,7 +77,7 @@ const BackupCloudOAuthPage = () => {
   const exchangeStartedRef = useRef(false);
 
   useEffect(() => {
-    if (!code || !state || exchangeStartedRef.current) return undefined;
+    if (providerError || !code || !state || exchangeStartedRef.current) return undefined;
     exchangeStartedRef.current = true;
     let alive = true;
     exchangeCloudOAuth({ provider: providerFromQuery, code, state })
@@ -65,7 +97,7 @@ const BackupCloudOAuthPage = () => {
     return () => {
       alive = false;
     };
-  }, [code, state, providerFromQuery, t]);
+  }, [providerError, code, state, providerFromQuery, t]);
 
   return (
     <GateFormShell page="confirm" variant="--lg">

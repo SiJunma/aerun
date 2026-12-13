@@ -17,8 +17,11 @@ package pocketbase
 //     the .tgz itself -- an archive cannot carry its own hash. The .tgz
 //     size is read from the filesystem, never trusted from the manifest.
 //   - size_bytes is the writer's own measurement, fixed-pointed during
-//     the build so it equals the finished archive; readers ignore it
-//     for anything but display of the writer's claim.
+//     the build so it equals (or, when the compressed size jitters by
+//     a few bytes with the digit bytes themselves, nearly equals --
+//     see backupManifestSizeTolerance) the finished archive; readers
+//     ignore it for anything but display of the writer's claim and
+//     take the real size from the filesystem.
 //
 // Access is chief-admin only: every route here is bound with
 // requireRoot, which refuses non-root callers with 403 on the server.
@@ -627,7 +630,11 @@ func writeBackupArchive(stageDir string, man *backupManifest, destPath string) e
 	// A fixed 4096-byte manifest removes the variable entirely.
 	// Trailing spaces are legal JSON whitespace for every reader.
 	const manifestPaddedSize = 4096
-	for len(raw) < manifestPaddedSize-1 {
+	target := manifestPaddedSize
+	for len(raw) >= target {
+		target += manifestPaddedSize
+	}
+	for len(raw) < target-1 {
 		raw = append(raw, ' ')
 	}
 	raw = append(raw, '\n')
@@ -713,6 +720,65 @@ func writeBackupArchive(stageDir string, man *backupManifest, destPath string) e
 	return finish(nil)
 }
 
+// backupManifestSizeTolerance bounds |manifest.size_bytes - actual
+// archive size| that verifyBackupArchive accepts. An exact fixed
+// point is not always reachable: even with the manifest padded to a
+// fixed length, changing the size_bytes DIGITS changes the gzip
+// stream, so the compressed size can jitter by a few bytes and the
+// iteration oscillates between two neighbouring sizes forever
+// ("backup size did not converge" -- creation must never fail on
+// that). 64 bytes is far above the observed jitter (single digits,
+// plus a compressed 4096-space padding block if a boundary is
+// crossed) and far below any truncation worth catching; the real
+// size is always read from the filesystem, never from the manifest.
+const backupManifestSizeTolerance = 64
+
+// writeBackupArchiveConverged writes the archive, iterating
+// man.SizeBytes toward the actual file size. It NEVER fails on
+// non-convergence: after 8 passes it keeps the best pass (smallest
+// |claim - actual|; rebuilt once if it was not the last, which
+// reproduces it exactly -- normalized mtimes, sorted entries and a
+// fixed-length manifest make the build deterministic) and accepts a
+// claim within backupManifestSizeTolerance of the truth, which
+// verifyBackupArchive tolerates for the reason documented there.
+func writeBackupArchiveConverged(stageDir string, man *backupManifest, destPath string) error {
+	bestDelta := int64(-1)
+	var bestClaim, lastClaim, lastDelta int64
+	for pass := 0; pass < 8; pass++ {
+		if err := writeBackupArchive(stageDir, man, destPath); err != nil {
+			return err
+		}
+		info, err := os.Stat(destPath)
+		if err != nil {
+			return err
+		}
+		lastClaim = man.SizeBytes
+		lastDelta = man.SizeBytes - info.Size()
+		if lastDelta < 0 {
+			lastDelta = -lastDelta
+		}
+		if lastDelta == 0 {
+			return nil
+		}
+		if bestDelta < 0 || lastDelta < bestDelta {
+			bestDelta = lastDelta
+			bestClaim = man.SizeBytes
+		}
+		man.SizeBytes = info.Size()
+	}
+	if lastDelta != bestDelta {
+		man.SizeBytes = bestClaim
+		if err := writeBackupArchive(stageDir, man, destPath); err != nil {
+			return err
+		}
+	} else {
+		// The archive on disk already carries a best claim; undo
+		// the loop's final SizeBytes advance so man matches it.
+		man.SizeBytes = lastClaim
+	}
+	return nil
+}
+
 // verifyBackupArchive re-reads a finished archive: tar must parse,
 // manifest.json must be present and carry a content hash, and
 // pb_data/data.db must be non-empty. This is the gate that turns
@@ -769,6 +835,23 @@ func verifyBackupArchive(path string) error {
 	}
 	if strings.TrimSpace(man.SHA256) == "" {
 		return fmt.Errorf("manifest.json carries no content hash")
+	}
+	// size_bytes is the writer's claim, not truth (readers use the
+	// filesystem), and an exact fixed point is not always reachable
+	// -- see backupManifestSizeTolerance. A claim within tolerance
+	// passes; 0 means the writer made no claim (legacy archives) and
+	// also passes; anything further off means the manifest does not
+	// describe this file.
+	if man.SizeBytes > 0 {
+		if info, err := f.Stat(); err == nil {
+			delta := man.SizeBytes - info.Size()
+			if delta < 0 {
+				delta = -delta
+			}
+			if delta > backupManifestSizeTolerance {
+				return fmt.Errorf("manifest size_bytes %d differs from archive size %d by more than %d bytes", man.SizeBytes, info.Size(), backupManifestSizeTolerance)
+			}
+		}
 	}
 	return nil
 }
@@ -843,27 +926,12 @@ func buildBackupArchive(app core.App, source string, now time.Time) (string, err
 	}
 	tmpDest := dest + ".tmp"
 	// Fixed-point size_bytes: the manifest lives inside the archive, so
-	// its size field changes the archive it describes. With normalized
-	// mtimes and sorted entries the build is deterministic, and the
-	// digit count of size_bytes stabilizes within a couple of passes.
-	for pass := 0; pass < 8; pass++ {
-		if err := writeBackupArchive(stageDir, man, tmpDest); err != nil {
-			os.Remove(tmpDest)
-			return "", err
-		}
-		info, err := os.Stat(tmpDest)
-		if err != nil {
-			os.Remove(tmpDest)
-			return "", err
-		}
-		if man.SizeBytes == info.Size() {
-			break
-		}
-		man.SizeBytes = info.Size()
-		if pass == 7 {
-			os.Remove(tmpDest)
-			return "", fmt.Errorf("backup size did not converge")
-		}
+	// its size field changes the archive it describes. Exact
+	// convergence is best-effort, never a creation failure -- see
+	// writeBackupArchiveConverged / backupManifestSizeTolerance.
+	if err := writeBackupArchiveConverged(stageDir, man, tmpDest); err != nil {
+		os.Remove(tmpDest)
+		return "", err
 	}
 	if err := verifyBackupArchive(tmpDest); err != nil {
 		os.Remove(tmpDest)

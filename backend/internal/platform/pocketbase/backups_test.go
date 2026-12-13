@@ -276,8 +276,8 @@ func TestBackupCreateListDownloadDelete(t *testing.T) {
 	if mstatus != "ok" || man == nil {
 		t.Fatalf("manifest status %q", mstatus)
 	}
-	if man.SizeBytes != info.Size() {
-		t.Fatalf("manifest size_bytes %d != file size %d", man.SizeBytes, info.Size())
+	if delta := man.SizeBytes - info.Size(); delta > backupManifestSizeTolerance || delta < -backupManifestSizeTolerance {
+		t.Fatalf("manifest size_bytes %d vs file size %d: outside %d-byte tolerance", man.SizeBytes, info.Size(), backupManifestSizeTolerance)
 	}
 	if man.MigrationHead != currentMigrationHead() {
 		t.Fatalf("manifest head %d != code head %d", man.MigrationHead, currentMigrationHead())
@@ -824,5 +824,70 @@ func TestLastAutoBackupAnchorIgnoresManual(t *testing.T) {
 	write("pb_data-backup-20261212-030000.tgz", backupSourceManual)
 	if got := lastAutoBackupSuccessAt(app); got != "2026-12-05T03:00:00Z" {
 		t.Fatalf("auto anchor = %q, want the auto archive stamp", got)
+	}
+}
+
+// TestWriteBackupArchiveConvergedNeverFails is the regression for
+// "backup size did not converge": across many varying contents the
+// converged writer must always succeed, verify, and leave a
+// size_bytes claim within tolerance of the real file size.
+func TestWriteBackupArchiveConvergedNeverFails(t *testing.T) {
+	for i := 0; i < 30; i++ {
+		dir := t.TempDir()
+		pb := filepath.Join(dir, "pb_data")
+		if err := os.MkdirAll(filepath.Join(pb, "storage"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		// Vary size and compressibility deterministically (LCG bytes
+		// are near-incompressible; the repeated block compresses), so
+		// archive sizes sweep across digit boundaries.
+		size := 997 + i*613
+		data := make([]byte, size)
+		seed := uint32(12345 + i*999)
+		for j := range data {
+			seed = seed*1664525 + 1013904223
+			data[j] = byte(seed >> 24)
+		}
+		if i%3 == 0 {
+			for j := range data {
+				data[j] = byte('a' + j%7)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(pb, "data.db"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pb, "storage", "note.txt"), []byte(strings.Repeat("x", i*37)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		hash, _, err := contentHashDir(pb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		man := &backupManifest{
+			ForumID:       "inst-test",
+			CreatedAt:     "2026-12-13T03:00:00Z",
+			CreatedBy:     backupSourceManual,
+			SHA256:        hash,
+			MigrationHead: currentMigrationHead(),
+		}
+		out := filepath.Join(dir, "out.tgz")
+		if err := writeBackupArchiveConverged(dir, man, out); err != nil {
+			t.Fatalf("iteration %d: converged write failed: %v", i, err)
+		}
+		info, err := os.Stat(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if delta := man.SizeBytes - info.Size(); delta > backupManifestSizeTolerance || delta < -backupManifestSizeTolerance {
+			t.Fatalf("iteration %d: size_bytes claim %d vs actual %d outside tolerance", i, man.SizeBytes, info.Size())
+		}
+		if err := verifyBackupArchive(out); err != nil {
+			t.Fatalf("iteration %d: verify failed: %v", i, err)
+		}
+		// The manifest inside the archive must carry the same claim.
+		got, status := readBackupManifest(out)
+		if status != "ok" || got == nil || got.SizeBytes != man.SizeBytes {
+			t.Fatalf("iteration %d: in-archive manifest claim mismatch (status %q)", i, status)
+		}
 	}
 }

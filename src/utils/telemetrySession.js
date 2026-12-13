@@ -68,6 +68,38 @@ let lastSentPath = null;
 let lastSentUserId = null;
 let lastSentTime = 0;
 
+// The cloud-backup OAuth callback lands with single-use secrets in the
+// query (?code&state, or ?error&error_description on denial). Visit
+// telemetry stores entry_path (and the referrer) server-side, where the
+// admin visits dashboard renders it back — a recorded code/state would
+// outlive the exchange in plain sight. So: on the callback path the
+// whole query (and fragment) is dropped, and on every other path the
+// code/state parameters are stripped while the rest of the query is
+// kept exactly as-is, so ordinary telemetry (tabs, pagination, …) is
+// unchanged. Applied in App.jsx where pathname+search is assembled and
+// again here at the sink, so no caller can record them by accident.
+const OAUTH_CALLBACK_PATH = '/auth/backup-cloud-oauth';
+const SENSITIVE_QUERY_PARAMS = ['code', 'state'];
+
+export function redactTelemetryEntryPath(entryPath) {
+  if (!entryPath || typeof entryPath !== 'string') return entryPath;
+  const hashIndex = entryPath.indexOf('#');
+  const beforeHash = hashIndex === -1 ? entryPath : entryPath.slice(0, hashIndex);
+  const hash = hashIndex === -1 ? '' : entryPath.slice(hashIndex);
+  const queryIndex = beforeHash.indexOf('?');
+  const path = queryIndex === -1 ? beforeHash : beforeHash.slice(0, queryIndex);
+  // endsWith also covers an absolute referrer URL for the callback.
+  if (path === OAUTH_CALLBACK_PATH || path.endsWith(OAUTH_CALLBACK_PATH)) {
+    return path;
+  }
+  if (queryIndex === -1) return entryPath;
+  const params = new URLSearchParams(beforeHash.slice(queryIndex + 1));
+  if (!SENSITIVE_QUERY_PARAMS.some((name) => params.has(name))) return entryPath;
+  SENSITIVE_QUERY_PARAMS.forEach((name) => params.delete(name));
+  const query = params.toString();
+  return query ? `${path}?${query}${hash}` : `${path}${hash}`;
+}
+
 /**
  * Sends a visit telemetry ping to the backend.
  * Protected against duplicate ping spam within 5 seconds on the same (path, userId).
@@ -75,9 +107,11 @@ let lastSentTime = 0;
 export async function sendTelemetryVisit(options = {}) {
   if (typeof window === 'undefined') return;
 
-  const entryPath = options.entryPath || window.location.pathname || '/';
+  const entryPath = redactTelemetryEntryPath(
+    options.entryPath || window.location.pathname || '/'
+  );
   const userId = options.userId || '';
-  const referrer = options.referrer || document.referrer || '';
+  const referrer = redactTelemetryEntryPath(options.referrer || document.referrer || '');
   const now = Date.now();
 
   if (lastSentPath === entryPath && lastSentUserId === userId && now - lastSentTime < 5000) {

@@ -32,7 +32,7 @@ import ForumBackground from './components/layout/ForumBackground';
 import UnsentReplyNotice from './components/common/UnsentReplyNotice';
 import PwaManifestLink from './components/PwaManifestLink';
 import RealtimeStatusBanner from './components/common/RealtimeStatusBanner';
-import { sendTelemetryVisit } from './utils/telemetrySession';
+import { sendTelemetryVisit, redactTelemetryEntryPath } from './utils/telemetrySession';
 
 /**
  * ActivityTracker — records every route change as user activity and sends visit telemetry.
@@ -48,7 +48,9 @@ const ActivityTracker = () => {
     // sends nothing — no telemetry row, no activity beat.
     if (gateMode === true) return;
     sendTelemetryVisit({
-      entryPath: location.pathname + location.search,
+      // Never record OAuth code/state: the backup-cloud callback query
+      // is dropped whole, code/state params are stripped elsewhere.
+      entryPath: redactTelemetryEntryPath(location.pathname + location.search),
       userId: user?.uid || '',
     });
     if (!mountedRef.current) {

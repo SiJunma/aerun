@@ -13,9 +13,19 @@
 //	  base_nonce 12 bytes  random per archive (chunk nonces derive from it)
 //
 // "AERBENC2" is identical plus an 8-byte key-id fingerprint right after
-// the version byte (the first 8 hex chars of sha256(passphrase), raw
-// bytes): which key encrypted this copy is visible next to the copy
-// itself, so a rotated passphrase never silently orphans archives.
+// the version byte: which key encrypted this copy is visible next to
+// the copy itself, so a rotated passphrase never silently orphans
+// archives. The fingerprint is PBKDF2-HMAC-SHA256(passphrase, fixed
+// domain salt, DefaultIterations, 8 bytes) -- deliberately as expensive
+// to compute as deriving the encryption key, so the fingerprint (also
+// shown in cloud object names) is NOT an offline passphrase verifier:
+// guessing a passphrase against it costs the full KDF work factor per
+// guess, exactly like guessing against the archive itself. (The first
+// v2 writers used sha256(passphrase)[:8], a fast unsalted verifier;
+// archives written by them carry that old fingerprint in the header
+// and in their object names. Decrypt skips the fingerprint field
+// entirely, so old and new v2 archives decrypt identically; see
+// LegacyKeyIDHex for recognising pre-fix object names.)
 // Decrypt accepts both magics; Encrypt writes v2.
 //
 //	body: the plaintext cut into 1 MiB chunks; chunk i is sealed with
@@ -70,6 +80,12 @@ const (
 	// PBKDF2-HMAC-SHA256. Decryption honours the count in the header,
 	// so raising this later never orphans old archives.
 	DefaultIterations uint32 = 600_000
+	// KeyIDHexLen is the length of KeyIDHex/LegacyKeyIDHex output
+	// (keyIDLen bytes hex-encoded). Single source of truth for every
+	// place that embeds or matches the fingerprint (object names,
+	// retention patterns): hardcoding a different length there once
+	// made retention blind to every fingerprinted object.
+	KeyIDHexLen = 2 * keyIDLen
 	// MinPassphraseLength is the floor the admin handlers enforce. The
 	// passphrase is the only thing between a stolen cloud copy and the
 	// whole forum database, so a short one is refused at save time.
@@ -100,19 +116,49 @@ var (
 	ErrUnsupportedVersion = errors.New("backupcrypto: unsupported encrypted backup version")
 )
 
-// KeyID is the passphrase fingerprint stored in v2 headers: the first
-// 8 bytes of sha256(passphrase). It identifies the KEY, not the
-// archive — knowing it must never help decrypt anything.
+// keyIDSalt domain-separates the fingerprint derivation from the
+// archive key derivation (which uses a random per-archive salt), so
+// the fingerprint can never be (part of) an encryption key. It is a
+// fixed public constant: the offline-guessing cost comes from the
+// iteration count, not from salt secrecy.
+const keyIDSalt = "aerun-backup-key-id-v2"
+
+// KeyID is the passphrase fingerprint stored in v2 headers and cloud
+// object names: PBKDF2-HMAC-SHA256(passphrase, keyIDSalt,
+// DefaultIterations) truncated to keyIDLen bytes. It identifies the
+// KEY, not the archive. The full KDF work factor is the point: a
+// fingerprint visible in a bucket listing must not let an attacker
+// test passphrase guesses faster than attacking the archive itself
+// (the pre-fix sha256 fingerprint did exactly that). Empty passphrase
+// has no fingerprint and yields nil.
 func KeyID(passphrase string) []byte {
-	sum := sha256.Sum256([]byte(passphrase))
-	out := make([]byte, keyIDLen)
-	copy(out, sum[:keyIDLen])
-	return out
+	if passphrase == "" {
+		return nil
+	}
+	return pbkdf2.Key([]byte(passphrase), []byte(keyIDSalt), int(DefaultIterations), keyIDLen, sha256.New)
 }
 
-// KeyIDHex is KeyID rendered for object names and logs (8 hex chars).
+// KeyIDHex is KeyID rendered for object names and logs (KeyIDHexLen
+// hex chars). Empty passphrase renders as "" (no fingerprint suffix).
 func KeyIDHex(passphrase string) string {
+	if passphrase == "" {
+		return ""
+	}
 	return hex.EncodeToString(KeyID(passphrase))
+}
+
+// LegacyKeyIDHex is the PRE-FIX fingerprint, sha256(passphrase)[:8]
+// hex-encoded. It exists ONLY so delete/backfill can still recognise
+// cloud copies uploaded before the fingerprint became a slow KDF
+// output (their object names carry this value). Never use it for new
+// archives or names: as a fast unsalted hash it is an offline
+// passphrase verifier. Empty passphrase renders as "".
+func LegacyKeyIDHex(passphrase string) string {
+	if passphrase == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(passphrase))
+	return hex.EncodeToString(sum[:keyIDLen])
 }
 
 // deriveKey runs PBKDF2-HMAC-SHA256(passphrase, salt) -> AES-256 key.

@@ -345,9 +345,15 @@ try:
         mpath = os.path.join(stage, "manifest.json")
         with open(mpath, "w", encoding="utf-8") as f:
             text = json.dumps(m, indent=2, sort_keys=True)
-            # Fixed-block padding: size_bytes digit changes must not
-            # change manifest length (fixed-point oscillation).
-            text += " " * (2047 - len(text) % 2048)
+            # Fixed 4096-byte manifest (parity with the Go writer):
+            # size_bytes digit changes must not change manifest
+            # length, or the fixed-point loop can oscillate at a
+            # digit/block boundary. Longer manifests pad to the next
+            # 4096 multiple. Trailing spaces are legal JSON whitespace.
+            target = 4096
+            while len(text) >= target:
+                target += 4096
+            text += " " * (target - 1 - len(text))
             f.write(text + "\n")
         tmp = dest + ".tmp"
         entries = []
@@ -367,21 +373,41 @@ try:
                     tar.addfile(ti, fh)
         return tmp
 
-    tmp = build(manifest)
-    size = os.path.getsize(tmp)
+    # Fixed-point size_bytes, best-effort (parity with the Go writer):
+    # even at a fixed manifest length the compressed size can jitter
+    # by a few bytes with the digit bytes themselves, so an exact
+    # fixed point is not always reachable and creation must never
+    # fail on that. Keep the best pass (smallest |claim - actual|,
+    # rebuilt once if it was not the last); the backend verify
+    # accepts a claim within 64 bytes and always reads the real size
+    # from the filesystem.
+    best_delta = None
+    best_claim = last_claim = last_delta = None
+    tmp = size = None
     for _ in range(8):
-        if manifest["size_bytes"] == size:
-            break
-        manifest["size_bytes"] = size
         tmp = build(manifest)
         size = os.path.getsize(tmp)
+        last_claim = manifest["size_bytes"]
+        last_delta = abs(last_claim - size)
+        if last_delta == 0:
+            break
+        if best_delta is None or last_delta < best_delta:
+            best_delta, best_claim = last_delta, last_claim
+        manifest["size_bytes"] = size
+    else:
+        if last_delta != best_delta:
+            manifest["size_bytes"] = best_claim
+            tmp = build(manifest)
+            size = os.path.getsize(tmp)
+        else:
+            manifest["size_bytes"] = last_claim
     with tarfile.open(tmp, "r:gz") as tar:
         names = tar.getnames()
         assert "manifest.json" in names, "manifest.json missing from archive"
         assert "pb_data/data.db" in names, "pb_data/data.db missing"
         got = json.load(tar.extractfile("manifest.json"))
         assert got["sha256"] == manifest["sha256"], "manifest sha256 mismatch"
-        assert got["size_bytes"] == size, "manifest size_bytes mismatch"
+        assert abs(got["size_bytes"] - size) <= 64, "manifest size_bytes mismatch"
         assert tar.getmember("pb_data/data.db").size > 0, "data.db empty"
     os.replace(tmp, dest)
     os.chmod(dest, 0o600)
