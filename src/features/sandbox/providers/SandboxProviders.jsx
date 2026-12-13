@@ -225,7 +225,7 @@ export const makeMockAuth = ({
     pendingEmail: '',
     isPendingApproval: Boolean(user && status === 'pending'),
     canPostGlobally,
-    logout: noopAsync('auth.logout'),
+    logout: noopAsync('auth.signOut'),
     updateSettings: noopAsync('auth.updateSettings'),
     updateProfile: noopAsync('auth.updateProfile'),
     applyOwnAvatarUrl: noop('auth.applyOwnAvatarUrl'),

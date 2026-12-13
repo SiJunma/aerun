@@ -43,6 +43,7 @@ const SandboxSidebar = ({ stories, activeStoryId, onSelectStory }) => {
         <div className="ui-search-field">
           <Search size={15} className="ui-search-field__icon" aria-hidden="true" />
           <input
+            id="asb-story-search"
             type="search"
             className="ui-form__control"
             value={query}
