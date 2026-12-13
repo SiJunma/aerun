@@ -6,3 +6,23 @@ export const VIEWPORT_PRESETS = [
 ];
 
 export const DEFAULT_VIEWPORT_ID = 'desktop';
+
+export const SANDBOX_ROLES = [
+  { id: 'root', labelKey: 'sandbox.role_root' },
+  { id: 'admin', labelKey: 'sandbox.role_admin' },
+  { id: 'moderator', labelKey: 'sandbox.role_moderator' },
+  { id: 'player', labelKey: 'sandbox.role_player' },
+  { id: 'spectator', labelKey: 'sandbox.role_spectator' },
+  { id: 'guest', labelKey: 'sandbox.role_guest' },
+];
+
+export const SANDBOX_STATUSES = [
+  { id: 'active', labelKey: 'sandbox.status_active_account' },
+  { id: 'pending', labelKey: 'sandbox.status_pending_account' },
+  { id: 'banned', labelKey: 'sandbox.status_banned_account' },
+];
+
+export const SANDBOX_LANGUAGES = [
+  { id: 'ru', label: 'RU' },
+  { id: 'en', label: 'EN' },
+];

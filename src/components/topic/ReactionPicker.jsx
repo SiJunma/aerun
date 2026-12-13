@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom';
 import { Clock, RefreshCw, Search, X } from 'lucide-react';
 import { useReactions } from '../../contexts/ReactionsProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import { usePortalTarget } from '../../contexts/PortalTargetContext';
 import Button from '../common/Button';
 import ForumSpinner from '../common/ForumSpinner';
 
@@ -50,33 +51,35 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
   const searchInputRef = useRef(null);
   const bodyRef = useRef(null);
   const sentinelRef = useRef(null);
+  const portalTarget = usePortalTarget();
 
   useLayoutEffect(() => {
     const pop = popoverRef.current;
     const anchor = anchorRef?.current;
     if (!pop || !anchor) return;
+    const targetWin = portalTarget?.ownerDocument?.defaultView || window;
 
     const updatePosition = () => {
-      if (window.innerWidth < 640) {
+      if (targetWin.innerWidth < 640) {
         pop.style.removeProperty('--reaction-picker-top');
         pop.style.removeProperty('--reaction-picker-left');
         return;
       }
       const rect = anchor.getBoundingClientRect();
-      const popWidth = Math.min(340, window.innerWidth - 16);
-      const popHeight = Math.min(380, window.innerHeight - 16);
+      const popWidth = Math.min(340, targetWin.innerWidth - 16);
+      const popHeight = Math.min(380, targetWin.innerHeight - 16);
       const margin = 8;
 
       let left = rect.left;
-      if (left + popWidth > window.innerWidth - margin) {
-        left = window.innerWidth - popWidth - margin;
+      if (left + popWidth > targetWin.innerWidth - margin) {
+        left = targetWin.innerWidth - popWidth - margin;
       }
       if (left < margin) left = margin;
 
       let top = rect.bottom + 6;
-      if (top + popHeight > window.innerHeight - margin) {
+      if (top + popHeight > targetWin.innerHeight - margin) {
         const aboveTop = rect.top - popHeight - 6;
-        top = aboveTop >= margin ? aboveTop : Math.max(margin, window.innerHeight - popHeight - margin);
+        top = aboveTop >= margin ? aboveTop : Math.max(margin, targetWin.innerHeight - popHeight - margin);
       }
 
       pop.style.setProperty('--reaction-picker-top', `${Math.round(top)}px`);
@@ -84,21 +87,23 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
     };
 
     updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    targetWin.addEventListener('resize', updatePosition);
+    targetWin.addEventListener('scroll', updatePosition, true);
     return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      targetWin.removeEventListener('resize', updatePosition);
+      targetWin.removeEventListener('scroll', updatePosition, true);
     };
-  }, [anchorRef]);
+  }, [anchorRef, portalTarget]);
 
   useEffect(() => {
-    if (window.innerWidth >= 640) {
+    const targetWin = portalTarget?.ownerDocument?.defaultView || window;
+    if (targetWin.innerWidth >= 640) {
       searchInputRef.current?.focus();
     }
-  }, []);
+  }, [portalTarget]);
 
   useEffect(() => {
+    const targetDoc = portalTarget?.ownerDocument || document;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -111,15 +116,15 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
       if (pop?.contains(e.target) || anchor?.contains(e.target)) return;
       onClose?.();
     };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown, { passive: true });
+    targetDoc.addEventListener('keydown', onKeyDown);
+    targetDoc.addEventListener('mousedown', onPointerDown);
+    targetDoc.addEventListener('touchstart', onPointerDown, { passive: true });
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
+      targetDoc.removeEventListener('keydown', onKeyDown);
+      targetDoc.removeEventListener('mousedown', onPointerDown);
+      targetDoc.removeEventListener('touchstart', onPointerDown);
     };
-  }, [anchorRef, onClose]);
+  }, [anchorRef, onClose, portalTarget]);
 
   const recentItems = useMemo(
     () => recentKeys.map((k) => reactionsByKey[k]).filter(Boolean),
@@ -226,6 +231,7 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
     </div>
   );
 
+  if (!portalTarget) return null;
   return ReactDOM.createPortal(
     <div className="reaction-picker-backdrop" role="presentation">
       <div
@@ -362,7 +368,7 @@ const ReactionPicker = ({ anchorRef, onSelect, onClose }) => {
         </div>
       </div>
     </div>,
-    document.body
+    portalTarget
   );
 };
 

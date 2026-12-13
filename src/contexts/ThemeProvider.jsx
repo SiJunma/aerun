@@ -6,7 +6,7 @@ import { resolveDesignBaseTheme } from '../api/designs';
 import { makeStorageKey } from '../utils/storageScope';
 import { isThemeChoiceAllowed, parseForceVersion, planGuestThemeAdoption, resolveGuestThemeAfterSignOut } from '../utils/designForce';
 
-const ThemeContext = createContext();
+export const ThemeContext = createContext();
 
 const BUILTIN_THEMES = ['dark', 'light', 'neutral'];
 

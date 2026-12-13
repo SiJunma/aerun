@@ -36,7 +36,7 @@ import { planGuestThemeAdoption } from '../utils/designForce';
 import { clearAllCodePreviews } from '../utils/codePreview';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
-const AuthContext = createContext();
+export const AuthContext = createContext();
 const FORUM_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
 
 export const useAuth = () => useContext(AuthContext);

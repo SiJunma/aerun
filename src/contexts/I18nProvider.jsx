@@ -10,7 +10,7 @@ import {
 import { useAuth } from './AuthProvider';
 import { makeStorageKey } from '../utils/storageScope';
 
-const I18nContext = createContext();
+export const I18nContext = createContext();
 
 export const useI18n = () => {
   const context = useContext(I18nContext);

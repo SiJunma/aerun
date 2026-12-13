@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { usePortalTarget } from '../../contexts/PortalTargetContext';
 
 // ── Nested-modal stack ────────────────────────────────────────────────────────
 // Every OPEN ForumModal registers here. The stack is what makes nesting safe:
@@ -14,10 +15,10 @@ import { createPortal } from 'react-dom';
 const modalStack = [];
 const MODAL_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-function releaseBodyLockIfLast() {
-  if (modalStack.length > 0) return;
-  document.body.style.overflow = '';
-  document.body.classList.remove('overflow-hidden');
+function releaseBodyLockIfLast(targetBody = document.body) {
+  if (modalStack.length > 0 || !targetBody) return;
+  targetBody.style.overflow = '';
+  targetBody.classList.remove('overflow-hidden');
 }
 
 /**
@@ -88,6 +89,7 @@ const ForumModal = ({
 }) => {
   const dialogRef = useRef(null);
   const restoreFocusRef = useRef(null);
+  const portalTarget = usePortalTarget();
   // Unique identity of THIS instance in the module stack (see top of file);
   // a lazy state initializer keeps the object stable for the component's
   // whole lifetime without touching a ref during render.
@@ -114,10 +116,12 @@ const ForumModal = ({
   useEffect(() => {
     if (!show) return undefined;
     const entry = stackEntry;
+    const targetDoc = dialogRef.current?.ownerDocument || document;
+    const targetBody = targetDoc.body;
     modalStack.push(entry);
-    restoreFocusRef.current = document.activeElement;
-    document.body.classList.add('overflow-hidden');
-    document.body.style.overflow = 'hidden';
+    restoreFocusRef.current = targetDoc.activeElement;
+    targetBody?.classList.add('overflow-hidden');
+    if (targetBody) targetBody.style.overflow = 'hidden';
     dialogRef.current?.focus({ preventScroll: true });
 
     const onKey = (e) => {
@@ -143,7 +147,7 @@ const ForumModal = ({
         }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        const active = document.activeElement;
+        const active = targetDoc.activeElement;
         if (e.shiftKey && (active === first || active === dialogRef.current)) {
           e.preventDefault();
           last.focus({ preventScroll: true });
@@ -153,12 +157,12 @@ const ForumModal = ({
         }
       }
     };
-    document.addEventListener('keydown', onKey);
+    targetDoc.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('keydown', onKey);
+      targetDoc.removeEventListener('keydown', onKey);
       const idx = modalStack.indexOf(entry);
       if (idx !== -1) modalStack.splice(idx, 1);
-      releaseBodyLockIfLast();
+      releaseBodyLockIfLast(targetBody);
       const restore = restoreFocusRef.current;
       if (restore && typeof restore.focus === 'function') {
         try { restore.focus({ preventScroll: true }); } catch { /* detached */ }
@@ -240,7 +244,8 @@ const ForumModal = ({
     </div>
   );
 
-  return createPortal(dialog, document.body);
+  if (!portalTarget) return null;
+  return createPortal(dialog, portalTarget);
 };
 
 export default ForumModal;

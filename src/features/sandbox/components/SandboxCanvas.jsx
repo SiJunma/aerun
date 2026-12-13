@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MemoryRouter } from 'react-router-dom';
 import { resolveDesignBaseTheme } from '../../../api/designs';
 import { useI18n } from '../../../contexts/I18nProvider';
+import { PortalTargetProvider } from '../../../contexts/PortalTargetContext';
 
 const INITIAL_SRCDOC = '<!doctype html><html><head></head><body><div id="root"></div></body></html>';
 
@@ -283,8 +284,12 @@ const SandboxCanvas = ({
           onLoad={initIframeDocument}
           className="asb-canvas__iframe"
         />
-        {mountNode && createPortal(
-          <MemoryRouter>{children}</MemoryRouter>,
+        {mountNode && canvasDoc?.body && createPortal(
+          <MemoryRouter>
+            <PortalTargetProvider target={canvasDoc.body}>
+              {children}
+            </PortalTargetProvider>
+          </MemoryRouter>,
           mountNode
         )}
       </div>

@@ -5,6 +5,7 @@ import { MessageSquare } from 'lucide-react';
 import { fetchPostVoters } from '../../api/reputation';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import { usePortalTarget } from '../../contexts/PortalTargetContext';
 
 /**
  * ReputationHoverPreview
@@ -31,6 +32,7 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
   const triggerRef = useRef(null);
   const hideTimeoutRef = useRef(null);
   const showTimeoutRef = useRef(null);
+  const portalTarget = usePortalTarget();
 
   const handleMouseEnter = useCallback(async () => {
     if (disabled) return;
@@ -102,6 +104,7 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
       setAnchor(null);
       return undefined;
     }
+    const targetWin = portalTarget?.ownerDocument?.defaultView || window;
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -110,13 +113,13 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
       setAnchor({ left: rect.left + rect.width / 2, top: place === 'top' ? rect.top : rect.bottom });
     };
     update();
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
+    targetWin.addEventListener('scroll', update, true);
+    targetWin.addEventListener('resize', update);
     return () => {
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
+      targetWin.removeEventListener('scroll', update, true);
+      targetWin.removeEventListener('resize', update);
     };
-  }, [show]);
+  }, [show, portalTarget]);
 
   if (disabled) return children;
 
@@ -216,7 +219,7 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
         {children}
       </span>
 
-      {popover ? createPortal(popover, document.body) : null}
+      {popover && portalTarget ? createPortal(popover, portalTarget) : null}
     </>
   );
 };

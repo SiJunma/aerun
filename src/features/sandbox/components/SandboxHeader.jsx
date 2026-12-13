@@ -4,7 +4,12 @@ import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { resolveDesignBaseTheme } from '../../../api/designs';
-import { VIEWPORT_PRESETS } from '../constants';
+import {
+  VIEWPORT_PRESETS,
+  SANDBOX_ROLES,
+  SANDBOX_STATUSES,
+  SANDBOX_LANGUAGES,
+} from '../constants';
 
 const VIEWPORT_ICONS = {
   fluid: Maximize2,
@@ -16,12 +21,19 @@ const VIEWPORT_ICONS = {
 const SandboxHeader = ({
   card,
   designRef,
+  fixtureSettings,
   viewportId,
   onSelectViewport,
   measuredSize,
+  mockRole,
+  onSelectMockRole,
+  mockStatus,
+  onSelectMockStatus,
+  mockLang,
+  onSelectMockLang,
 }) => {
   const { t } = useI18n();
-  const { settings, hasPermission, PERMISSIONS } = useAuth();
+  const { hasPermission, PERMISSIONS } = useAuth();
 
   const canGoAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS) || hasPermission(PERMISSIONS.MANAGE_DESIGNS);
   const adminHref = card
@@ -34,8 +46,10 @@ const SandboxHeader = ({
     : (measuredSize?.width ? `${measuredSize.width} × ${measuredSize.height} px` : t('sandbox.viewport_fluid'));
 
   const baseThemeKey = card
-    ? (card.isDefaultDesign ? (card.key || 'dark') : resolveDesignBaseTheme(card, settings))
+    ? (card.isDefaultDesign ? (card.key || 'dark') : resolveDesignBaseTheme(card, fixtureSettings))
     : null;
+
+  const isGuest = mockRole === 'guest';
 
   return (
     <header className="asb-header">
@@ -89,25 +103,79 @@ const SandboxHeader = ({
 
       <div className="asb-header__toolbar">
         {card && (
-          <div className="asb-header__group" role="group" aria-label={t('sandbox.viewport_group')}>
-            {VIEWPORT_PRESETS.map((preset) => {
-              const Icon = VIEWPORT_ICONS[preset.id] || Monitor;
-              const isSelected = preset.id === activePreset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className={`ui-btn ui-btn--ghost ui-btn--sm ${isSelected ? 'asb-btn--active' : ''}`}
-                  aria-pressed={isSelected}
-                  onClick={() => onSelectViewport(preset.id)}
+          <>
+            <div className="asb-header__group" role="group" aria-label={t('sandbox.viewport_group')}>
+              {VIEWPORT_PRESETS.map((preset) => {
+                const Icon = VIEWPORT_ICONS[preset.id] || Monitor;
+                const isSelected = preset.id === activePreset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`ui-btn ui-btn--ghost ui-btn--sm ${isSelected ? 'asb-btn--active' : ''}`}
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectViewport(preset.id)}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    <span>{t(preset.labelKey)}</span>
+                  </button>
+                );
+              })}
+              <span className="asb-header__size" aria-live="polite">{sizeText}</span>
+            </div>
+
+            <div className="asb-header__group" role="group" aria-label={t('sandbox.env_group')}>
+              <label className="asb-header__field" htmlFor="asb-mock-role">
+                <span className="asb-header__field-label">{t('sandbox.role_label')}</span>
+                <select
+                  id="asb-mock-role"
+                  className="ui-form__select asb-header__select"
+                  value={mockRole}
+                  onChange={(e) => onSelectMockRole(e.target.value)}
                 >
-                  <Icon size={15} aria-hidden="true" />
-                  <span>{t(preset.labelKey)}</span>
-                </button>
-              );
-            })}
-            <span className="asb-header__size" aria-live="polite">{sizeText}</span>
-          </div>
+                  {SANDBOX_ROLES.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {t(item.labelKey)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="asb-header__field" htmlFor="asb-mock-status">
+                <span className="asb-header__field-label">{t('sandbox.status_label')}</span>
+                <select
+                  id="asb-mock-status"
+                  className="ui-form__select asb-header__select"
+                  value={isGuest ? 'active' : mockStatus}
+                  disabled={isGuest}
+                  onChange={(e) => onSelectMockStatus(e.target.value)}
+                >
+                  {SANDBOX_STATUSES.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {t(item.labelKey)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="asb-header__lang-switch" role="group" aria-label={t('sandbox.lang_label')}>
+                {SANDBOX_LANGUAGES.map((item) => {
+                  const isActiveLang = mockLang === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`ui-btn ui-btn--ghost ui-btn--sm ${isActiveLang ? 'asb-btn--active' : ''}`}
+                      aria-pressed={isActiveLang}
+                      onClick={() => onSelectMockLang(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
         )}
 
         <nav className="asb-header__nav" aria-label={t('sandbox.navigation')}>

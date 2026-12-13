@@ -2,14 +2,16 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { CheckCircle, AlertTriangle, Info, XCircle, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { usePortalTarget } from './PortalTargetContext';
 
-const ToastContext = createContext();
+export const ToastContext = createContext();
 
 export const useToast = () => useContext(ToastContext);
 
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
   const timersRef = useRef(new Map());
+  const portalTarget = usePortalTarget();
 
   // variant: 'success' | 'danger' | 'warning' | 'info'
   const showToast = useCallback((message, variant = 'success', duration = 4000) => {
@@ -83,7 +85,7 @@ export const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      {stack ? createPortal(stack, document.body) : null}
+      {stack && portalTarget ? createPortal(stack, portalTarget) : null}
     </ToastContext.Provider>
   );
 };

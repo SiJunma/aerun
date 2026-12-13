@@ -7,7 +7,7 @@ import { makeStorageKey } from '../utils/storageScope';
 import { isThemeChoiceAllowed, parseForceVersion, shouldForceGuest } from '../utils/designForce';
 import { useCodePreview, previewValueFor, clearCodePreview } from '../utils/codePreview';
 
-const DesignContext = createContext();
+export const DesignContext = createContext();
 
 export const useDesign = () => useContext(DesignContext);
 

@@ -10,6 +10,9 @@ import SandboxHeader from './components/SandboxHeader';
 import SandboxSidebar from './components/SandboxSidebar';
 import SandboxCanvas from './components/SandboxCanvas';
 import SandboxControls from './components/SandboxControls';
+import SandboxStoryOutlet from './components/SandboxStoryOutlet';
+import SandboxProviders from './providers/SandboxProviders';
+import { makeSettingsFixture } from './fixtures/settings';
 import { STORIES, DEFAULT_STORY_ID, findStoryById } from './registry';
 import { VIEWPORT_PRESETS, DEFAULT_VIEWPORT_ID } from './constants';
 import './styles/sandbox.css';
@@ -31,8 +34,8 @@ const getDefaultControlValues = (story) => {
 
 const SandboxPage = () => {
   const { designRef } = useParams();
-  const { user, settings, hasPermission, PERMISSIONS } = useAuth();
-  const { lang, t } = useI18n();
+  const { hasPermission, PERMISSIONS } = useAuth();
+  const { lang: shellLang, t } = useI18n();
   const { setPageTitle } = usePageTitle();
 
   const [card, setCard] = useState(null);
@@ -44,6 +47,12 @@ const SandboxPage = () => {
   const [viewportId, setViewportId] = useState(DEFAULT_VIEWPORT_ID);
   const [measuredSize, setMeasuredSize] = useState(null);
   const [controlsByStory, setControlsByStory] = useState({});
+
+  const [mockRole, setMockRole] = useState('player');
+  const [mockStatus, setMockStatus] = useState('active');
+  const [mockLang, setMockLang] = useState(() => (shellLang === 'en' ? 'en' : 'ru'));
+
+  const fixtureSettings = useMemo(() => makeSettingsFixture('open'), []);
 
   const loadDesign = useCallback(async () => {
     setLoading(true);
@@ -107,19 +116,21 @@ const SandboxPage = () => {
     ? canAccessSandboxCard(card, { hasPermission, PERMISSIONS })
     : true;
 
-  const StoryComponent = activeStory.component;
-  const storyProps = activeStory.getProps
-    ? activeStory.getProps(controlValues, { user, lang, settings })
-    : controlValues;
-
   return (
     <div className="asb-shell">
       <SandboxHeader
         card={card}
         designRef={designRef}
+        fixtureSettings={fixtureSettings}
         viewportId={viewportId}
         onSelectViewport={setViewportId}
         measuredSize={measuredSize}
+        mockRole={mockRole}
+        onSelectMockRole={setMockRole}
+        mockStatus={mockStatus}
+        onSelectMockStatus={setMockStatus}
+        mockLang={mockLang}
+        onSelectMockLang={setMockLang}
       />
 
       {loading ? (
@@ -174,13 +185,26 @@ const SandboxPage = () => {
 
             <SandboxCanvas
               card={card}
-              settings={settings}
+              settings={fixtureSettings}
               storyId={activeStory.id}
               viewport={activeViewport}
               onViewportMeasure={setMeasuredSize}
               onSandboxAction={handleSandboxAction}
             >
-              <StoryComponent {...storyProps} />
+              <SandboxProviders
+                card={card}
+                role={mockRole}
+                status={mockStatus}
+                lang={mockLang}
+                onSelectLang={setMockLang}
+                onAction={handleSandboxAction}
+              >
+                <SandboxStoryOutlet
+                  story={activeStory}
+                  controlValues={controlValues}
+                  onAction={handleSandboxAction}
+                />
+              </SandboxProviders>
             </SandboxCanvas>
 
             <SandboxControls

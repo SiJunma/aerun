@@ -207,6 +207,31 @@
   gap: 0.45rem;
 }
 
+.asb-header__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 14px;
+  color: var(--asb-text-muted);
+}
+
+.asb-header__field-label {
+  white-space: nowrap;
+}
+
+.asb-header__select.ui-form__select {
+  width: auto;
+  min-width: 112px;
+  padding: 0.25rem 0.55rem;
+  font-size: 14px;
+}
+
+.asb-header__lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .asb-header__nav a {
   text-decoration: none;
 }

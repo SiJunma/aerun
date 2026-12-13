@@ -11,7 +11,7 @@ import { useDesign } from './DesignProvider';
 import { subscribeToUnreadCounts } from '../api/dms';
 import { resolveAvatarUrl } from '../api/avatars';
 
-const TitleContext = createContext();
+export const TitleContext = createContext();
 
 export const usePageTitle = () => useContext(TitleContext);
 

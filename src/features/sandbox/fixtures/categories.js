@@ -1,0 +1,105 @@
+import { USERS } from './users';
+
+export const CATEGORY_GROUPS = [
+  {
+    id: 'sbx-group-rp',
+    title: { en: 'Roleplay Realms', ru: 'Игровые миры' },
+    order: 1,
+  },
+  {
+    id: 'sbx-group-ooc',
+    title: { en: 'Out of Character', ru: 'Внеигровые разделы' },
+    order: 2,
+  },
+];
+
+export const CATEGORIES = [
+  {
+    id: 'sbx-cat-tavern',
+    slug: 'silver-tavern',
+    title: { en: 'Silver Spire Tavern', ru: 'Таверна Серебряного Шпиля' },
+    description: {
+      en: 'Open roleplay hub for travelers, mercenaries, and chroniclers.',
+      ru: 'Открытая игровая локация для путников, наёмников и летописцев.',
+    },
+    group_id: 'sbx-group-rp',
+    order: 1,
+    default_game_topic: true,
+    show_special_settings: true,
+    permissions: {
+      view_forum: null,
+      create_topic: undefined,
+      post_reply: undefined,
+      use_masks: undefined,
+      use_dice: undefined,
+    },
+    topics_count: 14,
+    posts_count: 186,
+    last_post_topic_id: 'sbx-topic-pinned',
+    last_post_topic_title: 'Chronicle of the Winter Solstice',
+    last_post_at: '2026-12-13T15:30:00.000Z',
+    last_post_author_ref: {
+      kind: 'account',
+      user_id: USERS.moderator.id,
+      display_name: USERS.moderator.nickname,
+      avatar_url: USERS.moderator.avatar_url,
+    },
+    last_post_topic_posts_count: 42,
+    unread: true,
+  },
+  {
+    id: 'sbx-cat-announcements',
+    slug: 'announcements',
+    title: { en: 'Council Announcements', ru: 'Объявления Совета' },
+    description: {
+      en: 'Rules, patch notes, and world events.',
+      ru: 'Правила, обновления движка и события мира.',
+    },
+    group_id: 'sbx-group-ooc',
+    order: 1,
+    default_game_topic: false,
+    show_special_settings: false,
+    permissions: {
+      view_forum: null,
+      create_topic: ['root', 'admin'],
+      post_reply: ['root', 'admin', 'moderator', 'player'],
+      use_masks: undefined,
+      use_dice: undefined,
+    },
+    topics_count: 5,
+    posts_count: 29,
+    last_post_topic_id: 'sbx-topic-locked',
+    last_post_topic_title: 'Season IV Charter',
+    last_post_at: '2026-12-10T11:00:00.000Z',
+    last_post_author_ref: {
+      kind: 'account',
+      user_id: USERS.admin.id,
+      display_name: USERS.admin.nickname,
+      avatar_url: USERS.admin.avatar_url,
+    },
+    last_post_topic_posts_count: 8,
+    unread: false,
+  },
+  {
+    id: 'sbx-cat-empty',
+    slug: 'archive-vault',
+    title: { en: 'Empty Archive Vault', ru: 'Пустой архив' },
+    description: {
+      en: 'Category with zero topics and zero posts.',
+      ru: 'Категория без единой темы и сообщения.',
+    },
+    group_id: 'sbx-group-ooc',
+    order: 2,
+    default_game_topic: false,
+    show_special_settings: false,
+    permissions: {
+      view_forum: null,
+      create_topic: undefined,
+      post_reply: undefined,
+      use_masks: undefined,
+      use_dice: undefined,
+    },
+    topics_count: 0,
+    posts_count: 0,
+  },
+];

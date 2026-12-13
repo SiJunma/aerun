@@ -14,7 +14,7 @@ import {
   updateMySmile,
 } from '../api/smiles';
 
-const SmilesContext = createContext(null);
+export const SmilesContext = createContext(null);
 
 export const useSmiles = () => useContext(SmilesContext);
 

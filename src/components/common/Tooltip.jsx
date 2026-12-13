@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
+import { usePortalTarget } from '../../contexts/PortalTargetContext';
 
 /**
  * Tooltip — the shared tooltip bubble, same look as the reaction tooltip
@@ -22,15 +23,17 @@ import ReactDOM from 'react-dom';
  */
 export default function Tooltip({ anchorEl, onClose, children, placement = 'top' }) {
   const bubbleRef = useRef(null);
+  const portalTarget = usePortalTarget();
 
   useLayoutEffect(() => {
     const bubble = bubbleRef.current;
     if (!bubble || !anchorEl) return;
+    const targetWin = portalTarget?.ownerDocument?.defaultView || window;
 
     const place = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const vw = targetWin.innerWidth;
+      const vh = targetWin.innerHeight;
       if (rect.bottom < 0 || rect.top > vh || rect.right < 0 || rect.left > vw) {
         onClose?.();
         return;
@@ -52,21 +55,21 @@ export default function Tooltip({ anchorEl, onClose, children, placement = 'top'
     };
 
     place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
+    targetWin.addEventListener('resize', place);
+    targetWin.addEventListener('scroll', place, true);
     return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
+      targetWin.removeEventListener('resize', place);
+      targetWin.removeEventListener('scroll', place, true);
     };
-  }, [anchorEl, onClose, children, placement]);
+  }, [anchorEl, onClose, children, placement, portalTarget]);
 
-  if (!anchorEl) return null;
+  if (!anchorEl || !portalTarget) return null;
 
   return ReactDOM.createPortal(
     <div ref={bubbleRef} className="tooltip-bubble tooltip-bubble--fixed" role="tooltip">
       {children}
     </div>,
-    document.body
+    portalTarget
   );
 }
 

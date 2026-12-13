@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useAuth } from './AuthProvider';
 import { fetchReactionCatalog, resolveReactionUrl } from '../api/reactions';
 
-const ReactionsContext = createContext(null);
+export const ReactionsContext = createContext(null);
 
 export const useReactions = () => useContext(ReactionsContext);
 
