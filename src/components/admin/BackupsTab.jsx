@@ -341,7 +341,7 @@ export default function BackupsTab() {
           </button>
           <button
             type="button"
-            className="ui-btn ui-btn--secondary"
+            className="ui-btn ui-btn--outlined"
             onClick={() => fileInputRef.current && fileInputRef.current.click()}
             disabled={busy || loading}
           >
@@ -360,7 +360,7 @@ export default function BackupsTab() {
           <label className="ui-sr-only" htmlFor="backup-upload-file">
             {t('admin.backups.upload_btn')}
           </label>
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={refresh} disabled={busy || loading}>
+          <button type="button" className="ui-btn ui-btn--outlined" onClick={refresh} disabled={busy || loading}>
             <RefreshCw size={16} aria-hidden="true" />
             <span>{t('admin.backups.refresh_btn')}</span>
           </button>

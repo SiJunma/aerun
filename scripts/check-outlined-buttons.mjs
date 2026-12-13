@@ -3,10 +3,12 @@ import { fileURLToPath } from 'node:url';
 
 // Outlined buttons (the .forum-view-back look): secondary/ghost variants are
 // transparent with a pale --border-color border, so on the bare page they
-// vanish ("too thin, poorly visible"). Buttons that stand directly on the
-// page background — headers, footers, action rows — use .ui-btn--outlined
-// instead: --secondary-color border+text, hover fills with the same colour
-// (the forum-view-back tokens). Inside cards/forms/modals the pale
+// vanish ("too thin, poorly visible"). UNFILLED buttons that stand directly
+// on the page background — headers, footers, action rows — use
+// .ui-btn--outlined instead: --secondary-color border+text, hover fills
+// with the same colour (the forum-view-back tokens). SOLID filled variants
+// (primary, danger-solid, success) are exempt — a filled button reads fine
+// on any background and stays solid. Inside cards/forms/modals the pale
 // --secondary stays correct and is not touched by this gate.
 //
 // Pins the variant definition and its application at the known

@@ -266,10 +266,12 @@
 }
 
 /* Outlined (the .forum-view-back look): бордер и текст --secondary-color,
-   hover — заливка тем же цветом. Для кнопок, стоящих ПРЯМО на фоне страницы
-   (шапки, футеры, ряды действий): прозрачный --secondary с бледным
-   --border-color там почти не виден. Внутри карточек/форм остаётся
-   --secondary. Токены — те же, что у форумного backs ссылки. */
+   hover — заливка тем же цветом. Для НЕЗАЛИТЫХ кнопок, стоящих ПРЯМО на
+   фоне страницы (шапки, футеры, ряды действий): прозрачный --secondary
+   с бледным --border-color там почти не виден. Залитые solid-варианты
+   (primary, danger-solid, success) под правило не попадают и на фоне
+   остаются solid. Внутри карточек/форм остаётся --secondary. Токены —
+   те же, что у форумного backs ссылки. */
 .ui-btn--outlined {
   background-color: transparent;
   border-color: var(--secondary-color);
