@@ -539,6 +539,19 @@ const AdminPage = () => {
   const [banUntil, setBanUntil] = useState('');
   const banReasonRef = useRef('');
   const banUntilRef = useRef('');
+  // The ban-until fields are a date and a 24-hour time pair (owner): the
+  // composed value stays the `YYYY-MM-DDTHH:MM` string the server reads,
+  // and the ref mirror is updated here so the confirm handler (captured
+  // at dialog-open time) always sees the current composition. A missing
+  // half falls back to the other half's counterpart / midnight-start so
+  // typing in one field never clears the other.
+  const commitBanUntil = (datePart, timePart) => {
+    const date = datePart || banUntil.slice(0, 10);
+    const time = timePart || banUntil.slice(11, 16) || '00:00';
+    const next = date ? `${date}T${time}` : '';
+    banUntilRef.current = next;
+    return next;
+  };
   // Preview of what the "delete all their content" option destroys: how many
   // topics and posts the purge would remove. The SINGLE delete dialog counts
   // the one account it names; the bulk dialog sums the WHOLE selection —
@@ -2502,20 +2515,11 @@ const AdminPage = () => {
       <div className="admin-users-tab">
         <div className="ui-card">
           <div className="ui-card__header">
-            <div className="admin-users__controls">
-            <div className="ui-search-field admin-users__search">
-              <Search size={18} className="ui-search-field__icon" />
-              <input
-                id="admin-users-search"
-                aria-label={t('common.search_placeholder')}
-                type="text"
-                className="ui-form__control"
-                placeholder={t('common.search_placeholder')}
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-              />
-            </div>
-            <AdminViewToggle view={usersView} onChange={setUsersView} />
+            <div className="admin-list__head">
+              <h5 className="admin-list__title">{t('admin.users.title')}</h5>
+              <div className="admin-section__controls">
+                <AdminViewToggle view={usersView} onChange={setUsersView} />
+              </div>
             </div>
           </div>
           {selectedUserIds.size > 0 && (
@@ -2537,7 +2541,7 @@ const AdminPage = () => {
               )}
               {hasPermission(PERMISSIONS.BAN_USERS) && (
                 <button
-                  type="button" className={bulkAnyBanned ? 'ui-btn ui-btn--outline-secondary ui-btn--sm' : 'ui-btn ui-btn--outline-danger ui-btn--sm'}
+                  type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                   disabled={bulkPending}
                   onClick={() => handleOpenBulkModal(bulkAnyBanned ? 'unban' : 'ban')}
                 >
@@ -2566,6 +2570,18 @@ const AdminPage = () => {
           </div>
         )}
         <div className="ui-card__body">
+        <div className="ui-search-field admin-users__search">
+          <Search size={18} className="ui-search-field__icon" />
+          <input
+            id="admin-users-search"
+            aria-label={t('common.search_placeholder')}
+            type="text"
+            className="ui-form__control"
+            placeholder={t('common.search_placeholder')}
+            value={userSearch}
+            onChange={(e) => setUserSearch(e.target.value)}
+          />
+        </div>
         <div className="admin-grid admin-grid--users" data-view={usersView}>
           <div className="admin-grid__head">
             <span className="admin-grid__cell admin-grid__cell--check">
@@ -2591,6 +2607,27 @@ const AdminPage = () => {
             <span className="admin-grid__cell">{t('admin.users.table_status')}</span>
             <span className="admin-grid__cell admin-grid__cell--end">{t('admin.users.table_actions')}</span>
           </div>
+          {/* «Выбрать всех» in the list view (owner): the table head that
+              carried the select-all checkbox is hidden in list mode, so
+              the list gets its own row above the cards — the same
+              checkbox, the same handler, visible only when there is
+              anything to pick. */}
+          {bulkEditable.length > 0 && (
+            <label className="admin-users__select-all-list" htmlFor="admin-users-select-all-list">
+              <input
+                id="admin-users-select-all-list"
+                type="checkbox"
+                className="ui-form__check admin-grid__check"
+                ref={(el) => {
+                  if (el) el.indeterminate = bulkAny && !bulkAll;
+                }}
+                checked={bulkAll}
+                onChange={toggleBulkAll}
+                aria-label={t('admin.users.table_select')}
+              />
+              <span>{t('admin.users.bulk_select_all')}</span>
+            </label>
+          )}
             {filteredUsers.length === 0 && usersLoading ? (
               <div className="admin-grid__state">
                 <ForumSpinner variant="block" labelKey="common.loading" />
@@ -2624,6 +2661,17 @@ const AdminPage = () => {
                       <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="admin-users__avatar" />
                       <span className="admin-users__name">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
                     </Link>
+                </span>
+                <span className="admin-users__meta">
+                <span className="admin-grid__cell admin-users__cell-status">
+                  <span className="admin-grid__cell-label">{t('admin.users.table_status')}</span>
+                  {/* The account state lives in `status`, not in the role. The
+                      legacy app encoded it as role_id "banned"/"pending"; the
+                      target contract split them, and reading role_id here meant
+                      a freshly banned account still rendered as Active. */}
+                  {u.status !== 'pending' && u.status !== 'banned' && <span className="admin-badge admin-badge--success">{t('admin.users.status_active')}</span>}
+                  {u.status === 'pending' && <span className="admin-badge admin-badge--warning">{t('admin.users.status_pending')}</span>}
+                  {u.status === 'banned' && <span className="admin-badge admin-badge--danger">{t('admin.users.status_banned')}</span>}
                 </span>
                 <span className="admin-grid__cell admin-users__cell-role">
                   <span className="admin-grid__cell-label">{t('admin.users.table_role')}</span>
@@ -2679,15 +2727,6 @@ const AdminPage = () => {
                     )}
                   </span>
                 </span>
-                <span className="admin-grid__cell admin-users__cell-status">
-                  <span className="admin-grid__cell-label">{t('admin.users.table_status')}</span>
-                  {/* The account state lives in `status`, not in the role. The
-                      legacy app encoded it as role_id "banned"/"pending"; the
-                      target contract split them, and reading role_id here meant
-                      a freshly banned account still rendered as Active. */}
-                  {u.status !== 'pending' && u.status !== 'banned' && <span className="admin-badge admin-badge--success">{t('admin.users.status_active')}</span>}
-                  {u.status === 'pending' && <span className="admin-badge admin-badge--warning">{t('admin.users.status_pending')}</span>}
-                  {u.status === 'banned' && <span className="admin-badge admin-badge--danger">{t('admin.users.status_banned')}</span>}
                 </span>
                 <span className="admin-grid__cell admin-grid__cell--end admin-users__cell-actions">
                   {!isChiefAdmin(u.email, u.role) && u.id !== user.uid && (
@@ -2708,7 +2747,7 @@ const AdminPage = () => {
                       )}
                       {u.status !== 'banned' ? (
                         hasPermission(PERMISSIONS.BAN_USERS) && (
-                          <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm admin-btn--nowrap" onClick={() => handleBanUser(u.id)}>
+                          <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--nowrap" onClick={() => handleBanUser(u.id)}>
                             <UserMinus size={14} className="admin-btn-icon" /> {t('admin.users.ban')}
                           </button>
                         )
@@ -2739,7 +2778,7 @@ const AdminPage = () => {
                        the CURRENT chief admin it also offers the handover — it is
                        the one account that can act on it at all. */
                     <div className="admin-users__row-actions">
-                      <span className="admin-badge admin-badge--secondary admin-badge--faded">{t('admin.users.protected')}</span>
+                      <span className="admin-badge admin-badge--secondary">{t('admin.users.protected')}</span>
                       {isSelfRoot && (
                         <button
                           type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm admin-btn--nowrap"
@@ -2778,13 +2817,15 @@ const AdminPage = () => {
     <div className="admin-roles-tab">
       <div className="ui-card">
         <div className="ui-card__body">
-        <div className="admin-roles__head">
-          <h5 className="admin-roles__title">{t('admin.roles.title')}</h5>
-          <div className="admin-section__controls">
-            <AdminViewToggle view={rolesView} onChange={setRolesView} />
+        <div className="admin-roles__head admin-list__head">
+          <div className="admin-list__head-left">
+            <h5 className="admin-roles__title admin-list__title">{t('admin.roles.title')}</h5>
             {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
               <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
             )}
+          </div>
+          <div className="admin-section__controls">
+            <AdminViewToggle view={rolesView} onChange={setRolesView} />
           </div>
         </div>
         <div className="admin-grid admin-grid--roles" data-view={rolesView}>
@@ -2906,15 +2947,17 @@ const AdminPage = () => {
       <div className="admin-categories-tab">
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body">
-            <div className="admin-categories__head">
-              <h5 className="admin-categories__title">{t('admin.categories.groups_title')}</h5>
-              <div className="admin-section__controls">
-                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+            <div className="admin-categories__head admin-list__head">
+              <div className="admin-list__head-left">
+                <h5 className="admin-categories__title admin-list__title">{t('admin.categories.groups_title')}</h5>
                 {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                  <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenGroupModal()}>
+                  <button type="button" className="ui-btn ui-btn--primary" onClick={() => handleOpenGroupModal()}>
                     {t('admin.categories.add_group')}
                   </button>
                 )}
+              </div>
+              <div className="admin-section__controls">
+                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
               </div>
             </div>
             {/* An empty <Table> still paints its header row, so a groups table
@@ -2970,8 +3013,10 @@ const AdminPage = () => {
 
         <div className="ui-card">
           <div className="ui-card__body">
-            <div className="admin-categories__head">
-              <h5 className="admin-categories__title">{t('admin.categories.title')}</h5>
+            <div className="admin-categories__head admin-list__head">
+              <div className="admin-list__head-left">
+                <h5 className="admin-categories__title admin-list__title">{t('admin.categories.title')}</h5>
+              </div>
               <div className="admin-section__controls">
                 <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
               </div>
@@ -3860,13 +3905,14 @@ const AdminPage = () => {
         title={`${t('admin.visits.user_ips.title', 'Activity IP Addresses')}: ${ipHistoryUser?.nickname || ''}`}
         size="lg"
         footer={
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setIpHistoryUser(null)}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setIpHistoryUser(null)}>
             {t('admin.visits.dossier.close', 'Close')}
           </button>
         }
       >
         {ipHistoryUser && (
           <UserRecentIPsPanel
+            showTitle={false}
             userId={ipHistoryUser.id}
             onSelectIP={(ip, ipHash) => {
               setUserTabIPTarget({ show: true, ip: ip || '', ipHash: ipHash || '' });
@@ -4053,16 +4099,33 @@ const AdminPage = () => {
             <label className="admin-confirm__label" htmlFor="ban-until-input">
               {t('admin.users.ban_until_label')}
             </label>
-            <input
-              id="ban-until-input"
-              type="datetime-local"
-              className="ui-form__control admin-confirm__control--tight"
-              value={banUntil}
-              onChange={e => {
-                setBanUntil(e.target.value);
-                banUntilRef.current = e.target.value;
-              }}
-            />
+            {/* Date + 24-hour time as two fields (owner): a native
+                datetime-local renders in the OS locale's 12-hour
+                AM/PM format, which cannot be switched by attribute.
+                The server value is still composed as the same
+                `YYYY-MM-DDTHH:MM` string the datetime-local produced. */}
+            <div className="admin-confirm__datetime">
+              <input
+                id="ban-until-input"
+                type="date"
+                className="ui-form__control admin-confirm__control--tight"
+                value={banUntil.slice(0, 10)}
+                onChange={e => {
+                  const next = commitBanUntil(e.target.value, banUntil.slice(11, 16));
+                  setBanUntil(next);
+                }}
+              />
+              <input
+                type="time"
+                className="ui-form__control admin-confirm__control--tight"
+                value={banUntil.slice(11, 16)}
+                onChange={e => {
+                  const next = commitBanUntil(banUntil.slice(0, 10), e.target.value);
+                  setBanUntil(next);
+                }}
+                aria-label={t('admin.users.ban_until_time_label', 'Ban until time (24-hour)')}
+              />
+            </div>
             <p className="admin-confirm__hint">{t('admin.users.ban_until_hint')}</p>
           </>
         )}

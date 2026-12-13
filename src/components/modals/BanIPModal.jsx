@@ -71,10 +71,10 @@ export default function BanIPModal({
       size="md"
       footer={
         <>
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide} disabled={saving}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={onHide} disabled={saving}>
             {t('admin.visits.ban_modal.cancel', 'Cancel')}
           </button>
-          <button type="button" className="ui-btn ui-btn--ghost ui-btn--danger" onClick={handleSubmit} disabled={saving}>
+          <button type="button" className="ui-btn ui-btn--danger-solid" onClick={handleSubmit} disabled={saving}>
             {saving
               ? t('admin.visits.ban_modal.saving', 'Saving...')
               : t('admin.visits.ban_modal.confirm', 'Apply Ban')}

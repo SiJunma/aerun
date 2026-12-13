@@ -55,7 +55,7 @@ const MoveTopicsModal = ({ show, onHide, onConfirm, topicCount, excludeCategoryI
       title={t('move_topics.title')}
       footer={
         <>
-          <button type="button" className="ui-btn ui-btn--link" onClick={onHide}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={onHide}>
             {t('common.cancel')}
           </button>
           <button type="button" className="ui-btn ui-btn--primary" onClick={handleConfirm} disabled={!targetId}>

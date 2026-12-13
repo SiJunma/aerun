@@ -7,7 +7,7 @@ import ErrorCard from '../common/ErrorCard';
  * Displays the recent IP addresses associated with a member account (Sprint 3 §5.2).
  * Clicking any IP opens AdminIPModal for full investigation and ban actions.
  */
-export default function UserRecentIPsPanel({ userId, onSelectIP }) {
+export default function UserRecentIPsPanel({ userId, onSelectIP, showTitle = true }) {
   const { t } = useI18n();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -32,10 +32,12 @@ export default function UserRecentIPsPanel({ userId, onSelectIP }) {
   }, [loadIPs]);
 
   return (
-    <div className="visits-user-ips-section">
-      <h6 className="visits-dossier-section-title">
-        {t('admin.visits.user_ips.title', 'Activity IP Addresses')}
-      </h6>
+    <div className={`visits-user-ips-section${showTitle ? '' : ' visits-user-ips-section--bare'}`}>
+      {showTitle && (
+        <h6 className="visits-dossier-section-title">
+          {t('admin.visits.user_ips.title', 'Activity IP Addresses')}
+        </h6>
+      )}
       {loading ? (
         <div className="ui-muted">
           {t('admin.visits.user_ips.loading', 'Loading IP history...')}

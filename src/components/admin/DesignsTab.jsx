@@ -2090,7 +2090,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <>
             <button
               type="button"
-              className="ui-btn ui-btn--secondary"
+              className="ui-btn ui-btn--outline-secondary"
               onClick={() =>
                 setDeactivateModal({ show: false, designIdToDeactivate: null, replacementId: '' })
               }

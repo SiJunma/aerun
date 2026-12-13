@@ -365,7 +365,7 @@ const TopicFormPage = () => {
             <input
               type="checkbox"
               id="pinFirstPost"
-              className="topic-select-input"
+              className="ui-form__check topic-select-input"
               checked={pinFirstPost}
               onChange={(e) => setPinFirstPost(e.target.checked)}
             />

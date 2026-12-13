@@ -34,7 +34,7 @@ const CharacterEditModal = ({
       title={editingChar ? t('profile.edit_character') : t('profile.add_character')}
       footer={
         <div className="ui-actions">
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={onHide}>
             {t('common.cancel')}
           </button>
           <button type="button" className="ui-btn ui-btn--primary" onClick={onSave}>
