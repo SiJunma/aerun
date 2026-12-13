@@ -246,6 +246,22 @@ export const ADMIN_NAV_GROUPS = [
         // route refuses non-root callers with 403 (requireRoot in
         // run.go), so visibility here is only the front-end half.
         anyOf: [PERMISSIONS.VIEW_RAW_IP],
+        children: [
+          {
+            id: 'backups-local',
+            sub: 'local',
+            title: 'admin.backups.subtab_local',
+            icon: 'DatabaseBackup',
+            anyOf: [PERMISSIONS.VIEW_RAW_IP],
+          },
+          {
+            id: 'backups-cloud',
+            sub: 'cloud',
+            title: 'admin.backups.subtab_cloud',
+            icon: 'CloudUpload',
+            anyOf: [PERMISSIONS.VIEW_RAW_IP],
+          },
+        ],
       },
       {
         id: 'audit',

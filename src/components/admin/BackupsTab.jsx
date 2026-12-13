@@ -19,6 +19,7 @@ import ConfirmModal from '../common/ConfirmModal';
 import { CustomSelect } from '../common/CustomSelect';
 import { formatBackupDate, formatBackupSize } from '../../utils/backupFormat';
 import { pb } from '../../api/pocketbase';
+import BackupCloudTab from './BackupCloudTab';
 import './BackupsTab.css';
 
 // Admin backups section (PLAN_Admin_Backups.md phase 3).
@@ -52,7 +53,7 @@ const blankForm = (s) => ({
   auto_timezone: s?.auto_timezone || 'America/Toronto',
 });
 
-export default function BackupsTab() {
+export default function BackupsTab({ subTab = null }) {
   const { t, lang } = useI18n();
   const { showToast } = useToast();
 
@@ -328,6 +329,12 @@ export default function BackupsTab() {
   const sourceLabel = (source) => t(`admin.backups.source_${source || 'manual'}`);
 
   const lastRunFailed = settings?.last_run_status === 'failed' && !!settings?.last_run_error;
+
+  // Third-level tab (phase 6): ?tab=backups&sub=cloud renders the
+  // offsite destinations instead of the local catalog.
+  if (subTab === 'cloud') {
+    return <BackupCloudTab />;
+  }
 
   return (
     <div className="backups-tab">

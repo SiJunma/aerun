@@ -139,6 +139,11 @@ func runBackupCreation(app core.App, source, performerID string, now time.Time) 
 		// caller see the backup.
 		app.Logger().Warn("backup retention pruning failed", "error", err)
 	}
+	// Offsite copy (phase 6): async fan-out to every enabled cloud
+	// destination. It runs AFTER the local backup is verified and the
+	// write lock released, and its failures are recorded per
+	// destination -- they never fail or block the backup itself.
+	go dispatchCloudUploads(app, name, performerID)
 	return name, nil
 }
 

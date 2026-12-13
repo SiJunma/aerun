@@ -415,6 +415,29 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/backups/restore-status/clear", clearRestoreStatusHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
 
+	// Offsite cloud destinations (phase 6). Same gate as every backup
+	// route: PermAdminAccess first, requireRoot is the prohibition.
+	// Destinations carry cloud credentials, so they are root-only too --
+	// an ordinary admin must never see (or rotate) them.
+	group.GET("/admin/backups/cloud", listCloudDestinationsHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups/cloud", createCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/backups/cloud/encryption", updateCloudEncryptionHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/backups/cloud/{id}", updateCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/backups/cloud/{id}", deleteCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/cloud/{id}/test", testCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups/cloud/{id}/upload-latest", uploadLatestToCloudHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups/cloud/{id}/oauth/start", startCloudOAuthHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.GET("/admin/backups/cloud/oauth/callback", cloudOAuthCallbackHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+
 	// Sign-in providers (Sprint 7): the catalog the admin panel renders
 	// cards from, and the one-card save with live-apply. PermManageForum,
 	// like the secrets routes above; secrets travel masked only.

@@ -185,6 +185,17 @@ const AUDIT_ACTION_REGISTRY = [
       'geoip_database_updated',
       'email_template_updated',
       'email_template_test_sent',
+      'backup_cloud_destination_created',
+      'backup_cloud_destination_updated',
+      'backup_cloud_destination_deleted',
+      'backup_cloud_encryption_updated',
+      'backup_cloud_uploaded',
+      'backup_cloud_upload_failed',
+      'backup_cloud_deleted',
+      'backup_cloud_delete_failed',
+      'backup_cloud_test_ok',
+      'backup_cloud_test_failed',
+      'backup_cloud_oauth_connected',
     ],
   },
   {
@@ -3436,7 +3447,7 @@ const AdminPage = () => {
             />
           )}
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
-          {activeTab === 'backups' && isSelfRoot && <BackupsTab />}
+          {activeTab === 'backups' && isSelfRoot && <BackupsTab subTab={activeSubTab} />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
           </div>
         </div>

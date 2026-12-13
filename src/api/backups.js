@@ -137,6 +137,81 @@ export const clearRestoreStatus = async () => {
   }
 };
 
+// ── Offsite cloud destinations (phase 6) ──────────────────────────────
+// Root-only on the server; payloads carry masked secrets only.
+
+export const fetchCloudDestinations = async () => {
+  try {
+    return await sendApi('/api/aerun/admin/backups/cloud');
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const createCloudDestination = async (payload) => {
+  try {
+    return await sendApi('/api/aerun/admin/backups/cloud', { method: 'POST', body: payload });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const updateCloudDestination = async (id, payload) => {
+  try {
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const deleteCloudDestination = async (id) => {
+  try {
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const testCloudDestination = async (id) => {
+  try {
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const uploadLatestToCloud = async (id) => {
+  try {
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/upload-latest`, { method: 'POST', body: {} });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const startCloudOAuth = async (id) => {
+  try {
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/oauth/start`, { method: 'POST', body: {} });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
+export const updateCloudEncryption = async (payload) => {
+  try {
+    return await sendApi('/api/aerun/admin/backups/cloud/encryption', { method: 'PATCH', body: payload });
+  } catch (err) {
+    showWriteLockToastIfNeeded(err);
+    throw err;
+  }
+};
+
 // downloadBackupUrl is the direct stream URL for a catalog file. The
 // caller opens it in a new tab / via an anchor download; the server
 // streams the canonical name.

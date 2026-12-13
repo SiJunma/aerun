@@ -218,6 +218,9 @@ func deleteBackupHandler(e *core.RequestEvent) error {
 		details["last_backup"] = true
 	}
 	_ = recordAuditLog(e.App, "backup_deleted", e.Auth.Id, details)
+	// Phase 6: a local delete removes the cloud copies too (async
+	// fan-out; failures are recorded per destination).
+	go deleteBackupFromClouds(e.App, name, e.Auth.Id)
 	entries, _ = listBackupEntries(e.App)
 	return e.JSON(http.StatusOK, map[string]any{
 		"deleted":    true,
