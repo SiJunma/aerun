@@ -47,6 +47,13 @@ export const OWNER_PROFILE_NAV_GROUPS = [
         hideIfDeleted: true,
       },
       {
+        id: 'additional-fields',
+        path: 'additional-fields',
+        title: 'profile.nav.additional_fields',
+        icon: 'ClipboardList',
+        hideIfDeleted: true,
+      },
+      {
         id: 'characters',
         path: 'characters',
         title: 'profile.nav.characters',
@@ -119,6 +126,14 @@ export const STAFF_PROFILE_NAV_GROUPS = [
         ],
       },
       {
+        id: 'additional-fields',
+        path: 'additional-fields',
+        title: 'profile.nav.additional_fields',
+        icon: 'ClipboardList',
+        hideIfDeleted: true,
+        anyOf: [PERMISSIONS.EDIT_OTHERS_PROFILE],
+      },
+      {
         id: 'characters',
         path: 'characters',
         title: 'profile.nav.characters',
@@ -170,6 +185,7 @@ export const LEGACY_PROFILE_TAB_MAP = {
   posts: 'preview',
   settings: 'preferences',
   account: 'account',
+  'additional-fields': 'additional-fields',
   characters: 'characters',
   reputation: 'reputation',
   preferences: 'preferences',

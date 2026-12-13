@@ -5,6 +5,7 @@ import ProfileEditSidebar from './ProfileEditSidebar';
 import ProfileDashboardHeader from './ProfileDashboardHeader';
 import ProfilePreviewTabContent from './tabs/ProfilePreviewTabContent';
 import ProfileAccountCard from './tabs/ProfileAccountCard';
+import ProfileAdditionalFieldsCard from './tabs/ProfileAdditionalFieldsCard';
 import ProfileCharactersManager from './tabs/ProfileCharactersManager';
 import ProfilePreferencesCard from './tabs/ProfilePreferencesCard';
 import ProfileNotificationsCard from './tabs/ProfileNotificationsCard';
@@ -106,6 +107,13 @@ const ProfileDashboardLayout = ({
                 uid={targetUid}
                 isOwn={isOwn}
                 profileData={profileData}
+                formState={formState}
+              />
+            )}
+
+            {activeTab === 'additional-fields' && (
+              <ProfileAdditionalFieldsCard
+                isOwn={isOwn}
                 formState={formState}
               />
             )}

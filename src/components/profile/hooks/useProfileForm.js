@@ -270,14 +270,26 @@ export const useProfileForm = ({
   const isCustomFieldsDirty = Object.keys(customFieldDiff()).length > 0;
 
   // saveCustomFieldsTab persists the diff through the values command and
-  // re-seeds from the confirmed values. Returns false on refusal so the
-  // caller can keep the form (and its dirty state) intact.
+  // re-seeds from the confirmed values. It is the standalone save behind the
+  // Additional Fields tab: it owns its toasts and returns false on refusal
+  // so the card can keep the form (and its dirty state) intact for a retry.
+  // The built-in account save neither calls it nor waits on it.
   const saveCustomFieldsTab = useCallback(async () => {
     const diff = customFieldDiff();
-    if (Object.keys(diff).length === 0) return true;
-    const saved = isOwn
-      ? await saveMyProfileFieldValues(diff)
-      : await saveUserProfileFieldValues(uid, diff);
+    if (Object.keys(diff).length === 0) {
+      showToast(t('profile.no_changes'));
+      return false;
+    }
+    let saved;
+    try {
+      saved = isOwn
+        ? await saveMyProfileFieldValues(diff)
+        : await saveUserProfileFieldValues(uid, diff);
+    } catch (err) {
+      console.error(err);
+      showToast(err?.message || t('profile.custom_fields_error'), 'danger');
+      return false;
+    }
     const nextSeed = { ...(customFieldSeedRef.current || {}) };
     for (const [key, value] of Object.entries(saved || {})) {
       nextSeed[key] = value ?? '';
@@ -309,8 +321,9 @@ export const useProfileForm = ({
     } catch (refreshErr) {
       console.warn('[useProfileForm] profile re-read after a custom-field save failed:', refreshErr);
     }
+    showToast(t('profile.custom_fields_saved'));
     return true;
-  }, [customFieldDiff, isOwn, uid, setViewedProfile]);
+  }, [customFieldDiff, isOwn, uid, setViewedProfile, showToast, t]);
 
   const buildSettingsPatch = useCallback((diff) => {
     const patch = {};
@@ -641,11 +654,9 @@ export const useProfileForm = ({
 
       const hasStagedAvatar = pendingMyAvatar !== null || pendingAvatarUrl !== null;
       const hasStagedHero = pendingMyHero !== null || pendingHeroUrl !== null;
-      // Custom field values are a separate entity with their own command
-      // (§4.2): a save that changes ONLY custom fields must not read as
-      // "nothing to save" just because the built-in diff is empty.
-      const hasCustomFieldChanges = Object.keys(customFieldDiff()).length > 0;
-      if (Object.keys(updates).length === 0 && !hasStagedAvatar && !hasStagedHero && !hasCustomFieldChanges) {
+      // Custom fields live on their own tab with their own command (§4.2);
+      // an account save never carries them.
+      if (Object.keys(updates).length === 0 && !hasStagedAvatar && !hasStagedHero) {
         showToast(t('profile.no_changes'));
         setSavingAccount(false);
         return false;
@@ -776,23 +787,6 @@ export const useProfileForm = ({
           console.warn('[useProfileForm] profile re-read after a foreign save failed:', refreshErr);
         }
       }
-      // Custom fields save through their own command (§4.2), after the
-      // built-in profile patch: a refusal here must not roll back a profile
-      // already saved, so it reports on its own and the form keeps its
-      // dirty custom values for a retry.
-      if (hasCustomFieldChanges) {
-        try {
-          await saveCustomFieldsTab();
-          showToast(t('profile.custom_fields_saved'));
-        } catch (customErr) {
-          console.error(customErr);
-          showToast(
-            customErr?.message || t('profile.custom_fields_error'),
-            'danger',
-          );
-          return false;
-        }
-      }
       return true;
     } catch (err) {
       if ((appliedFileAvatarUrl || appliedFileHeroUrl) && !profilePatchDone && preAvatarSeed) {
@@ -855,12 +849,12 @@ export const useProfileForm = ({
     savePreferencesTab,
     saveNotificationsTab,
     saveSettingsTab,
-    // Custom profile fields (§3.3/§5): the editable set, its values, the
-    // dirty flag that joins the account tab's unsaved badge, and the
-    // per-field updater. The save itself rides saveAccountTab above.
+    // Custom profile fields (§3.3/§5): the Additional Fields tab's editable
+    // set, its values, dirty flag, per-field updater and standalone save.
     customFieldDefs,
     customFieldValues,
     updateCustomFieldValue,
     isCustomFieldsDirty,
+    saveCustomFieldsTab,
   };
 };

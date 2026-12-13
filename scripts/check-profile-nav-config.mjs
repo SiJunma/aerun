@@ -18,6 +18,8 @@ import { translations } from '../src/i18n/dictionary.js';
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 const sidebarSource = read('../src/components/profile/dashboard/ProfileEditSidebar.jsx');
 const dashboardSource = read('../src/components/profile/dashboard/ProfileDashboardLayout.jsx');
+const accountCardSource = read('../src/components/profile/dashboard/tabs/ProfileAccountCard.jsx');
+const additionalFieldsCardSource = read('../src/components/profile/dashboard/tabs/ProfileAdditionalFieldsCard.jsx');
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -46,7 +48,7 @@ for (const tree of [OWNER_PROFILE_NAV_GROUPS, STAFF_PROFILE_NAV_GROUPS]) {
 const ownerPaths = collectProfileTabPaths(
   filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableCharacters: true, enableReputation: true })
 );
-for (const expected of ['preview', 'account', 'characters', 'preferences', 'notifications', 'security']) {
+for (const expected of ['preview', 'account', 'additional-fields', 'characters', 'preferences', 'notifications', 'security']) {
   if (!ownerPaths.includes(expected)) fail(`owner tree missing "${expected}"`);
 }
 if (ownerPaths.includes('moderation')) fail('owner tree must not expose staff moderation tab');
@@ -58,8 +60,37 @@ const staffPaths = collectProfileTabPaths(
 for (const privateTab of ['preferences', 'notifications', 'security']) {
   if (staffPaths.includes(privateTab)) fail(`staff tree must hide private owner tab "${privateTab}"`);
 }
-for (const expected of ['preview', 'account', 'characters', 'reputation', 'moderation']) {
+for (const expected of ['preview', 'account', 'additional-fields', 'characters', 'reputation', 'moderation']) {
   if (!staffPaths.includes(expected)) fail(`staff tree missing "${expected}"`);
+}
+
+// Additional Fields is its own second-level tab. Staff may reach it only
+// with the same right that authorizes foreign custom-field saves, and the
+// account card must not render the fields section any more.
+const staffWithoutFieldEdit = collectProfileTabPaths(
+  filterProfileNav(STAFF_PROFILE_NAV_GROUPS, (p) => p !== PERMISSIONS.EDIT_OTHERS_PROFILE, {
+    enableCharacters: true,
+    enableReputation: true,
+  })
+);
+if (staffWithoutFieldEdit.includes('additional-fields')) {
+  fail('staff additional-fields tab requires EDIT_OTHERS_PROFILE');
+}
+const staffWithOtherAccountRights = collectProfileTabPaths(
+  filterProfileNav(
+    STAFF_PROFILE_NAV_GROUPS,
+    (p) => p === PERMISSIONS.EDIT_OTHERS_AVATARS,
+    { enableCharacters: true, enableReputation: true }
+  )
+);
+if (staffWithOtherAccountRights.includes('additional-fields')) {
+  fail('edit_others_avatars must not expose the additional-fields tab');
+}
+if (accountCardSource.includes('customFieldDefs') || accountCardSource.includes('data-profile-field')) {
+  fail('ProfileAccountCard must not render custom fields after the move to their own tab');
+}
+if (!additionalFieldsCardSource.includes('saveCustomFieldsTab') || !additionalFieldsCardSource.includes('data-profile-field')) {
+  fail('ProfileAdditionalFieldsCard must own the custom-field form and save');
 }
 
 // Ordinary viewer with no staff perms cannot enter staff edit mode

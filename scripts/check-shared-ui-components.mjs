@@ -103,6 +103,7 @@ const JSX_FILES = [
   '../src/components/profile/dashboard/ProfileDashboardHeader.jsx',
   '../src/components/profile/dashboard/tabs/ProfilePreviewTabContent.jsx',
   '../src/components/profile/dashboard/tabs/ProfileAccountCard.jsx',
+  '../src/components/profile/dashboard/tabs/ProfileAdditionalFieldsCard.jsx',
   '../src/components/profile/dashboard/tabs/ProfileCharactersManager.jsx',
   '../src/components/profile/dashboard/tabs/ProfilePreferencesCard.jsx',
   '../src/components/profile/dashboard/tabs/ProfileNotificationsCard.jsx',

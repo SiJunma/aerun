@@ -1129,6 +1129,7 @@ export const translations = {
       nav: {
         preview: "Preview",
         account: "Account Data",
+        additional_fields: "Additional Fields",
         characters: "Masks",
         preferences: "Appearance",
         notifications: "Notifications",
@@ -3762,6 +3763,7 @@ export const translations = {
       nav: {
         preview: "Предпросмотр",
         account: "Данные аккаунта",
+        additional_fields: "Дополнительные поля",
         characters: "Маски",
         preferences: "Оформление",
         notifications: "Уведомления",

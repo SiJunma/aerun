@@ -43,6 +43,7 @@ const NEW_JSX = [
   'src/components/profile/preview/ProfileCustomFieldsCard.jsx',
   'src/components/profile/preview/ProfilePreviewLayout.jsx',
   'src/components/profile/dashboard/tabs/ProfileAccountCard.jsx',
+  'src/components/profile/dashboard/tabs/ProfileAdditionalFieldsCard.jsx',
   'src/components/profile/hooks/useProfileForm.js',
   'src/components/topic/TopicPostCard.jsx',
   'src/api/profile-fields.js',
@@ -95,7 +96,7 @@ for (const rel of NEW_JSX) {
 for (const rel of [
   'src/components/profile/preview/ProfileCustomFieldsCard.jsx',
   'src/components/topic/TopicPostCard.jsx',
-  'src/components/profile/dashboard/tabs/ProfileAccountCard.jsx',
+  'src/components/profile/dashboard/tabs/ProfileAdditionalFieldsCard.jsx',
 ]) {
   const code = read(rel);
   if (!code.includes('pf-${')) {
@@ -114,11 +115,16 @@ if (adminTab.includes('pf-${') || adminTab.includes('data-profile-field')) {
 // The owner's form projection is an allowlist on the server (fields the
 // owner may not see or edit never ship), so the form must not resurrect
 // disabled-with-reason owner branches — and the seed must never fall back
-// to the public DTO, which would stamp can_edit onto withheld fields.
+// to the public DTO, which would stamp can_edit onto withheld fields. The
+// fields form now lives on its own Additional Fields tab, not in Account.
 const accountCard = read('src/components/profile/dashboard/tabs/ProfileAccountCard.jsx');
+if (accountCard.includes('customFieldDefs')) {
+  fail('ProfileAccountCard.jsx: custom fields must live on the Additional Fields tab, not Account Data');
+}
+const additionalFieldsCard = read('src/components/profile/dashboard/tabs/ProfileAdditionalFieldsCard.jsx');
 for (const dead of ["'not_visible'", "'owner_cannot_edit'", 'custom_field_not_visible', 'custom_field_owner_locked']) {
-  if (accountCard.includes(dead)) {
-    fail(`ProfileAccountCard.jsx: dead owner-projection branch ${dead} — the server allowlist makes it unreachable`);
+  if (additionalFieldsCard.includes(dead)) {
+    fail(`ProfileAdditionalFieldsCard.jsx: dead owner-projection branch ${dead} — the server allowlist makes it unreachable`);
   }
 }
 const profileForm = read('src/components/profile/hooks/useProfileForm.js');
