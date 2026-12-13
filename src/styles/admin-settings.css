@@ -57,23 +57,23 @@
 }
 
 .admin-settings__badge--success {
-  background-color: #198754;
-  color: #ffffff;
+  background-color: var(--ui-badge-success-bg);
+  color: var(--ui-badge-success-text);
 }
 
 .admin-settings__badge--secondary {
-  background-color: var(--secondary-color);
-  color: #ffffff;
+  background-color: var(--ui-badge-secondary-bg);
+  color: var(--ui-badge-secondary-text);
 }
 
 .admin-settings__badge--warning {
-  background-color: #ffc107;
-  color: #000000;
+  background-color: var(--ui-badge-warning-bg);
+  color: var(--ui-badge-warning-text);
 }
 
 .admin-settings__badge--info {
-  background-color: #0dcaf0;
-  color: #000000;
+  background-color: var(--ui-badge-info-bg);
+  color: var(--ui-badge-info-text);
 }
 
 .admin-settings__help {
