@@ -16,6 +16,7 @@ import {
   PendingGateStory, BannedGateStory, MaintenanceGateStory, LoginGateStory,
   CategoryPageStory, TopicPageStory, ProfilePageStory, SystemScenariosStory, NotificationsStory, DirectMessagesStory,
 } from '../stories/pages';
+import { EntityHooksStory, EntityPostRolesStory, EntityStressStory } from '../stories/entity';
 
 export const STORY_GROUPS = [
   {
@@ -33,6 +34,10 @@ export const STORY_GROUPS = [
   {
     id: 'pages',
     labelKey: 'sandbox.group_pages',
+  },
+  {
+    id: 'entity',
+    labelKey: 'sandbox.group_entity',
   },
 ];
 
@@ -537,6 +542,10 @@ export const STORIES = [
     ],
     render: DirectMessagesStory,
   },
+
+  { id: 'entity/hooks', group: 'entity', titleKey: 'sandbox.story_entity_hooks', render: EntityHooksStory },
+  { id: 'entity/post-roles', group: 'entity', titleKey: 'sandbox.story_entity_post_roles', render: EntityPostRolesStory },
+  { id: 'entity/stress', group: 'entity', titleKey: 'sandbox.story_entity_stress', render: EntityStressStory },
 
 ];
 

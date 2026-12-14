@@ -155,6 +155,12 @@ export const TopicPostCard = ({
 
   const authorId = post.author?.user_id || post.author?.user_id;
   const authorData = authorId === user?.uid ? profile : authorStats[authorId];
+  // S8 entity hook: the account role of the post AUTHOR (never the viewer).
+  // A mask post carries no role of its own in the AuthorRef DTO, so it
+  // inherits the owning account's role; a guest post has no account.
+  const authorRole = authorId
+    ? (authorData?.role || post.author?.role || post.author?.role_id || 'player')
+    : 'guest';
   const postCount = authorData?.post_count ?? post.author?.posts_count ?? 0;
   const reputation = authorData?.reputation ?? post.author?.reputation ?? 0;
   const liveStatus = getLiveAuthorStatus?.(post);
@@ -232,6 +238,7 @@ export const TopicPostCard = ({
     <article
       id={`post-${post.id}`}
       data-post-id={post.id}
+      data-user-role={authorRole}
       className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''}`}
     >
       {/* Pinned marker strip */}

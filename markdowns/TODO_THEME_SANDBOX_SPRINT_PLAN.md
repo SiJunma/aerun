@@ -68,6 +68,11 @@
 > статуса/языка/истории/контролов/zoom/sidebar/focus пишется только
 > в query (`useSearchParams`, replace), невалидные значения
 > откатываются к дефолтам; localStorage песочницей не пишется.
+> S8 — группа `entity`: хуки на реальных блоках (MainPage/TopicRow/
+> TopicPostCard/ProfileCustomFieldsCard) и стресс‑фикстуры; в
+> `TopicPostCard` добавлен `[data-user-role]` = роль аккаунта‑автора
+> (маска наследует аккаунт, гость — `guest`), гейт
+> `check-topic-post-role-hook.mjs` в `npm test`.
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в
