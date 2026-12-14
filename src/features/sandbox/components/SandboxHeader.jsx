@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield, Braces } from 'lucide-react';
+import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield, Braces, RefreshCw, PanelLeftClose, PanelLeftOpen, Focus, X } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { resolveDesignBaseTheme } from '../../../api/designs';
@@ -13,10 +13,16 @@ import {
 
 const VIEWPORT_ICONS = {
   fluid: Maximize2,
+  custom: Maximize2,
   desktop: Monitor,
+  'desktop-wide': Monitor,
   tablet: Tablet,
   mobile: Smartphone,
+  'mobile-compact': Smartphone,
+  'mobile-standard': Smartphone,
 };
+
+const VIEWPORT_ZOOMS = [0.5, 0.75, 1, 1.25];
 
 const SandboxHeader = ({
   card,
@@ -24,6 +30,16 @@ const SandboxHeader = ({
   fixtureSettings,
   viewportId,
   onSelectViewport,
+  customWidth,
+  customHeight,
+  onCustomSizeChange,
+  onRotateViewport,
+  zoom,
+  onZoomChange,
+  sidebarCollapsed,
+  onToggleSidebar,
+  focusCanvas,
+  onToggleFocus,
   measuredSize,
   mockRole,
   onSelectMockRole,
@@ -43,8 +59,10 @@ const SandboxHeader = ({
     : '/admin?tab=designs';
 
   const activePreset = VIEWPORT_PRESETS.find((v) => v.id === viewportId) || VIEWPORT_PRESETS[0];
-  const sizeText = activePreset.width
-    ? `${activePreset.width} × ${activePreset.height} px`
+  const displayWidth = activePreset.id === 'custom' ? customWidth : activePreset.width;
+  const displayHeight = activePreset.id === 'custom' ? customHeight : activePreset.height;
+  const sizeText = displayWidth
+    ? `${displayWidth} × ${displayHeight} px`
     : (measuredSize?.width ? `${measuredSize.width} × ${measuredSize.height} px` : t('sandbox.viewport_fluid'));
 
   const baseThemeKey = card
@@ -124,6 +142,72 @@ const SandboxHeader = ({
                 );
               })}
               <span className="asb-header__size" aria-live="polite">{sizeText}</span>
+              <label className="asb-header__field" htmlFor="asb-viewport-width">
+                <span className="asb-header__field-label">{t('sandbox.viewport_width')}</span>
+                <input
+                  id="asb-viewport-width"
+                  type="number"
+                  min="240"
+                  max="3840"
+                  step="1"
+                  className="asb-header__number"
+                  value={customWidth ?? displayWidth ?? ''}
+                  onChange={(e) => onCustomSizeChange?.('width', e.target.value)}
+                />
+              </label>
+              <label className="asb-header__field" htmlFor="asb-viewport-height">
+                <span className="asb-header__field-label">{t('sandbox.viewport_height')}</span>
+                <input
+                  id="asb-viewport-height"
+                  type="number"
+                  min="240"
+                  max="3840"
+                  step="1"
+                  className="asb-header__number"
+                  value={customHeight ?? displayHeight ?? ''}
+                  onChange={(e) => onCustomSizeChange?.('height', e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="ui-btn ui-btn--ghost ui-btn--sm asb-header__rotate"
+                onClick={onRotateViewport}
+                aria-label={t('sandbox.viewport_rotate')}
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+                <span>{t('sandbox.viewport_rotate')}</span>
+              </button>
+              <label className="asb-header__field" htmlFor="asb-viewport-zoom">
+                <span className="asb-header__field-label">{t('sandbox.viewport_zoom')}</span>
+                <select
+                  id="asb-viewport-zoom"
+                  className="ui-form__select asb-header__zoom-select"
+                  value={String(zoom ?? 1)}
+                  onChange={(e) => onZoomChange?.(Number(e.target.value))}
+                >
+                  {VIEWPORT_ZOOMS.map((value) => (
+                    <option key={value} value={String(value)}>{Math.round(value * 100)}%</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={`ui-btn ui-btn--ghost ui-btn--sm ${sidebarCollapsed ? 'asb-btn--active' : ''}`}
+                aria-pressed={Boolean(sidebarCollapsed)}
+                onClick={onToggleSidebar}
+                aria-label={sidebarCollapsed ? t('sandbox.viewport_expand_sidebar') : t('sandbox.viewport_collapse_sidebar')}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={15} aria-hidden="true" /> : <PanelLeftClose size={15} aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                className={`ui-btn ui-btn--ghost ui-btn--sm ${focusCanvas ? 'asb-btn--active' : ''}`}
+                aria-pressed={Boolean(focusCanvas)}
+                onClick={onToggleFocus}
+                aria-label={focusCanvas ? t('sandbox.viewport_exit_focus') : t('sandbox.viewport_focus_canvas')}
+              >
+                {focusCanvas ? <X size={15} aria-hidden="true" /> : <Focus size={15} aria-hidden="true" />}
+              </button>
             </div>
 
             <div className="asb-header__group" role="group" aria-label={t('sandbox.env_group')}>

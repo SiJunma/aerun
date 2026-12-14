@@ -56,7 +56,15 @@
 > `NotificationsPage` — 699 строк с подпиской и мутациями в странице;
 > их разметка в песочнице не дублируется. У залогиненного mock-игрока
 > `LoginPage` честно уходит в `<Navigate>` (canvas пуст) — это
-> поведение страницы, а не декоративная форма.
+> поведение страницы, а не декоративная форма. S7 — пресеты
+> Mobile Compact/Standard, Tablet, Desktop, Desktop Wide, Fluid и
+> Custom; ручная ширина/высота, rotate, zoom 50/75/100/125%
+> (transform оболочки, CSS-ширина канваса не меняется), collapse
+> sidebar и focus-canvas; размер канваса живёт в
+> `--asb-canvas-width/height/scale`. Состояние viewport/роли/
+> статуса/языка/истории/контролов/zoom/sidebar/focus пишется только
+> в query (`useSearchParams`, replace), невалидные значения
+> откатываются к дефолтам; localStorage песочницей не пишется.
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в

@@ -1,8 +1,11 @@
 export const VIEWPORT_PRESETS = [
-  { id: 'fluid', labelKey: 'sandbox.viewport_fluid', width: null, height: null },
-  { id: 'desktop', labelKey: 'sandbox.viewport_desktop', width: 1080, height: 800 },
+  { id: 'mobile-compact', labelKey: 'sandbox.viewport_mobile_compact', width: 375, height: 667 },
+  { id: 'mobile-standard', labelKey: 'sandbox.viewport_mobile_standard', width: 390, height: 844 },
   { id: 'tablet', labelKey: 'sandbox.viewport_tablet', width: 768, height: 1024 },
-  { id: 'mobile', labelKey: 'sandbox.viewport_mobile', width: 375, height: 667 },
+  { id: 'desktop', labelKey: 'sandbox.viewport_desktop', width: 1080, height: 800 },
+  { id: 'desktop-wide', labelKey: 'sandbox.viewport_desktop_wide', width: 1440, height: 900 },
+  { id: 'fluid', labelKey: 'sandbox.viewport_fluid', width: null, height: null },
+  { id: 'custom', labelKey: 'sandbox.viewport_custom', width: null, height: null },
 ];
 
 export const DEFAULT_VIEWPORT_ID = 'desktop';

@@ -299,9 +299,11 @@ const SandboxCanvas = ({
   }, [canvasDoc]);
 
   const isFluid = !viewport?.width;
-  const frameStyle = isFluid
-    ? undefined
-    : { width: `${viewport.width}px`, height: `${viewport.height}px` };
+  const frameStyle = {
+    '--asb-canvas-width': viewport?.width ? `${viewport.width}px` : undefined,
+    '--asb-canvas-height': viewport?.height ? `${viewport.height}px` : undefined,
+    '--asb-canvas-scale': viewport?.zoom ?? 1,
+  };
 
   return (
     <div className={`asb-canvas-well ${isFluid ? 'asb-canvas-well--fluid' : ''}`}>
