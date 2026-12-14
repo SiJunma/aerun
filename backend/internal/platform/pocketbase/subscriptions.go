@@ -345,6 +345,19 @@ func loadVisibleTopics(app core.App, acc AccessContext, topicIDs []string) map[s
 		if err != nil || !allowed {
 			continue
 		}
+		// PREMODERATION: a hidden topic (unapproved opener) is absent from
+		// this reader's subscriptions too — the same rule the topic lists
+		// apply, author/staff excepted (§2/§3). Subscriptions are the
+		// caller's own list (listUserSubscriptionsHandler loads them for
+		// e.Auth.Id), so the author arm is that caller's id; loadVisibleTopics
+		// has no viewer id parameter today, so the staff arm is the only
+		// audience this helper can fully resolve. The handler's own
+		// subscription rows are keyed by the caller, and a hidden topic the
+		// caller authored is re-attached below via topicVisibleToReader in
+		// listUserSubscriptionsHandler when the map entry is missing.
+		if !topicPubliclyVisible(app, rec) && !canModerateContent(acc) {
+			continue
+		}
 		payloads = append(payloads, topicPayload(rec))
 		visible = append(visible, rec)
 	}

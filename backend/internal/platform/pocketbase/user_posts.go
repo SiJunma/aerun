@@ -281,9 +281,27 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 		placeholders = append(placeholders, "{:"+key+"}")
 		params[key] = id
 	}
+	// PREMODERATION (§2): a pending/rejected post is the author's private
+	// queue state — on someone else's profile it must not exist. On the
+	// owner's OWN profile (and for moderate_content holders) the reader arm
+	// keeps their rows, with the state riding on the payload. All arms bind
+	// through the SAME params map (it already carries "no" and the category
+	// placeholders), so no placeholder is ever left unbound: dbx merges the
+	// params of every expression in the chain, and a placeholder with no
+	// binding fails the query before SQLite ever sees it.
+	params["moderationApproved"] = moderationApproved
+	params["viewer"] = authorID
+	var pendingExpr dbx.Expression
+	if canModerateContent(AccessFrom(e)) {
+		pendingExpr = dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", params)
+	} else if viewerIDFromEvent(e) == authorID && authorID != "" {
+		pendingExpr = dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND ((moderation_state = {:moderationApproved} OR moderation_state IS NULL OR moderation_state = '') OR author_id = {:viewer}))", params)
+	} else {
+		pendingExpr = dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:moderationApproved} OR moderation_state IS NULL OR moderation_state = ''))", params)
+	}
 	scope := []dbx.Expression{
 		dbx.HashExp{"author_id": authorID},
-		dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", params),
+		pendingExpr,
 		dbx.NewExp(
 			"topic_id IN (SELECT id FROM " + topicsCollectionName + " WHERE category_id IN (" + strings.Join(placeholders, ", ") + "))",
 		),
@@ -319,6 +337,7 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	// be readable through a profile just because it sits behind a different URL.
 	redactPostRolls(items, AccessFrom(e))
 	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
+	redactPostModeration(items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// THE TOPIC TITLE, which the card links to.
 	//

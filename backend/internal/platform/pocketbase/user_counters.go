@@ -230,7 +230,12 @@ func countGamePostsByAuthor(app core.App) (map[string]int, error) {
 		"SELECT p.author_id, ROW_NUMBER() OVER (PARTITION BY p.topic_id ORDER BY p.created ASC, p.id ASC) AS rn " +
 		"FROM " + postsCollectionName + " p " +
 		"JOIN " + topicsCollectionName + " t ON t.id = p.topic_id " +
+		// Approved only (plan §2: «включая игровые посты»): a pending game
+		// reply counts when approved, never before. The rn>1 opening-post
+		// exclusion now partitions over APPROVED rows, so an unapproved
+		// opener does not consume the slot.
 		"WHERE t.is_game_topic = true AND (p.is_draft = false OR p.is_draft IS NULL)" +
+		" AND (p.moderation_state = 'approved' OR p.moderation_state IS NULL OR p.moderation_state = '')" +
 		" AND (p.exclude_from_game_count = false OR p.exclude_from_game_count IS NULL)" +
 		") SELECT author_id, COUNT(*) AS cnt FROM ranked WHERE rn > 1 AND author_id != '' GROUP BY author_id"
 	if err := app.DB().NewQuery(query).All(&rows); err != nil {
@@ -299,7 +304,8 @@ func topicPublishedAuthorIDs(app core.App, topicID string) ([]string, error) {
 	var rows []row
 	if err := app.DB().NewQuery(
 		"SELECT DISTINCT author_id FROM " + postsCollectionName +
-			" WHERE topic_id = {:topic} AND author_id != '' AND (is_draft = false OR is_draft IS NULL)",
+			" WHERE topic_id = {:topic} AND author_id != '' AND (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')",
 	).Bind(dbx.Params{"topic": topicID}).All(&rows); err != nil {
 		return nil, err
 	}
@@ -387,8 +393,18 @@ func applyUserCountDelta(txApp core.App, userID, field string, delta int, clampA
 // touch it. This is the property that lets a post be hidden from one reader
 // while remaining a real, counted post for everyone else.
 const (
-	countablePostRows  = "is_draft = false OR is_draft IS NULL"
-	countableTopicRows = ""
+	countablePostRows = "is_draft = false OR is_draft IS NULL" +
+		" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')"
+	// countableTopicRows counts only PUBLICLY VISIBLE topics: a topic whose
+	// opening post is unapproved is hidden from every public list, so it must
+	// not count toward its author's topics_count either (plan §2 — «неодобренная
+	// тема не увеличивает счётчик тем … автора»). The opening-post test is the
+	// same EXISTS the topic lists use (publiclyVisibleTopicIDs).
+	countableTopicRows = "EXISTS (SELECT 1 FROM posts p2 WHERE p2.topic_id = topics.id" +
+		" AND (p2.is_draft = false OR p2.is_draft IS NULL)" +
+		" AND (p2.moderation_state = 'approved' OR p2.moderation_state IS NULL OR p2.moderation_state = '')" +
+		" AND p2.id = (SELECT id FROM posts p3 WHERE p3.topic_id = topics.id" +
+		" AND (p3.is_draft = false OR p3.is_draft IS NULL) ORDER BY p3.created ASC, p3.id ASC LIMIT 1))"
 )
 
 // countByAuthor counts the countable rows of a collection per author_id.
@@ -473,6 +489,7 @@ func sumVotes(app core.App) (map[string]int, error) {
 		"SELECT target_id, SUM(value) AS total FROM " + reputationVotesCollectionName +
 			" WHERE post_id = '' OR post_id IN (" +
 			"SELECT id FROM posts WHERE (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')" +
 			" AND topic_id IN (SELECT id FROM topics))" +
 			" GROUP BY target_id",
 	).All(&rows); err != nil {

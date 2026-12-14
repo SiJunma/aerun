@@ -110,12 +110,25 @@ func resolveAllowedCategoryIDs(app core.App, acc AccessContext) ([]string, error
 
 // canViewTopic checks whether the given AccessContext has permission to view
 // the topic (and its parent category).
+//
+// PREMODERATION (§1/§6): a topic whose opening post is unapproved is hidden
+// from everyone but its author and moderate_content holders — the same
+// audience the topic lists use (topicVisibleToReader). Callers cannot tell
+// "hidden pending topic" from "restricted category": both answer allowed=
+// false with the topic row, and the handlers render the deleted/restricted
+// shape either way, so existence never leaks.
 func canViewTopic(app core.App, acc AccessContext, topicID string) (bool, *core.Record, error) {
 	topic, err := app.FindRecordById(topicsCollectionName, topicID)
 	if err != nil || topic == nil {
 		return false, nil, err
 	}
-
+	// The hidden-topic branch (author/staff audiences) needs the viewer's
+	// account id, which AccessContext does not carry — so it is NOT decided
+	// here. canViewTopic stays the category-permission question every
+	// existing caller already asks; the handlers that SERVE a topic to a
+	// reader additionally apply topicVisibleToReader (getTopicHandler,
+	// getTopicStatsHandler, listPostsHandler, getTopicContextHandler),
+	// where the viewer id is known.
 	allowed, err := canViewCategory(app, acc, topic.GetString("category_id"))
 	if err != nil || !allowed {
 		return false, topic, err
@@ -202,7 +215,10 @@ func categoryForumProjections(app core.App) (map[string]map[string]any, error) {
 	// again here.
 	if err := app.DB().NewQuery(
 		"SELECT category_id, COUNT(*) AS topics, COALESCE(SUM(posts_count), 0) AS posts " +
-			"FROM " + topicsCollectionName + " GROUP BY category_id",
+			// Approved-opening topics only: a hidden topic counts neither as
+			// a topic nor (through its 0 posts_count) as posts (§2). The
+			// alias `t` is publiclyVisibleTopicsExpr's contract.
+			"FROM " + topicsCollectionName + " t WHERE " + publiclyVisibleTopicsExpr() + " GROUP BY category_id",
 	).All(&counts); err != nil {
 		return nil, err
 	}
@@ -242,22 +258,24 @@ func categoryForumProjections(app core.App) (map[string]map[string]any, error) {
 	// created. Against a database restored from an older snapshot those columns
 	// may not exist yet; fall back to a simplified query that leaves them blank
 	// rather than 500-ing the whole forum index.
+	// PREMODERATION: the visible-topic predicate keeps a hidden topic's
+	// last_post out of the index (§2); alias `t` is its contract.
 	fullQuery :=
 		"SELECT category_id, id AS topic_id, title, last_post_created, last_post_author_id, " +
 			"COALESCE(last_post_author_character_id, '') AS last_post_author_character_id, " +
 			"last_post_guest_display_name, COALESCE(posts_count, 0) FROM (" +
-			"SELECT category_id, id, title, last_post_created, last_post_author_id, " +
-			"last_post_author_character_id, posts_count, last_post_guest_display_name, " +
-			"ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY last_post_created DESC, id DESC) AS rn " +
-			"FROM " + topicsCollectionName + ") WHERE rn = 1"
+			"SELECT t.category_id, t.id, t.title, t.last_post_created, t.last_post_author_id, " +
+			"t.last_post_author_character_id, t.posts_count, t.last_post_guest_display_name, " +
+			"ROW_NUMBER() OVER (PARTITION BY t.category_id ORDER BY t.last_post_created DESC, t.id DESC) AS rn " +
+			"FROM " + topicsCollectionName + " t WHERE " + publiclyVisibleTopicsExpr() + ") WHERE rn = 1"
 	simpleQuery :=
 		"SELECT category_id, id AS topic_id, title, last_post_created, last_post_author_id, " +
 			"'' AS last_post_author_character_id, " +
 			"'' AS last_post_guest_display_name, COALESCE(posts_count, 0) FROM (" +
-			"SELECT category_id, id, title, last_post_created, last_post_author_id, " +
-			"'' AS last_post_author_character_id, posts_count, '' AS last_post_guest_display_name, " +
-			"ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY last_post_created DESC, id DESC) AS rn " +
-			"FROM " + topicsCollectionName + ") WHERE rn = 1"
+			"SELECT t.category_id, t.id, t.title, t.last_post_created, t.last_post_author_id, " +
+			"'' AS last_post_author_character_id, t.posts_count, '' AS last_post_guest_display_name, " +
+			"ROW_NUMBER() OVER (PARTITION BY t.category_id ORDER BY t.last_post_created DESC, t.id DESC) AS rn " +
+			"FROM " + topicsCollectionName + " t WHERE " + publiclyVisibleTopicsExpr() + ") WHERE rn = 1"
 	if err := app.DB().NewQuery(fullQuery).All(&latest); err != nil && isMissingColumnErr(err) {
 		app.Logger().Warn("categoryForumProjections: optional columns missing, using fallback query", "error", err)
 		if err := app.DB().NewQuery(simpleQuery).All(&latest); err != nil {
@@ -463,16 +481,20 @@ func dailyActiveMembers(app core.App, now time.Time) ([]map[string]any, int) {
 }
 
 func listForumStatsHandler(e *core.RequestEvent) error {
-	topics, err := e.App.CountRecords(topicsCollectionName)
-	if err != nil {
+	// PREMODERATION (§2): only publicly visible topics count — a hidden
+	// (unapproved-opener) topic is not a topic yet in any public number.
+	var topics int64
+	if err := e.App.DB().NewQuery(
+		"SELECT COUNT(*) FROM " + topicsCollectionName + " t WHERE " + publiclyVisibleTopicsExpr(),
+	).Row(&topics); err != nil {
 		return internalError("failed to count topics", err)
 	}
 
 	// Drafts are not posts. The legacy stats counted published messages only,
 	// and counting a private draft would inflate the number and leak that
-	// somebody has unpublished work.
-	posts, err := e.App.CountRecords(postsCollectionName,
-		dbx.NewExp("is_draft = false OR is_draft IS NULL"))
+	// somebody has unpublished work. Pending/rejected posts are likewise
+	// not published messages (§2) — countablePostsExpr is the one predicate.
+	posts, err := e.App.CountRecords(postsCollectionName, countablePostsExpr())
 	if err != nil {
 		return internalError("failed to count posts", err)
 	}
@@ -550,6 +572,7 @@ func listForumStatsHandler(e *core.RequestEvent) error {
 				"FROM " + postsCollectionName + " p " +
 				"JOIN " + topicsCollectionName + " t ON t.id = p.topic_id " +
 				"WHERE t.is_game_topic = true AND (p.is_draft = false OR p.is_draft IS NULL)" +
+				" AND (p.moderation_state = 'approved' OR p.moderation_state IS NULL OR p.moderation_state = '')" +
 				" AND (p.exclude_from_game_count = false OR p.exclude_from_game_count IS NULL)" +
 				") SELECT COUNT(*) FROM ranked WHERE rn > 1",
 		).Row(&gamePosts); err == nil {
@@ -606,6 +629,7 @@ func listCategoriesHandler(e *core.RequestEvent) error {
 			"sort_order":            c.GetInt("sort_order"),
 			"permissions":           decodePermissionsMap(c.Get("permissions")),
 			"default_game_topic":    c.GetBool("default_game_topic"),
+			"require_post_approval": c.GetBool("require_post_approval"),
 			"show_special_settings": c.GetBool("show_special_settings"),
 		}
 		// Counters default to zero so a category that never held a topic still
@@ -687,6 +711,7 @@ func listForumIndexHandler(e *core.RequestEvent) error {
 			"sort_order":            c.GetInt("sort_order"),
 			"permissions":           decodePermissionsMap(c.Get("permissions")),
 			"default_game_topic":    c.GetBool("default_game_topic"),
+			"require_post_approval": c.GetBool("require_post_approval"),
 			"show_special_settings": c.GetBool("show_special_settings"),
 		}
 		// Counters default to zero so a category that never held a topic still
@@ -780,6 +805,7 @@ func listAdminCategoriesHandler(e *core.RequestEvent) error {
 			// these two keys every reopen renders them off, whatever the
 			// category actually stores — the save works, the read drops it.
 			"default_game_topic":    c.GetBool("default_game_topic"),
+			"require_post_approval": c.GetBool("require_post_approval"),
 			"show_special_settings": c.GetBool("show_special_settings"),
 			"created":               c.GetDateTime("created").String(),
 			"updated":               c.GetDateTime("updated").String(),

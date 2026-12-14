@@ -899,8 +899,11 @@ func unreadTopicsPredicate(e *core.RequestEvent) (string, dbx.Params, error) {
 		params[key] = id
 	}
 
+	// PREMODERATION: a hidden topic has no last post (last_post_created is
+	// empty) and so cannot be unread; the predicate keeps it out regardless.
 	where := `
 		t.category_id IN (` + strings.Join(placeholders, ", ") + `)
+		AND ` + publiclyVisibleTopicsExpr() + `
 		AND COALESCE(t.last_post_author_id, '') != {:user}
 		AND (
 			datetime(t.last_post_created) > datetime(COALESCE(r.last_read_created, r.last_read_at, {:registered}, t.last_post_created))

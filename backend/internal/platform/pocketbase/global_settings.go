@@ -137,24 +137,25 @@ func forumName(app core.App, lang string) string {
 func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 	settings := loadForumSettings(app)
 	snapshot := map[string]any{
-		"forumName":            forumName(app, ""),
-		"headerHtml":           readPlainString(app, "header_html"),
-		"customFooterHtml":     readPlainString(app, "custom_footer_html"),
-		"registrationEnabled":  !settings.MaintenanceMode && settings.RegistrationEnabled,
-		"maintenanceMode":      settings.MaintenanceMode,
-		"requireApproval":      settings.RequireApproval,
-		"whitelistMode":        settings.WhitelistMode,
-		"maxCharsPerPost":      settings.MaxCharsPerPost,
-		"postsPerPage":         settings.PostsPerPage,
-		"topicsPerPage":        settings.TopicsPerPage,
-		"maxPostsPerTopic":     settings.MaxPostsPerTopic,
-		"maxCharactersPerUser": settings.MaxCharactersPerUser,
-		"enableReputation":     settings.EnableReputation,
-		"reputationStyle":      settings.ReputationStyle,
-		"enableCharacters":     settings.EnableCharacters,
-		"enableDice":           settings.EnableDice,
-		"enableReactions":      settings.EnableReactions,
-		"enableGameTopics":     settings.EnableGameTopics,
+		"forumName":               forumName(app, ""),
+		"headerHtml":              readPlainString(app, "header_html"),
+		"customFooterHtml":        readPlainString(app, "custom_footer_html"),
+		"registrationEnabled":     !settings.MaintenanceMode && settings.RegistrationEnabled,
+		"maintenanceMode":         settings.MaintenanceMode,
+		"requireApproval":         settings.RequireApproval,
+		"whitelistMode":           settings.WhitelistMode,
+		"maxCharsPerPost":         settings.MaxCharsPerPost,
+		"postsPerPage":            settings.PostsPerPage,
+		"topicsPerPage":           settings.TopicsPerPage,
+		"maxPostsPerTopic":        settings.MaxPostsPerTopic,
+		"maxCharactersPerUser":    settings.MaxCharactersPerUser,
+		"enableReputation":        settings.EnableReputation,
+		"reputationStyle":         settings.ReputationStyle,
+		"enableCharacters":        settings.EnableCharacters,
+		"enableDice":              settings.EnableDice,
+		"enableReactions":         settings.EnableReactions,
+		"enableGameTopics":        settings.EnableGameTopics,
+		"enablePostPremoderation": settings.EnablePostPremoderation,
 		// Global gate for the "(edited …)" mark: when false, the mark is
 		// hidden everywhere, whatever the topic's own setting says.
 		"showEditedNote":        settings.ShowEditedNote,
@@ -230,46 +231,47 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		}
 
 		body := struct {
-			ForumName              *string         `json:"forumName"`
-			HeaderHtml             *string         `json:"headerHtml"`
-			CustomFooterHtml       *string         `json:"customFooterHtml"`
-			RegistrationEnabled    *bool           `json:"registrationEnabled"`
-			RequireApproval        *bool           `json:"requireApproval"`
-			WhitelistMode          *bool           `json:"whitelistMode"`
-			MaintenanceMode        *bool           `json:"maintenanceMode"`
-			MaxCharsPerPost        *int            `json:"maxCharsPerPost"`
-			PostsPerPage           *int            `json:"postsPerPage"`
-			TopicsPerPage          *int            `json:"topicsPerPage"`
-			MaxPostsPerTopic       *int            `json:"maxPostsPerTopic"`
-			MaxCharactersPerUser   *int            `json:"maxCharactersPerUser"`
-			EnableReputation       *bool           `json:"enableReputation"`
-			ReputationStyle        *string         `json:"reputationStyle"`
-			EnableCharacters       *bool           `json:"enableCharacters"`
-			EnableDice             *bool           `json:"enableDice"`
-			EnableReactions        *bool           `json:"enableReactions"`
-			EnableGameTopics       *bool           `json:"enableGameTopics"`
-			ShowEditedNote         *bool           `json:"showEditedNote"`
-			AllowGifAvatars        *bool           `json:"allowGifAvatars"`
-			AllowGifInPosts        *bool           `json:"allowGifInPosts"`
-			AllowUserCustomDesign  *bool           `json:"allowUserCustomDesign"`
-			DefaultDesignID        *string         `json:"defaultDesignId"`
-			FaviconURL             *string         `json:"faviconUrl"`
-			SpinnerURL             *string         `json:"spinnerUrl"`
-			NavbarLogoURL          *string         `json:"navbarLogoUrl"`
-			NoAvatarAvatarURL      *string         `json:"noAvatarAvatar"`
-			GuestAvatarURL         *string         `json:"guestAvatar"`
-			PushEnabled            *bool           `json:"pushEnabled"`
-			PWAName                *string         `json:"pwaName"`
-			PWAShortName           *string         `json:"pwaShortName"`
-			PWADescription         *string         `json:"pwaDescription"`
-			PWAIcon192URL          *string         `json:"pwaIcon192Url"`
-			PWAIcon512URL          *string         `json:"pwaIcon512Url"`
-			PWAIconMaskableURL     *string         `json:"pwaIconMaskableUrl"`
-			PWAIconAppleTouchURL   *string         `json:"pwaIconAppleTouchUrl"`
-			PWAIconBadgeURL        *string         `json:"pwaIconBadgeUrl"`
-			ShowMaintenanceMessage *bool           `json:"showMaintenanceMessage"`
-			MaintenanceMessage     map[string]any  `json:"maintenanceMessage"`
-			GatePages              json.RawMessage `json:"gatePages"`
+			ForumName               *string         `json:"forumName"`
+			HeaderHtml              *string         `json:"headerHtml"`
+			CustomFooterHtml        *string         `json:"customFooterHtml"`
+			RegistrationEnabled     *bool           `json:"registrationEnabled"`
+			RequireApproval         *bool           `json:"requireApproval"`
+			WhitelistMode           *bool           `json:"whitelistMode"`
+			MaintenanceMode         *bool           `json:"maintenanceMode"`
+			MaxCharsPerPost         *int            `json:"maxCharsPerPost"`
+			PostsPerPage            *int            `json:"postsPerPage"`
+			TopicsPerPage           *int            `json:"topicsPerPage"`
+			MaxPostsPerTopic        *int            `json:"maxPostsPerTopic"`
+			MaxCharactersPerUser    *int            `json:"maxCharactersPerUser"`
+			EnableReputation        *bool           `json:"enableReputation"`
+			ReputationStyle         *string         `json:"reputationStyle"`
+			EnableCharacters        *bool           `json:"enableCharacters"`
+			EnableDice              *bool           `json:"enableDice"`
+			EnableReactions         *bool           `json:"enableReactions"`
+			EnableGameTopics        *bool           `json:"enableGameTopics"`
+			EnablePostPremoderation *bool           `json:"enablePostPremoderation"`
+			ShowEditedNote          *bool           `json:"showEditedNote"`
+			AllowGifAvatars         *bool           `json:"allowGifAvatars"`
+			AllowGifInPosts         *bool           `json:"allowGifInPosts"`
+			AllowUserCustomDesign   *bool           `json:"allowUserCustomDesign"`
+			DefaultDesignID         *string         `json:"defaultDesignId"`
+			FaviconURL              *string         `json:"faviconUrl"`
+			SpinnerURL              *string         `json:"spinnerUrl"`
+			NavbarLogoURL           *string         `json:"navbarLogoUrl"`
+			NoAvatarAvatarURL       *string         `json:"noAvatarAvatar"`
+			GuestAvatarURL          *string         `json:"guestAvatar"`
+			PushEnabled             *bool           `json:"pushEnabled"`
+			PWAName                 *string         `json:"pwaName"`
+			PWAShortName            *string         `json:"pwaShortName"`
+			PWADescription          *string         `json:"pwaDescription"`
+			PWAIcon192URL           *string         `json:"pwaIcon192Url"`
+			PWAIcon512URL           *string         `json:"pwaIcon512Url"`
+			PWAIconMaskableURL      *string         `json:"pwaIconMaskableUrl"`
+			PWAIconAppleTouchURL    *string         `json:"pwaIconAppleTouchUrl"`
+			PWAIconBadgeURL         *string         `json:"pwaIconBadgeUrl"`
+			ShowMaintenanceMessage  *bool           `json:"showMaintenanceMessage"`
+			MaintenanceMessage      map[string]any  `json:"maintenanceMessage"`
+			GatePages               json.RawMessage `json:"gatePages"`
 		}{}
 		if err := e.BindBody(&body); err != nil {
 			return validationError("invalid settings payload")
@@ -428,6 +430,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnableGameTopics != nil {
 				v := *body.EnableGameTopics
 				set("enableGameTopics", func() { record.Set("enable_game_topics", v) })
+			}
+			if body.EnablePostPremoderation != nil {
+				v := *body.EnablePostPremoderation
+				set("enablePostPremoderation", func() { record.Set("enable_post_premoderation", v) })
 			}
 			if body.ShowEditedNote != nil {
 				v := *body.ShowEditedNote

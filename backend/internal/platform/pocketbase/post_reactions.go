@@ -416,6 +416,11 @@ func getPostReactionsHandler(e *core.RequestEvent) error {
 	if err != nil || post == nil || post.GetBool("is_draft") {
 		return notFoundError("post not found")
 	}
+	// PREMODERATION (§2): reactions on a post the caller cannot see answer
+	// the same 404 as a missing post.
+	if !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
+		return notFoundError("post not found")
+	}
 
 	acc := AccessFrom(e)
 	allowed, topic, err := canViewTopic(e.App, acc, post.GetString("topic_id"))
@@ -560,6 +565,14 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 		post, err := txApp.FindRecordById(postsCollectionName, postID)
 		if err != nil || post == nil || post.GetBool("is_draft") {
 			return 0, nil, notFoundError("post not found")
+		}
+		// PREMODERATION (§2): you cannot react to a post you cannot see,
+		// and reactions only land on approved posts.
+		if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+			return 0, nil, notFoundError("post not found")
+		}
+		if !isPostApproved(post) {
+			return 0, nil, conflictError("post is awaiting approval")
 		}
 
 		if post.GetString("author_id") == e.Auth.Id {

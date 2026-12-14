@@ -161,6 +161,15 @@ func votePostHandler(e *core.RequestEvent) error {
 		if err != nil || !allowed || topic == nil {
 			return 0, nil, forbiddenError("you do not have permission to vote in this category")
 		}
+		// PREMODERATION (§2): you cannot vote on a post you cannot see,
+		// and even a reader who CAN see it (author/staff) cannot move
+		// reputation before approval — votes land when it is approved.
+		if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+			return 0, nil, notFoundError("post not found")
+		}
+		if !isPostApproved(post) {
+			return 0, nil, conflictError("post is awaiting approval")
+		}
 
 		// Target is the post's author for account content, or the visitor's stable
 		// guest principal for guest content. A guest post has no account to pay
@@ -766,6 +775,10 @@ func getPostVotersHandler(e *core.RequestEvent) error {
 	}
 
 	acc := AccessFrom(e)
+	// PREMODERATION (§2): the voter list of an invisible post is invisible.
+	if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+		return notFoundError("post not found")
+	}
 	allowed, topic, err := canViewTopic(e.App, acc, post.GetString("topic_id"))
 	if err != nil || !allowed || topic == nil {
 		return forbiddenError("You do not have permission to view voters for this post.")
@@ -1050,7 +1063,8 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 				if post, perr := e.App.FindRecordById(postsCollectionName, postID); perr == nil && post != nil {
 					if n, cerr := e.App.CountRecords(postsCollectionName,
 						dbx.HashExp{"topic_id": topicID},
-						dbx.NewExp("is_draft = false OR is_draft IS NULL"),
+						// The public numbering: approved posts only (§2).
+						countablePostsExpr(),
 						dbx.NewExp("(created < {:created}) OR (created = {:created} AND id <= {:id})",
 							dbx.Params{
 								"created": post.GetDateTime("created").String(),

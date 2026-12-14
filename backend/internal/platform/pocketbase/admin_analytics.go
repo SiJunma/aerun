@@ -175,7 +175,7 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 		Row(&curRegistrations)
 
 	_ = e.App.DB().Select("COUNT(*)").From("posts").
-		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL)", dbx.Params{"start": curStart, "end": curEnd})).
+		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL) AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')", dbx.Params{"start": curStart, "end": curEnd})).
 		Row(&curPosts)
 
 	// Previous period metrics for delta calculation
@@ -193,7 +193,7 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 		Row(&prevRegistrations)
 
 	_ = e.App.DB().Select("COUNT(*)").From("posts").
-		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL)", dbx.Params{"start": prevStart, "end": prevEnd})).
+		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL) AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')", dbx.Params{"start": prevStart, "end": prevEnd})).
 		Row(&prevPosts)
 
 	// Daily series: GROUP BY date(occurred_at)

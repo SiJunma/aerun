@@ -79,6 +79,7 @@ func categoryRecordPayload(r *core.Record) map[string]any {
 		"allowed_roles":         roles,
 		"permissions":           decodePermissionsMap(r.Get("permissions")),
 		"default_game_topic":    r.GetBool("default_game_topic"),
+		"require_post_approval": r.GetBool("require_post_approval"),
 		"show_special_settings": r.GetBool("show_special_settings"),
 		"created":               r.GetDateTime("created").String(),
 		"updated":               r.GetDateTime("updated").String(),
@@ -290,6 +291,10 @@ type categoryForm struct {
 	Permissions         map[string][]string `json:"permissions"`
 	DefaultGameTopic    *bool               `json:"default_game_topic"`
 	ShowSpecialSettings *bool               `json:"show_special_settings"`
+	// RequirePostApproval is the category's premoderation trigger (§1):
+	// every post in every topic of the category queues for approval.
+	// Editable even while the master toggle is off (§0).
+	RequirePostApproval *bool `json:"require_post_approval"`
 }
 
 func createCategoryHandler(e *core.RequestEvent) error {
@@ -390,6 +395,9 @@ func createCategoryHandler(e *core.RequestEvent) error {
 		}
 		if form.ShowSpecialSettings != nil {
 			rec.Set("show_special_settings", *form.ShowSpecialSettings)
+		}
+		if form.RequirePostApproval != nil {
+			rec.Set("require_post_approval", *form.RequirePostApproval)
 		}
 
 		if err := txApp.Save(rec); err != nil {
@@ -498,6 +506,9 @@ func updateCategoryHandler(e *core.RequestEvent) error {
 		}
 		if form.ShowSpecialSettings != nil {
 			rec.Set("show_special_settings", *form.ShowSpecialSettings)
+		}
+		if form.RequirePostApproval != nil {
+			rec.Set("require_post_approval", *form.RequirePostApproval)
 		}
 
 		if err := txApp.Save(rec); err != nil {

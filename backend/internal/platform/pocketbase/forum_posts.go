@@ -122,6 +122,22 @@ func postPayload(record *core.Record) map[string]any {
 	payload["hide_edited_note"] = record.GetBool("hide_edited_note")
 	payload["hide_char_count_chip"] = record.GetBool("hide_char_count_chip")
 	payload["exclude_from_game_count"] = record.GetBool("exclude_from_game_count")
+	// Premoderation state (§1). The state travels on every payload a reader
+	// is allowed to see — a pending post never reaches an uninvolved reader,
+	// so naming its state is safe and the author/staff badges key off it.
+	// The reason is the author's private rejection mail: it is emitted raw
+	// here like rolls and redacted per-reader by redactPostModeration below
+	// (author + moderate_content holders keep it, everyone else loses the key).
+	payload["moderation_state"] = moderationStateOf(record)
+	if byID := record.GetString("moderated_by"); byID != "" {
+		payload["moderated_by"] = byID
+	}
+	if at := record.GetDateTime("moderated_at"); !at.IsZero() {
+		payload["moderated_at"] = at.String()
+	}
+	if reason := record.GetString("moderation_reason"); reason != "" {
+		payload["moderation_reason"] = reason
+	}
 
 	// `karma` is the post's vote score (the JSON field is named `karma` — NOT
 	// `reputation` — because `reputation` on a profile is the member's aggregate
@@ -306,53 +322,69 @@ func createPostHandler(e *core.RequestEvent) error {
 		}
 		post.Set("author_character_id", characterID)
 
+		// PREMODERATION (§1): with the master toggle on, a post in a
+		// premoderated topic/category is born pending unless the author
+		// holds moderate_content (staff are exempt — always). Captured
+		// BEFORE the counters below so a pending post moves nothing: no
+		// posts_count, no last_post, no author counter, no notifications.
+		// Approval (approvePostTx) owes all of it then.
+		pending := requiresApproval(txApp, topic) && !premodexempt(acc)
+		if pending {
+			post.Set("moderation_state", moderationPending)
+		} else {
+			post.Set("moderation_state", moderationApproved)
+		}
+
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to save post", err)
 		}
 
-		// Update topic counters and projection through the single writer, so a
-		// topic LIST row renders "who spoke last" from the same columns the
-		// rebuild produces. The mask rides along because the column exists for
-		// exactly this denormalisation, written in the same transaction.
-		topic.Set("posts_count", topic.GetInt("posts_count")+1)
-		setLastPostProjection(topic, post)
+		if !pending {
+			// Update topic counters and projection through the single writer, so a
+			// topic LIST row renders "who spoke last" from the same columns the
+			// rebuild produces. The mask rides along because the column exists for
+			// exactly this denormalisation, written in the same transaction.
+			topic.Set("posts_count", topic.GetInt("posts_count")+1)
+			setLastPostProjection(topic, post)
 
-		if err := txApp.Save(topic); err != nil {
-			return 0, nil, internalError("failed to update topic projection", err)
-		}
-
-		// The author's own counter moves in the same transaction, for the same
-		// reason: a member list that lags a reply by one is a visible lie.
-		// Guests have no account counter.
-		if e.Auth != nil {
-			if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
-				return 0, nil, err
+			if err := txApp.Save(topic); err != nil {
+				return 0, nil, internalError("failed to update topic projection", err)
 			}
-			// An excluded post never counted, so creating it moves no game
-			// counter.
-			if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
-				if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
+
+			// The author's own counter moves in the same transaction, for the same
+			// reason: a member list that lags a reply by one is a visible lie.
+			// Guests have no account counter.
+			if e.Auth != nil {
+				if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 					return 0, nil, err
 				}
+				// An excluded post never counted, so creating it moves no game
+				// counter.
+				if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
+					if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
+						return 0, nil, err
+					}
+				}
 			}
-		}
 
-		// Notifications are a CONSEQUENCE of the post, written in the same
-		// transaction: topic subscribers, quoted authors and mentions. A
-		// notification that cannot be delivered must not cost somebody their
-		// reply, so the dispatcher reports nothing and the post stands.
-		// For guest authors (e.Auth == nil), actorID is empty.
-		var actorID string
-		if e.Auth != nil {
-			actorID = e.Auth.Id
-		}
-		dispatchPostNotifications(txApp, actorID, post, topic.GetString("title"))
+			// Notifications are a CONSEQUENCE of the post, written in the same
+			// transaction: topic subscribers, quoted authors and mentions. A
+			// notification that cannot be delivered must not cost somebody their
+			// reply, so the dispatcher reports nothing and the post stands.
+			// For guest authors (e.Auth == nil), actorID is empty. PENDING
+			// posts notify NOBODY here (§2 — notifications fire on approval).
+			var actorID string
+			if e.Auth != nil {
+				actorID = e.Auth.Id
+			}
+			dispatchPostNotifications(txApp, actorID, post, topic.GetString("title"))
 
-		// The nudge for the topic itself, in the same transaction as the reply.
-		// PublishTopicSignal decides the audience against the GUEST baseline,
-		// so a reply in a restricted category announces nothing to the forum
-		// and its readers simply keep polling.
-		publishTopicSignal(txApp, topic)
+			// The nudge for the topic itself, in the same transaction as the reply.
+			// PublishTopicSignal decides the audience against the GUEST baseline,
+			// so a reply in a restricted category announces nothing to the forum
+			// and its readers simply keep polling.
+			publishTopicSignal(txApp, topic)
+		}
 
 		// The author's display fields ride along with the reply itself. The
 		// caller's post count was written just above in this same transaction,
@@ -364,6 +396,7 @@ func createPostHandler(e *core.RequestEvent) error {
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, acc)
 		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
+		redactPostModeration([]map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		resp := map[string]any{
 			"post": postOut,
@@ -435,11 +468,12 @@ func listPostsHandler(e *core.RequestEvent) error {
 		page = 1
 	}
 
+	// PREMODERATION: the feed is the READER's view — staff see pending rows
+	// (for the in-topic approval panel), the author sees their own, everyone
+	// else approved only. Drafts never appear here for anyone.
 	query := e.App.RecordQuery(postsCollectionName).
 		AndWhere(dbx.HashExp{"topic_id": topicID}).
-		// Drafts are private to their author and surfaced through the
-		// drafts routes, never in the public post feed.
-		AndWhere(dbx.NewExp("is_draft = false OR is_draft IS NULL")).
+		AndWhere(readerPostsExpr(acc, viewerIDFromEvent(e))).
 		OrderBy("created ASC", "id ASC").
 		Limit(int64(limit)).
 		Offset(int64((page - 1) * limit))
@@ -460,6 +494,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 	// response, and this is the route guests read the forum through.
 	redactPostRolls(items, AccessFrom(e))
 	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
+	redactPostModeration(items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// The pinned first post rides ALONGSIDE the page rather than inside it. It is
 	// the topic's EARLIEST post, so on page 1 it is already in `items` and
@@ -563,7 +598,11 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 		}
 
 		// Drafts are private to their author and cannot be publicly located.
-		if post.GetBool("is_draft") {
+		// A pending/rejected post is likewise unlocatable for a reader who
+		// cannot see it — the page math below counts the reader's feed
+		// (readerPostsExpr), so an invisible target resolves as not found
+		// rather than leaking its existence through target_found (§2).
+		if post.GetBool("is_draft") || !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
 			return listPageResolution{
 				page:         fallbackPage,
 				targetPostID: targetPostID,
@@ -573,7 +612,7 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 
 		// Count how many published posts precede or equal this post in the canonical order (created ASC, id ASC).
 		targetCreated := post.GetString("created")
-		draftVisible := dbx.NewExp("is_draft = false OR is_draft IS NULL")
+		draftVisible := readerPostsExpr(AccessFrom(e), viewerIDFromEvent(e))
 		countBefore, err := e.App.CountRecords(postsCollectionName,
 			dbx.HashExp{"topic_id": topicID},
 			draftVisible,
@@ -606,7 +645,7 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 		return listPageResolution{page: p}
 	}
 
-	draftVisible := dbx.NewExp("is_draft = false OR is_draft IS NULL")
+	draftVisible := readerPostsExpr(AccessFrom(e), viewerIDFromEvent(e))
 	total, err := e.App.CountRecords(postsCollectionName,
 		dbx.HashExp{"topic_id": topicID},
 		draftVisible)
@@ -715,7 +754,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerU
 	var records []*core.Record
 	err := app.RecordQuery(postsCollectionName).
 		AndWhere(dbx.NewExp("topic_id = {:topic}", dbx.Params{"topic": topicID})).
-		AndWhere(dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", dbx.Params{"no": false})).
+		AndWhere(readerPostsExpr(acc, viewerUserID)).
 		OrderBy("created ASC", "id ASC").
 		Limit(1).
 		All(&records)
@@ -727,6 +766,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerU
 	decoratePostReactions(app, []map[string]any{payload}, viewerUserID)
 	redactPostRolls([]map[string]any{payload}, acc)
 	redactPostHides(app, []map[string]any{payload}, acc, viewerUserID)
+	redactPostModeration([]map[string]any{payload}, acc, viewerUserID)
 	return payload
 }
 
@@ -754,6 +794,12 @@ func getPostHandler(e *core.RequestEvent) error {
 	if err != nil || record == nil || record.GetBool("is_draft") {
 		return notFoundError("post not found")
 	}
+	// PREMODERATION: a pending/rejected post answers the same 404 as a
+	// missing one to anyone who may not see it — the deep-link route must
+	// not become an oracle that a hidden post exists (§6).
+	if !postVisibleTo(record, viewerIDFromEvent(e), AccessFrom(e)) {
+		return notFoundError("post not found")
+	}
 	allowed, _, err := canViewTopic(e.App, AccessFrom(e), record.GetString("topic_id"))
 	if err != nil || !allowed {
 		return notFoundError("post not found")
@@ -765,6 +811,7 @@ func getPostHandler(e *core.RequestEvent) error {
 	// a permalink to a post with a master throw must not be the way around it.
 	redactPostRolls([]map[string]any{payload}, AccessFrom(e))
 	redactPostHides(e.App, []map[string]any{payload}, AccessFrom(e), viewerIDFromEvent(e))
+	redactPostModeration([]map[string]any{payload}, AccessFrom(e), viewerIDFromEvent(e))
 	return e.JSON(http.StatusOK, map[string]any{
 		"post":       payload,
 		"request_id": requestIDFrom(e),
@@ -877,6 +924,16 @@ func editPostHandler(e *core.RequestEvent) error {
 		post.Set("content", content)
 		post.Set("edited", types.NowDateTime())
 
+		// PREMODERATION (§1): the AUTHOR editing a REJECTED post sends it
+		// back to the queue (state pending, reason cleared); editing a
+		// pending post leaves it pending; editing an approved post changes
+		// no state. A moderator's edit never resubmits — only authorship
+		// does, so a staff fix-up cannot silently re-queue approved text.
+		if isAuthor && moderationStateOf(post) == moderationRejected {
+			post.Set("moderation_state", moderationPending)
+			post.Set("moderation_reason", "")
+		}
+
 		// Rolls are re-validated against the NEW body whenever the request
 		// carries them, so an edit cannot leave a stored throw pointing at a tag
 		// that is no longer there. An absent key means "the dice were not part of
@@ -940,7 +997,10 @@ func editPostHandler(e *core.RequestEvent) error {
 			// with the topic page about who spoke last. The mask is copied from
 			// the edited post row through the single writer, so the kind and
 			// the legacy copies stay consistent with the new mask.
-			if topic.GetString("last_post_id") == postID {
+			// Only an APPROVED post may refresh the last-post projection: a
+			// pending post must never become the topic's "last post" in any
+			// list (§2), and an edit does not change its state.
+			if topic.GetString("last_post_id") == postID && isPostApproved(post) {
 				setLastPostProjection(topic, post)
 				if err := txApp.Save(topic); err != nil {
 					return 0, nil, internalError("failed to update topic projection", err)
@@ -1004,6 +1064,7 @@ func editPostHandler(e *core.RequestEvent) error {
 		// redaction as the list route.
 		redactPostRolls([]map[string]any{postOut}, acc)
 		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
+		redactPostModeration([]map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		return http.StatusOK, map[string]any{
 			"post":       postOut,
@@ -1139,7 +1200,10 @@ func deletePostHandler(e *core.RequestEvent) error {
 		// someone else's post must not move their own counter. The row is about
 		// to stop existing, so the count drops by exactly one. An excluded
 		// post never counted, so deleting it drops no game counter.
-		if isAccountAuthor {
+		// PREMODERATION: a pending/rejected post never incremented the
+		// counter (approval owes it), so deleting one decrements nothing —
+		// the same rule the game counter already follows for excluded posts.
+		if isAccountAuthor && isPostApproved(post) {
 			if err := adjustUserPostCount(txApp, authorID, -1); err != nil {
 				return 0, nil, err
 			}

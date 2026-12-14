@@ -63,8 +63,13 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 	}
 
 	// Hidden or missing topic answers 200 with a deleted flag instead of
-	// a cascade of 404s, byte-identical either way.
+	// a cascade of 404s, byte-identical either way. PREMODERATION: a hidden
+	// (unapproved-opener) topic answers the same deleted shape to everyone
+	// but its author and staff (§2).
 	allowed, topic, err := canViewTopic(e.App, acc, id)
+	if err == nil && allowed && topic != nil && !topicVisibleToReader(e.App, acc, viewerIDFromEvent(e), topic) {
+		allowed = false
+	}
 	if err != nil || !allowed || topic == nil {
 		return e.JSON(http.StatusOK, map[string]any{
 			"deleted":    true,

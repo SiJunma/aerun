@@ -737,6 +737,17 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/topics/{id}/posts", createPostHandler).BindFunc(enforceIdempotency)
 	group.GET("/topics/{id}/posts", listPostsHandler).BindFunc(requireAdmitted)
 	group.GET("/posts/{id}", getPostHandler).BindFunc(requireAdmitted)
+	// Premoderation queue decisions (PLAN_Post_Premoderation.md §3): the
+	// existing moderate_content key, no new permission. Batch-approve is
+	// bound BEFORE /posts/{id}/approve so "batch-approve" is never read as
+	// a post id.
+	group.POST("/posts/batch-approve", batchApprovePostsHandler).BindFunc(RequirePermission(auth.PermModerateContent)).BindFunc(enforceIdempotency)
+	group.POST("/posts/{id}/approve", approvePostHandler).BindFunc(RequirePermission(auth.PermModerateContent)).BindFunc(enforceIdempotency)
+	group.POST("/posts/{id}/reject", rejectPostHandler).BindFunc(RequirePermission(auth.PermModerateContent)).BindFunc(enforceIdempotency)
+	// The premoderation queue (§3): grouped pending posts + hidden topics.
+	// Gated on moderate_content in the handler too (the route gate is the
+	// cheap first check; the feature-off shape is answered there).
+	group.GET("/admin/premoderation", listModerationQueueHandler).BindFunc(RequirePermission(auth.PermModerateContent))
 	group.PATCH("/posts/{id}", editPostHandler).BindFunc(enforceIdempotency)
 	group.DELETE("/posts/{id}", deletePostHandler).BindFunc(enforceIdempotency)
 	group.POST("/topics/{id}/posts/move", movePostsHandler).BindFunc(RequirePermission(auth.PermMoveTopics)).BindFunc(enforceIdempotency)

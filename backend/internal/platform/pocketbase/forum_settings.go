@@ -69,6 +69,13 @@ type forumSettings struct {
 	EnableDice          bool
 	EnableReactions     bool
 	EnableGameTopics    bool
+	// EnablePostPremoderation is the master premoderation toggle
+	// (migration 1799300000, PLAN_Post_Premoderation.md §0). Off by default:
+	// while off no post is born pending, the queue is not shown, and any
+	// rows already pending stay exactly as they are. The field is absent
+	// from the defaults literal above on purpose — the zero value IS the
+	// off default, and a pre-migration row reads false here too.
+	EnablePostPremoderation bool
 	// ShowEditedNote is the global gate for the "(edited …)" mark on posts:
 	// when it is off, the mark is hidden everywhere, even in topics whose
 	// own show_edited_note allows it.
@@ -301,6 +308,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableDice = record.GetBool("enable_dice")
 	settings.EnableReactions = record.GetBool("enable_reactions")
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
+	settings.EnablePostPremoderation = record.GetBool("enable_post_premoderation")
 	settings.ShowEditedNote = record.GetBool("show_edited_note")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
@@ -517,7 +525,11 @@ func isTopicOpeningPost(app core.App, topicID, postID string) (bool, error) {
 //
 // Drafts are excluded on purpose: an unsent draft is private to its author and
 // never renders in the feed, so it must not make a topic look like it has
-// participants. A draft is not another member's content.
+// participants. A draft is not another member's content. Premoderation
+// extends the same rule: a pending/rejected post is not published content
+// either, so it does not make its author a "participant" for the
+// topic-delete cascade check — the right being guarded protects other
+// members' VISIBLE replies.
 func countOtherAuthorsInTopic(app core.App, topicID, excludeAuthorID string) (int, error) {
 	type row struct {
 		Cnt int `db:"cnt"`
@@ -526,7 +538,8 @@ func countOtherAuthorsInTopic(app core.App, topicID, excludeAuthorID string) (in
 	err := app.DB().NewQuery(
 		"SELECT COUNT(DISTINCT author_id) AS cnt FROM " + postsCollectionName +
 			" WHERE topic_id = {:topic_id} AND author_id != {:excluded}" +
-			" AND (is_draft = false OR is_draft IS NULL)",
+			" AND (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')",
 	).Bind(dbx.Params{"topic_id": topicID, "excluded": excludeAuthorID}).One(&res)
 	return res.Cnt, err
 }
@@ -543,6 +556,12 @@ func effectiveMaxPostsPerTopic(app core.App) int {
 // guaranteed to be derived from the same predicate — a check against one number
 // while the UI shows another is precisely the class of bug the 2026-09-30
 // incident was about.
+//
+// PREMODERATION NOTE: this count deliberately includes pending/rejected rows.
+// It is the LIMIT input (max posts per topic), and a pending post occupies a
+// future slot exactly like an approved one — the cap is about topic size, not
+// visibility. The posts_count PROJECTION is the approved-only number; the two
+// differing is correct here and must not be "unified".
 func countPublishedPosts(app core.App, topicID string) (int, error) {
 	type countResult struct {
 		Cnt int `db:"cnt"`
