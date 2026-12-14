@@ -10,6 +10,19 @@
 > фаза A; S9 — коммит `a6339e7c` (право `edit_assigned_designs`,
 > `designs.assigned_user_id`, серверные гейты `requireCanMutateCustomDesign`,
 > признак `assigned_to_me`; CI backend run 235 success).
+>
+> **Выполнено (продолжение):** S2 — коммит `ae65be1b` (витрина BBCode в
+> `TopicPostCard`: 13 историй `bbcode/*` по семействам парсера, фикстуры
+> `fixtures/bbcodePosts.js` в форме `normalizePost`, гейт покрытия
+> `scripts/check-sandbox-bbcode-coverage.mjs` в `npm test` — 38
+> `supportedTags` читаются из `BBCode.jsx`, проба удаления тега даёт
+> exit 1); S3 — панель Variables Reference (`SandboxVariablesPanel`):
+> токены извлекаются из таблиц канваса
+> (`theme-variables.css` по `data-vite-dev-id`, для dark — ровно 471 =
+> 469 `body` ∪ 2 новых из `[data-theme='dark']`), значения —
+> `getComputedStyle` поверх CSS карточки, фильтр переопределённых —
+> второй проход с `disabled` на `#custom-design-style`
+> (`display:none` таблицу из каскада не вынимает — измерено на стенде).
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в

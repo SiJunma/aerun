@@ -91,6 +91,7 @@ const SandboxCanvas = ({
   viewport,
   onViewportMeasure,
   onSandboxAction,
+  onCanvasDoc,
   children,
 }) => {
   const { t } = useI18n();
@@ -101,6 +102,12 @@ const SandboxCanvas = ({
   useEffect(() => {
     onActionRef.current = onSandboxAction;
   }, [onSandboxAction]);
+
+  // S3: lift the live canvas document to the shell (Variables panel reads
+  // it). Minimal plumbing — the canvas itself is untouched otherwise.
+  useEffect(() => {
+    onCanvasDoc?.(canvasDoc);
+  }, [canvasDoc, onCanvasDoc]);
 
   const initIframeDocument = useCallback(() => {
     const iframe = iframeRef.current;

@@ -11,6 +11,7 @@ import SandboxSidebar from './components/SandboxSidebar';
 import SandboxCanvas from './components/SandboxCanvas';
 import SandboxControls from './components/SandboxControls';
 import SandboxStoryOutlet from './components/SandboxStoryOutlet';
+import SandboxVariablesPanel from './components/SandboxVariablesPanel';
 import SandboxProviders from './providers/SandboxProviders';
 import { makeSettingsFixture } from './fixtures/settings';
 import { STORIES, DEFAULT_STORY_ID, findStoryById } from './registry';
@@ -57,6 +58,15 @@ const SandboxPage = () => {
   const [mockRole, setMockRole] = useState('player');
   const [mockStatus, setMockStatus] = useState('active');
   const [mockLang, setMockLang] = useState(() => (shellLang === 'en' ? 'en' : 'ru'));
+
+  // S3: the Variables panel reads the live canvas document; refreshKey
+  // changes on card/story/viewport switch so values re-collect.
+  const [canvasDoc, setCanvasDoc] = useState(null);
+  const [varsOpen, setVarsOpen] = useState(false);
+  const handleCanvasDoc = useCallback((doc) => {
+    setCanvasDoc((prev) => (prev === doc ? prev : doc));
+  }, []);
+  const varsRefreshKey = `${card?.id || ''}|${activeStoryId}|${viewportId}`;
 
   const fixtureSettings = useMemo(() => makeSettingsFixture('open'), []);
 
@@ -145,6 +155,8 @@ const SandboxPage = () => {
         onSelectMockStatus={setMockStatus}
         mockLang={mockLang}
         onSelectMockLang={setMockLang}
+        varsOpen={varsOpen}
+        onToggleVars={() => setVarsOpen((open) => !open)}
       />
 
       {loading ? (
@@ -204,6 +216,7 @@ const SandboxPage = () => {
               viewport={activeViewport}
               onViewportMeasure={setMeasuredSize}
               onSandboxAction={handleSandboxAction}
+              onCanvasDoc={handleCanvasDoc}
             >
               <SandboxProviders
                 card={card}
@@ -228,6 +241,13 @@ const SandboxPage = () => {
               onChange={handleControlChange}
             />
           </main>
+
+          {varsOpen && (
+            <SandboxVariablesPanel
+              canvasDoc={canvasDoc}
+              refreshKey={varsRefreshKey}
+            />
+          )}
         </div>
       )}
     </div>

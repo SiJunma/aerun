@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield } from 'lucide-react';
+import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield, Braces } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { resolveDesignBaseTheme } from '../../../api/designs';
@@ -31,6 +31,8 @@ const SandboxHeader = ({
   onSelectMockStatus,
   mockLang,
   onSelectMockLang,
+  varsOpen = false,
+  onToggleVars,
 }) => {
   const { t } = useI18n();
   const { hasPermission, PERMISSIONS } = useAuth();
@@ -188,6 +190,17 @@ const SandboxHeader = ({
               <Shield size={15} aria-hidden="true" />
               <span>{t('sandbox.back_to_admin')}</span>
             </Link>
+          )}
+          {card && onToggleVars && (
+            <button
+              type="button"
+              className={`ui-btn ui-btn--outlined ui-btn--sm ${varsOpen ? 'asb-btn--active' : ''}`}
+              aria-pressed={varsOpen}
+              onClick={onToggleVars}
+            >
+              <Braces size={15} aria-hidden="true" />
+              <span>{t('sandbox.vars_toggle')}</span>
+            </button>
           )}
         </nav>
       </div>
