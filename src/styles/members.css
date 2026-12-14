@@ -1,0 +1,912 @@
+/**
+ * Aerun Members — /members page (the board of registered participants).
+ *
+ * Base look comes from the shared primitives in src/styles/ui.css;
+ * this module owns only the page delta on top of them:
+ *   - inputs/buttons/cards/tabs/badges use .ui-form__*, .ui-btn, .ui-card,
+ *     .ui-tabs__*, .ui-avatar, .ui-empty-state (class="ui-card member-item",
+ *     class="ui-tabs__tab", class="ui-tabs__badge", class="ui-form__control");
+ *   - the sort control is the shared CustomSelect component;
+ *   - this file styles the two layouts (list/cards) and the member item.
+ *
+ * DOM:
+ *   <main id="members-page" class="members-page" data-view="list|cards">
+ *     <nav id="topic-breadcrumbs-top">…</nav>
+ *     <header id="members-header" class="members-header">
+ *       <h1 class="members-title">…</h1>
+ *       <p class="members-subtitle">…</p>
+ *     </header>
+ *     <form id="members-filters" class="ui-card members-filters">
+ *       <div class="ui-search-field members-search-field">
+ *         <Search icon>
+ *         <input class="ui-form__control">
+ *       </div>
+ *       <div class="members-controls">
+ *         <div class="members-sort"> label + CustomSelect </div>
+ *         <button class="members-refresh ui-btn ui-btn--icon ui-btn--ghost">
+ *         <div class="ui-tabs-wrap members-view-toggle" role="group">
+ *           <button class="ui-tabs__tab is-active"> Cards/List </button>
+ *         </div>
+ *       </div>
+ *     </form>
+ *     <div class="ui-tabs members-role-filter" role="group">
+ *       <button class="ui-tabs__tab is-active"> label + .ui-tabs__badge </button>
+ *     </div>
+ *     <section id="members-list" class="members-list">
+ *       <article id="member-{id}" class="ui-card member-item [is-online]" data-user-id data-group-id>
+ *         <div class="member-user">
+ *           <div class="member-avatar-wrap"> <img class="ui-avatar member-avatar"> <span dot> </div>
+ *           <div class="member-identity">
+ *             <a class="member-name">…</a>
+ *             <span class="member-title">status_line</span>
+ *           </div>
+ *         </div>
+ *         <div class="member-stats">
+ *           <div class="member-stat member-posts"> value + label </div>
+ *         </div>
+ *         <div class="member-registered"> label + value </div>
+ *         <div class="member-last-visit"> label + value </div>
+ *         <div class="member-actions">…Profile / Message (cards only)…</div>
+ *   (in LIST the role badge is the header row's right cell, .member-role;
+ *   in CARDS it is hidden and the meta rows carry the role instead)
+ *       </article>
+ *     </section>
+ *     <nav id="members-pagination-bottom" class="members-pagination">…</nav>
+ *   </main>
+ *
+ * Two layouts, one DOM: `data-view` on the page root switches the list
+ * between the dense rows of the mockup's "Список" and the card grid of
+ * its "Карточки". The same nodes restyle — no second render. The ≤768px
+ * breakpoint rebuilds whichever layout is active into a single column.
+ *
+ * Theme migration note (2026-12-10, Sprint C): the page shell is new by
+ * design (the owner's mockup), not a 1:1 copy of the old Bootstrap table.
+ * The base look is the shared .ui-* primitives; geometry beyond them
+ * stays literal here, colours are tokens, and no text goes below 14px.
+ * The old `.members-table-*` rules were deleted with SkeletonDebugPage's
+ * migration (Sprint H): the debug page now renders this same list shell.
+ */
+
+.members-page {
+  width: 100%;
+  padding: 0;
+}
+
+/* ── Header ─────────────────────────────────────────────────────── */
+
+.members-header {
+  margin-bottom: 1.25rem;
+}
+
+.members-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem 0;
+  color: var(--category-header-title-color);
+  font-size: var(--category-header-title-size);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.members-title__icon {
+  flex-shrink: 0;
+  color: var(--primary-color);
+  margin-right: 0.1rem;
+}
+
+/* Delta on .ui-tabs__badge: the title count sits a touch larger. */
+.members-title__count {
+  font-size: 0.875rem;
+}
+
+.members-subtitle {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+/* ── Filter cards (search card + controls card) ─────────────────── */
+/* Two stacked .ui-card rows by design (the owner's mockup): the search
+   owns the first card at full width; sort, refresh and the view toggle
+   share the second card in one row. The .ui-card base carries the
+   surface; here only the spacing between the cards and inside them. */
+.members-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.members-search-card,
+.members-controls-card {
+  padding: 0.5rem 0.7rem;
+}
+
+/* The search field on top of the shared .ui-search-field: full row. */
+.members-search-field {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.members-controls-card {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* The sort cluster is the shared .ui-actions row with the inline
+   .ui-form__label beside the select (the mockup's first screenshot).
+   It must never wrap onto two lines inside the controls card — the
+   .ui-actions base wraps, so the page delta pins it to one row. */
+.members-sort {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+}
+
+/* The sort control is the shared CustomSelect; this pins its width and
+   lets its menu outgrow the select (the menu is absolutely positioned
+   inside the wrapper). */
+.members-sort-select {
+  min-width: 190px;
+}
+
+/* The refresh button shares the filter row's height: the search and sort
+   controls are padding-driven (≈38px), so the icon button is pinned to the
+   same box instead of the .ui-btn--icon 34px square. The spinner itself is
+   the shared .spin utility (utilities.css). */
+.members-refresh {
+  flex-shrink: 0;
+  height: 38px;
+  min-height: 38px;
+  padding: 0.5rem 0.7rem;
+}
+
+/* Segmented layout switch: the shared .ui-tabs-wrap strip, with the
+   page's own tighter vertical rhythm (it sits inside the filter card,
+   not under a page title). In the two-row card it drops to its own line
+   under the sort cluster on narrow widths (see the ≤768px block). */
+.members-view-toggle {
+  margin-bottom: 0;
+  margin-left: auto;
+  /* No surface on this strip (owner ruling 2026-12-10): it sits inside
+     the controls card, where the shared wrap's translucent fill, border
+     and shadow read as a second framed box. The dark/neutral wrap
+     overrides in ui.css must be cancelled explicitly — they restate
+     background, border-color and shadow per theme. */
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+[data-theme='dark'] .members-view-toggle,
+[data-theme='neutral'] .members-view-toggle {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ── Role filter pills ──────────────────────────────────────────── */
+/* The strip is the shared .ui-tabs; the pills are .ui-tabs__tab with
+   .ui-tabs__badge counters. The tab base is transparent BY DESIGN (its
+   fill lives on the .ui-tabs-wrap strip, and a pill has no wrap) — so
+   the pill delta paints the opaque chip surface the mockup shows. The
+   active pill keeps the tab's filled state; the badge inside follows. */
+.members-role-filter {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.members-role-filter .ui-tabs__tab {
+  background: var(--members-chip-bg) !important;
+  border: 1px solid var(--border-color);
+  /* Compact chips: the tab base padding (0.45rem 1.1rem) is sized for a
+     page tab strip; the filter pills read smaller in the mockup. */
+  padding: 0.3rem 0.75rem;
+  font-size: 0.875rem;
+  gap: 0.4rem;
+}
+
+.members-role-filter .ui-tabs__tab:hover,
+.members-role-filter .ui-tabs__tab:focus-visible {
+  background: var(--members-chip-hover-bg) !important;
+  border-color: var(--content-link-color);
+}
+
+/* The active pill keeps the tab's filled state (dark chip, light text):
+   the translucent chip fill above must not win over it, or the selected
+   role reads as an unselected pill with white text. */
+.members-role-filter .ui-tabs__tab.is-active {
+  background: var(--primary-color) !important;
+  border-color: var(--primary-color);
+  color: var(--members-chip-active-text) !important;
+}
+
+/* ── List shell ─────────────────────────────────────────────────── */
+/* The container is a plain vertical stack in BOTH layouts. (An earlier
+   attempt put the column tracks on this container with subgrid rows;
+   rows then sized against the container and the board smeared — the
+   tracks belong on each row, identically, instead.) */
+.members-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+/* ── Member item (shared skeleton of both layouts) ──────────────── */
+/* The .ui-card base carries surface/border/radius/shadow; here the row
+   content layout and the page-specific hover wash. */
+.member-item {
+  position: relative;
+  padding: 0.85rem 1rem;
+  color: var(--text-color);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+/* LIST rows (owner mockup 2026-12-10): a header row — identity left,
+   the two dates and the role badge right — over a full-width tile row
+   of stats. Two rows instead of one competed-for row: as tracks in a
+   single row the stats either huddled at the left of a wide track or
+   wrapped on a narrower desktop. As their own row they always get the
+   card's whole width, in equal shares, never wrapping. The header row
+   is user / joined / last-seen / role; fixed tracks keep the dates and
+   the badge in the same columns down the whole board. */
+.members-page[data-view='list'] .member-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px 170px auto;
+  grid-template-areas:
+    "user joined lastseen role"
+    "stats stats stats stats";
+  column-gap: 1.25rem;
+  row-gap: 0.9rem;
+  align-items: center;
+}
+
+.members-page[data-view='list'] .member-user {
+  grid-area: user;
+}
+
+.members-page[data-view='list'] .member-registered {
+  grid-area: joined;
+}
+
+.members-page[data-view='list'] .member-last-visit {
+  grid-area: lastseen;
+}
+
+.members-page[data-view='list'] .member-role {
+  grid-area: role;
+}
+
+.member-item:hover {
+  background-color: var(--member-card-hover-bg);
+  border-color: var(--content-link-color);
+}
+
+.member-user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.member-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* Size delta on the shared .ui-avatar (round crop/object-fit live there). */
+.member-avatar {
+  width: 40px;
+  height: 40px;
+}
+
+/* Online dot on the avatar (the mockup's green badge). The dot is part of
+   the avatar node, not the presence chip in the stats zone. */
+.member-online-indicator {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: var(--member-online-dot);
+  border: 2px solid var(--card-bg);
+}
+
+.member-identity {
+  min-width: 0;
+}
+
+.member-name {
+  display: block;
+  color: var(--primary-color);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: color 0.15s ease;
+}
+
+.member-name:hover,
+.member-name:focus-visible {
+  color: var(--content-link-color);
+  text-decoration: none;
+}
+
+.member-title {
+  display: block;
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.member-stats {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* LIST: the stats are their own full-width row of tiles (grid-area set
+   by the desktop list rules). */
+.members-page[data-view='list'] .member-stats {
+  grid-area: stats;
+}
+
+.member-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 3.5rem;
+}
+
+/* LIST stats: equal shares of the tile row, value over label, centred.
+   1 1 0 (not auto width) is what spreads them evenly on a wide desktop
+   instead of huddling at the track's left edge, and nowrap on the row
+   is what stops the last tile wrapping under the rest when narrow. */
+.members-page[data-view='list'] .member-stat {
+  flex: 1 1 0;
+  align-items: center;
+  text-align: center;
+  background-color: var(--member-stat-cell-bg);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.25rem;
+}
+
+.member-stat__value {
+  color: var(--text-color);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.member-stat__label {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Dates carry their label like the stat blocks do ("Joined" above the
+   date, "Last seen" above the last visit) — a bare timestamp next to the
+   stats reads as unexplained next to the labelled counters. The icon
+   stays: Calendar/Clock precede the value line, the label sits above.
+   In LIST the two blocks are the row grid's own columns 3 and 4 (the
+   .member-dates wrapper is display:contents there, so they land in the
+   fixed tracks); in the stacked forms the wrapper becomes their row. */
+.member-dates {
+  display: contents;
+}
+
+.member-registered,
+.member-last-visit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.member-date__label {
+  color: var(--secondary-color);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.member-date__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  /* The bright value tone, like the stat numbers (owner ruling
+     2026-12-10): the label above stays muted (--secondary-color on
+     .member-date__label), the timestamp itself reads as data. The
+     online state keeps its green below. */
+  color: var(--text-color);
+  /* 14px like .member-date__label (owner ruling 2026-12-10): at 0.95rem
+     the timestamp touched the date-tile edges on narrow phones. */
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.member-last-visit.is-online .member-date__value {
+  color: var(--member-online-text);
+}
+
+/* The role badge in the LIST header row's right corner (owner mockup):
+   back to a right-aligned end-of-row cell, now that the stats no longer
+   share its row. Hidden in CARDS, where the meta rows carry the role. */
+.member-role {
+  flex-shrink: 0;
+  justify-self: end;
+  text-align: right;
+}
+
+/* The phone header divider exists only in the ≤768px list grid; outside
+   it the node must not occupy a grid cell at all — auto-placed, it
+   created an implicit third row (and its row-gap) under the desktop
+   stats, a dead strip at the card's bottom. */
+.member-divider {
+  display: none;
+}
+
+.member-actions {
+  display: none;
+}
+
+/* The meta rows are the CARDS layout's dates block; the list layout shows
+   the inline .member-registered / .member-last-visit nodes instead. Each
+   layout hides the other's nodes — never both on screen. */
+.member-meta-rows {
+  display: none;
+}
+
+/* ── "Карточки" layout ──────────────────────────────────────────── */
+
+.members-page[data-view='cards'] .members-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 1rem;
+}
+
+.members-page[data-view='cards'] .member-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.9rem;
+  padding: 1rem;
+}
+
+.members-page[data-view='cards'] .member-user {
+  flex: 0 1 auto;
+}
+
+.members-page[data-view='cards'] .member-avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.members-page[data-view='cards'] .member-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem 1rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  text-align: center;
+}
+
+.members-page[data-view='cards'] .member-stat {
+  align-items: center;
+  /* A light wash grounds each counter in its own cell, so the four
+     stats read as a 2×2 block instead of floating loose numbers. */
+  background-color: var(--member-stat-cell-bg);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.25rem;
+}
+
+.members-page[data-view='cards'] .member-stat__value,
+.members-page[data-view='cards'] .member-stat__label {
+  text-align: center;
+}
+
+/* Four-card rows (≥1200px): the minmax(250px, 1fr) tracks stop at the
+   250px floor, so the stat tiles are ~101px and the default 1rem column
+   gap eats a sixth of them. Tighten just the stat grid there (owner
+   ruling 2026-12-10); three/two-card widths keep the airy gap. */
+@media (min-width: 1200px) {
+  .members-page[data-view='cards'] .member-stats {
+    gap: 0.5rem 0.6rem;
+  }
+}
+
+.members-page[data-view='cards'] .member-meta-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.members-page[data-view='cards'] .member-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.95rem;
+}
+
+/* All meta labels — role included — at 14px (owner ruling 2026-12-10):
+   the three rows share one text line rhythm in the card, so a larger
+   role label stuck out. The list's date label/value sit at the same
+   size; the role VALUE (badge) keeps the row size. */
+.members-page[data-view='cards'] .member-meta-row__label {
+  font-size: 0.875rem;
+}
+
+.members-page[data-view='cards'] .member-meta-row--date {
+  font-size: 0.875rem;
+}
+
+.members-page[data-view='cards'] .member-meta-row__label {
+  color: var(--secondary-color);
+}
+
+.members-page[data-view='cards'] .member-meta-row__value {
+  color: var(--text-color);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.members-page[data-view='cards'] .member-meta-row__value.is-online {
+  color: var(--member-online-text);
+}
+
+.members-page[data-view='cards'] .member-role,
+.members-page[data-view='cards'] .member-dates {
+  display: none;
+}
+
+.members-page[data-view='cards'] .member-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.members-page[data-view='cards'] .member-actions .ui-btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+/* ── Empty / footer ─────────────────────────────────────────────── */
+/* No .members-loading wrapper: in "cards" the list section IS the grid,
+   so any wrapper would collapse the skeletons into one column (see the
+   loading branch in MembersPage.jsx). The skeleton items (.member-item)
+   are direct grid children, exactly like the live members. */
+
+.members-empty {
+  margin-bottom: 1rem;
+}
+
+.members-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.members-pagination__total {
+  font-size: 0.875rem;
+}
+
+/* Skeleton internals: the strips take the live text's line boxes in the
+   cards layout, so a card stops changing height when real data lands.
+   The shared .skeleton strips are inline-block with min-height:1em off
+   the PARENT font — inside a centred stat tile that read as two strips
+   stuck together at unequal heights. Block + the same heights/line-
+   heights as .member-stat__value/__label (1.05rem/1.3, 0.875rem/1.3)
+   keeps the tiles' rhythm; meta rows follow their 0.95rem text. */
+/* The avatar strip's size lives HERE, not in Skeleton width/height props:
+   those paint inline styles, which no stylesheet rule can beat without
+   !important — the cards 48px pin silently lost to the 40px inline style
+   for exactly that reason. List rows keep the live 40px. */
+.members-skeleton-avatar {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+.members-page[data-view='cards'] .members-skeleton-avatar {
+  width: 48px;
+  height: 48px;
+}
+
+/* Name/title strips: block, at their live text sizes (name 1.05rem/1.3,
+   title 0.875rem/1.2), so the identity column stacks like the live
+   .member-name/.member-title instead of laying both strips inline. */
+.members-skeleton-identity__name,
+.members-skeleton-identity__title {
+  display: block;
+}
+
+.members-skeleton-identity__name {
+  line-height: 1.3;
+  margin-bottom: 0.1rem;
+}
+
+.members-skeleton-identity__title {
+  line-height: 1.2;
+}
+
+/* The role badge strip: the header row's right cell in LIST (mirrors the
+   live .member-role node), hidden in cards like the live badge. */
+.members-page[data-view='cards'] .members-skeleton-role {
+  display: none;
+}
+
+/* Both layouts' stat tiles centre their strips: cards (2x2 grid) and
+   the list's full-width tile row alike. */
+.members-page[data-view='cards'] .members-skeleton-stat__value,
+.members-page[data-view='list'] .members-skeleton-stat__value {
+  display: block;
+  margin-inline: auto;
+  line-height: 1.3;
+}
+
+.members-page[data-view='cards'] .members-skeleton-stat__label,
+.members-page[data-view='list'] .members-skeleton-stat__label {
+  display: block;
+  margin-inline: auto;
+  line-height: 1.3;
+}
+
+.members-page[data-view='cards'] .members-skeleton-meta__label,
+.members-page[data-view='cards'] .members-skeleton-meta__value {
+  line-height: 1.3;
+}
+
+.members-page[data-view='cards'] .members-skeleton-action {
+  display: block;
+  border-radius: 0.5rem;
+}
+
+/* The action strips are width:100% boxes for the cards' button row;
+   in the list the (hidden) .member-actions must not give them a track. */
+.members-page[data-view='list'] .members-skeleton-action {
+  display: none;
+}
+
+/* ── Narrow desktop (≤993px): identity left, and the right column
+   carries the role badge with the two dates under it, pinned to the
+   right edge (owner ruling 2026-12-10 — dates under the nickname read
+   as a stray left-aligned block with dead space on the right). The
+   stat tiles keep the full width below. */
+@media (max-width: 993px) {
+  .members-page[data-view='list'] .member-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "user role"
+      "user dates"
+      "stats stats";
+    row-gap: 0.7rem;
+    align-items: start;
+  }
+
+  /* Dates pinned right: the wrapper sits in the `dates` cell under the
+     badge, its two blocks in one row ending at the card's right edge,
+     their text right-aligned. */
+  .members-page[data-view='list'] .member-dates {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 1.5rem;
+    justify-content: end;
+    text-align: right;
+  }
+
+  .members-page[data-view='list'] .member-date__value {
+    justify-content: flex-end;
+  }
+
+  .members-page[data-view='list'] .member-stats {
+    grid-area: stats;
+  }
+
+  .members-page[data-view='list'] .member-dates {
+    grid-area: dates;
+  }
+
+  /* The desktop header areas must not leak into this stacked grid: with
+     the wrapper as the grid container, `joined`/`lastseen` name nothing
+     here, so both date blocks auto-place into the SAME first cell and
+     paint over each other. Auto-placement puts them side by side. */
+  .members-page[data-view='list'] .member-registered,
+  .members-page[data-view='list'] .member-last-visit {
+    grid-area: auto;
+  }
+
+  .members-page[data-view='list'] .member-role {
+    grid-area: role;
+    align-self: start;
+  }
+}
+
+/* ── Mobile (≤768px): both layouts rebuild into one column ──────── */
+@media (max-width: 768px) {
+  .members-page {
+    padding: 0 0 1rem 0;
+  }
+
+  .members-title {
+    font-size: var(--category-header-title-size-mobile, 2rem);
+  }
+
+  .members-search-card,
+  .members-controls-card {
+    padding: 0.75rem;
+  }
+
+  .members-search-field {
+    flex-basis: 100%;
+  }
+
+  .members-sort {
+    flex: 1 1 auto;
+  }
+
+  .members-sort-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .members-controls-card {
+    flex-wrap: wrap;
+  }
+
+  .members-view-toggle {
+    margin: 0 auto;
+    flex: 0 0 auto;
+    align-self: center;
+  }
+
+  .members-role-filter .ui-tabs__tab {
+    font-size: 0.875rem;
+    padding: 0.2rem 0.55rem;
+  }
+
+  /* Phone header (owner ruling 2026-12-10): identity left, role badge
+     in the top-right corner — its own left-aligned line wasted a row.
+     The dates become two stat-like tiles (below), and the stat tiles
+     go 2×2. */
+  .members-page[data-view='list'] .member-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "user role"
+      "divider divider"
+      "dates dates"
+      "stats stats";
+    row-gap: 0.8rem;
+  }
+
+  /* Date tiles: the same cell wash/radius/padding as the stat tiles, so
+     a phone card reads as one block of tiles — dates on top, stats
+     below. Label centred over the value, like a stat's label. The
+     ≤993px right-pinning (justify-content/text-align) is undone here:
+     the tiles span the full width in equal halves. */
+  .members-page[data-view='list'] .member-dates {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1.1rem;
+    justify-content: stretch;
+    text-align: center;
+  }
+
+  .members-page[data-view='list'] .member-registered,
+  .members-page[data-view='list'] .member-last-visit {
+    align-items: center;
+    text-align: center;
+    background-color: var(--member-stat-cell-bg);
+    border-radius: 0.5rem;
+    padding: 0.55rem 0.25rem;
+  }
+
+  .members-page[data-view='list'] .member-date__value {
+    justify-content: center;
+  }
+
+  /* Header divider (owner ruling 2026-12-10): a full-width rule in its
+     own grid row between the header and the date tiles. Borders on the
+     user/role cells left the grid's 1.25rem column-gap open in the
+     middle, and negative margins cannot stretch a grid item past its
+     cell — so the line is a grid item of its own instead. */
+  .members-page[data-view='list'] .member-user {
+    padding-bottom: 0;
+  }
+
+  .members-page[data-view='list'] .member-divider {
+    display: block;
+    grid-area: divider;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .members-page[data-view='list'] .member-role {
+    grid-area: role;
+    align-self: start;
+  }
+
+  .members-page[data-view='list'] .member-stats {
+    flex-wrap: wrap;
+  }
+
+  /* Two tiles per row, and a lone last tile keeps its half instead of
+     stretching across the row (flex-grow is off at this width). */
+  .members-page[data-view='list'] .member-stat {
+    flex: 0 1 calc(50% - 0.55rem);
+  }
+
+  .member-item {
+    padding: 0.9rem 0.85rem;
+  }
+
+  .member-stats {
+    gap: 0.6rem 1.1rem;
+  }
+
+  .members-view-toggle .ui-tabs__tab {
+    padding: 0.4rem 0.7rem;
+  }
+
+  /* Cards below 768px: two ~250px cards per row squeeze the stat tiles
+     to ~100px again — same tightened gap as the 4-card desktop rows.
+     The ≤540px rule below restores the airy gap at one-card width. */
+  .members-page[data-view='cards'] .member-stats {
+    gap: 0.5rem 0.6rem;
+  }
+}
+
+/* ── Micro phones (≤480px): dates lose their icons ────────────────── */
+/* A phone date tile is ~180px wide; icon + gap + a full timestamp left
+   the text touching the tile edges. The label above already says what
+   the value is, so on the narrowest phones the Calendar/Clock glyphs
+   go and the timestamp keeps the whole tile. */
+@media (max-width: 480px) {
+  .members-page[data-view='list'] .member-date__value svg {
+    display: none;
+  }
+
+  /* Tighter tile gutters on the narrowest phones (owner ruling
+     2026-12-10): the 1.1rem column gaps ate tile width. The stat basis
+     follows the new 0.6rem gap (two tiles + one gap must exactly fill
+     the row), otherwise the row ends short on the right. */
+  .members-page[data-view='list'] .member-dates {
+    column-gap: 0.6rem;
+  }
+
+  .members-page[data-view='list'] .member-stats {
+    gap: 0.5rem 0.6rem;
+  }
+
+  .members-page[data-view='list'] .member-stat {
+    flex-basis: calc(50% - 0.3rem);
+  }
+
+  /* One card per row at this width: the card is ~400px+, the tiles are
+     wide again — back to the comfortable default gaps (owner ruling
+     2026-12-10). */
+  .members-page[data-view='cards'] .member-stats {
+    gap: 0.7rem 1rem;
+  }
+}

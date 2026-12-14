@@ -13,9 +13,15 @@
  * consumes it in its topic components.
  */
 
+@import './topic-reply-composer.css';
+
 #topic-page,
 .topic-page {
   margin: var(--topic-page-margin);
+}
+
+#topic-breadcrumbs-top {
+  margin-bottom: 1rem;
 }
 
 #topic-breadcrumbs-bottom {
@@ -248,7 +254,12 @@
   border: 1px solid var(--topic-post-card-border);
   border-radius: var(--topic-post-card-radius);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
+  /* No overflow here: the "…" dropdown menu is absolutely positioned
+     inside this card and must drop down past the card's bottom edge.
+     overflow: clip trapped it inside the card. Trade-off: the rounded
+     corners no longer clip the post header background and the pinned
+     strips, and scroll anchoring after late maskStats/signature loads
+     (F-07) may be looser — accepted, the menu has to work. */
   scroll-margin-top: 85px;
 }
 
@@ -323,6 +334,13 @@
 .post-author__avatar {
   display: flex;
   justify-content: center;
+  /* width: 100% — без неё контейнер shrink-to-fit (родитель .post-author
+     центрирует детей), и width: 100% у .author-avatar__wrap внутри
+     повисает без определённой базы: aspect-ratio не из чего считать высоту,
+     аватарка схлопывается до загрузки картинки, а посты растут уже после
+     прыжка (F-07). С width: 100% цепочка определённая: 200px колонка →
+     100% → max-width 150px → высота из aspect-ratio/height. */
+  width: 100%;
   margin-bottom: 0.5rem;
 }
 
@@ -330,7 +348,11 @@
   width: 100%;
   max-width: var(--topic-post-avatar-size, 150px);
   aspect-ratio: 1;
-  height: auto;
+  /* height: auto здесь отменяло определённую высоту из базового
+     .author-avatar__wrap (author-meta.css) — а aspect-ratio без
+     определённой ширины высоту не даёт. Явная высота = место под аватарку
+     зарезервировано до загрузки картинки, независимо от кеша и lazy. */
+  height: var(--topic-post-avatar-size, 150px);
   min-height: 0;
   flex: 0 0 auto;
 }
@@ -344,7 +366,7 @@
   height: 100%;
   min-width: 0;
   border-radius: var(--topic-post-avatar-radius, 6px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.12));
 }
 
 .post-author__status {
@@ -417,6 +439,7 @@
   flex-direction: column;
   flex-grow: 1;
   min-height: 100%;
+  min-width: 0;
 }
 
 .post-content {
@@ -425,6 +448,30 @@
   padding-left: 1.5rem;
   padding-top: .5rem;
   padding-bottom: .5rem;
+  margin-bottom: 1rem;
+}
+
+/* Skeleton width spacer: invisible filler that holds the content column
+   at text width while the post body loads. */
+.post-content__spacer {
+  visibility: hidden;
+}
+
+/* Edit mode: the editor REPLACES .post-content (a sibling, not nested
+   inside it). The post body must be exactly the post body — controls
+   (mask picker, overflow menu) are <a> elements and do not belong inside
+   the text container. Same horizontal rhythm as the content it replaces;
+   nothing follows it (meta row and footer are hidden while editing), so no
+   bottom margin — but it needs air under the header. */
+.post-editor {
+  flex-grow: 1;
+  min-width: 0;
+  padding-right: 1.5rem;
+  padding-left: 1.5rem;
+  padding-top: .5rem;
+  padding-bottom: .5rem;
+  margin-top: 1rem;
+  margin-bottom: 0;
 }
 
 .post-header {
@@ -508,7 +555,7 @@
 }
 
 .post-signature {
-  margin-top: 1.5rem;
+  margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--topic-post-signature-border);
   color: var(--topic-post-muted-color);
@@ -530,12 +577,6 @@
   align-items: center;
   gap: 0.25rem;
   font-size: var(--topic-post-rep-size);
-}
-
-.post-rep__value {
-  margin-left: 0.25rem;
-  font-weight: 500;
-  opacity: 0.9;
 }
 
 .post-footer {
@@ -590,6 +631,12 @@
   display: none;
 }
 
+/* The Publish action keeps its icon on desktop too (everywhere else the
+   footer icons are mobile-only): the Send icon marks the action out. */
+.footer-link--publication .lucide {
+  display: inline-block;
+}
+
 .post-author__contact .footer-link {
   font-weight: 400;
 }
@@ -622,7 +669,9 @@
   align-items: center;
   gap: var(--topic-meta-gap);
   padding: 0.5rem 1rem;
-  border-radius: .75rem !important;
+  /* Restored from Алина's 01eb36d "css fixes": 0.375rem, no !important.
+     My fabbb8a push had reverted this file to the 30bfd75 version. */
+  border-radius: 0.375rem;
   border: 1px solid var(--primary-color);
   background-color: transparent;
   color: var(--primary-color);
@@ -649,54 +698,6 @@
   color: var(--forum-view-btn-ghost-hover-text);
 }
 
-.topic-skeleton {
-  margin-bottom: var(--topic-post-margin-bottom);
-  background-color: var(--topic-post-card-bg);
-  border: 1px solid var(--topic-post-card-border);
-  border-radius: var(--topic-post-card-radius);
-  box-shadow: var(--topic-post-card-shadow);
-  overflow: hidden;
-}
-
-.topic-skeleton__grid {
-  display: flex;
-  flex-direction: column;
-}
-
-.topic-skeleton__author {
-  min-height: var(--topic-post-skeleton-author-min-height);
-  padding: var(--topic-post-skeleton-padding);
-  text-align: center;
-  border-bottom: 1px solid var(--topic-post-skeleton-footer-border);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--topic-post-skeleton-line-gap);
-}
-
-.topic-skeleton__body {
-  padding: var(--topic-post-skeleton-padding);
-}
-
-.topic-skeleton__row {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--topic-post-skeleton-row-gap);
-  margin-bottom: var(--topic-post-skeleton-row-gap);
-}
-
-.topic-skeleton__lines {
-  display: flex;
-  flex-direction: column;
-  gap: var(--topic-post-skeleton-line-gap);
-}
-
-.topic-skeleton__footer {
-  margin-top: var(--topic-post-skeleton-footer-margin-top);
-  padding-top: var(--topic-post-skeleton-footer-padding-top);
-  border-top: 1px solid var(--topic-post-skeleton-footer-border);
-}
-
 .topic-footer {
   display: flex;
   justify-content: space-between;
@@ -715,7 +716,7 @@
   font-size: 0.95rem;
   font-weight: 600;
   text-decoration: none;
-  margin-top: 1rem;
+  margin-top: 2rem;
 }
 
 .topic-back-link:hover,
@@ -737,12 +738,21 @@
   border: 1px solid var(--topic-reply-card-border);
   border-radius: var(--topic-reply-card-radius);
   box-shadow: var(--topic-reply-card-shadow);
-  overflow: hidden;
+  /* No overflow here: the "…" dropdown menu is absolutely positioned
+     inside this card and must drop down past the card's bottom edge.
+     overflow: hidden trapped it inside the card (same fix as .topic-post
+     in round 3). The header carries its own top radius below so its dark
+     background does not stick out of the card's rounded corners. */
 }
 
 .topic-reply__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--topic-reply-header-controls-gap, 0.5rem);
   padding: var(--topic-reply-header-padding-y) var(--topic-reply-header-padding-x);
   background-color: var(--topic-reply-header-bg);
+  border-radius: var(--topic-reply-card-radius) var(--topic-reply-card-radius) 0 0;
   color: var(--topic-reply-header-text);
 }
 
@@ -753,11 +763,33 @@
   line-height: var(--topic-reply-header-title-line-height);
 }
 
+.topic-reply__header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+/* Responsive: on very narrow screens, hide button labels */
+@media (max-width: 480px) {
+  .topic-reply__header-controls .topic-btn__label {
+    display: none;
+  }
+
+  .topic-reply__header-controls .topic-btn {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
+
 .topic-reply__body {
   padding: var(--topic-reply-body-padding-y) var(--topic-reply-body-padding-x);
 }
 
 .topic-reply__field {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   margin-bottom: var(--topic-reply-field-margin-bottom);
 }
 
@@ -767,6 +799,34 @@
   color: var(--text-color);
   font-size: var(--topic-reply-label-size);
   font-weight: var(--topic-reply-label-weight);
+}
+
+.topic-reply__mask-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.topic-reply__mask-select {
+  width: 100%;
+  max-width: var(--topic-reply-mask-toggle-max-width);
+  padding: 0.375rem 2rem 0.375rem 0.75rem;
+  font-size: var(--topic-reply-label-size);
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 16px 12px;
+}
+
+.topic-reply__mask-select:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
 }
 
 .topic-reply__mask-row {
@@ -824,6 +884,16 @@
   color: var(--secondary-color);
 }
 
+.topic-reply-notice__icon--danger {
+  color: var(--role-banned);
+}
+
+/* Locked/restricted glyphs render at quarter strength (was Bootstrap
+   .opacity-25 on the icon itself; the circle behind stays full). */
+.topic-reply-notice__glyph--muted {
+  opacity: 0.25;
+}
+
 .topic-reply-notice__title {
   margin: 0;
   color: var(--text-color);
@@ -839,6 +909,9 @@
 }
 
 .topic-post-editor {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   padding-bottom: var(--topic-post-editor-margin-bottom);
 }
 
@@ -863,23 +936,90 @@
   font-size: var(--topic-reply-label-size);
 }
 
-.topic-post-editor__mask-row {
+/* PostInlineEditor — field rows (label + input/select) */
+.topic-post-editor__field-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5rem;
   margin-bottom: var(--topic-post-editor-mask-row-margin-bottom);
+  flex-wrap: wrap;
 }
 
-.topic-post-editor__mask-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Mask row variant — space-between to push hotkeys button to right */
+.topic-post-editor__field-row--mask {
+  justify-content: space-between;
+}
+
+.topic-post-editor__field-row>label {
+  flex: 0 0 auto;
   white-space: nowrap;
-  max-width: var(--topic-post-editor-mask-text-max-width);
 }
 
+.topic-post-editor__field-row>input,
+.topic-post-editor__field-row>select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Input — mirrors .topic-reply__input */
+.topic-post-editor__input {
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.topic-post-editor__input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+/* Mask select — mirrors .topic-reply__mask-select */
+.topic-post-editor__mask-select {
+  width: 100%;
+  max-width: var(--topic-reply-mask-toggle-max-width);
+  padding: 0.375rem 2rem 0.375rem 0.75rem;
+  font-size: var(--topic-reply-label-size);
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 16px 12px;
+}
+
+/* Mask wrap — prevents collapsing */
+.topic-post-editor__mask-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Checkbox */
 .topic-post-editor__actions {
   display: flex;
   gap: var(--topic-post-editor-actions-gap);
+}
+
+/* Spacing variant for PostInlineEditor root */
+.topic-post-editor--with-spacing {
+  padding-bottom: 1rem;
+}
+
+/* RichEditor container — ensure it can shrink within flex parent */
+.rich-editor-container {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .topic-btn {
@@ -906,12 +1046,12 @@
 .topic-btn--primary {
   background-color: var(--primary-color);
   border-color: var(--primary-color);
-  color: var(--topic-reply-header-text);
+  color: var(--topic-btn-primary-text);
 }
 
 .topic-btn--primary:hover:not(:disabled),
 .topic-btn--primary:focus {
-  color: var(--topic-reply-header-text);
+  color: var(--topic-btn-primary-text);
   opacity: 0.9;
 }
 
@@ -939,10 +1079,778 @@
   color: var(--topic-reply-header-text);
 }
 
+.topic-btn--link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--link-color);
+  padding: 0;
+  text-decoration: underline;
+}
+
+.topic-btn--link:hover:not(:disabled),
+.topic-btn--link:focus {
+  color: var(--link-hover-color);
+  text-decoration: underline;
+}
+
+.topic-btn-sm {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.topic-btn__icon {
+  margin-right: 0.5rem;
+}
+
+/* Hotkeys button — hidden on mobile (keyboard shortcuts not applicable) */
+.topic-btn--hotkeys {
+  display: inline-flex;
+}
+
+@media (max-width: 767.98px) {
+  .topic-btn--hotkeys {
+    display: none;
+  }
+}
+
+/* Help button in the mask row: a borderless chip like the toolbar buttons.
+   The extra .topic-btn scope beats .topic-btn--ghost (same specificity,
+   later in this file): without it the ghost hover paints the "Help" text
+   white and the button disappears on hover. */
+.topic-btn.topic-reply__help-btn {
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid transparent;
+  color: var(--text-color);
+}
+
+.topic-btn.topic-reply__help-btn:hover:not(:disabled),
+.topic-btn.topic-reply__help-btn:focus:not(:disabled) {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  border-color: transparent;
+  color: var(--text-color);
+  text-decoration: none;
+}
+
+.topic-btn.topic-reply__help-btn svg {
+  color: var(--text-color);
+}
+
+/* Icon-only button (square, for toolbar) */
+.topic-btn--icon-only {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  gap: 0;
+}
+
+.topic-btn--icon-only .topic-btn__icon {
+  margin-right: 0;
+}
+
+.topic-btn--icon-only svg {
+  width: 16px;
+  height: 16px;
+}
+
+.topic-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+
+.topic-badge--success {
+  background-color: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+}
+
+/* Reputation vote direction toggle: one joined control, not two loose
+   buttons. The active half takes the badge's own colors (success for +,
+   danger for −), so the toggle and the value badge below it read as one. */
+.rep-vote-toggle {
+  display: inline-flex;
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.rep-vote-toggle__btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-color);
+  padding: 0.375rem 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.rep-vote-toggle__btn+.rep-vote-toggle__btn {
+  border-left: 1px solid var(--topic-reply-card-border);
+}
+
+.rep-vote-toggle__btn--plus.rep-vote-toggle__btn--active {
+  background-color: var(--success-bg);
+  color: var(--success-text);
+}
+
+.rep-vote-toggle__btn--minus.rep-vote-toggle__btn--active {
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.rep-vote-toggle__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rep-vote-toggle__btn:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
+.topic-badge--danger {
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+}
+
+.topic-textarea {
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  resize: vertical;
+  min-height: 60px;
+}
+
+.topic-textarea:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+/* ============================================================
+   Editor Toolbar — semantic classes (replacing Bootstrap)
+   ============================================================ */
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border-radius: var(--topic-reply-card-radius);
+  background-color: var(--editor-toolbar-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  min-height: 46px;
+  /* No overflow here: the "…" dropdown menu is absolutely positioned
+     inside this toolbar and must drop down over the textarea. Clipping it
+     (overflow-x: hidden) trapped the menu inside the toolbar box and even
+     showed a scrollbar on the toolbar. The measurement effect guarantees
+     the toolbar content fits, so nothing needs clipping. */
+  margin-bottom: 0.5rem;
+}
+
+/* Toolbar buttons — borderless chips on the panel background.
+   Scoped under .editor-toolbar so these rules beat .topic-btn--ghost
+   (same specificity, later in this file): the toolbar buttons are ghost
+   Buttons, and without the extra scope the ghost background/border
+   (transparent) and the ghost hover (white icon) win. */
+.editor-toolbar .editor-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.editor-toolbar .editor-toolbar-btn:hover:not(:disabled),
+.editor-toolbar .editor-toolbar-btn:focus:not(:disabled) {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  border-color: transparent;
+  color: var(--text-color);
+}
+
+.editor-toolbar .editor-toolbar-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.editor-toolbar .editor-toolbar-btn svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-color);
+}
+
+.editor-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.editor-toolbar-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0 0.25rem;
+  background-color: var(--editor-divider-color);
+}
+
+
+
+/* Mobile more-tools button.
+   Same scoping as .editor-toolbar-btn: this is a ghost Button, and without
+   the .editor-toolbar scope the later .topic-btn--ghost rules win. */
+.editor-toolbar .editor-more-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.editor-toolbar .editor-more-tools-btn:hover:not(:disabled),
+.editor-toolbar .editor-more-tools-btn:focus:not(:disabled) {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  border-color: transparent;
+  color: var(--text-color);
+}
+
+.editor-toolbar .editor-more-tools-btn svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-color);
+}
+
+.min-h-60px {
+  min-height: 60px;
+}
+
+/* /* ============================================================
+   Custom Dropdown Pickers (Size, Color) — like MaskPicker
+   ============================================================ */
+
+.editor-picker {
+  position: relative;
+  display: inline-flex;
+}
+
+.editor-picker__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.editor-picker__toggle:hover:not(:disabled),
+.editor-picker__toggle:focus:not(:disabled) {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  border-color: transparent;
+  color: var(--text-color);
+}
+
+.editor-picker__toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.editor-picker__toggle svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-color);
+}
+
+.editor-picker__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1050;
+  min-width: 180px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.editor-picker__menu--right {
+  left: auto;
+  right: 0;
+}
+
+.editor-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.editor-picker__item:hover,
+.editor-picker__item:focus {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  outline: none;
+}
+
+.editor-picker__item--active {
+  background-color: rgba(var(--primary-rgb), 0.15);
+  color: var(--primary-color);
+}
+
+.editor-picker__divider {
+  height: 1px;
+  margin: 0.25rem 0;
+  background-color: var(--topic-reply-card-border);
+  opacity: 0.25;
+}
+
+/* Color picker swatches */
+.editor-color-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 0.25rem;
+  border: 1px solid var(--topic-reply-card-border);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   Overflow Menu (More Tools "...")
+   ============================================================ */
+
+.editor-overflow-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.editor-overflow-toggle:hover:not(:disabled),
+.editor-overflow-toggle:focus:not(:disabled) {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  border-color: transparent;
+  color: var(--text-color);
+}
+
+.editor-overflow-toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.editor-overflow-toggle svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-color);
+}
+
+.editor-overflow-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 1050;
+  min-width: 220px;
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.editor-overflow-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.editor-overflow-item:hover,
+.editor-overflow-item:focus {
+  background-color: rgba(var(--primary-rgb), 0.08);
+  outline: none;
+}
+
+.editor-overflow-item svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--secondary-color);
+}
+
+/* Icon stays dark on hover */
+.editor-overflow-item:hover svg,
+.editor-overflow-item:focus svg {
+  color: var(--secondary-color);
+}
+
+.editor-overflow-group {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--editor-divider-color);
+}
+
+.editor-overflow-group:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* ============================================================
+   Editor Textarea & Footer
+   ============================================================ */
+
+.editor-textarea {
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  resize: vertical;
+  min-height: 60px;
+  font-family: inherit;
+}
+
+.editor-textarea:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.225);
+}
+
+.editor-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.5rem;
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+}
+
+.editor-footer__hint {
+  color: var(--secondary-color);
+}
+
+.editor-footer__counter {
+  font-weight: 600;
+  color: var(--secondary-color);
+}
+
+.editor-footer__counter--danger {
+  color: var(--danger-text);
+}
+
+/* ============================================================
+   Hotkeys Modal — dl/grid instead of Table
+   ============================================================ */
+
+.editor-hotkeys-hint {
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.editor-hotkeys-group {
+  margin-bottom: 1rem;
+}
+
+.editor-hotkeys-group-title {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.editor-hotkeys-list {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9rem;
+}
+
+.editor-hotkeys-row {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--editor-divider-color);
+}
+
+.editor-hotkeys-row:last-child {
+  border-bottom: none;
+}
+
+.editor-hotkeys-key {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.375rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1rem;
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 0.25rem;
+  white-space: nowrap;
+}
+
+.editor-hotkeys-desc {
+  color: var(--text-color);
+}
+
+/* ============================================================
+   Mentions Dropdown & Additional Formatting Modal
+   ============================================================ */
+
+.editor-mentions-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1050;
+  width: 100%;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.editor-mentions-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.editor-mentions-item:hover,
+.editor-mentions-item:focus {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  outline: none;
+}
+
+.editor-mentions-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.editor-mentions-avatar-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--primary-color);
+  color: var(--topic-reply-header-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* "Additional Formatting" modal: a two-column grid of bordered chip
+   buttons, one cell per formatting action. */
+.editor-more-tools-modal {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.25rem;
+}
+
+.editor-more-tools-modal .editor-overflow-item {
+  border: 1px solid var(--topic-reply-card-border);
+  background-color: var(--topic-reply-card-bg);
+}
+
+/* Typography pickers in the modal: full-width labelled buttons
+   ("Large Text" / "Text Color") instead of the 34px icon toggles. */
+.editor-more-tools-modal .editor-picker {
+  width: 100%;
+}
+
+.editor-more-tools-modal .editor-picker__toggle {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--topic-reply-card-border);
+  background-color: var(--topic-reply-card-bg);
+}
+
+/* Picker toggle labels are shown only in the modal; in the toolbar and
+   the desktop menu the toggles stay icon-only. */
+.editor-picker__toggle-label {
+  display: none;
+}
+
+.editor-more-tools-modal .editor-picker__toggle-label {
+  display: inline;
+}
+
+.topic-flex-between-start {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.topic-flex-end {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.topic-text-bold {
+  font-weight: 700;
+}
+
+.topic-text-sm {
+  font-size: 0.875rem;
+}
+
+.topic-text-muted {
+  color: var(--secondary-color);
+}
+
+.topic-text-center {
+  text-align: center;
+}
+
+.topic-text-pre-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.topic-gap-2 {
+  gap: 0.5rem;
+}
+
+.topic-gap-1 {
+  gap: 0.25rem;
+}
+
+.topic-mb-1 {
+  margin-bottom: 0.25rem;
+}
+
+.topic-mb-2 {
+  margin-bottom: 0.5rem;
+}
+
+.topic-mb-3 {
+  margin-bottom: 1rem;
+}
+
+.topic-mt-1 {
+  margin-top: 0.25rem;
+}
+
+.topic-mt-2 {
+  margin-top: 0.5rem;
+}
+
+.topic-opacity-50 {
+  opacity: 0.5;
+}
+
+.topic-opacity-75 {
+  opacity: 0.75;
+}
+
+.topic-italic {
+  font-style: italic;
+}
+
+/* Modal inner card — replaces Bootstrap p-3/border-start/border-4/border-accent */
+.modal-inner-card {
+  padding: 1rem;
+  border-left: 4px solid var(--primary-color);
+}
+
+.modal-section-themed {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  padding: 1rem;
+}
+
 @media (min-width: 768px) {
 
-  .topic-post-inner,
-  .topic-skeleton__grid {
+  .topic-post-inner {
     flex-direction: row;
     flex-wrap: nowrap;
   }
@@ -976,10 +1884,6 @@
     padding-right: var(--topic-actions-row-padding-x-md);
   }
 
-  .topic-skeleton__author {
-    border-bottom: 0;
-    border-right: 1px solid var(--topic-post-skeleton-footer-border);
-  }
 }
 
 @media screen and (max-width: 993px) {
@@ -1003,8 +1907,12 @@
     padding-left: .25rem;
   }
 
-  .post-author .author-avatar__wrap {
-    max-width: 70px;
+  /* Мобильный размер аватарки — одна переменная на всё: враппер, скелетон
+     и контейнер берут --topic-post-avatar-size (150px на десктопе, 70px
+     здесь). Будущая админ-настройка максимального размера аватарок
+     подставится в эту переменную из настроек форума. */
+  .post-author {
+    --topic-post-avatar-size: 70px;
   }
 
   .post-author__role-wrapper {
@@ -1034,7 +1942,7 @@
   background-color: rgba(var(--primary-rgb), 0.08);
   color: var(--primary-color);
   border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -1122,6 +2030,131 @@
   border-top: 1px solid var(--topic-post-footer-border);
 }
 
+/* ===== MaskPicker component (replaces native select) ===== */
+.topic-mask-picker {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.topic-mask-picker__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  min-width: 200px;
+  max-width: var(--topic-reply-mask-toggle-max-width, 320px);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.topic-mask-picker__toggle:hover:not(:disabled) {
+  border-color: var(--primary-color);
+}
+
+.topic-mask-picker__toggle:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+.topic-mask-picker__toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.topic-mask-picker__icon {
+  flex: 0 0 auto;
+  color: var(--secondary-color);
+}
+
+.topic-mask-picker__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic-mask-picker__chevron {
+  flex: 0 0 auto;
+  color: var(--secondary-color);
+  transition: transform 0.15s ease;
+}
+
+.topic-mask-picker__chevron--open {
+  transform: rotate(180deg);
+}
+
+.topic-mask-picker__menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  z-index: 1050;
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 0.375rem;
+  box-shadow: var(--topic-post-card-shadow);
+  overflow: hidden;
+  min-width: var(--topic-reply-mask-toggle-min-width, 200px);
+  max-width: var(--topic-reply-mask-toggle-max-width, 320px);
+}
+
+.topic-mask-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  text-align: left;
+  font-size: 0.875rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topic-mask-picker__item:hover,
+.topic-mask-picker__item:focus,
+.topic-mask-picker__item--active {
+  background-color: rgba(var(--primary-rgb), 0.1);
+  color: var(--primary-color);
+}
+
+.topic-mask-picker__item-icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--secondary-color);
+}
+
+.topic-mask-picker__item--active .topic-mask-picker__item-icon {
+  color: var(--primary-color);
+}
+
+.topic-mask-picker__divider {
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--topic-post-footer-border);
+}
+
 .topic-reply__hotkeys {
   margin-left: auto;
 }
@@ -1189,18 +2222,13 @@
 }
 
 .post-meta-row {
-  margin-top: 1rem;
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.5rem;
   padding-right: 1.5rem;
   padding-left: 1.5rem;
   margin-bottom: 0.5rem;
-}
-
-.topic-skeleton__avatar {
-  margin-bottom: 0.75rem;
 }
 
 .author-role {
@@ -1264,6 +2292,25 @@
   object-fit: cover;
 }
 
+/* --- Сайдбар: скелетон аватара — тот же размер, что у живого аватара.
+   Размер — из переменной --topic-post-avatar-size (150px на десктопе,
+   70px на мобиле через переопределение ниже): будущая админ-настройка
+   максимального размера аватарок подставится в переменную, а не в каждое
+   правило. Размер только из CSS: инлайн width/height не слушаются
+   медиазапросов. --- */
+.post-author__avatar-skeleton {
+  width: var(--topic-post-avatar-size, 150px);
+  height: var(--topic-post-avatar-size, 150px);
+}
+
+/* --- Футер поста: скелетон кнопок — отдельные квадратики с отступами
+   (отступы даёт gap контейнеров), а не одна сплошная полоска. На десктопе
+   кнопки текстовые, поэтому полоски шире; на мобиле — только иконки 16px. --- */
+.post-footer__btn-skeleton {
+  width: 48px;
+  height: 1rem;
+}
+
 /* --- Реп-строка: левый слот дайсов --- */
 .post-dice-slot {
   display: flex;
@@ -1305,7 +2352,8 @@
 
 
   .post-meta-row,
-  .post-content {
+  .post-content,
+  .post-editor {
     padding-left: 0.5rem;
     padding-right: 0.5rem;
   }
@@ -1317,9 +2365,15 @@
   .post-author__avatar {
     grid-area: avatar;
     margin-bottom: 0;
-    width: 70px;
+    width: var(--topic-post-avatar-size, 150px);
     display: flex;
     justify-content: flex-start;
+  }
+
+  .post-footer__btn-skeleton {
+    width: 30px;
+    height: 20px;
+    margin: 5px;
   }
 
   .post-author__name {
@@ -1363,7 +2417,8 @@
     padding-left: .5rem;
   }
 
-  .post-content {
+  .post-content,
+  .post-editor {
     padding-bottom: 0;
   }
 
@@ -1428,4 +2483,1222 @@
     height: 18px;
     color: var(--topic-post-muted-color);
   }
+}
+
+/* ===== TopicFormPage (create topic) ===== */
+.topic-form-page {
+  margin: 0 auto;
+}
+
+.topic-form-card {
+  background-color: var(--topic-reply-card-bg);
+  border: 1px solid var(--topic-reply-card-border);
+  border-radius: 0.5rem;
+  box-shadow: var(--topic-post-card-shadow);
+  overflow: hidden;
+}
+
+.topic-form-header {
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--topic-reply-card-border);
+  background-color: var(--topic-reply-header-bg);
+}
+
+.topic-form-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--topic-reply-header-text);
+}
+
+.topic-form {
+  padding: 1.5rem;
+}
+
+.topic-form-field {
+  margin-bottom: 1.5rem;
+}
+
+.topic-form-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: var(--text-color);
+  font-size: 0.875rem;
+}
+
+.topic-form-required {
+  color: var(--topic-locked-color);
+  margin-left: 0.25rem;
+}
+
+.topic-form-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 0.375rem;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.topic-form-input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+.topic-form-input--auto {
+  width: auto;
+  min-width: 200px;
+}
+
+.topic-form-feedback {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.topic-form-feedback--error {
+  color: var(--topic-locked-color);
+}
+
+.topic-form-field--checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+
+
+.topic-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+/* Loading state */
+.topic-form-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 300px;
+}
+
+.topic-form-loading .spinner {
+  width: 3rem;
+  height: 3rem;
+  border: 3px solid var(--border-color);
+  border-top-color: var(--primary-color);
+  border-radius: 50%;
+  animation: topic-spin 1s linear infinite;
+}
+
+@keyframes topic-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Access denied state */
+.topic-form-access-denied {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  text-align: center;
+  padding: 2rem;
+}
+
+.topic-form-access-denied__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.topic-form-access-denied__text {
+  margin: 0 0 1.5rem;
+  color: var(--secondary-color);
+  max-width: 400px;
+}
+
+/* ===== Button component ===== */
+.topic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  white-space: nowrap;
+}
+
+.topic-btn:disabled,
+.topic-btn--loading {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.topic-btn:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+/* Variants */
+.topic-btn--primary {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: var(--topic-btn-primary-text);
+}
+
+.topic-btn--primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.topic-btn--secondary {
+  background-color: var(--topic-reply-card-bg);
+  border-color: var(--secondary-color);
+  color: var(--secondary-color);
+}
+
+.topic-btn--secondary:hover:not(:disabled) {
+  color: var(--text-color);
+  border-color: var(--text-color);
+}
+
+.topic-btn--filled {
+  background-color: var(--secondary-color);
+  border-color: var(--secondary-color);
+  color: var(--topic-reply-header-text);
+}
+
+.topic-btn--filled:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.topic-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--link-color);
+  padding: 0;
+}
+
+.topic-btn--ghost:hover:not(:disabled) {
+  /* --link-hover-color is a NAV variable (#ffffff): white text disappears
+     on every light surface a ghost button sits on (Vote Info modal Edit,
+     and any future ghost text button). --text-color reads in all themes. */
+  color: var(--text-color);
+  text-decoration: underline;
+}
+
+.topic-btn--danger {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.topic-btn--danger:hover:not(:disabled) {
+  background-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+/* Sizes */
+.topic-btn-sm {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+
+.topic-btn-lg {
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+}
+
+/* Full width */
+.topic-btn--block {
+  width: 100%;
+}
+
+/* Icon only (square) */
+.topic-btn--icon-only {
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+}
+
+.topic-btn-sm.topic-btn--icon-only {
+  padding: 0.25rem;
+}
+
+/* Icon positioning */
+.topic-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.topic-btn__icon--left {
+  margin-right: 0.25rem;
+}
+
+.topic-btn__icon--right {
+  margin-left: 0.25rem;
+}
+
+/* Loading state */
+.topic-btn--loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.topic-btn__spinner {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: topic-btn-spin 0.6s linear infinite;
+}
+
+.topic-btn--primary .topic-btn__spinner {
+  color: var(--topic-btn-primary-text);
+}
+
+.topic-btn--filled .topic-btn__spinner,
+.topic-btn--danger .topic-btn__spinner {
+  color: var(--topic-reply-header-text);
+}
+
+.topic-btn__loading-text {
+  position: absolute;
+  white-space: nowrap;
+}
+
+@keyframes topic-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Form actions layout */
+.topic-post-editor__actions {
+  display: flex;
+  gap: var(--topic-post-editor-actions-gap);
+  justify-content: flex-end;
+}
+
+.topic-reply__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* ===== SmilesPicker ===== */
+.smiles-picker-container {
+  max-height: 400px;
+  overflow-y: auto;
+  width: 100%;
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  border-radius: 8px;
+  overscroll-behavior: contain;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.smiles-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.smiles-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  /* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
+}
+
+.smiles-tab-btn {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--secondary-color);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.smiles-tab-btn:hover {
+  color: var(--text-color);
+}
+
+.smiles-tab-btn.is-active {
+  color: var(--primary-color);
+  border-bottom-color: var(--primary-color);
+  font-weight: 600;
+}
+
+.smiles-edit-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--secondary-color);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-bottom: 0.25rem;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.smiles-edit-toggle-btn:hover,
+.smiles-edit-toggle-btn.is-active {
+  color: var(--primary-color);
+  border-color: var(--primary-color);
+  background-color: rgba(var(--primary-rgb), 0.12);
+}
+
+.smiles-edit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+/* The panel's own gap owns the spacing between section cards. */
+.smiles-edit-panel>.editor-modal-card {
+  margin-bottom: 0;
+}
+
+.smiles-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.smiles-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.smiles-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.smiles-action-btn--primary {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: var(--bg-color);
+}
+
+.smiles-action-btn--danger:hover:not(:disabled) {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.smiles-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--secondary-color);
+}
+
+.smiles-preview-label {
+  font-weight: 500;
+}
+
+.smiles-preview-img {
+  max-width: 48px;
+  max-height: 48px;
+  object-fit: contain;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  padding: 2px;
+}
+
+.smiles-preview-error,
+.smiles-edit-error {
+  font-size: 0.8rem;
+  color: var(--danger-text);
+}
+
+.smiles-group-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.smiles-limits-hint {
+  font-size: 0.78rem;
+  color: var(--secondary-color);
+}
+
+.smiles-tab {
+  padding: 0.25rem 0;
+}
+
+.smiles-picker-state,
+.smiles-picker-empty {
+  padding: 1.5rem 0.75rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--secondary-color);
+}
+
+.smiles-picker-state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--danger-text);
+}
+
+.smiles-picker-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.smiles-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.smile-item-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.smile-item-wrap.is-conflict .smile-item {
+  opacity: 0.55;
+  border: 1px dashed var(--danger-border);
+}
+
+.smile-item {
+  border-radius: 0.375rem;
+  padding: 0.25rem;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+.smile-item-wrap.is-editing .smile-item {
+  cursor: default;
+}
+
+.smile-item-wrap:not(.is-editing) .smile-item:hover {
+  background-color: rgba(var(--primary-rgb), 0.15);
+  transform: scale(1.05);
+}
+
+.smile-delete-btn {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.smile-conflict-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--card-bg);
+  color: var(--danger-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.smile-image {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 64px;
+  object-fit: contain;
+  display: block;
+}
+
+.bbcode-smile[hidden] {
+  display: none;
+}
+
+/* Scrollbar look = the global themed one (index.css, --scrollbar-* tokens). */
+
+/* Generic modal body for editor modals */
+.editor-modal-body {
+  min-height: 300px;
+}
+
+/* ===== Editor Modal Fields ===== */
+.editor-modal-field {
+  margin-bottom: 1rem;
+}
+
+.editor-modal-field--indented {
+  margin-left: 1.5rem;
+}
+
+.editor-modal-field--relative {
+  position: relative;
+}
+
+.editor-modal-field--checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.editor-modal-label {
+  display: block;
+  font-weight: 500;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  margin-bottom: 0.375rem;
+}
+
+/* Width-only modifier for a narrow input (hide threshold) on top of the
+   shared .form-control — the base input styling lives there, not here. */
+.editor-modal-input--small {
+  width: auto;
+  max-width: 120px;
+}
+
+.editor-modal-hint {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+  margin-top: 0.25rem;
+}
+
+.editor-modal-hint--success {
+  color: #198754;
+}
+
+.editor-modal-notice {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text-color);
+  background-color: rgba(var(--primary-rgb), 0.1);
+  border: 1px solid var(--primary-color);
+  border-radius: 0.375rem;
+  margin-bottom: 1rem;
+}
+
+.editor-modal-card {
+  padding: 1rem;
+  background-color: rgba(var(--primary-rgb), 0.05);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.editor-modal-radio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  color: var(--text-color);
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+}
+
+.editor-modal-radio input[type="radio"] {
+  accent-color: var(--primary-color);
+  width: 1rem;
+  height: 1rem;
+}
+
+.editor-modal-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  max-height: 200px;
+  overflow-y: auto;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  margin-top: 0.25rem;
+}
+
+.editor-modal-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: none;
+  border: none;
+  text-align: left;
+  color: var(--text-color);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.editor-modal-dropdown-item:hover {
+  background-color: rgba(var(--primary-rgb), 0.15);
+}
+
+.editor-modal-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: var(--secondary-color);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.editor-modal-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ============================================================
+   Post Reactions Bar & Picker (Discord-style)
+   ============================================================ */
+.post-meta-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.post-reactions-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.reaction-pill-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 2px 8px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--reaction-pill-border);
+  background-color: var(--reaction-pill-bg);
+  color: var(--reaction-pill-text);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  user-select: none;
+}
+
+.reaction-pill:hover {
+  background-color: var(--reaction-pill-hover-bg);
+}
+
+.reaction-pill:active {
+  transform: scale(0.96);
+}
+
+.reaction-pill.is-reacted {
+  background-color: var(--reaction-pill-reacted-bg);
+  border-color: var(--reaction-pill-reacted-border);
+  color: var(--reaction-pill-reacted-text);
+  font-weight: 500;
+}
+
+.reaction-pill.is-readonly {
+  cursor: pointer;
+}
+
+.reaction-pill__emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.reaction-pill__img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+}
+
+.reaction-pill__count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The look lives once in .tooltip-bubble (index.css); this rule keeps
+ * only the pill-relative positioning and the hover show/hide. */
+.reaction-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, visibility 0.12s ease;
+}
+
+.reaction-pill-wrap:hover .reaction-tooltip,
+.reaction-pill-wrap:focus-within .reaction-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .reaction-tooltip {
+    display: none;
+  }
+}
+
+/* Reaction Picker Popover & Mobile Bottom Sheet */
+.reaction-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  pointer-events: none;
+}
+
+.reaction-picker-popover {
+  pointer-events: auto;
+  position: fixed;
+  top: var(--reaction-picker-top, 120px);
+  left: var(--reaction-picker-left, 24px);
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(380px, calc(100vh - 16px));
+  display: flex;
+  flex-direction: column;
+  background-color: var(--reaction-picker-bg);
+  color: var(--text-color);
+  border: 1px solid var(--reaction-picker-border);
+  border-radius: 12px;
+  box-shadow: var(--reaction-picker-shadow);
+  overflow: hidden;
+}
+
+.reaction-picker__tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.reaction-picker__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.reaction-picker__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--secondary-color);
+  font-size: 1rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.reaction-picker__tab:hover {
+  background-color: var(--reaction-pill-hover-bg);
+  color: var(--text-color);
+}
+
+.reaction-picker__tab.is-active {
+  background-color: var(--reaction-pill-reacted-bg);
+  color: var(--reaction-pill-reacted-text);
+}
+
+.reaction-picker__close {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--secondary-color);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.reaction-picker__close:hover {
+  background-color: var(--reaction-pill-hover-bg);
+  color: var(--text-color);
+}
+
+.reaction-picker__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.reaction-picker__search-icon {
+  position: absolute;
+  left: 18px;
+  color: var(--secondary-color);
+  pointer-events: none;
+}
+
+.reaction-picker__search-input {
+  width: 100%;
+  padding: 6px 30px 6px 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--input-bg, var(--bg-color));
+  color: var(--text-color);
+  font-size: 0.875rem;
+}
+
+.reaction-picker__search-input:focus {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -1px;
+}
+
+.reaction-picker__search-clear {
+  position: absolute;
+  right: 16px;
+  border: none;
+  background: transparent;
+  color: var(--secondary-color);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.reaction-picker__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px 10px 12px;
+}
+
+.reaction-picker__section {
+  margin-bottom: 10px;
+}
+
+.reaction-picker__section:last-child {
+  margin-bottom: 0;
+}
+
+.reaction-picker__section-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--secondary-color);
+  margin-bottom: 6px;
+  padding: 2px 2px;
+}
+
+.reaction-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 4px;
+}
+
+.reaction-picker__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.12s ease, transform 0.1s ease;
+}
+
+.reaction-picker__item:hover {
+  background-color: var(--reaction-pill-hover-bg);
+}
+
+.reaction-picker__item:active {
+  transform: scale(0.92);
+}
+
+.reaction-picker__emoji {
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.reaction-picker__img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.reaction-picker__sentinel {
+  height: 1px;
+  width: 100%;
+}
+
+.reaction-picker__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.reaction-picker__error-text {
+  color: var(--danger-text, #dc3545);
+}
+
+@media (max-width: 639.98px) {
+  .reaction-picker-backdrop {
+    background-color: rgba(0, 0, 0, 0.42);
+    pointer-events: auto;
+  }
+
+  .reaction-picker-popover {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    /* Fixed height, not max-height: with a content-driven height the sheet
+       grows and shrinks with every search result, and the whole screen jumps
+       on mobile. At a constant 70vh only the body scrolls (it is already
+       flex: 1 + overflow-y: auto). vh, not dvh, on purpose: the layout
+       viewport does not move when the virtual keyboard opens, so typing a
+       search query does not resize the sheet. */
+    height: 70vh;
+    max-height: 70vh;
+    border-radius: var(--card-radius) var(--card-radius) 0 0;
+  }
+
+  .reaction-picker__body {
+    min-height: 0;
+  }
+}
+
+/* ── Topic extended settings & post character count chip ─────────────────── */
+
+.topic-settings-spoilers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  /* The Save/Cancel row follows with no margin of its own: without this
+     the last spoiler card sits flush against the buttons. */
+  margin-bottom: 1rem;
+}
+
+/* The post-settings spoiler stands on its own in the post editor
+   (PostInlineEditor): unlike the topic spoilers it has no plural
+   wrapper carrying the bottom margin, so without this the card sits
+   flush against the Save/Cancel row. Scoped to the editor on purpose —
+   the reply composer is untouched, its actions row already carries its
+   own top margin. */
+.topic-post-editor>.topic-settings-spoiler {
+  margin-bottom: 1rem;
+}
+
+.topic-settings-spoiler .ui-spoiler-card__header {
+  padding: 0.75rem 1rem;
+  font-size: 14px;
+}
+
+.topic-settings-spoiler .ui-card__body {
+  padding: 1rem;
+}
+
+.topic-settings-bounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 576px) {
+  .topic-settings-bounds {
+    grid-template-columns: 1fr;
+  }
+}
+
+.topic-settings-field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.topic-mask-disabled-hint {
+  font-size: 14px;
+  color: var(--secondary-color);
+}
+
+.post-char-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background-color: var(--block-bg);
+  color: var(--secondary-color);
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: help;
+  font-family: inherit;
+}
+
+.post-char-chip__icon {
+  display: none;
+}
+
+.post-char-chip__popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 190px;
+  max-width: 260px;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-color);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+@media (max-width: 768px) {
+  .post-char-chip__label {
+    display: none;
+  }
+
+  .post-char-chip__icon {
+    display: inline-flex;
+  }
+}
+
+/* Custom profile fields in the author card (CONCEPT §6): rows ride the
+   shared .post-author__meta-row base (flex, centred); only the value
+   wrapping delta lives here. The pf-<key> class + data-profile-field on
+   the row are the theme contract; the default render needs none of it.
+   One DOM for desktop and mobile — the mobile icon-only stats row is
+   untouched, and these rows simply flow in the same <dl>. */
+
+.post-author__meta-row--custom-field dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.post-author__meta-row--custom-field .profile-field-value__link {
+  overflow-wrap: anywhere;
+}
+
+.post-author__meta-row--custom-field .profile-field-value__image {
+  max-width: 100%;
+  height: auto;
+}
+
+.post-author__meta-row--custom-field .profile-field-value__html img,
+.post-author__meta-row--custom-field .profile-field-value__html video,
+.post-author__meta-row--custom-field .profile-field-value__html audio {
+  max-width: 100%;
 }

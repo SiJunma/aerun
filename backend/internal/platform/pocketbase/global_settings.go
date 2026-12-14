@@ -30,108 +30,168 @@ import (
 	"github.com/SiJunma/aerun/backend/internal/config"
 )
 
-// bilingual is the {en, ru} shape the admin panel already uses for branding.
-// Kept as a map rather than a struct because the client sends and receives it
-// that way and the languages are not a closed set.
-type bilingual map[string]any
+// readPlainString decodes a plain-string settings field, tolerating the
+// pre-surfaces shape: a JSONField that still holds a {en, ru} object (an
+// un-migrated row) reads as its ru leaf, and a JSON string reads as itself.
+//
+// PocketBase surfaces a saved JSONField as types.JSONRaw, not as a string —
+// so a row written through the admin panel and then read back arrives as
+// raw JSON bytes. Without that case every stored name reads back empty,
+// which is exactly how a rename that saved fine produced an empty forumName
+// in the response snapshot.
+func readPlainString(app core.App, field string) string {
+	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || record == nil {
+		return ""
+	}
+	raw := record.Get(field)
+	switch v := raw.(type) {
+	case nil:
+		return ""
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			return ""
+		}
+		if trimmed[0] == '{' {
+			return bilingualLeafString(trimmed)
+		}
+		if trimmed[0] == '"' {
+			var decoded string
+			if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
+				return strings.TrimSpace(decoded)
+			}
+		}
+		return trimmed
+	case types.JSONRaw:
+		return decodePlainStringBytes(v)
+	case []byte:
+		return decodePlainStringBytes(v)
+	case map[string]any:
+		return bilingualLeafStringMap(v)
+	default:
+		return ""
+	}
+}
 
-// forumName returns the forum's name for a language, falling back EN then to the
-// literal "Forum" the title bar used before a name was ever set.
+// decodePlainStringBytes parses a stored JSON value into a plain string: a
+// JSON string reads as itself, a {en, ru} object reads as its ru leaf.
+func decodePlainStringBytes(payload []byte) string {
+	if len(payload) == 0 {
+		return ""
+	}
+	var decoded string
+	if err := json.Unmarshal(payload, &decoded); err == nil {
+		return strings.TrimSpace(decoded)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(payload, &obj); err == nil {
+		return bilingualLeafStringMap(obj)
+	}
+	return ""
+}
+
+// bilingualLeafStringMap picks the ru leaf of a bilingual map, then en.
+func bilingualLeafStringMap(decoded map[string]any) string {
+	for _, key := range []string{"ru", "en"} {
+		if s, ok := decoded[key].(string); ok && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
+}
+
+// bilingualLeafString is bilingualLeafStringMap for a raw JSON object string.
+func bilingualLeafString(raw string) string {
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		return ""
+	}
+	return bilingualLeafStringMap(decoded)
+}
+
+// forumName returns the forum's name: the plain single-variant string the
+// surfaces rework stores (migration 1781000011 converted the old {en, ru}
+// map by taking ru). The lang parameter is kept for the existing call sites
+// and ignored — there is no per-language name any more.
 //
 // A blank name is never returned: it would render as an empty title bar and an
 // empty mail signature, and both look like a broken deploy rather than an
 // unconfigured forum.
 func forumName(app core.App, lang string) string {
-	name := readBilingual(app, "forum_name")
-	for _, candidate := range []string{lang, "en", "ru"} {
-		if v, ok := name[candidate].(string); ok && strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
-		}
+	_ = lang
+	if name := strings.TrimSpace(readPlainString(app, "forum_name")); name != "" {
+		return name
 	}
 	return "Aerun"
-}
-
-// readBilingual decodes a JSON field, tolerating both the object form and the
-// legacy plain string the first export carried.
-//
-// PocketBase surfaces a saved JSONField as types.JSONRaw, not as a map —
-// so a row written through the admin panel and then read back arrives as
-// raw JSON bytes. Without that case every stored name reads back empty,
-// which is exactly how a rename that saved fine produced an empty forumName
-// in the response snapshot.
-func readBilingual(app core.App, field string) bilingual {
-	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
-	if err != nil || record == nil {
-		return bilingual{}
-	}
-	raw := record.Get(field)
-	switch v := raw.(type) {
-	case map[string]any:
-		return bilingual(v)
-	case types.JSONRaw:
-		return decodeBilingualBytes(v)
-	case []byte:
-		return decodeBilingualBytes(v)
-	case string:
-		// A plain string means the pre-migration shape; treat it as both
-		// languages rather than dropping it, so an old row still names itself.
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			if trimmed[0] == '{' {
-				return decodeBilingualBytes([]byte(trimmed))
-			}
-			return bilingual{"en": trimmed, "ru": trimmed}
-		}
-	}
-	return bilingual{}
-}
-
-// decodeBilingualBytes parses a stored JSON object into string leaves.
-func decodeBilingualBytes(payload []byte) bilingual {
-	if len(payload) == 0 {
-		return bilingual{}
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal(payload, &decoded); err != nil {
-		return bilingual{}
-	}
-	return bilingual(normalizeBilingual(decoded))
 }
 
 // globalSettingsSnapshot is what the public read returns. It is the camelCase
 // shape the client already expects from `getGlobalSettings`, so the frontend
 // change is a transport swap rather than a reshape.
-func globalSettingsSnapshot(app core.App) map[string]any {
+//
+// `activeDesign` is additive: the requesting visitor's resolved active card
+// (see resolveActiveDesignCard), embedded so the chrome can apply it the
+// moment the settings arrive instead of waiting for the full design lists.
+// It is absent only when even the built-in dark card cannot be resolved.
+func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 	settings := loadForumSettings(app)
-	return map[string]any{
-		"forumName":             readBilingual(app, "forum_name"),
-		"welcomeMessage":        readBilingual(app, "welcome_message"),
-		"registrationEnabled":   !settings.MaintenanceMode && settings.RegistrationEnabled,
-		"maintenanceMode":       settings.MaintenanceMode,
-		"requireApproval":       settings.RequireApproval,
-		"whitelistMode":         settings.WhitelistMode,
-		"maxCharsPerPost":       settings.MaxCharsPerPost,
-		"postsPerPage":          settings.PostsPerPage,
-		"topicsPerPage":         settings.TopicsPerPage,
-		"maxPostsPerTopic":      settings.MaxPostsPerTopic,
-		"maxCharactersPerUser":  settings.MaxCharactersPerUser,
-		"enableReputation":      settings.EnableReputation,
-		"reputationStyle":       settings.ReputationStyle,
-		"enableCharacters":      settings.EnableCharacters,
-		"enableDice":            settings.EnableDice,
+	snapshot := map[string]any{
+		"forumName":            forumName(app, ""),
+		"headerHtml":           readPlainString(app, "header_html"),
+		"customFooterHtml":     readPlainString(app, "custom_footer_html"),
+		"registrationEnabled":  !settings.MaintenanceMode && settings.RegistrationEnabled,
+		"maintenanceMode":      settings.MaintenanceMode,
+		"requireApproval":      settings.RequireApproval,
+		"whitelistMode":        settings.WhitelistMode,
+		"maxCharsPerPost":      settings.MaxCharsPerPost,
+		"postsPerPage":         settings.PostsPerPage,
+		"topicsPerPage":        settings.TopicsPerPage,
+		"maxPostsPerTopic":     settings.MaxPostsPerTopic,
+		"maxCharactersPerUser": settings.MaxCharactersPerUser,
+		"enableReputation":     settings.EnableReputation,
+		"reputationStyle":      settings.ReputationStyle,
+		"enableCharacters":     settings.EnableCharacters,
+		"enableDice":           settings.EnableDice,
+		"enableReactions":      settings.EnableReactions,
+		"enableGameTopics":     settings.EnableGameTopics,
+		// Global gate for the "(edited …)" mark: when false, the mark is
+		// hidden everywhere, whatever the topic's own setting says.
+		"showEditedNote":        settings.ShowEditedNote,
 		"allowGifAvatars":       settings.AllowGifAvatars,
 		"allowGifInPosts":       settings.AllowGifInPosts,
 		"allowUserCustomDesign": settings.AllowUserCustomDesign,
 		"defaultDesignId":       settings.DefaultDesignID,
-		"logoUrl":               settings.LogoURL,
-		"deletedAvatar":         settings.DeletedAvatarURL,
+		"designForceEnabled":    settings.DesignForceEnabled,
+		"designForceVersion":    settings.DesignForceVersion,
+		"faviconUrl":            settings.FaviconURL,
+		"spinnerUrl":            settings.SpinnerURL,
+		"navbarLogoUrl":         settings.NavbarLogoURL,
+		"noAvatarAvatar":        settings.NoAvatarAvatarURL,
 		"guestAvatar":           settings.GuestAvatarURL,
-		"bgLight":               settings.BgLight,
-		"bgDark":                settings.BgDark,
-		"bgNeutral":             settings.BgNeutral,
-		"bgOpacityLight":        settings.BgOpacityLight,
-		"bgOpacityDark":         settings.BgOpacityDark,
-		"bgOpacityNeutral":      settings.BgOpacityNeutral,
+		// Web Push / PWA (migration 1780100001). The stored values, not the
+		// effective ones: empty means "use the built-in default", and the
+		// admin form must be able to tell the two apart.
+		"pushEnabled":          settings.PushEnabled,
+		"pwaName":              settings.PWAName,
+		"pwaShortName":         settings.PWAShortName,
+		"pwaDescription":       settings.PWADescription,
+		"pwaIcon192Url":        settings.PWAIcon192URL,
+		"pwaIcon512Url":        settings.PWAIcon512URL,
+		"pwaIconMaskableUrl":   settings.PWAIconMaskableURL,
+		"pwaIconAppleTouchUrl": settings.PWAIconAppleTouchURL,
+		"pwaIconBadgeUrl":      settings.PWAIconBadgeURL,
+		// Gate customisation + maintenance fallback (Sprint 4). gatePages
+		// rides the admitted snapshot too (the AuthModal reads it there);
+		// the gate bootstrap carries the same map to wall pages.
+		"gatePages":              settings.GatePages,
+		"showMaintenanceMessage": settings.ShowMaintenanceMessage,
+		"maintenanceMessage":     settings.MaintenanceMessage,
 	}
+	if card := resolveActiveDesignCard(app, auth); card != nil {
+		snapshot["activeDesign"] = card
+	}
+	return snapshot
 }
 
 // getGlobalSettingsHandler serves the snapshot to every visitor.
@@ -141,7 +201,7 @@ func globalSettingsSnapshot(app core.App) map[string]any {
 // push the client back to a localStorage copy that no admin edit can reach.
 func getGlobalSettingsHandler(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{
-		"settings":   globalSettingsSnapshot(e.App),
+		"settings":   globalSettingsSnapshot(e.App, e.Auth),
 		"request_id": requestIDFrom(e),
 	})
 }
@@ -170,34 +230,46 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		}
 
 		body := struct {
-			ForumName             map[string]any `json:"forumName"`
-			WelcomeMessage        map[string]any `json:"welcomeMessage"`
-			RegistrationEnabled   *bool          `json:"registrationEnabled"`
-			RequireApproval       *bool          `json:"requireApproval"`
-			WhitelistMode         *bool          `json:"whitelistMode"`
-			MaintenanceMode       *bool          `json:"maintenanceMode"`
-			MaxCharsPerPost       *int           `json:"maxCharsPerPost"`
-			PostsPerPage          *int           `json:"postsPerPage"`
-			TopicsPerPage         *int           `json:"topicsPerPage"`
-			MaxPostsPerTopic      *int           `json:"maxPostsPerTopic"`
-			MaxCharactersPerUser  *int           `json:"maxCharactersPerUser"`
-			EnableReputation      *bool          `json:"enableReputation"`
-			ReputationStyle       *string        `json:"reputationStyle"`
-			EnableCharacters      *bool          `json:"enableCharacters"`
-			EnableDice            *bool          `json:"enableDice"`
-			AllowGifAvatars       *bool          `json:"allowGifAvatars"`
-			AllowGifInPosts       *bool          `json:"allowGifInPosts"`
-			AllowUserCustomDesign *bool          `json:"allowUserCustomDesign"`
-			DefaultDesignID       *string        `json:"defaultDesignId"`
-			LogoURL               *string        `json:"logoUrl"`
-			DeletedAvatarURL      *string        `json:"deletedAvatar"`
-			GuestAvatarURL        *string        `json:"guestAvatar"`
-			BgLight               *string        `json:"bgLight"`
-			BgDark                *string        `json:"bgDark"`
-			BgNeutral             *string        `json:"bgNeutral"`
-			BgOpacityLight        *float64       `json:"bgOpacityLight"`
-			BgOpacityDark         *float64       `json:"bgOpacityDark"`
-			BgOpacityNeutral      *float64       `json:"bgOpacityNeutral"`
+			ForumName              *string         `json:"forumName"`
+			HeaderHtml             *string         `json:"headerHtml"`
+			CustomFooterHtml       *string         `json:"customFooterHtml"`
+			RegistrationEnabled    *bool           `json:"registrationEnabled"`
+			RequireApproval        *bool           `json:"requireApproval"`
+			WhitelistMode          *bool           `json:"whitelistMode"`
+			MaintenanceMode        *bool           `json:"maintenanceMode"`
+			MaxCharsPerPost        *int            `json:"maxCharsPerPost"`
+			PostsPerPage           *int            `json:"postsPerPage"`
+			TopicsPerPage          *int            `json:"topicsPerPage"`
+			MaxPostsPerTopic       *int            `json:"maxPostsPerTopic"`
+			MaxCharactersPerUser   *int            `json:"maxCharactersPerUser"`
+			EnableReputation       *bool           `json:"enableReputation"`
+			ReputationStyle        *string         `json:"reputationStyle"`
+			EnableCharacters       *bool           `json:"enableCharacters"`
+			EnableDice             *bool           `json:"enableDice"`
+			EnableReactions        *bool           `json:"enableReactions"`
+			EnableGameTopics       *bool           `json:"enableGameTopics"`
+			ShowEditedNote         *bool           `json:"showEditedNote"`
+			AllowGifAvatars        *bool           `json:"allowGifAvatars"`
+			AllowGifInPosts        *bool           `json:"allowGifInPosts"`
+			AllowUserCustomDesign  *bool           `json:"allowUserCustomDesign"`
+			DefaultDesignID        *string         `json:"defaultDesignId"`
+			FaviconURL             *string         `json:"faviconUrl"`
+			SpinnerURL             *string         `json:"spinnerUrl"`
+			NavbarLogoURL          *string         `json:"navbarLogoUrl"`
+			NoAvatarAvatarURL      *string         `json:"noAvatarAvatar"`
+			GuestAvatarURL         *string         `json:"guestAvatar"`
+			PushEnabled            *bool           `json:"pushEnabled"`
+			PWAName                *string         `json:"pwaName"`
+			PWAShortName           *string         `json:"pwaShortName"`
+			PWADescription         *string         `json:"pwaDescription"`
+			PWAIcon192URL          *string         `json:"pwaIcon192Url"`
+			PWAIcon512URL          *string         `json:"pwaIcon512Url"`
+			PWAIconMaskableURL     *string         `json:"pwaIconMaskableUrl"`
+			PWAIconAppleTouchURL   *string         `json:"pwaIconAppleTouchUrl"`
+			PWAIconBadgeURL        *string         `json:"pwaIconBadgeUrl"`
+			ShowMaintenanceMessage *bool           `json:"showMaintenanceMessage"`
+			MaintenanceMessage     map[string]any  `json:"maintenanceMessage"`
+			GatePages              json.RawMessage `json:"gatePages"`
 		}{}
 		if err := e.BindBody(&body); err != nil {
 			return validationError("invalid settings payload")
@@ -230,17 +302,52 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		if n := body.MaxCharactersPerUser; n != nil && (*n < auth.MinMaxCharactersPerUser || *n > auth.HardMaxCharactersPerUser) {
 			return validationError("maxCharactersPerUser must be between 1 and 100")
 		}
+		// PWA manifest text (migration 1780100001): the column Max values
+		// are the bounds, checked here so an overlong value is a 400 naming
+		// the field rather than a 500 from Save.
+		if s := body.PWAName; s != nil && len(*s) > 128 {
+			return validationError("pwaName must be at most 128 characters")
+		}
+		if s := body.PWAShortName; s != nil && len(*s) > 64 {
+			return validationError("pwaShortName must be at most 64 characters")
+		}
+		if s := body.PWADescription; s != nil && len(*s) > 512 {
+			return validationError("pwaDescription must be at most 512 characters")
+		}
+
+		// Gate pages + maintenance fallback (Sprint 4). gatePages is
+		// validated as a whole (see gate_pages.go) BEFORE the transaction:
+		// a refused payload must name the field, not partially apply.
+		var validatedGatePages map[string]any
+		if body.GatePages != nil {
+			validated, err := validateGatePages(body.GatePages)
+			if err != nil {
+				return err
+			}
+			validatedGatePages = validated
+		}
 
 		// The keys that arrived, for the audit row. Recorded as names only: the
 		// values are the settings themselves, already readable from the snapshot,
 		// and the trail's job is to say WHAT was touched and BY WHOM.
 		changed := make([]string, 0, 24)
 
+		// The gate flags as stored BEFORE this write. A write that turns
+		// maintenance on or raises the white wall closes the forum to the
+		// members currently in the online map; their clients sign out on
+		// the snapshot, but the map entry outlives that by a full TTL
+		// unless the write that closed the gate also clears it (see the
+		// post-commit eviction below).
+		prevMaintenance := false
+		prevWhitelist := false
+
 		if err := e.App.RunInTransaction(func(txApp core.App) error {
 			record, err := txApp.FindRecordById(forumSettingsCollectionName, forumSettingsID)
 			if err != nil || record == nil {
 				return internalError("forum settings row is missing", err)
 			}
+			prevMaintenance = record.GetBool("maintenance_mode")
+			prevWhitelist = record.GetBool("whitelist_mode")
 
 			// Each setter reports presence, and presence is what feeds the audit
 			// detail: a key the client did not send must neither reset the column
@@ -251,10 +358,16 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			}
 
 			if body.ForumName != nil {
-				set("forumName", func() { record.Set("forum_name", normalizeBilingual(body.ForumName)) })
+				v := strings.TrimSpace(*body.ForumName)
+				set("forumName", func() { record.Set("forum_name", v) })
 			}
-			if body.WelcomeMessage != nil {
-				set("welcomeMessage", func() { record.Set("welcome_message", normalizeBilingual(body.WelcomeMessage)) })
+			if body.HeaderHtml != nil {
+				v := *body.HeaderHtml
+				set("headerHtml", func() { record.Set("header_html", v) })
+			}
+			if body.CustomFooterHtml != nil {
+				v := *body.CustomFooterHtml
+				set("customFooterHtml", func() { record.Set("custom_footer_html", v) })
 			}
 			if body.RegistrationEnabled != nil {
 				v := *body.RegistrationEnabled
@@ -308,6 +421,18 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 				v := *body.EnableDice
 				set("enableDice", func() { record.Set("enable_dice", v) })
 			}
+			if body.EnableReactions != nil {
+				v := *body.EnableReactions
+				set("enableReactions", func() { record.Set("enable_reactions", v) })
+			}
+			if body.EnableGameTopics != nil {
+				v := *body.EnableGameTopics
+				set("enableGameTopics", func() { record.Set("enable_game_topics", v) })
+			}
+			if body.ShowEditedNote != nil {
+				v := *body.ShowEditedNote
+				set("showEditedNote", func() { record.Set("show_edited_note", v) })
+			}
 			if body.AllowGifAvatars != nil {
 				v := *body.AllowGifAvatars
 				set("allowGifAvatars", func() { record.Set("allow_gif_avatars", v) })
@@ -322,50 +447,107 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			}
 			if body.DefaultDesignID != nil {
 				v := strings.TrimSpace(*body.DefaultDesignID)
+				// A default change clears an active force (brief §4): the
+				// forced design IS the default, so a new default under an
+				// old force would silently re-force a design nobody
+				// chose to force. The version is left untouched — it is
+				// the guests' ordering marker, and a cleared force must
+				// not look like a newer force to them. The force fields
+				// themselves are deliberately NOT in this handler's
+				// allowlist: only the force endpoint may change them, so
+				// an admin write can never switch a force on in bypass
+				// of the bulk rewrite.
+				if v != record.GetString("default_design_id") && record.GetBool("design_force_enabled") {
+					set("designForceEnabled", func() { record.Set("design_force_enabled", false) })
+				}
 				set("defaultDesignId", func() { record.Set("default_design_id", v) })
 			}
-			if body.LogoURL != nil {
-				v := strings.TrimSpace(*body.LogoURL)
-				set("logoUrl", func() { record.Set("logo_url", v) })
+			if body.FaviconURL != nil {
+				v := strings.TrimSpace(*body.FaviconURL)
+				set("faviconUrl", func() { record.Set("favicon_url", v) })
+			}
+			if body.SpinnerURL != nil {
+				v := strings.TrimSpace(*body.SpinnerURL)
+				set("spinnerUrl", func() { record.Set("spinner_url", v) })
+			}
+			// The navbar logo reference is normally written by the dedicated
+			// upload endpoint (PUT /admin/settings/navbar-logo), which owns
+			// the FileField; accepting the URL here lets an admin CLEAR the
+			// logo (empty) or point it at an external image the same way they
+			// set the favicon, without the panel needing a second write path.
+			if body.NavbarLogoURL != nil {
+				v := strings.TrimSpace(*body.NavbarLogoURL)
+				set("navbarLogoUrl", func() { record.Set("navbar_logo_url", v) })
 			}
 			// The identity placeholder references are normally written by the
 			// dedicated upload endpoint (PUT /admin/settings/placeholder/{kind}),
 			// which owns the FileField; accepting the URL here lets an admin set
-			// or CLEAR a placeholder the same way they set the logo, without the
+			// or CLEAR a placeholder the same way they set the favicon, without the
 			// panel needing a second write path. Empty clears it (fall back to
 			// the default); a non-empty string is trusted as an admin-supplied
-			// reference, exactly like logoUrl.
-			if body.DeletedAvatarURL != nil {
-				v := strings.TrimSpace(*body.DeletedAvatarURL)
-				set("deletedAvatar", func() { record.Set("deleted_avatar_url", v) })
+			// reference, exactly like faviconUrl.
+			if body.NoAvatarAvatarURL != nil {
+				v := strings.TrimSpace(*body.NoAvatarAvatarURL)
+				set("noAvatarAvatar", func() { record.Set("no_avatar_url", v) })
 			}
 			if body.GuestAvatarURL != nil {
 				v := strings.TrimSpace(*body.GuestAvatarURL)
 				set("guestAvatar", func() { record.Set("guest_avatar_url", v) })
 			}
-			if body.BgLight != nil {
-				v := strings.TrimSpace(*body.BgLight)
-				set("bgLight", func() { record.Set("bg_light", v) })
+			// Web Push master switch and PWA manifest text (migration
+			// 1780100001). The icon URLs are normally written by the
+			// dedicated upload endpoint (PUT /admin/settings/pwa-icon/{kind}),
+			// which owns the FileField; accepting the URL here lets an admin
+			// set or CLEAR an icon the same way they set the favicon, without
+			// the panel needing a second write path. Empty clears it.
+			if body.PushEnabled != nil {
+				v := *body.PushEnabled
+				set("pushEnabled", func() { record.Set("push_enabled", v) })
 			}
-			if body.BgDark != nil {
-				v := strings.TrimSpace(*body.BgDark)
-				set("bgDark", func() { record.Set("bg_dark", v) })
+			if body.PWAName != nil {
+				v := strings.TrimSpace(*body.PWAName)
+				set("pwaName", func() { record.Set("pwa_name", v) })
 			}
-			if body.BgNeutral != nil {
-				v := strings.TrimSpace(*body.BgNeutral)
-				set("bgNeutral", func() { record.Set("bg_neutral", v) })
+			if body.PWAShortName != nil {
+				v := strings.TrimSpace(*body.PWAShortName)
+				set("pwaShortName", func() { record.Set("pwa_short_name", v) })
 			}
-			if body.BgOpacityLight != nil {
-				v := *body.BgOpacityLight
-				set("bgOpacityLight", func() { record.Set("bg_opacity_light", v) })
+			if body.PWADescription != nil {
+				v := strings.TrimSpace(*body.PWADescription)
+				set("pwaDescription", func() { record.Set("pwa_description", v) })
 			}
-			if body.BgOpacityDark != nil {
-				v := *body.BgOpacityDark
-				set("bgOpacityDark", func() { record.Set("bg_opacity_dark", v) })
+			if body.PWAIcon192URL != nil {
+				v := strings.TrimSpace(*body.PWAIcon192URL)
+				set("pwaIcon192Url", func() { record.Set("pwa_icon_192_url", v) })
 			}
-			if body.BgOpacityNeutral != nil {
-				v := *body.BgOpacityNeutral
-				set("bgOpacityNeutral", func() { record.Set("bg_opacity_neutral", v) })
+			if body.PWAIcon512URL != nil {
+				v := strings.TrimSpace(*body.PWAIcon512URL)
+				set("pwaIcon512Url", func() { record.Set("pwa_icon_512_url", v) })
+			}
+			if body.PWAIconMaskableURL != nil {
+				v := strings.TrimSpace(*body.PWAIconMaskableURL)
+				set("pwaIconMaskableUrl", func() { record.Set("pwa_icon_maskable_url", v) })
+			}
+			if body.PWAIconAppleTouchURL != nil {
+				v := strings.TrimSpace(*body.PWAIconAppleTouchURL)
+				set("pwaIconAppleTouchUrl", func() { record.Set("pwa_icon_apple_touch_url", v) })
+			}
+			if body.PWAIconBadgeURL != nil {
+				v := strings.TrimSpace(*body.PWAIconBadgeURL)
+				set("pwaIconBadgeUrl", func() { record.Set("pwa_icon_badge_url", v) })
+			}
+
+			if body.ShowMaintenanceMessage != nil {
+				v := *body.ShowMaintenanceMessage
+				set("showMaintenanceMessage", func() { record.Set("show_maintenance_message", v) })
+			}
+			if body.MaintenanceMessage != nil {
+				v := body.MaintenanceMessage
+				set("maintenanceMessage", func() { record.Set("maintenance_message", v) })
+			}
+			if body.GatePages != nil {
+				v := validatedGatePages
+				set("gatePages", func() { record.Set("gate_pages", v) })
 			}
 
 			// The trail records the command, not its values: every key that
@@ -380,6 +562,17 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			return txApp.Save(record)
 		}); err != nil {
 			return internalError("failed to save forum settings", err)
+		}
+
+		// The gate just closed further (maintenance on, or the wall up):
+		// members the new flags no longer admit must leave the online map
+		// NOW, in the same act that closed the gate — otherwise an evicted
+		// member is still listed under "online now" for a full presenceTTL
+		// after the emergency sign-out (the reported screenshot). Admins
+		// stay admitted and stay listed; the helper publishes the signal.
+		nowClosed := loadForumSettings(e.App)
+		if (nowClosed.MaintenanceMode && !prevMaintenance) || (nowClosed.WhitelistMode && !prevWhitelist) {
+			evictOnlineMembersNotAdmitted(e.App)
 		}
 
 		// The mail brand follows the rename in the same request. Meta lives
@@ -401,23 +594,8 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		// renders its own optimistic value is how a clamp or a rejected field turns
 		// into a panel that lies about what the forum is set to.
 		return e.JSON(http.StatusOK, map[string]any{
-			"settings":   globalSettingsSnapshot(e.App),
+			"settings":   globalSettingsSnapshot(e.App, e.Auth),
 			"request_id": requestIDFrom(e),
 		})
 	}
-}
-
-// normalizeBilingual keeps only string leaves, so an admin cannot store a nested
-// object or an array in the forum name and have the title bar render "[object
-// Object]".
-func normalizeBilingual(in map[string]any) map[string]any {
-	out := make(map[string]any, len(in))
-	for k, v := range in {
-		if s, ok := v.(string); ok {
-			if trimmed := strings.TrimSpace(s); trimmed != "" {
-				out[k] = trimmed
-			}
-		}
-	}
-	return out
 }

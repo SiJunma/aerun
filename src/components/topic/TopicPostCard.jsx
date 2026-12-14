@@ -1,10 +1,18 @@
-import React from 'react';
+import React, { useState, useRef } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2 } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type } from 'lucide-react';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
+import Skeleton from '../common/Skeleton';
+import CopyQuoteButton from '../common/CopyQuoteButton';
+import PostReactionsBar from './PostReactionsBar';
+import { useReactions } from '../../contexts/ReactionsProvider';
+import { copyLink } from '../../utils/share';
+import { resolveField } from '../../utils/text';
+import ProfileFieldValue from '../common/ProfileFieldValue';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -26,6 +34,7 @@ export const TopicPostCard = ({
   isEditing = false,
   user,
   profile,
+  settings,
   hasPermission,
   PERMISSIONS,
   category,
@@ -47,13 +56,111 @@ export const TopicPostCard = ({
   editingChildren = null,
   onOpenDm,
   onOpenRepVote,
+  onToggleReaction,
+  enableReactions = true,
+  lang,
   t,
-  showToast
+  showToast,
+  skeleton = false,
+  skeletonLines = 3,
 }) => {
+  // Reaction picker state (moved from PostReactionsBar) — must be before early returns
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [showCharTip, setShowCharTip] = useState(false);
+  const addBtnRef = useRef(null);
+  const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
+  const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
+
+  if (skeleton) {
+    // Скелетон-ветка живого компонента: та же оболочка и классы (.topic-post →
+    // .topic-post-inner → .post-author 200px + .post-body), контент — полосками.
+    // Нет id/якорей, нет data-хуков, нет живых ссылок/кнопок. Предзаполненный
+    // текст скрыт через visibility: hidden, чтобы сохранить высоту строк.
+    const lineWidths = ['100%', '100%', '85%', '60%', '40%', '100%', '70%', '45%'];
+    const contentLines = Array.from({ length: Math.max(1, skeletonLines) }, (_, i) => {
+      const width = lineWidths[i % lineWidths.length];
+      return <Skeleton key={i} width={width} height="1.25rem" />;
+    });
+    return (<>
+      <article className="topic-post">
+        <div className="topic-post-inner">
+          <aside className="post-author">
+            <div className="post-author__content">
+              <div className="post-author__name">
+                <Skeleton width="100%" height="1rem" />
+              </div>
+              <div className="post-author__status">
+                <Skeleton width="60%" height="0.875rem" />
+              </div>
+              <div className="post-author__avatar">
+                {/* Размер аватара — только из CSS (.post-author__avatar-skeleton:
+                    150px на десктопе, 70px на мобиле, как живой аватар).
+                    Инлайн 150×150 не слушается медиазапросов и на мобиле
+                    раздувал колонку аватара в огромную плашку. */}
+                <Skeleton variant="avatar" className="post-author__avatar-skeleton" />
+              </div>
+              <dl className="post-author__meta">
+                <div className="post-author__meta-row">
+                  {/* Ширины в px: на мобиле dl живёт в auto-колонке грида
+                      автора, и полоски в % там схлопываются в ноль. */}
+                  <Skeleton width={64} height="1rem" />
+                  <Skeleton width={36} height="1rem" />
+                </div>
+                <div className="post-author__meta-row">
+                  <Skeleton width={64} height="1rem" />
+                  <Skeleton width={36} height="1rem" />
+                </div>
+              </dl>
+              <div className="post-author__role">
+                <Skeleton width={84} height="1rem" />
+              </div>
+              <div className="post-author__contact">
+                <Skeleton width={64} height="1rem" />
+              </div>
+            </div>
+          </aside>
+          <div className="post-body">
+            <header className="post-header">
+              {/* Таймштамп слева, номер поста справа — как в живом посте.
+                  Было 35% × 30px: полоска в два раза выше строки таймштампа. */}
+              <Skeleton width={180} height="0.9rem" />
+              <Skeleton width={40} height="0.9rem" />
+            </header>
+            <div className="post-content">
+              <span className="post-content__spacer" aria-hidden="true">{' '.repeat(180)}</span>
+              {contentLines}
+            </div>
+            <footer className="post-footer">
+              <div className="post-footer__links">
+                {/* Кнопки — отдельными квадратиками, а не одной сплошной
+                    полоской: в живом футере это отдельные кнопки (на мобиле
+                    только иконки 16px), а отступы между ними даёт gap
+                    контейнера. Размер — из CSS (.post-footer__btn-skeleton). */}
+                <Skeleton className="post-footer__btn-skeleton" />
+                <Skeleton className="post-footer__btn-skeleton" />
+              </div>
+              <div className="post-footer__spacer" />
+              <div className="post-footer__actions">
+                <Skeleton className="post-footer__btn-skeleton" />
+                <Skeleton className="post-footer__btn-skeleton" />
+                <Skeleton className="post-footer__btn-skeleton" />
+              </div>
+            </footer>
+          </div>
+        </div>
+      </article>
+    </>);
+  }
   if (!post) return null;
 
   const authorId = post.author?.user_id || post.author?.user_id;
   const authorData = authorId === user?.uid ? profile : authorStats[authorId];
+  // S8 entity hook: the account role of the post AUTHOR (never the viewer).
+  // A mask post carries no role of its own in the AuthorRef DTO, so it
+  // inherits the owning account's role; a guest post has no account.
+  const authorRole = authorId
+    ? (authorData?.role || post.author?.role || post.author?.role_id || 'player')
+    : 'guest';
   const postCount = authorData?.post_count ?? post.author?.posts_count ?? 0;
   const reputation = authorData?.reputation ?? post.author?.reputation ?? 0;
   const liveStatus = getLiveAuthorStatus?.(post);
@@ -63,20 +170,38 @@ export const TopicPostCard = ({
   const topicLocked = !!(topic?.is_locked);
   const canModerateLocked = hasPermission?.(PERMISSIONS.CLOSE_TOPICS);
 
-  // Delete rights: respect topic lock, self/other delete permissions, and never
-  // allow deleting the topic's first post unless the user can delete the topic.
+  // Delete rights: respect topic lock, self/other delete permissions, topic
+  // forbid_delete_posts (role denial still takes priority, topic author
+  // bypasses for own posts, moderators/admins bypass), and never allow
+  // deleting the topic's first post unless the user can delete the topic.
   const isFirstPost = postNumber === 1;
+  const isOwnPost = !!(post.author?.user_id && post.author.user_id === user?.uid);
   const canDeleteSelf = hasPermission?.(PERMISSIONS.DELETE_SELF_POST);
   const canDeleteOthers = hasPermission?.(PERMISSIONS.DELETE_OTHERS_POSTS);
+  const isTopicAuthor = !!(user?.uid && (topic?.author?.user_id || topic?.author_id) === user.uid);
+  const isTopicStaff = !!(
+    hasPermission?.(PERMISSIONS.EDIT_OTHERS_TOPICS)
+    || hasPermission?.(PERMISSIONS.MODERATE_CONTENT)
+    || canDeleteOthers
+  );
+  const blockedByTopicDeleteBan = !post.is_draft
+    && !isFirstPost
+    && Boolean(topic?.forbid_delete_posts)
+    && !(isTopicAuthor && isOwnPost)
+    && !isTopicStaff;
   const canDelete = (!topicLocked || canModerateLocked)
     && (post.is_draft
       || (authorId === user?.uid ? canDeleteSelf : canDeleteOthers))
-    && !(isFirstPost && !canDeleteTopic);
+    && !(isFirstPost && !canDeleteTopic)
+    && !blockedByTopicDeleteBan;
 
   const canEdit = canEditPost?.(post) && (!topicLocked || canModerateLocked);
 
   // Reputation voting is gated on authentication and the USE_REPUTATION permission.
   const canVote = user && hasPermission?.(PERMISSIONS.USE_REPUTATION);
+  const canReact = reactionsFeatureEnabled && !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS));
+  const reactions = reactionsFeatureEnabled && Array.isArray(post.reactions) ? post.reactions : [];
+  const postReactionsTotal = reactions.reduce((sum, rx) => sum + (rx.count || 0), 0);
 
   // Reputation values must be declared BEFORE the JSX below — it evaluates
   // `{postRepValue}` eagerly, and a later `const` would throw a TDZ
@@ -84,14 +209,21 @@ export const TopicPostCard = ({
   const postRepValue = post.karma || 0;
   const postRepVotesCount = post.reputation_votes_count || 0;
   const userVote = post.my_vote ?? myVotes[post.id];
-  const canReply = hasPermission?.(PERMISSIONS.POST_REPLY, { category });
+  const maxPostsPerTopic = settings?.maxPostsPerTopic ?? 1000;
+  const canReply = Boolean(
+    hasPermission?.(PERMISSIONS.POST_REPLY, { category })
+    && (!topicLocked || canModerateLocked)
+    && topic?.viewer_can_post !== false
+    && (topic?.posts_count ?? 0) < maxPostsPerTopic
+  );
+  const charCount = (post.content || '').length;
 
   const authorDataForDm = authorId === user?.uid ? profile : authorStats[authorId];
   const isDeletedAuthor = authorDataForDm === null || post.author?.deleted === true || post.author?.deleted === true;
   // `post.author` — the server AuthorRef DTO — carries no role at all, so the
   // old `post.author?.role_id` fallback was always undefined; the role comes
   // from the authorStats row or nothing.
-  const isBannedAuthor = authorDataForDm?.role === 'banned';
+  const isBannedAuthor = authorDataForDm?.status === 'banned';
   const canDm = !!(
     user &&
     authorId &&
@@ -102,10 +234,11 @@ export const TopicPostCard = ({
     !isBannedAuthor
   );
 
-  return (
+  return (<>
     <article
       id={`post-${post.id}`}
       data-post-id={post.id}
+      data-user-role={authorRole}
       className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''}`}
     >
       {/* Pinned marker strip */}
@@ -127,7 +260,7 @@ export const TopicPostCard = ({
               <ForumAuthorName
                 userId={authorId}
                 characterId={post.author?.character_id}
-                isCharacter={!!post.is_character}
+                isCharacter={!!post.author?.is_character}
                 author={post.author}
                 fallbackName={post.author?.display_name}
                 onClick={onQuoteAuthor}
@@ -148,7 +281,7 @@ export const TopicPostCard = ({
               <ForumAuthorAvatar
                 userId={authorId}
                 characterId={post.author?.character_id}
-                isCharacter={!!post.is_character}
+                isCharacter={!!post.author?.is_character}
                 author={post.author}
                 initialAvatar={post.author?.avatar_url}
                 size={150}
@@ -176,6 +309,33 @@ export const TopicPostCard = ({
                     </dt>
                     <dd>{reputation}</dd>
                   </div>
+
+                  {/* Custom profile fields (§6): after reputation, in
+                      sort order (the DTO object preserves the server's
+                      order by key insertion — the backend built it in
+                      definition order). Only fields the admin opted into
+                      posts AND this reader may see arrive here; the
+                      owner is not an exception. The mobile icon-only
+                      row below deliberately does NOT grow.
+                      pf-<key> + data-profile-field are the theme
+                      contract, layered UNDER the meta-row base. */}
+                  {post.author?.custom_fields && Object.values(post.author.custom_fields)
+                    .filter((field) => field?.value)
+                    .map((field) => {
+                      const label = resolveField(field.label, lang) || field.key;
+                      return (
+                        <div
+                          key={field.key}
+                          className={`post-author__meta-row post-author__meta-row--custom-field pf-${field.key}`}
+                          data-profile-field={field.key}
+                        >
+                          <dt className="post-author__meta-label">{label}:</dt>
+                          <dd>
+                            <ProfileFieldValue field={{ ...field, label }} />
+                          </dd>
+                        </div>
+                      );
+                    })}
                 </dl>
 
                 {/* Mobile: icon-only stats */}
@@ -235,14 +395,17 @@ export const TopicPostCard = ({
                     onClick={(e) => {
                       e.preventDefault();
                       const url = `${window.location.origin}/topic/${topicId}?post=${post.id}`;
-                      navigator.clipboard.writeText(url);
-                      showToast?.(t('forum.link_copied'), 'success');
+                      copyLink({
+                        url,
+                        onCopied: () => showToast?.(t('forum.link_copied'), 'success'),
+                        onError: () => showToast?.(t('forum.copy_failed'), 'danger')
+                      });
                     }}
                   >
                     <Timestamp date={post.created_at} className="post-date" />
                   </a>
                 )}
-                {post.edited_at && !post._isOptimistic && (
+                {post.edited_at && !post._isOptimistic && settings?.showEditedNote !== false && topic?.show_edited_note !== false && !post.hide_edited_note && (
                   <span className="post-edited-badge">
                     {`(${t('forum.edited_label')} `}<Timestamp date={post.edited_at} />)
                   </span>
@@ -262,52 +425,116 @@ export const TopicPostCard = ({
             ) : null}
           </header>
 
-          <div className="post-content">
-            {isEditing && editingChildren ? (
-              editingChildren
-            ) : (
-              <>
-                <BBCode rolls={post.rolls} authorId={authorId} authorRole={post.author_role_id}>
-                  {post.content}
-                </BBCode>
+          {isEditing && editingChildren ? (
+            <div className="post-editor">{editingChildren}</div>
+          ) : (
+            <div className="post-content">
+              <BBCode rolls={post.rolls} authorId={authorId} authorRole={post.author?.role} disableDice={Boolean(topic?.forbid_dice)}>
+                {post.content}
+              </BBCode>
 
-                {liveSignature && (
-                  <div className="post-signature">
-                    <BBCode>{liveSignature}</BBCode>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+              {liveSignature && (
+                <div className="post-signature">
+                  <BBCode>{liveSignature}</BBCode>
+                </div>
+              )}
+            </div>
+          )}
 
 
           {/* Reputation section at bottom - matches reference HTML.
-              A draft has no karma at all — it is not published yet. */}
-          {!isDraft && (post.author?.user_id || (post.rolls && Object.keys(post.rolls).length > 0)) && (
+              A draft has no karma at all — it is not published yet.
+              While editing the card shows only the editor — no karma row
+              (same as the footer below). */}
+          {!isDraft && !isEditing && (
+            post.author?.user_id
+            || (post.rolls && Object.keys(post.rolls).length > 0)
+            || reactions.length > 0
+            || canReact
+          ) && (
             <div className="post-meta-row">
-              {/* Dice throws sit LEFT; the karma controls stay RIGHT.
-                  Guest posts render the throws too — they simply have no
-                  karma controls, so the row is dice-only for them. The
-                  LEFT SLOT IS ALWAYS RENDERED (empty when the post has no
-                  throws) — with justify-content-between a missing left
-                  child would collapse the karma badge to the left edge. */}
-              <div className="post-dice-slot">
+              <div className="post-meta-left">
                 {post.rolls && Object.keys(post.rolls).length > 0 && (
-                  <div className="post-dice">
-                    <Dices size={14} />
-                    <span>{t('forum.dice_total', { count: Object.keys(post.rolls).length })}</span>
+                  <div className="post-dice-slot">
+                    <div className="post-dice">
+                      <Dices size={14} />
+                      <span>{t('forum.dice_total', { count: Object.keys(post.rolls).length })}</span>
+                    </div>
                   </div>
+                )}
+                {reactionsFeatureEnabled && (
+                  <PostReactionsBar
+                    post={post}
+                    canReact={canReact}
+                    onToggleReaction={onToggleReaction}
+                    onOpenReactionsModal={(p, reactionKey) => onShowVoters?.(p, postNumber, { tab: 'reactions', reactionKey })}
+                    lang={lang}
+                    t={t}
+                    addBtnRef={addBtnRef}
+                    pickerOpen={pickerOpen}
+                    setPickerOpen={setPickerOpen}
+                  />
                 )}
               </div>
               <div className="post-rep">
-                {/* Eye button: view who voted - only show when there are votes */}
-                {(postRepVotesCount > 0 || postRepValue !== 0) && (
-                  <button
-                    type="button"
-                    className="rep-eye-btn"
-                    title={t('forum.view_voters')}
-                    onClick={() => onShowVoters?.(post, postNumber)}
-                  >
+                {/* Reaction add button (only when canReact) */}
+                {canReact && (
+                  <TooltipTrigger content={t('reactions.add')}><button
+ type="button"
+ className="rep-eye-btn"
+ ref={addBtnRef}
+ aria-label={t('reactions.add')}
+ aria-expanded={pickerOpen}
+ onClick={() => setPickerOpen((prev) => !prev)}>
+                    <SmilePlus size={15} />
+                  </button></TooltipTrigger>
+                )}
+
+                {/* Post reputation badge (only for account-authored posts) */}
+                {post.author?.user_id && (post.author.user_id === user?.uid ? (
+                  /* Own post: always show disabled award badge regardless of vote state */
+                  <TooltipTrigger content={t('forum.post_reputation_own')}><div className="post-rep__own">
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div></TooltipTrigger>
+                ) : userVote ? (
+                  /* Already voted (current user voted) */
+                  <TooltipTrigger content={t('forum.post_reputation_voted')}><div
+ className="post-rep__voted"
+ onClick={() => onShowVoteInfo?.(userVote)}>
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div></TooltipTrigger>
+                ) : myVotes[post.id] ? (
+                  /* Has voted (another user voted) — this shouldn't happen since myVotes is per-user */
+                  <TooltipTrigger content={t('forum.post_reputation_voted_readonly')}><div
+ className="post-rep__voted">
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div></TooltipTrigger>
+                ) : canVote ? (
+                  /* Can vote */
+                  <TooltipTrigger content={t('forum.post_reputation_tooltip')}><div
+ className="post-rep__trigger"
+ onClick={() => onOpenRepVote?.(post, postNumber)}>
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div></TooltipTrigger>
+                ) : (
+                  /* Guest or missing permission: show value but block voting */
+                  <TooltipTrigger content={t('forum.post_reputation_no_vote')}><div
+ className="post-rep__own">
+                    <Award size={14} />
+                    <strong>{postRepValue}</strong>
+                  </div></TooltipTrigger>
+                ))}
+
+                {/* Eye button: view who voted or reacted — at far right */}
+                {(postRepVotesCount > 0 || postRepValue !== 0 || postReactionsTotal > 0) && (
+                  <TooltipTrigger content={t('forum.view_voters')}><button
+ type="button"
+ className="rep-eye-btn"
+ onClick={() => onShowVoters?.(post, postNumber)}>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="15"
@@ -325,60 +552,7 @@ export const TopicPostCard = ({
                       <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path>
                       <circle cx={12} cy={12} r={3}></circle>
                     </svg>
-                  </button>
-                )}
-
-                {/* Post reputation badge */}
-                {post.author?.user_id === user?.uid ? (
-                  /* Own post: always show disabled award badge regardless of vote state */
-                  <div className="post-rep__own" title={t('forum.post_reputation_own')}>
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                  </div>
-                ) : userVote ? (
-                  /* Already voted (current user voted) */
-                  <div
-                    className="post-rep__voted"
-                    title={t('forum.post_reputation_voted')}
-                    onClick={() => onShowVoteInfo?.(userVote)}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                    <span className="post-rep__value">
-                      {myVotes[post.id].value > 0 ? '(+1)' : '(-1)'}
-                    </span>
-                  </div>
-                ) : myVotes[post.id] ? (
-                  /* Has voted (another user voted) — this shouldn't happen since myVotes is per-user */
-                  <div
-                    className="post-rep__voted"
-                    title={t('forum.post_reputation_voted_readonly')}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                    <span className="post-rep__value">
-                      ({myVotes[post.id].value > 0 ? '+1' : '-1'})
-                    </span>
-                  </div>
-                ) : canVote ? (
-                  /* Can vote */
-                  <div
-                    className="post-rep__trigger"
-                    title={t('forum.post_reputation_tooltip')}
-                    onClick={() => onOpenRepVote?.(post, postNumber)}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                  </div>
-                ) : (
-                  /* Guest or missing permission: show value but block voting */
-                  <div
-                    className="post-rep__own"
-                    title={t('forum.post_reputation_no_vote')}
-                  >
-                    <Award size={14} />
-                    <strong>{postRepValue}</strong>
-                  </div>
+                  </button></TooltipTrigger>
                 )}
               </div>
             </div>
@@ -390,24 +564,46 @@ export const TopicPostCard = ({
               {/* Mobile-only links (Profile/PM): the sidebar contact is hidden
                   on mobile, so the footer carries them instead. */}
               <div className="post-footer__links">
-                <Link className="footer-link footer-link--icon" to={`/profile/${authorId}`} data-discover="true">
-                  <User size={16} />
-                  <span className="footer-link__label">{t?.('profile.view_profile') || 'Profile'}</span>
-                </Link>
+                {authorId && (
+                  <Link className="footer-link footer-link--icon" to={`/profile/${authorId}`} data-discover="true">
+                    <User size={16} />
+                    <span className="footer-link__label">{t?.('profile.view_profile') || 'Profile'}</span>
+                  </Link>
+                )}
                 {canDm && onOpenDm && (
-                  <a
+                  <Link
                     className="footer-link footer-link--icon"
-                    href={`/messages/${authorId}`}
+                    to={`/messages/${authorId}`}
                     data-discover="true"
                     onClick={() => onOpenDm(authorId)}
                   >
                     <MessageCircle size={16} />
                     <span className="footer-link__label">{t('forum.pm_label')}</span>
-                  </a>
+                  </Link>
                 )}
               </div>
               <div className="post-footer__spacer" />
               <div className="post-footer__actions">
+                {/* The chip never renders on the opening post (postNumber
+                    1 — including the pinned opening post on pages 2+), and
+                    a moderator can hide it per post as well. */}
+                {topic?.show_char_count_chips && !isDraft && !isFirstPost && !post.hide_char_count_chip && (
+                  <TooltipTrigger content={t('forum.char_count_tooltip')}><button
+ type="button"
+ className="post-char-chip"
+ aria-label={t('forum.char_count_tooltip')}
+ onClick={() => setShowCharTip((prev) => !prev)}
+ onBlur={() => setShowCharTip(false)}>
+                    <Type size={14} aria-hidden="true" className="post-char-chip__icon" />
+                    <span className="post-char-chip__label">{t('forum.chars')}</span>
+                    <span className="post-char-chip__value">{charCount}</span>
+                    {showCharTip && (
+                      <span className="post-char-chip__popover" role="tooltip">
+                        {t('forum.char_count_tooltip')}
+                      </span>
+                    )}
+                  </button></TooltipTrigger>
+                )}
                 {canDelete && onDeletePost && (
                   <button
                     type="button"
@@ -435,10 +631,10 @@ export const TopicPostCard = ({
                     className="footer-link footer-link--publication footer-link--icon"
                     onClick={() => onPublishDraft?.(post.id)}
                   >
-                    <Send size={12} />
+                    <Send size={16} />
                     <span className="footer-link__label">{t('forum.publish_action')}</span>
                   </button>
-                ) : canReply && onQuote && (
+                ) : canReply && onQuote ? (
                   <button
                     type="button"
                     className="footer-link footer-link--quote footer-link--icon"
@@ -447,6 +643,14 @@ export const TopicPostCard = ({
                     <Quote size={16} />
                     <span className="footer-link__label">{t('forum.quote_action')}</span>
                   </button>
+                ) : (
+                  <CopyQuoteButton
+                    post={post}
+                    topicId={topicId}
+                    authorName={post.author?.display_name || 'User'}
+                    showToast={showToast}
+                    t={t}
+                  />
                 )}
               </div>
             </footer>
@@ -454,7 +658,16 @@ export const TopicPostCard = ({
         </div>
       </div>
     </article>
-  );
+
+    {/* Inline reply slot — portal target for the singleton TopicReplyComposer.
+        Lives OUTSIDE the article so the post's own padding/borders never
+        bleed onto the composer. Empty when no composer is portaled here. */}
+    <div
+      id={`inline-reply-slot-${post.id}`}
+      className="inline-reply-slot"
+      data-post-id={post.id}
+    />
+  </>);
 };
 
 export default TopicPostCard;

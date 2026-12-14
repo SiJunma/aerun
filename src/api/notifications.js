@@ -16,7 +16,7 @@ export {
   deleteAllUserNotifications
 };
 
-// TopicPage marks quotes read as they scroll into view, which is per-notification
+// TopicPage marks quotes, mentions and reactions read as they scroll into view, which is per-notification
 // and therefore has no bulk form.
 export { markTopicNotificationsRead } from './rtdb-notifications';
 

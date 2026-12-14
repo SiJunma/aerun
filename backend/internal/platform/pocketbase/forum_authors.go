@@ -44,6 +44,15 @@ type authorDisplay struct {
 	// account may no longer act. Its MASKS still render: they are baked with
 	// the posts that used them (see decoratePostAuthor).
 	IsDeleted bool
+	// CustomFields carries the account's visible show_in_posts field values
+	// for the CURRENT reader (see attachAuthorCustomFields): a JSON object
+	// keyed by field key, each entry the same {key,label,type,value} shape
+	// the profile DTO serves, so the post card renders by type exactly like
+	// the profile card. It is filled by decoratePostAuthors BEFORE the
+	// payloads are decorated, in one batched query for the whole page —
+	// never per author (§5 of the concept). A nil map means "no fields
+	// resolved for this reader".
+	CustomFields map[string]map[string]any
 }
 
 // loadAuthorDisplays resolves the display projection for every id in userIDs.
@@ -284,6 +293,23 @@ func resolveAuthorCharacter(app core.App, ownerID string, requested string) (str
 	return stored, nil
 }
 
+// resolveAuthorCharacterInTopic applies topic-level `forbid_mask_posts` on top
+// of resolveAuthorCharacter. A caller that explicitly submitted a mask (e.g.
+// from a stale open tab) is refused; an empty request resolves to account ("")
+// without falling back to `users.last_selected_character_id`.
+func resolveAuthorCharacterInTopic(app core.App, ownerID, requested string, forbidMaskPosts bool) (string, error) {
+	if !loadForumSettings(app).EnableCharacters {
+		return "", nil
+	}
+	if forbidMaskPosts {
+		if strings.TrimSpace(requested) != "" {
+			return "", forbiddenError("mask posts are forbidden in this topic")
+		}
+		return "", nil
+	}
+	return resolveAuthorCharacter(app, ownerID, requested)
+}
+
 // collectAuthorIDs returns the non-empty user_id values of the nested
 // AuthorRef DTO across payloads, which is the input loadAuthorDisplays wants.
 // loadAuthorDisplays deduplicates.
@@ -328,24 +354,23 @@ func collectLastPostAuthorIDs(payloads []map[string]any, idField string) []strin
 	return out
 }
 
-// decoratePostAuthor adds the author_* fields a post card renders.
+// applyMask swaps the DISPLAY fields of a payload's nested AuthorRef DTO
+// for a mask's, when the DTO names a character the author actually owns.
 //
-// These are the legacy flat names the page components already read, so no
-// render site has to learn a second vocabulary for the same data.
-// applyMask swaps the DISPLAY fields for a mask's, when the payload names one
-// the author actually owns.
+// The mask id comes from the DTO itself (authorDTOFromRecord builds it from
+// the record) — there is no top-level `author_character_id` on the payload
+// any more (F-21), and no top-level `is_character` either: the DTO carries
+// both, and every reader takes them from there.
 //
 // A mask whose row is gone, or one owned by somebody else, is IGNORED: the
 // account identity already written stands. loadCharacterDisplays only resolves
 // rows that exist, and the owner check is against the same author_id the
 // payload was decorated with, so a payload can never borrow another member's
 // mask.
-func applyMask(payload map[string]any, field string, authorID string, masks map[string]characterDisplay) {
-	id, _ := payload[field].(string)
-	if id == "" {
-		if dto, ok := payload["author"].(map[string]any); ok && dto != nil {
-			id, _ = dto["character_id"].(string)
-		}
+func applyMask(payload map[string]any, authorID string, masks map[string]characterDisplay) {
+	id := ""
+	if dto, ok := payload["author"].(map[string]any); ok && dto != nil {
+		id, _ = dto["character_id"].(string)
 	}
 	if id == "" || authorID == "" {
 		return
@@ -363,74 +388,25 @@ func applyMask(payload map[string]any, field string, authorID string, masks map[
 		dto["avatar_url"] = mask.AvatarURL
 		dto["is_character"] = true
 		dto["character_id"] = id
+		// Status/signature come from the mask record itself — NOT from the
+		// account's record: a mask with no signature of its own renders
+		// NO signature (the account's must not leak under the mask's name).
+		dto["status_line"] = mask.StatusLine
+		dto["signature"] = mask.Signature
+		// The account nickname is the name behind the mask: the Character
+		// badge's "Player: …" tooltip reads it from here. A mask is a
+		// display layer over an identity the forum already publishes
+		// (the profile link points at this account), not an anonymity
+		// feature — so naming the player discloses nothing new.
 		if accountName != "" {
 			dto["owner_name"] = accountName
 		}
 	}
-
-	// The ACCOUNT nickname is captured here, before the mask takes the display
-	// name, because that is the moment it exists in the payload at all: on a
-	// masked post `author_name` is the mask's name, so without this key the
-	// person behind the character is not named anywhere in the response.
-	//
-	// It is what the "Player: …" tooltip on the Character badge reads. That
-	// tooltip silently rendered for your own posts and for nobody else's,
-	// because the page could only fill it from its own `profile.nickname` or
-	// from `authorStats[uid].nickname`, which no hydration path ever writes —
-	// and from a guest session there is no local profile either, so the badge
-	// came out bare.
-	//
-	// `owner_name` is the name the legacy Firestore document used, so the
-	// tooltip's existing lookup starts working again with no client change.
-	// It discloses nothing new: the profile link already points at this very
-	// account (author_profile_id) and the post's counters are already stamped
-	// with it. A mask is a display layer over an identity the forum already
-	// publishes, not an anonymity feature.
-	if accountName == "" {
-		if cur, _ := payload["author_name"].(string); cur != "" {
-			accountName = cur
-		}
-	}
-	if accountName != "" {
-		payload["owner_name"] = accountName
-	}
-
-	payload["is_character"] = true
-	payload["author_name"] = mask.Name
-	payload["author_avatar"] = mask.AvatarURL
-	payload["author_status_line"] = mask.StatusLine
-	if mask.Signature != "" {
-		payload["author_signature"] = mask.Signature
-	}
-	// The card links the name to a profile. A mask has no profile page, so the
-	// account stays the link target while the LABEL is the mask's name.
-	payload["author_profile_id"] = authorID
 }
 
-// syncAuthorDTO copies the RESOLVED flat display fields into the nested
-// AuthorRef DTO, so both representations are written by one adapter and can
-// never disagree. It runs after the flat decoration pass; the identity fields
-// (kind/user_id/profile_id/character_id) were already set from the stored
-// record, so only the display fields are copied here. An empty flat value
-// leaves the DTO's stored display_name (guest) or null (deleted account)
-// untouched.
-func syncAuthorDTO(payload map[string]any, dtoKey, nameKey, avatarKey string) {
-	dto, ok := payload[dtoKey].(map[string]any)
-	if !ok || dto == nil {
-		return
-	}
-	if name, _ := payload[nameKey].(string); name != "" {
-		dto["display_name"] = name
-	}
-	if avatar, _ := payload[avatarKey].(string); avatar != "" {
-		dto["avatar_url"] = avatar
-	}
-}
-
-// decoratePostAuthor adds the author_* fields a post card renders.
-//
-// These are the legacy flat names the page components already read, so no
-// render site has to learn a second vocabulary for the same data.
+// decoratePostAuthor resolves the author display fields into the nested
+// AuthorRef DTO — the single source of truth for author display (F-18).
+// The legacy flat author_* keys are gone; every reader takes the DTO.
 //
 // A MASK REPLACES THE DISPLAY ONLY. When the post names a character, the
 // character supplies name/avatar/status/signature and `is_character` is set, so
@@ -445,13 +421,10 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 	}
 	id, _ := dto["user_id"].(string)
 	if id == "" {
-		// Guest post
+		// Guest post: the display name already lives in the nested DTO.
 		if dto["kind"] == authorKindGuest {
 			if s := loadForumSettings(app); s.GuestAvatarURL != "" {
 				dto["avatar_url"] = s.GuestAvatarURL
-			}
-			if name, _ := dto["display_name"].(string); name != "" {
-				payload["author_name"] = name
 			}
 		}
 		return
@@ -465,25 +438,29 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 		return
 	}
 
-	// Write the resolved display fields into the nested AuthorRef DTO
+	// Write the resolved display fields into the nested AuthorRef DTO — the
+	// single source of truth for author display (F-18). The post card reads
+	// status/signature from here, so the page renders its final height on
+	// first paint with no separate per-character fetch.
 	dto["display_name"] = display.Nickname
 	dto["avatar_url"] = display.AvatarURL
 	dto["reputation"] = display.Reputation
 	dto["posts_count"] = display.PostsCount
+	dto["status_line"] = display.StatusLine
+	dto["signature"] = display.Signature
+	dto["role"] = display.Role
 	dto["is_character"] = false
 	if display.IsDeleted {
 		dto["deleted"] = true
 	}
-
-	payload["author_name"] = display.Nickname
-	payload["author_avatar"] = display.AvatarURL
-	payload["author_role_id"] = display.Role
-	payload["author_status_line"] = display.StatusLine
-	if display.Signature != "" {
-		payload["author_signature"] = display.Signature
+	// Custom fields ride the same DTO, resolved for the reader in one
+	// batched query by decoratePostAuthors. A deleted account carries none
+	// (§3.2: a deleted profile is baked counters, not personal facts) —
+	// the batch already honours that, and the guard here keeps it true
+	// even if a caller pre-fills the map by hand.
+	if !display.IsDeleted && len(display.CustomFields) > 0 {
+		dto["custom_fields"] = display.CustomFields
 	}
-	payload["author_reputation"] = display.Reputation
-	payload["author_posts_count"] = display.PostsCount
 
 	// THE MASK IS BAKED, SO IT STILL RENDERS.
 	//
@@ -499,30 +476,110 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 	// layer over an identity, and the identity is gone. The mask does not
 	// resurrect the account, and it does not make the account's other
 	// actions (profile link, direct messages, quoting) available again.
-	applyMask(payload, "author_character_id", id, masks)
+	applyMask(payload, id, masks)
 
 	if display.IsDeleted {
-		payload["author_deleted"] = true
-		payload["author_profile_id"] = id
 		return
 	}
 }
 
 // decoratePostAuthors resolves and applies the author projection to a page of
 // post payloads.
-func decoratePostAuthors(app core.App, payloads []map[string]any) {
+//
+// The reader is threaded in because custom-field visibility is PER READER
+// (§3.2): the same page served to a guest and to a moderator carries
+// different field sets. The resolution itself is ONE extra batched query
+// for the whole page (loadProfileFieldsForUsers), on top of the displays
+// and masks queries above — never one query per author.
+func decoratePostAuthors(app core.App, payloads []map[string]any, reader profileFieldReader) {
 	if len(payloads) == 0 {
 		return
 	}
 	displays := loadAuthorDisplays(app, collectAuthorIDs(payloads, "author_id"))
-	masks := loadCharacterDisplays(app, collectCharacterIDs(payloads, "author_character_id"))
+	attachAuthorCustomFields(app, displays, reader)
+	masks := loadCharacterDisplays(app, collectCharacterIDs(payloads, ""))
 	for _, payload := range payloads {
 		decoratePostAuthor(app, payload, displays, masks)
 	}
 }
 
-// decorateTopicAuthor adds the author_* and last_post_author_* fields a topic
-// row and the forum index render.
+// attachAuthorCustomFields fills each display's CustomFields with the
+// values of the active show_in_posts definitions THIS reader may see.
+// Definitions that are inactive, not shown in posts, invisible to the
+// reader, or owned by a deleted account contribute nothing — the post card
+// then simply has no custom rows, exactly like a field nobody filled.
+func attachAuthorCustomFields(app core.App, displays map[string]authorDisplay, reader profileFieldReader) {
+	if len(displays) == 0 {
+		return
+	}
+	defs := loadProfileFieldDefinitions(app)
+	postDefs := make([]profileFieldDef, 0, len(defs))
+	for _, def := range defs {
+		if def.IsActive && def.ShowInPosts {
+			postDefs = append(postDefs, def)
+		}
+	}
+	if len(postDefs) == 0 {
+		return
+	}
+	authorIDs := make([]string, 0, len(displays))
+	for id, display := range displays {
+		if !display.IsDeleted {
+			authorIDs = append(authorIDs, id)
+		}
+	}
+	if len(authorIDs) == 0 {
+		return
+	}
+	valuesByUser := loadProfileFieldsForUsers(app, authorIDs, postDefs)
+	for _, def := range postDefs {
+		if !def.canView(reader) {
+			continue
+		}
+		for userID, values := range valuesByUser {
+			value, ok := values[def.ID]
+			if !ok || value == "" {
+				continue
+			}
+			display := displays[userID]
+			if display.CustomFields == nil {
+				display.CustomFields = make(map[string]map[string]any)
+			}
+			display.CustomFields[def.Key] = profileFieldDTO(def, value)
+			displays[userID] = display
+		}
+	}
+}
+
+// authorCustomFieldsForReader resolves ONE account's post-surface custom
+// fields for one reader — the single-account twin of attachAuthorCustomFields
+// above, for payloads that carry no author DTO to decorate (a draft). The
+// rules are identical: active show_in_posts definitions the reader may see,
+// non-empty values, deleted accounts carry none. Internally it reuses the
+// batched displays path with a one-entry map, so draft and post projections
+// cannot drift apart. Drafts are private to their author, so the reader here
+// is the author themselves; the published post's field set is re-decided per
+// reader at publish/read time regardless, so nothing about other readers'
+// visibility is decided (or leaked) by shipping the author's own set here.
+func authorCustomFieldsForReader(app core.App, userID string, reader profileFieldReader) map[string]map[string]any {
+	if userID == "" {
+		return nil
+	}
+	record, err := app.FindRecordById(usersCollectionName, userID)
+	if err != nil || record == nil || isUserDeleted(record) {
+		return nil
+	}
+	displays := map[string]authorDisplay{userID: {}}
+	attachAuthorCustomFields(app, displays, reader)
+	fields := displays[userID].CustomFields
+	if len(fields) == 0 {
+		return nil
+	}
+	return fields
+}
+
+// decorateTopicAuthor resolves the author display fields into the nested
+// AuthorRef DTOs a topic row and the forum index render.
 //
 // The last-post author is resolved from the SAME maps as the topic author: a
 // page of topics usually names a handful of accounts and a couple of masks, so
@@ -541,9 +598,6 @@ func decorateTopicAuthor(app core.App, payload map[string]any, displays map[stri
 			if s := loadForumSettings(app); s.GuestAvatarURL != "" {
 				dto["avatar_url"] = s.GuestAvatarURL
 			}
-			if name, _ := dto["display_name"].(string); name != "" {
-				payload["author_name"] = name
-			}
 		}
 		decorateLastPostAuthor(app, payload, displays, masks)
 		return
@@ -558,23 +612,20 @@ func decorateTopicAuthor(app core.App, payload map[string]any, displays map[stri
 		return
 	}
 
-	// Write the resolved display fields into the nested AuthorRef DTO
+	// Write the resolved display fields into the nested AuthorRef DTO — the
+	// single source of truth for author display (F-18).
 	dto["display_name"] = display.Nickname
 	dto["avatar_url"] = display.AvatarURL
+	dto["role"] = display.Role
 	dto["is_character"] = false
 	if display.IsDeleted {
 		dto["deleted"] = true
 	}
 
-	payload["author_name"] = display.Nickname
-	payload["author_avatar"] = display.AvatarURL
-
 	// The mask is baked, so it still renders (see decoratePostAuthor).
-	applyMask(payload, "author_character_id", id, masks)
+	applyMask(payload, id, masks)
 
 	if display.IsDeleted {
-		payload["author_deleted"] = true
-		payload["author_profile_id"] = id
 		decorateLastPostAuthor(app, payload, displays, masks)
 		return
 	}
@@ -597,7 +648,7 @@ func decorateTopicAuthors(app core.App, payloads []map[string]any) {
 	ids = append(ids, collectLastPostAuthorIDs(payloads, "last_post_author_id")...)
 	displays := loadAuthorDisplays(app, ids)
 
-	maskIDs := collectCharacterIDs(payloads, "author_character_id")
+	maskIDs := collectCharacterIDs(payloads, "")
 	maskIDs = append(maskIDs, collectLastPostCharacterIDs(payloads, "last_post_author_character_id")...)
 	masks := loadCharacterDisplays(app, maskIDs)
 
@@ -646,15 +697,12 @@ func applyLastPostMask(payload map[string]any, authorID string, masks map[string
 
 	// The mask renames the LAST POSTER only. The unread dot and the reputation
 	// stay the account's.
-	payload["last_post_author"] = mask.Name
-	payload["last_post_author_avatar"] = mask.AvatarURL
-	payload["last_post_is_character"] = true
 }
 
-// decorateLastPostAuthor applies only the last_post_author_* pair, for the
-// category index whose payload names a last-post author but no topic author,
-// and for topic-list rows whose nested `last_post_author_ref` came from the
-// stored variant and now needs the resolved display fields.
+// decorateLastPostAuthor resolves the display fields into the nested
+// `last_post_author_ref` DTO, for the category index whose payload names a
+// last-post author but no topic author, and for topic-list rows whose nested
+// DTO came from the stored variant and now needs the resolved display fields.
 //
 // It is the SINGLE place that builds the public last-post AuthorRef DTO, so
 // the category index and the topic lists can never disagree about who spoke
@@ -715,16 +763,12 @@ func decorateLastPostAuthor(app core.App, payload map[string]any, displays map[s
 			dto["is_character"] = false
 			dto["avatar_url"] = avatarVal
 		}
-		payload["last_post_author"] = name
-		if avatarVal != nil {
-			payload["last_post_author_avatar"] = avatarVal
-		}
 		return
 	}
 	display, ok := displays[id]
 	if !ok {
 		// Deleted account: leave the nested DTO's display_name/avatar_url null
-		// so the reader renders the deleted-account placeholder.
+		// so the reader renders the no-avatar placeholder.
 		if dto == nil {
 			dto = map[string]any{
 				"kind":         authorKindAccount,
@@ -773,14 +817,10 @@ func decorateLastPostAuthor(app core.App, payload map[string]any, displays map[s
 		dto["character_id"] = characterID
 	}
 
-	payload["last_post_author"] = display.Nickname
-	payload["last_post_author_avatar"] = display.AvatarURL
-
 	// The mask is baked, so it still renders (see decoratePostAuthor).
 	applyLastPostMask(payload, id, masks)
 
 	if display.IsDeleted {
-		payload["last_post_author_deleted"] = true
 		return
 	}
 }

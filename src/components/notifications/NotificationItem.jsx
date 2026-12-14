@@ -1,0 +1,412 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, CheckCheck, Clock, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, X } from 'lucide-react';
+import { TooltipTrigger } from '../common/Tooltip';
+import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
+import Timestamp from '../common/Timestamp';
+import { resolveReactionUrl } from '../../api/reactions';
+import { useI18n } from '../../contexts/I18nProvider';
+
+// Type → leading icon + dictionary key. The visual colour of a type lives
+// in CSS (styles/notifications.css, keyed on data-notification-type), never
+// in JS data — a theme repaints a type by class/attribute, not by editing
+// this table. reputation_change / post_reaction icons are dynamic (set in
+// render, from the payload), so they carry no static icon here.
+const TYPE_META = {
+  new_registration: {
+    icon: <UserCheck size={18} />,
+    labelKey: 'notifications.types.new_registration'
+  },
+  topic_reply: {
+    icon: <MessageSquare size={18} />,
+    labelKey: 'notifications.types.topic_reply'
+  },
+  post_quoted: {
+    icon: <Quote size={18} />,
+    labelKey: 'notifications.types.post_quoted'
+  },
+  reputation_change: {
+    // Dynamic icon, set in render
+    labelKey: 'notifications.types.reputation_change'
+  },
+  post_reaction: {
+    // Dynamic icon, set in render
+    labelKey: 'notifications.types.post_reaction'
+  },
+  role_change: {
+    icon: <UserCheck size={18} />,
+    labelKey: 'notifications.types.role_change'
+  },
+  post_mentioned: {
+    icon: <AtSign size={18} />,
+    labelKey: 'notifications.types.post_mentioned'
+  },
+  POST_MENTIONED: {
+    icon: <AtSign size={18} />,
+    labelKey: 'notifications.types.post_mentioned'
+  },
+  post_hide_addressed: {
+    icon: <EyeOff size={18} />,
+    labelKey: 'notifications.types.post_hide_addressed'
+  }
+};
+
+// Renders a translated sentence with one placeholder picked out in the
+// accent colour (nicknames, role names): the template is asked for a marker
+// instead of the value, then split on it, so the highlighted part lands in
+// the right place in every locale instead of being glued on with .replace().
+const renderHighlighted = (text, marker, value) => {
+  const parts = String(text ?? '').split(marker);
+  if (parts.length < 2) return text;
+  return (
+    <>
+      {parts[0]}
+      <span className="notification-item__accent">{value}</span>
+      {parts.slice(1).join(marker)}
+    </>
+  );
+};
+
+// NotificationItem — one notification card (M3 extraction from
+// NotificationsPage). Same article per type; handlers and flags come
+// from the page by props, no network/subscription here.
+const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, deletingId, isRootAdmin, currentUserId, onMarkRead, onDelete, currentPage: currentPageForIndex = 1 }) => {
+  const { t } = useI18n();
+
+  const meta = TYPE_META[n.type];
+  const { payload } = n;
+  const idx = index;
+  const isDeleting = deletingId === n.id;
+  // Reverse numbering: newest (top) gets the highest number
+  const globalIndex = totalCount - ((currentPageForIndex - 1) * itemsPerPage + idx);
+
+  // One footer for every notification type: a single post link (same label,
+  // never "View post → → Topic") plus the shared Mark as Read button.
+  // The header already names the topic, so the footer link carries no topic.
+  const markRead = () => {
+    if (!n.read) onMarkRead(null, n.id);
+  };
+
+  const footerLink = (() => {
+    if (!payload) return null;
+    if (n.type === 'new_registration') return { to: '/admin?tab=users', label: t('notifications.manage_users') };
+    if (n.type === 'topic_reply') return { to: `/topic/${payload.topic_id}?post=${payload.first_post_id}`, label: t('notifications.view_post') };
+    if (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED' || n.type === 'post_hide_addressed') return { to: `/topic/${payload.topic_id}?post=${payload.post_id}`, label: t('notifications.view_post') };
+    if (n.type === 'role_change') return { to: `/profile/${currentUserId}`, label: t('notifications.view_profile') };
+    if (n.type === 'reputation_change') {
+      return payload.post_id
+        ? { to: `/topic/${payload.topic_id}?post=${payload.post_id}`, label: t('notifications.view_post') }
+        : { to: `/profile/${currentUserId}`, label: t('notifications.view_profile') };
+    }
+    if (n.type === 'post_reaction') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
+    return null;
+  })();
+
+  // Who caused it — and the card reads WHO → WHAT → WHERE, in that
+  // order, like every other announcement on the forum ("Грей Ривер
+  // ответил(а) Вам в теме Флуд"). The sender is resolved server-side at
+  // read time (n.sender, the AuthorRef-shaped projection): the avatar
+  // follows the account, the name prefers the as-posted payload name
+  // (author_nickname is the mask name when posted under one). Two types
+  // have no single human sender to headline: new_registration (the
+  // newcomer is named in the body instead) and a GROUPED reaction
+  // (several reactors share one card — their names stay in the body).
+  const senderName = (
+    payload?.author_nickname
+    || payload?.voter_nickname
+    || payload?.reactor_nickname
+    || n.sender?.display_name
+    || ''
+  ).trim();
+  const isGroupedReaction = n.type === 'post_reaction'
+    && Array.isArray(payload?.reactions) && payload.reactions.length > 1;
+  const sender = n.sender && senderName && n.type !== 'new_registration' && !isGroupedReaction
+    ? n.sender
+    : null;
+
+  // The sender identity atom (avatar + nickname, one indivisible unit —
+  // author-meta.css), shown only when there is a sender; the nickname
+  // links to their profile. Without one (legacy rows) the headline
+  // simply starts from the action.
+  const senderIdentity = sender ? (
+    <span className="author-meta__identity notification-item__sender">
+      <ForumAuthorAvatar
+        author={sender}
+        userId={sender.user_id}
+        fallbackName={senderName}
+        initialAvatar={sender.avatar_url}
+        size={20}
+        className="author-avatar__img author-meta__avatar notification-item__sender-avatar"
+      />
+      {sender.user_id ? (
+        <Link
+          to={`/profile/${sender.user_id}`}
+          className="author-meta__name notification-item__sender-name notification-item__sender-link"
+          onClick={() => !n.read && onMarkRead(null, n.id)}
+        >
+          {senderName}
+        </Link>
+      ) : (
+        <span className="author-meta__name notification-item__sender-name">{senderName}</span>
+      )}
+    </span>
+  ) : null;
+
+  // "… in topic {topic}" — the WHERE tail shared by the post types. Its
+  // verb is the neutral "in topic", NOT the reply verb: the reply verb
+  // belongs to topic_reply's own action phrase, and reusing it here made
+  // every other type read "quoted your post replied in topic …". The
+  // topic stays a link (and still marks the card read).
+  const topicTail = (postId) => (
+    <span className="notification-item__action">
+      {' '}{t('notifications.in_topic')}
+      <Link
+        to={`/topic/${payload.topic_id}?post=${postId || ''}`}
+        className="notification-item__topic-link"
+        onClick={() => !n.read && onMarkRead(null, n.id)}
+      >
+        {payload.topic_title}
+      </Link>
+    </span>
+  );
+
+  return (
+    <article
+      key={n.id}
+      id={`notification-${n.id}`}
+      data-notification-id={n.id}
+      data-notification-type={n.type}
+      className={`notification-item ${!n.read ? 'is-unread' : 'is-read'}${isDeleting ? ' is-deleting' : ''}`}
+    >
+      <div className="notification-item__body">
+        {/* Unread marker, pinned to the card's top-right corner in front
+            of the delete button — it never travels with the headline's
+            line wraps (it used to sit inline and drift under the text
+            at narrow widths). */}
+        {!n.read && (
+          <span className="ui-badge ui-badge--inline notification-item__new-badge">
+            {t('notifications.new_badge')}
+          </span>
+        )}
+        <TooltipTrigger content={t('notifications.delete', 'Удалить')}><button
+   type="button"
+   className="notification-item__delete-btn"
+   onClick={(e) => onDelete(e, n.id)}
+   aria-label={t('notifications.delete', 'Удалить')}>
+          <X size={18} />
+        </button></TooltipTrigger>
+        <div className="notification-item__row">
+          <div className="notification-item__icon-col">
+            <div className="notification-item__icon">
+              {n.type === 'reputation_change' ? (
+                payload?.value > 0 ? <TrendingUp size={18} className="notification-item__icon--trend-up" /> : <TrendingDown size={18} className="notification-item__icon--trend-down" />
+              ) : n.type === 'post_reaction' ? (
+                // Grouped notification: several reactions from one user on
+                // one post share a card — the circle keeps a generic mark
+                // and the reactions themselves render as a strip below the
+                // text (see the post_reaction body below).
+                Array.isArray(payload?.reactions) && payload.reactions.length > 1 ? (
+                  <Smile size={18} />
+                ) : payload?.reaction_image_url ? (
+                  <img
+                    src={resolveReactionUrl(payload.reaction_image_url)}
+                    alt={payload.reaction_key || 'reaction'}
+                    className="notification-item__reaction-thumb"
+                  />
+                ) : payload?.reaction_emoji ? (
+                  <span className="notification-item__reaction-emoji">{payload.reaction_emoji}</span>
+                ) : (
+                  <Smile size={18} />
+                )
+              ) : (
+                meta?.icon ?? <Bell size={18} />
+              )}
+            </div>
+          </div>
+          <div className="notification-item__content">
+            <div className="notification-item__head">
+                {/* WHO → WHAT → WHERE. The sender identity (avatar +
+                    linked nickname) leads when the event has one; the
+                    action phrase follows; the topic link closes the
+                    sentence. Types without a single sender (grouped
+                    reactions, new registrations, legacy rows) start
+                    from the action alone. */}
+                <span className="notification-item__summary">
+                  {senderIdentity}
+                  {n.type === 'topic_reply' ? (
+                    <>
+                      <span className="notification-item__action">{t('notifications.answered', 'ответил(а) Вам')}</span>
+                      {payload?.topic_title ? topicTail(payload.post_id || payload.first_post_id) : null}
+                    </>
+                  ) : (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED' || n.type === 'post_hide_addressed') ? (
+                    (() => {
+                      const verbKey = n.type === 'post_quoted'
+                        ? 'quoted_your_post'
+                        : n.type === 'post_hide_addressed'
+                          ? 'shared_hidden'
+                          : 'mentioned_you';
+                      return (
+                        <>
+                          <span className="notification-item__action">{t(`notifications.${verbKey}`)}</span>
+                          {payload?.topic_title ? topicTail(payload.post_id) : null}
+                        </>
+                      );
+                    })()
+                  ) : n.type === 'reputation_change' ? (
+                    <>
+                      <span className="notification-item__action">{t(payload.value > 0 ? 'notifications.reputation_increased_head' : 'notifications.reputation_decreased_head')}</span>
+                      {payload?.topic_title ? topicTail(payload.post_id) : null}
+                    </>
+                  ) : n.type === 'post_reaction' ? (
+                    <>
+                      <span className="notification-item__action">{t('notifications.reacted_head')}</span>
+                      {payload?.topic_title ? topicTail(payload.post_id) : null}
+                    </>
+                  ) : n.type === 'dm' ? (
+                    (() => {
+                      // Deep link to the conversation with the sender. The DM
+                      // routes address a USER, not a conversation, so the
+                      // sender_uid in the payload is what makes this a real jump
+                      // rather than a link that lands on the message list.
+                      //
+                      // Comments in this position must live INSIDE the IIFE: a
+                      // bare // placed directly in JSX children is not a comment
+                      // at all, it becomes literal text in the rendered row.
+                      //
+                      // The phrase comes from the dictionary, not a hardcoded
+                      // ternary, so a third locale needs no change here.
+                      const typeLabel = meta?.labelKey
+                        ? t(meta.labelKey, t('notifications.direct_message'))
+                        : t('notifications.direct_message');
+                      const preview = (payload?.preview || '').trim();
+                      return (
+                        <>
+                          {typeLabel}{' '}
+                          {payload?.sender_uid ? (
+                            <Link
+                              to={`/messages/${payload.sender_uid}`}
+                              className="notification-item__topic-link"
+                              onClick={() => !n.read && onMarkRead(null, n.id)}
+                            >
+                              {payload?.sender_nickname || payload.sender_uid}
+                            </Link>
+                          ) : (
+                            <span>{payload?.sender_nickname || typeLabel}</span>
+                          )}
+                          {preview && (
+                            <span className="notification-item__dm-preview">
+                              «{preview.length > 60 ? `${preview.slice(0, 60)}…` : preview}»
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()
+                  ) : (
+                    (meta?.labelKey ? t(meta.labelKey) : n.type)
+                  )}
+                </span>
+            </div>
+
+            {n.type === 'new_registration' && payload && (
+              <div>
+                <div className="notification-item__reg-line">
+                  <span className="notification-item__reg-nickname">{payload.nickname}</span>
+                  {isRootAdmin && payload.email && (
+                    <span className="notification-item__reg-email">{payload.email}</span>
+                  )}
+                </div>
+                {payload.admin_message && (
+                  <div
+                    className="notification-item__preview-box">
+                    {payload.admin_message}
+                  </div>
+                )}
+              </div>
+            )}
+            {n.type === 'role_change' && payload && (
+              <div>
+                <div className="notification-item__text">
+                  {renderHighlighted(t('notifications.role_changed_to', { role: '|||ROLE|||' }), '|||ROLE|||', payload.new_role_name || payload.new_role)}
+                </div>
+              </div>
+            )}
+            {n.type === 'reputation_change' && payload?.comment && (
+              <div
+                className="notification-item__preview-box">
+                {payload.comment}
+              </div>
+            )}
+            {n.type === 'post_reaction' && payload && (
+              <div>
+                {/* Grouped reaction: the reactors are named in the body;
+                    a single reactor is already the headline sender. */}
+                {isGroupedReaction && (
+                  <div className="notification-item__text">
+                    {renderHighlighted(
+                      t('notifications.reacted_to_post', { user: '|||USER|||' }),
+                      '|||USER|||',
+                      payload.reactor_nickname || t('post_voters.user')
+                    )}
+                  </div>
+                )}
+                {Array.isArray(payload.reactions) && payload.reactions.length > 1 && (
+                  <div className="notification-item__reaction-strip">
+                    {payload.reactions.map((r, i) => (
+                      r?.reaction_image_url ? (
+                        <img
+                          key={r.reaction_key || i}
+                          src={resolveReactionUrl(r.reaction_image_url)}
+                          alt={r.reaction_key || 'reaction'}
+                          className="notification-item__reaction-thumb"
+                        />
+                      ) : r?.reaction_emoji ? (
+                        <span key={r.reaction_key || i} className="notification-item__reaction-emoji">
+                          {r.reaction_emoji}
+                        </span>
+                      ) : null
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="notification-item__meta">
+              <span className="notification-item__time">
+                <Clock size={12} />
+                <Timestamp date={n.created_at} />
+              </span>
+            </div>
+
+            {(footerLink || !n.read) && (
+              <footer className="notification-item__footer">
+                {footerLink && (
+                  <Link
+                    to={footerLink.to}
+                    className="notification-item__view-link"
+                    onClick={markRead}
+                  >
+                    {footerLink.label}
+                  </Link>
+                )}
+
+                {!n.read && (
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--link notification-item__mark-btn"
+                    onClick={(e) => onMarkRead(e, n.id)}
+                  >
+                    <CheckCheck size={14} />
+                    <span>{t('notifications.mark_as_read')}</span>
+                  </button>
+                )}
+              </footer>
+            )}
+          </div>
+        </div>
+
+        <div className="notification-item__index-corner">#{globalIndex}</div>
+      </div>
+    </article>
+  );
+};
+
+export default NotificationItem;

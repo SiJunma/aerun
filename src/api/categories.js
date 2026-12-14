@@ -174,6 +174,8 @@ const toCategory = (d) => ({
   description: toTitleMap(d.description),
   group_id: d.group_id || '',
   order: d.sort_order ?? 0,
+  default_game_topic: !!d.default_game_topic,
+  show_special_settings: !!d.show_special_settings,
   permissions: {
     [VIEW_FORUM]: toViewOverride(d.allowed_roles),
     [PERMISSIONS.CREATE_TOPIC]: toPermissionOverride(d.permissions?.[PERMISSIONS.CREATE_TOPIC]),
@@ -448,6 +450,12 @@ const toCategoryPayload = (catData) => {
     sort_order: normalizeOrder(catData?.order),
     group_id: catData?.group_id || ''
   };
+  if (catData?.default_game_topic !== undefined) {
+    body.default_game_topic = !!catData.default_game_topic;
+  }
+  if (catData?.show_special_settings !== undefined) {
+    body.show_special_settings = !!catData.show_special_settings;
+  }
 
   const override = catData?.permissions?.[VIEW_FORUM];
   body.allowed_roles = Array.isArray(override)
@@ -490,4 +498,8 @@ export const updateCategory = async (id, catData) => {
 
 export const deleteCategory = async (id) => {
   await sendApi(`/api/aerun/categories/${id}`, { method: 'DELETE' });
+};
+
+export const makeCategoryTopicsGame = async (id) => {
+  return await sendApi(`/api/aerun/categories/${id}/make-game-topics`, { method: 'POST' });
 };

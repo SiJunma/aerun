@@ -281,31 +281,40 @@ func TestPublicProfileStillCarriesWhatThePageRenders(t *testing.T) {
 	}
 }
 
-// The profile page renders NO date off another account, and the DTO served both
-// clocks anyway, at PocketBase's full precision:
+// The profile page renders the registration DAY and the last visit off
+// another account -- the banner card paints both -- but never the signup
+// INSTANT:
 //
 //	"created":   "2026-04-17 22:45:57.744Z"
-//	"last_seen": "2026-05-12 15:01:46.430Z"
 //
-// A millisecond-exact registration timestamp is a fingerprint, not a date: it
-// seats a member inside a signup burst, inside a timezone, and relative to the
-// legacy Firebase migration — and this route answers SIGNED-OUT visitors. Nothing
-// on the profile page reads either field (see the whitelist above), so the pair
-// was pure excess on this route.
+// A millisecond-exact registration timestamp is a fingerprint, not a date:
+// it seats a member inside a signup burst, inside a timezone, and relative
+// to the legacy Firebase migration -- and this route answers SIGNED-OUT
+// visitors. The day ("created_at") carries none of that. `created` therefore
+// stays off this route for every reader, owner included.
 //
-// The assertion is key-shaped (`"created":`, not a bare `created`) because the
-// body also carries a random `request_id`, and a substring match would one day
-// fail on a hex string that happens to contain the word.
+// `last_seen` is the deliberate exception: it is the timestamp this payload
+// exists to show now. It rides through lastSeenOrCreated -- the same durable
+// last-click clock the member board serves, which is public there for the
+// same reason (it is the board's only offline answer: the live presence map
+// is a disposable in-process cache). A last-click time fingerprints nothing:
+// it says when somebody was last here, which is the one fact the banner card
+// is there to state.
 //
-// THE MATCHING HALF IS THE MEMBER BOARD, WHICH KEEPS BOTH. MembersPage paints a
-// JOINED column and a LAST SEEN column, and `last_seen` is the only offline
-// answer the table has at all: the live presence map is a disposable in-process
-// cache that drops a member 75 seconds after their last heartbeat, so without
-// the durable column the LAST SEEN cell reads "..." for nearly everyone, which is
-// its permanent resting state rather than a transient one. Asserted here so a
-// later "tidy the payload" pass cannot strip the board by mistake and empty the
+// The assertions are key-shaped (`"created":`, not a bare `created`) because
+// the body also carries a random `request_id`, and a substring match would
+// one day fail on a hex string that happens to contain the word.
+//
+// THE MATCHING HALF IS THE MEMBER BOARD, WHICH KEEPS BOTH CLOCKS AT FULL
+// PRECISION. MembersPage paints a JOINED column and a LAST SEEN column, and
+// `last_seen` is the only offline answer the table has at all: the live
+// presence map is a disposable in-process cache that drops a member 75
+// seconds after their last heartbeat, so without the durable column the
+// LAST SEEN cell reads "..." for nearly everyone, which is its permanent
+// resting state rather than a transient one. Asserted here so a later
+// "tidy the payload" pass cannot strip the board by mistake and empty the
 // JOINED column while fixing a route that never had the problem.
-func TestPublicProfileOmitsTheRegistrationAndLastSeenClocks(t *testing.T) {
+func TestPublicProfileOmitsTheSignupInstantButServesTheLastVisit(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 
@@ -321,7 +330,7 @@ func TestPublicProfileOmitsTheRegistrationAndLastSeenClocks(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("%q: expected 200, got %d: %s", who, status, body)
 		}
-		for _, clock := range []string{`"created":`, `"last_seen":`} {
+		for _, clock := range []string{`"created":`} {
 			if bytes.Contains([]byte(body), []byte(clock)) {
 				t.Errorf("%q: the profile DTO must not carry %s: %s", who, clock, body)
 			}
@@ -494,8 +503,8 @@ func TestPublicMembersListHidesPrivateSettings(t *testing.T) {
 	// answering with an empty list that renders as a table with no rows.
 	for _, needed := range []string{
 		`"nickname"`, `"role"`, `"status"`, `"status_line"`, `"avatar_url"`,
-		`"posts_count"`, `"topics_count"`, `"reputation"`, `"verified"`,
-		`"last_seen"`, `"totalPages"`, `"items"`,
+		`"posts_count"`, `"game_post_count"`, `"topics_count"`, `"reputation"`, `"verified"`,
+		`"last_seen"`, `"totalPages"`, `"roleCounts"`, `"items"`,
 	} {
 		if !bytes.Contains([]byte(body), []byte(needed)) {
 			t.Errorf("MembersPage renders %s, so the list must carry it: %s", needed, body)
@@ -504,8 +513,9 @@ func TestPublicMembersListHidesPrivateSettings(t *testing.T) {
 }
 
 // The board is the one public read that enumerates accounts, so it must not be
-// turnable into a bulk dump: it enforces the same page cap as the staff route,
-// and asking for more does not yield more.
+// turnable into a bulk dump: it enforces its own page cap (36 — the card
+// grid's four-full-rows size, see membersListPerPage), and asking for more
+// does not yield more.
 func TestPublicMembersListCapsThePageSize(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -518,8 +528,8 @@ func TestPublicMembersListCapsThePageSize(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", status, body)
 	}
-	if !bytes.Contains([]byte(body), []byte(`"perPage":30`)) {
-		t.Errorf("the page size must stay capped at 30: %s", body)
+	if !bytes.Contains([]byte(body), []byte(`"perPage":36`)) {
+		t.Errorf("the page size must stay capped at 36: %s", body)
 	}
 }
 

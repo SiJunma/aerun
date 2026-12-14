@@ -54,7 +54,15 @@ type userPresence struct {
 	// value written to users.last_seen when the member is evicted, so the
 	// profile shows when they last DID something, not when the server
 	// noticed they had gone quiet (§1 п.3).
-	LastActiveAt    time.Time      `json:"last_active_at"`
+	LastActiveAt time.Time `json:"last_active_at"`
+	// LastFocusedAt is the moment of the last heartbeat that reported a
+	// visible (focused) tab. It drives the "push when not in focus" setting
+	// only — the members-list "online" definition still reads the click
+	// clock above. An unfocused beat never moves it, and a beat from an old
+	// client that sends no focused flag counts as focused. Zero means the
+	// member never reported a focused tab. Not serialized: the presence
+	// snapshot never shows focus state.
+	LastFocusedAt   time.Time      `json:"-"`
 	ActiveCharacter map[string]any `json:"active_character,omitempty"`
 }
 
@@ -213,6 +221,32 @@ func isMemberRecentlyActive(app core.App, userID string, now time.Time) bool {
 		return false
 	}
 	return !stored.Time().Before(now.Add(-presenceTTL))
+}
+
+// focusWindow is how long after the last focused heartbeat a member still
+// counts as "focused" for the "push when not in focus" setting. Beats land
+// every 60s, so 3 minutes tolerates two missed beats (a slow response, a
+// dropped tick) while a visible tab keeps refreshing it; a tab that goes
+// into the background goes stale ~2-3 minutes after the switch. It is
+// deliberately far shorter than presenceTTL: focus is a transport signal
+// that arrives every minute, not a 15-minute activity window.
+const focusWindow = 3 * time.Minute
+
+// isMemberRecentlyFocused reports whether the member's tab was in focus
+// recently — i.e. a heartbeat reporting a visible tab landed within
+// focusWindow. It reads the focus clock only: a member whose forum sits in
+// a background tab keeps beating (LastSeen stays fresh) while this goes
+// stale, which is exactly the split the unfocused-push setting needs. A
+// member with no map entry, or who never reported a focused tab, is not
+// recently focused.
+func isMemberRecentlyFocused(userID string, now time.Time) bool {
+	presenceMu.RLock()
+	defer presenceMu.RUnlock()
+	m, ok := onlineMembers[userID]
+	if !ok {
+		return false
+	}
+	return !m.LastFocusedAt.Before(now.Add(-focusWindow))
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +441,11 @@ type heartbeatForm struct {
 	// clients: the heartbeat moment is then used, which is the pre-existing
 	// meaning of the beat.
 	LastActiveAt json.RawMessage `json:"last_active_at"`
+	// Focused reports whether the tab was visible when this beat was sent
+	// (document.visibilityState === 'visible'). A pointer so an absent
+	// field — old clients — is distinguishable from an explicit false:
+	// absent counts as focused, the pre-existing meaning of the beat.
+	Focused *bool `json:"focused"`
 }
 
 // parseLastActiveAt resolves a heartbeat's last_active_at against now.
@@ -466,6 +505,11 @@ func presenceActivityTime(member userPresence) time.Time {
 //     body is ignored, so a visitor who logs in can never be counted twice.
 //   - Anonymous: validate, rate limit and upsert the guest row.
 func heartbeatHandler(e *core.RequestEvent) error {
+	// Behind the wall there is no anonymous counter (plan, decision 3):
+	// a caller the gate does not admit records nothing, member or guest.
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return gateClosedError()
+	}
 	var form heartbeatForm
 	if e.Request.Body != nil {
 		_ = json.NewDecoder(e.Request.Body).Decode(&form)
@@ -489,9 +533,21 @@ func heartbeatHandler(e *core.RequestEvent) error {
 		// A delayed or out-of-order beat must not rewind the click clock: a
 		// stale heartbeat arriving after a newer click would otherwise move
 		// "online until" backwards and evict a member who just acted.
+		lastFocusedAt := time.Time{}
 		if prev, ok := onlineMembers[e.Auth.Id]; ok {
 			if prevLast := presenceActivityTime(prev); lastActiveAt.Before(prevLast) {
 				lastActiveAt = prevLast
+			}
+			lastFocusedAt = prev.LastFocusedAt
+		}
+		// Focus follows the same no-rewind rule, but only a beat that
+		// reports a VISIBLE tab moves it: an unfocused beat leaves the
+		// last focused moment alone (it is the absence of focused beats
+		// that ages focus out, not the arrival of unfocused ones), and an
+		// absent flag — old clients — counts as focused.
+		if form.Focused == nil || *form.Focused {
+			if now.After(lastFocusedAt) {
+				lastFocusedAt = now
 			}
 		}
 		onlineMembers[e.Auth.Id] = userPresence{
@@ -501,6 +557,7 @@ func heartbeatHandler(e *core.RequestEvent) error {
 			Role:            e.Auth.GetString("role"),
 			LastSeen:        now,
 			LastActiveAt:    lastActiveAt,
+			LastFocusedAt:   lastFocusedAt,
 			ActiveCharacter: activeCharacter,
 		}
 		presenceMu.Unlock()
@@ -570,6 +627,10 @@ func guestLeaveHandler(e *core.RequestEvent) error {
 		return internalError("guest presence could not be cleared", err)
 	}
 
+	// The composition changed: other browsers re-read on presence.update
+	// instead of waiting out the poll, exactly like a member departure.
+	publishPresenceSignal(e.App)
+
 	return e.JSON(http.StatusOK, map[string]any{
 		"ok":         true,
 		"request_id": requestIDFrom(e),
@@ -618,6 +679,11 @@ func memberLeaveHandler(e *core.RequestEvent) error {
 	presenceMu.Unlock()
 
 	writeMemberLastSeen(e.App, e.Auth, now)
+
+	// Announce the departure: every other browser re-reads its online list
+	// on presence.update, so the departed member vanishes there now, not
+	// at the next poll tick.
+	publishPresenceSignal(e.App)
 
 	// The snapshot comes back with the response for the same reason the
 	// heartbeat returns one: the caller just changed the presence view, and
@@ -932,6 +998,47 @@ func evictOnlineMember(userID string) {
 	presenceMu.Lock()
 	delete(onlineMembers, userID)
 	presenceMu.Unlock()
+}
+
+// evictOnlineMembersNotAdmitted removes every online member the CURRENT
+// gate settings no longer admit — the server half of an emergency sign-out.
+//
+// Maintenance going on (or the white wall going up) closes the forum to the
+// members already in the map: their clients learn it from the settings
+// snapshot and sign out, but a client that never gets there — or whose
+// leave the gate would refuse — left the account listed as "online now"
+// for a full presenceTTL after being thrown out (the reported screenshot).
+// The predicate is the one the gate itself uses (isAdmitted), evaluated
+// per member through the same access resolution a request would get, so
+// the online list and the gate cannot disagree about who is still here.
+// The settings write calls this once the new flags are stored, and only
+// when the composition actually changed does it publish presence.update.
+func evictOnlineMembersNotAdmitted(app core.App) {
+	settings := loadForumSettings(app)
+
+	presenceMu.Lock()
+	ids := make([]string, 0, len(onlineMembers))
+	for id := range onlineMembers {
+		ids = append(ids, id)
+	}
+	presenceMu.Unlock()
+
+	evicted := false
+	for _, id := range ids {
+		record, err := app.FindRecordById(usersCollectionName, id)
+		if err != nil || record == nil {
+			evictOnlineMember(id)
+			evicted = true
+			continue
+		}
+		if !isAdmitted(accessForUser(app, record), settings) {
+			evictOnlineMember(id)
+			evicted = true
+		}
+	}
+	if evicted {
+		publishPresenceSignal(app)
+	}
 }
 
 // updateOnlineMemberNickname renames a member in the online map in place, so

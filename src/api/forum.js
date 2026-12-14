@@ -1,6 +1,8 @@
 import { sendApi } from './pocketbase';
+import { getOrCreateSessionId } from '../utils/telemetrySession';
 import { sharedPoll } from './shared-poll';
 import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signals';
+import { broadcastForumMutation } from './cross-tab';
 import { toMillis } from '../utils/dates';
 
 // normalizeTopic maps a server topic row onto the field names the renderers
@@ -21,6 +23,7 @@ export const normalizeTopic = (t) => {
     posts_count: t.posts_count || 1,
     is_pinned: !!(t.pinned || t.is_pinned),
     is_locked: !!(t.locked || t.is_locked),
+    show_edited_note: t.show_edited_note !== false,
     created_at: createdDate,
     last_post_at: lastPostDate,
     created_at_ms: createdDate ? toMillis(createdDate) : 0,
@@ -154,9 +157,6 @@ export const fetchTopicStats = async (topicId) => {
     id: res.topic_id || topicId,
     category_id: res.category_id,
     title: res.title,
-    author_character_id: res.author_character_id || null,
-    author_name: res.author_name || null,
-    is_character: !!res.is_character,
     posts_count: res.posts_count ?? 0,
     is_pinned: !!(res.pinned || res.is_pinned),
     is_locked: !!(res.locked || res.is_locked),
@@ -168,6 +168,19 @@ export const fetchTopicStats = async (topicId) => {
     created_at_ms: createdDate ? new Date(createdDate).getTime() : 0,
     last_post_at_ms: lastPostDate ? new Date(lastPostDate).getTime() : 0,
   };
+};
+
+// The shared stats poll behind subscribeToTopicStats, keyed by topic id —
+// kept so a cross-tab nudge can re-read the same resource the page already
+// renders from, instead of growing a second loop. The poll registry in
+// shared-poll already holds these forever, so this map costs nothing extra.
+const topicStatsPolls = new Map();
+
+/** Re-read one topic's stats now (a sibling tab just mutated it). No-op when
+ *  nobody is subscribed to that topic — the listener only exists on the
+ *  topic page, where the poll is always running. */
+export const refreshTopicStats = (topicId) => {
+  topicStatsPolls.get(topicId)?.refresh();
 };
 
 // subscribeToTopicStats is the 15s freshness LOOP over fetchTopicStats.
@@ -201,8 +214,9 @@ export const subscribeToTopicStats = (topicId, callback) => {
     realtime: canReceiveSignals()
       ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
         (signalTopic, entityId) => {
-          // Discard DM events or post events specifically targeted at other topics
+          // Discard DM events, reaction signals, or post events targeted at other topics
           if (signalTopic === 'topic.post' && entityId && entityId !== topicId) return;
+          if (signalTopic === 'topic.reaction') return;
           if (signalTopic === 'dm.post') return;
           // A read receipt is counters-only: somebody catching up on their inbox
           // changes no topic, so the stats re-read it would trigger is pure waste.
@@ -221,6 +235,7 @@ export const subscribeToTopicStats = (topicId, callback) => {
   // the topic exists but the caller's role is not in the category's
   // allowed_roles — the caller must see "access denied", not "not found",
   // so the raw error is passed through with its status intact.
+  topicStatsPolls.set(topicId, poll);
   return poll.subscribe((stats, err) => {
     if (!err) {
       callback(stats, null);
@@ -231,6 +246,31 @@ export const subscribeToTopicStats = (topicId, callback) => {
     }
   });
 };
+
+// subscribeToTopicReputation: the reputation twin of subscribeToTopicReactions
+// (reactions.js). A vote on a post publishes a `topic.reputation` signal (same
+// guest-baseline gate as `topic.reaction`); the subscriber silently re-reads
+// the page, so every reader's karma badge moves without a reload. Same 250 ms
+// debounce: a burst of votes collapses into one re-read.
+export function subscribeToTopicReputation(topicId, onUpdate) {
+  if (!topicId || !canReceiveSignals()) {
+    return () => {};
+  }
+  let timer = null;
+  const unsub = subscribeToRealtimeSignals((signalTopic, entityId) => {
+    if (signalTopic !== 'topic.reputation') return;
+    if (entityId && entityId !== topicId) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      onUpdate?.();
+    }, 250);
+  });
+  return () => {
+    if (timer) clearTimeout(timer);
+    unsub();
+  };
+}
 
 // fetchTopicContext reads GET /api/aerun/topics/{id}/context — the topic
 // page's ONE caller-scoped read (draft, subscription, and votes).
@@ -371,6 +411,8 @@ export const createTopic = async (topicData, firstPostData) => {
     throw err;
   }
 
+  broadcastForumMutation({ kind: 'topic-created', topicId: id, categoryId: topicData.category_id });
+
   return {
     id,
     topic: normalizeTopic(res?.topic),
@@ -436,6 +478,10 @@ export const fetchSecuredPosts = async (topicId, page = 1, pageSize = 20, lastVi
   if (lastVisit && ['last', 'latest', 'unread'].includes(String(page))) {
     qs += `&last_visit=${encodeURIComponent(lastVisit)}`;
   }
+  const sid = getOrCreateSessionId();
+  if (sid) {
+    qs += `&session_id=${encodeURIComponent(sid)}`;
+  }
   const res = await sendApi(`/api/aerun/topics/${topicId}/posts?${qs}`);
   if (res?.deleted) {
     return {
@@ -493,8 +539,8 @@ export const fetchUserPosts = async (targetUid, page = 1, pageSize = 20, postFil
     return { posts: [], total: 0, page: 1, totalPages: 0 };
   }
   // A key the dropdown cannot produce would be a silent no-op again, so only the
-  // two non-default axes are sent; 'all' stays absent to keep the URL clean.
-  const filter = postFilter === 'account' || /^char_[A-Za-z0-9_-]+$/.test(postFilter)
+  // non-default axes are sent; 'all' stays absent to keep the URL clean.
+  const filter = postFilter === 'account' || postFilter === 'game' || /^char_[A-Za-z0-9_-]+$/.test(postFilter)
     ? `&filter=${encodeURIComponent(postFilter)}`
     : '';
   try {
@@ -563,6 +609,11 @@ export const createPost = async (postData, idempotencyKey) => {
       // Guests post without an account; their display name travels here so the
       // server can store it on the post row (guest_nickname column).
       guest_nickname: postData.guest_nickname || '',
+      // Moderation-only per-post settings (reply composer's spoiler).
+      // Only sent when set — the server refuses them from non-staff and
+      // rejects the game exclusion outside a game topic.
+      ...(postData.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+      ...(postData.exclude_from_game_count ? { exclude_from_game_count: true } : {})
     }
   });
 
@@ -572,7 +623,11 @@ export const createPost = async (postData, idempotencyKey) => {
   // target it remembered was undefined. The server sends the id twice, as
   // `post_id` and inside the post object; accept either.
   const post = normalizePost(res?.post);
-  return { ...post, postId: res?.post_id || post?.id || '' };
+  const created = { ...post, postId: res?.post_id || post?.id || '' };
+  // Tell sibling tabs now: the server signal covers them in theory, but this
+  // tab must not wait on the stream to learn what it just wrote.
+  broadcastForumMutation({ kind: 'post-created', topicId: postData.topic_id });
+  return created;
 };
 
 // ── Draft Posts ─────────────────────────────────────────────────────────────
@@ -609,7 +664,7 @@ export const getTopicDraft = async (topicId) => {
 // stores it on the draft row (ownership-checked there) and publish promotes the
 // row verbatim. Sending the text alone filed every draft under the account, so
 // publishing it produced a post with no mask — the reported "маска слетела".
-export const saveTopicDraft = async (topicId, content, characterId = '', rolls = null) => {
+export const saveTopicDraft = async (topicId, content, characterId = '', rolls = null, postSettings = null) => {
   const res = await sendApi(`/api/aerun/topics/${topicId}/draft`, {
     method: 'PUT',
     body: {
@@ -618,7 +673,12 @@ export const saveTopicDraft = async (topicId, content, characterId = '', rolls =
       // Publishing promotes the draft row verbatim, so the throws have to be on
       // it — a draft saved with dice and published without them produced a post
       // carrying `[roll=…]` tags nobody could resolve.
-      ...(rolls && Object.keys(rolls).length > 0 ? { rolls } : {})
+      ...(rolls && Object.keys(rolls).length > 0 ? { rolls } : {}),
+      // Moderation-only per-post settings (reply composer's / draft editor's
+      // spoiler). Only sent when set — the server refuses them from
+      // non-staff and rejects the game exclusion outside a game topic.
+      ...(postSettings?.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+      ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {})
     },
   });
   return res?.draft || null;
@@ -643,7 +703,11 @@ export const publishDraft = async (draftId) => {
   // renders from — reading a raw payload here is what made the published draft
   // come out under the account name instead of the mask.
   const post = normalizePost(res?.post);
-  return { ...post, postId: res?.post_id || post?.id || '' };
+  const published = { ...post, postId: res?.post_id || post?.id || '' };
+  if (published.topic_id) {
+    broadcastForumMutation({ kind: 'post-created', topicId: published.topic_id });
+  }
+  return published;
 };
 
 // ── Navigation & Post Locating ───────────────────────────────────────────────
@@ -712,13 +776,31 @@ export const updatePost = async (postId, content, metadata = {}, _performerId, _
     body.character_id = metadata.author_character_id || '';
   }
 
+  // Moderation-only per-post settings (post editor's spoiler), carried as
+  // metadata.post_settings by the edit hook. Only the toggles the spoiler
+  // actually showed are present, and only a `true` value is sent — an
+  // absent key means "untouched" on the server, so an edit that never
+  // opened the spoiler leaves the stored flags alone. The server refuses
+  // the flags from non-staff and rejects the game exclusion outside a
+  // game topic.
+  if (metadata?.post_settings) {
+    for (const key of ['hide_edited_note', 'hide_char_count_chip', 'exclude_from_game_count']) {
+      if (metadata.post_settings[key] === true) body[key] = true;
+      else if (metadata.post_settings[key] === false) body[key] = false;
+    }
+  }
+
   const res = await sendApi(`/api/aerun/posts/${postId}`, {
     method: 'PATCH',
     body
   });
   // Decorated post + bare id, matching createPost/publishDraft.
   const post = normalizePost(res?.post);
-  return { ...post, postId: res?.post_id || post?.id || postId };
+  const updated = { ...post, postId: res?.post_id || post?.id || postId };
+  if (updated.topic_id) {
+    broadcastForumMutation({ kind: 'post-updated', topicId: updated.topic_id });
+  }
+  return updated;
 };
 
 export const updateTopic = async (topicId, data, _performerId, _authorId) => {
@@ -736,17 +818,34 @@ export const updateTopic = async (topicId, data, _performerId, _authorId) => {
   // edits it together with the title. The server validates and stores it
   // (topics.description, max 200); dropped by the whitelist until Session 37.
   if (data.description !== undefined) body.description = data.description;
+  if (data.show_char_count_chips !== undefined) body.show_char_count_chips = Boolean(data.show_char_count_chips);
+  if (data.show_edited_note !== undefined) body.show_edited_note = Boolean(data.show_edited_note);
+  if (data.show_profile_fields !== undefined) body.show_profile_fields = data.show_profile_fields;
+  if (data.forbid_mask_posts !== undefined) body.forbid_mask_posts = Boolean(data.forbid_mask_posts);
+  if (data.forbid_dice !== undefined) body.forbid_dice = Boolean(data.forbid_dice);
+  if (data.allowed_posters_enabled !== undefined) body.allowed_posters_enabled = Boolean(data.allowed_posters_enabled);
+  if (data.allowed_posters !== undefined) body.allowed_posters = data.allowed_posters;
+  if (data.is_game_topic !== undefined) body.is_game_topic = Boolean(data.is_game_topic);
+  if (data.reply_min_chars !== undefined) body.reply_min_chars = data.reply_min_chars;
+  if (data.reply_max_chars !== undefined) body.reply_max_chars = data.reply_max_chars;
+  if (data.forbid_delete_posts !== undefined) body.forbid_delete_posts = Boolean(data.forbid_delete_posts);
 
-  return await sendApi(`/api/aerun/topics/${topicId}`, {
+  const result = await sendApi(`/api/aerun/topics/${topicId}`, {
     method: 'PATCH',
     body
   });
+  broadcastForumMutation({ kind: 'topic-updated', topicId });
+  return result;
 };
 
 export const deletePost = async (post, _performerId) => {
-  return await sendApi(`/api/aerun/posts/${post.id}`, {
+  const result = await sendApi(`/api/aerun/posts/${post.id}`, {
     method: 'DELETE'
   });
+  if (post.topic_id) {
+    broadcastForumMutation({ kind: 'post-deleted', topicId: post.topic_id });
+  }
+  return result;
 };
 
 export const updateUser = async (uid, userData, _performerId) => {
@@ -825,6 +924,7 @@ export const deleteTopics = async (topicIds, _performerId) => {
     await sendApi(`/api/aerun/topics/${id}`, {
       method: 'DELETE'
     });
+    broadcastForumMutation({ kind: 'topic-deleted', topicId: id });
   }
 };
 
@@ -836,6 +936,7 @@ export const moveTopics = async (topicIds, targetCategoryId, _performerId) => {
         category_id: targetCategoryId
       }
     });
+    broadcastForumMutation({ kind: 'topic-moved', topicId: id, categoryId: targetCategoryId });
   }
 };
 
@@ -843,13 +944,15 @@ export const moveTopics = async (topicIds, targetCategoryId, _performerId) => {
 // posts LEAVE, the body carries the topic they arrive at. Swapping them made
 // the server see source == target and refuse every move.
 export const movePosts = async (postIds, sourceTopicId, targetTopicId, _performerId) => {
-  return await sendApi(`/api/aerun/topics/${sourceTopicId}/posts/move`, {
+  const result = await sendApi(`/api/aerun/topics/${sourceTopicId}/posts/move`, {
     method: 'POST',
     body: {
       target_topic_id: targetTopicId,
       post_ids: postIds
     }
   });
+  broadcastForumMutation({ kind: 'posts-moved', topicIds: [sourceTopicId, targetTopicId] });
+  return result;
 };
 
 export const createTopicFromPosts = async (postIds, sourceTopicId, topicData, performerId) => {
@@ -864,6 +967,7 @@ export const createTopicFromPosts = async (postIds, sourceTopicId, topicData, pe
 
   const newTopicId = newTopic?.topic?.id || newTopic?.id;
   await movePosts(postIds, sourceTopicId, newTopicId, performerId);
+  broadcastForumMutation({ kind: 'topic-created', topicId: newTopicId, categoryId: topicData.category_id });
   return newTopicId;
 };
 

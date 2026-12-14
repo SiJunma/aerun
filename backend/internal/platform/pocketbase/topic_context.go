@@ -94,7 +94,7 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 		"topic_id = {:topic} && author_id = {:author} && is_draft = true",
 		dbx.Params{"topic": topic.Id, "author": userID},
 	); rec != nil {
-		draft = draftPayload(rec)
+		draft = draftPayload(e.App, rec, readerFromAccess(acc, true))
 	}
 
 	// Whether the caller Follows this topic. Same lookup as

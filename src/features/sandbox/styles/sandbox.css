@@ -1,0 +1,697 @@
+/* Native Theme Sandbox shell (.asb-*).
+ * Fixed --asb-* palette isolated from the main document's active forum theme:
+ * DesignProvider applies the viewer's own design to the parent document, so the
+ * sandbox chrome must never depend on --bg-color / --card-bg / --text-color.
+ * Semantic forum classes (.forum-item, .topic-item, .topic-post) are never used here.
+ * All shell typography is >= 14px.
+ */
+
+.asb-shell {
+  --asb-bg: #111318;
+  --asb-surface: #181c23;
+  --asb-surface-elevated: #202631;
+  --asb-surface-hover: #272e3b;
+  --asb-border: #2e3646;
+  --asb-text: #eef1f6;
+  --asb-text-muted: #a3adbf;
+  --asb-accent: #6366f1;
+  --asb-accent-soft: rgba(99, 102, 241, 0.16);
+  --asb-accent-border: rgba(129, 140, 248, 0.45);
+  --asb-accent-text: #c7d2fe;
+  --asb-success-bg: rgba(34, 197, 94, 0.15);
+  --asb-success-border: rgba(34, 197, 94, 0.4);
+  --asb-success-text: #86efac;
+  --asb-info-bg: rgba(56, 189, 248, 0.15);
+  --asb-info-border: rgba(56, 189, 248, 0.4);
+  --asb-info-text: #7dd3fc;
+  --asb-muted-bg: rgba(148, 163, 184, 0.14);
+  --asb-muted-border: rgba(148, 163, 184, 0.35);
+  --asb-canvas-well: #0b0d11;
+  --asb-canvas-frame-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  height: 100vh;
+  background-color: var(--asb-bg);
+  color: var(--asb-text);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+/* Override .ui-* color tokens inside the sandbox shell so the viewer's active
+   forum theme cannot tint or obscure shell controls. */
+.asb-shell .ui-btn {
+  font-size: 14px;
+  color: var(--asb-text);
+  border-color: var(--asb-border);
+  background-color: transparent;
+}
+
+.asb-shell .ui-btn--outlined {
+  color: var(--asb-text);
+  border-color: var(--asb-border);
+  background-color: var(--asb-surface-elevated);
+}
+
+.asb-shell .ui-btn--outlined:hover:not(:disabled),
+.asb-shell .ui-btn--outlined:focus-visible:not(:disabled) {
+  background-color: var(--asb-surface-hover);
+  border-color: var(--asb-accent-border);
+  color: var(--asb-text);
+}
+
+.asb-shell .ui-btn--ghost:hover:not(:disabled) {
+  background-color: var(--asb-surface-hover);
+  border-color: var(--asb-border);
+  color: var(--asb-text);
+}
+
+.asb-shell .ui-btn.asb-btn--active {
+  background-color: var(--asb-accent-soft);
+  border-color: var(--asb-accent-border);
+  color: var(--asb-accent-text);
+}
+
+.asb-shell .ui-form__control,
+.asb-shell .ui-form__select {
+  font-size: 14px;
+  color: var(--asb-text);
+  background-color: var(--asb-bg);
+  border-color: var(--asb-border);
+}
+
+.asb-shell .ui-form__control::placeholder {
+  color: var(--asb-text-muted);
+}
+
+.asb-shell .ui-form__control:focus,
+.asb-shell .ui-form__select:focus {
+  border-color: var(--asb-accent);
+  box-shadow: 0 0 0 2px var(--asb-accent-soft);
+}
+
+.asb-shell .ui-search-field__icon {
+  color: var(--asb-text-muted);
+}
+
+.asb-shell .ui-badge {
+  font-size: 14px;
+}
+
+.asb-shell .ui-badge.asb-badge--custom {
+  background-color: var(--asb-accent-soft);
+  border-color: var(--asb-accent-border);
+  color: var(--asb-accent-text);
+}
+
+.asb-shell .ui-badge.asb-badge--default {
+  background-color: var(--asb-info-bg);
+  border-color: var(--asb-info-border);
+  color: var(--asb-info-text);
+}
+
+.asb-shell .ui-badge.asb-badge--active {
+  background-color: var(--asb-success-bg);
+  border-color: var(--asb-success-border);
+  color: var(--asb-success-text);
+}
+
+.asb-shell .ui-badge.asb-badge--muted {
+  background-color: var(--asb-muted-bg);
+  border-color: var(--asb-muted-border);
+  color: var(--asb-text-muted);
+}
+
+/* ── Header ──────────────────────────────────────────────────────────────── */
+
+.asb-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.65rem 1rem;
+  background-color: var(--asb-surface);
+  border-bottom: 1px solid var(--asb-border);
+  flex-shrink: 0;
+}
+
+.asb-header__identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.asb-header__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--asb-text);
+}
+
+.asb-header__card-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--asb-text);
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asb-header__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.asb-header__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.asb-header__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-right: 0.65rem;
+  border-right: 1px solid var(--asb-border);
+}
+
+.asb-header__group:last-child {
+  padding-right: 0;
+  border-right: none;
+}
+
+.asb-header__size {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--asb-text-muted);
+  padding: 0 0.35rem;
+  white-space: nowrap;
+}
+
+.asb-header__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.asb-header__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 14px;
+  color: var(--asb-text-muted);
+}
+
+.asb-header__field-label {
+  white-space: nowrap;
+}
+
+.asb-header__select.ui-form__select {
+  width: auto;
+  min-width: 112px;
+  padding: 0.25rem 0.55rem;
+  font-size: 14px;
+}
+
+.asb-header__lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.asb-header__nav a {
+  text-decoration: none;
+}
+
+/* ── Workspace (Sidebar + Canvas + Controls) ─────────────────────────────── */
+
+.asb-workspace {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.asb-sidebar.ui-sidebar {
+  width: 280px;
+  min-width: 240px;
+  max-width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--asb-surface);
+  border-right: 1px solid var(--asb-border);
+  border-radius: 0;
+  padding: 0.75rem;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.asb-sidebar__search {
+  flex-shrink: 0;
+}
+
+.asb-sidebar__tree.ui-sidebar__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0;
+}
+
+.asb-sidebar .ui-sidebar__group-header {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--asb-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+}
+
+.asb-sidebar .ui-sidebar__group-header:hover {
+  background-color: var(--asb-surface-hover);
+  color: var(--asb-text);
+}
+
+.asb-sidebar .ui-sidebar__group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-left: 0.35rem;
+}
+
+.asb-sidebar .ui-nav-item.asb-nav-item {
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  color: var(--asb-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  cursor: pointer;
+}
+
+.asb-sidebar .ui-nav-item.asb-nav-item:hover {
+  background-color: var(--asb-surface-hover);
+}
+
+.asb-sidebar .ui-nav-item.asb-nav-item.ui-nav-item--active {
+  background-color: var(--asb-accent-soft);
+  border-color: var(--asb-accent-border);
+  color: var(--asb-accent-text);
+  font-weight: 600;
+}
+
+.asb-sidebar__empty {
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  padding: 1rem 0.5rem;
+  text-align: center;
+}
+
+/* ── Main Stage (Canvas + Controls) ──────────────────────────────────────── */
+
+.asb-stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.asb-stage__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  background-color: var(--asb-surface-elevated);
+  border-bottom: 1px solid var(--asb-border);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.asb-stage__story-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--asb-text);
+}
+
+.asb-stage__story-id {
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.asb-canvas-well {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 1.25rem;
+  background-color: var(--asb-canvas-well);
+}
+
+.asb-canvas-well--fluid {
+  padding: 0.75rem;
+  align-items: stretch;
+}
+
+.asb-canvas__frame {
+  --asb-canvas-width: 1080px;
+  --asb-canvas-height: 800px;
+  --asb-canvas-scale: 1;
+  width: var(--asb-canvas-width);
+  height: var(--asb-canvas-height);
+  background-color: #ffffff;
+  border: 1px solid var(--asb-border);
+  border-radius: 8px;
+  box-shadow: var(--asb-canvas-frame-shadow);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  transform: scale(var(--asb-canvas-scale));
+  transform-origin: top center;
+}
+
+.asb-canvas__frame--fluid {
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+}
+
+.asb-workspace--sidebar-collapsed .asb-sidebar.ui-sidebar {
+  display: none;
+}
+
+.asb-workspace--focus-canvas .asb-sidebar.ui-sidebar,
+.asb-workspace--focus-canvas .asb-header,
+.asb-workspace--focus-canvas .asb-controls,
+.asb-workspace--focus-canvas .asb-stage__meta {
+  display: none;
+}
+
+.asb-header__number {
+  width: 84px;
+  min-height: 32px;
+  padding: 0.25rem 0.45rem;
+  font-size: 14px;
+  color: var(--asb-text);
+  background-color: var(--asb-bg);
+  border: 1px solid var(--asb-border);
+  border-radius: 6px;
+}
+
+.asb-header__rotate.ui-btn,
+.asb-header__zoom-select.ui-form__select {
+  min-height: 32px;
+}
+
+.asb-header__zoom-select.ui-form__select {
+  width: auto;
+  min-width: 76px;
+  padding: 0.25rem 0.45rem;
+}
+
+.asb-header__live {
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  white-space: nowrap;
+}
+
+.asb-stage__error {
+  padding: 0.5rem 1rem;
+  font-size: 14px;
+  color: var(--asb-text);
+  background-color: var(--asb-danger-bg, var(--asb-surface-elevated));
+  border-bottom: 1px solid var(--asb-border);
+}
+
+.asb-stage__cheatsheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  background-color: var(--asb-surface);
+  border-top: 1px solid var(--asb-border);
+  flex-shrink: 0;
+}
+
+.asb-stage__cheatsheet strong {
+  color: var(--asb-text);
+}
+
+.asb-canvas__iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* ── Controls bar ────────────────────────────────────────────────────────── */
+
+.asb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.65rem 1rem;
+  background-color: var(--asb-surface);
+  border-top: 1px solid var(--asb-border);
+  flex-shrink: 0;
+}
+
+.asb-controls__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--asb-text-muted);
+}
+
+.asb-controls__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 14px;
+  color: var(--asb-text);
+}
+
+/* ── Variables panel (S3) ────────────────────────────────────────────────── */
+/* Shell surface only: fixed --asb-* palette, .ui-card base + .asb-vars delta.
+   Never styled by the card theme (it lives in the shell document). */
+
+.asb-vars.ui-card {
+  width: 360px;
+  min-width: 320px;
+  max-width: 420px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.75rem 0.75rem 0.75rem 0;
+  padding: 0.85rem;
+  background-color: var(--asb-surface);
+  border: 1px solid var(--asb-border);
+  border-radius: 8px;
+  color: var(--asb-text);
+  font-size: 14px;
+  overflow: hidden;
+}
+
+.asb-vars__header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--asb-text);
+}
+
+.asb-vars__tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.asb-vars__search {
+  display: block;
+}
+
+.asb-vars__switch {
+  font-size: 14px;
+  color: var(--asb-text);
+}
+
+.asb-vars__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  font-size: 14px;
+  color: var(--asb-text-muted);
+}
+
+.asb-vars__skipped {
+  color: var(--asb-accent-text);
+}
+
+.asb-vars__notice {
+  font-size: 14px;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--asb-border);
+}
+
+.asb-vars__notice--ok {
+  background-color: var(--asb-success-bg);
+  border-color: var(--asb-success-border);
+  color: var(--asb-success-text);
+}
+
+.asb-vars__notice--bad {
+  background-color: var(--asb-info-bg);
+  border-color: var(--asb-info-border);
+  color: var(--asb-info-text);
+}
+
+.asb-vars__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.asb-vars__group-title {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--asb-text-muted);
+  padding: 0.2rem 0.1rem;
+}
+
+.asb-vars__row.ui-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 14px;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.asb-vars__row.ui-btn:hover {
+  background-color: var(--asb-surface-hover);
+}
+
+.asb-vars__row--overridden.ui-btn {
+  background-color: var(--asb-accent-soft);
+}
+
+.asb-vars__name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  color: var(--asb-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asb-vars__swatch {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid var(--asb-border);
+  border-radius: 4px;
+}
+
+.asb-vars__sample {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  white-space: nowrap;
+}
+
+.asb-vars__value {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+.asb-vars__empty {
+  font-size: 14px;
+  color: var(--asb-text-muted);
+  padding: 0.75rem 0.25rem;
+}
+
+/* ── Loading / Error state wrapper ───────────────────────────────────────── */
+
+.asb-state {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  background-color: var(--asb-bg);
+}
+
+.asb-state__card {
+  width: 100%;
+  max-width: 560px;
+}
+
+.asb-state .forum-spinner {
+  color: var(--asb-accent);
+}
+
+.asb-state .forum-spinner-block__label {
+  color: var(--asb-text-muted);
+}
+
+@media (max-width: 900px) {
+  .asb-workspace {
+    flex-direction: column;
+  }
+
+  .asb-sidebar.ui-sidebar {
+    width: 100%;
+    max-width: none;
+    max-height: 220px;
+    border-right: 0;
+    border-bottom: 1px solid var(--asb-border);
+  }
+}

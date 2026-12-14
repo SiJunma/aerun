@@ -22,10 +22,9 @@ const ForumAuthorName = ({
   const name = author?.display_name ?? fallbackName ?? deletedDisplayName(lang);
 
   return (
-    <span 
-      className={`forum-author-name ${className}`} 
+    <span
+      className={`forum-author-name ${onClick ? 'is-clickable' : ''} ${className}`}
       onClick={onClick ? () => onClick(name) : undefined}
-      style={onClick ? { cursor: 'pointer' } : {}}
     >
       {name}
     </span>

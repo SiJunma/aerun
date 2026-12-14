@@ -11,6 +11,7 @@ import ForumEmptyState from '../components/common/ForumEmptyState';
 import { resolveField } from '../utils/text';
 
 import { usePageTitle } from '../contexts/TitleProvider';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const ITEMS_PER_PAGE = 20;
 
@@ -82,7 +83,7 @@ const ActiveTopicsPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="active-topics">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('stats.active_topics'), active: true }]}
         />
@@ -99,9 +100,8 @@ const ActiveTopicsPage = () => {
 
       {loading ? (
         <section id="forum-topic-list" className="forum-topic-list">
-          <div className="forum-view-empty forum-view-loading">
-            <span className="forum-view-spinner" role="status" />
-            {t('common.loading')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         </section>
       ) : visibleTopics.length === 0 ? (

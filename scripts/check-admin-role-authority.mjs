@@ -42,7 +42,7 @@ const stripComments = (src) => src
 const pageRaw = read('../src/pages/AdminPage.jsx');
 const permsRaw = read('../src/constants/permissions.js');
 const dict = read('../src/i18n/dictionary.js');
-const css = read('../src/index.css');
+const css = read('../src/styles/ui.css');
 const adminUsersGo = read('../backend/internal/platform/pocketbase/admin_users.go');
 
 const page = stripComments(pageRaw);
@@ -118,27 +118,34 @@ check(
 //
 // The chief admin's badge used to be `px-3` / 0.85rem against the
 // administrator's `px-2` / 0.8rem. The metrics must match; the distinction
-// belongs to a class.
-const chiefAdminBadge = page.match(/role-badge badge-root[^}]*}/);
+// belongs to a class. Since Sprint B p.4 the badge is a plain <span> on the
+// shared `.role-badge` rules in src/styles/ui.css: both badges carry the
+// SAME spacing modifier (`badge-compact`), there is no per-badge inline
+// fontSize anymore (one 0.75rem base for every chip — owner decision
+// 2026-12-10), and `badge-root` is the only difference between them.
+const chiefAdminBadge = page.match(/role-badge badge-root badge-compact[^}]*}/);
 check(
   Boolean(chiefAdminBadge),
-  'src/pages/AdminPage.jsx: the chief admin\'s badge must carry the `badge-root` class'
-);
-// The metrics live on the NEXT line, in the `style` attribute — the className
-// template ends before them, so the window has to reach past it.
-const chiefAdminBadgeBlock = page.match(/role-badge badge-root[\s\S]{0,400}?style=\{\{ fontSize: '0\.8rem' \}\}/);
-check(
-  Boolean(chiefAdminBadgeBlock) && /px-2/.test(chiefAdminBadgeBlock[0]),
-  'src/pages/AdminPage.jsx: the chief admin\'s badge must use the SAME metrics as the ' +
-    'administrator\'s (px-2 / 0.8rem) — the difference belongs to the class, not to the size'
+  'src/pages/AdminPage.jsx: the chief admin\'s badge must carry the `badge-root` class on the ' +
+    'shared badge-compact metrics'
 );
 check(
-  !/role-badge px-3[^`]*fontSize: '0\.85rem'/.test(page),
-  'src/pages/AdminPage.jsx: the oversized chief-admin badge metrics (px-3 / 0.85rem) are back'
+  (page.match(/role-badge badge-compact/g) || []).length >= 2,
+  'src/pages/AdminPage.jsx: the administrator\'s badge must use the SAME `badge-compact` ' +
+    'metrics as the chief admin\'s — one spacing modifier for both chips'
+);
+check(
+  !/role-badge[^`]*style=\{\{/.test(page) &&
+    !/role-badge[^`]*\bpx-[23]\b/.test(page) &&
+    !/role-badge[^`]*\bme-2\b/.test(page) &&
+    !/role-badge[^`]*text-(dark|white)/.test(page),
+  'src/pages/AdminPage.jsx: role badges must not go back to inline styles, Bootstrap ' +
+    'spacing/text utilities or the dead text-dark/text-white pair — the named classes ' +
+    'in src/styles/ui.css (badge-compact/badge-wide/badge-spaced) carry the metrics'
 );
 check(
   /\.role-badge\.badge-root\s*\{/.test(css),
-  'src/index.css: `.badge-root` needs a rule — the class is the hook the admin panel uses to ' +
+  'src/styles/ui.css: `.badge-root` needs a rule — the class is the hook the admin panel uses to ' +
     'mark the office without changing the chip\'s size'
 );
 

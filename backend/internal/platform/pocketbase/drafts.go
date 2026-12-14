@@ -33,7 +33,37 @@ import (
 
 // draftPayload renders a draft row for the drafts page. Topic fields are
 // attached by the caller when the topic is alive.
-func draftPayload(r *core.Record) map[string]any {
+//
+// `author_custom_fields` carries the author's post-surface custom fields for
+// THIS reader (the author themselves — a draft is private to its author), so
+// the draft card in the topic renders the same metadata block a published
+// post does. It is the post projection (§6: active, show_in_posts, visible to
+// the reader), NOT the profile projection: a field opted out of posts must
+// not appear on the draft either. Absent when the author has none.
+// draftPayloadWithFields is draftPayload with the author's post-surface
+// fields already resolved. The drafts list resolves them ONCE for the whole
+// feed (every row is the caller's own) instead of once per row.
+func draftPayloadWithFields(r *core.Record, authorFields map[string]map[string]any) map[string]any {
+	payload := draftPayloadBase(r)
+	if len(authorFields) > 0 {
+		payload["author_custom_fields"] = authorFields
+	}
+	return payload
+}
+
+func draftPayload(app core.App, r *core.Record, reader profileFieldReader) map[string]any {
+	payload := draftPayloadBase(r)
+	// The author's post-surface metadata, resolved for the reader (the
+	// author). One extra batched read per draft payload — a drafts page
+	// holds the caller's own rows only, and the definitions read is the
+	// same one post pages already pay.
+	if fields := authorCustomFieldsForReader(app, r.GetString("author_id"), reader); len(fields) > 0 {
+		payload["author_custom_fields"] = fields
+	}
+	return payload
+}
+
+func draftPayloadBase(r *core.Record) map[string]any {
 	payload := map[string]any{
 		"id":       r.Id,
 		"topic_id": r.GetString("topic_id"),
@@ -53,6 +83,10 @@ func draftPayload(r *core.Record) map[string]any {
 	if rolls, err := decodeRolls(r.Get("rolls")); err == nil && len(rolls) > 0 {
 		payload["rolls"] = rolls
 	}
+	// Per-post settings, so the draft editor can pre-fill its toggles with
+	// the stored values. No hide_edited_note: a draft has no edited mark.
+	payload["hide_char_count_chip"] = r.GetBool("hide_char_count_chip")
+	payload["exclude_from_game_count"] = r.GetBool("exclude_from_game_count")
 	return payload
 }
 
@@ -91,6 +125,14 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		// A draft is published by promoting the row verbatim, so a throw lost
 		// here is a throw lost for good.
 		Rolls map[string]any `json:"rolls"`
+		// HideCharCountChip hides the character-count chip on this post once
+		// published. ExcludeFromGameCount excludes it from the game-post
+		// counter. Both are moderation-only (canEditPostSettings); a
+		// non-staff caller sending true is refused, not silently ignored.
+		// The exclusion is only accepted in a game topic — see
+		// createPostForm for why a stale flag must never be planted.
+		HideCharCountChip    bool `json:"hide_char_count_chip"`
+		ExcludeFromGameCount bool `json:"exclude_from_game_count"`
 	}
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("invalid JSON body")
@@ -118,6 +160,27 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		}
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot write in this category")
+		}
+		if !canPostInTopic(acc, topic, e.Auth.Id) {
+			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+		if topic.GetBool("forbid_mask_posts") && strings.TrimSpace(form.CharacterID) != "" {
+			return 0, nil, forbiddenError("mask posts are forbidden in this topic")
+		}
+		// Per-post settings are moderation-only, and the game exclusion only
+		// makes sense in a game topic (see createPostForm).
+		if (form.HideCharCountChip || form.ExcludeFromGameCount) && !canEditPostSettings(acc) {
+			return 0, nil, forbiddenError("you cannot change post settings")
+		}
+		if form.ExcludeFromGameCount && !topic.GetBool("is_game_topic") {
+			return 0, nil, validationError("post can only be excluded from the game count in a game topic")
+		}
+		if !topic.GetBool("forbid_dice") {
+			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+				return 0, nil, err
+			}
+		} else if forum.HasDiceTags(content) && !loadForumSettings(txApp).EnableDice {
+			return 0, nil, forbiddenError("dice rolls are disabled on this forum")
 		}
 
 		existing, _ := txApp.FindFirstRecordByFilter(
@@ -166,11 +229,16 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		}
 		post.Set("author_character_id", characterID)
 
+		// Per-post settings, gated above: a draft is a post row, so the
+		// flags ride on it and survive publication verbatim.
+		post.Set("hide_char_count_chip", form.HideCharCountChip)
+		post.Set("exclude_from_game_count", form.ExcludeFromGameCount)
+
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to save draft", err)
 		}
 		return http.StatusOK, map[string]any{
-			"draft":      draftPayload(post),
+			"draft":      draftPayload(txApp, post, readerFromAccess(AccessFrom(e), e.Auth != nil)),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -198,7 +266,7 @@ func getDraftHandler(e *core.RequestEvent) error {
 	)
 	var payload any
 	if post != nil {
-		payload = draftPayload(post)
+		payload = draftPayload(e.App, post, readerFromAccess(AccessFrom(e), e.Auth != nil))
 	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"draft":      payload,
@@ -221,10 +289,14 @@ func listMyDraftsHandler(e *core.RequestEvent) error {
 		return internalError("failed to query drafts", err)
 	}
 
+	// Every row is the caller's own draft, so the author's post-surface
+	// fields resolve ONCE for the whole feed, not once per row.
+	authorFields := authorCustomFieldsForReader(e.App, e.Auth.Id, readerFromAccess(AccessFrom(e), true))
+
 	type item = draftItem
 	items := make([]item, 0, len(records))
 	for _, r := range records {
-		it := item{payload: draftPayload(r), orphan: true, updated: r.GetDateTime("updated").String()}
+		it := item{payload: draftPayloadWithFields(r, authorFields), orphan: true, updated: r.GetDateTime("updated").String()}
 		topic, err := e.App.FindRecordById(topicsCollectionName, r.GetString("topic_id"))
 		if err == nil && topic != nil {
 			it.orphan = false
@@ -360,6 +432,15 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot write in this category")
 		}
+		if !canPostInTopic(acc, topic, e.Auth.Id) {
+			return 0, nil, forbiddenError("posting in this topic is restricted")
+		}
+		if err := validateTopicReplyBounds(txApp, acc, topic, post.GetString("content")); err != nil {
+			return 0, nil, err
+		}
+		if topic.GetBool("forbid_mask_posts") && post.GetString("author_character_id") != "" {
+			return 0, nil, forbiddenError("mask posts are forbidden in this topic")
+		}
 		// Same rule as createPostHandler: `close_topics` bypasses the lock, and
 		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
 			return 0, nil, conflictError("topic is locked")
@@ -384,32 +465,33 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// at publication, server-side, exactly once. Promoting the row
 		// verbatim without this pass would publish a post whose
 		// [dice=...] tags render as "pending" forever.
-		if content := post.GetString("content"); forum.DiceTagPattern.MatchString(content) {
-			rolledContent, freshRolls := forum.RollDraftDice(content)
-			// The draft body may also carry INHERITED [roll=<id>] references (a
-			// draft saved under the older roll-at-save semantics, or a throw moved
-			// between drafts). Their entries live in the stored map — merge the
-			// freshly generated throws with them instead of replacing the map,
-			// or the inherited tags would lose their throws and render raw.
-			storedRolls, err := decodeRolls(post.Get("rolls"))
-			if err != nil {
-				storedRolls = map[string]any{}
+		if content := post.GetString("content"); forum.HasDiceTags(content) {
+			if !loadForumSettings(txApp).EnableDice {
+				return 0, nil, forbiddenError("dice rolls are disabled on this forum")
 			}
-			mergedRolls := map[string]any{}
-			for rollID, rollEntry := range storedRolls {
-				mergedRolls[rollID] = rollEntry
-			}
-			for rollID, rollEntry := range freshRolls {
-				mergedRolls[rollID] = rollEntry
-			}
-			if rolledContent == "" {
-				// crypto/rand failure surface — refuse rather than publish
-				// unresolved tags.
-				return 0, nil, internalError("dice generation failed", fmt.Errorf("entropy source failed"))
-			}
-			post.Set("content", rolledContent)
-			if err := writeRolls(post, rolledContent, mergedRolls); err != nil {
-				return 0, nil, validationError(err.Error())
+			if !topic.GetBool("forbid_dice") {
+				if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+					return 0, nil, err
+				}
+				rolledContent, freshRolls := forum.RollDraftDice(content)
+				storedRolls, err := decodeRolls(post.Get("rolls"))
+				if err != nil {
+					storedRolls = map[string]any{}
+				}
+				mergedRolls := map[string]any{}
+				for rollID, rollEntry := range storedRolls {
+					mergedRolls[rollID] = rollEntry
+				}
+				for rollID, rollEntry := range freshRolls {
+					mergedRolls[rollID] = rollEntry
+				}
+				if rolledContent == "" {
+					return 0, nil, internalError("dice generation failed", fmt.Errorf("entropy source failed"))
+				}
+				post.Set("content", rolledContent)
+				if err := writeRolls(post, rolledContent, mergedRolls); err != nil {
+					return 0, nil, validationError(err.Error())
+				}
 			}
 		}
 		// The mask lives on the draft row, so publishing keeps the identity the
@@ -444,21 +526,37 @@ func publishDraftHandler(e *core.RequestEvent) error {
 
 		// Publishing turns a draft into a real post, so the author's post count
 		// moves now — the draft was deliberately not counted before this.
+		// An excluded draft never counted, so publishing it moves no game
+		// counter.
 		if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
 			return 0, nil, err
 		}
+		if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
+			if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
+				return 0, nil, err
+			}
+		}
+
+		// The nudge for the topic itself, in the same transaction as the
+		// publication — the same call createPostHandler makes. Without it a
+		// draft published into a topic never wakes the main page or the
+		// readers in the topic: their only source of news is the poll that
+		// runs while the stream is dead, and a healthy stream never polls.
+		publishTopicSignal(txApp, topic)
 
 		// The published post rides back DECORATED, exactly like a createPost
-		// answer. The raw payload carries no author_name/is_character — the read
-		// model resolves those — so an undecorated response made the client
+		// answer. The raw payload carries no author DTO — the read
+		// model resolves it — so an undecorated response made the client
 		// re-render the fresh post with the account name and the mask appeared to
 		// vanish the moment the draft was published.
 		postOut := postPayload(post)
-		decoratePostAuthors(txApp, []map[string]any{postOut})
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		// Publishing turns a private row into forum content, so this is the first
 		// moment the answer needs the same per-reader redaction the list route
 		// applies — the stored throws are promoted verbatim, master dice included.
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
+		redactPostHides(txApp, []map[string]any{postOut}, AccessFrom(e), viewerIDFromEvent(e))
 
 		return http.StatusOK, map[string]any{
 			"post":    postOut,

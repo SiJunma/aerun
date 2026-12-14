@@ -1,73 +1,119 @@
-# NEW_INSTANCE.md — развёртывание Aerun с нуля
+# NEW_INSTANCE.md — deploying Aerun from scratch
 
-> **Статус:** актуально (2026-11-02). Стек: Go 1.27 + PocketBase v0.40.4 (встроен, отдельная установка не нужна) + React 19 + Node.js 20.19+/22.12+.
-> Операционные команды (рестарт, бэкап, деплой) — в `RUNBOOK.md` и `DEPLOY.md`; конфигурация окружения — ниже.
+> **Status:** current (2026-12-08; §1 verified by a clean from-scratch launch on Linux: Node 24, Go 1.27.4). Stack: Go 1.27 + PocketBase v0.40.4 (built in, no separate install needed) + React 19 + Node.js 20.19+/22.12+.
+> Operational commands (restart, backup, deploy) are in `RUNBOOK.md` and `DEPLOY.md`; environment configuration is below. The step-by-step guide for newcomers is in `README.md` (Getting Started).
 
 ---
 
-## 1. Локальный запуск с нуля (без секретов)
+## 1. Local launch from scratch (no secrets)
 
-1. **Клонировать и установить зависимости:**
+This is written for someone seeing the project for the first time: tool installation, verbatim commands and success signals are spelled out in `README.md` (Getting Started). Here is the short version of the same path.
+
+### Prerequisites
+
+- **Git** — [git-scm.com/downloads](https://git-scm.com/downloads) (Windows: Git for Windows; macOS: `xcode-select --install` or `brew install git`; Linux: your package manager, e.g. `sudo apt install git`).
+- **Node.js 20.19+ or 22.12+** (also verified on Node 24) — [nodejs.org](https://nodejs.org/), LTS, bundled with npm.
+- **Go 1.27+** — [go.dev/dl](https://go.dev/dl/) (Windows: `.msi`; macOS: `.pkg` or `brew install go`; Linux: tarball + adding `/usr/local/go/bin` to `PATH`).
+
+Check before starting (each command should print a version number):
+
+```bash
+git --version
+node --version
+npm --version
+go version
+```
+
+If `go version` answers `command not found`, Go is installed but its `bin` folder is not in `PATH`: close and reopen the terminal; if that does not help, add Go's `bin` to `PATH` manually (see the install page on go.dev) and check again.
+
+### Steps
+
+1. **Clone and install dependencies:**
    ```bash
    git clone https://github.com/SiJunma/aerun.git
    cd aerun && npm ci
    ```
-2. **Запустить бэкенд** (первым, терминал держать открытым):
-   ```powershell
-   npm run dev:backend            # Windows (PowerShell); остановка: npm run dev:backend:stop
-   # macOS/Linux:
-   cd backend && go run ./cmd/aerun
+   Success: `added 356 packages in ...s`, no `ERR!` lines. The `--legacy-peer-deps` flag is not needed.
+2. **Start the backend** (same command on every OS; it builds, starts the backend detached in the background, and waits for the health check):
+   ```bash
+   npm run dev:backend
    ```
-   - Бэкенд слушает `127.0.0.1:8090`; готовность — `http://127.0.0.1:8090/api/aerun/health` возвращает `"status": "ok"`.
-   - Первый запуск создаёт SQLite-базу в `backend/pb_data/`, применяет все миграции и печатает **одноразовый URL установщика суперадмина** (`/_/#/pbinstall/<token>`, живёт 30 минут) — открыть его в браузере и создать первого администратора. CLI-аргументы процесс отклоняет; `superuser upsert` недоступен — на свежей базе используйте installer URL (или удалите `pb_data/` для регенерации).
-   - Порт 8090 занят — `npm run dev:backend` сам убьёт старый процесс; логи: `backend/.local-run/stdout.log` / `stderr.log`.
-3. **Запустить фронтенд** (второй терминал): `npm run dev` → открыть адрес Vite (обычно `http://localhost:5173`); фронт по умолчанию ходит на `http://127.0.0.1:8090`.
-4. Никаких `.env` и секретов для локального старта не требуется. Google OAuth опционален (§4).
+   - The first launch downloads the Go dependencies and compiles the backend — that takes a few minutes, with `go: downloading ...` lines in the output. Later launches take ~15 seconds.
+   - The backend listens on `127.0.0.1:8090`; readiness is `http://127.0.0.1:8090/api/aerun/health` returning `"status": "ok"`.
+   - The first launch creates the SQLite database in `backend/pb_data/`, applies all migrations, and prints a **one-time superuser installer URL** (`/_/#/pbinstall/<token>`, valid for 30 minutes) — open it in a browser and create the first administrator. Ignore the line `(you can also create your first superuser by running: go run . superuser upsert EMAIL PASS)` printed next to the URL: the process rejects CLI arguments, so that command fails with `startup rejected`. If the URL expires (30 minutes passed), delete `backend/pb_data/` and start the backend again — a fresh URL is printed (this also wipes the local database).
+   - CLI arguments are rejected by the process; `superuser upsert` is unavailable — on a fresh database use the installer URL (or delete `pb_data/` to regenerate it).
+   - If port 8090 is busy, `npm run dev:backend` stops the old backend itself before starting a new one. Logs: `backend/.local-run/stdout.log` / `stderr.log`.
+   - Stopping the backend: `npm run dev:backend:stop` (same command on every OS). The backend runs detached, so closing the terminal does not stop it, and Ctrl+C does not stop it either — it only honours termination signals during its 15-second startup window, and ignores them once serving (known issue in `internal/platform/pocketbase/run.go`, deliberately not fixed — the stop command is the way to stop it).
+   - Restart without rebuilding (you changed only the frontend): `npm run dev:backend -- --no-build`.
+3. **Start the frontend** (a second terminal, from the repository root): `npm run dev` → open the Vite address (usually `http://localhost:5173`); the frontend talks to `http://127.0.0.1:8090` by default. Stopping the frontend is Ctrl+C in its terminal (exits after a few seconds).
+4. No `.env` file or secrets are needed for a local launch. Google OAuth is optional (§4).
 
-## 2. Переменные окружения (`AERUN_*`)
+### First forum administrator and first member
 
-Источник: `backend/.env.example` и `backend/internal/config/config.go`. Валидация жёсткая: невалидное значение = процесс не стартует.
+The PocketBase superuser is not yet a forum administrator: the forum admin panel needs a forum account with the `root` role, and a fresh database has no forum accounts at all. Do this once:
 
-| Переменная | По умолчанию | Описание |
+1. Register a normal account on `http://localhost:5173`. Locally no verification email is sent (no mail server is configured) — the account stays `pending` and unverified and cannot post yet; that is expected.
+2. Open the PocketBase admin panel at `http://127.0.0.1:8090/_/`, log in as the superuser, open the `users` collection, and for the account you just registered turn **Verified** on, set **Status** to `active` and **Role** to `root`. Save.
+3. That account can now post on the forum and open the forum admin panel.
+
+Without a browser, the same is done via the API (advanced): the superuser is created with `POST /api/collections/_superusers/records` and the header `Authorization: Bearer <token from the installer URL>`; then `POST /api/aerun/auth/register`; then, authenticated as the superuser, `PATCH /api/collections/users/records/<id>` with `{"verified":true,"status":"active","role":"root"}`.
+
+### If something goes wrong (local launch)
+
+| Symptom | What to do |
+|---|---|
+| `go: command not found` | Go is not in `PATH` — reopen the terminal, then add Go's `bin` to `PATH` manually |
+| `go.mod file not found` | A Go command was run from the repository root — the backend lives in `backend/`; use `npm run dev:backend` from the root instead |
+| `bind: address already in use` (8090) | The old backend is still running — stop it with `npm run dev:backend:stop`, then start again |
+| `npm ci` fails with `ERR!` | Check `node --version` (needs 20.19+/22.12+), delete `node_modules/` and run `npm ci` again |
+| `startup rejected ... command-line arguments are not supported` | The process takes no arguments (including `superuser upsert`) — environment variables and the installer URL only |
+| Registered but cannot post (403) | The account is `pending` and unverified; locally no email arrives — a superuser must set Verified + Status `active` (see above) |
+
+## 2. Environment variables (`AERUN_*`)
+
+Source: `backend/.env.example` and `backend/internal/config/config.go`. Validation is strict: an invalid value means the process does not start.
+
+| Variable | Default | Description |
 |------------|--------------|----------|
-| `AERUN_ENV` | `local` | `local` или `production` |
-| `AERUN_LISTEN` | `127.0.0.1:8090` | Только loopback-IP; TLS — задача reverse proxy |
-| `AERUN_DATA_DIR` | `./pb_data` | Каталог SQLite; рабочий каталог процесса важен |
-| `AERUN_PUBLIC_URL` | `http://127.0.0.1:8090` | HTTP(S) origin; в production — только HTTPS |
-| `AERUN_ALLOWED_ORIGINS` | — | Явный список CORS-origins, без wildcard |
-| `AERUN_ENCRYPTION_KEY` | — | Ровно 32 байта; **обязателен** в production |
+| `AERUN_ENV` | `local` | `local` or `production` |
+| `AERUN_LISTEN` | `127.0.0.1:8090` | Loopback IPs only; TLS is the reverse proxy's job |
+| `AERUN_DATA_DIR` | `./pb_data` | SQLite directory; the process working directory matters |
+| `AERUN_PUBLIC_URL` | `http://127.0.0.1:8090` | HTTP(S) origin; in production — HTTPS only |
+| `AERUN_ALLOWED_ORIGINS` | — | Explicit list of CORS origins, no wildcard |
+| `AERUN_ENCRYPTION_KEY` | — | Exactly 32 bytes; **required** in production |
 | `AERUN_MAIL_MODE` | `dashboard` | `disabled` / `dashboard` / `smtp` |
-| `AERUN_SMTP_HOST` / `AERUN_SMTP_PORT` | — | SMTP-релей (при `AERUN_MAIL_MODE=smtp`) |
-| `AERUN_SMTP_AUTH_METHOD` | `PLAIN` | Метод аутентификации SMTP |
+| `AERUN_SMTP_HOST` / `AERUN_SMTP_PORT` | — | SMTP relay (when `AERUN_MAIL_MODE=smtp`) |
+| `AERUN_SMTP_AUTH_METHOD` | `PLAIN` | SMTP authentication method |
 | `AERUN_SMTP_TLS` | `false` | `true` = STARTTLS/TLS |
-| `AERUN_SMTP_USERNAME` / `AERUN_SMTP_PASSWORD` | — | Учётка SMTP |
-| `AERUN_MAIL_SENDER_ADDRESS` / `AERUN_MAIL_SENDER_NAME` | — / `Aerun` | Отправитель писем |
-| `AERUN_GOOGLE_CLIENT_ID` / `AERUN_GOOGLE_CLIENT_SECRET` | — | Только парой; включает провайдер `google` (§4) |
+| `AERUN_SMTP_USERNAME` / `AERUN_SMTP_PASSWORD` | — | SMTP credentials |
+| `AERUN_MAIL_SENDER_ADDRESS` / `AERUN_MAIL_SENDER_NAME` | — / `Aerun` | Mail sender |
+| `AERUN_GOOGLE_CLIENT_ID` / `AERUN_GOOGLE_CLIENT_SECRET` | — | Only as a pair; enables the `google` provider (§4) |
 
-Прод-минимум (см. `backend/deploy/README.md`): `AERUN_ENV=production`, `AERUN_LISTEN=127.0.0.1:8090`, `AERUN_PUBLIC_URL=https://<домен>`, `AERUN_ALLOWED_ORIGINS=https://<домен>`, `AERUN_DATA_DIR=<абсолютный путь>/pb_data`, `AERUN_ENCRYPTION_KEY=<32 случайных байта>`. Файл `.env` на VPS: mode 600, gitignored.
+Production minimum (see `backend/deploy/README.md`): `AERUN_ENV=production`, `AERUN_LISTEN=127.0.0.1:8090`, `AERUN_PUBLIC_URL=https://<domain>`, `AERUN_ALLOWED_ORIGINS=https://<domain>`, `AERUN_DATA_DIR=<absolute path>/pb_data`, `AERUN_ENCRYPTION_KEY=<32 random bytes>`. The `.env` file on the VPS: mode 600, gitignored.
 
-## 3. Production-развёртывание (VPS)
+## 3. Production deployment (VPS)
 
-Топология и точные пути — в `backend/deploy/README.md` (Caddy, `aerun.service`, Caddyfile). Кратко:
+Topology and exact paths are in `backend/deploy/README.md` (Caddy, `aerun.service`, Caddyfile). In short:
 
-1. VPS: user `deploy`, репозиторий `~/project`, Caddy терминирует TLS, бэкенд на `127.0.0.1:8090` под systemd.
-2. Подготовить `.env` по §2 (production-минимум), `systemctl daemon-reload` при изменении юнита.
-3. Первый старт: `sudo systemctl start aerun.service` — миграции применяются автоматически; открыть installer URL через туннель/логи и создать суперадмина.
-4. Проверить health: локально `curl http://127.0.0.1:8090/api/aerun/health`, публично `https://<домен>/api/aerun/health`.
-5. Дальнейшие обновления — только через `deploy.py` (`python deploy.py deploy --yes`), см. `DEPLOY.md`; конфиги Caddy/systemd держать в репозитории (`backend/deploy/`).
+1. VPS: user `deploy`, repository `~/project`, Caddy terminates TLS, backend on `127.0.0.1:8090` under systemd.
+2. Prepare `.env` per §2 (production minimum), `systemctl daemon-reload` when the unit changes.
+3. First start: `sudo systemctl start aerun.service` — migrations apply automatically; open the installer URL via a tunnel/logs and create the superuser.
+4. Check health: locally `curl http://127.0.0.1:8090/api/aerun/health`, publicly `https://<domain>/api/aerun/health`.
+5. Later updates — only via `deploy.py` (`python deploy.py deploy --yes`), see `DEPLOY.md`; keep the Caddy/systemd configs in the repository (`backend/deploy/`).
 
-## 4. Google OAuth (опционально)
+## 4. Google OAuth (optional)
 
-- Google Cloud Console → разрешённые redirect URI: `<AERUN_PUBLIC_URL origin>/api/oauth2-redirect` (локально `http://127.0.0.1:8090/api/oauth2-redirect`) + фронтенд-origins `http://localhost:5173`, `http://127.0.0.1:5173`.
-- **Путь без кода (по умолчанию):** включить провайдер `google` в PocketBase admin UI (users → OAuth2) — рестарты ничего не затирают.
-- **Путь через окружение:** задать пару `AERUN_GOOGLE_CLIENT_ID/SECRET` — тогда провайдер принудительно включается с этими credentials при каждом старте.
-- Ограничения: email Google-аккаунта, которого нет в `users`, не саморегистрируется (профильные поля невыводимы из провайдера); импортированные/зарегистрированные аккаунты линкуются по email при первом входе. Парольный вход не затрагивается.
+- Google Cloud Console → allowed redirect URIs: `<AERUN_PUBLIC_URL origin>/api/oauth2-redirect` (locally `http://127.0.0.1:8090/api/oauth2-redirect`) + frontend origins `http://localhost:5173`, `http://127.0.0.1:5173`.
+- **No-code path (default):** enable the `google` provider in the PocketBase admin UI (users → OAuth2) — restarts do not wipe it.
+- **Environment path:** set the `AERUN_GOOGLE_CLIENT_ID/SECRET` pair — the provider is then force-enabled with these credentials on every start.
+- Limits: the email of a Google account that is not in `users` does not self-register (profile fields cannot be derived from the provider); imported/registered accounts link by email on first login. Password login is unaffected.
 
-## 5. Чек-лист после первого старта
+## 5. Checklist after the first start
 
-- [ ] `GET /api/aerun/health` → `"status": "ok"` (локально и, для прода, публично через Caddy)
-- [ ] Суперадмин создан через installer URL; URL одноразовый
-- [ ] Роли засеяны миграциями (`roles`: root/admin/… — seed), root-владелец определён
-- [ ] Категории/группы созданы в админке; публичный форум открывается гостем
-- [ ] Регистрация нового аккаунта отправляет верификационное письмо (или честно сообщает `mail_error` при выключенной почте)
-- [ ] В production: `AERUN_ENCRYPTION_KEY` задан, `pb_data/` не в git и не в публичных бэкапах
+- [ ] `GET /api/aerun/health` → `"status": "ok"` (locally and, for production, publicly via Caddy)
+- [ ] Superuser created via the installer URL; the URL is one-time and valid for 30 minutes
+- [ ] First forum administrator created manually: registration → superuser set Verified + Status `active` + Role `root` (there is no seeded root account in a fresh database; the seeded `roles` rows `root/admin/…` alone give no owner)
+- [ ] Roles seeded by migrations (`roles`: root/admin/… — seed)
+- [ ] Categories/groups created in the admin panel; the public forum opens for guests
+- [ ] Registering a new account sends a verification email (or honestly reports `mail_error` when mail is off) — note: until mail is configured, a new account cannot post until a superuser confirms it manually
+- [ ] In production: `AERUN_ENCRYPTION_KEY` is set, `pb_data/` is not in git and not in public backups

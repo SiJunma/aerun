@@ -3,7 +3,7 @@
  *
  * DOM (SPEC_forum-and-members-theme-dom.md §2-§3):
  *   <main id="forum-view" class="forum-view" data-forum-id="{id}">
- *     <nav id="forum-breadcrumbs-top">…</nav>
+ *     <nav id="topic-breadcrumbs-top" class="forum-view-breadcrumbs">…</nav>
  *     <header id="forum-view-header" class="category-header">
  *       <div class="category-header-heading">
  *         <h1 class="category-header-title">…</h1>
@@ -36,6 +36,12 @@
 #forum-view,
 .forum-view {
   width: 100%;
+}
+
+/* Top breadcrumbs share the topic page's landmark id (topic-breadcrumbs-top);
+   the page-specific class only carries this surface's placement. */
+.forum-view-breadcrumbs {
+  margin-bottom: 1rem;
 }
 
 /* ── Page header (.category-header) ───────────────────────────
@@ -209,7 +215,7 @@
   display: grid;
   grid-template-columns: minmax(260px, 1fr) 100px minmax(200px, 35%);
   align-items: center;
-  column-gap: 30px;
+  column-gap: .75rem;
   padding: 0.75rem 1rem;
   background-color: var(--category-subtitle-bg);
   color: var(--category-subtitle-text);
@@ -244,7 +250,7 @@
 }
 
 /* ── Medium viewport (<993px): narrower counters ───────────────
-   Mirrors the .forum-item--topic / .topic-item row grids so the
+   Mirrors the .topic-item row grid so the
    subtitle and the rows never disagree mid-range. Source order:
    placed after every base .category-subtitle rule. */
 @media screen and (max-width: 993px) {
@@ -315,15 +321,6 @@
   padding: 1rem;
 }
 
-/* Bottom pagination wrapper inside the list card (replaces
-   p-3 d-flex justify-content-center border-top). */
-.forum-view-pagination {
-  display: flex;
-  justify-content: center;
-  padding: 1rem;
-  border-top: 1px solid var(--forum-view-card-border);
-}
-
 /* Create-topic button under the empty state. */
 .forum-view-empty-actions {
   display: flex;
@@ -344,7 +341,7 @@
   background: var(--management-toolbar-bg);
   color: var(--management-toolbar-text);
   border: 1px solid var(--management-toolbar-border);
-  border-radius: 1rem;
+  border-radius: var(--card-radius);
   padding: 0.75rem 1.5rem;
   box-shadow: var(--management-toolbar-shadow);
   display: flex;
@@ -421,24 +418,13 @@
 /* ── Skeletons, loading spinner, empty state ──────────────────
    Replaces Bootstrap spacing utilities (mb-1/mb-2/mt-2/me-2) and the
    empty-state inline styles on the Forum View list pages. */
-.topic-skeleton-title {
-  margin-bottom: 0.5rem;
-}
-
-.topic-skeleton-last {
-  margin-bottom: 0.25rem;
-}
-
 .forum-view-skeleton-desc {
   margin-top: 0.5rem;
 }
 
-.forum-view-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
+/* Page loading is <ForumSpinner variant="block"> (centred column, 56px
+   glyph, label below — see ForumSpinner.css). The old .forum-view-loading
+   row class went away with the hand-rolled spinner + text pairs. */
 .forum-view-spinner {
   width: 1rem;
   height: 1rem;
@@ -459,35 +445,19 @@
   font-size: var(--forum-view-empty-note-size);
 }
 
-/* Native checkbox in topic select columns (replaces react-bootstrap
-   Form.Check). Fully custom: themed border + fill, white check mark. */
+/* Manage-mode select checkbox: the one component (.ui-form__check in
+   ui.css) with this surface's token delta — tokenised border/fill
+   instead of the input tokens. Geometry, tick and focus ring come
+   from the base component (markup carries both classes). */
 .topic-select-input {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
   border: 2px solid var(--topic-check-border);
   border-radius: 0.25rem;
   background-color: var(--topic-check-bg);
-  cursor: pointer;
-  display: inline-block;
-  vertical-align: middle;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .topic-select-input:checked {
   background-color: var(--topic-check-checked-bg);
   border-color: var(--topic-check-checked-bg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5 6.5 12 13 4.5'/%3E%3C/svg%3E");
-  background-size: 0.7rem;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-.topic-select-input:focus-visible {
-  outline: 2px solid var(--primary-color);
-  outline-offset: 2px;
 }
 
 /* ── Mobile ─────────────────────────────────────────────────── */

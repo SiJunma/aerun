@@ -12,16 +12,25 @@ const GlobalModals = () => {
   const [showDeletedModal, setShowDeletedModal] = useState(false);
 
   useEffect(() => {
-    // Check flags whenever the component mounts or permissions load
-    const isMaintenanceRedirect = sessionStorage.getItem(makeStorageKey('maintenance_logout', 'guest')) === 'true';
+    // Check flags whenever the component mounts or permissions load.
+    // Every flag here is ONE-SHOT, armed by a sign-in attempt (or a
+    // mid-session eviction) and consumed on first read — a plain reload
+    // never re-arms them, so the modal cannot resurrect after F5.
     const isAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS);
-
-    if (isMaintenanceRedirect) {
+    // maintenance_logout: maintenance without the wall evicted a member
+    // (sign-in interstitial or mid-session) — the modal IS the explanation.
+    // maintenance_wall: the same eviction behind the wall, where routing
+    // lands on /maintenance — the page carries the message, and the modal
+    // still fires once so the member actually reads what happened ("наконец
+    // прочитал"). Both clear on read.
+    const maintenanceFlag = ['maintenance_logout', 'maintenance_wall']
+      .map((key) => makeStorageKey(key, 'guest'))
+      .find((key) => sessionStorage.getItem(key) === 'true');
+    if (maintenanceFlag) {
       if (!isAdmin) {
         setTimeout(() => setShowMaintenanceModal(true), 0);
       }
-      // Always remove the flag once it's been checked for maintenance
-      sessionStorage.removeItem(makeStorageKey('maintenance_logout', 'guest'));
+      sessionStorage.removeItem(maintenanceFlag);
     }
 
     const isBannedRedirect = sessionStorage.getItem(makeStorageKey('banned_logout', 'guest')) === 'true';
@@ -51,6 +60,7 @@ const GlobalModals = () => {
         onHide={() => {
           setShowBannedModal(false);
           sessionStorage.removeItem(makeStorageKey('banned_logout', 'guest'));
+          sessionStorage.removeItem(makeStorageKey('ban_details', 'guest'));
         }}
       />
 

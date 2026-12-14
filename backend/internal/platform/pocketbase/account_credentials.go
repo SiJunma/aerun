@@ -7,6 +7,7 @@ package pocketbase
 //	GET    /api/aerun/me/auth
 //	PUT    /api/aerun/me/password
 //	PATCH  /api/aerun/me/email
+//	POST   /api/aerun/me/email/resend
 //	DELETE /api/aerun/me/auth/{provider}
 //
 // WHY THIS EXISTS. The legacy "Security" tab hardcoded its own state:
@@ -39,6 +40,7 @@ import (
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/mails"
 )
 
 const (
@@ -89,14 +91,75 @@ func credentialsPayload(e *core.RequestEvent, record *core.Record, hasPassword b
 		}
 	}
 
+	// Per-provider view (Sprint 7): every catalog provider the deployment
+	// offers, with this account's link state and whether unlinking it
+	// would leave another way in. The Security tab renders one row per
+	// entry; the legacy google_* keys below stay for existing readers.
+	// Display names follow the admin's own setting: gateAuthProviders
+	// shows the stored displayName (e.g. "Войти через Сбер") on the sign-in
+	// buttons, so the Security tab must label the same provider the same
+	// way — two names for one provider reads as two providers.
+	storedProviders, storedRec, _ := loadStoredProviders(e.App)
+
+	providerViews := make([]map[string]any, 0, len(providerCatalog))
+	for _, entry := range providerCatalog {
+		linked := false
+		for _, p := range providers {
+			if p.Provider == entry.ID {
+				linked = true
+				break
+			}
+		}
+		enabled := false
+		if entry.Kind == providerKindTelegram {
+			enabled = telegramEnabled(e.App)
+		} else if coll, err := e.App.FindCollectionByNameOrId(usersCollectionName); err == nil && coll != nil {
+			enabled = coll.OAuth2.Enabled && oauthProviderConfigured(coll, entry.ID)
+		}
+		if !linked && !enabled {
+			continue
+		}
+		name := entry.Name
+		if dn := strings.TrimSpace(storedProviders[entry.ID].DisplayName); dn != "" {
+			name = dn
+		}
+		// can_link tells the tab whether the "Link" action exists at all:
+		// true for every enabled PocketBase OAuth2 provider (linking runs
+		// through PocketBase's own auth-with-oauth2 fallback to the
+		// caller's record — see oauth_link_guard.go) and for Telegram,
+		// which links through the widget to /me/auth/telegram. A disabled
+		// or unconfigured provider is still listed when linked (so it can
+		// be unlinked) but offers no link action.
+		canLink := enabled
+		view := map[string]any{
+			"provider":   entry.ID,
+			"name":       name,
+			"kind":       entry.Kind,
+			"enabled":    enabled,
+			"linked":     linked,
+			"can_link":   canLink,
+			"can_unlink": linked && countMethods(hasPassword, providers, entry.ID) > 0,
+		}
+		if entry.Kind == providerKindTelegram {
+			// The widget needs the bot username; the token never leaves
+			// the server (the gate list carries the same field).
+			if _, botUsername := telegramCredentials(storedRec); botUsername != "" {
+				view["bot_username"] = botUsername
+			}
+		}
+		providerViews = append(providerViews, view)
+	}
+
 	return map[string]any{
 		"email":            record.Email(),
 		"email_verified":   record.Verified(),
+		"pending_email":    record.GetString("pending_email"),
 		"has_password":     hasPassword,
 		"mail_enabled":     e.App.Settings().SMTP.Enabled,
 		"google_enabled":   googleEnabled,
 		"google_linked":    googleLinked,
 		"linked_providers": providers,
+		"providers":        providerViews,
 		"methods":          methods,
 		// Unlinkable only when google is actually linked AND something else
 		// would survive the removal.
@@ -134,6 +197,10 @@ func accountHasPassword(record *core.Record) bool {
 
 // accountAuthState reads the two facts every handler here needs: whether the
 // record has a usable password, and which providers are linked to it.
+// A Telegram-bound account (users.telegram_id set, Sprint 7) counts
+// "telegram" as a linked sign-in method exactly like an ExternalAuth row —
+// the last-method guard and the methods list must see it, or a
+// Telegram-only account could be left with no way in.
 func accountAuthState(app core.App, record *core.Record) (bool, []linkedProvider, error) {
 	auths, err := app.FindAllExternalAuthsByRecord(record)
 	if err != nil {
@@ -144,6 +211,12 @@ func accountAuthState(app core.App, record *core.Record) (bool, []linkedProvider
 		providers = append(providers, linkedProvider{
 			Provider: a.Provider(),
 			LinkedAt: a.Created().String(),
+		})
+	}
+	if strings.TrimSpace(record.GetString("telegram_id")) != "" {
+		providers = append(providers, linkedProvider{
+			Provider: telegramProviderID,
+			LinkedAt: record.GetDateTime("updated").String(),
 		})
 	}
 	return accountHasPassword(record), providers, nil
@@ -287,15 +360,27 @@ type changeEmailForm struct {
 	CurrentPassword string `json:"current_password"`
 }
 
-// changeMyEmailHandler re-points the login address.
+// changeMyEmailHandler requests an email change.
 //
-// THE VERIFIED FLAG IS DELIBERATELY LEFT ALONE. Resetting it to false is what a
-// hosted deployment would do, because it can then mail a confirmation. Mail
-// delivery is hard-disabled here (mail_guard.go), so resetting it would mark
-// the account unverified FOREVER with no way back — a strictly worse outcome
-// than carrying a verified flag across an address the member proved ownership
-// of with their current password or a provider sign-in just now. Revisit when
-// the mail outbox worker lands.
+// With mail on, the new address becomes the login address only after the
+// member confirms it from the letter: request → letter to the NEW address →
+// the member confirms with the link and the current password (PocketBase's
+// confirm requires it) → the address is applied and verified set. The send
+// goes through PocketBase's own mails.SendRecordChangeEmail, so it uses the
+// Aerun confirm-email-change template, the {NEW_EMAIL} hook and the relay
+// exactly like the verification and reset mails.
+//
+// With mail off, there is no letter to confirm from, so the old behaviour
+// stays: the new address is applied immediately after the password proof and
+// the verified flag is carried across. Resetting the flag here would mark the
+// account unverified forever with no way back — a strictly worse outcome than
+// carrying it across an address the member proved ownership of just now.
+//
+// One more precondition, enforced here rather than at confirm time: the
+// account must have a password. PocketBase's confirm requires the current
+// password, so a Google-only account could request a letter it can never
+// confirm; it is told to set a password first, the same guard the
+// unlink-Google route draws.
 func changeMyEmailHandler(e *core.RequestEvent) error {
 	record, err := requireForumAccount(e)
 	if err != nil {
@@ -334,11 +419,58 @@ func changeMyEmailHandler(e *core.RequestEvent) error {
 		return internalError("users collection is unavailable", err)
 	}
 	if _, err := e.App.FindAuthRecordByEmail(users, email); err == nil {
-		return conflictError("an account with this email already exists")
+		// Worded so the client's auth-error mapper recognises it
+		// (auth-errors.js: "email already registered") and shows the
+		// translated text instead of this English message.
+		return conflictError("this email is already registered")
 	}
 
+	hasPassword, providers, err := accountAuthState(e.App, record)
+	if err != nil {
+		return err
+	}
+
+	// Mail on: the letter is the confirmation. The address stays as it is
+	// until the member follows the link, and the response says so.
+	if e.App.Settings().SMTP.Enabled {
+		if !hasPassword {
+			return conflictError("set a password before changing your email — confirming the new address requires it")
+		}
+
+		oldEmail := record.Email()
+		if err := mails.SendRecordChangeEmail(e.App, record, email); err != nil {
+			return internalError("failed to send the confirmation email", err)
+		}
+		// Record the pending address so the banner can show it site-wide
+		// until it is confirmed. A failure here means the request did not
+		// complete — the letter is out, but the caller must retry to have
+		// the pending state recorded.
+		record.Set("pending_email", email)
+		if err := e.App.Save(record); err != nil {
+			return internalError("failed to record the pending email", err)
+		}
+
+		if err := recordAuditLog(e.App, "email_change_requested", record.Id, map[string]any{
+			"target_id": record.Id,
+			"from":      oldEmail,
+			"to":        email,
+		}); err != nil {
+			e.App.Logger().Warn("email change request could not be audited", "error", err, "userId", record.Id)
+		}
+
+		payload := credentialsPayload(e, record, hasPassword, providers)
+		payload["email_change_pending"] = true
+		payload["pending_email"] = email
+		return e.JSON(http.StatusOK, payload)
+	}
+
+	// Mail off: no letter can ever arrive, so the change applies at once and
+	// the verified flag is deliberately left alone (see the comment above).
+	// A stale pending marker, if one survived from when mail was on, is
+	// cleared with it — the address is no longer waiting for anything.
 	oldEmail := record.Email()
 	record.SetEmail(email)
+	record.Set("pending_email", "")
 	if err := e.App.Save(record); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return conflictError("an account with this email already exists")
@@ -354,11 +486,97 @@ func changeMyEmailHandler(e *core.RequestEvent) error {
 		e.App.Logger().Warn("email change could not be audited", "error", err, "userId", record.Id)
 	}
 
-	hasPassword, providers, err := accountAuthState(e.App, record)
+	return e.JSON(http.StatusOK, credentialsPayload(e, record, hasPassword, providers))
+}
+
+// resendEmailChangeHandler re-sends the confirmation letter for the pending
+// email change — the banner's Resend button.
+//
+// WHY NO PASSWORD HERE. The password proof was given when the change was
+// requested, and the letter alone changes nothing: PocketBase's confirm
+// still requires the current password before the address moves. A re-send
+// only repeats a letter for an already-requested change, the same shape as
+// the verification resend, which likewise needs no fresh proof. The address
+// always comes from the stored pending request, never from a body field.
+func resendEmailChangeHandler(e *core.RequestEvent) error {
+	record, err := requireForumAccount(e)
 	if err != nil {
 		return err
 	}
-	return e.JSON(http.StatusOK, credentialsPayload(e, record, hasPassword, providers))
+	if err := requireNotBanned(AccessFrom(e), "resend the email change confirmation"); err != nil {
+		return err
+	}
+
+	pending := record.GetString("pending_email")
+	if pending == "" || pending == record.Email() {
+		if pending != "" {
+			// Already confirmed by another path (or the address moved):
+			// drop the stale marker instead of re-sending for it.
+			record.Set("pending_email", "")
+			_ = e.App.Save(record)
+		}
+		return e.JSON(http.StatusOK, map[string]any{
+			"mail_sent":  false,
+			"pending":    false,
+			"request_id": requestIDFrom(e),
+		})
+	}
+	if !e.App.Settings().SMTP.Enabled {
+		return e.JSON(http.StatusServiceUnavailable, map[string]any{
+			"mail_sent":  false,
+			"pending":    true,
+			"mail_error": "email delivery is disabled on this server — ask an administrator to enable mail or to confirm your address manually",
+			"message":    "email delivery is disabled on this server",
+			"request_id": requestIDFrom(e),
+		})
+	}
+	if err := mails.SendRecordChangeEmail(e.App, record, pending); err != nil {
+		e.App.Logger().Warn("email change resend failed", "error", err, "userId", record.Id)
+		return e.JSON(http.StatusBadGateway, map[string]any{
+			"mail_sent":  false,
+			"pending":    true,
+			"mail_error": err.Error(),
+			"message":    "failed to send the confirmation email",
+			"request_id": requestIDFrom(e),
+		})
+	}
+	if err := recordAuditLog(e.App, "email_change_requested", record.Id, map[string]any{
+		"target_id": record.Id,
+		"from":      record.Email(),
+		"to":        pending,
+	}); err != nil {
+		e.App.Logger().Warn("email change resend could not be audited", "error", err, "userId", record.Id)
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"mail_sent":     true,
+		"pending":       true,
+		"pending_email": pending,
+		"request_id":    requestIDFrom(e),
+	})
+}
+
+// registerEmailChangeConfirmHook clears the pending marker when the new
+// address is confirmed.
+//
+// PocketBase's confirm endpoint applies the address itself; this hook only
+// removes the marker the request set, so the banner stops showing. Best
+// effort: the confirm already succeeded, so a failure to clear must not turn
+// it into an error — it only leaves a stale banner until the next request
+// or admin edit clears it.
+func registerEmailChangeConfirmHook(app core.App) {
+	app.OnRecordConfirmEmailChangeRequest().BindFunc(func(e *core.RecordConfirmEmailChangeRequestEvent) error {
+		if err := e.Next(); err != nil {
+			return err
+		}
+		if e.Record.GetString("pending_email") == "" {
+			return nil
+		}
+		e.Record.Set("pending_email", "")
+		if err := e.App.Save(e.Record); err != nil {
+			e.App.Logger().Warn("pending email could not be cleared after confirmation", "error", err, "userId", e.Record.Id)
+		}
+		return nil
+	})
 }
 
 type unlinkProviderForm struct {
@@ -370,8 +588,8 @@ type unlinkProviderForm struct {
 // THE GUARD IS THE POINT. countMethods counts what would be left AFTER the
 // removal, and a result of zero is refused. Without it, "unlink Google" on an
 // account that only ever signed in with Google locks the member out of their
-// own forum with no recovery path — and mail delivery, the usual way back, is
-// hard-disabled.
+// own forum with no recovery path — and mail delivery, the usual way back,
+// may be disabled on a deployment without it.
 func unlinkMyAuthProviderHandler(e *core.RequestEvent) error {
 	record, err := requireForumAccount(e)
 	if err != nil {
@@ -384,9 +602,9 @@ func unlinkMyAuthProviderHandler(e *core.RequestEvent) error {
 	if provider == "" {
 		return validationError("provider is required")
 	}
-	if provider != googleProviderName {
-		// Refused rather than 404: this deployment configures exactly one
-		// provider, and a silent "nothing matched" would read as success.
+	if _, known := catalogEntryByID(provider); !known {
+		// Refused rather than 404: a silent "nothing matched" would read
+		// as success, and an unknown provider is a caller bug either way.
 		return validationError("this sign-in method cannot be unlinked here")
 	}
 
@@ -411,18 +629,25 @@ func unlinkMyAuthProviderHandler(e *core.RequestEvent) error {
 			break
 		}
 	}
-	if target == nil {
+	telegramLinked := provider == telegramProviderID &&
+		strings.TrimSpace(record.GetString("telegram_id")) != ""
+	if target == nil && !telegramLinked {
 		return notFoundError("that sign-in method is not linked to your account")
 	}
 
 	if countMethods(hasPassword, providers, provider) == 0 {
-		return conflictError("set a password before unlinking Google — it is currently your only way to sign in")
+		return conflictError("set a password before unlinking " + providerDisplayName(provider) + " — it is currently your only way to sign in")
 	}
-	if err := requireCredentialOwnership(record, form.CurrentPassword, "unlink Google"); err != nil {
+	if err := requireCredentialOwnership(record, form.CurrentPassword, "unlink "+providerDisplayName(provider)); err != nil {
 		return err
 	}
 
-	if err := e.App.Delete(target); err != nil {
+	if telegramLinked {
+		record.Set("telegram_id", "")
+		if err := e.App.Save(record); err != nil {
+			return internalError("failed to unlink the Telegram sign-in", err)
+		}
+	} else if err := e.App.Delete(target); err != nil {
 		return internalError("failed to unlink the sign-in provider", err)
 	}
 	if err := recordAuditLog(e.App, "provider_unlink", record.Id, map[string]any{

@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 
 /**
- * useTopicNavigation: Custom hook for smooth scrolling, focusing on posts,
+ * useTopicNavigation: Custom hook for instant scrolling to posts,
  * highlighting targets, and scrolling to the reply form.
  */
 export const useTopicNavigation = () => {
-  const scrollToPost = useCallback((postId, { behavior = 'smooth', block = 'start', highlight = true } = {}) => {
+  const scrollToPost = useCallback((postId, { behavior = 'instant', block = 'start', highlight = true } = {}) => {
     if (!postId) return false;
     const el = document.getElementById(`post-${postId}`);
     if (el) {

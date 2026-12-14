@@ -1,5 +1,4 @@
 import React from 'react';
-import { Card } from 'react-bootstrap';
 
 /**
  * Shared "nothing here yet" panel.
@@ -16,18 +15,18 @@ import { Card } from 'react-bootstrap';
  * @param {string} className
  */
 const ForumEmptyState = ({ icon: Icon, title, description, action, className = '' }) => (
-  <Card className={`empty-state-card ${className}`.trim()}>
-    <Card.Body>
+  <div className={`ui-empty-state ${className}`.trim()}>
+    <div className="ui-empty-state__body">
       {Icon && (
-        <div className="mb-4 empty-state-icon">
+        <div className="ui-empty-state__icon">
           <Icon size={60} strokeWidth={1} />
         </div>
       )}
-      {title && <h4 className="empty-state-title mb-2">{title}</h4>}
-      {description && <p className="empty-state-desc mb-0 small">{description}</p>}
-      {action && <div className="mt-4 d-flex justify-content-center">{action}</div>}
-    </Card.Body>
-  </Card>
+      {title && <h4 className="ui-empty-state__title">{title}</h4>}
+      {description && <p className="ui-empty-state__desc">{description}</p>}
+      {action && <div className="ui-empty-state__actions">{action}</div>}
+    </div>
+  </div>
 );
 
 export default ForumEmptyState;

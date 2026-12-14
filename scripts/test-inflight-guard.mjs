@@ -4,6 +4,9 @@
 // (see .agents/AGENTS.md).
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createInFlight, newIdempotencyKey } from '../src/utils/inflight.js';
 
@@ -40,4 +43,33 @@ test('keys are unique per logical submit and long enough for the backend', () =>
     assert.ok(key.length >= 16 && key.length <= 128, `key length ${key.length}`);
   }
   assert.equal(keys.size, 500, 'every logical submit needs its own key');
+});
+
+test('call sites only use the latch methods the util actually provides', () => {
+  // Regression test: TopicFormPage called tryEnter()/exit(), which
+  // createInFlight() never defined, so every topic submit threw
+  // "tryEnter is not a function" before reaching the API. The util tests
+  // above run the latch in isolation and cannot see that; this scans the
+  // real call sites. Latch refs only — openChatInflightRef is a Map, not
+  // a latch, and is deliberately out of scope here.
+  const allowed = new Set(['begin', 'end', 'isBusy']);
+  const latchCall = /(submitInFlightRef|replyInFlightRef|sendInFlightRef)\.current\.(\w+)\(/g;
+  const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const bad = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.jsx?$/.test(entry.name)) {
+        const text = fs.readFileSync(full, 'utf8');
+        for (const match of text.matchAll(latchCall)) {
+          if (!allowed.has(match[2])) {
+            bad.push(`${path.relative(srcDir, full)}: .${match[2]}()`);
+          }
+        }
+      }
+    }
+  };
+  walk(srcDir);
+  assert.deepEqual(bad, [], 'call sites must use begin()/end()/isBusy()');
 });

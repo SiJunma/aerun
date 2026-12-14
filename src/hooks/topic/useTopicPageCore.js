@@ -79,7 +79,7 @@ export const useTopicPageCore = ({
     isTopicLoading,
     setTopic,
     prevTopicStatsRef,
-  } = useTopicData(topicId);
+  } = useTopicData(topicId, user?.uid || null);
 
   useEffect(() => {
     topicRef.current = topic;
@@ -95,6 +95,7 @@ export const useTopicPageCore = ({
     setAuthorStats,
     loadPosts,
     isPageLoading,
+    setIsPageLoading,
     postsLoadError,
     isFetchingPostsRef,
     skipNextLoadForPageRef,
@@ -111,7 +112,7 @@ export const useTopicPageCore = ({
     showToast,
     lang,
     currentUser: user,
-    currentProfile: profile,
+    setProfile,
     readMap,
     initialVisitMap,
     updateLocalTopicLastPost,
@@ -167,6 +168,7 @@ export const useTopicPageCore = ({
     setAuthorStats,
     loadPosts,
     isPageLoading,
+    setIsPageLoading,
     postsLoadError,
     isFetchingPostsRef,
     skipNextLoadForPageRef,

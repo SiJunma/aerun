@@ -19,16 +19,17 @@ import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import MoveTopicsModal from '../components/modals/MoveTopicsModal';
 import ConfirmModal from '../components/common/ConfirmModal';
 import Skeleton from '../components/common/Skeleton';
+import TopicRow from '../components/common/TopicRow';
+import CategoryHeaderSkeleton from '../components/common/CategoryHeaderSkeleton';
 import ErrorCard from '../components/common/ErrorCard';
 import { resolveField } from '../utils/text';
-import { toMillis, unreadFloor } from '../utils/dates';
 import { useToast } from '../contexts/ToastProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 const CategoryPage = () => {
   const { id } = useParams();
   const { t, lang } = useI18n();
-  const { user, profile, readMap, hasPermission, PERMISSIONS, categories, settings, scheduleForumStateRefresh, applyForumState } = useAuth();
+  const { user, hasPermission, PERMISSIONS, categories, settings, scheduleForumStateRefresh, applyForumState } = useAuth();
   const { showToast } = useToast();
   const { setPageTitle } = usePageTitle();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -189,81 +190,66 @@ const CategoryPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id={id}>
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: categoryTitle, active: true }]}
         />
       </nav>
 
       <header id="forum-view-header" className="category-header">
-        <div className="category-header-heading">
-          <h1 className="category-header-title">{categoryTitle}</h1>
-          {!category ? (
-            <Skeleton width={250} height="1rem" className="category-header-skeleton" />
-          ) : resolveField(category.description, lang) && (
-            <div className="category-header-description">
-              {resolveField(category.description, lang)}
+        {!category ? (
+          <CategoryHeaderSkeleton />
+        ) : (
+          <>
+            <div className="category-header-heading">
+              <h1 className="category-header-title">{resolveField(category.title, lang)}</h1>
+              {resolveField(category.description, lang) && (
+                <div className="category-header-description">
+                  {resolveField(category.description, lang)}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="category-header-actions">
-          {loading ? (
-            <Skeleton width={120} height="2.5rem" />
-          ) : (
-            <>
-              {isStaff && (
-                <button
-                  type="button"
-                  className="forum-view-action-btn forum-view-action-btn--secondary"
-                  onClick={() => {
-                    setIsManaging(!isManaging);
-                    setSelectedTopicIds([]);
-                  }}
-                >
-                  <Settings size={18} />
-                  {t(isManaging ? 'forum.done' : 'forum.manage')}
-                </button>
+            <div className="category-header-actions">
+              {loading ? (
+                <Skeleton width={120} height="2.5rem" />
+              ) : (
+                <>
+                  {isStaff && (
+                    <button
+                      type="button"
+                      className="forum-view-action-btn forum-view-action-btn--secondary"
+                      onClick={() => {
+                        setIsManaging(!isManaging);
+                        setSelectedTopicIds([]);
+                      }}
+                    >
+                      <Settings size={18} />
+                      {t(isManaging ? 'forum.done' : 'forum.manage')}
+                    </button>
+                  )}
+                  {hasPermission(PERMISSIONS.CREATE_TOPIC, { category }) && (
+                    <Link
+                      to={`/category/${id}/new-topic`}
+                      className="forum-view-action-btn forum-view-action-btn--primary"
+                    >
+                      {t('forum.create_topic')}
+                    </Link>
+                  )}
+                </>
               )}
-              {hasPermission(PERMISSIONS.CREATE_TOPIC, { category }) && (
-                <Link
-                  to={`/category/${id}/new-topic`}
-                  className="forum-view-action-btn forum-view-action-btn--primary"
-                >
-                  {t('forum.create_topic')}
-                </Link>
-              )}
-            </>
-          )}
-        </div>
+            </div>
+          </>
+        )}
       </header>
 
       <section id="forum-topic-list" className="forum-topic-list">
         {loading ? (
           <>
-            <div className="category-subtitle">
-              <span className="category-col--topic">{t('forum.topic')}</span>
-              <span className="category-col--replies">{t('forum.replies')}</span>
-              <span className="category-col--lastpost">{t('forum.last_post')}</span>
-            </div>
-            <div className="topic-list">
-              {[...Array(5)].map((_, i) => (
-                <article key={i} className="forum-item forum-item--topic forum-skeleton-row">
-                  <div className="forum-info">
-                    <h3 className="forum-title">
-                      <Skeleton width="60%" height="1.1rem" className="forum-skeleton-gap" />
-                      <Skeleton width="30%" height="0.8rem" />
-                    </h3>
-                  </div>
-                  <div className="forum-posts" data-value={0}>
-                    <Skeleton width={30} height="1rem" className="forum-skeleton-stat" />
-                  </div>
-                  <div className="forum-last-post last-post-strip" data-label={t('forum.last_post')}>
-                    <Skeleton width="50%" height="0.9rem" className="forum-skeleton-gap" />
-                    <Skeleton width="80%" height="0.7rem" />
-                  </div>
-                </article>
-              ))}
-            </div>
+            <TopicRow key="s-1" skeleton showCategoryInColumn />
+            <TopicRow key="s-2" skeleton showCategoryInColumn />
+            <TopicRow key="s-3" skeleton showCategoryInColumn />
+            <TopicRow key="s-4" skeleton showCategoryInColumn />
+            <TopicRow key="s-5" skeleton showCategoryInColumn />
           </>
         ) : loadError ? (
           <div className="forum-view-error">
@@ -298,8 +284,10 @@ const CategoryPage = () => {
               {isManaging && (
                 <span className="category-subtitle-check">
                   <input
+                    id="category-topics-select-all"
                     type="checkbox"
-                    className="topic-select-input"
+                    className="ui-form__check topic-select-input"
+                    aria-label={t('admin.users.bulk_select_all')}
                     checked={selectedTopicIds.length === currentTopics.length && currentTopics.length > 0}
                     onChange={selectAll}
                   />
@@ -310,125 +298,30 @@ const CategoryPage = () => {
               {/* <span className="category-col--views">{t('forum.views')}</span> */}
               <span className="category-col--lastpost">{t('forum.last_post')}</span>
             </div>
-            <div className="topic-list">
-              {currentTopics.map(topic => {
-                const stateClasses = [
-                  topic.is_pinned ? 'is-pinned' : '',
-                  topic.is_locked ? 'is-locked' : '',
-                  isManaging ? 'is-managing' : '',
-                ].filter(Boolean).join(' ');
-
-                // Same read-state predicate as MainPage.renderCategoryRows and
-                // TopicRow: a topic is unread only if the server considers it
-                // unread AND this device has not visited it since the last post.
-                // `topic.unread` is stamped server-side by listForumIndexHandler
-                // for category cards; listTopicsHandler (used here) does not
-                // stamp it, so serverUnread is null and we fall back to the
-                // localStorage read-map via isLocallyRead.
-                const lastVisitRaw = readMap[topic.id];
-                const lastVisitValue = lastVisitRaw?.timestamp || lastVisitRaw;
-                const effectiveLastVisitMs = unreadFloor(lastVisitValue, profile?.created_at);
-                const lastPostMs = toMillis(topic.last_post_at);
-                const serverUnread = typeof topic.unread === 'boolean' ? topic.unread : null;
-                const isLocallyRead = effectiveLastVisitMs >= lastPostMs;
-                const isUnreadByServer = serverUnread !== null ? serverUnread : true;
-                const hasUnread = !!user &&
-                  profile?.role !== 'pending' &&
-                  topic.last_post_author_ref?.user_id !== user?.uid &&
-                  isUnreadByServer &&
-                  !isLocallyRead;
-
-                return (
-                  <article
-                    key={topic.id}
-                    className={'forum-item forum-item--topic ' + stateClasses}
-                    id={'topic-' + topic.id}
-                    data-topic-id={topic.id}
-                  >
-                    {isManaging && (
-                      <div className="topic-select">
-                        <input
-                          type="checkbox"
-                          className="topic-select-input"
-                          checked={selectedTopicIds.includes(topic.id)}
-                          onChange={() => toggleSelect(topic.id)}
-                        />
-                      </div>
-                    )}
-                    <div className="forum-info">
-                      <h3 className="forum-title">
-                        {/* State icons sit INLINE with the title, bullet-like —
-                            never on their own line above it. */}
-                        {topic.is_pinned && (
-                          <span className="topic-icon topic-pinned" aria-hidden="true">
-                            <Pin size={14} fill="currentColor" />
-                          </span>
-                        )}
-                        {topic.is_locked && (
-                          <span className="topic-icon topic-locked" aria-hidden="true">
-                            <Lock size={14} />
-                          </span>
-                        )}
-                        <Link
-                          to={'/topic/' + topic.id}
-                          className="cat-link"
-                          title={t('stats.to_first_post')}
-                        >
-                          {topic.title}
-                        </Link>
-                        <TopicMiniPagination topic={topic} />
-                      </h3>
-                      {topic.description && (
-                        <div className="forum-description cat-desc">
-                          {topic.description}
-                        </div>
-                      )}
-                      {/* Creation meta (date · author) under the title,
-                          same as the TopicRow reference render. */}
-                      <div className="topic-author">
-                        <AuthorMeta
-                          date={topic.created_at}
-                          author={topic.author}
-                          showAvatar={false}
-                          lang={lang}
-                        />
-                      </div>
-                      <div className="forum-mobile-stats">
-                        <span className="forum-mobile-stat">
-                          <MessageSquare size={12} />
-                          {' '}
-                          {Math.max(0, (topic.posts_count || 1) - 1)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="forum-posts" data-value={topic.posts_count}>
-                      {topic.posts_count || 0}
-                    </div>
-                    {/* Last post on the category page: timestamp + author only —
-                        the topic title is already in the first column. */}
-                    <div className="forum-last-post last-post-strip" data-label={t('forum.last_post')}>
-                      <LastPostInfo
-                        topicId={topic.id}
-                        lastPostAt={topic.last_post_at}
-                        author={topic.last_post_author_ref}
-                        hasUnread={hasUnread}
-                        lastReadOffset={
-                          readMap[topic.id]?.offset ?? null
-                        }
-                        postsCount={topic.posts_count}
-                        lang={lang}
-                      />
-                    </div>
-                  </article>
-                );
-              })}
+            <div className="topic-list list-enter">
+              {currentTopics.map(topic => (
+                <TopicRow
+                  key={topic.id}
+                  topic={topic}
+                  user={user}
+                  lang={lang}
+                  isManaging={isManaging}
+                  isSelected={selectedTopicIds.includes(topic.id)}
+                  onSelect={toggleSelect}
+                  showCategory={false}
+                  categoryName=""
+                  showCategoryInColumn={false}
+                  skeleton={false}
+                />
+              ))}
             </div>
             {totalPages > 1 && (
-              <nav id="forum-pagination-bottom" className="forum-view-pagination">
+              <nav id="forum-pagination-bottom">
                 <ForumPagination
                   currentPage={currentPage}
                   totalPages={totalPages}
                   onPageChange={handlePageChange}
+                  className="forum-pagination-view forum-pagination-view--card"
                 />
               </nav>
             )}

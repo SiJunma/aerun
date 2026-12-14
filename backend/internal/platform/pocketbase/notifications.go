@@ -343,6 +343,14 @@ func createNotification(txApp core.App, recipientID, senderID, notifType, title 
 	// /api/aerun and gets nothing, which is the correct answer, not a phantom.
 	publishSignal(txApp, realtimeSignalNotificationNew, record.Id, recipientID)
 
+	// Push, best-effort and inside the same transaction. A push that cannot be
+	// queued must not cost the notification itself, so a failure is logged
+	// and the record still returns.
+	if err := maybeEnqueuePushNotification(txApp, recipientID, "push:notification", "push:notification:"+record.Id, pushContentForNotification(title, payload)); err != nil {
+		txApp.Logger().Warn("push enqueue failed",
+			"error", err, "recipient_id", recipientID, "notification_id", record.Id)
+	}
+
 	return record, nil
 }
 
@@ -374,6 +382,106 @@ func notificationPayload(rec *core.Record) map[string]any {
 	}
 }
 
+// notificationSenderDTO is the public sender projection of one notification:
+// the account that caused it, resolved at READ time (never baked into the
+// payload — the same rule forum_authors.go follows for posts and topics, so
+// a renamed member's old notifications name them by their current nickname
+// and avatar instead of a frozen snapshot).
+//
+// The shape mirrors the nested AuthorRef DTO the post/topic projections
+// emit — kind/user_id/display_name/avatar_url/character_id — because the
+// frontend renders authors through ONE component family (ForumAuthorAvatar /
+// ForumAuthorName) fed by that shape. Only the display fields this page
+// needs are filled: nickname + avatar. A notification has no "posted as"
+// voice of its own to resolve a mask from — the payload's author_nickname
+// (post types) carries the as-posted name when the sender wrote under a
+// mask, and the frontend prefers it for the NAME while this DTO supplies
+// the account avatar. System notices (role_change by a staffer, a welcome)
+// still name their human sender through sender_id.
+type notificationSenderDTO struct {
+	Kind        string
+	UserID      string
+	DisplayName string
+	AvatarURL   string
+	Deleted     bool
+}
+
+// resolveNotificationSenders loads the sender projection for a whole page of
+// notifications in ONE query (the loadAuthorDisplays batch), never one per
+// row — an inbox page is up to 100 rows naming a handful of senders.
+func resolveNotificationSenders(app core.App, records []*core.Record) map[string]notificationSenderDTO {
+	ids := make([]string, 0, len(records))
+	for _, rec := range records {
+		if id := rec.GetString("sender_id"); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	displays := loadAuthorDisplays(app, ids)
+
+	out := make(map[string]notificationSenderDTO, len(ids))
+	for _, rec := range records {
+		senderID := rec.GetString("sender_id")
+		if senderID == "" {
+			continue
+		}
+		display, ok := displays[senderID]
+		if !ok {
+			// The account is gone (hard-deleted) or never existed: carry the
+			// id with explicit nulls, like the decorated AuthorRef DTOs, so
+			// the reader renders the placeholder instead of inventing a name.
+			out[senderID] = notificationSenderDTO{Kind: "account", UserID: senderID}
+			continue
+		}
+		out[senderID] = notificationSenderDTO{
+			Kind:        "account",
+			UserID:      senderID,
+			DisplayName: display.Nickname,
+			AvatarURL:   display.AvatarURL,
+			Deleted:     display.IsDeleted,
+		}
+	}
+	return out
+}
+
+func (s notificationSenderDTO) toMap() map[string]any {
+	dto := map[string]any{
+		"kind":         s.Kind,
+		"user_id":      s.UserID,
+		"display_name": s.DisplayName,
+		"character_id": nil,
+	}
+	if s.AvatarURL != "" {
+		dto["avatar_url"] = s.AvatarURL
+	} else {
+		dto["avatar_url"] = nil
+	}
+	if s.Deleted {
+		dto["deleted"] = true
+	}
+	return dto
+}
+
+// withNotificationSenders attaches the resolved sender DTO to each payload
+// map, in place. A record WITHOUT a sender_id (legacy/manual rows) gets an
+// explicit nil sender — the same "no data, no element" rule the AuthorRef
+// projections follow — so the client never has to guess whether the field
+// was simply forgotten.
+func withNotificationSenders(app core.App, records []*core.Record, items []map[string]any) []map[string]any {
+	senders := resolveNotificationSenders(app, records)
+	for i, rec := range records {
+		if i >= len(items) {
+			break
+		}
+		senderID := rec.GetString("sender_id")
+		if senderID == "" {
+			items[i]["sender"] = nil
+			continue
+		}
+		items[i]["sender"] = senders[senderID].toMap()
+	}
+	return items
+}
+
 // listUserNotificationsHandler returns keyset-paginated notifications for the caller.
 func listUserNotificationsHandler(e *core.RequestEvent) error {
 	if e.Auth == nil {
@@ -397,8 +505,13 @@ func listUserNotificationsHandler(e *core.RequestEvent) error {
 	}
 
 	typeFilter := strings.TrimSpace(e.Request.URL.Query().Get("type"))
-	if typeFilter == "quote" {
-		query = query.AndWhere(dbx.In("type", "post_quoted", "post_mentioned", "POST_MENTIONED"))
+	if typeFilter == "topic" {
+		// TopicPage's auto-read loop: quotes, mentions, hide addresses and reactions for one
+		// topic. Reaction notifications carry the same post_id/topic_id
+		// payload, so the scroll-into-view observer marks them read too.
+		query = query.AndWhere(dbx.In("type", "post_quoted", "post_mentioned", "POST_MENTIONED", "post_hide_addressed", "post_reaction"))
+	} else if typeFilter == "quote" {
+		query = query.AndWhere(dbx.In("type", "post_quoted", "post_mentioned", "POST_MENTIONED", "post_hide_addressed"))
 	} else if typeFilter != "" {
 		query = query.AndWhere(dbx.HashExp{"type": typeFilter})
 	}
@@ -439,6 +552,10 @@ func listUserNotificationsHandler(e *core.RequestEvent) error {
 	for i, r := range records {
 		items[i] = notificationPayload(r)
 	}
+	// The sender projection for the whole page in one batch — a card renders
+	// "avatar + nickname" of whoever caused the notification, resolved at
+	// read time like every other author projection (forum_authors.go).
+	items = withNotificationSenders(e.App, records, items)
 
 	var nextCursor string
 	if hasMore && len(records) > 0 {

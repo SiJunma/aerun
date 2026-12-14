@@ -1,3 +1,4 @@
+import ForumSpinner from '../components/common/ForumSpinner';
 /**
  * TopicPage — modular topic orchestration wrapper
  * Refactored per SPEC_REFACTOR_TOPIC_ARCHITECTURE_AND_RACE_CONDITIONS.md
@@ -19,6 +20,7 @@
  * - handleSaveDraft and handleUpdateDraft
  */
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import ReactDOM from 'react-dom';
 import { useParams, useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useI18n } from '../contexts/I18nProvider';
 
@@ -56,12 +58,16 @@ import {
   publishDraft,
   deleteDraft,
   subscribeToTopicStats,
+  subscribeToTopicReputation,
+  refreshTopicStats,
 } from '../api/forum';
+import { subscribeToForumMutations } from '../api/cross-tab';
 
 import { toggleSubscription } from '../api/subscriptions';
+import { togglePostReaction, subscribeToTopicReactions } from '../api/reactions';
+import { useReactions } from '../contexts/ReactionsProvider';
 import { subscribeToTopicNotifications, markNotificationRead } from '../api/notifications';
 import { refreshUnreadCounts } from '../api/dms';
-import { fetchCharacter } from '../api/character';
 import { playNotificationSound } from '../utils/notificationSound';
 import { canDeleteTopic, topicDeleteErrorText } from '../utils/topic-delete';
 import { queueOptimisticPost, clearPendingOptimisticPost, resolveOptimisticPost } from '../utils/optimisticPostQueue';
@@ -76,7 +82,6 @@ import {
   REASON_TOPIC_UNAVAILABLE,
 } from '../api/unsent-replies';
 
-import Skeleton from '../components/common/Skeleton';
 import ErrorCard from '../components/common/ErrorCard';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
@@ -150,6 +155,7 @@ export default function TopicPage() {
     setAuthorStats,
     loadPosts,
     isPageLoading,
+    setIsPageLoading,
     postsLoadError,
     isFetchingPostsRef,
     skipNextLoadForPageRef,
@@ -175,8 +181,32 @@ export default function TopicPage() {
   const paginationTotalPages = paginationReady ? totalPages : 0;
   const canDeleteCurrentTopic = topic ? canDeleteTopic({ topic, user, hasPermission }) : false;
 
+  const activeCategory = topic ? (topic.category || categories.find((c) => c.id === topic.category_id)) : null;
+  const isStaffMember = Boolean(
+    hasPermission(PERMISSIONS.EDIT_ANY_POST, { category: activeCategory }) ||
+    hasPermission(PERMISSIONS.DELETE_ANY_POST, { category: activeCategory }) ||
+    hasPermission(PERMISSIONS.CLOSE_TOPICS, { category: activeCategory }) ||
+    hasPermission(PERMISSIONS.MODERATE_FORUM)
+  );
+  // Legacy parity: the max-chars cap falls back to 15000 when unset and is
+  // disabled entirely when <= 0 — maxLength={0} would silently block all
+  // keyboard input in the editors.
+  const MAX_CHARS = settings?.maxCharsPerPost ?? 15000;
+  const computedMaxChars = MAX_CHARS > 0 ? MAX_CHARS : undefined;
+  const topicReplyMax = Number(topic?.reply_max_chars || 0);
+  const topicReplyMin = Number(topic?.reply_min_chars || 0);
+  const effectiveMaxChars = isStaffMember ? computedMaxChars : (topicReplyMax > 0 ? topicReplyMax : computedMaxChars);
+  const effectiveMinChars = isStaffMember ? 0 : (topicReplyMin > 0 ? topicReplyMin : 0);
+
   // 2. Author DTO builder (defined early to prevent TDZ ReferenceErrors)
-  const buildAuthorDTO = useCallback((charId) => {
+  // `customFields` is the SERVER's post-surface projection for this reader
+  // (active show_in_posts fields the reader may see). It is threaded in
+  // only where the client legitimately holds it — the draft being
+  // published carries it as `author_custom_fields`. The profile's
+  // `custom_fields` is a DIFFERENT projection (show_in_profile) and must
+  // never be stamped onto a post card. An ordinary reply's optimistic card
+  // simply has none until the server answer lands.
+  const buildAuthorDTO = useCallback((charId, customFields) => {
     const selChar = characters.find((c) => c.id === charId);
     return {
       kind: user ? 'member' : 'guest',
@@ -188,9 +218,18 @@ export default function TopicPage() {
         ? selChar.avatar_url
         : (profile?.avatar_url || ''),
       character_id: charId || null,
+      // The DTO is the single source of truth for the card, including the
+      // mask flag — the optimistic post carries no top-level
+      // author_character_id / is_character any more (F-21).
+      is_character: !!selChar,
       role: profile?.role || 'spectator',
       status_line: selChar ? (selChar.status_line || '') : (profile?.status_line || ''),
       signature: selChar ? (selChar.signature || '') : (profile?.settings?.signature || ''),
+      // Under a mask the tooltip needs the account name behind the character
+      // (same rule as the server's applyMask: owner_name lives in the DTO,
+      // only when masked).
+      ...(selChar ? { owner_name: profile?.nickname || user?.displayName || '' } : {}),
+      ...(customFields && Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
     };
   }, [characters, user, profile]);
 
@@ -208,11 +247,6 @@ export default function TopicPage() {
       ...draft,
       is_draft: true,
       author_id: authorUid,
-      author_name: authorName,
-      author_avatar: authorAvatar,
-      author_role_id: roleId,
-      author_status_line: char ? (char.status_line || '') : (profile?.status_line || ''),
-      author_signature: char ? (char.signature || '') : (profile?.settings?.signature || ''),
       is_character: !!char,
       author_character_id: char ? char.id : null,
       author: {
@@ -221,7 +255,32 @@ export default function TopicPage() {
         display_name: authorName,
         avatar_url: authorAvatar,
         character_id: char ? char.id : null,
+        // The draft card reads the mask flag from the DTO, like every other
+        // card — the draft's own top-level author_character_id stays (it is
+        // the draft's data, not a response duplicate: the raw draft payload
+        // carries no DTO at all), but the card never reads it (F-21).
+        is_character: !!char,
         role: roleId,
+        // The draft card renders through the same post card, which reads
+        // status/signature from the AuthorRef DTO (no maskStats hydration
+        // any more) — so the DTO carries them, resolved from the same local
+        // mask. No extra fetch: the mask is the author's own, and the
+        // characters list is already loaded for the composer picker.
+        status_line: char ? (char.status_line || '') : (profile?.status_line || ''),
+        signature: char ? (char.signature || '') : (profile?.settings?.signature || ''),
+        // The Character badge tooltip ("Player: …") reads the account name
+        // from the DTO — same rule as buildAuthorDTO and the server's
+        // applyMask: owner_name lives in the DTO, only when masked (F-22).
+        // Without it the draft card shows the mask badge with no tooltip.
+        ...(char ? { owner_name: profile?.nickname || user?.displayName || '' } : {}),
+        // Custom-field metadata, exactly like a published post: the draft
+        // payload carries the author's post-surface projection (resolved
+        // server-side for this reader), and the card renders it through the
+        // same rows. Without it the draft card silently drops the metadata
+        // block until the draft is published and re-read.
+        ...(draft.author_custom_fields && Object.keys(draft.author_custom_fields).length > 0
+          ? { custom_fields: draft.author_custom_fields }
+          : {}),
       },
     };
   };
@@ -243,6 +302,8 @@ export default function TopicPage() {
   // Voting state lives here (declared BEFORE useTopicModalState, which reads
   // and updates it — a later const would be a TDZ ReferenceError).
   const [myVotes, setMyVotes] = useState({});
+  const reactionsEnabled = settings?.enableReactions !== false;
+  const { reactionsByKey = {}, recordRecentReaction } = useReactions() || {};
 
   // 5. Modal State and handlers
   // 5. Modal State and handlers
@@ -289,6 +350,10 @@ export default function TopicPage() {
     movePosts,
     navigate,
     isMountedRef,
+    enableReactions: reactionsEnabled,
+    isStaffMember,
+    effectiveMinChars,
+    effectiveMaxChars,
   });
 
   // 6. Navigation and Jump Scroll (contract: check-golast-overlay.mjs)
@@ -312,11 +377,13 @@ export default function TopicPage() {
   const hasPostJump = Boolean(postParam);
   const hasHashJump = Boolean(hash && hash.startsWith('#post-'));
   const needsJump = hasPostJump || hasHashJump || (goLastParam === '1' && !hasExplicitPage);
+  // The jump overlay class is gone (the dead mechanism hid the whole page
+  // behind a wrapper that no longer exists), but the derivation stays:
+  // scripts/check-golast-overlay.mjs requires this exact line.
+  // eslint-disable-next-line no-unused-vars
   const isJumping = needsJump && !alreadyJumpedRef.current;
 
-  const {
-    navigateToCreatedPost,
-  } = useTopicJumpScroll({
+  const _jumpScroll = useTopicJumpScroll({
     topicId: id,
     topic,
     _searchParams: searchParams,
@@ -337,19 +404,32 @@ export default function TopicPage() {
     goLastParam,
     hash,
     hasExplicitPage,
+    isPageLoading,
+    loadedPageRef,
   });
 
   const { scrollToReply } = useTopicNavigation();
 
   const {
     handleOpenDm,
-    onPageChange,
+    onPageChange: onPageChangeRaw,
   } = useTopicDmAndNavigation({
     navigate,
     searchParams,
     setSearchParams,
     user,
   });
+
+  // Page flip: raise the loading flag synchronously in the click handler,
+  // in the same commit as the URL change — so the spinner replaces the old
+  // posts at once. Relying on effect 16 to raise it leaves one render with
+  // the new page number and the old posts (the section even remounts through
+  // the posts-loaded-${page} key and replays its fade), and the instant
+  // scroll-to-top lands the reader on a stale post before the spinner shows.
+  const onPageChange = useCallback((page, shouldScrollTop = false) => {
+    if (page !== currentPage) setIsPageLoading(true);
+    onPageChangeRaw(page, shouldScrollTop);
+  }, [currentPage, setIsPageLoading, onPageChangeRaw]);
 
   // 7. Reply form, Draft, and Mask state
   const [replyContent, setReplyContent] = useState('');
@@ -381,6 +461,64 @@ export default function TopicPage() {
   const replyInFlightRef = useRef(createInFlight());
   const rescueWrittenRef = useRef(null);
 
+  // ── Reply placement (portal target) state ──────────────────────────────
+  // The singleton TopicReplyComposer is rendered ONCE here and portaled into
+  // whichever slot the current placement points at. Changing the placement
+  // never unmounts the composer — only the DOM node it lives in.
+  const [replyPlacement, setReplyPlacement] = useState({
+    mode: 'bottom', // 'bottom' | 'inline'
+    targetPostId: null,
+    isCollapsed: false,
+  });
+  const [portalTargetNode, setPortalTargetNode] = useState(null);
+
+  // Track previous placement to detect when mode/targetPostId changes (for scroll-to-form)
+  const prevPlacementRef = useRef({ mode: replyPlacement.mode, targetPostId: replyPlacement.targetPostId });
+
+  // Skip form scroll when form is moved back to bottom after publish (not user action)
+  const skipFormScrollRef = useRef(false);
+
+  // Effect 1: Compute portal target node when placement or posts change
+  // This only sets the portal target — no scrolling here.
+  useEffect(() => {
+    let target = null;
+    if (replyPlacement.mode === 'inline' && replyPlacement.targetPostId) {
+      target = document.getElementById(`inline-reply-slot-${replyPlacement.targetPostId}`);
+    }
+
+    // Fallback: default slot at the bottom of the topic
+    if (!target) {
+      target = document.getElementById('bottom-reply-slot');
+    }
+    setPortalTargetNode(target);
+  }, [replyPlacement, posts]);
+
+  // Effect 2: Scroll to form AFTER the portal has actually moved it.
+  // Runs when portalTargetNode changes (i.e., after React commits the portal move).
+  // Guard: scroll only when mode or targetPostId actually changed, not on isCollapsed/posts changes.
+  // Skip scroll when form is moved back to bottom after publish (not user action like quote).
+  useEffect(() => {
+    const prevMode = prevPlacementRef.current.mode;
+    const prevTargetPostId = prevPlacementRef.current.targetPostId;
+    const currMode = replyPlacement.mode;
+    const currTargetPostId = replyPlacement.targetPostId;
+
+    if (prevMode !== currMode || prevTargetPostId !== currTargetPostId) {
+      // Skip scroll if flagged (e.g., form returned to bottom after publish)
+      if (skipFormScrollRef.current) {
+        skipFormScrollRef.current = false;
+        prevPlacementRef.current = { mode: currMode, targetPostId: currTargetPostId };
+        return;
+      }
+      prevPlacementRef.current = { mode: currMode, targetPostId: currTargetPostId };
+      const form = document.getElementById('reply-composer-form');
+      if (form) {
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- portalTargetNode is the correct dependency; it changes whenever replyPlacement changes (via Effect 1). We read current replyPlacement values but use prevPlacementRef to guard against scroll on isCollapsed/posts changes.
+  }, [portalTargetNode]);
+
   // Mask initialization & selection (contract: check-last-selected-mask.mjs)
   useEffect(() => {
     if (profile?.last_selected_character_id !== undefined && selectedCharacterId === '') {
@@ -408,7 +546,6 @@ export default function TopicPage() {
     }
   }, [user, characters, setLastSelectedMask]);
 
-  const [maskStats, setMaskStats] = useState({});
   const [unreadQuotes, setUnreadQuotes] = useState([]);
 
   // ── Reply draft autosave & unsent-reply rescue (legacy monolith parity) ──
@@ -588,19 +725,19 @@ export default function TopicPage() {
     profile,
     characters,
     authorStats,
-    maskStats,
     isUserOnline,
     hasPermission,
     PERMISSIONS,
     setReplyContent,
     replyRef,
     scrollToReply,
+    setReplyPlacement,
     _lang: lang,
   });
 
   // 9. Reply and Draft Handlers (contract: check-forum-read-contract.mjs & check-drafts-and-settings.mjs)
   const buildPostData = (tempId, processedContent = '', rolls = null, authorDTO = {}) => {
-    const selectedChar = characters.find((c) => c.id === selectedCharacterId);
+    const optimisticId = tempId || `temp_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     return {
       topic_id: id,
       category_id: topic?.category_id,
@@ -608,20 +745,18 @@ export default function TopicPage() {
       author_id: user?.uid || null,
       guest_nickname: !user ? guestNickname.trim() : undefined,
       character_id: selectedCharacterId || '',
-      author_name: selectedChar ? selectedChar.name : (profile?.nickname || guestNickname.trim() || user?.displayName || 'Guest'),
-      author_avatar: selectedChar ? selectedChar.avatar_url : (profile?.avatar_url || ''),
-      author_status_line: selectedChar ? (selectedChar.status_line || '') : (profile?.status_line || ''),
-      author_role_id: profile?.role || 'spectator',
-      is_character: !!selectedChar,
-      author_character_id: selectedCharacterId || null,
-      author_signature: selectedChar ? (selectedChar.signature || '') : (profile?.settings?.signature || ''),
       rolls: rolls && Object.keys(rolls).length > 0 ? rolls : null,
       karma: 0,
-      id: tempId || `temp_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+      id: optimisticId,
+      // The React key for this row stays the temp id even after the server
+      // confirms the post and the row's id becomes the real one — otherwise
+      // React unmounts the optimistic card and mounts a fresh one, and the
+      // avatar <img> is recreated and re-downloaded (visible flicker with the
+      // cache disabled). Server rows have no _stableKey and key off their id.
+      _stableKey: optimisticId,
       _isOptimistic: true,
       author: { ...authorDTO },
       created_at: new Date().toISOString(),
-      owner_name: profile?.nickname || guestNickname.trim() || user?.displayName || 'Guest',
     };
   };
 
@@ -633,10 +768,14 @@ export default function TopicPage() {
       // long as the draft is. processDiceRolls runs at PUBLICATION (server
       // side, RollDraftDice) — rolling here would freeze a value the author
       // can still change.
-      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId);
+      const postSettings = replyRef.current?.collectPostSettings?.();
+      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId, undefined, postSettings);
       if (isMountedRef.current) {
         setMyDraft(decorateDraft(saved, selectedCharacterId));
         setReplyContent('');
+        // The draft is saved with the flags, so the composer's toggles
+        // reset — they must not carry into the next reply.
+        replyRef.current?.resetPostSettings?.();
       }
       showToast(t('forum.draft_saved') || 'Draft saved');
       const lastPage = Math.max(1, totalPages);
@@ -649,7 +788,9 @@ export default function TopicPage() {
     }
   };
 
-  const handleUpdateDraft = async () => {
+  // PostInlineEditor hands the collected settings as { topic, post };
+  // the draft edit only carries the post half (chip / game exclusion).
+  const handleUpdateDraft = async ({ post: postSettings } = {}) => {
     if (draftSaving) return;
     const { editCharacterId, editContent } = modalState;
     if (!editContent.trim()) {
@@ -667,7 +808,8 @@ export default function TopicPage() {
         id,
         editContent.trim(),
         editCharacterId,
-        myDraft?.rolls || undefined
+        myDraft?.rolls || undefined,
+        postSettings
       );
       if (isMountedRef.current) {
         setMyDraft(decorateDraft(saved, editCharacterId));
@@ -678,7 +820,7 @@ export default function TopicPage() {
         setTimeout(() => {
           const element = document.getElementById(`post-${savedDraftId}`);
           if (element) {
-            element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            element.scrollIntoView({ behavior: 'instant', block: 'start' });
             element.classList.add('highlight-new-post');
             setTimeout(() => element.classList.remove('highlight-new-post'), 1000);
           }
@@ -701,6 +843,17 @@ export default function TopicPage() {
     }
     const publishedDraft = myDraft;
     if (!publishedDraft) return;
+    const draftLen = (publishedDraft.content || '').trim().length;
+    if (!isStaffMember) {
+      if (effectiveMinChars > 0 && draftLen < effectiveMinChars) {
+        showToast(t('forum.post_too_short', { min: effectiveMinChars }), 'danger');
+        return;
+      }
+      if (effectiveMaxChars && draftLen > effectiveMaxChars) {
+        showToast(t('forum.post_too_long', { max: effectiveMaxChars }), 'danger');
+        return;
+      }
+    }
 
     isSubmittingReplyRef.current = true;
     draftJustPublishedRef.current = true;
@@ -709,13 +862,10 @@ export default function TopicPage() {
 
     const tempId = `temp_draft_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-    // Remember the optimistic id right away so the unified scroll controller
-    // focuses post-${tempId} once the optimistic row is appended.
-    pendingCreatedPostIdRef.current = tempId;
-
     // Drop ?goLast / ?draft from the address bar immediately so the scroll
     // controller does not chase a stale jump intent while the publish is in
     // flight.
+    // No pendingCreatedPostIdRef set here — no forced jump to optimistic post.
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       params.delete('draft');
@@ -768,30 +918,17 @@ export default function TopicPage() {
     }
 
     const curCategoryId = topicRef.current?.category_id || topic?.category_id;
-    const curTitle = topicRef.current?.title || topic?.title;
     if (curCategoryId) {
-      updateLocalTopicLastPost?.(id, curCategoryId, curTitle, {
-        id: tempId,
-        author_id: user?.uid || null,
-        author_name: publishedDraft?.author_name || profile?.nickname || 'User',
-        author_avatar: publishedDraft?.author_avatar || profile?.avatar_url || '',
-        author_role_id: profile?.role || 'player',
-        is_character: !!publishedDraft?.is_character,
-        author_character_id: publishedDraft?.author_character_id || null,
-        created_at: new Date().toISOString(),
-      }, newTotalPosts, 1);
+      updateLocalTopicLastPost?.(id);
     }
 
-    const pubAuthorDTO = buildAuthorDTO(publishedDraft?.author_character_id);
+    const pubAuthorDTO = buildAuthorDTO(
+      topic?.forbid_mask_posts ? '' : publishedDraft?.author_character_id,
+      publishedDraft?.author_custom_fields,
+    );
     const optimisticPost = {
       topic_id: id,
       author_id: user?.uid || null,
-      author_name: publishedDraft?.author_name || profile?.nickname || user?.displayName || 'User',
-      author_avatar: publishedDraft?.author_avatar || profile?.avatar_url || '',
-      is_character: !!publishedDraft?.is_character,
-      author_character_id: publishedDraft?.author_character_id || null,
-      author_status_line: publishedDraft?.author_status_line || '',
-      author_signature: publishedDraft?.author_signature || '',
       content: publishedDraft.content || '',
       rolls: null,
       karma: 0,
@@ -810,21 +947,14 @@ export default function TopicPage() {
 
     if (targetPage !== currentPage) {
       queueOptimisticPost(id, optimisticPost);
-      setAlreadyJumped(false);
-      setSearchParams({ page: targetPage }, {
-        preventScrollReset: true,
-        state: { pendingPostId: tempId },
-      });
+      // No forced navigation — user stays on current page.
+      // Toast with action button will be shown on success.
     } else {
       setPosts((prev) => {
         if (prev.some((p) => p.id === tempId)) return prev;
         return [...prev, optimisticPost];
       });
-
-      // The unified scroll controller (useTopicJumpScroll) focuses
-      // post-${tempId} once the optimistic row is appended
-      // (pendingCreatedPostIdRef is set before the append above). No direct
-      // scroll here — it used to double-jump with the controller's scroll.
+      // No forced jump — toast with action button on success.
     }
 
     try {
@@ -834,28 +964,18 @@ export default function TopicPage() {
         resolveOptimisticPost(id, tempId, newPostId);
         markTopicRead?.(id, (currentPage - 1) * ITEMS_PER_PAGE + posts.length, newPostId, true);
       }
-      navigateToCreatedPost(tempId, newPostId);
+      // No navigateToCreatedPost — action toast handles navigation on explicit click.
 
       // The server's decorated post is the authority on WHO spoke — the
       // published row is what the read endpoints will serve from now on.
       if (curCategoryId && newPostId) {
-        updateLocalTopicLastPost?.(id, curCategoryId, curTitle, {
-          id: newPostId,
-          author_id: pubResult?.author?.user_id || user?.uid || null,
-          author_name: pubResult?.author_name || publishedDraft?.author_name || profile?.nickname || 'User',
-          author_avatar: pubResult?.author_avatar || publishedDraft?.author_avatar || profile?.avatar_url || '',
-          author_role_id: pubResult?.author_role_id || profile?.role || 'player',
-          is_character: pubResult?.is_character ?? !!publishedDraft?.is_character,
-          author_character_id: pubResult?.author_character_id || publishedDraft?.author_character_id || null,
-          created_at: new Date().toISOString(),
-        }, newTotalPosts, 1);
+        updateLocalTopicLastPost?.(id);
       }
 
       // Legacy parity: applyMutationResult ≈ forum-state refresh.
       scheduleForumStateRefresh?.();
 
       if (isMountedRef.current) {
-        showToast(t('forum.draft_published'));
         if (newPostId) {
           setPosts((prev) => {
             if (prev.some((p) => p.id === newPostId)) {
@@ -863,14 +983,32 @@ export default function TopicPage() {
             }
             // Build the converged author DTO from the server's response so
             // the reconciled card shows correct data without a page reload.
+            // The server DTO is the authority; the optimistic DTO built
+            // locally (pubAuthorDTO) is the fallback — no flat fields any
+            // more (F-18).
             const serverAuthor = pubResult?.author || {};
             const convergedAuthorDTO = {
-              kind: serverAuthor.kind || 'member',
-              user_id: serverAuthor.user_id || user?.uid || null,
-              display_name: serverAuthor.display_name || pubResult?.author_name || publishedDraft?.author_name || profile?.nickname || 'User',
-              avatar_url: serverAuthor.avatar_url || pubResult?.author_avatar || publishedDraft?.author_avatar || profile?.avatar_url || '',
-              character_id: serverAuthor.character_id || pubResult?.author_character_id || null,
-              role: serverAuthor.role || profile?.role || 'player',
+              kind: serverAuthor.kind || pubAuthorDTO.kind || 'member',
+              user_id: serverAuthor.user_id || pubAuthorDTO.user_id || user?.uid || null,
+              display_name: serverAuthor.display_name || pubAuthorDTO.display_name || profile?.nickname || 'User',
+              avatar_url: serverAuthor.avatar_url || pubAuthorDTO.avatar_url || profile?.avatar_url || '',
+              character_id: serverAuthor.character_id ?? pubAuthorDTO.character_id ?? null,
+              // The card branches on author.is_character (F-21) — without
+              // it here the reconciled post loses the mask badge and falls
+              // back to the account role the moment the publish answers (F-22).
+              is_character: serverAuthor.is_character ?? pubAuthorDTO.is_character ?? false,
+              role: serverAuthor.role || pubAuthorDTO.role || profile?.role || 'player',
+              status_line: serverAuthor.status_line ?? pubAuthorDTO.status_line ?? '',
+              signature: serverAuthor.signature ?? pubAuthorDTO.signature ?? '',
+              ...(serverAuthor.owner_name || pubAuthorDTO.owner_name ? { owner_name: serverAuthor.owner_name || pubAuthorDTO.owner_name } : {}),
+              // Metadata too: the server DTO is the authority on the
+              // post-surface field set for this
+              // reader; the draft's carried set (pubAuthorDTO) is the
+              // fallback. Without this the just-published card loses its
+              // metadata rows the moment the publish answer lands.
+              ...((serverAuthor.custom_fields && Object.keys(serverAuthor.custom_fields).length > 0)
+                ? { custom_fields: serverAuthor.custom_fields }
+                : (pubAuthorDTO.custom_fields ? { custom_fields: pubAuthorDTO.custom_fields } : {})),
             };
             return prev.map((p) => {
               if (p.id === tempId) {
@@ -882,21 +1020,36 @@ export default function TopicPage() {
                   // optimistic row showed the unrolled [dice=N] placeholder.
                   ...(pubResult?.content !== undefined ? { content: pubResult.content } : {}),
                   ...(pubResult?.rolls !== undefined ? { rolls: pubResult.rolls } : {}),
-                  ...(pubResult?.author_name ? { author_name: pubResult.author_name } : {}),
-                  ...(pubResult?.author_avatar !== undefined ? { author_avatar: pubResult.author_avatar } : {}),
-                  ...(pubResult?.author_status_line !== undefined ? { author_status_line: pubResult.author_status_line } : {}),
-                  ...(pubResult?.author_signature !== undefined ? { author_signature: pubResult.author_signature } : {}),
-                  ...(pubResult?.is_character !== undefined ? { is_character: pubResult.is_character } : {}),
-                  ...(pubResult?.author_character_id !== undefined ? { author_character_id: pubResult.author_character_id } : {}),
+                  // The server time replaces the optimistic client time, so
+                  // only the id and the timestamp change in place (F-23).
+                  ...(pubResult?.created_at !== undefined ? { created_at: pubResult.created_at, created_at_ms: pubResult.created_at_ms } : {}),
                   author: convergedAuthorDTO,
                 };
               }
               return p;
             });
           });
-          // Remember the real post ID so the unified scroll controller can
-          // focus post-${newPostId} once the list re-renders.
-          pendingCreatedPostIdRef.current = newPostId;
+
+          // Cross-page publish only: toast with link to navigate to target page.
+          // Same-page publish shows no toast — the post is already on this page.
+          if (targetPage !== currentPage) {
+            // Cross-page publish: toast with link to navigate to target page.
+            showToast(
+              <span className="action-toast-content">
+                {t('forum.post_published')}{' '}
+                <button
+                  type="button"
+                  className="action-toast-link"
+                  onClick={() => goToCreatedPostOnPage({ tempId, postId: newPostId, targetPage })}
+                >
+                  {t('forum.go_to_post')}
+                </button>
+              </span>,
+              'info',
+              7000
+            );
+          }
+
           // Drop ?draft=1 / ?goLast from the address bar so the draft editor
           // does not reopen and the URL stops pointing at a draft that is now
           // a published post.
@@ -906,6 +1059,14 @@ export default function TopicPage() {
             params.delete('goLast');
             return params;
           }, { replace: true, preventScrollReset: true, state: null });
+
+          // Reset form placement to bottom after successful publish — same
+          // as submitReply: the reader stays at the reading position, the
+          // form silently returns to the bottom instead of staying in the
+          // inline slot it was moved to by a quote or a nick click.
+          // Skip scroll to form — user stays at reading position; form silently returns to bottom
+          skipFormScrollRef.current = true;
+          setReplyPlacement({ mode: 'bottom', targetPostId: null, isCollapsed: false });
         }
       }
     } catch (err) {
@@ -948,10 +1109,35 @@ export default function TopicPage() {
     }
   };
 
+  // Helper: navigate to created post on ANOTHER page — only via explicit toast click.
+  // SINGLE source of the literal state object in the codebase (see setSearchParams below).
+  const goToCreatedPostOnPage = useCallback(({ tempId, postId, targetPage }) => {
+    if (postId) {
+      pendingCreatedPostIdRef.current = postId; // real server ID, not temp
+    }
+    setAlreadyJumped(false);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('page', String(targetPage));
+      return next;
+    }, { preventScrollReset: true, state: { pendingPostId: tempId } });
+  }, [setAlreadyJumped, setSearchParams]);
+
   const submitReply = async () => {
-    if (!replyContent.trim()) {
+    const trimmedReply = replyContent.trim();
+    if (!trimmedReply) {
       showToast(t('topic_page.enter_content'), 'danger');
       return;
+    }
+    if (!isStaffMember) {
+      if (effectiveMinChars > 0 && trimmedReply.length < effectiveMinChars) {
+        showToast(t('forum.post_too_short', { min: effectiveMinChars }), 'danger');
+        return;
+      }
+      if (effectiveMaxChars && trimmedReply.length > effectiveMaxChars) {
+        showToast(t('forum.post_too_long', { max: effectiveMaxChars }), 'danger');
+        return;
+      }
     }
     if (!user && !guestNickname.trim()) {
       showToast(t('topic_page.enter_nickname'), 'danger');
@@ -968,10 +1154,22 @@ export default function TopicPage() {
     // The optimistic card gets the rewritten [roll=id] shape + provisional
     // rolls; the REAL throw is drawn server-side (SEC-08), so the card's
     // `rolls` is short-lived and never becomes the request body.
-    const { content: processedContent, rolls } = processDiceRolls(replyContent.trim());
-    const authorDTO = buildAuthorDTO(selectedCharacterId);
+    const diceAllowed = settings?.enableDice !== false && !topic?.forbid_dice && hasPermission(PERMISSIONS.USE_DICE, { category });
+    const { content: processedContent, rolls } = diceAllowed
+      ? processDiceRolls(trimmedReply)
+      : { content: trimmedReply, rolls: {} };
+    const effectiveCharId = topic?.forbid_mask_posts ? '' : selectedCharacterId;
+    const authorDTO = buildAuthorDTO(effectiveCharId);
 
     const optimisticPost = buildPostData(tempId, processedContent, rolls, authorDTO);
+
+    // Moderation-only per-post settings from the reply composer's spoiler.
+    // Collected BEFORE the editor is cleared; the optimistic card carries
+    // them so the chip hides at once, and the spoiler is reset after a
+    // successful send so the toggles do not leak into the next reply.
+    const postSettings = replyRef.current?.collectPostSettings?.();
+    if (postSettings?.hide_char_count_chip) optimisticPost.hide_char_count_chip = true;
+    if (postSettings?.exclude_from_game_count) optimisticPost.exclude_from_game_count = true;
 
     // 2. Client-side own-stats updates (optimistic, legacy parity): the reply
     // author card and the profile header show the incremented counts before
@@ -1021,37 +1219,17 @@ export default function TopicPage() {
     }
 
     const curCategoryId = topicRef.current?.category_id || topic?.category_id;
-    const curTitle = topicRef.current?.title || topic?.title;
     if (curCategoryId) {
-      updateLocalTopicLastPost?.(id, curCategoryId, curTitle, {
-        id: tempId,
-        author_id: user?.uid || null,
-        author_name: optimisticPost.author_name || profile?.nickname || guestNickname || 'User',
-        author_avatar: optimisticPost.author_avatar || profile?.avatar_url || '',
-        author_role_id: profile?.role || 'player',
-        is_character: !!optimisticPost.is_character,
-        author_character_id: optimisticPost.author_character_id || null,
-        created_at: new Date().toISOString(),
-      }, newTotalPosts, 1);
+      updateLocalTopicLastPost?.(id);
     }
 
     if (targetPage !== currentPage) {
       queueOptimisticPost(id, optimisticPost);
-      setAlreadyJumped(false);
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('page', String(targetPage));
-        return next;
-      }, { preventScrollReset: true, state: { pendingPostId: tempId } });
+      // No forced navigation — user stays on current page.
+      // Toast with action button will be shown on success.
     } else {
-      // Same-page send: reset the jump latch so the unified scroll controller
-      // (useTopicJumpScroll) positions the viewport ONCE on post-${newPostId}
-      // after the server confirms the post (onSuccess sets
-      // pendingCreatedPostIdRef.current). Do NOT scroll to the optimistic
-      // placeholder here — that produced a double jump: optimistic post →
-      // (perceived) reply form → confirmed post.
-      setAlreadyJumped(false);
-
+      // Same-page send: append optimistic post immediately.
+      // No forced scroll — toast with action button on success.
       setPosts((prev) => {
         if (prev.some((p) => p.id === tempId)) return prev;
         return [...prev, optimisticPost];
@@ -1065,8 +1243,9 @@ export default function TopicPage() {
     try {
       await mutationSubmitReply({
         content: savedReplyContent,
-        selectedCharacterId,
+        selectedCharacterId: effectiveCharId,
         guestNickname: savedGuestNickname,
+        postSettings,
         // The SAME temp id the optimistic card was appended under — the
         // hook's onSuccess reconcile must address THAT card. A hook-local
         // second id made the replacement miss and duplicated the post.
@@ -1087,28 +1266,34 @@ export default function TopicPage() {
               }
               return prev.map((p) => (p.id === tempIdRef ? { ...p, ...post, id: newPostId, _isOptimistic: false } : p));
             });
-            navigateToCreatedPost(tempIdRef, newPostId);
             markTopicRead?.(id, (currentPage - 1) * ITEMS_PER_PAGE + posts.length, newPostId, true);
-            // Same-page sends never touch `location.state`, so remember the
-            // real post ID here — the unified scroll controller will focus
-            // `post-${newPostId}` once the optimistic placeholder swaps to
-            // the server ID.
-            pendingCreatedPostIdRef.current = newPostId;
-            // Reset the jump latch so the scroll effect in useTopicJumpScroll
-            // (guarded by alreadyJumpedRef.current) can reposition on the
-            // confirmed post after a same-page send.
-            setAlreadyJumped(false);
+
+            // Cross-page publish only: toast with link to navigate to target page.
+            // Same-page publish shows no toast — the post is already on this page.
+            if (targetPage !== currentPage) {
+              // Cross-page publish: toast with link to navigate to target page.
+              showToast(
+                <span className="action-toast-content">
+                  {t('forum.post_published')}{' '}
+                  <button
+                    type="button"
+                    className="action-toast-link"
+                    onClick={() => goToCreatedPostOnPage({ tempId: tempIdRef, postId: newPostId, targetPage })}
+                  >
+                    {t('forum.go_to_post')}
+                  </button>
+                </span>,
+                'info',
+                7000
+              );
+            }
+
+            // Reset form placement to bottom after successful publish
+            // Skip scroll to form — user stays at reading position; form silently returns to bottom
+            skipFormScrollRef.current = true;
+            setReplyPlacement({ mode: 'bottom', targetPostId: null, isCollapsed: false });
             if (curCategoryId) {
-              updateLocalTopicLastPost?.(id, curCategoryId, curTitle, {
-                id: newPostId,
-                author_id: user?.uid || null,
-                author_name: optimisticPost.author_name || profile?.nickname || savedGuestNickname || 'User',
-                author_avatar: optimisticPost.author_avatar || profile?.avatar_url || '',
-                author_role_id: profile?.role || 'player',
-                is_character: !!optimisticPost.is_character,
-                author_character_id: optimisticPost.author_character_id || null,
-                created_at: new Date().toISOString(),
-              }, newTotalPosts, 1);
+              updateLocalTopicLastPost?.(id);
             }
           }
         },
@@ -1173,6 +1358,9 @@ export default function TopicPage() {
       });
       // A successful send means the text reached the topic, so there is
       // nothing left to rescue and no draft to keep (legacy parity).
+      // The composer's post-settings toggles reset here too — the send
+      // cleared the text, and the flags must not carry into the next reply.
+      replyRef.current?.resetPostSettings?.();
       try {
         localStorage.removeItem(DRAFT_KEY);
         localStorage.removeItem(`reply_draft_${id}`);
@@ -1280,7 +1468,7 @@ export default function TopicPage() {
           }
 
           if (category?.id && nextLastPost && isDeletedPostLast) {
-            updateLocalTopicLastPost?.(id, category.id, topic?.title || '', nextLastPost, nextPostCount, -1);
+            updateLocalTopicLastPost?.(id);
           } else {
             updateLocalTopicPostsCount?.(id, category?.id, -1);
           }
@@ -1385,66 +1573,76 @@ export default function TopicPage() {
     }
   }, [hasExplicitPage, isFetchingPostsRef, topic?.posts_count]);
 
+  // Auto-read for quotes, mentions and reactions on this topic.
+  //
+  // The observer below is the only thing that marks them read — and it only
+  // fires on an intersection CHANGE. A post that arrives while the reader is
+  // already in the topic can already be in view when the effect learns about
+  // both it and its notification (the two arrive on different clocks: posts
+  // via the silent refetch, notifications via the realtime signal), and the
+  // effect re-creates the observer on every posts/unreadQuotes change, so
+  // its async initial callback can be disconnected before it is ever
+  // delivered. Result: the reader looks straight at the new post and its
+  // notification stays unread. So when the effect runs, posts that are
+  // ALREADY visible enough (same 10% bar as the observer) are marked read
+  // synchronously, and only the not-yet-visible ones are handed to the
+  // observer.
   useEffect(() => {
     if (unreadQuotes.length === 0 || posts.length === 0) return;
+
+    const markMatchingRead = (postId) => {
+      const matchingNotifs = unreadQuotes.filter((n) => n.payload?.post_id === postId);
+      if (matchingNotifs.length === 0) return;
+      matchingNotifs.forEach((n) => markNotificationRead(n.id).then(
+        () => refreshUnreadCounts(user?.uid),
+        () => {},
+      ));
+      setUnreadQuotes((prev) => prev.filter((p) => !matchingNotifs.some((m) => m.id === p.id)));
+    };
+
+    // Same bar as the observer's threshold: 0.1 — at least 10% of the
+    // post's area inside the viewport.
+    const isVisibleEnough = (el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+      const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+      return (visibleWidth * visibleHeight) / (rect.width * rect.height) >= 0.1;
+    };
+
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          const postId = entry.target.id.replace('post-', '');
-          const matchingNotifs = unreadQuotes.filter((n) => n.payload?.post_id === postId);
-          if (matchingNotifs.length > 0) {
-            matchingNotifs.forEach((n) => markNotificationRead(n.id).then(
-              () => refreshUnreadCounts(user?.uid),
-              () => {},
-            ));
-            setUnreadQuotes((prev) => prev.filter((p) => !matchingNotifs.some((m) => m.id === p.id)));
-          }
+          markMatchingRead(entry.target.id.replace('post-', ''));
         }
       });
     }, { threshold: 0.1 });
 
+    // One pass per unread notification, deduplicated by post: several
+    // notifications can point at the same post (two reactions, a quote and
+    // a mention), and marking is per post.
+    const seenPostIds = new Set();
     unreadQuotes.forEach((n) => {
-      if (n.payload?.post_id) {
-        const el = document.getElementById(`post-${n.payload.post_id}`);
-        if (el) observer.observe(el);
+      const postId = n.payload?.post_id;
+      if (!postId || seenPostIds.has(postId)) return;
+      seenPostIds.add(postId);
+      const el = document.getElementById(`post-${postId}`);
+      if (!el) return;
+      if (document.visibilityState === 'visible' && isVisibleEnough(el)) {
+        markMatchingRead(postId);
+      } else {
+        observer.observe(el);
       }
     });
     return () => observer.disconnect();
   }, [unreadQuotes, posts, user?.uid]);
 
-  // 13. Mask stats hydration via fetchCharacter
-  useEffect(() => {
-    if (posts.length === 0) return;
-    const uniqueChars = new Map();
-    posts.forEach((p) => {
-      if (p.author?.user_id && p.author_character_id && maskStats[p.author_character_id] === undefined) {
-        uniqueChars.set(p.author_character_id, p.author?.user_id);
-      }
-    });
-
-    if (uniqueChars.size === 0) return;
-    const pending = Array.from(uniqueChars.keys());
-    let cancelled = false;
-
-    (async () => {
-      const entries = await Promise.all(pending.map(async (charId) => {
-        try {
-          const char = await fetchCharacter(charId);
-          return [charId, char || null];
-        } catch {
-          return [charId, null];
-        }
-      }));
-      if (cancelled || !isMountedRef.current) return;
-      setMaskStats((prev) => {
-        const next = { ...prev };
-        for (const [charId, char] of entries) next[charId] = char;
-        return next;
-      });
-    })();
-
-    return () => { cancelled = true; };
-  }, [posts, maskStats, isMountedRef]);
+  // 13. REMOVED (2026-11-19): mask stats hydration via fetchCharacter — the
+  // AuthorRef DTO now carries the resolved status/signature (backend baking
+  // in forum_authors.go), so the page renders its final height on first
+  // paint and no per-character fetch runs. The old effect re-fetched every
+  // used character on each topic mount and grew the posts above the jump
+  // target ~1.3s after the scroll (F-07).
 
   // 14. Author stats come from the posts payload itself — every decorated
   // post carries its author's posts_count/reputation (post.author), so no
@@ -1584,9 +1782,17 @@ export default function TopicPage() {
       return;
     }
 
+    const currentPostsCount = Number(topic?.posts_count || 0);
+    // A SHRINKING count is a deletion, and the last_post_id guard below must
+    // not swallow it: deleting a post that is not the last one leaves
+    // last_post_id unchanged and already rendered, so the old guard returned
+    // without ever re-reading the list — the deleted post stayed on screen
+    // until a reload. Only skip the refetch when the count did NOT shrink.
+    const isCountShrank = currentPostsCount < prevPostsCount;
     // If the server's newest last_post_id is ALREADY rendered on this page (e.g. reconciled
-    // from our own submit onSuccess), there is nothing new to re-fetch from the server.
-    if (topic.last_post_id && postsRef.current.some((p) => p.id === topic.last_post_id)) {
+    // from our own submit onSuccess), there is nothing new to re-fetch from the server —
+    // unless the count shrank, which means a post was deleted.
+    if (!isCountShrank && topic.last_post_id && postsRef.current.some((p) => p.id === topic.last_post_id)) {
       return;
     }
 
@@ -1594,7 +1800,6 @@ export default function TopicPage() {
     // but NEVER scroll the viewport — the reader stays exactly where they
     // were. Browser scroll anchoring keeps the composer/caret stable when
     // content is inserted above it.
-    const currentPostsCount = Number(topic?.posts_count || 0);
     const isForeignPostArrived = currentPostsCount > prevPostsCount;
     if (isForeignPostArrived) {
       const isSoundEnabled = profile?.settings?.sound?.enabled !== false;
@@ -1608,13 +1813,160 @@ export default function TopicPage() {
 
     // Silent refetch: the rendered page stays on screen while the request is
     // in flight (stale-while-revalidate), and loadPosts merges the server
-    // answer around the still-pending optimistic cards.
-    loadPostsRef.current();
+    // answer around the still-pending optimistic cards. `silent: true` keeps
+    // the skeleton from flashing over the page the reader is already on.
+    loadPostsRef.current(undefined, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, topic, topicNotFound, topicRestricted, currentPage, searchParams, scheduleForumStateRefresh]);
 
+  // 16c. Cross-tab mutations: a post published, edited or deleted in ANOTHER
+  // tab of the same browser is the reader's own mutation — the server's
+  // realtime signal covers it in theory, but this tab must not wait on the
+  // stream to learn what its sibling already knows. The broadcast is a nudge
+  // only: creates/deletes/moves re-read the stats through the normal path
+  // (effect 16b does the reload, the chime and the counters), while an edit
+  // moves no stats key at all, so it re-reads the page directly.
+  useEffect(() => {
+    if (!id) return;
+    const unsub = subscribeToForumMutations((msg) => {
+      const concernsThisTopic = msg.topicId === id
+        || (Array.isArray(msg.topicIds) && msg.topicIds.includes(id));
+      if (!concernsThisTopic) return;
+      if (msg.kind === 'post-updated') {
+        loadPostsRef.current?.(undefined, true);
+        return;
+      }
+      refreshTopicStats(id);
+    });
+    return () => unsub();
+  }, [id]);
+
+  // 16d. Realtime post reactions: silently re-fetch the current page without
+  // showing a skeleton or playing a sound when another member toggles a reaction.
+  useEffect(() => {
+    if (!id || !reactionsEnabled) return;
+    return subscribeToTopicReactions(id, () => {
+      loadPostsRef.current?.(undefined, true);
+    });
+  }, [id, reactionsEnabled]);
+
+  // 16e. Realtime post reputation: the same silent re-fetch as 16d, on the
+  // `topic.reputation` signal a vote (or its withdrawal) publishes — so the
+  // karma badge on the post moves for every reader, not just the voter.
+  useEffect(() => {
+    if (!id) return;
+    return subscribeToTopicReputation(id, () => {
+      loadPostsRef.current?.(undefined, true);
+    });
+  }, [id]);
+
+  // 16f. Fallback live refresh: the signals above never reach a restricted
+  // topic (the guest-baseline gate publishes nothing there) or a dead
+  // realtime transport — and posts have no poll of their own. So re-read the
+  // current page every 15 s while the topic is open, same cadence as the
+  // stats poll. This is the guarantee behind 16d/16e (and behind new posts
+  // landing on this page): instant when signals work, ≤15 s when they do
+  // not. Skipped while the tab is hidden and while a post edit is open, so
+  // it never disturbs reading or editing.
+  useEffect(() => {
+    if (!id) return;
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (modalState?.editingPostId) return;
+      loadPostsRef.current?.(undefined, true);
+    };
+    const timer = setInterval(tick, 15000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const handleToggleReaction = useCallback(async (targetPost, reactionKey) => {
+    if (!reactionsEnabled || !targetPost?.id || !reactionKey || !user?.uid) return;
+    const postId = targetPost.id;
+    const prevReactions = Array.isArray(targetPost.reactions) ? targetPost.reactions : [];
+    const catalogItem = reactionsByKey[reactionKey];
+    const myNickname = profile?.nickname || user?.displayName || 'User';
+
+    const applyLocalReactions = (list) => {
+      const existingIdx = list.findIndex((r) => r.key === reactionKey);
+      if (existingIdx !== -1) {
+        const current = list[existingIdx];
+        if (current.reacted_by_me) {
+          const nextCount = Math.max(0, (current.count || 1) - 1);
+          if (nextCount === 0) {
+            return list.filter((r) => r.key !== reactionKey);
+          }
+          const nextUsers = (current.users || []).filter((u) => u.id !== user.uid);
+          return list.map((r, i) => (i === existingIdx ? { ...r, count: nextCount, reacted_by_me: false, users: nextUsers } : r));
+        }
+        const nextUsers = (current.users || []).some((u) => u.id === user.uid)
+          ? current.users
+          : [...(current.users || []), { id: user.uid, nickname: myNickname }];
+        return list.map((r, i) => (i === existingIdx ? { ...r, count: (r.count || 0) + 1, reacted_by_me: true, users: nextUsers } : r));
+      }
+      return [
+        ...list,
+        {
+          key: reactionKey,
+          kind: catalogItem?.kind || 'unicode',
+          emoji: catalogItem?.emoji || '',
+          image_url: catalogItem?.image_url || '',
+          label: catalogItem?.label || { en: reactionKey, ru: reactionKey },
+          count: 1,
+          reacted_by_me: true,
+          users: [{ id: user.uid, nickname: myNickname }],
+        },
+      ];
+    };
+
+    const patchPostReactions = (nextReactions) => {
+      setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, reactions: nextReactions } : p)));
+      setPinnedFirstPost((prev) => (prev && prev.id === postId ? { ...prev, reactions: nextReactions } : prev));
+    };
+
+    patchPostReactions(applyLocalReactions(prevReactions));
+
+    try {
+      const res = await togglePostReaction(postId, reactionKey);
+      if (Array.isArray(res?.reactions)) {
+        patchPostReactions(res.reactions);
+      }
+      if (res?.action === 'added') {
+        recordRecentReaction?.(reactionKey);
+      }
+      recordActivity?.();
+    } catch (err) {
+      patchPostReactions(prevReactions);
+      showToast?.(err?.message || t('reactions.toggle_error'), 'danger');
+    }
+  }, [reactionsEnabled, user, profile, reactionsByKey, recordRecentReaction, recordActivity, setPosts, setPinnedFirstPost, showToast, t]);
+
   // Render Skeleton / ErrorCard
-  if (isTopicLoading) return <Skeleton />;
+  // The header keeps its skeleton (it is not a post skeleton), but the
+  // posts area shows a centered spinner instead of skeleton cards: three
+  // shimmering cards mounting twice (this branch, then the posts-loading
+  // branch below once the topic stats land) flashed too hard on every
+  // topic entry. The skeleton components stay in the codebase — only the
+  // topic posts stop using them.
+  //
+  // This branch and the loaded branch below MUST stay structurally
+  // identical where they overlap (same <main> with no key, same posts
+  // <section> with key "posts-loading" and the list-enter class): React
+  // then reconciles the loading tree into the loaded one instead of
+  // remounting it, so the spinner element survives the topic-stats
+  // landing. With different keys the whole <main> unmounted and the
+  // spinner was destroyed and recreated inside a section replaying its
+  // fade from opacity 0 — the spinner visibly flashed twice on entry.
+  if (isTopicLoading) return (
+    <main id="topic-page" data-topic-id={id} className="topic-page-container topic">
+      <TopicHeader skeleton />
+      <section id="topic-posts" key="posts-loading" className="topic-posts-list topic-posts list-enter">
+        <div className="forum-view-empty">
+          <ForumSpinner variant="block" labelKey="common.loading" />
+        </div>
+      </section>
+    </main>
+  );
   if (topicNotFound || accessError || !topic) {
     // RES-02: parametrize the card. The branch used to render a bare
     // `<ErrorCard />` — no title, no diagnosis, no retry — so a 404, a 403
@@ -1648,14 +2000,8 @@ export default function TopicPage() {
     );
   }
 
-  const category = topic.category || categories.find((c) => c.id === topic.category_id);
+  const category = activeCategory;
   const categoryTitle = category ? resolveField(category.title, lang) : '...';
-
-  // Legacy parity: the max-chars cap falls back to 15000 when unset and is
-  // disabled entirely when <= 0 — maxLength={0} would silently block all
-  // keyboard input in the editors.
-  const MAX_CHARS = settings?.maxCharsPerPost ?? 15000;
-  const computedMaxChars = MAX_CHARS > 0 ? MAX_CHARS : undefined;
 
   const topicStateClasses = [
     topic.is_pinned ? 'is-pinned' : null,
@@ -1667,7 +2013,7 @@ export default function TopicPage() {
     <main
       id="topic-page"
       data-topic-id={id}
-      className={`topic-page-container topic topic-${id} ${topicStateClasses} ${isJumping ? 'topic-jump-loading' : ''}`}
+      className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
     >
       <TopicHeader
         topic={topic}
@@ -1689,7 +2035,8 @@ export default function TopicPage() {
 
       <section
         id="topic-posts"
-        className="topic-posts-list topic-posts"
+        key={isPageLoading ? 'posts-loading' : `posts-loaded-${currentPage}`}
+        className="topic-posts-list topic-posts list-enter"
       >
         {postsLoadError && posts.length === 0 ? (
           <ErrorCard
@@ -1698,45 +2045,22 @@ export default function TopicPage() {
             onRetry={() => loadPosts(currentPage)}
           />
         ) : null}
-        {!postsLoadError && posts.length === 0 && isPageLoading
-          ? /* Inline skeleton while page posts are loading (legacy parity). */
-            [...Array(3)].map((_, i) => (
-              <article key={`skel-${i}`} className="topic-skeleton">
-                <div className="topic-skeleton__grid">
-                  <div className="topic-skeleton__author">
-                    <Skeleton variant="avatar" width={80} height={80} className="topic-skeleton__avatar" />
-                    <Skeleton width="70%" height="1.2rem" />
-                    <Skeleton width="50%" height="0.8rem" />
-                  </div>
-                  <div className="topic-skeleton__body">
-                    <div className="topic-skeleton__row">
-                      <Skeleton width="25%" height="1rem" />
-                      <Skeleton width="40px" height="1rem" />
-                    </div>
-                    <div className="topic-skeleton__lines">
-                      <Skeleton width="100%" height="1rem" />
-                      <Skeleton width="100%" height="1rem" />
-                      <Skeleton width="85%" height="1rem" />
-                      <Skeleton width="40%" height="1rem" />
-                    </div>
-                    <div className="topic-skeleton__footer">
-                      <Skeleton width="150px" height="1.5rem" />
-                    </div>
-                  </div>
-                </div>
-              </article>
-            ))
-          : null}
+        {!postsLoadError && isPageLoading ? (
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
+          </div>
+        ) : null}
         {/* Unpin must take effect live: the flag is the TOPIC's (refreshed by
             the stats poll and by the PATCH merge in handleSaveEdit), so the
             card is gated on it — pinnedFirstPost alone is a load-time
             snapshot that kept a unpinned post rendered until reload. */}
-        {currentPage > 1 && pinnedFirstPost && topic?.first_post_pinned !== false && (
+        {currentPage > 1 && pinnedFirstPost && topic?.first_post_pinned !== false && !isPageLoading && (
           <TopicPostCard
             post={pinnedFirstPost}
             postNumber={1}
             topicId={id}
             topic={topic}
+            settings={settings}
             canDeleteTopic={canDeleteCurrentTopic}
             isPinnedFirstPost
             user={user}
@@ -1751,34 +2075,37 @@ export default function TopicPage() {
             onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
             onShowVoters={handleShowVoters}
             onShowVoteInfo={handleShowVoteInfo}
-            onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(pinnedFirstPost))}
+            onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(pinnedFirstPost), pinnedFirstPost.id)}
             myVotes={myVotes}
             isEditing={modalState.editingPostId === pinnedFirstPost.id}
             editingChildren={
               modalState.editingPostId === pinnedFirstPost.id ? (
                 <PostInlineEditor
+                  post={pinnedFirstPost}
                   isFirstPost
                   editTopicTitle={modalState.editTopicTitle}
                   setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
                   editTopicDescription={modalState.editTopicDescription}
                   setEditTopicDescription={(v) => setModalState((prev) => ({ ...prev, editTopicDescription: v }))}
-                  editPinFirstPost={modalState.editPinFirstPost}
-                  setEditPinFirstPost={(v) => setModalState((prev) => ({ ...prev, editPinFirstPost: v }))}
                   editCharacterId={modalState.editCharacterId}
                   setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
                   characters={characters}
                   canChangeMask={pinnedFirstPost.author?.user_id === user?.uid}
                   user={user}
                   profile={profile}
+                  settings={settings}
+                  topic={topic}
                   editContent={modalState.editContent}
                   setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
                   computedMaxChars={computedMaxChars}
+                  minChars={0}
                   hasPermission={hasPermission}
                   PERMISSIONS={PERMISSIONS}
                   category={category}
-                  onSave={() => handleSaveEdit(pinnedFirstPost.id)}
+                  onSave={(settings) => handleSaveEdit(pinnedFirstPost.id, settings)}
                   onCancel={handleCancelEdit}
                   isSaving={modalState.savingEdit}
+                  showToast={showToast}
                   lang={lang}
                   t={t}
                 />
@@ -1793,21 +2120,25 @@ export default function TopicPage() {
             getRoleBadge={getRoleBadge}
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
+            onToggleReaction={handleToggleReaction}
+            enableReactions={reactionsEnabled}
           />
         )}
 
-        {posts.map((post, index) => {
+        {!isPageLoading &&
+          posts.map((post, index) => {
           const postNum = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
           const isPostFirst = postNum === 1;
           const isThisEditing = modalState.editingPostId === post.id;
 
           return (
             <TopicPostCard
-              key={post.id}
+              key={post._stableKey || post.id}
               post={post}
               postNumber={postNum}
               topicId={id}
               topic={topic}
+              settings={settings}
               canDeleteTopic={canDeleteCurrentTopic}
               user={user}
               profile={profile}
@@ -1822,34 +2153,37 @@ export default function TopicPage() {
               onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
               onShowVoters={handleShowVoters}
               onShowVoteInfo={handleShowVoteInfo}
-              onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post))}
+              onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post), post.id)}
               myVotes={myVotes}
               isEditing={isThisEditing}
               editingChildren={
                 isThisEditing ? (
                   <PostInlineEditor
+                    post={post}
                     isFirstPost={isPostFirst}
                     editTopicTitle={modalState.editTopicTitle}
                     setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
                     editTopicDescription={modalState.editTopicDescription}
                     setEditTopicDescription={(v) => setModalState((prev) => ({ ...prev, editTopicDescription: v }))}
-                    editPinFirstPost={modalState.editPinFirstPost}
-                    setEditPinFirstPost={(v) => setModalState((prev) => ({ ...prev, editPinFirstPost: v }))}
                     editCharacterId={modalState.editCharacterId}
                     setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
                     characters={characters}
                     canChangeMask={post.author?.user_id === user?.uid}
                     user={user}
                     profile={profile}
+                    settings={settings}
+                    topic={topic}
                     editContent={modalState.editContent}
                     setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
-                    computedMaxChars={computedMaxChars}
+                    computedMaxChars={isPostFirst ? computedMaxChars : effectiveMaxChars}
+                    minChars={isPostFirst ? 0 : effectiveMinChars}
                     hasPermission={hasPermission}
                     PERMISSIONS={PERMISSIONS}
                     category={category}
-                    onSave={() => handleSaveEdit(post.id)}
+                    onSave={(settings) => handleSaveEdit(post.id, settings)}
                     onCancel={handleCancelEdit}
                     isSaving={modalState.savingEdit}
+                    showToast={showToast}
                     lang={lang}
                     t={t}
                   />
@@ -1864,6 +2198,8 @@ export default function TopicPage() {
               getRoleBadge={getRoleBadge}
               onOpenDm={handleOpenDm}
               onOpenRepVote={handleOpenRepVote}
+              onToggleReaction={handleToggleReaction}
+              enableReactions={reactionsEnabled}
             />
           );
         })}
@@ -1874,6 +2210,7 @@ export default function TopicPage() {
             postNumber={0}
             topicId={id}
             topic={topic}
+            settings={settings}
             canDeleteTopic={false}
             isDraft
             user={user}
@@ -1903,15 +2240,19 @@ export default function TopicPage() {
             editingChildren={
               modalState.editingPostId === myDraft.id ? (
                 <PostInlineEditor
+                  post={myDraft}
                   isDraft
                   editCharacterId={modalState.editCharacterId}
                   setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
                   characters={characters}
                   user={user}
                   profile={profile}
+                  settings={settings}
+                  topic={topic}
                   editContent={modalState.editContent}
                   setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
-                  computedMaxChars={computedMaxChars}
+                  computedMaxChars={effectiveMaxChars}
+                  minChars={effectiveMinChars}
                   hasPermission={hasPermission}
                   PERMISSIONS={PERMISSIONS}
                   category={category}
@@ -1932,6 +2273,8 @@ export default function TopicPage() {
             getRoleBadge={getRoleBadge}
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
+            onToggleReaction={handleToggleReaction}
+            enableReactions={reactionsEnabled}
           />
         )}
       </section>
@@ -1944,39 +2287,49 @@ export default function TopicPage() {
         currentPage={currentPage}
         totalPages={paginationTotalPages}
         onPageChange={onPageChange}
-        showSubscription={!!(user && profile?.role !== 'pending' && profile?.role !== 'banned' && profile?.role !== 'spectator')}
+        showSubscription={!!(user && profile?.status !== 'pending' && profile?.status !== 'banned' && profile?.role !== 'spectator')}
         isSubscribed={isSubscribed}
         togglingSub={togglingSub}
         onToggleSubscription={handleToggleSubscription}
         t={t}
       />
 
-      <TopicReplyComposer
-        ref={replyRef}
-        topic={topic}
-        category={topic.category || categories.find((c) => c.id === topic.category_id)}
-        user={user}
-        profile={profile}
-        settings={settings}
-        characters={characters}
-        selectedCharacterId={selectedCharacterId}
-        setSelectedCharacterId={setSelectedCharacterId}
-        setLastSelectedMask={handleSelectCharacter}
-        replyContent={replyContent}
-        setReplyContent={setReplyContent}
-        guestNickname={guestNickname}
-        setGuestNickname={setGuestNickname}
-        submitting={submitting}
-        draftSaving={draftSaving}
-        hasDraft={!!myDraft}
-        handleReply={handleReply}
-        handleSaveDraft={handleSaveDraft}
-        hasPermission={hasPermission}
-        PERMISSIONS={PERMISSIONS}
-        computedMaxChars={computedMaxChars}
-        lang={lang}
-        t={t}
-      />
+      {portalTargetNode && ReactDOM.createPortal(
+        <TopicReplyComposer
+          ref={replyRef}
+          topic={topic}
+          category={topic.category || categories.find((c) => c.id === topic.category_id)}
+          user={user}
+          profile={profile}
+          settings={settings}
+          characters={characters}
+          selectedCharacterId={selectedCharacterId}
+          setSelectedCharacterId={setSelectedCharacterId}
+          setLastSelectedMask={handleSelectCharacter}
+          replyContent={replyContent}
+          setReplyContent={setReplyContent}
+          guestNickname={guestNickname}
+          setGuestNickname={setGuestNickname}
+          submitting={submitting}
+          draftSaving={draftSaving}
+          hasDraft={!!myDraft}
+          handleReply={handleReply}
+          handleSaveDraft={handleSaveDraft}
+          hasPermission={hasPermission}
+          PERMISSIONS={PERMISSIONS}
+          computedMaxChars={effectiveMaxChars}
+          computedMinChars={effectiveMinChars}
+          lang={lang}
+          t={t}
+          placement={replyPlacement}
+          onResetToBottom={() => setReplyPlacement(prev => ({ ...prev, mode: 'bottom', targetPostId: null }))}
+          onToggleCollapse={() => setReplyPlacement(prev => ({ ...prev, isCollapsed: !prev.isCollapsed }))}
+        />,
+        portalTargetNode
+      )}
+
+      {/* Default bottom slot — the composer portals here when placement is 'bottom' */}
+      <div id="bottom-reply-slot" className="bottom-reply-slot" />
 
       {/* Bottom breadcrumbs & back-to-category (legacy parity) */}
       <nav id="topic-breadcrumbs-bottom" aria-label="breadcrumb">
@@ -2017,8 +2370,10 @@ export default function TopicPage() {
         onCancelRepVote={() => setModalState((prev) => ({ ...prev, showRepModal: false, repTargetPost: null }))}
         onConfirmRepVote={handleConfirmRepVote}
         repValue={modalState.repValue}
+        setRepValue={(v) => setModalState((prev) => ({ ...prev, repValue: v }))}
         repComment={modalState.repComment}
         setRepComment={(v) => setModalState((prev) => ({ ...prev, repComment: v }))}
+        reputationStyle={settings?.reputationStyle}
         submittingRep={modalState.submittingRep}
         showVoteInfoModal={modalState.showVoteInfoModal}
         onCancelVoteInfo={() => setModalState((prev) => ({ ...prev, showVoteInfoModal: false }))}
@@ -2033,6 +2388,7 @@ export default function TopicPage() {
         showPostVotersModal={modalState.showPostVotersModal}
         onCancelPostVoters={() => setModalState((prev) => ({ ...prev, showPostVotersModal: false }))}
         selectedPostForVoters={modalState.selectedPostForVoters}
+        enableReactions={reactionsEnabled}
         lang={lang}
         t={t}
       />

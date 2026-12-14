@@ -24,27 +24,264 @@ body {
    --forum-header-border: rgba(255, 255, 255, 0.1);
    --forum-name-color: var(--forum-header-text);
    --nav-admin-color: #ffc107;
+   /* Navbar badge / maintenance colors (Sprint B step 8): warning yellow is
+      --nav-admin-color reused, danger is Bootstrap's #dc3545 (constant in all
+      themes), and the maintenance text/dot is the Bootstrap dark text #212529
+      — the black that always sat on the yellow, in every theme. */
+   --nav-badge-danger-bg: #dc3545;
+   --nav-badge-danger-text: #ffffff;
+   --nav-maintenance-text: #212529;
+   /* Bootstrap .border-secondary .border-opacity-25 as actually rendered
+      (index.css utilities over the light Bootstrap variables in every
+      theme): rgba(var(--bs-secondary-rgb), 0.25), --bs-secondary-rgb is
+      108,117,125 in :root. Used for the header bottom border and the
+      mobile guest-section divider. */
+   --nav-border-secondary-25: rgba(108, 117, 125, 0.25);
    --nav-link-color: rgba(255, 255, 255, 0.55);
    --nav-link-hover-color: #ffffff;
    --nav-link-active-color: #ffffff;
    --forum-footer-bg: var(--footer-bg);
+   --link-hover-color: var(--nav-link-hover-color);
+
+   /* ── Motion tokens ────────────────────────────────────────────── */
+   /* Short durations for enter/hover animations. New animation code
+      reads these instead of hardcoding durations; existing rules are
+      left as they are. */
+   --motion-duration-fast: 150ms;
+   --motion-duration-medium: 300ms;
+   --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+
+   /* ── Scrollbar tokens ───────────────────────────────────────
+      One look for EVERY scrollable surface (page, sidebar, dropdowns,
+      modals, pickers): a single thin width, a transparent track, and a
+      thumb in the theme's own muted tone. Values derive from the base
+      theme tokens (--secondary-color / --primary-rgb), so all three
+      themes follow automatically — do not hardcode a colour or a
+      different px width in component CSS; the global rules live in
+      index.css and read these tokens. */
+   --scrollbar-size: 8px;
+   --scrollbar-thumb: var(--secondary-color);
+   --scrollbar-thumb-hover: var(--primary-color);
+   --scrollbar-track: transparent;
+
+   /* ── Semantic status colors (for badges, alerts, etc.) ──────── */
+   --success-bg: #d1e7dd;
+   --success-text: #0f5132;
+   --success-border: #badbcc;
+   --danger-bg: #f8d7da;
+   --danger-text: #842029;
+   --danger-border: #f5c2c7;
+   /* Solid status badges (.ui-badge--success/--warning/--danger/--info/
+      --secondary in ui.css; admin status chips, email-template state).
+      The fills are the long-standing status palette; each theme block
+      below restates them so a theme can soften a fill without touching
+      component CSS. Secondary follows the theme's own muted tone, and
+      its text is the page background colour — white on the dark theme's
+      slate-400 secondary was unreadable. */
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   /* Soft status tints (backup compatibility badges, KPI warning):
+      a translucent wash of the status hue with a text tone dark enough
+      to read on the light card; dark/neutral restate the text tone. */
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #b45309;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #b91c1c;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   /* Toggle switch, OFF state (.ui-switch__input in ui.css). Light and
+      neutral keep the border/card pair; dark lifts the track and knob
+      so OFF does not dissolve into the dark card. */
+   --switch-off-bg: var(--border-color);
+   --switch-off-knob: var(--card-bg);
+   --switch-off-hover-bg: var(--border-color);
+   /* Permission chips in the Roles tab (.role-badge.badge-perm): the
+      badge-secondary ghost in light/neutral; dark paints flat slate
+      tiles because the ghost wash vanishes on the dark card. */
+   --perm-chip-bg: rgba(75, 85, 99, 0.08);
+   --perm-chip-text: var(--role-spectator);
+   --perm-chip-border: rgba(75, 85, 99, 0.2);
    --forum-footer-text: var(--secondary-color);
    --forum-footer-border: var(--footer-border);
-   --forum-announcement-bg: var(--card-bg);
-   --forum-announcement-border: var(--border-color);
    --forum-status-maintenance-bg: #dc3545;
    --forum-status-maintenance-text: #ffffff;
+
+   /* ── Notifications ──────────────────────────────────────────── */
+   /* Header action buttons: outline-primary is the project's own
+      var(--primary-color) here, not Bootstrap blue (index.css). */
+   --notif-btn-primary: var(--primary-color);
+   --notif-btn-primary-hover-text: var(--bg-color);
+   /* Bootstrap text-success / text-danger values, constant in all themes. */
+   --notif-danger: #dc3545;
+   --notif-success: #198754;
+   /* Per-type icon hues (Bootstrap text-info / text-warning of the old
+      TYPE_META.color palette), constant in all themes. */
+   --notif-type-info: #0dcaf0;
+   --notif-type-warning: #ffc107;
+   /* Page-header icon box + card icon circle + DM preview box. */
+   --notif-icon-bg: #f1f5f9;
+   --notif-icon-color: #0f172a;
+   --notif-icon-border: var(--border-color);
+   --notif-icon-sm-bg: #f8f9fa;
+   --notif-icon-sm-border: var(--border-color);
+   --notif-preview-bg: #f8f9fa;
+   --notif-preview-border: var(--border-color);
+   /* Card timestamp: one step paler than the theme's --secondary-color,
+      derived from the token itself (color-mix toward the card surface),
+      so every theme — light, dark, neutral — gets its own paler tone and
+      a custom design only has to restyle --secondary-color once. */
+   --notif-time-color: color-mix(in srgb, var(--secondary-color) 70%, var(--card-bg));
+
+   /* ── Direct messages ──────────────────────────────────────── */
+   /* Bubble contrast tokens. The outgoing (own) bubble is filled with
+      --primary-color and the incoming one with --block-bg, so link and
+      action colours inside a bubble must key off THE BUBBLE, not the
+      page: they used to be [data-theme=…] rules in index.css. Values are
+      the previous literals per theme:
+        light  — own bubble dark slate, peer bubble near-white;
+        dark   — own bubble near-white, peer bubble translucent dark;
+        neutral — own bubble tan/gold, peer bubble warm card. */
+   --dm-bubble-me-link: #38bdf8;
+   --dm-bubble-me-link-hover: #7dd3fc;
+   --dm-bubble-me-action: #7dd3fc;
+   --dm-bubble-me-action-hover: #e0f2fe;
+   --dm-bubble-peer-link: #0284c7;
+   --dm-bubble-peer-link-hover: #0369a1;
+   /* Unread counter (inbox rows + scroll-to-bottom pill): the shared
+      badge family, not Bootstrap bg-danger. */
+   --dm-unread-bg: var(--nav-badge-danger-bg);
+   --dm-unread-text: var(--nav-badge-danger-text);
+   /* Row delete affordance: full-strength secondary colour — the old
+      text-muted + opacity: 0.6 was too faint to notice. */
+   --dm-trash-color: var(--secondary-color);
+   --dm-trash-hover-color: var(--btn-danger, #dc3545);
+
+   /* ── Shared surfaces (modal core, banners, toasts) ────────────── */
+   /* ForumModal on its native .ui-modal* shell (shared-surfaces.css):
+      the [data-theme=…] rules of the old Bootstrap .premium-modal
+      block, as literals. The footer wash dark/neutral share is
+      rgba(var(--primary-rgb), 0.02) — one token, two themes. */
+   --modal-content-bg: var(--card-bg);
+   --modal-content-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+   --modal-footer-bg: transparent;
+   --modal-backdrop-bg: rgba(0, 0, 0, 0.5);
+   /* MovePostsModal rows: hover/selected washes + the neutral accent. */
+   --move-post-hover-bg: rgba(var(--primary-rgb), 0.05);
+   --move-post-selected-bg: rgba(var(--primary-rgb), 0.08);
+   --move-post-selected-accent: var(--primary-color);
+   /* Reputation hover popover: shell colours + arrow colours. */
+   --rep-preview-bg: var(--card-bg);
+   --rep-preview-border: var(--border-color);
+   --rep-preview-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+   --rep-preview-arrow-outer: var(--border-color);
+   --rep-preview-arrow-inner: var(--card-bg);
+   /* Email verification banner (light values; dark/neutral below). */
+   --email-banner-bg: linear-gradient(135deg, rgba(254, 243, 199, 0.9) 0%, rgba(253, 230, 138, 0.65) 100%);
+   --email-banner-border: rgba(245, 158, 11, 0.35);
+   --email-banner-accent: #d97706;
+   --email-banner-shadow: 0 4px 15px -1px rgba(217, 119, 6, 0.1);
+   --email-banner-icon-bg: rgba(245, 158, 11, 0.2);
+   --email-banner-icon-color: #b45309;
+   --email-banner-icon-border: rgba(217, 119, 6, 0.25);
+   --email-banner-title-color: #92400e;
+   --email-banner-desc-color: #4b5563;
+   --email-banner-desc-strong-color: #1f2937;
+   --email-banner-success-color: #15803d;
+   --email-banner-btn-primary-bg: #f59e0b;
+   --email-banner-btn-primary-border: #d97706;
+   --email-banner-btn-primary-text: #1e293b;
+   --email-banner-btn-primary-hover-bg: #d97706;
+   --email-banner-btn-primary-hover-border: #b45309;
+   --email-banner-btn-primary-hover-text: #ffffff;
+   --email-banner-btn-secondary-bg: rgba(255, 255, 255, 0.95);
+   --email-banner-btn-secondary-border: #cbd5e1;
+   --email-banner-btn-secondary-text: #334155;
+   --email-banner-btn-secondary-hover-bg: #ffffff;
+   --email-banner-btn-secondary-hover-border: #94a3b8;
+   --email-banner-btn-secondary-hover-text: #0f172a;
+   /* Connection banner: the hard red strip, constant in every theme
+      (was an inline style + one .btn-dismiss exception). */
+   --connection-banner-bg: #b02a37;
+   --connection-banner-text: #ffffff;
+   --connection-banner-border: rgba(0, 0, 0, 0.2);
+   --connection-banner-dismiss-hover-bg: rgba(255, 255, 255, 0.18);
+   /* ErrorCard: the danger accent bar + icon chip + dimmed code box. */
+   --error-card-accent: var(--btn-danger, #dc3545);
+   --error-card-icon-bg: rgba(220, 53, 69, 0.1);
+   --error-card-code-bg: var(--block-bg, rgba(0, 0, 0, 0.1));
+   /* Toasts: left accent per variant (Bootstrap --bs-* as rendered). */
+   --toast-success: var(--bs-success, #198754);
+   --toast-danger: var(--bs-danger, #dc3545);
+   --toast-warning: var(--bs-warning, #ffc107);
+   --toast-info: var(--bs-info, #0dcaf0);
+   /* AvatarUploader uploading disc: Bootstrap bg-secondary as rendered
+      (index.css remaps it to --secondary-color in every theme). */
+   --avatar-uploader-progress-bg: var(--secondary-color);
+   --email-banner-blur: 8px;
+   --drafts-back-hover-text: #ffffff;
+   --modal-inner-card-bg: #fdfdfd;
+   --modal-inner-card-border: var(--border-color);
+   /* Bootstrap .form-select chevron per theme (index.css literals) —
+      consumed by the editor .editor-select veil in shared-surfaces. */
+   --select-arrow-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+
+   /* ── Opaque member surfaces ───────────────────────────────── */
+   /* The member card hover wash + the role-pill chip fill: translucent
+      --block-bg (2–4% alpha) is invisible over the page photo
+      background — and 6% of the near-white dark-theme primary was
+      invisible too. These are OPAQUE mixes: primary tinted into the
+      card surface at full strength, so the wash reads over any photo
+      in every theme. */
+   --member-card-hover-bg: color-mix(in srgb, var(--primary-color) 1.5%, var(--card-bg));
+   --member-stat-cell-bg: color-mix(in srgb, var(--primary-color) 6%, var(--card-bg));
+   --members-chip-bg: color-mix(in srgb, var(--primary-color) 10%, var(--card-bg));
+   --members-chip-hover-bg: color-mix(in srgb, var(--primary-color) 16%, var(--card-bg));
+   /* Presence green: the avatar dot keeps the mockup's bright green in every
+      theme; the "online now" text needs the darker shade in light/neutral to
+      stay readable on the light card, and the lighter one on dark. */
+   --member-online-dot: #22c55e;
+   --member-online-text: #16a34a;
+   /* Text on the active (filled) role pill: --primary-color is near-white in
+      the dark theme, so the base pairs it with --bg-color (the same pairing
+      --forum-view-btn-primary-text uses); dark overrides to slate-900 below. */
+   --members-chip-active-text: var(--bg-color);
+
+   /* ── Universal card radius ──────────────────────────────── */
+   /* ONE radius for every card surface in the app (forum groups, topic
+      lists, stats, post cards, .ui-card, auth/gate cards, drafts, empty
+      states). The per-surface *-card-radius tokens below are aliases of
+      this one value — a theme that restyles cards once restyles them all,
+      and the corners can never drift apart again. */
+   --card-radius: 12px;
+
+   /* ── Universal button radius ────────────────────────────── */
+   /* ONE radius for every button in the app — the .ui-btn family base and
+      all its size/variant modifiers read it, so a theme that restyles
+      buttons once restyles them all and no variant can drift to its own
+      corner again (the old .75rem regular/lg vs 6px base split, and the
+      50rem "pill" the notifications header briefly carried). Like
+      --card-radius this is a GEOMETRY token: the two universal radii are
+      the deliberate exception to "tokens are colours only", because their
+      whole job is to be the one shared value every surface inherits. */
+   --btn-radius: 6px;
 
    /* ── Category / Group tokens ──────────────────────────────── */
    /* Group header band on the main page (.category-group-header). */
    --category-group-header-bg: var(--nav-bg);
    --category-group-header-text: #ffffff;
-   --category-group-header-radius: 12px 12px 0 0;
+   --category-group-header-radius: var(--card-radius) var(--card-radius) 0 0;
    --category-group-header-padding: 0.75rem 1rem;
    --category-group-header-font-size: 1rem;
    --category-group-header-font-weight: 700;
    --category-card-bg: var(--card-bg);
-   --category-card-radius: 0 0 12px 12px;
+   --category-card-radius: 0 0 var(--card-radius) var(--card-radius);
    --category-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --category-border: var(--border-color);
    /* Legacy home: thead th was --secondary-color with Slate 400 on dark.
@@ -106,7 +343,7 @@ body {
    /* ── Statistics tokens ────────────────────────────────────── */
    --stats-card-bg: var(--card-bg);
    --stats-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-   --stats-card-radius: 12px;
+   --stats-card-radius: var(--card-radius);
    --stats-header-bg: var(--nav-bg);
    --stats-header-text: #ffffff;
    --stats-header-border: rgba(var(--primary-rgb), 0.1);
@@ -138,7 +375,7 @@ body {
    --category-header-description-color: #475569;
    --forum-view-card-bg: var(--card-bg);
    --forum-view-card-border: var(--border-color);
-   --forum-view-card-radius: 12px;
+   --forum-view-card-radius: var(--card-radius);
    --forum-view-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    /* Columns strip (.category-subtitle) wears the GROUP HEADER look on
       every topic list (category page + active/new/subscriptions): colors
@@ -154,6 +391,11 @@ body {
    --forum-view-btn-primary-bg: var(--primary-color);
    --forum-view-btn-primary-border: var(--primary-color);
    --forum-view-btn-primary-text: var(--bg-color);
+   /* Text on a primary-color button (.topic-btn--primary): near-white on
+      the dark light-theme primary, dark on the light dark-theme primary.
+      --topic-reply-header-text is always white, so it goes invisible on
+      the dark theme's light primary. Mirrored per theme below. */
+   --topic-btn-primary-text: var(--bg-color);
    --forum-view-btn-primary-hover-opacity: 1;
    --forum-view-btn-ghost-bg: transparent;
    --forum-view-btn-ghost-border: var(--secondary-color);
@@ -205,7 +447,10 @@ body {
    --topic-avatar-shadow: var(--author-meta-avatar-shadow);
 
    /* Shared AuthorMeta / LastPostInfo (author-meta.css) */
-   --last-post-empty-color: var(--secondary-color);
+   /* Was Bootstrap .text-muted .small as actually rendered (index.css
+      theme overrides beat the utility): light #6c757d, dark #b0b0b0,
+      neutral #8c7a6b — literals below, not --secondary-color. */
+   --last-post-empty-color: #6c757d;
    --last-post-empty-font-size: 0.875rem;
    --last-post-link-gap: 0.25rem;
    --last-post-link-radius: 6px;
@@ -257,7 +502,7 @@ body {
    --topic-post-margin-bottom: 1.5rem;
    --topic-post-card-bg: var(--card-bg);
    --topic-post-card-border: var(--border-color);
-   --topic-post-card-radius: 1rem;
+   --topic-post-card-radius: var(--card-radius);
    --topic-post-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --topic-post-sidebar-bg: transparent;
    --topic-post-sidebar-border: var(--border-color);
@@ -325,6 +570,13 @@ body {
    --topic-reply-margin-top: 3rem;
    --topic-reply-card-bg: var(--card-bg);
    --topic-reply-card-border: var(--border-color);
+   /* Editor dividers (toolbar dividers, overflow-menu group separators,
+      hotkeys rows): paler than the card border in every theme. */
+   --editor-divider-color: rgba(var(--primary-rgb), 0.12);
+   /* Editor toolbar panel: light theme keeps the page background; the dark
+      theme needs a LIGHTER panel than the card (#1e293b), so it is
+      overridden to slate-700 in the dark block below. */
+   --editor-toolbar-bg: var(--bg-color);
    --topic-reply-card-radius: 0.375rem;
    --topic-reply-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
    --topic-reply-header-bg: var(--nav-bg);
@@ -352,6 +604,16 @@ body {
    --topic-reply-notice-icon-size: 2rem;
    --topic-reply-notice-icon-max-width: 400px;
    --topic-reply-notice-gap: 1rem;
+
+   /* ── Inline reply form tokens (Sprint 2) ───────────────────── */
+   --topic-reply-inline-bar-bg: var(--nav-bg);
+   --topic-reply-inline-bar-text: var(--topic-reply-header-text);
+   --topic-reply-inline-btn-border: rgba(255, 255, 255, 0.2);
+   --topic-reply-inline-btn-hover-bg: rgba(255, 255, 255, 0.15);
+   --topic-reply-shadow-inline: 0 4px 16px rgba(0, 0, 0, 0.12);
+   --topic-reply-shadow-pill: 0 4px 18px rgba(0, 0, 0, 0.2);
+   --topic-reply-toast-btn-bg: rgba(255, 255, 255, 0.2);
+   --topic-reply-toast-btn-border: rgba(255, 255, 255, 0.4);
 
    --topic-actions-row-padding-x: 0.5rem;
    --topic-actions-row-padding-x-md: 0;
@@ -383,6 +645,15 @@ body {
    --forum-view-btn-danger-text: #ffffff;
    --forum-view-btn-danger-hover-bg: #c82333;
 
+   /* ── Outline-danger button (.ui-btn--outline-danger in ui.css) ────
+      The out-of-the-box danger is Bootstrap's #dc3545 (the value the
+      primitive used to hardcode), but a flat red reads as an alarm
+      decal on the dark and neutral card surfaces. Dark softens it to a
+      muted rose and neutral to a clay red from its palette, both still
+      clearly "destructive"; the hover fill carries its own text token. */
+   --btn-danger: #dc3545;
+   --btn-danger-hover-text: #ffffff;
+
    /* ── Topic select checkboxes (manage mode) ────────────────── */
    --topic-check-border: var(--border-color);
    --topic-check-bg: var(--card-bg);
@@ -398,6 +669,60 @@ body {
    --quote-border-color: #1e293b;
 
    --footer-post-header-bg: #f8f9fa;
+
+   /* ── Post reactions tokens ────────────────────────────────── */
+   --reaction-pill-bg: rgba(0, 0, 0, 0.04);
+   --reaction-pill-border: transparent;
+   --reaction-pill-text: var(--secondary-color);
+   --reaction-pill-hover-bg: rgba(0, 0, 0, 0.08);
+   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.16);
+   --reaction-pill-reacted-border: transparent;
+   --reaction-pill-reacted-text: var(--secondary-color);
+   --reaction-tooltip-bg: #1e293b;
+   --reaction-tooltip-text: #f8fafc;
+   --reaction-picker-bg: var(--card-bg);
+   --reaction-picker-border: var(--border-color);
+   --reaction-picker-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+
+   /* ── Profile tokens (colors only) ─────────────────────────── */
+   --profile-card-header-bg: var(--nav-bg);
+   /* Per-theme values below: the token was #ffffff-only, which was invisible
+      on the light theme's transparent header surface. */
+   --profile-card-header-text: #f8fafc;
+   --profile-inner-card-bg: #fdfdfd;
+   --profile-inner-card-border: var(--border-color);
+   --profile-tab-active-color: var(--primary-color);
+   --profile-highlight-bg: rgba(230, 162, 60, 0.25);
+   --profile-highlight-bg-mid: rgba(230, 162, 60, 0.15);
+   /* Muted sentence-case titles on the reputation history band (dark in
+      every theme): Slate 300 here, Slate 400 in dark, warm sand in
+      neutral — deliberately dimmer than the band's old white bold caps. */
+   --profile-rep-head-text: #cbd5e1;
+   --profile-backdrop-bg: rgba(0, 0, 0, 0.5);
+   --profile-warning-color: #b45309;
+   --profile-accent-color: var(--content-link-color);
+   --profile-section-themed-bg: var(--input-bg);
+   --profile-icon-pill-bg: #f1f5f9;
+   --profile-icon-pill-color: #0f172a;
+   /* 2026-12-10 public-profile redesign (hero header, stats tiles, segmented
+      tabs): colors only. The banner strip is a themed gradient when a member
+      has no hero uploaded; the avatar ring is the card surface so the overlap
+      reads as cut out of the header; tile tints stay in the primary/link
+      family of each theme. */
+   --profile-hero-banner-bg: linear-gradient(120deg, #0f766e 0%, #0369a1 55%, #1e3a5f 100%);
+   --profile-hero-avatar-ring: var(--card-bg);
+   --profile-hero-avatar-border: var(--border-color);
+   --profile-stat-tile-bg: var(--input-bg);
+   --profile-stat-tile-border: var(--border-color);
+   --profile-stat-icon-bg: rgba(var(--primary-rgb), 0.12);
+   --profile-stat-icon-color: var(--primary-color);
+   --profile-segment-bg: var(--input-bg);
+   --profile-segment-border: var(--border-color);
+   --profile-segment-active-bg: var(--primary-color);
+   /* NOT #ffffff: in the dark theme --primary-color is near-white (#f1f5f9),
+      so white text on it is invisible. This is the existing on-primary text
+      token (#0f172a in dark, the bg colour in light/neutral). */
+   --profile-segment-active-text: var(--forum-view-btn-primary-text);
 }
 
 [data-theme='dark'] {
@@ -420,7 +745,10 @@ body {
    --last-post-title-color: #94a3b8;
    --author-name-color: #94a3b8;
    --last-post-name-color: #94a3b8;
+   --last-post-empty-color: #b0b0b0;
    --author-date-color: #b0b0b0;
+   /* Footer text keeps the old .footer-custom dark colour. */
+   --forum-footer-text: #94a3b8;
    --forum-description-color: #b0b0b0;
    --stats-item-muted: #b0b0b0;
    --topic-pinned-color: #ffc107;
@@ -454,6 +782,10 @@ body {
       which light/neutral keep). */
    --mini-pagination-hover-bg: #e2e8f0;
    --forum-view-btn-primary-text: #0f172a;
+   --topic-btn-primary-text: #0f172a;
+   --member-online-text: #4ade80;
+   --members-chip-active-text: #0f172a;
+   --editor-toolbar-bg: #253245;
    --forum-view-btn-ghost-hover-text: #0f172a;
    --management-toolbar-bg: rgba(30, 41, 59, 0.9);
    --management-toolbar-text: #ffffff;
@@ -461,9 +793,162 @@ body {
    --management-toolbar-border: rgba(255, 255, 255, 0.1);
    --management-toolbar-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
    --quote-border-color: #334155;
+
+   /* ── Inline reply form tokens (Sprint 2) ───────── */
+   --topic-reply-inline-bar-bg: var(--nav-bg);
+   --topic-reply-inline-bar-text: var(--topic-reply-header-text);
+   --topic-reply-inline-btn-border: rgba(255, 255, 255, 0.2);
+   --topic-reply-inline-btn-hover-bg: rgba(255, 255, 255, 0.15);
+   --topic-reply-shadow-inline: 0 4px 16px rgba(0, 0, 0, 0.35);
+   --topic-reply-shadow-pill: 0 4px 18px rgba(0, 0, 0, 0.35);
+   --topic-reply-toast-btn-bg: rgba(255, 255, 255, 0.2);
+   --topic-reply-toast-btn-border: rgba(255, 255, 255, 0.4);
+
+   --link-hover-color: #ffffff;
+   --success-bg: #0f5132;
+   --success-text: #d1e7dd;
+   --success-border: #28a745;
+   --danger-bg: #842029;
+   --danger-text: #f8d7da;
+   --danger-border: #dc3545;
+   /* Outline-danger, dark: the flat Bootstrap red screams on the slate
+      card — a muted rose keeps the destructive meaning at card volume. */
+   --btn-danger: #f87171;
+   --btn-danger-hover-text: #1e293b;
+   /* Status badges (dark): solid fills unchanged; secondary text flips
+      with --bg-color. Soft-tint text keeps the bright status hues,
+      which read on the dark card. */
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #f59e0b;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #ef4444;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   /* Switch OFF (dark): track slate-600, knob slate-300, hover
+      slate-500 — dimmer than ON, still clearly a control. */
+   --switch-off-bg: #475569;
+   --switch-off-knob: #cbd5e1;
+   --switch-off-hover-bg: #64748b;
+   /* Permission chips (dark): slate-400 wash at 22%, faint 10% border,
+      slate-200 text. */
+   --perm-chip-bg: rgba(148, 163, 184, 0.22);
+   --perm-chip-text: #e2e8f0;
+   --perm-chip-border: rgba(148, 163, 184, 0.1);
+
+   /* ── Shared surfaces (dark) ─────────────────────────────────── */
+   /* The premium modal's dark overrides: deeper shadow, the shared
+      footer wash (also neutral below), the move-post washes and the
+      rep-preview border/shadow. */
+   --modal-content-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+   --modal-footer-bg: rgba(var(--primary-rgb), 0.02);
+   --move-post-hover-bg: rgba(255, 255, 255, 0.04);
+   --move-post-selected-bg: rgba(var(--primary-rgb), 0.12);
+   --rep-preview-border: rgba(255, 255, 255, 0.1);
+   --rep-preview-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+   --rep-preview-arrow-outer: rgba(255, 255, 255, 0.1);
+   --email-banner-blur: 12px;
+   --drafts-back-hover-text: #0f172a;
+   --modal-inner-card-bg: #131c2e;
+   --modal-inner-card-border: rgba(255, 255, 255, 0.08);
+   --select-arrow-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+   /* Email banner, dark. */
+   --email-banner-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(30, 41, 59, 0.88) 100%);
+   --email-banner-border: rgba(245, 158, 11, 0.3);
+   --email-banner-accent: #f59e0b;
+   --email-banner-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 15px -3px rgba(245, 158, 11, 0.15);
+   --email-banner-icon-bg: rgba(245, 158, 11, 0.18);
+   --email-banner-icon-color: #fbbf24;
+   --email-banner-icon-border: rgba(245, 158, 11, 0.35);
+   --email-banner-title-color: #fde68a;
+   --email-banner-desc-color: #cbd5e1;
+   --email-banner-desc-strong-color: #f8fafc;
+   --email-banner-success-color: #4ade80;
+   --email-banner-btn-primary-bg: #f59e0b;
+   --email-banner-btn-primary-border: #f59e0b;
+   --email-banner-btn-primary-text: #0f172a;
+   --email-banner-btn-primary-hover-bg: #fbbf24;
+   --email-banner-btn-primary-hover-border: #fcd34d;
+   --email-banner-btn-primary-hover-text: #0f172a;
+   --email-banner-btn-secondary-bg: rgba(255, 255, 255, 0.08);
+   --email-banner-btn-secondary-border: rgba(255, 255, 255, 0.2);
+   --email-banner-btn-secondary-text: #e2e8f0;
+   --email-banner-btn-secondary-hover-bg: rgba(255, 255, 255, 0.16);
+   --email-banner-btn-secondary-hover-border: rgba(255, 255, 255, 0.35);
+   --email-banner-btn-secondary-hover-text: #ffffff;
+
+   /* ── Direct messages (dark) ─────────────────────────────────── */
+   /* Own bubble is near-white here (its --primary-color), so links and
+      Edit/Delete read as deep blues on white; peer bubble is the dark
+      translucent surface, so sky tones carry. */
+   --dm-bubble-me-link: #1d4ed8;
+   --dm-bubble-me-link-hover: #1e40af;
+   --dm-bubble-me-action: #0e7490;
+   --dm-bubble-me-action-hover: #164e63;
+   --dm-bubble-peer-link: #38bdf8;
+   --dm-bubble-peer-link-hover: #7dd3fc;
+
+   /* ── Notifications ──────────────────────────────────────────── */
+   --notif-icon-bg: #2d3d5a;
+   --notif-icon-color: #f8fafc;
+   --notif-icon-sm-bg: #2d3d5a;
+   --notif-preview-bg: #1a2333;
+   --notif-preview-border: rgba(255, 255, 255, 0.1);
+
+   --reaction-pill-bg: rgba(255, 255, 255, 0.04);
+   --reaction-pill-border: transparent;
+   --reaction-pill-text: var(--secondary-color);
+   --reaction-pill-hover-bg: rgba(255, 255, 255, 0.08);
+   --reaction-pill-reacted-bg: rgba(var(--primary-rgb), 0.18);
+   --reaction-pill-reacted-border: transparent;
+   --reaction-pill-reacted-text: var(--secondary-color);
+   --reaction-tooltip-bg: #0f172a;
+   --reaction-tooltip-text: #f1f5f9;
+   --reaction-picker-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+
+   /* ── Profile tokens (dark) ────────────────────────────────── */
+   --profile-inner-card-bg: #131c2e;
+   --profile-inner-card-border: rgba(255, 255, 255, 0.08);
+   --profile-tab-active-color: #ffffff;
+   --profile-warning-color: #fbbf24;
+   --profile-icon-pill-bg: #2d3d5a;
+   --profile-icon-pill-color: #f8fafc;
+   --profile-hero-banner-bg: linear-gradient(120deg, #042f2e 0%, #082f49 55%, #0b1220 100%);
+   --profile-stat-icon-bg: rgba(var(--primary-rgb), 0.22);
+   --profile-rep-head-text: #94a3b8;
+   --profile-card-header-text: #f1f5f9;
 }
 
 [data-theme='light'] {
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #b45309;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #b91c1c;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   --switch-off-bg: var(--border-color);
+   --switch-off-knob: var(--card-bg);
+   --switch-off-hover-bg: var(--border-color);
+   --perm-chip-bg: rgba(75, 85, 99, 0.08);
+   --perm-chip-text: var(--role-spectator);
+   --perm-chip-border: rgba(75, 85, 99, 0.2);
    --category-head-bg: #f9f9f9;
    --topic-post-muted-color: #475569;
    --topic-post-strong-color: #1e293b;
@@ -473,6 +958,8 @@ body {
    --management-toolbar-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
    --stats-item-muted: #6c757d;
    --topic-meta-color: #475569;
+   /* Footer text keeps the old .footer-custom light colour. */
+   --forum-footer-text: var(--text-color);
 }
 
 [data-theme='neutral'] {
@@ -480,8 +967,12 @@ body {
    --topic-post-muted-color: #5c4b3a;
    --topic-post-strong-color: #382d1d;
    --forum-description-color: #8c7a6b;
+   /* Footer text keeps the old .footer-custom neutral colour: --secondary-color
+     (#5c4b3a) is unreadable on the dark-brown footer background (#2c241a). */
+   --forum-footer-text: #a68a64;
    --stats-item-muted: #8c7a6b;
    --last-post-name-color: #6c5b4b;
+   --last-post-empty-color: #8c7a6b;
    --stat-user-default-color: #8c7152;
    --category-head-text: #857d71;
    --category-head-bg: #faf7f0;
@@ -495,11 +986,20 @@ body {
    --topic-pinned-color: #78350f;
    --topic-locked-color: #b91c1c;
    --quote-border-color: #666;
+   --topic-reply-inline-bar-bg: var(--nav-bg);
+   --topic-reply-inline-bar-text: var(--topic-reply-header-text);
+   --topic-reply-inline-btn-border: rgba(255, 255, 255, 0.2);
+   --topic-reply-inline-btn-hover-bg: rgba(255, 255, 255, 0.15);
+   --topic-reply-shadow-inline: 0 4px 16px rgba(0, 0, 0, 0.2);
+   --topic-reply-shadow-pill: 0 4px 18px rgba(0, 0, 0, 0.25);
+   --topic-reply-toast-btn-bg: rgba(255, 255, 255, 0.2);
+   --topic-reply-toast-btn-border: rgba(255, 255, 255, 0.4);
    --footer-post-header-bg: #f8f4ec;
    --mini-pagination-hover-color: #fffcf5;
    --forum-view-btn-primary-bg: #8c7a6b;
    --forum-view-btn-primary-border: #8c7a6b;
    --forum-view-btn-primary-text: #fdf6e3;
+   --topic-btn-primary-text: #fdf6e3;
    --forum-view-btn-ghost-border: #8c7a6b;
    --forum-view-btn-ghost-text: #8c7a6b;
    --forum-view-btn-ghost-hover-bg: #5c4b3a;
@@ -509,4 +1009,116 @@ body {
    --management-toolbar-text: #433422;
    --management-toolbar-border: #dcd7c9;
    --management-toolbar-shadow: 0 10px 30px rgba(67, 52, 34, 0.15);
+
+   --reaction-pill-bg: rgba(0, 0, 0, 0.04);
+   --reaction-pill-border: transparent;
+   --reaction-pill-text: var(--secondary-color);
+   --reaction-pill-hover-bg: rgba(0, 0, 0, 0.08);
+   --reaction-pill-reacted-bg: #ebe0ce;
+   --reaction-pill-reacted-border: transparent;
+   --reaction-pill-reacted-text: var(--secondary-color);
+   --reaction-tooltip-bg: #382d1d;
+   --reaction-tooltip-text: #fdf6e3;
+   --reaction-picker-shadow: 0 12px 30px rgba(56, 45, 29, 0.2);
+
+   /* ── Notifications ──────────────────────────────────────────── */
+   /* Neutral outline-primary is #8c7a6b, not --primary-color (index.css). */
+   --notif-btn-primary: #8c7a6b;
+   --notif-btn-primary-hover-text: #fdf6e3;
+   --notif-icon-bg: #e0dbca;
+   --notif-icon-color: #433422;
+   --notif-icon-border: rgba(67, 52, 34, 0.2);
+   --notif-icon-sm-bg: #e0dbca;
+   --notif-icon-sm-border: rgba(67, 52, 34, 0.15);
+   --notif-preview-bg: #e8e4d8;
+   --notif-preview-border: rgba(67, 52, 34, 0.12);
+
+   /* Outline-danger, neutral: the theme's pinned/locked reds are the
+      clay/brick pair (#78350f text, #b91c1c) — the outline follows the
+      brick; hover text is the theme's cream. */
+   --btn-danger: #b91c1c;
+   --btn-danger-hover-text: #fdf6e3;
+   /* Status badges / switch / permission chips (neutral): same solid
+      palette, warm soft-tint text tones. */
+   --ui-badge-success-bg: #198754;
+   --ui-badge-success-text: #ffffff;
+   --ui-badge-warning-bg: #ffc107;
+   --ui-badge-warning-text: #000000;
+   --ui-badge-danger-bg: #dc3545;
+   --ui-badge-danger-text: #ffffff;
+   --ui-badge-info-bg: #0dcaf0;
+   --ui-badge-info-text: #000000;
+   --ui-badge-secondary-bg: var(--secondary-color);
+   --ui-badge-secondary-text: var(--bg-color);
+   --ui-badge-warning-soft-bg: rgba(245, 158, 11, 0.15);
+   --ui-badge-warning-soft-text: #92400e;
+   --ui-badge-danger-soft-bg: rgba(239, 68, 68, 0.15);
+   --ui-badge-danger-soft-text: #b91c1c;
+   --status-warning-text: var(--ui-badge-warning-soft-text);
+   --switch-off-bg: var(--border-color);
+   --switch-off-knob: var(--card-bg);
+   --switch-off-hover-bg: var(--border-color);
+   --perm-chip-bg: rgba(75, 85, 99, 0.08);
+   --perm-chip-text: var(--role-spectator);
+   --perm-chip-border: rgba(75, 85, 99, 0.2);
+
+   /* ── Direct messages (neutral) ──────────────────────────────── */
+   /* Own bubble is tan/gold: white links/actions, warm gold on hover.
+      Peer bubble is the warm card: amber links. */
+   --dm-bubble-me-link: #ffffff;
+   --dm-bubble-me-link-hover: #fef08a;
+   --dm-bubble-me-action: #ffffff;
+   --dm-bubble-me-action-hover: #fef08a;
+   --dm-bubble-peer-link: #b45309;
+   --dm-bubble-peer-link-hover: #d97706;
+
+   /* ── Shared surfaces (neutral) ──────────────────────────────── */
+   --modal-footer-bg: rgba(var(--primary-rgb), 0.02);
+   --move-post-hover-bg: rgba(140, 113, 82, 0.06);
+   --move-post-selected-bg: rgba(140, 113, 82, 0.1);
+   --move-post-selected-accent: #8c7152;
+   --rep-preview-bg: #fffcf5;
+   --rep-preview-border: rgba(140, 113, 82, 0.2);
+   --rep-preview-arrow-outer: rgba(140, 113, 82, 0.2);
+   --rep-preview-arrow-inner: #fffcf5;
+   --modal-inner-card-bg: #fffcf5;
+   --select-arrow-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23433422' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+   /* Email banner, neutral. */
+   --email-banner-bg: linear-gradient(135deg, rgba(254, 243, 199, 0.6) 0%, rgba(244, 241, 234, 0.95) 100%);
+   --email-banner-border: rgba(180, 83, 9, 0.25);
+   --email-banner-accent: #b45309;
+   --email-banner-shadow: 0 4px 16px -2px rgba(56, 45, 29, 0.08);
+   --email-banner-icon-bg: rgba(180, 83, 9, 0.15);
+   --email-banner-icon-color: #92400e;
+   --email-banner-icon-border: rgba(180, 83, 9, 0.25);
+   --email-banner-title-color: #78350f;
+   --email-banner-desc-color: #451a03;
+   --email-banner-desc-strong-color: #1f1105;
+   --email-banner-success-color: #166534;
+   --email-banner-btn-primary-bg: #d97706;
+   --email-banner-btn-primary-border: #b45309;
+   --email-banner-btn-primary-text: var(--email-banner-btn-primary-hover-text);
+   --email-banner-btn-primary-hover-bg: #b45309;
+   --email-banner-btn-primary-hover-border: #92400e;
+   --email-banner-btn-primary-hover-text: #ffffff;
+   --email-banner-btn-secondary-bg: rgba(255, 252, 245, 0.9);
+   --email-banner-btn-secondary-border: #d2ccba;
+   --email-banner-btn-secondary-text: #382d1d;
+   --email-banner-btn-secondary-hover-bg: #fffcf5;
+   --email-banner-btn-secondary-hover-border: #8c7152;
+   --email-banner-btn-secondary-hover-text: #1f160e;
+
+   /* ── Profile tokens (neutral) ─────────────────────────────── */
+   --profile-card-header-bg: #2c241a;
+   --profile-inner-card-bg: #fffcf5;
+   --profile-inner-card-border: var(--border-color);
+   --profile-tab-active-color: #8c7152;
+   --profile-warning-color: #78350f;
+   --profile-icon-pill-bg: #e0dbca;
+   --profile-icon-pill-color: #433422;
+   --profile-hero-banner-bg: linear-gradient(120deg, #365314 0%, #713f12 55%, #2c241a 100%);
+   --profile-stat-icon-bg: rgba(140, 113, 82, 0.18);
+   --profile-stat-icon-color: #8c7152;
+   --profile-rep-head-text: #d8cbb2;
+   --profile-card-header-text: #f5ead2;
 }

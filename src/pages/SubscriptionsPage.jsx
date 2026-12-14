@@ -10,6 +10,7 @@ import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { resolveField } from '../utils/text';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const SubscriptionsPage = () => {
   const { t, lang } = useI18n();
@@ -106,7 +107,7 @@ const SubscriptionsPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="subscriptions">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('nav.subscriptions', 'Подписки'), active: true }]}
         />
@@ -123,9 +124,8 @@ const SubscriptionsPage = () => {
 
       {displayLoading ? (
         <section id="forum-topic-list" className="forum-topic-list">
-          <div className="forum-view-empty forum-view-loading">
-            <span className="forum-view-spinner" role="status" />
-            {t('common.loading', 'Загрузка...')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         </section>
       ) : filteredTopics.length === 0 ? (

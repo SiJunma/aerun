@@ -12,18 +12,19 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const src = fs.readFileSync(new URL('../src/pages/ProfilePage.jsx', import.meta.url), 'utf8');
+const src = fs.readFileSync(new URL('../src/components/profile/hooks/useProfileCharacters.js', import.meta.url), 'utf8');
+const modalSrc = fs.readFileSync(new URL('../src/components/profile/modals/CharacterEditModal.jsx', import.meta.url), 'utf8');
 
 // ── Extract the real helpers so the shipped logic is what gets exercised ──────
-const pathMatch = src.match(/const maskAvatarPath = \(ownerUid, slot\) =>\s*([\s\S]*?);\r?\n/);
-assert.ok(pathMatch, 'maskAvatarPath helper must exist in ProfilePage.jsx');
+const pathMatch = src.match(/(?:export )?const maskAvatarPath = \(ownerUid, slot\) =>\s*([\s\S]*?);\r?\n/);
+assert.ok(pathMatch, 'maskAvatarPath helper must exist in useProfileCharacters.js');
 const maskAvatarPath = new Function(
   'ownerUid', 'slot',
   `return (${pathMatch[1].trim()})`
 );
 
-const slotMatch = src.match(/const newAvatarSlot = \(\) =>\s*([\s\S]*?);\r?\n/);
-assert.ok(slotMatch, 'newAvatarSlot helper must exist in ProfilePage.jsx');
+const slotMatch = src.match(/(?:export )?const newAvatarSlot = \(\) =>\s*([\s\S]*?);\r?\n/);
+assert.ok(slotMatch, 'newAvatarSlot helper must exist in useProfileCharacters.js');
 const newAvatarSlot = new Function(
   'Date', 'Math',
   `return (${slotMatch[1].trim()})`
@@ -98,11 +99,11 @@ const fakeMath = { random: () => (calls++ % 2 ? 0.11111111 : 0.22222222) };
 
 // ── The shared-path bug must not come back ───────────────────────────────────
 assert.ok(
-  !/storagePath=\{`users\/\$\{uid\}\/characters\/avatar`\}/.test(src),
+  !/storagePath=\{`users\/\$\{uid\}\/characters\/avatar`\}/.test(modalSrc),
   'Masks must not upload to the shared characters/avatar object again'
 );
 assert.ok(
-  /storagePath=\{maskAvatarPath\(uid, avatarSlot\)\}/.test(src),
+  /storagePath=\{maskAvatarPath\(uid, avatarSlot\)\}/.test(modalSrc),
   'The mask uploader must build its path from the per-mask slot'
 );
 

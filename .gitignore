@@ -23,10 +23,13 @@ markdowns/Assets/
 # Production
 build/
 dist/
+audit-h1/
 
 # Environment variables
 .env
 .env.local
+.env.development
+.env.production
 .env.development.local
 .env.test.local
 .env.production.local
@@ -114,6 +117,11 @@ eslint-report.txt
 # Python bytecode cache
 __pycache__/
 *.py[cod]
+
+# GeoIP Databases (MaxMind licensed binary databases must never be committed)
+*.mmdb
+geoip/
+pb_data/geoip/
 
 # Local-only helpers (device-specific, must not be committed).
 # The nvm-env fix embeds absolute paths for this machine.

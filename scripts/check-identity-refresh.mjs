@@ -23,8 +23,9 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 
 const authProvider = read('../src/contexts/AuthProvider.jsx');
 const authResources = read('../src/api/auth-resources.js');
-const profilePage = read('../src/pages/ProfilePage.jsx');
+const profilePage = read('../src/components/profile/hooks/useProfileForm.js');
 const app = read('../src/App.jsx');
+const protectedRoute = read('../src/components/common/ProtectedRoute.jsx');
 const presence = read('../src/api/rtdb-presence.js');
 const presenceGo = read('../backend/internal/platform/pocketbase/presence.go');
 const realtimeGo = read('../backend/internal/platform/pocketbase/realtime_signals.go');
@@ -61,8 +62,10 @@ check(
   'the presence effect must not depend on the whole profile object — that re-beats on every profile write'
 );
 check(
-  /\[user\?\.\uid, restored, getOrCreateGuestId\]/.test(authProvider),
-  'the presence effect must depend only on uid, restored and the stable guest-id getter'
+  /\[user\?\.\uid, restored, getOrCreateGuestId, gateMode\]/.test(authProvider),
+  'the presence effect must depend only on uid, restored, the stable guest-id getter ' +
+    'and gateMode (Sprint 2: entering/leaving gate mode starts/stops the beat — ' +
+    'profile itself still comes from profileRef, never the deps)'
 );
 check(
   /initRtdbPresence\(user\.uid, profileRef\.current/.test(authProvider),
@@ -115,8 +118,9 @@ check(
     'changes what /categories returns without changing who is asking'
 );
 check(
-  /\[identityKey, refreshForumState, restored\]/.test(authProvider),
-  'the refresh effect must depend on identityKey AND the restored gate — without identityKey it ' +
+  /\[identityKey, refreshForumState, restored, gateMode\]/.test(authProvider),
+  'the refresh effect must depend on identityKey AND the restored gate AND gateMode ' +
+    '(Sprint 2: behind the wall the refresh is skipped entirely) — without identityKey it ' +
     'runs on mount only and the forum state is frozen at whichever identity was signed in when ' +
     'the provider mounted, and without restored it fires once for the pre-restore guest key ' +
     "('|') and again for the member key, doubling forum-index and forum-stats on every cold start"
@@ -136,26 +140,30 @@ check(
     'previous account otherwise stays in the stats panel until the presence TTL expires'
 );
 
-// ── Signing out of a page you may no longer read lands you home ────────────
-// ProtectedRoute only guards the routes it wraps; a topic page keeps rendering
-// as a guest until its post request is refused.
+// ── No forced redirect on login/logout ─────────────────────────────────────
+// Owner ruling 2026-11-29: signing in or out must NOT move the visitor.
+// IdentityRedirect used to send ANY identity change home — including a guest
+// signing in deep in a thread, and a member signing out of a page guests may
+// read. The only gate left is ProtectedRoute, which reads the identity from
+// AuthProvider and so re-renders (and re-checks) on every identity change,
+// bouncing only the routes that identity may not enter. A topic page after
+// logout renders as a guest, and its own restricted read shows the
+// access-denied card instead of a redirect.
 check(
-  /const IdentityRedirect = \(\) =>/.test(app),
-  'App.jsx must define IdentityRedirect — a session ending under a topic page leaves the ' +
-    'member on a page whose content the server now refuses'
+  !/const IdentityRedirect = \(\) =>/.test(stripComments(app)),
+  'App.jsx must not define IdentityRedirect — login/logout must not move the visitor'
 );
 check(
-  /previousIdentityRef\.current = identity/.test(app),
-  'IdentityRedirect must compare against the PREVIOUS identity, not just react to the current ' +
-    'one — otherwise every render looks like a transition and a direct link to a topic is lost'
+  !/<IdentityRedirect \/>/.test(stripComments(app)),
+  'IdentityRedirect must not be mounted'
 );
 check(
-  /navigate\('\/', \{ replace: true \}\)/.test(app),
-  'IdentityRedirect must redirect to "/" with replace, so Back does not return to a closed page'
+  !/navigate\('\/', \{ replace: true \}\)/.test(stripComments(app)),
+  'App.jsx must not redirect to "/" on identity change — only ProtectedRoute bounces, and only routes the new identity may not enter'
 );
 check(
-  /<IdentityRedirect \/>/.test(app),
-  'IdentityRedirect must be mounted, not merely defined'
+  /useAuth\(\)/.test(protectedRoute),
+  'ProtectedRoute must read the identity from AuthProvider — it is the only access gate left, so it has to re-render (and re-check) on every identity change'
 );
 
 // ── The last action is recorded, and the departure is REAL ─────────────────
@@ -164,27 +172,30 @@ check(
 // re-registered the account and it stayed in "Online now" for a full TTL.
 // Members now leave through the same call guests already had.
 check(
-  /export const setRtdbOffline = async \(uid, isLogout = false\)/.test(presence),
-  'setRtdbOffline must accept uid and isLogout — the idle path and the sign-out path are ' +
-    'different events and cannot share one behaviour'
+  /export const setRtdbOffline = async \(uid, isLogout = false, \{ skipServerLeave = false \} = \{\}\)/.test(presence),
+  'setRtdbOffline must accept uid, isLogout and the skipServerLeave option — the idle path and the ' +
+    'sign-out path are different events and cannot share one behaviour, and only the ban/delete ' +
+    'evictions (already evicted server-side) may skip the server leave'
 );
 // The two calls below are scoped to the BODY of setRtdbOffline. Tested against
 // the whole file they would be meaningless: `[\s\S]*?` runs on past the closing
 // brace into recordActivity, which legitimately calls sendHeartbeat, and the
 // "logout must not beat" rule would then fail on correct code.
 const offlineFn = presence.match(
-  /export const setRtdbOffline = async \(uid, isLogout = false\) => \{[\s\S]*?\n\};/
+  /export const setRtdbOffline = async \(uid, isLogout = false, \{ skipServerLeave = false \} = \{\}\) => \{[\s\S]*?\n\};/
 );
 check(Boolean(offlineFn), 'setRtdbOffline must be extractable so its logout branch can be inspected');
 const offlineBody = offlineFn ? offlineFn[0] : '';
 
 check(
-  /if \(isLogout && uid\)[\s\S]*?await sendApi\('\/api\/aerun\/presence\/leave'/.test(offlineBody),
-  'setRtdbOffline must call POST /api/aerun/presence/leave on an explicit logout, while the ' +
-    'token is still valid — a heartbeat there RE-ADDS the account to the online list'
+  /if \(isLogout && uid && !skipServerLeave\)[\s\S]*?await sendApi\('\/api\/aerun\/presence\/leave'/.test(offlineBody),
+  'setRtdbOffline must call POST /api/aerun/presence/leave on an explicit logout — including the ' +
+    'emergency (maintenance) evictions — while the token is still valid, skipping it only when ' +
+    'skipServerLeave says the server already evicted the account; a heartbeat there RE-ADDS the ' +
+    'account to the online list'
 );
 check(
-  !/if \(isLogout && uid\)[\s\S]*?await sendHeartbeat\(/.test(offlineBody),
+  !/if \(isLogout && uid && !skipServerLeave\)[\s\S]*?await sendHeartbeat\(/.test(offlineBody),
   'setRtdbOffline must not send a heartbeat on logout: the heartbeat handler re-registers the ' +
     'member as online, which is precisely the bug this call exists to fix'
 );
@@ -194,9 +205,25 @@ check(
     'there would drop a present member out of the online list and stamp their last_seen'
 );
 check(
-  /group\.POST\("\/presence\/leave", memberLeaveHandler\)/.test(runGo),
-  'run.go must register POST /api/aerun/presence/leave — without the route the client call 404s ' +
-    'and the member lingers in the online list until the TTL expires'
+  /group\.POST\("\/presence\/leave", memberLeaveHandler\)/.test(runGo) &&
+    !/group\.POST\("\/presence\/leave", memberLeaveHandler\)\s*\.BindFunc\(requireAdmitted\)/.test(runGo),
+  'run.go must register POST /api/aerun/presence/leave UNGATED — without the route the client call 404s ' +
+    'and the member lingers in the online list until the TTL expires; behind requireAdmitted an ' +
+    'emergency-evicted (maintenance) caller gets the same 403 that threw them out and cannot leave at all'
+);
+check(
+  /await logoutRef\.current\?\.\(\)/.test(authProvider) &&
+    /skipServerLeave: skipPresenceCleanup/.test(authProvider),
+  'the maintenance sign-in interstitial must log out through the FULL logout (server presence leave ' +
+    'included) — logout(true) there skipped the leave and left the evicted member in "online now" ' +
+    'for a full presenceTTL; only the ban/delete evictions skip the server leave (already evicted server-side)'
+);
+check(
+  /effectivePermissions\.uid !== user\.uid/.test(authProvider) &&
+    /permissionsKnown/.test(authProvider),
+  'the maintenance eviction must judge only a projection tagged with the CURRENT user (a stale guest ' +
+    'poll answer once signed ADMINS out at sign-in), and a failed /me read must count as UNKNOWN, ' +
+    'not as "no admin rights"'
 );
 check(
   /func memberLeaveHandler[\s\S]*?delete\(onlineMembers, e\.Auth\.Id\)/.test(presenceGo),
@@ -710,7 +737,7 @@ if (failures.length > 0) {
 
 console.log('OK  identity refresh: the forum re-reads on uid, role and status change');
 console.log('OK  identity refresh: the online list is cleared on sign-out');
-console.log('OK  identity refresh: a closed page lands on / with replace');
+console.log('OK  identity refresh: no forced redirect — ProtectedRoute re-checks access on identity change');
 console.log('OK  identity refresh: logout records a departure, idling does not');
 console.log('OK  identity refresh: one guest per browser, not one per tab');
 console.log('OK  identity refresh: "Visited today" is a 24h window, not the online list');

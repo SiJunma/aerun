@@ -1,0 +1,140 @@
+// Designer hub gate (Theme Sandbox S10/H2).
+//
+// Pins the hub's contract so it cannot silently rot back into a
+// client-filtered clone of the admin:
+//   1. /themes route is permission-gated to manage_designs OR
+//      edit_assigned_designs, inside the forum Layout.
+//   2. The hub list comes from the authorised fetch (fetchMyDesigns),
+//      filtered on the server's assigned_to_me — never the shared
+//      actor-blind getDesigns cache, never assigned_user_id.
+//   3. Edit opens the ONE shared DesignCardEditor in designer mode
+//      (manage holders get admin mode) — no forked editor markup.
+//   4. The editor's designer mode hides the assignment picker and the
+//      forum-default try-row; the hub cards offer only
+//      Preview / Sandbox / Edit (no create/clone/delete/import).
+//   5. The sandbox header returns a designer to /themes.
+//   6. Hub + sandbox-return strings exist in EN and RU.
+//
+// Run: node scripts/check-themes-hub.mjs
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
+
+const app = read('../src/App.jsx');
+const authProvider = read('../src/contexts/AuthProvider.jsx');
+const protectedRoute = read('../src/components/common/ProtectedRoute.jsx');
+const designsApi = read('../src/api/designs.js');
+const themesPage = read('../src/pages/ThemesPage.jsx');
+const themesList = read('../src/components/themes/ThemesList.jsx');
+const themeCard = read('../src/components/themes/ThemeCard.jsx');
+const editor = read('../src/components/designs/DesignCardEditor.jsx');
+const sandboxHeader = read('../src/features/sandbox/components/SandboxHeader.jsx');
+const dictionary = read('../src/i18n/dictionary.js');
+
+let failures = 0;
+const check = (label, ok) => {
+  if (!ok) {
+    failures += 1;
+    console.error(`FAIL ${label}`);
+  }
+};
+
+// 1. Route + gate.
+check(
+  app.includes('path="/themes"')
+    && app.includes("requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}")
+    && /<Route path="\/themes"[^>]*><ProtectedRoute[^>]*><Layout><ThemesPage \/>/.test(app),
+  '/themes is gated to manage/or assigned designers inside Layout',
+);
+// Cold deep-link race (found on the stand, H2): before the /me
+// projection answers, a custom role's rights are invisible to the
+// client, so a permission gate must WAIT instead of bouncing home.
+check(
+  authProvider.includes('permissionsReady')
+    && authProvider.includes('applyEffectivePermissions')
+    && protectedRoute.includes('if (!permissionsReady)'),
+  'ProtectedRoute waits for the /me projection on permission gates',
+);
+
+// 2. Authorised list, server-stamped filter.
+check(
+  designsApi.includes('export const fetchMyDesigns')
+    && designsApi.includes("d.assignedToMe === true"),
+  'fetchMyDesigns filters on the server assigned_to_me flag',
+);
+check(
+  !themesPage.includes('getDesigns(') && !themesPage.includes('assignedUserId'),
+  'ThemesPage never reads the shared cache or a raw assigned uid',
+);
+check(
+  themesPage.includes('fetchMyDesigns()'),
+  'ThemesPage loads through the authorised fetch',
+);
+
+// 3. One shared editor, mode by rights.
+check(
+  themesPage.includes("import DesignCardEditor from '../components/designs/DesignCardEditor';")
+    && themesPage.includes("canManage ? 'admin' : 'designer'"),
+  'hub Edit opens the shared editor in the rights-based mode',
+);
+check(
+  !themesPage.includes('CodeEditorField') && !themesList.includes('CodeEditorField'),
+  'hub does not fork the editor markup',
+);
+
+// 4. Designer mode affordances + hub card actions.
+check(
+  editor.includes('!isDefaultTarget && !isDesignerMode')
+    && editor.includes('canApplyDetailDesign && !isDesignerMode'),
+  'editor hides assignment + forum-default actions in designer mode',
+);
+// The S9 server refuses a designer PATCH carrying assigned_user_id
+// outright, so the save must drop the field in designer mode — found
+// on the stand when the hub save silently failed with the picker
+// hidden but the stale form value still riding the payload.
+check(
+  editor.includes('delete savePayload.assignedUserId'),
+  'editor drops assignedUserId from the save payload in designer mode',
+);
+for (const action of ['onPreview', 'onSandbox', 'onEdit']) {
+  check(themeCard.includes(action), `ThemeCard wires ${action}`);
+}
+check(
+  !themeCard.includes('Trash2') && !themeCard.includes('Copy') && !themeCard.includes('Download') && !themeCard.includes('PlusCircle'),
+  'ThemeCard offers no create/clone/delete/export affordances',
+);
+check(
+  themesList.includes('ForumEmptyState'),
+  'empty assignment renders ForumEmptyState',
+);
+
+// 5. Sandbox return link for designers.
+check(
+  sandboxHeader.includes('canGoThemes')
+    && sandboxHeader.includes('to="/themes"')
+    && sandboxHeader.includes("t('sandbox.back_to_themes')"),
+  'sandbox header returns designers to /themes',
+);
+
+// 6. Dictionary keys in both languages.
+for (const key of [
+  'back_to_themes:',
+  'title: "My themes"',
+  'empty_title: "No themes assigned yet"',
+]) {
+  check(dictionary.includes(key), `dictionary (en) has ${key}`);
+}
+for (const key of [
+  'back_to_themes:',
+  'title: "Мои темы"',
+  'empty_title: "Темы ещё не назначены"',
+]) {
+  check(dictionary.includes(key), `dictionary (ru) has ${key}`);
+}
+
+if (failures) {
+  console.error(`themes-hub check FAILED (${failures})`);
+  process.exit(1);
+}
+console.log('themes-hub OK - /themes gate, authorised list, shared editor modes, sandbox return');

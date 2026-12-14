@@ -712,3 +712,64 @@ func TestSprint5NotificationsEndpoints(t *testing.T) {
 		}
 	}
 }
+
+// TestTopicNotificationsFilterIncludesReactions pins the TopicPage auto-read
+// loop's feed: type=topic returns quotes, mentions and reactions for one
+// topic, while type=quote keeps its old meaning (quotes and mentions only).
+// The scroll-into-view observer matches by payload.post_id, which reaction
+// notifications carry, so no observer change is needed once the feed
+// includes them.
+func TestTopicNotificationsFilterIncludesReactions(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	seedIdentityFixtures(t, app)
+	player2ID, player2Token := seedSecondPlayer(t, app)
+
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	const topicID = "topic123"
+	_ = app.RunInTransaction(func(txApp core.App) error {
+		_, _ = createNotification(txApp, player2ID, fixPlayerID, "post_quoted", "Quote", map[string]any{"topic_id": topicID, "post_id": "post1"})
+		_, _ = createNotification(txApp, player2ID, fixPlayerID, "post_reaction", "Reaction", map[string]any{"topic_id": topicID, "post_id": "post1"})
+		_, _ = createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply", map[string]any{"topic_id": topicID, "post_id": "post1"})
+		return nil
+	})
+
+	list := func(query string) []map[string]any {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/aerun/me/notifications"+query, nil)
+		req.Header.Set("Authorization", player2Token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", res.StatusCode)
+		}
+		var p struct {
+			Items []map[string]any `json:"items"`
+		}
+		_ = json.NewDecoder(res.Body).Decode(&p)
+		return p.Items
+	}
+
+	// type=topic returns the quote and the reaction, but not the plain reply.
+	topicItems := list("?unread=true&type=topic&topic_id=" + topicID)
+	if len(topicItems) != 2 {
+		t.Fatalf("expected 2 topic notifications, got %d: %v", len(topicItems), topicItems)
+	}
+	for _, it := range topicItems {
+		if it["type"] != "post_quoted" && it["type"] != "post_reaction" {
+			t.Fatalf("unexpected type in topic filter: %v", it["type"])
+		}
+	}
+
+	// type=quote keeps its old meaning: quote only, no reaction.
+	quoteItems := list("?unread=true&type=quote&topic_id=" + topicID)
+	if len(quoteItems) != 1 || quoteItems[0]["type"] != "post_quoted" {
+		t.Fatalf("expected only the quote in quote filter, got %v", quoteItems)
+	}
+}

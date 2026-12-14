@@ -8,6 +8,15 @@ backend on `127.0.0.1:8090`, systemd unit, env-only configuration.
 - `aerun.service` — systemd unit for the compiled binary
   (`/home/deploy/project/backend/aerun`), reads the process environment from
   `/home/deploy/project/.env` via `EnvironmentFile` (mode 600, gitignored).
+- `aerun-restore.path` / `aerun-restore.service` — systemd executor for
+  panel-queued backup restores: the path unit watches
+  `/home/deploy/project/backups/.restore-task.json`, the service runs
+  `scripts/restore-backup.sh` as root (it stops `aerun.service`, swaps
+  `pb_data`, health-checks and rolls back on failure). Install with
+  `python deploy.py restore-helper install` after syncing the repo
+  clone; `restore-helper status|run` inspect or trigger it manually.
+  Without the path unit installed, a restore queued from the admin
+  panel never executes.
 - `Caddyfile` — the site `aerun-world.com`: `/api/*` and `/_/*` are proxied to
   the backend, everything else is served statically from
   `/home/deploy/project/dist` with an SPA fallback (`try_files … /index.html`).

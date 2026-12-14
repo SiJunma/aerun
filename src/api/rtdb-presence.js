@@ -176,7 +176,12 @@ const sendHeartbeat = async (character = null) => {
           // The moment of the last click, not the moment of this tick: the
           // server counts the 15-minute online window from here, so a tick
           // must never refresh it on its own.
-          last_active_at: lastActivityAt || Date.now()
+          last_active_at: lastActivityAt || Date.now(),
+          // Whether the tab was visible when this beat was sent. The
+          // server counts the "push when not in focus" setting from the
+          // last beat that reported a visible tab — a hidden tab's beats
+          // never refresh it, so focus ages out on its own.
+          focused: typeof document !== 'undefined' && document.visibilityState === 'visible'
         }
       });
       if (res?.presence) {
@@ -206,6 +211,19 @@ const sendHeartbeat = async (character = null) => {
  * keep the member "online" — the server ages them out presenceTTL after
  * the last click, exactly like a closed tab (§1 п.1).
  */
+/**
+ * A tab coming back into focus — and a tab going away — are the moments the
+ * server's focus clock matters most: beat at once in both directions
+ * instead of waiting for the next 60s tick. The beat itself is NOT gated
+ * on visibility: a hidden tab keeps beating (its beats carry focused:
+ * false), so the member stays present in the online list while focus
+ * alone ages out. Module-level so a re-init can never stack two
+ * listeners.
+ */
+const onMemberVisibilityChange = () => {
+  sendHeartbeat(currentActiveCharacter);
+};
+
 export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
@@ -221,10 +239,18 @@ export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
     sendHeartbeat(currentActiveCharacter);
   }, MEMBER_HEARTBEAT_MS);
 
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onMemberVisibilityChange);
+    document.addEventListener('visibilitychange', onMemberVisibilityChange);
+  }
+
   return () => {
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onMemberVisibilityChange);
     }
   };
 };
@@ -284,7 +310,7 @@ export const setRtdbOnline = async (uid, profile, activeCharacter = null) => {
  * would drop a member who is merely thinking out of the online list, and would
  * stamp their durable `last_seen` at a moment they are demonstrably still here.
  */
-export const setRtdbOffline = async (uid, isLogout = false) => {
+export const setRtdbOffline = async (uid, isLogout = false, { skipServerLeave = false } = {}) => {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -295,7 +321,15 @@ export const setRtdbOffline = async (uid, isLogout = false) => {
   // A failure here must not block the sign-out itself, so it is swallowed —
   // the cost of skipping it is a presence row that ages out on its own after
   // presenceTTL (15 minutes), not a stuck session.
-  if (isLogout && uid) {
+  //
+  // `skipServerLeave` is for the paths where the SERVER already removed the
+  // account from the online map (admin ban/delete evict server-side and
+  // publish presence.update): the client call would be refused by the gate
+  // anyway (a banned/deleted caller is admitted nowhere), so those paths
+  // pass it and only the local heartbeat stop above runs. Every other
+  // logout — explicit sign-out, maintenance eviction — goes through the
+  // server leave; the route is ungated for exactly this caller (see run.go).
+  if (isLogout && uid && !skipServerLeave) {
     try {
       await sendApi('/api/aerun/presence/leave', { method: 'POST', body: {} });
     } catch {

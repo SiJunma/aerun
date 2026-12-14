@@ -47,6 +47,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
+	"github.com/SiJunma/aerun/backend/internal/forum"
 )
 
 // quoteRegex captures the POST id. The author id and nickname are optional
@@ -134,6 +135,73 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 				}
 			}
 		}
+	}
+
+	// ── 5. Addressed [hide=@uid1,@uid2] recipients ───────────────────────────
+	for _, uid := range forum.ExtractHideAddresseeUIDs(content) {
+		if u, err := txApp.FindRecordById(usersCollectionName, uid); err == nil && u != nil && !isUserDeleted(u) {
+			deliver(uid, "post_hide_addressed")
+		}
+	}
+}
+
+// dispatchNewHideNotificationsForEdit notifies users newly added to a
+// `[hide=@uid1,@uid2]` tag during post editing (only once per user per post).
+func dispatchNewHideNotificationsForEdit(txApp core.App, actorID string, post *core.Record, topicTitle, oldContent string) {
+	if post == nil {
+		return
+	}
+	newUIDs := forum.ExtractHideAddresseeUIDs(post.GetString("content"))
+	if len(newUIDs) == 0 {
+		return
+	}
+	oldSet := map[string]bool{}
+	for _, uid := range forum.ExtractHideAddresseeUIDs(oldContent) {
+		oldSet[uid] = true
+	}
+	topicID := post.GetString("topic_id")
+	postAuthorID := post.GetString("author_id")
+	seen := map[string]bool{}
+	for _, uid := range newUIDs {
+		if uid == "" || uid == actorID || uid == postAuthorID || oldSet[uid] || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+
+		u, err := txApp.FindRecordById(usersCollectionName, uid)
+		if err != nil || u == nil || isUserDeleted(u) {
+			continue
+		}
+
+		// Ensure each addressee is notified at most once per post even across
+		// remove-then-readd edits.
+		existing, err := txApp.FindFirstRecordByFilter(
+			notificationsCollectionName,
+			"recipient_id = {:recipient} && type = {:type}",
+			dbx.Params{"recipient": uid, "type": "post_hide_addressed"},
+		)
+		alreadyNotified := false
+		if err == nil && existing != nil {
+			var rows []*core.Record
+			if qErr := txApp.RecordQuery(notificationsCollectionName).
+				AndWhere(dbx.HashExp{"recipient_id": uid, "type": "post_hide_addressed"}).
+				AndWhere(dbx.NewExp("json_extract(payload, '$.post_id') = {:post_id}", dbx.Params{"post_id": post.Id})).
+				Limit(1).
+				All(&rows); qErr == nil && len(rows) > 0 {
+				alreadyNotified = true
+			}
+		}
+		if alreadyNotified {
+			continue
+		}
+
+		payload := map[string]any{
+			"topic_id":        topicID,
+			"topic_title":     topicTitle,
+			"post_id":         post.Id,
+			"author_nickname": postAuthorNickname(txApp, actorID, post),
+		}
+		_, _ = createNotification(txApp, uid, actorID, "post_hide_addressed", notificationTitle("post_hide_addressed", topicTitle), payload)
 	}
 }
 
@@ -255,6 +323,8 @@ func notificationTitle(notifType, topicTitle string) string {
 		return "Your post was quoted in: " + topicTitle
 	case "post_mentioned":
 		return "You were mentioned in: " + topicTitle
+	case "post_hide_addressed":
+		return "Hidden content was shared with you in: " + topicTitle
 	default:
 		return "New reply in: " + topicTitle
 	}

@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+import React, { useCallback } from 'react';
 import ForumCharacterBadge from '../../components/common/ForumCharacterBadge';
 import ForumRoleBadge from '../../components/common/ForumRoleBadge';
+import { buildPostQuoteText } from '../../utils/quote';
 
 /**
  * useTopicPostAuth: Custom hook for author-related helpers and post quoting.
@@ -11,111 +12,53 @@ export const useTopicPostAuth = ({
   profile,
   characters,
   authorStats,
-  maskStats,
   isUserOnline,
   hasPermission,
   PERMISSIONS,
   setReplyContent,
-  replyRef,
-  scrollToReply,
+  _replyRef,
+  _scrollToReply,
+  setReplyPlacement,
   _lang,
 }) => {
-  const stripQuotes = useCallback((text) => {
-    if (!text) return '';
-    let result = '';
-    let depth = 0;
-    const regex = /\[(\/?)(quote)(?:[\s=][^\]]*)?\]/gi;
-    let match;
-    let lastIndex = 0;
-    while ((match = regex.exec(text)) !== null) {
-      if (depth === 0) {
-        result += text.substring(lastIndex, match.index);
-      }
-      if (match[1] === '/') {
-        depth = Math.max(0, depth - 1);
-      } else {
-        depth++;
-      }
-      lastIndex = regex.lastIndex;
-    }
-    if (depth === 0) {
-      result += text.substring(lastIndex);
-    }
-    return result.trim();
-  }, []);
-
   const getLiveAuthorDisplayName = useCallback((post) => {
     if (!post) return '';
     if (post.author?.user_id === currentUser?.uid) {
-      if (post.is_character) {
+      if (post.author?.is_character) {
         const char = characters.find((c) => c.id === post.author?.character_id || c.name === post.author?.display_name);
         return char?.name || post.author?.display_name;
       }
       return profile?.nickname || post.author?.display_name;
     }
-    if (post.is_character) return post.author?.display_name;
+    if (post.author?.is_character) return post.author?.display_name;
     return authorStats[post.author?.user_id]?.nickname || post.author?.display_name;
   }, [currentUser, profile, characters, authorStats]);
 
   /** Возвращает ник реального владельца аккаунта (а не имя маски) для тултипа бейджа персонажа. */
   const getLivePlayerOwnerName = useCallback((post) => {
     if (!post) return '';
-    // 1. Прямое поле от бэкенда при маскировании (сервер уже пишет owner_name в AuthorRef DTO)
+    // 1. Прямое поле от бэкенда при маскировании (сервер пишет owner_name в AuthorRef DTO)
     if (post.author?.owner_name) return post.author.owner_name;
-    if (post.owner_name) return post.owner_name;
     // 2. Автор — учётная запись без маски: nickname / display_name аккаунта
     if (post.author?.user_id && post.author?.display_name && !post.author?.is_character) {
       return post.author.display_name;
     }
-    // 3. Fallback на плоские legacy-поля
-    return post.author_name || post.author?.nickname || '';
+    return '';
   }, []);
 
   const getLiveAuthorStatus = useCallback((post) => {
     if (!post) return '';
-    if (post.author?.user_id === currentUser?.uid) {
-      if (post.is_character) {
-        const char = characters.find((c) => c.id === post.author?.character_id || c.name === post.author?.display_name);
-        return char ? (char.status_line || '') : (post.author?.status_line || '');
-      }
-      return profile ? (profile.status_line || '') : (post.author?.status_line || '');
-    }
-    if (post.is_character) {
-      if (post.author?.character_id) {
-        const stats = maskStats[post.author?.character_id];
-        if (stats && stats.status_line !== undefined) return stats.status_line || '';
-        if (stats === null) return post.author?.status_line || '';
-      }
-      return post.author?.status_line || '';
-    }
-    if (!post.author?.user_id) return post.author?.status_line || '';
-    const stats = authorStats[post.author?.user_id];
-    if (stats?.status_line !== undefined && stats.status_line !== '') {
-      return stats.status_line;
-    }
+    // The posts payload carries the resolved status in the AuthorRef DTO
+    // (the backend bakes it at read time from the same character/account
+    // record the old per-character fetch read) — so the card renders its
+    // final height on first paint and no separate mask request is needed.
     return post.author?.status_line || '';
-  }, [currentUser, profile, characters, maskStats, authorStats]);
+  }, []);
   const getLiveAuthorSignature = useCallback((post) => {
     if (!post) return '';
-    if (post.author?.user_id === currentUser?.uid) {
-      if (post.is_character) {
-        const char = characters.find((c) => c.id === post.author?.character_id || c.name === post.author?.display_name);
-        return char ? (char.signature || '') : (post.author?.signature || '');
-      }
-      return profile?.settings?.signature || post.author?.signature || '';
-    }
-    if (post.is_character) {
-      if (post.author?.character_id && maskStats[post.author?.character_id]?.signature !== undefined) {
-        return maskStats[post.author?.character_id].signature || '';
-      }
-      return post.author?.signature || '';
-    }
-    const stats = authorStats[post.author?.user_id];
-    if (stats?.settings?.signature !== undefined && stats.settings.signature !== '') {
-      return stats.settings.signature;
-    }
+    // Same as the status above: the DTO carries the resolved signature.
     return post.author?.signature || '';
-  }, [currentUser, profile, characters, maskStats, authorStats]);
+  }, []);
 
   const isAuthorOnline = useCallback((post) => {
     if (!post?.author?.user_id) return false;
@@ -124,7 +67,7 @@ export const useTopicPostAuth = ({
   }, [currentUser, isUserOnline]);
 
   const getRoleBadge = useCallback((post, extraClass = '') => {
-    if (post.is_character) {
+    if (post.author?.is_character) {
       return (
         <div className={`${extraClass} post-author__role-wrapper`}>
           <ForumCharacterBadge ownerName={getLivePlayerOwnerName(post)} />
@@ -170,41 +113,41 @@ export const useTopicPostAuth = ({
   }, [currentUser, hasPermission, PERMISSIONS]);
 
   const handleQuote = useCallback((post) => {
-    const selectedText = window.getSelection().toString().trim();
     const author = getLiveAuthorDisplayName(post) || post.author?.display_name || 'User';
-    let content = selectedText || post.content;
-
-    if (post.rolls) {
-      content = content.replace(/\[roll=([a-z0-9_]+)\]/gi, (match, rId) => {
-        const r = post.rolls[rId];
-        if (r) {
-          // The stored throw shape is {id, sides, value, type} — value/sides,
-          // not the nonexistent notation/total pair.
-          return `[b]🎲 ${r.comment ? r.comment + ': ' : ''}${r.value} из ${r.sides}[/b]`;
-        }
-        return match;
-      });
-    }
-
-    const cleanContent = stripQuotes(content);
-    const quote = `[quote="#p${post.id},t${topicId},${author}"]\n${cleanContent}\n[/quote]\n`;
+    const quote = buildPostQuoteText({ post, topicId, authorName: author });
 
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';
       return prev + separator + quote;
     });
     window.getSelection().removeAllRanges();
-    scrollToReply(replyRef);
-  }, [getLiveAuthorDisplayName, setReplyContent, replyRef, scrollToReply, topicId, stripQuotes]);
+    // Activate inline mode under the quoted post instead of scrolling to bottom
+    if (setReplyPlacement) {
+      setReplyPlacement({
+        mode: 'inline',
+        targetPostId: post.id,
+        isCollapsed: false,
+      });
+    }
+  }, [getLiveAuthorDisplayName, setReplyContent, setReplyPlacement, topicId]);
 
-  const handleQuoteAuthor = useCallback((authorName) => {
+  const handleQuoteAuthor = useCallback((authorName, postId) => {
     if (!authorName) return;
     setReplyContent((prev) => {
       const separator = prev.trim() && !prev.endsWith('\n') ? '\n' : '';
       return `${prev}${separator}[b]${authorName}[/b], `;
     });
-    scrollToReply(replyRef);
-  }, [setReplyContent, replyRef, scrollToReply]);
+    // Same triggers as quoting: move the form inline under the author's post
+    // (the placement effect scrolls it into view). Without this the mention
+    // lands in a form the reader never sees move.
+    if (postId && setReplyPlacement) {
+      setReplyPlacement({
+        mode: 'inline',
+        targetPostId: postId,
+        isCollapsed: false,
+      });
+    }
+  }, [setReplyContent, setReplyPlacement]);
 
   return {
     getLiveAuthorDisplayName,

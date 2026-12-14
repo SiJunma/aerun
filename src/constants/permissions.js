@@ -1,8 +1,15 @@
 export const PERMISSIONS = {
   // Admin & System
   ADMIN_ACCESS: 'admin_access',
+  VIEW_VISITS_DASHBOARD: 'view_visits_dashboard',
+  VIEW_RAW_IP: 'view_raw_ip',
+  MANAGE_IP_BANS: 'manage_ip_bans',
   MANAGE_FORUM: 'manage_forum',
   MANAGE_DESIGNS: 'manage_designs',
+  // Hired-designer right (Theme Sandbox S9): edit only the custom card(s)
+  // assigned to the account. Granted to no system role by default.
+  EDIT_ASSIGNED_DESIGNS: 'edit_assigned_designs',
+  MANAGE_REACTIONS: 'manage_reactions',
   APPROVE_USERS: 'approve_users',
   BAN_USERS: 'ban_users',
   CHANGE_ROLES: 'change_roles',
@@ -20,6 +27,10 @@ export const PERMISSIONS = {
   // moderators edit content, these are personal facts.
   EDIT_SELF_PROFILE: 'edit_self_profile',
   EDIT_OTHERS_PROFILE: 'edit_others_profile',
+  // Custom profile field definitions (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.1).
+  // Held by administrators and the chief admin by default (owner ruling,
+  // superseding the concept's root-only §11.4 default).
+  MANAGE_PROFILE_FIELDS: 'manage_profile_fields',
   MANAGE_ROLES: 'manage_roles',
   MANAGE_CATEGORIES: 'manage_categories',
   DELETE_USERS: 'delete_users',
@@ -52,6 +63,7 @@ export const PERMISSIONS = {
 
   // Specific Features
   USE_REPUTATION: 'use_reputation',
+  USE_REACTIONS: 'use_reactions',
   // Reputation actions are split by action (edit/delete) and by subject (your
   // own entry vs somebody else's). `_self_` is the AUTHOR of the entry, not the
   // profile it sits on: "edit my own reputation comment" is the comment you
@@ -122,6 +134,8 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.ADMIN_ACCESS]: { en: 'Admin Panel Access', ru: 'Доступ к админке' },
   [PERMISSIONS.MANAGE_FORUM]: { en: 'Manage Forum Settings', ru: 'Настройки форума' },
   [PERMISSIONS.MANAGE_DESIGNS]: { en: 'Manage Custom Designs', ru: 'Управление дизайнами' },
+  [PERMISSIONS.EDIT_ASSIGNED_DESIGNS]: { en: 'Edit Assigned Designs', ru: 'Редактирование назначенных дизайнов' },
+  [PERMISSIONS.MANAGE_REACTIONS]: { en: 'Manage Reactions & Smiles', ru: 'Управление реакциями и смайлами' },
   [PERMISSIONS.APPROVE_USERS]: { en: 'Approve Users', ru: 'Одобрение пользователей' },
   [PERMISSIONS.BAN_USERS]: { en: 'Ban Users', ru: 'Блокировка пользователей' },
   [PERMISSIONS.CHANGE_ROLES]: { en: 'Change Roles', ru: 'Изменение ролей' },
@@ -135,6 +149,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.EDIT_SELF_SIGNATURE]: { en: 'Edit Own Signature', ru: 'Смена своей подписи' },
   [PERMISSIONS.EDIT_SELF_PROFILE]: { en: 'Edit Own Profile Fields', ru: 'Смена своих данных профиля' },
   [PERMISSIONS.EDIT_OTHERS_PROFILE]: { en: "Edit Others' Profile Fields", ru: 'Правка чужих данных профиля' },
+  [PERMISSIONS.MANAGE_PROFILE_FIELDS]: { en: 'Manage Profile Fields', ru: 'Управление полями профиля' },
   [PERMISSIONS.MANAGE_ROLES]: { en: 'Manage Roles', ru: 'Управление ролями' },
   [PERMISSIONS.MANAGE_CATEGORIES]: { en: 'Manage Categories', ru: 'Управление категориями' },
   [PERMISSIONS.DELETE_USERS]: { en: 'Delete Users', ru: 'Удаление пользователей' },
@@ -158,6 +173,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.POST_REPLY]: { en: 'Post Reply', ru: 'Отправка ответов' },
   [PERMISSIONS.CREATE_TOPIC]: { en: 'Create Topic', ru: 'Создание тем' },
   [PERMISSIONS.USE_REPUTATION]: { en: 'Use Reputation', ru: 'Использование репутации' },
+  [PERMISSIONS.USE_REACTIONS]: { en: 'Use Post Reactions', ru: 'Реакции на посты' },
   [PERMISSIONS.EDIT_SELF_REPUTATION]: {
     en: 'Edit Own Reputation Comments',
     ru: 'Редактирование своих комментариев репутации',
@@ -199,13 +215,17 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.ADMIN_ACCESS,
       PERMISSIONS.MANAGE_FORUM,
       PERMISSIONS.MANAGE_DESIGNS,
+      PERMISSIONS.EDIT_ASSIGNED_DESIGNS,
+      PERMISSIONS.MANAGE_REACTIONS,
       PERMISSIONS.APPROVE_USERS,
       PERMISSIONS.BAN_USERS,
       PERMISSIONS.DELETE_USERS,
       PERMISSIONS.CHANGE_ROLES,
       PERMISSIONS.MANAGE_ROLES,
       PERMISSIONS.MANAGE_CATEGORIES,
-      PERMISSIONS.VIEW_AUDIT_LOG
+      PERMISSIONS.VIEW_AUDIT_LOG,
+      // Custom profile field definitions — an administrator act by default.
+      PERMISSIONS.MANAGE_PROFILE_FIELDS
     ]
   },
   {
@@ -258,6 +278,7 @@ export const PERMISSION_GROUPS = [
     name: { en: 'Feature-Specific', ru: 'Специальные возможности' },
     permissions: [
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       // Reputation actions in the order a reader meets them: my own entry
       // first, then somebody else's. The `_self_` pair is what an ordinary
       // member holds; the `_others_` pair is staff.
@@ -306,6 +327,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.ADMIN_ACCESS,
       PERMISSIONS.MANAGE_FORUM,
       PERMISSIONS.MANAGE_DESIGNS,
+      PERMISSIONS.MANAGE_REACTIONS,
       PERMISSIONS.APPROVE_USERS,
       PERMISSIONS.BAN_USERS,
       PERMISSIONS.CHANGE_ROLES,
@@ -321,6 +343,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.MANAGE_CATEGORIES,
       PERMISSIONS.DELETE_USERS,
       PERMISSIONS.VIEW_AUDIT_LOG,
+      PERMISSIONS.MANAGE_PROFILE_FIELDS,
       PERMISSIONS.MOVE_TOPICS,
       PERMISSIONS.CLOSE_TOPICS,
       PERMISSIONS.PIN_TOPICS,
@@ -328,6 +351,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.POST_REPLY,
       PERMISSIONS.CREATE_TOPIC,
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
       PERMISSIONS.DELETE_SELF_REPUTATION,
       PERMISSIONS.EDIT_OTHERS_REPUTATION,
@@ -366,6 +390,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.POST_REPLY,
       PERMISSIONS.CREATE_TOPIC,
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
       PERMISSIONS.DELETE_SELF_REPUTATION,
       PERMISSIONS.DELETE_OTHERS_REPUTATION,
@@ -400,6 +425,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.EDIT_SELF_TOPIC,
       PERMISSIONS.DELETE_SELF_TOPIC,
       PERMISSIONS.USE_REPUTATION,
+      PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
       PERMISSIONS.DELETE_SELF_REPUTATION,
       PERMISSIONS.USE_MASKS,
@@ -420,7 +446,8 @@ export const DEFAULT_ROLES = [
     color: 'secondary',
     is_system: true,
     permissions: [
-      PERMISSIONS.VIEW_FORUM
+      PERMISSIONS.VIEW_FORUM,
+      PERMISSIONS.USE_REACTIONS
     ]
   },
   {
@@ -469,6 +496,7 @@ export const MAX_ROLE_PERMISSIONS = {
   // part of the ask. Say the word if a spectator should be fully inert.
   spectator: [
     PERMISSIONS.VIEW_FORUM,
+    PERMISSIONS.USE_REACTIONS,
     PERMISSIONS.USE_REPUTATION,
     PERMISSIONS.USE_DIRECT_MESSAGES,
     PERMISSIONS.EDIT_SELF_NICKNAME,
@@ -501,6 +529,7 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.CREATE_SELF_MASK,
     PERMISSIONS.DELETE_SELF_MASK,
     PERMISSIONS.USE_REPUTATION,
+    PERMISSIONS.USE_REACTIONS,
     PERMISSIONS.EDIT_SELF_REPUTATION,
     PERMISSIONS.DELETE_SELF_REPUTATION,
     PERMISSIONS.USE_DIRECT_MESSAGES,
@@ -549,6 +578,7 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.CREATE_SELF_MASK,
     PERMISSIONS.DELETE_SELF_MASK,
     PERMISSIONS.USE_REPUTATION,
+    PERMISSIONS.USE_REACTIONS,
     PERMISSIONS.EDIT_SELF_REPUTATION,
     PERMISSIONS.DELETE_SELF_REPUTATION,
     PERMISSIONS.USE_DIRECT_MESSAGES,
@@ -593,6 +623,26 @@ export const isChiefAdmin = (userEmail, roleId) => {
   const adminEmail = import.meta.env.VITE_ADMIN_EMAIL;
   return Boolean(adminEmail) && userEmail === adminEmail;
 };
+
+// Colour name (role.color / visuals.color) -> the named modifier class that
+// feeds the ghost badge. Only danger/info/primary/secondary ever had a
+// dedicated mapping (the old `.role-badge.bg-*` rules in index.css);
+// light/warning/success/dark fell through to the generic fallback — the
+// theme's --badge-bg over the gray-600 rgb — and `badge-light` reproduces
+// that fallback literally. Anything else (a custom colour name such as
+// 'management', or a missing colour) takes the primary modifier.
+export const ROLE_BADGE_COLORS = {
+  danger: 'badge-danger',
+  info: 'badge-info',
+  primary: 'badge-primary',
+  secondary: 'badge-secondary',
+  light: 'badge-light',
+  warning: 'badge-light',
+  success: 'badge-light',
+  dark: 'badge-light',
+};
+
+export const roleBadgeColorClass = (color) => ROLE_BADGE_COLORS[color] || 'badge-primary';
 
 export const getRoleVisuals = (roleId, roles = []) => {
   const targetId = roleId === CHIEF_ADMIN_ID ? 'admin' : roleId;

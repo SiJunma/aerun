@@ -37,12 +37,33 @@ export const ADMIN_NAV_GROUPS = [
         title: 'admin.tabs.categories',
         icon: 'FolderTree',
         anyOf: [PERMISSIONS.MANAGE_CATEGORIES]
+      }
+    ]
+  },
+  {
+    id: 'appearance',
+    title: 'admin.nav.appearance',
+    icon: 'Palette',
+    children: [
+      {
+        id: 'designs-defaults',
+        path: 'designs-defaults',
+        title: 'admin.tabs.designs_defaults',
+        icon: 'Sliders',
+        anyOf: [PERMISSIONS.MANAGE_DESIGNS]
       },
       {
-        id: 'designs',
-        path: 'designs',
-        title: 'admin.tabs.designs',
+        id: 'designs-custom',
+        path: 'designs-custom',
+        title: 'admin.tabs.designs_custom',
         icon: 'Palette',
+        anyOf: [PERMISSIONS.MANAGE_DESIGNS]
+      },
+      {
+        id: 'designs-builtin',
+        path: 'designs-builtin',
+        title: 'admin.tabs.designs_builtin',
+        icon: 'Layers',
         anyOf: [PERMISSIONS.MANAGE_DESIGNS]
       }
     ]
@@ -65,6 +86,13 @@ export const ADMIN_NAV_GROUPS = [
           { id: 'identity', title: 'admin.settings.sections.identity' },
           { id: 'email', title: 'admin.settings.sections.email' }
         ]
+      },
+      {
+        id: 'visits',
+        path: 'visits',
+        title: 'admin.tabs.visits',
+        icon: 'BarChart3',
+        anyOf: [PERMISSIONS.VIEW_VISITS_DASHBOARD]
       },
       {
         id: 'audit',

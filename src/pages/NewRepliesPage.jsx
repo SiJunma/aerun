@@ -12,6 +12,7 @@ import ForumTabs from '../components/common/ForumTabs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { resolveField } from '../utils/text';
+import ForumSpinner from '../components/common/ForumSpinner';
 
 const TABS = { ALL: 'all', NEW: 'new_replies' };
 const ITEMS_PER_PAGE = 20;
@@ -171,7 +172,7 @@ const NewRepliesPage = () => {
 
   return (
     <main id="forum-view" className="forum-view" data-forum-id="new-replies">
-      <nav id="forum-breadcrumbs-top" aria-label="breadcrumb">
+      <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
         <ForumBreadcrumbs
           items={[{ label: t('stats.latest_replies', 'Активные темы'), active: true }]}
         />
@@ -194,9 +195,7 @@ const NewRepliesPage = () => {
               disabled={isMarkingAllRead}
             >
               {isMarkingAllRead && (
-                <span className="forum-view-spinner" role="status">
-                  <span className="visually-hidden">Loading...</span>
-                </span>
+                <ForumSpinner size="sm" />
               )}
               {t('forum.mark_all_read')}
             </button>
@@ -231,9 +230,8 @@ const NewRepliesPage = () => {
 
       {loading ? (
         <section id="forum-topic-list" className="forum-topic-list">
-          <div className="forum-view-empty forum-view-loading">
-            <span className="forum-view-spinner" role="status" />
-            {t('common.loading')}
+          <div className="forum-view-empty">
+            <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
         </section>
       ) : currentTopics.length === 0 ? (

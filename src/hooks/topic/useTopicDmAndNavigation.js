@@ -22,7 +22,12 @@ export const useTopicDmAndNavigation = ({
     next.delete('goLast');
     setSearchParams(next, { replace: true });
     if (shouldScrollTop) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      // Instant, never smooth: the smooth scroll animated against the page
+      // swap — the posts section remounts through skeletons while the new
+      // page loads, so the document height collapses and grows back under
+      // the running animation and the viewport visibly jumps down before
+      // coming back up. An instant jump has no animation to race.
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, [searchParams, setSearchParams]);
 

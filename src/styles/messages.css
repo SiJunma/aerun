@@ -1,0 +1,797 @@
+/* ── Direct messages (Sprint E) ──────────────────────────────────────────
+ * Ported from index.css: layout geometry and the mobile fullscreen rules
+ * are kept 1:1 (fullscreen is the contract — see the 991.98px block), but
+ * all colours moved to --dm-* tokens in theme-variables.css; the per-theme
+ * bubble/link/action selector rules that used to live in index.css are
+ * gone. Loaded AFTER ui.css (main.jsx) so the page deltas on the shared
+ * .ui-* primitives win at equal specificity. */
+
+/* ── Shell ─────────────────────────────────────────────────────────────── */
+
+/* Page hook: a theme scopes page-level overrides under #messages-page. */
+.messages-page {
+}
+
+/* Card: height cap on desktop; column flex so the feed scrolls and the
+ * composer pins to the bottom. */
+.dm-container {
+  display: flex;
+  flex-direction: column;
+  height: 80vh;
+  max-height: calc(100vh - 140px);
+  overflow: hidden;
+}
+
+/* ── Shared bits ───────────────────────────────────────────────────────── */
+
+.dm-avatar {
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Privacy notice above the feed/inbox. */
+.dm-privacy-notice {
+  display: flex;
+  align-items: flex-start;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+  border-radius: var(--btn-radius, 6px);
+  background: var(--block-bg);
+  border: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  color: var(--text-color);
+}
+
+.dm-privacy-notice__icon {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+  color: var(--primary-color);
+}
+
+/* Empty states (no conversations / empty chat). */
+.dm-empty {
+  text-align: center;
+  padding: 3rem 0;
+  color: var(--secondary-color);
+  font-size: 1rem;
+}
+
+.dm-empty__icon {
+  display: block;
+  margin: 0 auto 0.75rem;
+  opacity: 0.25;
+}
+
+/* Editor locked: the peer is deleted/banned or the session is pending. */
+.dm-editor-locked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0.75rem;
+}
+
+.dm-editor-locked__card {
+  text-align: center;
+  padding: 1.5rem;
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--btn-radius, 6px);
+  background: var(--block-bg);
+}
+
+.dm-editor-locked__icon {
+  display: block;
+  margin: 0 auto 0.75rem;
+  color: var(--secondary-color);
+  opacity: 0.5;
+}
+
+.dm-editor-locked__text {
+  margin: 0;
+  font-weight: 600;
+  color: var(--secondary-color);
+}
+/* ── Inbox ─────────────────────────────────────────────────────────────── */
+
+#dm-inbox-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding: 0.5rem 1rem;
+  min-height: 44px;
+  background: var(--nav-bg);
+  color: #ffffff;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+
+.dm-inbox-header__icon {
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.dm-inbox-header__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+#dm-conversation-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-conversation-list__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dm-conversation {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  /* more air between chats: taller rows + the gap above */
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--btn-radius, 6px);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.dm-conversation:hover {
+  background: var(--block-bg);
+}
+
+.dm-conversation__avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.dm-conversation__info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dm-conversation__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dm-conversation__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.dm-conversation.is-unread .dm-conversation__name {
+  font-weight: 700;
+}
+
+.dm-conversation__date {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.dm-conversation__preview {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The preview must end where the timestamp column starts, never run
+     underneath it to the row's edge. preview width = info width minus
+     the date column (max-content, ~8.5rem at 0.875rem for
+     "6 Oct 2026, 19:53") and the head gap — a plain padding-right
+     could not do this: the preview is a full-width block under the
+     head row, so its own padding only insets the ellipsis by 0.5rem. */
+  max-width: calc(100% - 9rem);
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.dm-conversation.is-unread .dm-conversation__preview {
+  color: var(--text-color);
+}
+
+/* Compact unread counter on the avatar: the shared .ui-badge--inline
+ * primitive shrunk for the corner mount — the Bootstrap counter was too
+ * big at 0.75rem on a 44px avatar. */
+.dm-conversation__unread-badge.ui-badge--inline {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  padding: 0.2em 0.45em;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--dm-unread-text);
+  background-color: var(--dm-unread-bg);
+  border: 2px solid var(--card-bg);
+}
+
+/* Draft pill after the name (never-sent conversation). */
+.dm-draft-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05em 0.5em;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--block-bg);
+  color: var(--secondary-color);
+  vertical-align: middle;
+  white-space: nowrap;
+  line-height: 1.5;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.dm-draft-preview {
+  opacity: 0.75;
+  font-style: italic;
+}
+
+/* Date-only second line on phones: the timestamp moves off line 1 and
+ * the preview folds away, so nothing is ever printed twice. */
+.dm-conversation__date-mobile {
+  display: none;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+/* Row delete: full-strength colour now — the old opacity 0.6 + muted
+ * tone was the "badly visible" affordance. The button is set off from
+ * the text by a full-height divider on its left, so it never reads as
+ * part of the preview line. */
+.dm-trash-btn {
+  flex-shrink: 0;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.75rem;
+  color: var(--dm-trash-color);
+  background: none;
+  border: none;
+  border-left: 1px solid var(--border-color);
+  cursor: pointer;
+}
+
+.dm-trash-btn:hover,
+.dm-trash-btn:focus-visible {
+  color: var(--dm-trash-hover-color);
+}
+@media (max-width: 567.98px) {
+  .dm-conversation__date,
+  .dm-conversation__preview {
+    display: none !important;
+  }
+
+  .dm-conversation__date-mobile {
+    display: block !important;
+  }
+
+  /* Deleting a conversation on a phone happens from the chat header
+     only — the row keeps its space for the name and the date. */
+  .dm-trash-btn {
+    display: none !important;
+  }
+}
+
+/* ── Chat ──────────────────────────────────────────────────────────────── */
+
+#dm-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding: 0.35rem 0.85rem;
+  min-height: 44px;
+  background: var(--nav-bg);
+  color: #ffffff;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+
+.dm-chat-header__back {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  margin-right: 0.25rem;
+  color: #ffffff;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.dm-chat-header__peer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dm-chat-header__name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #ffffff;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-chat-header__name:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+/* The private-chat marker next to the name. */
+.dm-chat-header__private {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: #ffffff;
+  opacity: 0.75;
+}
+
+.dm-chat-header__delete.ui-btn--link {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 0.25rem;
+  color: #ffffff;
+  opacity: 0.75;
+}
+
+.dm-chat-header__delete.ui-btn--link:hover,
+.dm-chat-header__delete.ui-btn--link:focus-visible {
+  opacity: 1;
+  color: #ffffff;
+}
+
+.dm-chat-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  overflow: visible;
+}
+
+.dm-messages-wrapper {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+#dm-chat-messages {
+  flex: 1 1 0;
+  overflow-y: auto;
+  padding: 1rem;
+  background: var(--card-bg);
+}
+
+.dm-chat-messages__feed {
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-load-older {
+  text-align: center;
+  margin-bottom: 1rem;
+}
+
+.dm-load-older__btn.ui-btn--link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--secondary-color);
+  text-decoration: none;
+}
+
+.dm-load-older__btn.ui-btn--link:hover,
+.dm-load-older__btn.ui-btn--link:focus-visible {
+  color: var(--text-color);
+}
+/* Message rows and bubbles. */
+.dm-message {
+  display: flex;
+  margin-bottom: 0.5rem;
+}
+
+.dm-message--me {
+  justify-content: flex-end;
+}
+
+.dm-message--peer {
+  justify-content: flex-start;
+}
+
+.dm-message__avatar {
+  margin-right: 0.5rem;
+}
+
+.dm-chat-bubble {
+  width: 100%;
+  max-width: 85%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  word-break: break-word;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.dm-bubble-me {
+  background: var(--primary-color);
+  color: var(--bg-color);
+}
+
+.dm-bubble-peer {
+  background: var(--block-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-color);
+}
+
+.dm-chat-bubble .bbcode-content {
+  width: 100%;
+}
+
+/* Links inside a bubble contrast with the bubble, via --dm-* tokens. */
+.dm-chat-bubble .bbcode-content a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  font-weight: 500;
+}
+
+.dm-bubble-me .bbcode-content a {
+  color: var(--dm-bubble-me-link);
+}
+
+.dm-bubble-me .bbcode-content a:hover {
+  color: var(--dm-bubble-me-link-hover);
+}
+
+.dm-bubble-peer .bbcode-content a {
+  color: var(--dm-bubble-peer-link);
+}
+
+.dm-bubble-peer .bbcode-content a:hover {
+  color: var(--dm-bubble-peer-link-hover);
+}
+
+.dm-message__text {
+  width: 100%;
+}
+
+.dm-message__deleted {
+  width: 100%;
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.dm-message__meta {
+  text-align: right;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  opacity: 0.6;
+}
+
+.dm-message__edited {
+  margin-left: 0.5rem;
+}
+
+/* Edit/Delete on your own messages: full strength colour now — the old
+ * opacity 0.5 made them melt into the bubble. */
+.dm-message__actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.dm-bubble-action {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--dm-bubble-me-action);
+}
+
+.dm-bubble-action:hover,
+.dm-bubble-action:focus-visible {
+  color: var(--dm-bubble-me-action-hover);
+  text-decoration: underline;
+}
+
+/* Inline edit inside the bubble. */
+.dm-message__edit {
+  width: 100%;
+}
+
+.dm-message__edit-textarea {
+  width: 100%;
+  min-height: 70px;
+  max-height: 80vh;
+  resize: vertical;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.dm-message__edit-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+/* Floating scroll-to-bottom / unread button. */
+.dm-scroll-bottom {
+  position: absolute;
+  bottom: 18px;
+  right: 24px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+}
+
+.dm-scroll-bottom:hover {
+  transform: translateY(-2px) scale(1.08);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.dm-scroll-bottom:active {
+  transform: translateY(0) scale(0.95);
+}
+
+.dm-scroll-bottom__badge.ui-badge--inline {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 0.25em 0.5em;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--dm-unread-text);
+  background-color: var(--dm-unread-bg);
+  border: 2px solid var(--card-bg);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+/* ── Composer ──────────────────────────────────────────────────────────── */
+
+.dm-editor-col {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--card-bg);
+  border-left: 1px solid var(--border-color);
+}
+
+.dm-editor-col__grow {
+  flex-grow: 1;
+  min-height: 0;
+}
+
+/* Desktop: the reply field holds at least four lines. rows={4} sets the
+ * base height; this min-height floors it even when RichEditor's
+ * auto-resize sets a shorter inline height for a short text (the mobile
+ * block below overrides it back to the compact 38px). */
+.dm-editor-col textarea.editor-textarea {
+  min-height: 6.5rem; /* ~4 lines at 1rem/1.5 line-height + padding */
+}
+
+.dm-editor-col__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+  padding: 0 0.25rem;
+}
+
+/* The send button: the full-size shared primary now (was Bootstrap sm) —
+ * "make it a bit bigger" is the base .ui-btn box, no page shrink. */
+.dm-chat-send.ui-btn {
+  gap: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  font-size: 1rem;
+}
+
+.dm-chat-send__counter {
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--secondary-color);
+}
+
+.dm-chat-send__counter.is-danger {
+  color: var(--btn-danger, #dc3545);
+}
+
+/* ── Mobile / tablet: fullscreen messenger ───────────────────────────────
+ * The contract from index.css, kept 1:1: at ≤991.98px the messenger is
+ * edge-to-edge full-height (100dvh minus the navbar), the site footer is
+ * hidden, the columns stack with the composer pinned to the bottom, and
+ * the BBCode toolbar shrinks to its most compact form. */
+
+@media (max-width: 991.98px) {
+  body:has(#messages-page) footer.footer-custom {
+    display: none !important;
+  }
+
+  body:has(#messages-page) main {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* Layout wraps every page in .ui-container (side padding 0.75rem /
+     8px under 576px, max-width caps 540/720px) — the old rule targeted
+     Bootstrap's .container, which no longer exists, so the window kept
+     its side gutters. Zero them and uncapp the width: edge-to-edge. */
+  body:has(#messages-page) main > .ui-container {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-bottom: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .messages-page {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .dm-container {
+    width: 100% !important;
+    border-radius: 0 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    height: calc(100vh - 56px) !important;
+    height: calc(100dvh - 56px) !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  #dm-inbox-header,
+  #dm-chat-header {
+    padding: 0.35rem 0.75rem !important;
+    border-radius: 0 !important;
+  }
+
+  .dm-chat-body {
+    flex-direction: column;
+    overflow: hidden !important;
+    flex: 1 1 0;
+    min-height: 0;
+    justify-content: space-between;
+  }
+
+  .dm-messages-wrapper {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #dm-chat-messages {
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    height: 100%;
+    padding: 0.5rem 0.65rem !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dm-chat-bubble {
+    max-width: 90% !important;
+    padding: 0.45rem 0.75rem !important;
+    font-size: 0.95rem !important;
+  }
+
+  /* Compact composer strictly pinned to the bottom of the screen. */
+  .dm-editor-col {
+    width: 100%;
+    flex-shrink: 0;
+    border-left: none;
+    border-top: 1px solid var(--border-color);
+    padding: 0.35rem 0.6rem !important;
+    margin-top: auto !important;
+    gap: 0.25rem !important;
+  }
+
+  .dm-editor-col textarea.editor-textarea {
+    min-height: 38px !important;
+    max-height: 30vh !important;
+    font-size: 0.95rem !important;
+    padding: 0.35rem 0.5rem !important;
+    resize: none !important;
+    overflow-y: auto;
+    transition: height 0.1s ease;
+  }
+
+  .dm-chat-bubble textarea.dm-message__edit-textarea {
+    min-height: 70px !important;
+    max-height: 80vh !important;
+    resize: vertical !important;
+  }
+
+  /* BBCode panel at its smallest on mobile: tighter chrome than the old
+     index.css block (icons 12px, minimal padding/gaps). */
+  .dm-editor-col .editor-toolbar {
+    padding: 0.1rem 0.15rem !important;
+    gap: 0.05rem !important;
+    min-height: 0 !important;
+  }
+
+  .dm-editor-col .editor-toolbar-btn {
+    padding: 0.1rem 0.2rem !important;
+    min-width: 24px !important;
+    font-size: 0.75rem !important;
+  }
+
+  .dm-editor-col .editor-toolbar-btn svg {
+    width: 12px !important;
+    height: 12px !important;
+  }
+
+  .dm-scroll-bottom {
+    bottom: 12px !important;
+    right: 16px !important;
+    width: 38px !important;
+    height: 38px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .dm-chat-bubble {
+    max-width: 95% !important;
+    width: 100% !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+}
+

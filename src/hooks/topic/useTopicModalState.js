@@ -39,6 +39,10 @@ export const useTopicModalState = ({
   isMountedRef,
   loadPosts,
   scheduleForumStateRefresh,
+  enableReactions = true,
+  isStaffMember = false,
+  effectiveMinChars = 0,
+  effectiveMaxChars,
 }) => {
   const [modalState, setModalState] = useState({
     deletingPost: null,
@@ -71,7 +75,7 @@ export const useTopicModalState = ({
       ...prev,
       editingPostId: post.id,
       editContent: post.content || '',
-      editCharacterId: post.author_character_id || '',
+      editCharacterId: post.author?.character_id || '',
       ...(isFirst && {
         editTopicTitle: topic?.title || '',
         editTopicDescription: topic?.description || '',
@@ -92,19 +96,37 @@ export const useTopicModalState = ({
     }));
   }, [setModalState]);
 
-  const handleSaveEdit = useCallback(async (postId) => {
+  // PostInlineEditor hands the collected settings as one object,
+  // { topic, post }: the topic half (display + special settings, first
+  // post only) rides in updateTopic below, the post half (per-post
+  // settings) rides in the post edit itself.
+  const handleSaveEdit = useCallback(async (postId, { topic: extraTopicUpdates, post: postSettings } = {}) => {
     if (modalState.savingEdit) return;
-    if (!modalState.editContent.trim()) {
+    const trimmedContent = modalState.editContent.trim();
+    if (!trimmedContent) {
       showToast(t('forum.enter_post_content'), 'danger');
       return;
     }
+    const post = posts.find((p) => p.id === postId) || (pinnedFirstPost?.id === postId ? pinnedFirstPost : null);
+    const isPinnedCard = Boolean(pinnedFirstPost && pinnedFirstPost.id === postId);
+    const isFirst = isPinnedCard || isTopicFirstPost({ id: postId }, posts, currentPage, ITEMS_PER_PAGE);
+    if (!isFirst && !isStaffMember) {
+      if (effectiveMinChars > 0 && trimmedContent.length < effectiveMinChars) {
+        showToast(t('forum.post_too_short', { min: effectiveMinChars }), 'danger');
+        return;
+      }
+      if (effectiveMaxChars && trimmedContent.length > effectiveMaxChars) {
+        showToast(t('forum.post_too_long', { max: effectiveMaxChars }), 'danger');
+        return;
+      }
+    }
     setModalState((prev) => ({ ...prev, savingEdit: true }));
     try {
-      const post = posts.find((p) => p.id === postId) || (pinnedFirstPost?.id === postId ? pinnedFirstPost : null);
       const updated = await mutationEditPost({
         postId,
-        content: modalState.editContent.trim(),
-        characterId: modalState.editCharacterId,
+        content: trimmedContent,
+        characterId: topic?.forbid_mask_posts ? undefined : modalState.editCharacterId,
+        postSettings,
         existingRolls: post?.rolls || {},
       });
 
@@ -159,20 +181,19 @@ export const useTopicModalState = ({
       // being mistaken for the whole-topic first post — so it alone returned
       // false for the pinned-card edit, and the save silently dropped the
       // topic fields (title/description/pin) on pages 2+.
-      const isPinnedCard = Boolean(pinnedFirstPost && pinnedFirstPost.id === postId);
-      const isFirst = isPinnedCard || isTopicFirstPost({ id: postId }, posts, currentPage, ITEMS_PER_PAGE);
       if (isFirst && topic) {
         const topicUpdates = {};
         if (modalState.editTopicTitle) topicUpdates.title = modalState.editTopicTitle;
         if (modalState.editTopicDescription !== undefined) topicUpdates.description = modalState.editTopicDescription;
-        // Always send a boolean for the opening post: the server's
-        // updateTopicForm carries first_post_pinned and an absent key would
-        // leave the checkbox state ambiguous.
-        topicUpdates.first_post_pinned = Boolean(modalState.editPinFirstPost);
+        // The settings spoilers (first post only) have no Save of their own:
+        // their values arrive here with the form's single Save and ride in
+        // the same updateTopic call as the title/description.
+        Object.assign(topicUpdates, extraTopicUpdates || {});
 
         if (Object.keys(topicUpdates).length > 0) {
           await updateTopic(topicId, topicUpdates, currentUser?.uid);
           setTopic((prev) => (prev ? { ...prev, ...topicUpdates } : prev));
+          scheduleForumStateRefresh?.();
         }
       }
 
@@ -189,11 +210,11 @@ export const useTopicModalState = ({
       }, 100);
     } catch (err) {
       console.error('[update post error]', err);
-      showToast(t('forum.edit_post_error'), 'danger');
+      showToast(err?.message || t('forum.edit_post_error'), 'danger');
     } finally {
       if (isMountedRef.current) setModalState((prev) => ({ ...prev, savingEdit: false }));
     }
-  }, [topicId, currentUser, showToast, posts, pinnedFirstPost, currentPage, ITEMS_PER_PAGE, isTopicFirstPost, buildAuthorDTO, mutationEditPost, setPosts, setPinnedFirstPost, setTopic, topic, isMountedRef, modalState]);
+  }, [topicId, currentUser, showToast, posts, pinnedFirstPost, currentPage, ITEMS_PER_PAGE, isTopicFirstPost, buildAuthorDTO, mutationEditPost, setPosts, setPinnedFirstPost, setTopic, topic, isMountedRef, modalState, scheduleForumStateRefresh, isStaffMember, effectiveMinChars, effectiveMaxChars, t]);
 
 
   const handleConfirmDeleteTopic = async () => {
@@ -299,7 +320,10 @@ export const useTopicModalState = ({
     if (!repTargetPost || !currentUser?.uid || !repTargetPost.author?.user_id) return;
     setModalState((prev) => ({ ...prev, submittingRep: true }));
     try {
-      await voteOnPost(
+      // The cast returns the vote record ({ vote, ... }); keep it, so the
+      // vote-info modal can edit the comment right away. A hand-built entry
+      // without id/post_id made Save silently no-op (see handleUpdateRepComment).
+      const res = await voteOnPost(
         currentUser.uid,
         repTargetPost.author?.user_id,
         repTargetPost.id,
@@ -310,6 +334,7 @@ export const useTopicModalState = ({
         modalState.repTargetPostNumber,
         profile?.nickname || currentUser.displayName || 'User'
       );
+      const castVote = res?.vote;
 
       // Optimistic update for posts — the rep badge must re-render without a reload.
       setPosts((prev) => prev.map((p) => (
@@ -339,16 +364,21 @@ export const useTopicModalState = ({
 
       setModalState((prev) => ({ ...prev, showRepModal: false }));
 
-      // Record the own vote so the voted badge shows immediately.
+      // Record the own vote so the voted badge shows immediately. The real
+      // record travels (id/post_id/target_id), so the vote-info modal can
+      // save a comment edit without a reload; post_id is set explicitly as
+      // a fallback if the response ever lacks the vote.
       setMyVotes?.((prev) => ({
         ...prev,
         [repTargetPost.id]: {
+          ...(castVote || {}),
+          post_id: repTargetPost.id,
           value: repValue,
           comment: modalState.repComment,
           voter_nickname: profile?.nickname || currentUser.displayName || 'User',
           topic_title: topic?.title || '',
           post_number: modalState.repTargetPostNumber,
-          created_at: { toDate: () => new Date() },
+          created_at: castVote?.created || { toDate: () => new Date() },
         },
       }));
 
@@ -367,18 +397,36 @@ export const useTopicModalState = ({
         }));
       }
     }
-  }, [topicId, currentUser, modalState, setModalState, showToast, isMountedRef, topic, setPosts, setPinnedFirstPost, setAuthorStats, setMyVotes, profile, recordActivity]);
+  }, [topicId, currentUser, modalState, setModalState, showToast, isMountedRef, topic, setPosts, setPinnedFirstPost, setAuthorStats, setMyVotes, profile, recordActivity, t]);
 
-  const handleShowVoters = useCallback((post, postNum) => {
-    setModalState((prev) => ({ ...prev, selectedPostForVoters: { id: post.id, postNumber: postNum }, showPostVotersModal: true }));
-  }, [setModalState]);
+  const handleShowVoters = useCallback((post, postNum, options = {}) => {
+    const hasReputationActivity = Boolean(
+      post?.author?.user_id && ((post?.reputation_votes_count || 0) > 0 || (post?.karma || 0) !== 0)
+    );
+    const hasReactions = enableReactions && Array.isArray(post?.reactions) && post.reactions.length > 0;
+    setModalState((prev) => ({
+      ...prev,
+      selectedPostForVoters: {
+        id: post.id,
+        postNumber: postNum,
+        initialTab: enableReactions ? (options.tab || null) : 'reputation',
+        hasReputationActivity,
+        hasReactions,
+        initialReactionKey: enableReactions ? (options.reactionKey || null) : null,
+      },
+      showPostVotersModal: true,
+    }));
+  }, [setModalState, enableReactions]);
 
   const handleShowVoteInfo = useCallback((vote) => {
     setModalState((prev) => ({ ...prev, selectedVote: vote, showVoteInfoModal: true }));
   }, [setModalState]);
 
   const handleUpdateRepComment = useCallback(async () => {
-    if (!modalState.selectedVote?.id) return;
+    // The re-cast route identifies the vote by voter + post/target, not by
+    // the record id — a just-cast vote has no id in local state until the
+    // page reloads, and gating on it made Save silently do nothing.
+    if (!modalState.selectedVote?.post_id && !modalState.selectedVote?.target_id) return;
     setModalState((prev) => ({ ...prev, savingRepComment: true }));
     try {
       await updateReputationComment(modalState.selectedVote, modalState.editingRepComment);
@@ -400,7 +448,7 @@ export const useTopicModalState = ({
     } finally {
       if (isMountedRef.current) setModalState((prev) => ({ ...prev, savingRepComment: false }));
     }
-  }, [modalState, setModalState, showToast, isMountedRef, setMyVotes]);
+  }, [modalState, setModalState, showToast, isMountedRef, setMyVotes, t]);
 
   return {
     modalState,

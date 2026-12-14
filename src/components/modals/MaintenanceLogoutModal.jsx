@@ -1,5 +1,4 @@
 import React from 'react';
-import { Button } from 'react-bootstrap';
 import { Hammer } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumModal from '../common/ForumModal';
@@ -14,24 +13,21 @@ const MaintenanceLogoutModal = ({ show, onHide }) => {
       title={t('auth.maintenance_logout_title')}
       size="md"
     >
-      <div className="text-center py-3">
-        <div 
-          className="d-inline-flex p-4 rounded-circle mb-4" 
-          style={{ background: 'rgba(255, 193, 7, 0.1)', border: '2px solid rgba(255, 193, 7, 0.2)' }}
-        >
-          <Hammer size={48} className="text-warning" />
+      <div className="logout-modal">
+        <div className="logout-modal__icon logout-modal__icon--warning">
+          <Hammer size={48} aria-hidden="true" />
         </div>
-        <p className="fs-5 mb-4 px-2">
+        <p className="logout-modal__message">
           {t('auth.maintenance_logout_message')}
         </p>
-        <div className="d-grid gap-2 col-md-8 mx-auto">
-          <Button 
-            variant="primary" 
+        <div className="logout-modal__actions">
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary logout-modal__close"
             onClick={onHide}
-            className="fw-bold py-2 shadow-sm rounded-pill"
           >
             {t('common.close') || 'Close'}
-          </Button>
+          </button>
         </div>
       </div>
     </ForumModal>

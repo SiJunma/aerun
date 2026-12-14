@@ -16,6 +16,7 @@ import (
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/config"
+	"github.com/SiJunma/aerun/backend/internal/migrations"
 )
 
 const (
@@ -55,6 +56,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 	// sees. Raising the timeout alone postpones it; keeping the stream
 	// warm is what stops it.
 	pb.OnServe().BindFunc(func(se *core.ServeEvent) error {
+		setGeoIPDataDir(se.App.DataDir())
 		registerRealtimeKeepalive(se.App)
 		logger.Info("realtime keepalive hook registered")
 		se.Router.BindFunc(assignRequestID)
@@ -82,11 +84,29 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerIdempotencyPruneCron(se.App); err != nil {
 			return err
 		}
+		// Visits and retention crons (§7.2 of PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
+		if err := registerVisitsDailyAggregationCron(se.App); err != nil {
+			return err
+		}
+		if err := registerVisitsRetentionCron(se.App); err != nil {
+			return err
+		}
+		// Auto-backup scheduler (PLAN_Admin_Backups.md phase 2): a
+		// five-minute tick that starts a run when the configured
+		// moment arrives. Lives in-process on purpose -- no service,
+		// no backups.
+		if err := registerAutoBackupCron(se.App); err != nil {
+			return err
+		}
 		// Fail fast on a binary/data-directory mismatch. touchMemberLastSeen
 		// cannot report this: it is best-effort by design, so a missing column
 		// would degrade the members table to registration dates with a 200 on
 		// every heartbeat and no other signal anywhere.
 		if err := verifyPresenceSchema(se.App); err != nil {
+			return err
+		}
+		// Ensure VAPID keys exist for Web Push (migration 1780100000).
+		if err := ensureVAPIDKeys(se.App); err != nil {
 			return err
 		}
 		if err := verifyDeletedUserSchema(se.App); err != nil {
@@ -97,6 +117,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		// Snapshot restores that predate migration 1770000000 are repaired by an
 		// explicit operator migration with a report, never by silent runtime code.
 		if err := verifyAuthorRefSchema(se.App); err != nil {
+			return err
+		}
+		// Seed legacy smile packs into the new collections (idempotent: skipped
+		// if groups/items already exist).
+		if err := seedSmilesOnBootstrap(se.App); err != nil {
 			return err
 		}
 		// Sprint 2 task 3: the Google login follows the environment on every
@@ -122,6 +147,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 			return err
 		}
 		registerAuthMailHooks(se.App)
+		registerEmailChangeConfirmHook(se.App)
 		registerRoutes(se, cfg)
 		// Records every completed identity-provider sign-in, so the chief-admin
 		// handover can accept "sign in with Google again" as proof of identity
@@ -137,6 +163,12 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		// (bug O9: deleted account's email re-added, 403 after the
 		// fact). See registerOAuth2RejectedDeletedHook.
 		registerOAuth2RejectedDeletedHook(se.App)
+		// Refuses an authenticated OAuth2 link whose verified identity
+		// already belongs to another account, instead of letting
+		// PocketBase silently sign the caller in as that account.
+		// See oauth_link_guard.go.
+		registerOAuthLinkGuardHook(se.App)
+		registerIPBanAuthHook(se.App)
 		return se.Next()
 	})
 
@@ -186,6 +218,14 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		}
 		if cfg.MailMode == MailModeDisabled {
 			settings.SMTP.Enabled = false
+		}
+		// Trusted proxy headers: without them RealIP() falls back to the
+		// direct TCP peer (Caddy on 127.0.0.1), so every visit recorded ip
+		// 127.0.0.1 and GeoIP returned XX / Local Network for real visitors
+		// on production. See trusted_proxy.go for the chain and the trust
+		// model; the reconcile itself saves when the stored config differs.
+		if err := configureTrustedProxy(pb); err != nil {
+			return err
 		}
 		return pb.Save(settings)
 	})
@@ -274,6 +314,19 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group := se.Router.Group("/api/aerun")
 	group.BindFunc(errorContractMiddleware)
 	group.BindFunc(resolver.Middleware())
+	// Backup write lock (PLAN_Admin_Backups.md phase 2): while a
+	// backup snapshot runs, mutating requests outside the backup
+	// routes are refused with 503 + backup_in_progress. Bound right
+	// after the resolver so the refusal still carries the contract
+	// envelope, and before every other middleware that could write.
+	group.BindFunc(backupWriteGuard)
+	// Router-level bind of the same guard: PocketBase's native
+	// /api/collections/* and /api/admins/* mutations bypass the
+	// /api/aerun group, and a backup snapshot must not race those
+	// writes either. The guard is idempotent, so Aerun routes seeing
+	// it twice (router + group) is harmless; reads and the documented
+	// exemptions (presence, realtime) pass through both times.
+	se.Router.BindFunc(backupWriteGuard)
 	// A soft-deleted account is out of circulation. The gate is here, on the
 	// group, rather than in a list of handlers: a list is a promise the next
 	// handler breaks, and the handlers that consult the status already do so
@@ -303,11 +356,105 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/status", statusHandler)
 
 	// Global forum settings (public snapshot read, admin write)
-	group.GET("/settings", getGlobalSettingsHandler)
+	group.GET("/settings", getGlobalSettingsHandler).BindFunc(requireAdmitted)
+	// Gate bootstrap (Sprint 1): the one public read a caller behind the
+	// wall may make. Strict allowlist — see gate.go.
+	group.GET("/gate", gateHandler)
+	// Dynamic PWA manifest and icon redirects (migration 1780100001):
+	// public, no auth — browsers fetch the manifest before anyone signs in.
+	group.GET("/manifest.webmanifest", getManifestHandler)
+	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
 	group.PATCH("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.PUT("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	// Design force (brief «Форс дизайна», §4). Admin-only, same permission
+	// as the settings write. No enforceIdempotency: the frontend calls it
+	// with a plain sendApi POST and no Idempotency-Key, and the operation
+	// is convergent by construction (enable-while-enabled is a no-op, so a
+	// retried request cannot bump the version or rewrite twice).
+	group.POST("/settings/design-force", updateDesignForceHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+
+	// Admin secrets & integrations (MaxMind license key, Google OAuth2, SMTP, IP salt).
+	// Strictly gated on PermManageForum; values never appear in public GET /settings.
+	group.GET("/admin/secrets", getAdminSecretsHandler(cfg)).
+		BindFunc(RequirePermission(auth.PermManageForum))
+	group.PATCH("/admin/secrets", updateAdminSecretsHandler(cfg)).
+		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.POST("/admin/geoip/download", downloadGeoIPHandler).
+		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+
+	// Admin backups (PLAN_Admin_Backups.md phases 1-2). Chief admin
+	// ONLY: PermAdminAccess is the cheap first gate, requireRoot is
+	// the prohibition -- a non-root admin gets 403 on every route.
+	// Create/delete/upload/settings carry enforceIdempotency like
+	// every other mutation; upload is multipart and instead relies on
+	// the staging+rename atomicity (same deviation as the image
+	// uploads above). The write-lock guard exempts this prefix
+	// itself -- these handlers own the lock.
+	group.GET("/admin/backups", listBackupsHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups", createBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.GET("/admin/backups/{name}/download", downloadBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.DELETE("/admin/backups/{name}", deleteBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/upload", uploadBackupHandler).
+		Bind(apis.BodyLimit(backupUploadMaxBytes)).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.PATCH("/admin/backups/settings", updateBackupSettingsHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/run-now", runNowBackupHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	// Restore (phase 4): the endpoint verifies and queues; the swap
+	// itself runs in the external helper while the service is stopped.
+	group.POST("/admin/backups/{name}/restore", requestRestoreHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/restore-status/clear", clearRestoreStatusHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+
+	// Offsite cloud destinations (phase 6). Same gate as every backup
+	// route: PermAdminAccess first, requireRoot is the prohibition.
+	// Destinations carry cloud credentials, so they are root-only too --
+	// an ordinary admin must never see (or rotate) them.
+	group.GET("/admin/backups/cloud", listCloudDestinationsHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups/cloud", createCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/backups/cloud/encryption", updateCloudEncryptionHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/backups/cloud/{id}", updateCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/backups/cloud/{id}", deleteCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/cloud/{id}/test", testCloudDestinationHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	group.POST("/admin/backups/cloud/{id}/upload-latest", uploadLatestToCloudHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+	group.POST("/admin/backups/cloud/{id}/oauth/start", startCloudOAuthHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+	// OAuth exchange (phase-6 fix P0-2): the provider redirects the
+	// BROWSER to a frontend page (/auth/backup-cloud-oauth), which
+	// forwards code+state here with the root's own session header —
+	// the old GET callback behind requireRoot was unreachable because
+	// a provider redirect carries no Authorization header.
+	group.POST("/admin/backups/cloud/oauth/exchange", cloudOAuthExchangeHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+
+	// Sign-in providers (Sprint 7): the catalog the admin panel renders
+	// cards from, and the one-card save with live-apply. PermManageForum,
+	// like the secrets routes above; secrets travel masked only.
+	group.GET("/admin/auth-providers", listAuthProvidersHandler).
+		BindFunc(RequirePermission(auth.PermManageForum))
+	group.PATCH("/admin/auth-providers", updateAuthProviderHandler).
+		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	// Telegram Login Widget sign-in (Sprint 7): public like the other auth
+	// commands — the signed widget payload IS the proof. No idempotency
+	// envelope: Telegram may retry a callback, and a retry must simply
+	// sign the same account in again, not be refused as a replay.
+	group.POST("/auth/telegram", telegramAuthHandler)
 
 	// Identity placeholder image upload (plan I5/D2). No enforceIdempotency:
 	// that middleware buffers the body and caps it at 512 KB, which a multipart
@@ -315,12 +462,30 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// replace on a single-select FileField, so it is safe without the envelope.
 	group.PUT("/admin/settings/placeholder/{kind}", uploadIdentityPlaceholderHandler).
 		BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.PUT("/admin/settings/favicon", uploadSettingsFaviconHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.PUT("/admin/settings/spinner", uploadSettingsSpinnerHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.PUT("/admin/settings/navbar-logo", uploadSettingsNavbarLogoHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+	// Gate image upload (Sprint 4): multipart, like the favicon/spinner —
+	// no enforceIdempotency (see uploadGateImageHandler).
+	group.PUT("/admin/settings/gate-image", uploadGateImageHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
+	// PWA icon upload (migration 1780100001). No enforceIdempotency: the
+	// middleware buffers the body and caps it at 512 KB, which a multipart
+	// image can never satisfy (same reasoning as the favicon).
+	group.PUT("/admin/settings/pwa-icon/{kind}", uploadPWAIconHandler).
+		BindFunc(RequirePermission(auth.PermAdminAccess))
 
 	group.GET("/me", meHandler)
 	group.PUT("/me/settings", updateSettingsHandler)
 	// No enforceIdempotency: that middleware buffers the body and caps it at
 	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
 	group.PUT("/me/avatar", uploadMyAvatarHandler)
+	// No enforceIdempotency: the delete is a convergent clear — a retried
+	// request returns the same 200 with an empty avatar_url (see avatar_delete.go).
+	group.DELETE("/me/avatar", deleteMyAvatarHandler)
 	// Nicknames. Self-service needs no route-level permission: the handler
 	// checks `edit_self_nickname` so a role that has it revoked by the status
 	// narrowing is refused, and the rank matrix lives in the handler because
@@ -332,6 +497,38 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// profile_commands.go for the two ways that failed.
 	group.PATCH("/me/profile", updateMyProfileHandler)
 	group.PATCH("/users/{id}/profile", updateUserProfileHandler).BindFunc(enforceIdempotency)
+	// Custom profile fields (CONCEPT_CUSTOM_PROFILE_FIELDS.md §4.1). Values
+	// are not `users` columns, so they never travel through the profile
+	// commands above — these routes are their only path. Definition writes
+	// are gated on `manage_profile_fields` at the route; value writes check
+	// ownership / `edit_others_profile` + the staff rank matrix in the
+	// handler, because the rank rule is not expressible as one permission.
+	group.PATCH("/me/profile-fields", updateMyProfileFieldsHandler).BindFunc(enforceIdempotency)
+	group.GET("/users/{id}/profile-fields", getUserProfileFieldsHandler)
+	group.PATCH("/users/{id}/profile-fields", updateUserProfileFieldsHandler).BindFunc(enforceIdempotency)
+	group.GET("/admin/profile-fields", listAdminProfileFieldsHandler).BindFunc(RequirePermission(auth.PermManageProfileFields))
+	group.POST("/admin/profile-fields", createAdminProfileFieldHandler).BindFunc(RequirePermission(auth.PermManageProfileFields)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/profile-fields/{id}", updateAdminProfileFieldHandler).BindFunc(RequirePermission(auth.PermManageProfileFields)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/profile-fields/{id}", deleteAdminProfileFieldHandler).BindFunc(RequirePermission(auth.PermManageProfileFields)).BindFunc(enforceIdempotency)
+	// Avatars of other members. No enforceIdempotency: the delete is a
+	// convergent clear — a retried request returns the same 200 with an empty
+	// avatar_url (see avatar_delete.go). The handler checks
+	// `edit_others_avatars` and the staff rank matrix, like the nickname and
+	// profile commands above it.
+	group.DELETE("/users/{id}/avatar", deleteUserAvatarHandler)
+	// No enforceIdempotency: that middleware buffers the body and caps it at
+	// 512 KB, which a multipart avatar can never satisfy (see avatar_upload.go).
+	group.PUT("/users/{id}/avatar", uploadUserAvatarHandler)
+
+	// Profile hero (cover banner). Same contract as the avatar routes above:
+	// no idempotency envelope (a multipart body can never satisfy its 512 KB
+	// buffer — see hero_upload.go), the self path follows the avatar keys, and
+	// the staff path adds the rank matrix. `hero_url` also travels through
+	// PATCH /me/profile as the by-URL form, mirroring avatar_url.
+	group.PUT("/me/hero", uploadMyHeroHandler)
+	group.DELETE("/me/hero", deleteMyHeroHandler)
+	group.PUT("/users/{id}/hero", uploadUserHeroHandler)
+	group.DELETE("/users/{id}/hero", deleteUserHeroHandler)
 
 	// Sign-in credentials. The legacy Security tab called
 	// pb.collection('users').update(), which this backend refuses by design
@@ -343,14 +540,30 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/me/auth", listMyAuthMethodsHandler)
 	group.PUT("/me/password", changeMyPasswordHandler).BindFunc(enforceIdempotency)
 	group.PATCH("/me/email", changeMyEmailHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/email/resend", resendEmailChangeHandler).BindFunc(enforceIdempotency)
 	group.DELETE("/me/auth/{provider}", unlinkMyAuthProviderHandler).BindFunc(enforceIdempotency)
+	// Telegram linking: Telegram has no PocketBase OAuth2 provider to fall
+	// back through, so the widget binds through this authenticated command
+	// instead (see linkTelegramHandler in telegram_auth.go). OAuth2 linking
+	// needs no route — PocketBase's auth-with-oauth2 binds to the caller.
+	group.POST("/me/auth/telegram", linkTelegramHandler).BindFunc(enforceIdempotency)
 
 	// Sprint 2 identity commands.
 	group.POST("/auth/register", registerHandler)
+	group.POST("/auth/registration-message", registrationMessageHandler).BindFunc(enforceIdempotency)
 	group.POST("/auth/resend-verification", resendVerificationHandler).BindFunc(enforceIdempotency)
 	group.GET("/admin/users", adminListUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/{id}", adminDeleteUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	// DELETE /admin/users/{id}/posts is the standalone "delete all posts"
+	// half of the user delete (see adminDeleteUserPostsHandler). It carries
+	// neither RequirePermission nor enforceIdempotency: the gate is
+	// `delete_users`, checked in the handler — a moderator holds
+	// `delete_others_posts` but not `delete_users`, so the moderator key
+	// does not open it — and a repeat call converges to 200 with zeros,
+	// like the avatar delete, so there is nothing for an idempotency
+	// envelope to protect.
+	group.DELETE("/admin/users/{id}/posts", adminDeleteUserPostsHandler)
 	group.PATCH("/admin/users/bulk", adminBulkUpdateUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/bulk", adminBulkDeleteUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.POST("/admin/users/content-counts", adminUsersContentCountsHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
@@ -361,7 +574,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/transfer-root", transferRootHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 
 	// Catalog & metadata commands (public read + permissioned CRUD)
-	group.GET("/roles", listRolesHandler)
+	group.GET("/roles", listRolesHandler).BindFunc(requireAdmitted)
 	// The role EDITOR's list. Same rows, plus the configuration the public route no
 	// longer carries — the permission matrix, system/custom, base role, mask limit.
 	// Public /roles stays ungated on purpose (badges must render before sign-in),
@@ -371,48 +584,109 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/roles/{id}", updateRoleHandler).BindFunc(RequirePermission(auth.PermManageRoles)).BindFunc(enforceIdempotency)
 	group.DELETE("/roles/{id}", deleteRoleHandler).BindFunc(RequirePermission(auth.PermManageRoles)).BindFunc(enforceIdempotency)
 
-	group.GET("/designs", listDesignsHandler)
-	group.GET("/designs/{id}", getDesignHandler)
+	group.GET("/designs", listDesignsHandler).BindFunc(requireAdmitted)
+	group.GET("/designs/{id}", getDesignHandler).BindFunc(requireAdmitted)
 	group.POST("/designs", createDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
-	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+	// Custom-card mutations are gated INSIDE the handlers by
+	// requireCanMutateCustomDesign (Theme Sandbox S9): manage_designs
+	// always, edit_assigned_designs only on the card assigned to the
+	// caller. The route-level RequirePermission would refuse the designer
+	// before the handler could compare the assignment.
+	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(enforceIdempotency)
+	group.PUT("/designs/{id}/favicon", uploadDesignFaviconHandler)
+	group.PUT("/designs/{id}/spinner", uploadDesignSpinnerHandler)
+	group.PUT("/designs/{id}/navbar-logo", uploadDesignNavbarLogoHandler)
+	group.PUT("/designs/{id}/background/{kind}", uploadDesignBackgroundHandler)
+	group.PUT("/designs/{id}/placeholder/{kind}", uploadDesignPlaceholderHandler)
 	group.DELETE("/designs/{id}", deleteDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+	// ZIP transfer (design_transfer.go): export streams one design as a
+	// .zip; import creates a new inactive design from such an archive.
+	// Import carries no enforceIdempotency, like the image uploads.
+	group.GET("/designs/{id}/export", exportDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.POST("/designs/import", importDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 
-	group.GET("/category-groups", listCategoryGroupsHandler)
+	// Forum assets (Appearance → Forum Assets): admin-uploaded images for
+	// use across the forum. Uploads are multipart and carry no
+	// enforceIdempotency, like the design uploads; delete is idempotent.
+	group.GET("/forum-assets", listForumAssetsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.POST("/forum-assets", uploadForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.GET("/forum-assets/stats", forumAssetsStatsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.DELETE("/forum-assets/{id}", deleteForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+
+	// Smiles customization: default packs (public read + admin CRUD) and per-user
+	// custom smiles by URL. Multipart item upload omits enforceIdempotency (5 MB cap).
+	group.GET("/smiles", listSmilesHandler).BindFunc(requireAdmitted)
+	group.GET("/admin/smiles", adminListSmilesHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.POST("/admin/smiles/groups", adminCreateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PUT("/admin/smiles/groups/reorder", adminReorderSmileGroupsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/smiles/groups/{id}", adminUpdateSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/smiles/groups/{id}", adminDeleteSmileGroupHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.POST("/admin/smiles/items", adminUploadSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.POST("/admin/smiles/import", adminImportSmilePackHandler).Bind(apis.BodyLimit(smilePackUploadMaxBytes + 64*1024)).BindFunc(RequirePermission(auth.PermManageForum))
+	group.PUT("/admin/smiles/items/reorder", adminReorderSmileItemsHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/smiles/items/{id}", adminUpdateSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/smiles/items/{id}", adminDeleteSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+
+	group.GET("/me/smiles", listMySmilesHandler)
+	group.POST("/me/smiles", createMySmileHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/me/smiles/groups/rename", renameMySmileGroupHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/smiles/groups", deleteMySmileGroupHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/me/smiles/{id}", updateMySmileHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/smiles/{id}", deleteMySmileHandler).BindFunc(enforceIdempotency)
+
+	// Default (built-in) design cards: the three seeded themes as their own
+	// surface (PLAN_DESIGNS_TAB_SURFACES.md §3.2). Public list/get, admin
+	// PATCH; create and delete are refused with 405 — the cards are seeded
+	// by migration and undeletable. Uploads follow the design pattern and
+	// carry no enforceIdempotency (multipart, same as the favicon).
+	group.GET("/default-designs", listDefaultDesignsHandler).BindFunc(requireAdmitted)
+	group.GET("/default-designs/{key}", getDefaultDesignHandler).BindFunc(requireAdmitted)
+	group.POST("/default-designs", createDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PATCH("/default-designs/{key}", updateDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
+	group.PUT("/default-designs/{key}/favicon", uploadDefaultDesignFaviconHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/spinner", uploadDefaultDesignSpinnerHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/navbar-logo", uploadDefaultDesignNavbarLogoHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/background/{kind}", uploadDefaultDesignBackgroundHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.PUT("/default-designs/{key}/placeholder/{kind}", uploadDefaultDesignPlaceholderHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.DELETE("/default-designs/{key}", deleteDefaultDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+
+	group.GET("/category-groups", listCategoryGroupsHandler).BindFunc(requireAdmitted)
 	group.POST("/category-groups", createCategoryGroupHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.PATCH("/category-groups/{id}", updateCategoryGroupHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.DELETE("/category-groups/{id}", deleteCategoryGroupHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 
 	// Categories
-	group.GET("/categories", listCategoriesHandler)
+	group.GET("/categories", listCategoriesHandler).BindFunc(requireAdmitted)
 	// The editor's view of the same rows, and the only response that carries
 	// `allowed_roles`. Gated on the permission to change a category, because
 	// that list is the permission model of the board.
 	group.GET("/admin/categories", listAdminCategoriesHandler).BindFunc(RequirePermission(auth.PermManageCategories))
 	// The forum index: categories AND the groups they are filed under, in one
 	// response, because the screen cannot render without both.
-	group.GET("/forum-index", listForumIndexHandler)
+	group.GET("/forum-index", listForumIndexHandler).BindFunc(requireAdmitted)
 	// Forum-wide totals for the stats panel. Counted on read rather than cached —
 	// see listForumStatsHandler.
-	group.GET("/forum-stats", listForumStatsHandler)
+	group.GET("/forum-stats", listForumStatsHandler).BindFunc(requireAdmitted)
 	group.POST("/categories", createCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.PATCH("/categories/{id}", updateCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
+	group.POST("/categories/{id}/make-game-topics", makeCategoryTopicsGameHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.DELETE("/categories/{id}", deleteCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 
 	// The public profile DTO and the public member board. The browser used to
 	// read the `users` table through the SDK, which handed a signed-out visitor
 	// the whole auth record — private `settings` included. See user_profile.go.
-	group.GET("/users", listUsersHandler)
-	group.GET("/users/search", searchUsersHandler)
+	group.GET("/users", listUsersHandler).BindFunc(requireAdmitted)
+	group.GET("/users/search", searchUsersHandler).BindFunc(requireAdmitted)
 	group.GET("/nicknames/check", checkNicknameHandler)
-	group.GET("/users/{id}", getUserProfileHandler)
+	group.GET("/users/{id}", getUserProfileHandler).BindFunc(requireAdmitted)
 	// Characters (masks). Reads follow the users profile visibility rule;
 	// writes are owner-only and self-service (ADR-5).
-	group.GET("/users/{id}/characters", listUserCharactersHandler)
+	group.GET("/users/{id}/characters", listUserCharactersHandler).BindFunc(requireAdmitted)
 	// The profile's Posts tab. It used to read `posts` through the browser SDK,
 	// which lockBrowserRules answers with 403 for every non-superuser — see
 	// user_posts.go.
-	group.GET("/users/{id}/posts", listUserPostsHandler)
-	group.GET("/characters/{id}", getCharacterHandler)
+	group.GET("/users/{id}/posts", listUserPostsHandler).BindFunc(requireAdmitted)
+	group.GET("/characters/{id}", getCharacterHandler).BindFunc(requireAdmitted)
 	group.POST("/me/characters", createCharacterHandler).BindFunc(enforceIdempotency)
 	// The staff path: a mask owned by ANOTHER account. The owner is the path
 	// parameter and the server checks create_others_mask plus the rank matrix
@@ -429,13 +703,22 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// guest_presence row. Guests leave through a POST (navigator.sendBeacon
 	// can only POST) and read the public counter through GET /presence/guests.
 	group.POST("/presence/heartbeat", heartbeatHandler)
+	// The two leaves stay UNGATED on purpose: leaving is the one act an
+	// evicted caller must still be able to perform. A maintenance/ban
+	// eviction signs the member out precisely because the gate no longer
+	// admits them — behind requireAdmitted their leave would be refused
+	// with the same 403 that threw them out, and the account would linger
+	// in "online now" for a full presenceTTL (the reported screenshot).
+	// Both handlers are self-scoped (memberLeaveHandler removes only the
+	// caller's own row; guestLeaveHandler only drops the named guest row),
+	// so ungating grants nothing beyond one's own departure.
 	group.POST("/presence/guest/leave", guestLeaveHandler)
 	// The member counterpart of the guest leave. Without it a signed-in account
 	// can only stop beating, which leaves it in the online list for the whole
 	// presenceTTL — see memberLeaveHandler.
 	group.POST("/presence/leave", memberLeaveHandler)
-	group.GET("/presence/guests", listGuestsHandler)
-	group.GET("/presence/online-users", listOnlineUsersHandler)
+	group.GET("/presence/guests", listGuestsHandler).BindFunc(requireAdmitted)
+	group.GET("/presence/online-users", listOnlineUsersHandler).BindFunc(requireAdmitted)
 
 	// Guest principal. Not re-issued: a browser that already carries a valid
 	// principal cookie gets a 200 no-op rather than a fresh identity.
@@ -443,17 +726,17 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 
 	// Sprint 3 forum command layer.
 	group.POST("/topics", createTopicHandler).BindFunc(enforceIdempotency)
-	group.GET("/topics", listTopicsHandler)
-	group.GET("/topics/{id}", getTopicHandler)
-	group.GET("/topics/{id}/stats", getTopicStatsHandler)
-	group.GET("/topics/{id}/context", getTopicContextHandler)
+	group.GET("/topics", listTopicsHandler).BindFunc(requireAdmitted)
+	group.GET("/topics/{id}", getTopicHandler).BindFunc(requireAdmitted)
+	group.GET("/topics/{id}/stats", getTopicStatsHandler).BindFunc(requireAdmitted)
+	group.GET("/topics/{id}/context", getTopicContextHandler).BindFunc(requireAdmitted)
 	group.PATCH("/topics/{id}", updateTopicHandler).BindFunc(enforceIdempotency)
 	group.POST("/topics/{id}/move", moveTopicHandler).BindFunc(RequirePermission(auth.PermMoveTopics)).BindFunc(enforceIdempotency)
 	group.DELETE("/topics/{id}", deleteTopicHandler).BindFunc(enforceIdempotency)
 
 	group.POST("/topics/{id}/posts", createPostHandler).BindFunc(enforceIdempotency)
-	group.GET("/topics/{id}/posts", listPostsHandler)
-	group.GET("/posts/{id}", getPostHandler)
+	group.GET("/topics/{id}/posts", listPostsHandler).BindFunc(requireAdmitted)
+	group.GET("/posts/{id}", getPostHandler).BindFunc(requireAdmitted)
 	group.PATCH("/posts/{id}", editPostHandler).BindFunc(enforceIdempotency)
 	group.DELETE("/posts/{id}", deletePostHandler).BindFunc(enforceIdempotency)
 	group.POST("/topics/{id}/posts/move", movePostsHandler).BindFunc(RequirePermission(auth.PermMoveTopics)).BindFunc(enforceIdempotency)
@@ -504,8 +787,21 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// either locking members out or letting them through.
 	group.PUT("/reputation/{id}", editReputationHandler).BindFunc(RequirePermission(auth.PermUseReputation)).BindFunc(enforceIdempotency)
 	group.DELETE("/reputation/{id}", deleteReputationHandler).BindFunc(RequirePermission(auth.PermUseReputation)).BindFunc(enforceIdempotency)
-	group.GET("/posts/{id}/voters", getPostVotersHandler)
-	group.GET("/users/{id}/reputation", getUserReputationLogsHandler)
+	group.GET("/posts/{id}/voters", getPostVotersHandler).BindFunc(requireAdmitted)
+	group.GET("/reactions/catalog", listReactionsCatalogHandler).BindFunc(requireAdmitted)
+	group.GET("/posts/{id}/reactions", getPostReactionsHandler).BindFunc(requireAdmitted)
+	group.POST("/posts/{id}/reactions", togglePostReactionHandler).BindFunc(RequirePermission(auth.PermUseReactions)).BindFunc(enforceIdempotency)
+	group.GET("/admin/reactions", adminListReactionsHandler).BindFunc(RequirePermission(auth.PermManageReactions))
+	group.POST("/admin/reaction-groups", adminCreateReactionGroupHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
+	group.POST("/admin/reaction-groups/reorder", adminReorderReactionGroupsHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/reaction-groups/{id}", adminUpdateReactionGroupHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/reaction-groups/{id}", adminDeleteReactionGroupHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
+	group.POST("/admin/reaction-items", adminCreateReactionItemHandler).BindFunc(RequirePermission(auth.PermManageReactions))
+	group.POST("/admin/reaction-items/import", adminImportReactionPackHandler).Bind(apis.BodyLimit(reactionPackUploadMaxBytes + 64*1024)).BindFunc(RequirePermission(auth.PermManageReactions))
+	group.POST("/admin/reaction-items/reorder", adminReorderReactionItemsHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/reaction-items/{id}", adminUpdateReactionItemHandler).BindFunc(RequirePermission(auth.PermManageReactions))
+	group.DELETE("/admin/reaction-items/{id}", adminDeleteReactionItemHandler).BindFunc(RequirePermission(auth.PermManageReactions)).BindFunc(enforceIdempotency)
+	group.GET("/users/{id}/reputation", getUserReputationLogsHandler).BindFunc(requireAdmitted)
 	// The caller's OWN votes. The browser used to read `reputation_votes`
 	// directly over the PocketBase SDK, which that collection's nil browser
 	// rules (migration 1766300000) refuse with 403 — see listMyVotesHandler.
@@ -521,7 +817,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// The DM header's view of the correspondent: a nickname, an avatar and whether
 	// the account may still be written to. Deliberately NOT /users/{id}, which is
 	// the profile page and carries a member's `settings` — see getPeerCardHandler.
-	group.GET("/peers/{id}", getPeerCardHandler)
+	group.GET("/peers/{id}", getPeerCardHandler).BindFunc(requireAdmitted)
 	group.POST("/dms/{id}/messages", sendDMMessageHandler).BindFunc(RequirePermission(auth.PermUseDirectMessages)).BindFunc(enforceIdempotency)
 	group.GET("/dms/{id}/messages", listDMMessagesHandler)
 	group.POST("/dms/{id}/read", markConversationReadHandler)
@@ -544,6 +840,16 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/me/notifications/{id}/archive", archiveNotificationHandler)
 	group.GET("/me/unread-counts", getUnreadCountsHandler)
 
+	// Web Push subscription management (migration 1780100000)
+	group.GET("/me/push/vapid-public-key", getVAPIDPublicKeyHandler)
+	group.POST("/me/push/subscribe", subscribePushHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/push/subscribe", unsubscribePushHandler).BindFunc(enforceIdempotency)
+	group.GET("/me/push/subscriptions", listPushSubscriptionsHandler)
+	group.DELETE("/me/push/subscriptions/{id}", deletePushSubscriptionHandler).BindFunc(enforceIdempotency)
+	// Debug test push: deliberately no idempotency binding — every press is
+	// meant to send again (see testPushHandler).
+	group.POST("/me/push/test", testPushHandler)
+
 	group.GET("/admin/outbox-events", adminListOutboxEventsHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
 	group.POST("/admin/outbox-events/{id}/retry", adminRetryOutboxEventHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
 
@@ -551,4 +857,33 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/admin/email-templates", getEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PUT("/admin/email-templates", putEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.POST("/admin/email-templates/test", testEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+
+	// Visits & Analytics routes (PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
+	group.POST("/telemetry/visit", telemetryVisitHandler)
+	group.GET("/admin/analytics/dashboard", adminAnalyticsDashboardHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/topics", adminAnalyticsTopicsHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/visits", adminAnalyticsVisitsHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/ip-dossier", adminAnalyticsIPDossierHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/analytics/suspicious", adminAnalyticsSuspiciousHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+	group.GET("/admin/users/{id}/ips", adminUserIPsHandler).BindFunc(RequirePermission(auth.PermViewVisitsDashboard))
+
+	// IP Bans management
+	group.POST("/admin/ip-bans", adminCreateIPBanHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
+	group.POST("/admin/ip-bans/{id}/unban", adminUnbanIPHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
+	group.GET("/admin/ip-bans", adminListIPBansHandler).BindFunc(RequirePermission(auth.PermManageIPBans))
+}
+
+// seedSmilesOnBootstrap seeds the three legacy smile packs into the
+// smile_groups / smile_items collections. It is idempotent: existing
+// groups and items are skipped, so it is safe to call on every startup.
+func seedSmilesOnBootstrap(app core.App) error {
+	groupsCol, err := app.FindCollectionByNameOrId(smileGroupsCollectionName)
+	if err != nil || groupsCol == nil {
+		return nil // collections not yet created (migrations run before OnServe)
+	}
+	itemsCol, err := app.FindCollectionByNameOrId(smileItemsCollectionName)
+	if err != nil || itemsCol == nil {
+		return nil
+	}
+	return migrations.SeedLegacySmiles(app, groupsCol, itemsCol)
 }

@@ -263,6 +263,12 @@ func clearGuestPrincipalCookie(e *core.RequestEvent) {
 // re-issued" guarantee of the ADR — a principal is pinned to the first
 // browser that claimed it.
 func createGuestPrincipalHandler(e *core.RequestEvent) error {
+	// A guest principal anchors write-capable guest identity (guest-zone
+	// posting). Behind the wall there is nothing to anchor: refuse before
+	// issuing or honouring a cookie (Sprint 1 gate).
+	if !isAdmitted(AccessFrom(e), loadForumSettings(e.App)) {
+		return gateClosedError()
+	}
 	// Not re-issued: if the browser already carries a valid principal cookie,
 	// return it without touching the database or the cookie.
 	if rec, err := guestPrincipalFromRequest(e); err == nil && rec != nil {

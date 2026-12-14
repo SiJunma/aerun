@@ -1,4 +1,4 @@
-import { pb, pbUrl, sendApi } from './pocketbase';
+import { pb, pbUrl, sendApi } from './pocketbase.js';
 
 /**
  * Avatar URLs come in three shapes, and every render site has to handle all
@@ -55,6 +55,102 @@ export async function uploadMyAvatar(blob, filename = 'avatar.png') {
 }
 
 /**
+ * deleteMyAvatar clears the caller's own avatar: the stored file and the
+ * avatar_url reference, in one request. DELETE /api/aerun/me/avatar answers
+ * 200 with `{ avatar_url: "" }` (idempotent — deleting with no avatar stored
+ * still answers 200), so the caller treats the returned value as the new
+ * avatar_url, exactly as it does for the upload.
+ */
+export async function deleteMyAvatar() {
+  const res = await sendApi('/api/aerun/me/avatar', { method: 'DELETE' });
+  return res?.avatar_url ?? '';
+}
+
+/**
+ * deleteUserAvatar clears ANOTHER member's avatar, for a viewer holding
+ * `edit_others_avatars`. Same contract as deleteMyAvatar, against the
+ * per-user route (DELETE /api/aerun/users/:id/avatar, run.go).
+ */
+export async function deleteUserAvatar(userId) {
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, { method: 'DELETE' });
+  return res?.avatar_url ?? '';
+}
+
+/**
+ * uploadUserAvatar stores ANOTHER member's avatar, for a viewer holding
+ * `edit_others_avatars`. Same contract as uploadMyAvatar, against the
+ * per-user route (PUT /api/aerun/users/:id/avatar, run.go). Wired to the
+ * uploader on foreign profiles (see ProfilePage).
+ */
+export async function uploadUserAvatar(userId, blob, filename = 'avatar.png') {
+  const form = new FormData();
+  form.append('file', blob, filename);
+
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, {
+    method: 'PUT',
+    body: form
+    // No Content-Type: the browser must set it with the multipart boundary.
+  });
+
+  return res?.avatar_url || '';
+}
+
+/**
+ * uploadMyHero stores the caller's profile hero (cover banner) and returns the
+ * new host-agnostic hero_url. Same multipart contract as uploadMyAvatar, with
+ * the same 2 MB ceiling.
+ */
+export async function uploadMyHero(blob, filename = 'hero.png') {
+  const form = new FormData();
+  form.append('file', blob, filename);
+
+  const res = await sendApi('/api/aerun/me/hero', {
+    method: 'PUT',
+    body: form
+    // No Content-Type: the browser must set it with the multipart boundary.
+  });
+
+  return res?.hero_url || '';
+}
+
+/**
+ * deleteMyHero clears the caller's own hero (stored file + hero_url), like
+ * deleteMyAvatar: DELETE answers 200 with `{ hero_url: "" }`, idempotently.
+ */
+export async function deleteMyHero() {
+  const res = await sendApi('/api/aerun/me/hero', { method: 'DELETE' });
+  return res?.hero_url ?? '';
+}
+
+/**
+ * deleteUserHero clears ANOTHER member's hero, for a viewer holding
+ * `edit_others_avatars`. Same contract as deleteMyHero, against the per-user
+ * route.
+ */
+export async function deleteUserHero(userId) {
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/hero`, { method: 'DELETE' });
+  return res?.hero_url ?? '';
+}
+
+/**
+ * uploadUserHero stores ANOTHER member's hero, for a viewer holding
+ * `edit_others_avatars`. Same contract as uploadMyHero, against the per-user
+ * route.
+ */
+export async function uploadUserHero(userId, blob, filename = 'hero.png') {
+  const form = new FormData();
+  form.append('file', blob, filename);
+
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/hero`, {
+    method: 'PUT',
+    body: form
+    // No Content-Type: the browser must set it with the multipart boundary.
+  });
+
+  return res?.hero_url || '';
+}
+
+/**
  * recordAvatarUrl is the PocketBase-native way to address a file that the
  * record itself owns: it returns the same /api/files path the importer wrote
  * into avatar_url, built from the live record so a re-uploaded avatar is picked
@@ -66,4 +162,24 @@ export function recordAvatarUrl(record, field = 'avatar') {
   const filename = record[field];
   if (!filename) return resolveAvatarUrl(record.avatar_url);
   return pb.files.getURL(record, filename);
+}
+
+/**
+ * recordHeroUrl is recordAvatarUrl for the profile hero: an uploaded banner
+ * is addressed through the record's own `hero` file, a by-URL banner through
+ * the `hero_url` column (external URL, or a host-agnostic /api/files path
+ * written by the upload). One helper, so the header never re-derives which
+ * shape it is holding.
+ */
+export function recordHeroUrl(record) {
+  if (!record) return '';
+  const filename = record.hero;
+  if (!filename) return resolveAvatarUrl(record.hero_url);
+  const byFile = pb.files.getURL(record, filename);
+  // The public profile DTO carries the file NAME but no collectionId, and
+  // getURL() returns "" without one — so a hero uploaded by anyone renders
+  // through the stored hero_url path instead (the server rewrites it to the
+  // same /api/files path on upload). Only a record that DOES know its
+  // collection (the auth-store snapshot) gets the file-first URL.
+  return byFile || resolveAvatarUrl(record.hero_url);
 }

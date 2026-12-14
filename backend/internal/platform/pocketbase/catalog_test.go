@@ -8,6 +8,28 @@ import (
 	"testing"
 )
 
+func patchAerunWithHeaders(t testing.TB, path, body string, headers map[string]string) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPatch, path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	payload, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, payload
+}
+
 func postAerunWithHeaders(t testing.TB, path, body string, headers map[string]string) (int, []byte) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, path, strings.NewReader(body))

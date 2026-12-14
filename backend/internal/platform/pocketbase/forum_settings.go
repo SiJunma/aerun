@@ -15,11 +15,13 @@ package pocketbase
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/types"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
@@ -56,36 +58,52 @@ type forumSettings struct {
 	// than in a second struct so there is exactly one read of the settings row:
 	// the access guards, the API snapshot and the mail templates all take their
 	// answer from this one function.
-	RegistrationEnabled   bool
-	RequireApproval       bool
-	WhitelistMode         bool
-	MaintenanceMode       bool
-	MaxCharsPerPost       int
-	EnableReputation      bool
-	ReputationStyle       string
-	EnableCharacters      bool
-	EnableDice            bool
+	RegistrationEnabled bool
+	RequireApproval     bool
+	WhitelistMode       bool
+	MaintenanceMode     bool
+	MaxCharsPerPost     int
+	EnableReputation    bool
+	ReputationStyle     string
+	EnableCharacters    bool
+	EnableDice          bool
+	EnableReactions     bool
+	EnableGameTopics    bool
+	// ShowEditedNote is the global gate for the "(edited …)" mark on posts:
+	// when it is off, the mark is hidden everywhere, even in topics whose
+	// own show_edited_note allows it.
+	ShowEditedNote        bool
 	AllowGifAvatars       bool
 	AllowGifInPosts       bool
 	AllowUserCustomDesign bool
 	DefaultDesignID       string
-	LogoURL               string
-	BgLight               string
-	BgDark                string
-	BgNeutral             string
-	BgOpacityLight        float64
-	BgOpacityDark         float64
-	BgOpacityNeutral      float64
+	FaviconURL            string
+	SpinnerURL            string
+	// NavbarLogoURL is the host-agnostic /api/files reference to the
+	// admin-uploaded navbar logo (migration 1798300000), shown in the top
+	// bar in place of the home icon. Empty means "no custom logo" and the
+	// frontend renders the icon instead. Settings-row only: unlike the
+	// favicon/spinner there is no per-design overwrite.
+	NavbarLogoURL string
 
-	// DeletedAvatarURL and GuestAvatarURL are the host-agnostic /api/files
+	// DesignForceEnabled / DesignForceVersion are the force marker
+	// (migration 1796077205): the forced design is the current
+	// DefaultDesignID, and these two fields only say whether a force is
+	// active and which enable it was. Only the force endpoint writes
+	// them; the generic admin settings write has no allowlist entry.
+	DesignForceEnabled bool
+	DesignForceVersion int
+
+	// NoAvatarAvatarURL and GuestAvatarURL are the host-agnostic /api/files
 	// references to the admin-uploaded placeholder images (migration
-	// 1769400000): the avatar shown for a removed account and the one shown for
-	// a guest. Empty means "no custom image uploaded", and the frontend falls
+	// 1769400000, renamed from deleted_avatar by 1781000013): the avatar
+	// shown for an account without an avatar and the one shown for a guest.
+	// Empty means "no custom image uploaded", and the frontend falls
 	// back to its neutral default (identity.js). They live here rather than in a
 	// second struct so the public settings snapshot and the admin panel read the
 	// same row the rest of the settings come from.
-	DeletedAvatarURL string
-	GuestAvatarURL   string
+	NoAvatarAvatarURL string
+	GuestAvatarURL    string
 
 	// EmailTemplates is the raw JSON of forum_settings.email_templates
 	// (migration 1769300000): a map of mail type -> {subject, body}. The
@@ -95,6 +113,121 @@ type forumSettings struct {
 	// writes it back, which is what makes an admin's edit survive restarts
 	// the same way SMTP settings do.
 	EmailTemplates string
+
+	// VAPID keys for Web Push (migration 1780100000)
+	VAPIDPublicKey  string
+	VAPIDPrivateKey string
+	PushEnabled     bool
+
+	// PWA manifest values (migration 1780100001). The manifest is served
+	// dynamically from these columns instead of a hardcoded file in public/,
+	// so the admin panel owns the name, the description and the icons.
+	// Empty means "use the built-in default below", so a forum that
+	// upgraded before anyone opened the panel keeps the manifest it had.
+	PWAName              string
+	PWAShortName         string
+	PWADescription       string
+	PWAIcon192URL        string
+	PWAIcon512URL        string
+	PWAIconMaskableURL   string
+	PWAIconAppleTouchURL string
+	PWAIconBadgeURL      string
+
+	// GatePages is the gate-page customisation config (migration
+	// 1797500000, Sprint 4): page-keyed JSON, decoded defensively — a
+	// malformed stored value reads as {} (defaults), never as garbage
+	// the renderer would have to guess at.
+	GatePages map[string]any
+
+	// Maintenance fallback (migration 1797500000): the white-wall note
+	// the panel has carried all along. ShowMaintenanceMessage is the
+	// switch; MaintenanceMessage is the bilingual {en, ru} leaf map the
+	// panel writes (decoded like every other bilingual settings leaf).
+	ShowMaintenanceMessage bool
+	MaintenanceMessage     map[string]any
+
+	// Backup configuration and run state (migration 1799000000,
+	// PLAN_Admin_Backups.md phases 1-2). InstanceID is the stable
+	// per-install identifier the backup manifest carries as forum_id.
+	// The LastRun*/LastSuccessAt fields are DISPLAY state written by the
+	// scheduler after each attempt -- never configuration, and the
+	// generic settings write has no allowlist entry for them.
+	InstanceID             string
+	BackupRetentionCount   int
+	AutoBackupEnabled      bool
+	AutoBackupFrequency    string
+	AutoBackupIntervalDays int
+	AutoBackupTime         string
+	AutoBackupWeekday      int
+	AutoBackupTimezone     string
+	BackupLastRunAt        string
+	BackupLastRunStatus    string
+	BackupLastRunError     string
+	BackupLastSuccessAt    string
+}
+
+// Default PWA manifest values: what the hardcoded public/manifest.webmanifest
+// served before 1780100001, so an unconfigured forum keeps its old manifest.
+const (
+	defaultPWAName        = "Aerun — Текстовая ролевая игра"
+	defaultPWAShortName   = "Aerun"
+	defaultPWADescription = "Форум текстовых ролевых игр, авторского творчества и общения"
+)
+
+// pwaManifestSettings resolves the effective PWA values: the stored column
+// when set, the built-in default otherwise.
+func (s forumSettings) pwaName() string {
+	if s.PWAName != "" {
+		return s.PWAName
+	}
+	return defaultPWAName
+}
+
+func (s forumSettings) pwaShortName() string {
+	if s.PWAShortName != "" {
+		return s.PWAShortName
+	}
+	return defaultPWAShortName
+}
+
+func (s forumSettings) pwaDescription() string {
+	if s.PWADescription != "" {
+		return s.PWADescription
+	}
+	return defaultPWADescription
+}
+
+// ensureVAPIDKeys generates and saves VAPID keys if they don't exist.
+// Called at startup to ensure the forum has valid push keys.
+func ensureVAPIDKeys(app core.App) error {
+	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || record == nil {
+		// No settings row yet - will be created on first admin settings save
+		return nil
+	}
+
+	publicKey := record.GetString("vapid_public_key")
+	privateKey := record.GetString("vapid_private_key")
+
+	if publicKey != "" && privateKey != "" {
+		return nil // Already configured
+	}
+
+	// Generate new VAPID keys. webpush.GenerateVAPIDKeys returns (privateKey, publicKey, err).
+	var genErr error
+	privateKey, publicKey, genErr = webpush.GenerateVAPIDKeys()
+	if genErr != nil {
+		return genErr
+	}
+
+	record.Set("vapid_public_key", publicKey)
+	record.Set("vapid_private_key", privateKey)
+	// Push enabled by default
+	if !record.GetBool("push_enabled") {
+		record.Set("push_enabled", true)
+	}
+
+	return app.Save(record)
 }
 
 // loadForumSettings reads the singleton row and clamps it.
@@ -116,19 +249,30 @@ func loadForumSettings(app core.App) forumSettings {
 		// after the move. Registration and every feature stay ON: defaulting a
 		// feature OFF would silently delete it from every deployment that
 		// upgraded without anyone opening the panel.
-		RegistrationEnabled:   true,
-		RequireApproval:       true,
-		MaxCharsPerPost:       defaultMaxCharsPerPost,
-		EnableReputation:      true,
-		ReputationStyle:       "both",
-		EnableCharacters:      true,
-		EnableDice:            true,
+		RegistrationEnabled: true,
+		RequireApproval:     true,
+		MaxCharsPerPost:     defaultMaxCharsPerPost,
+		EnableReputation:    true,
+		ReputationStyle:     "both",
+		EnableCharacters:    true,
+		EnableDice:          true,
+		EnableReactions:     true,
+		// The "(edited …)" mark shows by default, as it always did; the
+		// admin turns it off explicitly, it is never off by upgrade.
+		ShowEditedNote:        true,
 		AllowGifAvatars:       true,
 		AllowGifInPosts:       true,
 		AllowUserCustomDesign: true,
-		BgOpacityLight:        0.5,
-		BgOpacityDark:         0.5,
-		BgOpacityNeutral:      0.5,
+		// Backup defaults (migration 1799000000 seeds the same values;
+		// they are repeated here because a pre-migration database reads
+		// 0/"" for every one of these columns, and 0 retention must never
+		// mean "keep nothing" -- the clamp below turns it into the
+		// default instead).
+		BackupRetentionCount:   defaultBackupRetentionCount,
+		AutoBackupFrequency:    "daily",
+		AutoBackupIntervalDays: 7,
+		AutoBackupTime:         "03:00",
+		AutoBackupTimezone:     "America/Toronto",
 	}
 
 	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
@@ -155,16 +299,31 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableReputation = record.GetBool("enable_reputation")
 	settings.EnableCharacters = record.GetBool("enable_characters")
 	settings.EnableDice = record.GetBool("enable_dice")
+	settings.EnableReactions = record.GetBool("enable_reactions")
+	settings.EnableGameTopics = record.GetBool("enable_game_topics")
+	settings.ShowEditedNote = record.GetBool("show_edited_note")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
 	settings.AllowUserCustomDesign = record.GetBool("allow_user_custom_design")
 	settings.DefaultDesignID = record.GetString("default_design_id")
-	settings.LogoURL = record.GetString("logo_url")
-	settings.DeletedAvatarURL = record.GetString("deleted_avatar_url")
+	settings.DesignForceEnabled = record.GetBool("design_force_enabled")
+	settings.DesignForceVersion = record.GetInt("design_force_version")
+	settings.FaviconURL = record.GetString("favicon_url")
+	settings.SpinnerURL = record.GetString("spinner_url")
+	settings.NavbarLogoURL = record.GetString("navbar_logo_url")
+	settings.NoAvatarAvatarURL = record.GetString("no_avatar_url")
 	settings.GuestAvatarURL = record.GetString("guest_avatar_url")
-	settings.BgLight = record.GetString("bg_light")
-	settings.BgDark = record.GetString("bg_dark")
-	settings.BgNeutral = record.GetString("bg_neutral")
+	settings.VAPIDPublicKey = record.GetString("vapid_public_key")
+	settings.VAPIDPrivateKey = record.GetString("vapid_private_key")
+	settings.PushEnabled = record.GetBool("push_enabled")
+	settings.PWAName = record.GetString("pwa_name")
+	settings.PWAShortName = record.GetString("pwa_short_name")
+	settings.PWADescription = record.GetString("pwa_description")
+	settings.PWAIcon192URL = record.GetString("pwa_icon_192_url")
+	settings.PWAIcon512URL = record.GetString("pwa_icon_512_url")
+	settings.PWAIconMaskableURL = record.GetString("pwa_icon_maskable_url")
+	settings.PWAIconAppleTouchURL = record.GetString("pwa_icon_apple_touch_url")
+	settings.PWAIconBadgeURL = record.GetString("pwa_icon_badge_url")
 	if v := record.GetString("reputation_style"); v != "" {
 		settings.ReputationStyle = v
 	}
@@ -176,9 +335,37 @@ func loadForumSettings(app core.App) forumSettings {
 	if n := record.GetInt("max_chars_per_post"); n > 0 || unlimitedCharsPerPost(record) {
 		settings.MaxCharsPerPost = n
 	}
-	settings.BgOpacityLight = clampOpacity(record, "bg_opacity_light", 0.5)
-	settings.BgOpacityDark = clampOpacity(record, "bg_opacity_dark", 0.5)
-	settings.BgOpacityNeutral = clampOpacity(record, "bg_opacity_neutral", 0.5)
+	settings.GatePages = decodeGatePages(record)
+	settings.ShowMaintenanceMessage = record.GetBool("show_maintenance_message")
+	settings.MaintenanceMessage = decodeBilingualMap(record.Get("maintenance_message"))
+	// Backup configuration (migration 1799000000). Every read is clamped
+	// or defaulted: a pre-migration row reads 0/"" everywhere, and 0
+	// retention would mean "keep nothing" -- the clamp turns it into the
+	// plan default instead. The run-state strings travel as stored.
+	settings.InstanceID = record.GetString("instance_id")
+	if n := record.GetInt("backup_retention_count"); n > 0 {
+		settings.BackupRetentionCount = clampBackupRetention(n)
+	}
+	settings.AutoBackupEnabled = record.GetBool("auto_backup_enabled")
+	if v := strings.TrimSpace(record.GetString("auto_backup_frequency")); v != "" {
+		settings.AutoBackupFrequency = v
+	}
+	if n := record.GetInt("auto_backup_interval_days"); n > 0 {
+		settings.AutoBackupIntervalDays = clampAutoBackupIntervalDays(n)
+	}
+	if v := strings.TrimSpace(record.GetString("auto_backup_time")); v != "" {
+		settings.AutoBackupTime = v
+	}
+	if v := record.GetInt("auto_backup_weekday"); v >= 0 && v <= 6 {
+		settings.AutoBackupWeekday = v
+	}
+	if v := strings.TrimSpace(record.GetString("auto_backup_timezone")); v != "" {
+		settings.AutoBackupTimezone = v
+	}
+	settings.BackupLastRunAt = record.GetString("backup_last_run_at")
+	settings.BackupLastRunStatus = record.GetString("backup_last_run_status")
+	settings.BackupLastRunError = record.GetString("backup_last_run_error")
+	settings.BackupLastSuccessAt = record.GetString("backup_last_success_at")
 	rawTemplates := record.Get("email_templates")
 	switch v := rawTemplates.(type) {
 	case string:
@@ -197,34 +384,96 @@ func loadForumSettings(app core.App) forumSettings {
 	return settings
 }
 
+// decodeBilingualMap normalises a stored bilingual leaf ({en, ru}) the
+// same way decodeSettings does: JSONRaw / []byte / string / map all land
+// as a plain map; anything else is an empty map.
+func decodeBilingualMap(value any) map[string]any {
+	out := map[string]any{}
+	if value == nil {
+		return out
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		for key, val := range v {
+			out[key] = val
+		}
+		return out
+	case types.JSONRaw:
+		decoded := map[string]any{}
+		if err := json.Unmarshal(v, &decoded); err == nil {
+			for key, val := range decoded {
+				out[key] = val
+			}
+		}
+		return out
+	case []byte:
+		decoded := map[string]any{}
+		if err := json.Unmarshal(v, &decoded); err == nil {
+			for key, val := range decoded {
+				out[key] = val
+			}
+		}
+		return out
+	case string:
+		decoded := map[string]any{}
+		if err := json.Unmarshal([]byte(v), &decoded); err == nil {
+			for key, val := range decoded {
+				out[key] = val
+			}
+		}
+		return out
+	default:
+		return out
+	}
+}
+
+// decodeGatePages reads the gate_pages JSON column into a plain map.
+// PocketBase surfaces JSON fields as types.JSONRaw, exactly like
+// users.settings in access_routes.go — the same normalisation applies.
+// Any surprise (missing column, bad JSON, non-object) reads as {}: the
+// gate pages fall back to the dictionary defaults rather than failing.
+func decodeGatePages(record *core.Record) map[string]any {
+	out := map[string]any{}
+	if record.Collection().Fields.GetByName("gate_pages") == nil {
+		return out
+	}
+	var raw []byte
+	switch v := record.Get("gate_pages").(type) {
+	case nil:
+		return out
+	case types.JSONRaw:
+		raw = v
+	case []byte:
+		raw = v
+	case string:
+		raw = []byte(v)
+	case map[string]any:
+		for key, val := range v {
+			out[key] = val
+		}
+		return out
+	default:
+		return out
+	}
+	if len(raw) == 0 {
+		return out
+	}
+	decoded := map[string]any{}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return out
+	}
+	for key, val := range decoded {
+		out[key] = val
+	}
+	return out
+}
+
 // unlimitedCharsPerPost reports whether the row's max_chars_per_post column
 // exists and the admin's stored 0 must be honored as "unlimited" rather than
 // collapsed into the default. A schema without the column (a pre-1768800000
 // database) keeps the default: its 0 means "unset", not a choice.
 func unlimitedCharsPerPost(record *core.Record) bool {
 	return record.Collection().Fields.GetByName("max_chars_per_post") != nil
-}
-
-// clampOpacity reads a CSS alpha.
-//
-// The column carries Min/Max 0..1, but the value is clamped again here because
-// the read path must not depend on the schema being present: a snapshot restored
-// from before the field exists reads 0, which would render the forum with a
-// fully transparent background — unreadable — instead of falling back.
-func clampOpacity(record *core.Record, field string, fallback float64) float64 {
-	switch v := record.Get(field).(type) {
-	case float64:
-		if v <= 0 || v > 1 {
-			return fallback
-		}
-		return v
-	case int64:
-		if v <= 0 || float64(v) > 1 {
-			return fallback
-		}
-		return float64(v)
-	}
-	return fallback
 }
 
 // isTopicOpeningPost reports whether postID is the earliest published post in

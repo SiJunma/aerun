@@ -1,45 +1,59 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Row, Col, Form, Button, Table, Badge, Dropdown, Spinner } from 'react-bootstrap';
+import { TooltipTrigger } from '../components/common/Tooltip';
 import { useI18n } from '../contexts/I18nProvider';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
-  getGlobalSettings, updateGlobalSettings, uploadIdentityPlaceholder, approveUser, rejectUser, deleteUser, banUser, unbanUser,
+  getGlobalSettings, updateGlobalSettings, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
 } from '../api/admin';
-import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
+import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, makeCategoryTopicsGame, subscribeToCategoryGroups, addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, fetchAdminCategories, fetchSecuredCategoryGroups } from '../api/categories';
 import { toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { resolveAvatarUrl } from '../api/avatars';
 import { identityAvatar } from '../utils/identity';
 import { getAuditLogs } from '../api/audit';
-import { subscribeToDesigns } from '../api/designs';
-import { MAX_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_LABELS, getRoleVisuals, isChiefAdmin, normalizePermissions, PERMISSION_GROUPS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID, DEFAULT_ROLES, rankOfRole } from '../constants/permissions';
+import { subscribeToDesigns, subscribeToDefaultDesigns } from '../api/designs';
+import { MAX_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_LABELS, getRoleVisuals, isChiefAdmin, normalizePermissions, PERMISSION_GROUPS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID, DEFAULT_ROLES, rankOfRole, roleBadgeColorClass } from '../constants/permissions';
 import TransferRootModal from '../components/modals/TransferRootModal';
 import AuditDetailsModal from '../components/modals/AuditDetailsModal';
 import { transferRoot } from '../api/admin';
 import Timestamp from '../components/common/Timestamp';
-import { InputGroup } from 'react-bootstrap';
 import ForumModal from '../components/common/ForumModal';
 import {
   UserCheck, UserMinus, UserX, PlusCircle, Edit2, Trash2,
   Search, Award, Pin, Lock, Settings, MessageSquareOff,
   Bell, BellOff, ArrowRightLeft, Send, FilePen, User, Palette, Copy, Eye, EyeOff,
-  Layers, FolderTree, ShieldAlert, Menu, RefreshCw
+  Layers, FolderTree, ShieldAlert, Menu, RefreshCw, Info, Table2, List
 } from 'lucide-react';
 import AdminSidebar from '../components/admin/AdminSidebar';
 import {
   ADMIN_NAV_GROUPS,
   filterNavByPermissions,
   collectVisibleTabPaths,
+  collectVisibleSubTabs,
 } from '../config/adminNavigation';
 import { useAuth } from '../contexts/AuthProvider';
+import { useDesign } from '../contexts/DesignProvider';
 import ConfirmModal from '../components/common/ConfirmModal';
-import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumPagination from '../components/common/ForumPagination';
+import { CustomSelect } from '../components/common/CustomSelect';
 import { useToast } from '../contexts/ToastProvider';
 import { pb } from '../api/pocketbase';
 import DesignsTab from '../components/admin/DesignsTab';
+import AssetsTab from '../components/admin/AssetsTab';
+import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
-import AvatarUploader from '../components/common/AvatarUploader';
+import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
+import GatePagesSettings from '../components/admin/GatePagesSettings';
+import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
+import VisitsTab from '../components/admin/VisitsTab';
+import PushSettingsTab from '../components/admin/PushSettingsTab';
+import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
+import BackupsTab from '../components/admin/BackupsTab';
+import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
+import AdminIPModal from '../components/modals/AdminIPModal';
+import BanIPModal from '../components/modals/BanIPModal';
+import '../components/admin/VisitsTab.css';
+import ForumSpinner from '../components/common/ForumSpinner';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 // Every permission key the server knows about.
@@ -50,10 +64,73 @@ import { usePageTitle } from '../contexts/TitleProvider';
 // would otherwise make the form unsaveable.
 const KNOWN_PERMISSIONS = new Set(Object.values(PERMISSIONS));
 
+// The three Appearance pages (D): the old single 'designs' tab split into
+// Default Settings, Custom Designs and Built-in Designs. ?tab=designs still
+// resolves to the first of these (see the alias in AdminPage).
+const DESIGN_TABS = ['designs-defaults', 'designs-custom', 'designs-builtin'];
+
 // adminBulkMaxIds mirrors the server cap (adminBulkMaxIDs = 100): one bulk
 // request carries at most 100 ids, so a bigger selection must be trimmed
 // before the confirmation button unlocks.
 const adminBulkMaxIds = 100;
+
+// Admin list presentation (table ↔ adaptive list), modelled on the members
+// page's view toggle: one DOM, `data-view` on the grid root restyles the same
+// rows. Unlike members (a profile setting), the choice here is a local
+// browser preference only — it never leaves this device, so there is no
+// server write to keep in step. Stored per section; default is the table.
+const ADMIN_VIEW_STORAGE_PREFIX = 'aerun:admin-view:';
+
+function readStoredAdminView(section) {
+  try {
+    return window.localStorage.getItem(`${ADMIN_VIEW_STORAGE_PREFIX}${section}`) === 'list' ? 'list' : 'table';
+  } catch {
+    return 'table';
+  }
+}
+
+function useAdminView(section) {
+  const [view, setView] = useState(() => readStoredAdminView(section));
+  const changeView = useCallback((next) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(`${ADMIN_VIEW_STORAGE_PREFIX}${section}`, next);
+    } catch {
+      // A full/blocked storage must not break the toggle: the choice still
+      // applies for this session, it just will not survive a reload.
+    }
+  }, [section]);
+  return [view, changeView];
+}
+
+// The Table/List switch shared by the Users, Roles and Categories tabs —
+// the same .ui-tabs-wrap strip the members page uses, with the pressed
+// button marked is-active + aria-pressed.
+const AdminViewToggle = ({ view, onChange }) => {
+  const { t } = useI18n();
+  return (
+    <div className="ui-tabs-wrap admin-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
+      <button
+        type="button"
+        className={`ui-tabs__tab${view === 'table' ? ' is-active' : ''}`}
+        onClick={() => onChange('table')}
+        aria-pressed={view === 'table'}
+      >
+        <Table2 size={16} aria-hidden="true" />
+        <span>{t('forum.table_view')}</span>
+      </button>
+      <button
+        type="button"
+        className={`ui-tabs__tab${view === 'list' ? ' is-active' : ''}`}
+        onClick={() => onChange('list')}
+        aria-pressed={view === 'list'}
+      >
+        <List size={16} aria-hidden="true" />
+        <span>{t('forum.view_list')}</span>
+      </button>
+    </div>
+  );
+};
 
 // Fixed Audit Action Registry (§3.3 of SPEC_REFACTOR_AUDIT_LOGS.md)
 // Grouped, canonical, no duplicates and no lower-case fallback.
@@ -66,6 +143,8 @@ const AUDIT_ACTION_REGISTRY = [
       'provider_unlink',
       'nickname_change',
       'profile_edit',
+      'avatar_delete',
+      'hero_delete',
     ],
   },
   {
@@ -73,6 +152,7 @@ const AUDIT_ACTION_REGISTRY = [
     actions: [
       'post_edit',
       'post_delete',
+      'user_posts_deleted',
       'topic_delete',
       'topic_title_edit',
       'topic_description_edit',
@@ -101,8 +181,23 @@ const AUDIT_ACTION_REGISTRY = [
       'design_updated',
       'design_deleted',
       'settings_updated',
+      'secrets_updated',
+      'geoip_database_updated',
       'email_template_updated',
       'email_template_test_sent',
+      'backup_cloud_destination_created',
+      'backup_cloud_destination_updated',
+      'backup_cloud_destination_deleted',
+      'backup_cloud_encryption_updated',
+      'backup_cloud_uploaded',
+      'backup_cloud_upload_failed',
+      'backup_cloud_deleted',
+      'backup_cloud_delete_failed',
+      'backup_cloud_test_ok',
+      'backup_cloud_test_failed',
+      'backup_cloud_oauth_connected',
+      'backup_cloud_oauth_started',
+      'backup_cloud_oauth_failed',
     ],
   },
   {
@@ -113,6 +208,8 @@ const AUDIT_ACTION_REGISTRY = [
       'admin_users_bulk_update',
       'admin_users_bulk_delete',
       'root_transfer',
+      'ip_ban_created',
+      'ip_ban_removed',
     ],
   },
   {
@@ -138,6 +235,11 @@ const AdminPage = () => {
   const { t, lang: currentLang } = useI18n();
   const { user, profile, meRole, hasPermission, roles, isRootAdmin, refreshForumState } = useAuth();
   const { showToast } = useToast();
+  // The admin users table shows the same no-avatar placeholder as the
+  // members page (resolvedDesign.placeholderNoAvatar): without it the
+  // table fell back to the generated shapes avatar even when a custom
+  // placeholder was configured.
+  const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
   const [searchParams, setSearchParams] = useSearchParams();
   const visibleNavGroups = useMemo(
@@ -149,12 +251,35 @@ const AdminPage = () => {
     [visibleNavGroups]
   );
   const requestedTab = searchParams.get('tab');
-  const activeTab = visibleTabPaths.includes(requestedTab)
-    ? requestedTab
+  // Backward compatibility: the old single 'designs' tab now lives as three
+  // pages; a bookmarked ?tab=designs lands on Default Settings.
+  const normalizedTab = requestedTab === 'designs' ? 'designs-defaults' : requestedTab;
+  const activeTab = visibleTabPaths.includes(normalizedTab)
+    ? normalizedTab
     : (visibleTabPaths[0] ?? 'settings');
   const setActiveTab = useCallback((k) => setSearchParams({ tab: k }, { replace: true }), [setSearchParams]);
+  // Third-level tab (`?sub=`): only meaningful for sections that declare
+  // children in the navigation config. An unknown or forbidden value falls
+  // back to the section's first visible child, so a bookmark never lands
+  // on a blank panel; a section without children has no sub-tab at all.
+  const visibleSubTabs = useMemo(
+    () => collectVisibleSubTabs(visibleNavGroups, activeTab),
+    [visibleNavGroups, activeTab]
+  );
+  const requestedSub = searchParams.get('sub');
+  const activeSubTab = visibleSubTabs.some((child) => child.sub === requestedSub)
+    ? requestedSub
+    : (visibleSubTabs[0]?.sub ?? null);
+  const setActiveSubTab = useCallback(
+    (sub) => setSearchParams({ tab: activeTab, sub }, { replace: true }),
+    [setSearchParams, activeTab]
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  // Table ↔ adaptive-list presentation per admin section (localStorage only).
+  const [usersView, setUsersView] = useAdminView('users');
+  const [rolesView, setRolesView] = useAdminView('roles');
+  const [categoriesView, setCategoriesView] = useAdminView('categories');
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -234,6 +359,7 @@ const AdminPage = () => {
   const isSelfRoot = myRoleId === CHIEF_ADMIN_ID;
   const [userSearch, setUserSearch] = useState('');
   const [designs, setDesigns] = useState([]);
+  const [defaultDesigns, setDefaultDesigns] = useState([]);
 
   useEffect(() => {
     setPageTitle(t('admin.title', 'Admin Panel'));
@@ -247,8 +373,11 @@ const AdminPage = () => {
     description: { en: '', ru: '' },
     order: 0,
     group_id: '',
-    permissions: {}
+    permissions: {},
+    default_game_topic: false,
+    show_special_settings: false,
   });
+  const [makingGameTopics, setMakingGameTopics] = useState(false);
 
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
@@ -318,7 +447,10 @@ const AdminPage = () => {
   // The server rejects a category with no group (category_commands.go), and such
   // a row would be invisible on the forum anyway.
   const catGroupChosen = Boolean(catForm.group_id);
-  const catDescTooLong = (trimmed(catForm.description?.en).length + trimmed(catForm.description?.ru).length) > 1024;
+  // The server's limit is PER LANGUAGE (category_commands.go:
+  // len(en) > 1024 || len(ru) > 1024), not a sum over both — summing them
+  // condemned legal bilingual descriptions on open (owner, 2026-12-11).
+  const catDescTooLong = trimmed(catForm.description?.en).length > 1024 || trimmed(catForm.description?.ru).length > 1024;
   const roleNameFilled = Boolean(trimmed(roleForm.name));
 
   // One label function for the audit table, the badge, the filter dropdown, the
@@ -392,6 +524,11 @@ const AdminPage = () => {
   const [editingUser, setEditingUser] = useState(null);
   const [userForm, setUserForm] = useState({ role: '', notifyRoleChange: true });
 
+  // User IP inspection & IP dossier/ban modals (from Users tab §5.2)
+  const [ipHistoryUser, setIpHistoryUser] = useState(null);
+  const [userTabIPTarget, setUserTabIPTarget] = useState({ show: false, ip: '', ipHash: '' });
+  const [userTabBanTarget, setUserTabBanTarget] = useState({ show: false, ip: '', accCount: 0 });
+
   // Confirm Modal State
   const [confirmState, setConfirmState] = useState({
     show: false,
@@ -407,6 +544,41 @@ const AdminPage = () => {
   // not the stale value from when the dialog was opened. Without this, a
   // checked checkbox is ignored and deletePosts is always false (bug O12).
   const deleteUserPostsRef = useRef(false);
+  // Ban explanation fields, inside the ban confirmation dialog. Same
+  // ref-mirror discipline as deleteUserPostsRef: the confirm handler was
+  // captured when the dialog opened, so it reads the CURRENT values here,
+  // not the stale ones from open time.
+  const [banReason, setBanReason] = useState('');
+  const [banUntilDate, setBanUntilDate] = useState('');
+  const [banUntilTime, setBanUntilTime] = useState('');
+  const banReasonRef = useRef('');
+  const banUntilRef = useRef('');
+  // The ban-until fields are a date and a 24-hour time pair (owner): the
+  // composed value stays the `YYYY-MM-DDTHH:MM` string the server reads,
+  // and the ref mirror is updated here so the confirm handler (captured
+  // at dialog-open time) always sees the current composition.
+  // Clearing is explicit: an empty date clears BOTH fields and the
+  // composed value — that is the permanent ban the hint promises (the
+  // old fallback to the previous value made a set date impossible to
+  // clear). An empty time with a date set defaults to 00:00, shown in
+  // the field, never applied silently. A time typed before any date is
+  // kept in its field but composes to '' (permanent) until a date is
+  // picked, so entry order does not matter.
+  const commitBanUntil = (field, value) => {
+    const date = field === 'date' ? value : banUntilDate;
+    if (field === 'date' && !value) {
+      // The date field itself was cleared: explicit clear of both.
+      setBanUntilDate('');
+      setBanUntilTime('');
+      banUntilRef.current = '';
+      return;
+    }
+    const rawTime = field === 'time' ? value : banUntilTime;
+    const time = date ? (rawTime || '00:00') : rawTime;
+    setBanUntilDate(date);
+    setBanUntilTime(time);
+    banUntilRef.current = date ? `${date}T${time}` : '';
+  };
   // Preview of what the "delete all their content" option destroys: how many
   // topics and posts the purge would remove. The SINGLE delete dialog counts
   // the one account it names; the bulk dialog sums the WHOLE selection —
@@ -479,10 +651,18 @@ const AdminPage = () => {
   const canAccessTab = useCallback((tab) => {
     switch (tab) {
       case 'settings': return hasPermission(PERMISSIONS.MANAGE_FORUM);
-      case 'designs': return hasPermission(PERMISSIONS.MANAGE_DESIGNS);
+      case 'push': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'designs-defaults':
+      case 'designs-custom':
+      case 'designs-builtin':
+      case 'designs-assets': return hasPermission(PERMISSIONS.MANAGE_DESIGNS);
       case 'users': return hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES);
       case 'roles': return hasPermission(PERMISSIONS.MANAGE_ROLES);
+      case 'profile-fields': return hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS);
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
+      case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
+      case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
+      case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
       default: return false;
     }
@@ -832,7 +1012,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'designs', 'users', 'roles', 'categories', 'audit'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'smiles', 'visits', 'backups', 'audit'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable);
@@ -842,7 +1022,9 @@ const AdminPage = () => {
 
   // Initial settings state
   const [settings, setSettings] = useState({
-    forumName: { en: 'Aerun Forum', ru: 'Aerun Forum' },
+    forumName: 'Aerun Forum',
+    headerHtml: '',
+    customFooterHtml: '',
     registrationEnabled: true,
     maxCharsPerPost: 15000,
     postsPerPage: 20,
@@ -852,23 +1034,26 @@ const AdminPage = () => {
     maintenanceMode: false,
     showMaintenanceMessage: false,
     maintenanceMessage: { en: '', ru: '' },
-    welcomeMessage: { en: '', ru: '' },
     enableReputation: true,
     reputationStyle: 'both',
     enableCharacters: true,
     enableDice: true,
+    enableGameTopics: false,
+    showEditedNote: true,
+    enableReactions: true,
     allowGifAvatars: true,
     allowGifInPosts: true,
     allowUserCustomDesign: true,
     defaultDesignId: '',
+    designForceEnabled: false,
+    designForceVersion: 0,
     whitelistMode: true,
     requireApproval: true,
-    logoUrl: '',
-    deletedAvatar: '',
+    faviconUrl: '',
+    spinnerUrl: '',
+    navbarLogoUrl: '',
+    noAvatarAvatar: '',
     guestAvatar: '',
-    bgLight: 'https://images.unsplash.com/photo-1458668383970-8ddd3927deed?q=80&w=1400&auto=format&fit=crop',
-    bgDark: 'https://images.unsplash.com/photo-1656077217715-bdaeb06bd01f?q=80&w=1400&auto=format&fit=crop',
-    bgNeutral: 'https://images.unsplash.com/photo-1675636173835-657f72144c77?q=80&w=1400&auto=format&fit=crop'
   });
 
   useEffect(() => {
@@ -885,10 +1070,22 @@ const AdminPage = () => {
           return { en: defaultVal, ru: defaultVal };
         };
 
+        // forumName / headerHtml / customFooterHtml are single-variant
+        // strings now; a snapshot that still carries the old {en, ru} shape
+        // resolves to the ru variant (the migration's choice).
+        const asSingleString = (val, defaultVal = '') => {
+          if (typeof val === 'string') return val;
+          if (typeof val === 'object' && val !== null) {
+            return val.ru || val.en || defaultVal;
+          }
+          return defaultVal;
+        };
+
         const migrated = {
           ...data,
-          forumName: ensureBilingual(data.forumName, 'Aerun Forum'),
-          welcomeMessage: ensureBilingual(data.welcomeMessage, ''),
+          forumName: asSingleString(data.forumName, 'Aerun Forum'),
+          headerHtml: asSingleString(data.headerHtml, ''),
+          customFooterHtml: asSingleString(data.customFooterHtml, ''),
           maintenanceMessage: ensureBilingual(data.maintenanceMessage, ''),
           registrationEnabled: data.registrationEnabled ?? true,
           maintenanceMode: data.maintenanceMode ?? false,
@@ -902,18 +1099,20 @@ const AdminPage = () => {
           requireApproval: data.requireApproval ?? true,
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
+          enableGameTopics: data.enableGameTopics ?? false,
+          showEditedNote: data.showEditedNote ?? true,
+          enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
           reputationStyle: data.reputationStyle || 'both',
           allowGifAvatars: data.allowGifAvatars ?? true,
           allowGifInPosts: data.allowGifInPosts ?? true,
           allowUserCustomDesign: data.allowUserCustomDesign ?? true,
           defaultDesignId: data.defaultDesignId || '',
-          logoUrl: data.logoUrl || '',
-          deletedAvatar: data.deletedAvatar || '',
+          faviconUrl: data.faviconUrl || '',
+          spinnerUrl: data.spinnerUrl || '',
+          navbarLogoUrl: data.navbarLogoUrl || '',
+          noAvatarAvatar: data.noAvatarAvatar || '',
           guestAvatar: data.guestAvatar || '',
-          bgLight: data.bgLight || 'https://images.unsplash.com/photo-1458668383970-8ddd3927deed?q=80&w=1400&auto=format&fit=crop',
-          bgDark: data.bgDark || 'https://images.unsplash.com/photo-1656077217715-bdaeb06bd01f?q=80&w=1400&auto=format&fit=crop',
-          bgNeutral: data.bgNeutral || 'https://images.unsplash.com/photo-1675636173835-657f72144c77?q=80&w=1400&auto=format&fit=crop'
         };
         setSettings(migrated);
       }
@@ -1009,12 +1208,20 @@ const AdminPage = () => {
     return () => { alive = false; };
   }, [activeTab, usersPage, usersSearch, usersRefreshNonce]);
 
-  // Designs render on the designs tab, and the Settings tab reads the same
-  // list for the default-design dropdown.
+  // Designs (custom + default cards) render on the three designs pages only.
+  // The Settings tab no longer reads the list — the default-design dropdown
+  // moved to surface 1 of the Designs tab. These are LIST SUMMARIES
+  // (id/name/show_in_list/bg_default_url/is_active/base_theme): enough for
+  // the cards and the dropdowns; the edit modal and the clone load the FULL
+  // record with one single-record GET (see DesignsTab).
   useEffect(() => {
-    if (activeTab !== 'designs' && activeTab !== 'settings') return;
+    if (!DESIGN_TABS.includes(activeTab)) return;
     const unsubDesigns = subscribeToDesigns(setDesigns);
-    return () => unsubDesigns();
+    const unsubDefaults = subscribeToDefaultDesigns(setDefaultDesigns);
+    return () => {
+      unsubDesigns();
+      unsubDefaults();
+    };
   }, [activeTab]);
 
   // The editor's role rows, loaded only when the roles tab is open AND this
@@ -1118,44 +1325,15 @@ const AdminPage = () => {
     return () => clearInterval(interval);
   }, [activeTab, hasPermission, auditPage, loadAuditLogs]);
 
-  const handleSaveSettings = async (e) => {
-    e.preventDefault();
+  // Per-sub-tab save: each third-level Settings tab PATCHes only its own
+  // keys (updateGlobalSettings is a merge, never a replace), so an edit
+  // staged in another sub-tab is never sent — or lost — by this one.
+  const handleSaveSettingsSection = async (keys) => {
+    const patch = {};
+    for (const key of keys) patch[key] = settings[key];
     setSaving(true);
     try {
-      await updateGlobalSettings(settings, user.uid);
-      showToast(t('admin.settings.success'), 'success');
-    } catch (err) {
-      console.error(err);
-      showToast(t('admin.settings.error'), 'danger');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Identity placeholder upload (plan I5/D2). The bytes go straight to the
-  // dedicated upload endpoint, which owns the FileField and rewrites the
-  // *_avatar_url reference — the same split the user avatar uses, so the URL
-  // column never holds image data. uploadIdentityPlaceholder already refreshes
-  // the shared settings cache and notifies subscribers, so the whole forum sees
-  // the new image at once; we mirror it into local state for the preview.
-  const handleUploadPlaceholder = async (kind, blob, filename) => {
-    const url = await uploadIdentityPlaceholder(kind, blob, filename);
-    if (url) {
-      setSettings(prev => ({ ...prev, [kind === 'guest' ? 'guestAvatar' : 'deletedAvatar']: url }));
-    }
-    return url;
-  };
-
-  // Reset a placeholder to the neutral default: an empty reference, sent through
-  // the same PATCH the rest of the settings use (an empty string clears it, just
-  // like logoUrl). This only clears the reference — the stored file is left for
-  // the schema, harmless and never served once the reference is empty.
-  const handleResetPlaceholder = async (kind) => {
-    const key = kind === 'guest' ? 'guestAvatar' : 'deletedAvatar';
-    setSaving(true);
-    try {
-      await updateGlobalSettings({ [key]: '' }, user.uid);
-      setSettings(prev => ({ ...prev, [key]: '' }));
+      await updateGlobalSettings(patch, user.uid);
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       console.error(err);
@@ -1187,7 +1365,9 @@ const AdminPage = () => {
         description: typeof cat.description === 'object' ? { ...cat.description } : { en: cat.description, ru: cat.description },
         order: cat.order || 0,
         group_id: cat.group_id || '',
-        permissions: initialPermissions
+        permissions: initialPermissions,
+        default_game_topic: Boolean(cat.default_game_topic),
+        show_special_settings: Boolean(cat.show_special_settings),
       });
     } else {
       setEditingCat(null);
@@ -1216,6 +1396,8 @@ const AdminPage = () => {
         description: { en: '', ru: '' },
         order: initialOrder,
         group_id: initialGroupId,
+        default_game_topic: false,
+        show_special_settings: false,
         // No keys at all, so every permission reads as "inherit". An empty
         // object rather than an explicit empty array: `[]` would mean
         // root-only (ADR-1) and would render as an override that is switched
@@ -1347,6 +1529,29 @@ const AdminPage = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleMakeAllTopicsGame = () => {
+    if (!editingCat || makingGameTopics) return;
+    setConfirmState({
+      show: true,
+      title: t('admin.categories.make_all_game_title'),
+      message: t('admin.categories.make_all_game_confirm'),
+      onConfirm: async () => {
+        setMakingGameTopics(true);
+        try {
+          const res = await makeCategoryTopicsGame(editingCat);
+          await refreshForumState?.(true);
+          await reloadCategories();
+          showToast(t('admin.categories.make_all_game_done', { count: res?.updated_count ?? 0 }), 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || t('admin.categories.error_save'), 'danger');
+        } finally {
+          setMakingGameTopics(false);
+        }
+      },
+    });
   };
 
   const handleDeleteCategory = (id) => {
@@ -1542,8 +1747,14 @@ const AdminPage = () => {
   };
 
   const handleBanUser = async (uid) => {
+    setBanReason('');
+    setBanUntilDate('');
+    setBanUntilTime('');
+    banReasonRef.current = '';
+    banUntilRef.current = '';
     setConfirmState({
       show: true,
+      kind: 'ban-user',
       title: t('admin.users.confirm_ban_title'),
       message: t('admin.users.confirm_ban_message'),
       onConfirm: async () => {
@@ -1553,7 +1764,10 @@ const AdminPage = () => {
         const before = users;
         setUsers(prev => prev.map(u => u.id === uid ? { ...u, status: 'banned' } : u));
         try {
-          await banUser(uid, user.uid);
+          await banUser(uid, user.uid, {
+            reason: banReasonRef.current.trim(),
+            until: banUntilRef.current.trim(),
+          });
           // A ban changes who the public stats may list (a banned account leaves
           // today's visitors / online), so re-read the shared snapshot.
           await refreshForumState?.(true);
@@ -1865,17 +2079,32 @@ const AdminPage = () => {
       message: t('admin.roles.confirm_delete_message'),
       onConfirm: async () => {
         try {
-          await deleteRole(id, isSystem, user.uid);
+          const result = await deleteRole(id, isSystem, user.uid);
           // Same as the save path: the public registry no longer carries the fields
           // this table renders, so the admin list is what has to be re-read.
           await reloadAdminRoles();
-          showToast(t('admin.roles.toast_deleted'), 'success');
+          const topicsUpdated = result?.topics_updated || 0;
+          const categoriesUpdated = result?.categories_updated || 0;
+          const visibilityUpdated = result?.visibility_updated || 0;
+          const visibilityRootOnly = result?.visibility_root_only || [];
+          // Parts, not one template per combination: the delete reports three
+          // independent counts now (topics, category action toggles, category
+          // visibility lists), and a category left with no roles at all is
+          // root-only — that slug list is the one thing the admin must see.
+          const parts = [];
+          if (topicsUpdated > 0) parts.push(t('admin.roles.toast_part_topics', { count: topicsUpdated }));
+          if (categoriesUpdated > 0) parts.push(t('admin.roles.toast_part_categories', { count: categoriesUpdated }));
+          if (visibilityUpdated > 0) parts.push(t('admin.roles.toast_part_visibility', { count: visibilityUpdated }));
+          let toastMessage = t('admin.roles.toast_deleted');
+          if (parts.length > 0) toastMessage += ', ' + parts.join(', ');
+          if (visibilityRootOnly.length > 0) toastMessage += '. ' + t('admin.roles.toast_root_only', { categories: visibilityRootOnly.join(', ') });
+          showToast(toastMessage, 'success');
         } catch (err) {
           console.error(err);
-          // A deletion is refused for a reason the admin must act on — a
-          // category still grants the role, or its holders have no base role
-          // to fall back to. Showing the generic 'error_delete' hid which one,
-          // and deleteRole used to swallow the server's message entirely.
+          // A deletion is refused for a reason the admin must act on — its
+          // holders have no base role to fall back to. Showing the generic
+          // 'error_delete' hid which one, and deleteRole used to swallow the
+          // server's message entirely.
           showToast(err?.message || t('admin.roles.error_delete'), 'danger');
         }
       }
@@ -1893,495 +2122,411 @@ const AdminPage = () => {
     });
   };
 
-  const renderSettings = () => (
+  // Settings (System) is four third-level tabs now (see the navigation
+  // config): each renders only its own group and saves only its own keys.
+  // The display fields that used to live here — forum title, favicon,
+  // spinner, header, identity placeholders — are gone: Default Settings
+  // (Appearance) owns them, and this tab no longer duplicates them.
+  const FEATURE_SETTINGS_KEYS = [
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableReactions', 'enableReputation',
+    'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
+  ];
+  const SECURITY_SETTINGS_KEYS = [
+    'maxCharsPerPost', 'postsPerPage', 'topicsPerPage', 'maxCharactersPerUser',
+    'maxPostsPerTopic', 'registrationEnabled', 'requireApproval', 'whitelistMode',
+    'maintenanceMode', 'showMaintenanceMessage', 'maintenanceMessage',
+  ];
+
+  const renderSettingsFeatures = () => (
     <div className="admin-settings-tab">
-      <div className="admin-card admin-card--spacing">
-        <div className="admin-card__body">
-        <Form>
-          <h5 className="mb-4 text-primary">{t('admin.settings.general')}</h5>
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="forumNameEn">
-                <Form.Label className="fw-bold">{t('admin.settings.forum_name')} (EN)</Form.Label>
-                <Form.Control
-                  type="text"
-                  value={settings.forumName?.en || ''}
-                  onChange={(e) => setSettings({ ...settings, forumName: { ...settings.forumName, en: e.target.value } })}
-                />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="forumNameRu">
-                <Form.Label className="fw-bold">{t('admin.settings.forum_name')} (RU)</Form.Label>
-                <Form.Control
-                  type="text"
-                  value={settings.forumName?.ru || ''}
-                  onChange={(e) => setSettings({ ...settings, forumName: { ...settings.forumName, ru: e.target.value } })}
-                />
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="logoUrl">
-                <Form.Label className="fw-bold">{t('admin.settings.logo_url')}</Form.Label>
-                <Form.Control
-                  type="text"
-                  placeholder="https://..."
-                  value={settings.logoUrl}
-                  onChange={(e) => setSettings({ ...settings, logoUrl: e.target.value })}
-                />
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="welcomeMsgEn">
-                <Form.Label className="fw-bold">{t('admin.settings.welcome_msg')} (EN)</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={3}
-                  value={settings.welcomeMessage?.en || ''}
-                  onChange={(e) => setSettings({ ...settings, welcomeMessage: { ...settings.welcomeMessage, en: e.target.value } })}
-                />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-4" controlId="welcomeMsgRu">
-                <Form.Label className="fw-bold">{t('admin.settings.welcome_msg')} (RU)</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={3}
-                  value={settings.welcomeMessage?.ru || ''}
-                  onChange={(e) => setSettings({ ...settings, welcomeMessage: { ...settings.welcomeMessage, ru: e.target.value } })}
-                />
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.features')}</h5>
-          <div className="ms-2">
-            <Form.Check
-              type="switch"
-              id="char-switch"
-              label={t('admin.settings.enable_characters')}
-              className="mb-3 fw-bold"
-              checked={settings.enableCharacters}
-              onChange={(e) => setSettings({ ...settings, enableCharacters: e.target.checked })}
-            />
-            {/* The switch is enforced by the SERVER, so the admin deserves to
-                know what it actually does — the previous version of this panel
-                promised a feature it never switched off. */}
-            <div className="small text-muted mb-3 opacity-75" style={{ marginTop: '-0.75rem' }}>
-              {t('admin.settings.enable_characters_help')}
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
+        <form className="ui-form">
+          <h5 className="admin-settings__section-title">{t('admin.settings.features')}</h5>
+          <div className="ui-settings-list">
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="char-switch">
+              <input
+                type="checkbox"
+                id="char-switch"
+                className="ui-switch__input"
+                checked={settings.enableCharacters}
+                onChange={(e) => setSettings({ ...settings, enableCharacters: e.target.checked })}
+              />
+                {t('admin.settings.enable_characters')}
+              </label>
+              {/* The switch is enforced by the SERVER, so the admin deserves to
+                  know what it actually does — the previous version of this panel
+                  promised a feature it never switched off. */}
+              <div className="ui-setting__hint">
+                {t('admin.settings.enable_characters_help')}
+              </div>
             </div>
-            <Form.Check
-              type="switch"
-              id="dice-switch"
-              label={t('admin.settings.enable_dice')}
-              className="mb-3 fw-bold"
-              checked={settings.enableDice}
-              onChange={(e) => setSettings({ ...settings, enableDice: e.target.checked })}
-            />
-            <Form.Check
-              type="switch"
-              id="rep-switch"
-              label={t('admin.settings.enable_reputation')}
-              className="mb-3 fw-bold"
-              checked={settings.enableReputation}
-              onChange={(e) => setSettings({ ...settings, enableReputation: e.target.checked })}
-            />
-            {settings.enableReputation && (
-              <div className="mb-3 rounded" style={{ marginTop: '-0.5rem' }}>
-                <Form.Label className="small text-muted fw-bold mb-1 opacity-75">{t('admin.settings.reputation_style')}</Form.Label>
-                <Form.Select
-                  size="sm"
-                  value={settings.reputationStyle || 'both'}
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="dice-switch">
+              <input
+                type="checkbox"
+                id="dice-switch"
+                className="ui-switch__input"
+                checked={settings.enableDice}
+                onChange={(e) => setSettings({ ...settings, enableDice: e.target.checked })}
+              />
+                {t('admin.settings.enable_dice')}
+              </label>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="game-topics-switch">
+              <input
+                type="checkbox"
+                id="game-topics-switch"
+                className="ui-switch__input"
+                checked={settings.enableGameTopics}
+                onChange={(e) => setSettings({ ...settings, enableGameTopics: e.target.checked })}
+              />
+                {t('admin.settings.enable_game_topics')}
+              </label>
+              <div className="ui-setting__hint">
+                {t('admin.settings.enable_game_topics_help')}
+              </div>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="edited-note-switch">
+              <input
+                type="checkbox"
+                id="edited-note-switch"
+                className="ui-switch__input"
+                checked={settings.showEditedNote}
+                onChange={(e) => setSettings({ ...settings, showEditedNote: e.target.checked })}
+              />
+                {t('admin.settings.show_edited_note')}
+              </label>
+              <div className="ui-setting__hint">
+                {t('admin.settings.show_edited_note_help')}
+              </div>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="reactions-switch">
+              <input
+                type="checkbox"
+                id="reactions-switch"
+                className="ui-switch__input"
+                checked={settings.enableReactions}
+                onChange={(e) => setSettings({ ...settings, enableReactions: e.target.checked })}
+              />
+                {t('admin.settings.enable_reactions')}
+              </label>
+              <div className="ui-setting__hint">
+                {t('admin.settings.enable_reactions_help')}
+              </div>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="rep-switch">
+              <input
+                type="checkbox"
+                id="rep-switch"
+                className="ui-switch__input"
+                checked={settings.enableReputation}
+                onChange={(e) => setSettings({ ...settings, enableReputation: e.target.checked })}
+              />
+                {t('admin.settings.enable_reputation')}
+              </label>
+              {settings.enableReputation && (
+                <div className="ui-setting__field">
+                  <label className="ui-form__label" htmlFor="reputation-style-select">{t('admin.settings.reputation_style')}</label>
+                  <select
+                    id="reputation-style-select"
+                    className="ui-form__select admin-settings__rep-select"
+                    value={settings.reputationStyle || 'both'}
                   onChange={(e) => setSettings({ ...settings, reputationStyle: e.target.value })}
-                  style={{ maxWidth: '250px' }}
                 >
                   <option value="both">{t('admin.settings.rep_style_both')}</option>
                   <option value="positive_only">{t('admin.settings.rep_style_positive')}</option>
-                </Form.Select>
+                </select>
               </div>
-            )}
-            <Form.Check
-              type="switch"
-              id="gif-avatar-switch"
-              label={t('admin.settings.allow_gif_avatars')}
-              className="mb-3 fw-bold"
-              checked={settings.allowGifAvatars}
-              onChange={(e) => setSettings({ ...settings, allowGifAvatars: e.target.checked })}
-            />
-            <Form.Check
-              type="switch"
-              id="gif-post-switch"
-              label={t('admin.settings.allow_gif_posts')}
-              className="mb-3 fw-bold"
-              checked={settings.allowGifInPosts}
-              onChange={(e) => setSettings({ ...settings, allowGifInPosts: e.target.checked })}
-            />
+              )}
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="gif-avatar-switch">
+              <input
+                type="checkbox"
+                id="gif-avatar-switch"
+                className="ui-switch__input"
+                checked={settings.allowGifAvatars}
+                onChange={(e) => setSettings({ ...settings, allowGifAvatars: e.target.checked })}
+              />
+                {t('admin.settings.allow_gif_avatars')}
+              </label>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="gif-post-switch">
+              <input
+                type="checkbox"
+                id="gif-post-switch"
+                className="ui-switch__input"
+                checked={settings.allowGifInPosts}
+                onChange={(e) => setSettings({ ...settings, allowGifInPosts: e.target.checked })}
+              />
+                {t('admin.settings.allow_gif_posts')}
+              </label>
+            </div>
           </div>
 
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.backgrounds')}</h5>
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.settings.bg_light')}</Form.Label>
-                <div className="d-flex align-items-center gap-3">
-                  <Form.Control
-                    type="text"
-                    value={settings.bgLight || ''}
-                    onChange={(e) => setSettings({ ...settings, bgLight: e.target.value })}
-                  />
-                  <div className="d-flex align-items-center gap-2" style={{ minWidth: '220px' }}>
-                    <span className="small text-muted text-nowrap">{t('admin.settings.opacity')}:</span>
-                    <Form.Range
-                      min="0" max="1" step="0.05"
-                      value={settings.bgOpacityLight ?? 0.5}
-                      onChange={(e) => setSettings({ ...settings, bgOpacityLight: parseFloat(e.target.value) })}
-                      style={{ width: '100px' }}
-                    />
-                    <span className="small fw-bold" style={{ width: '40px', textAlign: 'right' }}>{Math.round((settings.bgOpacityLight ?? 0.5) * 100)}%</span>
-                  </div>
-                </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.settings.bg_dark')}</Form.Label>
-                <div className="d-flex align-items-center gap-3">
-                  <Form.Control
-                    type="text"
-                    value={settings.bgDark || ''}
-                    onChange={(e) => setSettings({ ...settings, bgDark: e.target.value })}
-                  />
-                  <div className="d-flex align-items-center gap-2" style={{ minWidth: '220px' }}>
-                    <span className="small text-muted text-nowrap">{t('admin.settings.opacity')}:</span>
-                    <Form.Range
-                      min="0" max="1" step="0.05"
-                      value={settings.bgOpacityDark ?? 0.5}
-                      onChange={(e) => setSettings({ ...settings, bgOpacityDark: parseFloat(e.target.value) })}
-                      style={{ width: '100px' }}
-                    />
-                    <span className="small fw-bold" style={{ width: '40px', textAlign: 'right' }}>{Math.round((settings.bgOpacityDark ?? 0.5) * 100)}%</span>
-                  </div>
-                </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.settings.bg_neutral')}</Form.Label>
-                <div className="d-flex align-items-center gap-3">
-                  <Form.Control
-                    type="text"
-                    value={settings.bgNeutral || ''}
-                    onChange={(e) => setSettings({ ...settings, bgNeutral: e.target.value })}
-                  />
-                  <div className="d-flex align-items-center gap-2" style={{ minWidth: '220px' }}>
-                    <span className="small text-muted text-nowrap">{t('admin.settings.opacity')}:</span>
-                    <Form.Range
-                      min="0" max="1" step="0.05"
-                      value={settings.bgOpacityNeutral ?? 0.5}
-                      onChange={(e) => setSettings({ ...settings, bgOpacityNeutral: parseFloat(e.target.value) })}
-                      style={{ width: '100px' }}
-                    />
-                    <span className="small fw-bold" style={{ width: '40px', textAlign: 'right' }}>{Math.round((settings.bgOpacityNeutral ?? 0.5) * 100)}%</span>
-                  </div>
-                </div>
-              </Form.Group>
-            </Col>
-          </Row>
+          <div className="ui-actions">
+            <button
+              type="button" className="ui-btn ui-btn--primary admin-btn--wide"
+              onClick={() => handleSaveSettingsSection(FEATURE_SETTINGS_KEYS)}
+              disabled={saving}
+            >
+              {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
+            </button>
+          </div>
+        </form>
+        </div>
+      </div>
+    </div>
+  );
 
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.identity_placeholders')}</h5>
-          <p className="small text-muted mb-3">{t('admin.settings.identity_placeholders_help')}</p>
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-3" controlId="deletedAvatar">
-                <Form.Label className="fw-bold">{t('admin.settings.placeholder_deleted')}</Form.Label>
-                <AvatarUploader
-                  value={settings.deletedAvatar || ''}
-                  onChange={(url) => setSettings({ ...settings, deletedAvatar: url })}
-                  onUpload={(blob, filename) => handleUploadPlaceholder('deleted', blob, filename)}
-                  allowGifs={settings.allowGifAvatars !== false}
-                  size={80}
-                  canUpload={true}
-                  disabled={saving}
-                />
-                {settings.deletedAvatar && (
-                  <Button
-                    variant="outline-secondary"
-                    size="sm"
-                    className="mt-2"
-                    onClick={() => handleResetPlaceholder('deleted')}
-                    disabled={saving}
-                  >
-                    {t('admin.settings.placeholder_reset')}
-                  </Button>
-                )}
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3" controlId="guestAvatar">
-                <Form.Label className="fw-bold">{t('admin.settings.placeholder_guest')}</Form.Label>
-                <AvatarUploader
-                  value={settings.guestAvatar || ''}
-                  onChange={(url) => setSettings({ ...settings, guestAvatar: url })}
-                  onUpload={(blob, filename) => handleUploadPlaceholder('guest', blob, filename)}
-                  allowGifs={settings.allowGifAvatars !== false}
-                  size={80}
-                  canUpload={true}
-                  disabled={saving}
-                />
-                {settings.guestAvatar && (
-                  <Button
-                    variant="outline-secondary"
-                    size="sm"
-                    className="mt-2"
-                    onClick={() => handleResetPlaceholder('guest')}
-                    disabled={saving}
-                  >
-                    {t('admin.settings.placeholder_reset')}
-                  </Button>
-                )}
-              </Form.Group>
-            </Col>
-          </Row>
-
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.security')}</h5>
-          <Row>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="maxChars">
-                <Form.Label className="fw-bold">{t('admin.settings.max_chars')}</Form.Label>
-                <Form.Control
+  const renderSettingsSecurity = () => (
+    <div className="admin-settings-tab">
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
+        <form className="ui-form">
+          <h5 className="admin-settings__section-title">{t('admin.settings.security')}</h5>
+          <div className="admin-form-grid">
+            <div className="admin-form-grid__full">
+              <div className="ui-setting ui-setting--field">
+                <label className="ui-form__label" htmlFor="admin-max-chars">{t('admin.settings.max_chars')}</label>
+                <input
+                  id="admin-max-chars"
+                  className="ui-form__control"
                   type="number"
                   value={settings.maxCharsPerPost ?? 15000}
                   onChange={(e) => setSettings({ ...settings, maxCharsPerPost: parseInt(e.target.value) || 0 })}
                 />
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="postsPerPage">
-                <Form.Label className="fw-bold">{t('admin.settings.posts_per_page')}</Form.Label>
-                <Form.Control
+              </div>
+            </div>
+            <div className="admin-form-grid__full">
+              <div className="ui-setting ui-setting--field">
+                <label className="ui-form__label" htmlFor="admin-posts-per-page">{t('admin.settings.posts_per_page')}</label>
+                <input
+                  id="admin-posts-per-page"
+                  className="ui-form__control"
                   type="number"
                   min="1"
                   max="100"
                   value={settings.postsPerPage ?? 20}
                   onChange={(e) => setSettings({ ...settings, postsPerPage: parseInt(e.target.value) || 20 })}
                 />
-                <div className="small text-muted mt-1 opacity-75">
+                <div className="ui-setting__hint">
                   {t('admin.settings.posts_per_page_help')}
                 </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="topicsPerPage">
-                <Form.Label className="fw-bold">{t('admin.settings.topics_per_page')}</Form.Label>
-                <Form.Control
+              </div>
+            </div>
+            <div className="admin-form-grid__full">
+              <div className="ui-setting ui-setting--field">
+                <label className="ui-form__label" htmlFor="admin-topics-per-page">{t('admin.settings.topics_per_page')}</label>
+                <input
+                  id="admin-topics-per-page"
+                  className="ui-form__control"
                   type="number"
                   min="1"
                   max="50"
                   value={settings.topicsPerPage ?? 20}
                   onChange={(e) => setSettings({ ...settings, topicsPerPage: parseInt(e.target.value) || 20 })}
                 />
-                <div className="small text-muted mt-1 opacity-75">
+                <div className="ui-setting__hint">
                   {t('admin.settings.topics_per_page_help')}
                 </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="maxCharactersPerUser">
-                <Form.Label className="fw-bold">{t('admin.settings.max_characters_per_user')}</Form.Label>
-                <Form.Control
+              </div>
+            </div>
+            <div className="admin-form-grid__full">
+              <div className="ui-setting ui-setting--field">
+                <label className="ui-form__label" htmlFor="admin-max-characters-per-user">{t('admin.settings.max_characters_per_user')}</label>
+                <input
+                  id="admin-max-characters-per-user"
+                  className="ui-form__control"
                   type="number"
                   min="1"
                   max="100"
                   value={settings.maxCharactersPerUser ?? 10}
                   onChange={(e) => setSettings({ ...settings, maxCharactersPerUser: parseInt(e.target.value) || 10 })}
                 />
-                <div className="small text-muted mt-1 opacity-75">
+                <div className="ui-setting__hint">
                   {t('admin.settings.max_characters_per_user_help')}
                 </div>
-              </Form.Group>
-            </Col>
-            <Col md={12}>
-              <Form.Group className="mb-4" controlId="maxPostsPerTopic">
-                <Form.Label className="fw-bold">{t('admin.settings.max_posts_per_topic')}</Form.Label>
-                <Form.Control
+              </div>
+            </div>
+            <div className="admin-form-grid__full">
+              <div className="ui-setting ui-setting--field">
+                <label className="ui-form__label" htmlFor="admin-max-posts-per-topic">{t('admin.settings.max_posts_per_topic')}</label>
+                <input
+                  id="admin-max-posts-per-topic"
+                  className="ui-form__control"
                   type="number"
                   value={settings.maxPostsPerTopic ?? 1000}
                   onChange={(e) => setSettings({ ...settings, maxPostsPerTopic: parseInt(e.target.value) || 1000 })}
                 />
-                <div className="small text-muted mt-1 opacity-75">
+                <div className="ui-setting__hint">
                   {t('admin.settings.max_posts_per_topic_help')}
                 </div>
-              </Form.Group>
-            </Col>
-          </Row>
+              </div>
+            </div>
+          </div>
 
-          <div className="d-flex flex-column gap-3 mb-4">
-            <div className="mb-2">
-              <Form.Check
-                type="switch"
-                id="reg-switch"
-                label={t('admin.settings.registration')}
-                className="fw-bold"
-                checked={settings.registrationEnabled}
-                onChange={(e) => setSettings({ ...settings, registrationEnabled: e.target.checked })}
-              />
+          <div className="ui-settings-list admin-settings__security-list">
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="reg-switch">
+                <input
+                  type="checkbox"
+                  id="reg-switch"
+                  className="ui-switch__input"
+                  checked={settings.registrationEnabled}
+                  onChange={(e) => setSettings({ ...settings, registrationEnabled: e.target.checked })}
+                />
+                {t('admin.settings.registration')}
+              </label>
             </div>
 
             {settings.registrationEnabled !== false && (
-              <div className="mb-2">
-                <Form.Check
-                  type="switch"
-                  id="approval-switch"
-                  label={t('admin.settings.require_approval')}
-                  className="fw-bold"
-                  checked={settings.requireApproval}
-                  onChange={(e) => setSettings({ ...settings, requireApproval: e.target.checked })}
-                />
-                <div className="small text-muted mt-1 opacity-75">
+              <div className="ui-setting">
+                <label className="ui-switch" htmlFor="approval-switch">
+                  <input
+                    type="checkbox"
+                    id="approval-switch"
+                    className="ui-switch__input"
+                    checked={settings.requireApproval}
+                    onChange={(e) => setSettings({ ...settings, requireApproval: e.target.checked })}
+                  />
+                  {t('admin.settings.require_approval')}
+                </label>
+                <div className="ui-setting__hint">
                   {t('admin.settings.require_approval_help')}
                 </div>
               </div>
             )}
 
-            <div className="mb-2">
-              <Form.Check
-                type="switch"
-                id="whitelist-switch"
-                label={t('admin.settings.white_wall')}
-                className="fw-bold"
-                checked={settings.whitelistMode}
-                onChange={(e) => setSettings({ ...settings, whitelistMode: e.target.checked })}
-              />
-              <div className="small text-muted mt-1 opacity-75">
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="whitelist-switch">
+                <input
+                  type="checkbox"
+                  id="whitelist-switch"
+                  className="ui-switch__input"
+                  checked={settings.whitelistMode}
+                  onChange={(e) => setSettings({ ...settings, whitelistMode: e.target.checked })}
+                />
+                {t('admin.settings.white_wall')}
+              </label>
+              <div className="ui-setting__hint">
                 {t('admin.settings.white_wall_help')}
               </div>
             </div>
 
-            <div className="mb-2">
-              <Form.Check
-                type="switch"
-                id="maintenance-switch"
-                label={t('admin.settings.maintenance')}
-                className="text-danger fw-bold"
-                checked={settings.maintenanceMode}
-                onChange={(e) => setSettings({ ...settings, maintenanceMode: e.target.checked })}
-              />
-              <div className="small text-muted mt-1 opacity-75">
+            <div className="ui-setting">
+              <label className="ui-switch admin-switch--danger" htmlFor="maintenance-switch">
+                <input
+                  type="checkbox"
+                  id="maintenance-switch"
+                  className="ui-switch__input"
+                  checked={settings.maintenanceMode}
+                  onChange={(e) => setSettings({ ...settings, maintenanceMode: e.target.checked })}
+                />
+                {t('admin.settings.maintenance')}
+              </label>
+              <div className="ui-setting__hint">
                 {t('admin.settings.maintenance_help')}
               </div>
             </div>
 
             {settings.maintenanceMode && (
-              <div className="ms-4 ps-3 mt-2 border-start border-2 border-danger-subtle">
-                <div className="mb-3">
-                  <Form.Check
-                    type="switch"
-                    id="show-maintenance-message-switch"
-                    label={t('admin.settings.show_maintenance_message')}
-                    className="fw-bold"
-                    checked={settings.showMaintenanceMessage ?? false}
-                    onChange={(e) => setSettings({ ...settings, showMaintenanceMessage: e.target.checked })}
-                  />
-                  <div className="small text-muted mt-1 opacity-75">
+              <div className="admin-settings__maintenance-box">
+                <div className="ui-form__group">
+                  <label className="ui-switch" htmlFor="show-maintenance-message-switch">
+                    <input
+                      type="checkbox"
+                      id="show-maintenance-message-switch"
+                      className="ui-switch__input"
+                      checked={settings.showMaintenanceMessage ?? false}
+                      onChange={(e) => setSettings({ ...settings, showMaintenanceMessage: e.target.checked })}
+                    />
+                    {t('admin.settings.show_maintenance_message')}
+                  </label>
+                  <div className="ui-setting__hint">
                     {t('admin.settings.show_maintenance_message_help')}
                   </div>
                 </div>
 
-                <Form.Group className="mb-3" controlId="maintenanceMessageEn">
-                  <Form.Label className="fw-bold">{t('admin.settings.maintenance_message_label')} (EN)</Form.Label>
-                  <Form.Control
-                    as="textarea"
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="admin-maintenance-message-en">{t('admin.settings.maintenance_message_label')} (EN)</label>
+                  <textarea
+                    id="admin-maintenance-message-en"
+                    className="ui-form__textarea"
                     rows={4}
                     value={settings.maintenanceMessage?.en || ''}
                     onChange={(e) => setSettings({ ...settings, maintenanceMessage: { ...settings.maintenanceMessage, en: e.target.value } })}
                     placeholder={t('admin.settings.maintenance_message_placeholder')}
                   />
-                </Form.Group>
-                <Form.Group className="mb-3" controlId="maintenanceMessageRu">
-                  <Form.Label className="fw-bold">{t('admin.settings.maintenance_message_label')} (RU)</Form.Label>
-                  <Form.Control
-                    as="textarea"
+                </div>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="admin-maintenance-message-ru">{t('admin.settings.maintenance_message_label')} (RU)</label>
+                  <textarea
+                    id="admin-maintenance-message-ru"
+                    className="ui-form__textarea"
                     rows={4}
                     value={settings.maintenanceMessage?.ru || ''}
                     onChange={(e) => setSettings({ ...settings, maintenanceMessage: { ...settings.maintenanceMessage, ru: e.target.value } })}
                     placeholder={t('admin.settings.maintenance_message_placeholder')}
                   />
-                  <div className="small text-muted mt-1">
+                  <div className="ui-setting__hint">
                     {t('admin.settings.maintenance_message_help')}
                   </div>
-                </Form.Group>
+                </div>
               </div>
             )}
           </div>
 
-          <hr className="my-5" />
-          <h5 className="mb-4 text-primary">{t('admin.settings.design_section')}</h5>
-          <div className="ms-2">
-            <Form.Check
-              type="switch"
-              id="custom-design-switch"
-              label={t('admin.settings.allow_user_custom_design')}
-              className="mb-3 fw-bold"
-              checked={settings.allowUserCustomDesign ?? true}
-              onChange={(e) => setSettings({ ...settings, allowUserCustomDesign: e.target.checked })}
-            />
-            <div className="small text-muted mb-4 opacity-75">
-              {t('admin.settings.allow_user_custom_design_help')}
-            </div>
-            <Form.Group className="mb-4" controlId="defaultDesignId" style={{ maxWidth: '400px' }}>
-              <Form.Label className="fw-bold">{t('admin.settings.default_design')}</Form.Label>
-              <Form.Select
-                value={settings.defaultDesignId || ''}
-                onChange={(e) => setSettings({ ...settings, defaultDesignId: e.target.value })}
-              >
-                <option value="">{t('admin.settings.default_design_none')}</option>
-                <optgroup label={t('admin.settings.default_design_builtin') || 'Built-in Themes'}>
-                  <option value="dark">{t('profile.theme_dark') || 'Dark'}</option>
-                  <option value="light">{t('profile.theme_light') || 'Light'}</option>
-                  <option value="neutral">{t('profile.theme_neutral') || 'Neutral'}</option>
-                </optgroup>
-                {designs.filter(d => d.isActive).length > 0 && (
-                  <optgroup label={t('admin.settings.default_design_custom') || 'Custom Designs'}>
-                    {designs.filter(d => d.isActive).map(d => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                  </optgroup>
-                )}
-              </Form.Select>
-              <div className="small text-muted mt-1 opacity-75">
-                {t('admin.settings.default_design_help')}
-              </div>
-            </Form.Group>
+          <div className="ui-actions">
+            <button
+              type="button" className="ui-btn ui-btn--primary admin-btn--wide"
+              onClick={() => handleSaveSettingsSection(SECURITY_SETTINGS_KEYS)}
+              disabled={saving}
+            >
+              {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
+            </button>
           </div>
-
-          <Button
-            variant="primary"
-            className="px-5"
-            onClick={handleSaveSettings}
-            disabled={saving}
-          >
-            {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
-          </Button>
-        </Form>
+        </form>
         </div>
       </div>
+    </div>
+  );
 
-    <EmailTemplatesSettings
-      forumName={settings.forumName?.[currentLang] || settings.forumName?.en || 'Aerun'}
-    />
-  </div>
-);
+  const renderSettings = () => {
+    if (activeSubTab === 'security') return renderSettingsSecurity();
+    if (activeSubTab === 'secrets') {
+      return (
+        <div className="admin-settings-tab">
+          <AdminSecretsSettings />
+        </div>
+      );
+    }
+    if (activeSubTab === 'email') {
+      return (
+        <div className="admin-settings-tab">
+          <EmailTemplatesSettings forumName={settings.forumName || 'Aerun'} />
+        </div>
+      );
+    }
+    if (activeSubTab === 'gate-pages') {
+      return <GatePagesSettings />;
+    }
+    if (activeSubTab === 'providers') {
+      return (
+        <div className="admin-settings-tab">
+          <AdminAuthProvidersSettings />
+        </div>
+      );
+    }
+    return renderSettingsFeatures();
+  };
 
 
 
@@ -2396,78 +2541,83 @@ const AdminPage = () => {
 
     return (
       <div className="admin-users-tab">
-        <div className="admin-card">
-          <div className="admin-card__header">
-            <InputGroup style={{ maxWidth: '400px' }}>
-              <InputGroup.Text className="border-end-0 text-muted">
-                <Search size={18} />
-              </InputGroup.Text>
-              <Form.Control
-                type="text"
-                placeholder={t('common.search_placeholder')}
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                className="border-start-0 ps-0"
-              />
-            </InputGroup>
+        <div className="ui-card">
+          <div className="ui-card__header">
+            <div className="admin-list__head">
+              <h5 className="admin-list__title">{t('admin.users.title')}</h5>
+              <div className="admin-section__controls">
+                <AdminViewToggle view={usersView} onChange={setUsersView} />
+              </div>
+            </div>
           </div>
           {selectedUserIds.size > 0 && (
-            <div className="admin-card__header">
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <span className="fw-bold text-muted small">
+            <div className="ui-card__header">
+            <div className="admin-users__bulkbar">
+              <span className="admin-users__bulk-count">
                 {t('admin.users.bulk_selected', { count: selectedUserIds.size })}
               </span>
 
               {hasPermission(PERMISSIONS.CHANGE_ROLES) && assignableRoles.length > 0 && (
-                <Button
-                  variant="outline-primary"
-                  size="sm"
+                <button
+                  type="button" className="ui-btn ui-btn--outline-primary ui-btn--sm"
+                  
                   disabled={bulkPending}
                   onClick={() => handleOpenBulkModal('role')}
                 >
                   {t('admin.users.bulk_change_role')}
-                </Button>
+                </button>
               )}
               {hasPermission(PERMISSIONS.BAN_USERS) && (
-                <Button
-                  variant={bulkAnyBanned ? 'success' : 'danger'}
-                  size="sm"
+                <button
+                  type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                   disabled={bulkPending}
                   onClick={() => handleOpenBulkModal(bulkAnyBanned ? 'unban' : 'ban')}
                 >
                   {t(bulkAnyBanned ? 'admin.users.bulk_unban' : 'admin.users.bulk_ban')}
-                </Button>
+                </button>
               )}
               {hasPermission(PERMISSIONS.DELETE_USERS) && (
-                <Button
-                  variant="danger"
-                  size="sm"
+                <button
+                  type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm"
+                  
                   disabled={bulkPending}
                   onClick={() => handleOpenBulkModal('delete')}
                 >
                   {t('admin.users.bulk_delete')}
-                </Button>
+                </button>
               )}
-              <Button
-                variant="outline-secondary"
-                size="sm"
+              <button
+                type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-users__bulk-clear"
+                
                 disabled={bulkPending}
                 onClick={() => setSelectedUserIds(new Set())}
               >
                 {t('admin.users.bulk_clear')}
-              </Button>
+              </button>
             </div>
           </div>
         )}
-        <div className="admin-card__body">
-        <Table hover responsive className="mb-0 overflow-hidden">
-          <thead>
-            <tr>
-              <th style={{ width: '36px' }}>
+        <div className="ui-card__body">
+        <div className="ui-search-field admin-users__search">
+          <Search size={18} className="ui-search-field__icon" />
+          <input
+            id="admin-users-search"
+            aria-label={t('common.search_placeholder')}
+            type="text"
+            className="ui-form__control"
+            placeholder={t('common.search_placeholder')}
+            value={userSearch}
+            onChange={(e) => setUserSearch(e.target.value)}
+          />
+        </div>
+        <div className="admin-grid admin-grid--users" data-view={usersView}>
+          <div className="admin-grid__head">
+            <span className="admin-grid__cell admin-grid__cell--check">
                 {bulkEditable.length > 0 && (
                   <input
+                    id="admin-users-select-all"
                     type="checkbox"
-                    className="form-check-input mt-1"
+                    className="ui-form__check admin-grid__check"
                     ref={(el) => {
                       // React does not map an `indeterminate` prop onto the DOM
                       // property (it is not a reflected attribute), so the
@@ -2479,56 +2629,81 @@ const AdminPage = () => {
                     aria-label={t('admin.users.table_select')}
                   />
                 )}
-              </th>
-              <th>{t('admin.users.table_user')}</th>
-              <th>{t('admin.users.table_role')}</th>
-              <th>{t('admin.users.table_status')}</th>
-              <th className="text-end">{t('admin.users.table_actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
+            </span>
+            <span className="admin-grid__cell">{t('admin.users.table_user')}</span>
+            <span className="admin-grid__cell">{t('admin.users.table_role')}</span>
+            <span className="admin-grid__cell">{t('admin.users.table_status')}</span>
+            <span className="admin-grid__cell admin-grid__cell--end">{t('admin.users.table_actions')}</span>
+          </div>
+          {/* «Выбрать всех» in the list view (owner): the table head that
+              carried the select-all checkbox is hidden in list mode, so
+              the list gets its own row above the cards — the same
+              checkbox, the same handler, visible only when there is
+              anything to pick. */}
+          {bulkEditable.length > 0 && (
+            <label className="admin-users__select-all-list" htmlFor="admin-users-select-all-list">
+              <input
+                id="admin-users-select-all-list"
+                type="checkbox"
+                className="ui-form__check admin-grid__check"
+                ref={(el) => {
+                  if (el) el.indeterminate = bulkAny && !bulkAll;
+                }}
+                checked={bulkAll}
+                onChange={toggleBulkAll}
+                aria-label={t('admin.users.table_select')}
+              />
+              <span>{t('admin.users.bulk_select_all')}</span>
+            </label>
+          )}
             {filteredUsers.length === 0 && usersLoading ? (
-              <tr>
-                <td colSpan={5} className="text-center text-muted py-4">
-                  <Spinner animation="border" size="sm" className="me-2" />
-                  {t('common.loading')}
-                </td>
-              </tr>
+              <div className="admin-grid__state">
+                <ForumSpinner variant="block" labelKey="common.loading" />
+              </div>
             ) : filteredUsers.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="text-center text-muted py-4">
-                  {t('admin.users.empty')}
-                </td>
-              </tr>
+              <div className="admin-grid__state">{t('admin.users.empty')}</div>
             ) : filteredUsers.map(u => (
-              <tr key={u.id} className="align-middle">
-                <td style={{ width: '36px' }} className="select-cell">
+              <div key={u.id} className="admin-grid__row">
+                <span className="admin-grid__cell admin-grid__cell--check admin-users__cell-check">
                   {canBulkEditUser(u) && (
                     <input
+                      id={`admin-user-select-${u.id}`}
                       type="checkbox"
-                      className="form-check-input mt-1"
+                      className="ui-form__check admin-grid__check"
                       checked={selectedUserIds.has(u.id)}
                       onChange={() => toggleBulkUser(u.id)}
                       aria-label={t('admin.users.table_select')}
                     />
                   )}
-                </td>
-                <td>
-                  <div className="d-flex align-items-center">
-                    {/* identityAvatar instead of a bare resolveAvatarUrl: the old
-                        markup rendered NOTHING for a user without an avatar, which
-                        left the admin table with an invisible gap in front of the
-                        nickname. identityAvatar falls back to a generated avatar
-                        built from the name, so every row shows the same
-                        avatar-plus-nickname pair as the rest of the app. */}
-                    <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, size: 32 })} alt="" className="rounded-circle me-2" style={{ width: '32px', height: '32px', objectFit: 'cover' }} />
-                    <div>
-                      <div className="fw-bold">{u.nickname || t('admin.users.unnamed', 'Без имени')}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <div className="d-flex align-items-center gap-1">
+                </span>
+                <span className="admin-grid__cell admin-users__cell-user">
+                  <Link to={`/profile/${u.id}`} className="admin-users__identity-link">
+                      {/* identityAvatar instead of a bare resolveAvatarUrl: the old
+                          markup rendered NOTHING for a user without an avatar, which
+                          left the admin table with an invisible gap in front of the
+                          nickname. identityAvatar falls back to the configured
+                          no-avatar placeholder (customPlaceholder, the same one the
+                          members page shows) and only then to a generated avatar
+                          built from the name, so every row shows the same
+                          avatar-plus-nickname pair as the rest of the app. */}
+                      <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="admin-users__avatar" />
+                      <span className="admin-users__name">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
+                    </Link>
+                </span>
+                <span className="admin-users__meta">
+                <span className="admin-grid__cell admin-users__cell-status">
+                  <span className="admin-grid__cell-label">{t('admin.users.table_status')}</span>
+                  {/* The account state lives in `status`, not in the role. The
+                      legacy app encoded it as role_id "banned"/"pending"; the
+                      target contract split them, and reading role_id here meant
+                      a freshly banned account still rendered as Active. */}
+                  {u.status !== 'pending' && u.status !== 'banned' && <span className="ui-badge ui-badge--inline ui-badge--success admin-badge">{t('admin.users.status_active')}</span>}
+                  {u.status === 'pending' && <span className="ui-badge ui-badge--inline ui-badge--warning admin-badge">{t('admin.users.status_pending')}</span>}
+                  {u.status === 'banned' && <span className="ui-badge ui-badge--inline ui-badge--danger admin-badge">{t('admin.users.status_banned')}</span>}
+                </span>
+                <span className="admin-grid__cell admin-users__cell-role">
+                  <span className="admin-grid__cell-label">{t('admin.users.table_role')}</span>
+                  <span className="admin-users__role-cell">
                     {isChiefAdmin(u.email, u.role) ? (
                       (() => {
                         const visuals = getRoleVisuals('admin', roles);
@@ -2542,33 +2717,28 @@ const AdminPage = () => {
                           // `badge-root` is the hook for that distinction: a
                           // theme may mark the office without the panel
                           // inventing a second set of metrics.
-                          <Badge
-                            bg={visuals.color}
-                            className={`role-badge badge-root px-2 ${visuals.isLight ? 'text-dark' : 'text-white'}`}
-                            style={{ fontSize: '0.8rem' }}
-                          >
+                          <span className={`role-badge badge-root badge-compact ${roleBadgeColorClass(visuals.color)}`}>
                             {visuals.name}
-                          </Badge>
+                          </span>
                         );
                       })()
                     ) : canChangeRoleOf(u.role) ? (
-                      <Button
-                        variant="link"
-                        className="p-0 text-decoration-none d-inline-flex align-items-center gap-2 group border-0 shadow-none"
+                      <button
+                        type="button" className="ui-btn ui-btn--link admin-users__role-btn group"
                         onClick={() => handleOpenUserModal(u)}
                       >
                         {(() => {
                           const visuals = getRoleVisuals(u.role || 'player', roles);
                           return (
                             <>
-                              <Badge bg={visuals.color} className={`role-badge px-2 ${visuals.isLight ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.8rem' }}>
+                              <span className={`role-badge badge-compact ${roleBadgeColorClass(visuals.color)}`}>
                                 {visuals.name}
-                              </Badge>
-                              <Edit2 size={12} className="text-muted opacity-50 group-hover-opacity-100 transition-opacity" />
+                              </span>
+                              <Edit2 size={12} className="admin-users__role-pencil" />
                             </>
                           );
                         })()}
-                      </Button>
+                      </button>
                     ) : (
                       /* The server would refuse this change — an admin may not
                          touch their own role or an equal-ranked one — so the
@@ -2577,57 +2747,57 @@ const AdminPage = () => {
                       (() => {
                         const visuals = getRoleVisuals(u.role || 'player', roles);
                         return (
-                          <Badge bg={visuals.color} className={`role-badge px-2 ${visuals.isLight ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.8rem' }}>
+                          <span className={`role-badge badge-compact ${roleBadgeColorClass(visuals.color)}`}>
                             {visuals.name}
-                          </Badge>
+                          </span>
                         );
                       })()
                     )}
-                  </div>
-                </td>
-                <td>
-                  {/* The account state lives in `status`, not in the role. The
-                      legacy app encoded it as role_id "banned"/"pending"; the
-                      target contract split them, and reading role_id here meant
-                      a freshly banned account still rendered as Active. */}
-                  {u.status !== 'pending' && u.status !== 'banned' && <Badge bg="success">{t('admin.users.status_active')}</Badge>}
-                  {u.status === 'pending' && <Badge bg="warning" text="dark">{t('admin.users.status_pending')}</Badge>}
-                  {u.status === 'banned' && <Badge bg="danger">{t('admin.users.status_banned')}</Badge>}
-                </td>
-                <td className="text-end">
+                  </span>
+                </span>
+                </span>
+                <span className="admin-grid__cell admin-grid__cell--end admin-users__cell-actions">
                   {!isChiefAdmin(u.email, u.role) && u.id !== user.uid && (
-                    <div className="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+                    <div className="admin-users__row-actions">
                       {u.status === 'pending' && (
                         <>
                           {hasPermission(PERMISSIONS.APPROVE_USERS) && (
-                            <Button variant="success" size="sm" className="fw-bold text-white text-nowrap" onClick={() => handleApproveUser(u.id)}>
-                              <UserCheck size={14} className="me-1" /> {t('admin.users.approve')}
-                            </Button>
+                            <button type="button" className="ui-btn ui-btn--success ui-btn--sm admin-btn--bold-nowrap" onClick={() => handleApproveUser(u.id)}>
+                              <UserCheck size={14} className="admin-btn-icon" /> {t('admin.users.approve')}
+                            </button>
                           )}
                           {hasPermission(PERMISSIONS.APPROVE_USERS) && (
-                            <Button variant="danger" size="sm" className="fw-bold text-white text-nowrap" onClick={() => handleRejectUser(u.id)}>
-                              <UserX size={14} className="me-1" /> {t('admin.users.reject')}
-                            </Button>
+                            <button type="button" className="ui-btn ui-btn--danger-solid ui-btn--sm admin-btn--bold-nowrap" onClick={() => handleRejectUser(u.id)}>
+                              <UserX size={14} className="admin-btn-icon" /> {t('admin.users.reject')}
+                            </button>
                           )}
                         </>
                       )}
                       {u.status !== 'banned' ? (
                         hasPermission(PERMISSIONS.BAN_USERS) && (
-                          <Button variant="link" size="sm" className="text-danger p-0 text-nowrap text-decoration-none ms-md-2" onClick={() => handleBanUser(u.id)}>
-                            <UserMinus size={14} className="me-1" /> {t('admin.users.ban')}
-                          </Button>
+                          <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--nowrap" onClick={() => handleBanUser(u.id)}>
+                            <UserMinus size={14} className="admin-btn-icon" /> {t('admin.users.ban')}
+                          </button>
                         )
                       ) : (
                         hasPermission(PERMISSIONS.BAN_USERS) && (
-                          <Button variant="link" size="sm" className="text-success p-0 text-nowrap text-decoration-none ms-md-2" onClick={() => handleUnbanUser(u.id)}>
-                            {t('admin.users.unban')}
-                          </Button>
+                          <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--nowrap" onClick={() => handleUnbanUser(u.id)}>
+                            <UserCheck size={14} className="admin-btn-icon" /> {t('admin.users.unban')}
+                          </button>
                         )
                       )}
                       {hasPermission(PERMISSIONS.DELETE_USERS) && (
-                        <Button variant="link" size="sm" className="text-danger p-0 text-nowrap text-decoration-none ms-md-2" onClick={() => handleDeleteUser(u)}>
-                          <Trash2 size={14} className="me-1" /> {t('admin.users.delete')}
-                        </Button>
+                        <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm admin-btn--nowrap" onClick={() => handleDeleteUser(u)}>
+                          <Trash2 size={14} className="admin-btn-icon" /> {t('admin.users.delete')}
+                        </button>
+                      )}
+                      {hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && (
+                        <button
+                          type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--nowrap"
+                          onClick={() => setIpHistoryUser(u)}
+                        >
+                          IP
+                        </button>
                       )}
                     </div>
                   )}
@@ -2635,33 +2805,31 @@ const AdminPage = () => {
                     /* The protected badge sits where the actions would be. For
                        the CURRENT chief admin it also offers the handover — it is
                        the one account that can act on it at all. */
-                    <div className="d-flex align-items-center gap-2 justify-content-end flex-wrap">
-                      <Badge bg="secondary" className="opacity-50">{t('admin.users.protected')}</Badge>
+                    <div className="admin-users__row-actions">
+                      <span className="ui-badge ui-badge--inline ui-badge--secondary admin-badge">{t('admin.users.protected')}</span>
                       {isSelfRoot && (
-                        <Button
-                          variant="outline-danger"
-                          size="sm"
-                          className="text-nowrap"
+                        <button
+                          type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm admin-btn--nowrap"
+                          
                           onClick={handleOpenTransferRoot}
                         >
-                          <ShieldAlert size={14} className="me-1" />
+                          <ShieldAlert size={14} className="admin-btn-icon" />
                           {t('admin.users.transfer_role_btn')}
-                        </Button>
+                        </button>
                       )}
                     </div>
                   )}
-                </td>
-              </tr>
+                </span>
+              </div>
             ))}
-          </tbody>
-        </Table>
+        </div>
         </div>
         {/* Server-side pagination: the footer mirrors the response envelope —
             one request renders one page, and `totalItems` is the count of the
             NARROWED set (the search filter applies before the page is cut).
             ForumPagination hides itself when there is a single page. */}
-        <div className="admin-card__footer">
-          <span className="text-muted small">{t('admin.users.total', { count: usersTotalItems })}</span>
+        <div className="ui-card__footer">
+          <span className="admin-users__total">{t('admin.users.total', { count: usersTotalItems })}</span>
           <ForumPagination
             currentPage={usersPage}
             totalPages={usersTotalPages}
@@ -2675,23 +2843,25 @@ const AdminPage = () => {
 
   const renderRoles = () => (
     <div className="admin-roles-tab">
-      <div className="admin-card">
-        <div className="admin-card__body">
-        <div className="d-flex justify-content-between mb-4">
-          <h5 className="mb-0">{t('admin.roles.title')}</h5>
-          {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
-            <Button variant="primary" size="sm" onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</Button>
-          )}
+      <div className="ui-card">
+        <div className="ui-card__body">
+        <div className="admin-roles__head admin-list__head">
+          <div className="admin-list__head-left">
+            <h5 className="admin-roles__title admin-list__title">{t('admin.roles.title')}</h5>
+            {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
+              <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
+            )}
+          </div>
+          <div className="admin-section__controls">
+            <AdminViewToggle view={rolesView} onChange={setRolesView} />
+          </div>
         </div>
-        <Table hover responsive>
-          <thead>
-            <tr>
-              <th>{t('admin.roles.table_name')}</th>
-              <th>{t('admin.roles.table_perms')}</th>
-              <th className="text-end">{t('admin.roles.table_actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div className="admin-grid admin-grid--roles" data-view={rolesView}>
+          <div className="admin-grid__head">
+            <span className="admin-grid__cell">{t('admin.roles.table_name')}</span>
+            <span className="admin-grid__cell">{t('admin.roles.table_perms')}</span>
+            <span className="admin-grid__cell admin-grid__cell--end">{t('admin.roles.table_actions')}</span>
+          </div>
             {(() => {
               const ROLE_ORDER = { admin: 1, moderator: 2, player: 3, spectator: 4 };
               // adminRoles, not the public `roles`: the sort keys off
@@ -2712,63 +2882,62 @@ const AdminPage = () => {
                 });
 
               return sortedRoles.map(role => (
-                <tr key={role.id} className="align-middle">
-                  <td>
-                    <Badge bg={role.color || 'primary'} className={`role-badge me-2 ${['warning', 'light'].includes(role.color) ? 'text-dark' : 'text-white'}`}>
+                <div key={role.id} className="admin-grid__row">
+                  <span className="admin-grid__cell admin-roles__cell-name">
+                    <span className={`role-badge badge-spaced ${roleBadgeColorClass(role.color || 'primary')}`}>
                       {role.name}
-                    </Badge>
-                  </td>
-                  <td>
-                    <div className="d-flex flex-column gap-2 py-1">
+                    </span>
+                  </span>
+                  <span className="admin-grid__cell admin-roles__cell-perms">
+                    <span className="admin-grid__cell-label">{t('admin.roles.table_perms')}</span>
+                    <div className="admin-roles__perms">
                       {PERMISSION_GROUPS.map(group => {
                         const rolePerms = normalizePermissions(role.permissions || []);
                         const groupPerms = rolePerms.filter(p => group.permissions.includes(p));
                         if (groupPerms.length === 0) return null;
 
                         return (
-                          <div key={group.id} className="d-flex align-items-baseline mb-1">
-                            <div className="text-muted fw-bold me-2" style={{ fontSize: '0.7rem', textTransform: 'uppercase', opacity: 0.8, width: '120px', flexShrink: 0 }}>
+                          <div key={group.id} className="admin-roles__perm-group">
+                            <span className="admin-roles__perm-group-name">
                               {group.name[currentLang] || group.name.en}:
-                            </div>
-                            <div className="d-flex flex-wrap gap-1">
+                            </span>
+                            <div className="admin-roles__perm-chips">
                               {groupPerms.map(p => (
-                                <Badge key={p} bg="secondary" className="role-badge fw-normal" style={{ background: 'var(--bs-gray-700)', color: 'white' }}>
+                                <span key={p} className="role-badge badge-perm badge-secondary">
                                   {PERMISSION_LABELS[p]?.[currentLang] || PERMISSION_LABELS[p]?.en || p}
-                                </Badge>
+                                </span>
                               ))}
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                  </td>
-                  <td className="text-end">
+                  </span>
+                  <span className="admin-grid__cell admin-grid__cell--end admin-roles__cell-actions">
                     {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
-                      <>
-                        <Button
-                          variant="link"
-                          size="sm"
+                      <div className="ui-actions">
+                        <button
+                          type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                           disabled={!canEditRole(role)}
                           onClick={() => handleOpenRoleModal(role)}
                         >
                           {t('admin.roles.edit')}
-                        </Button>
+                        </button>
                         {/* System roles are editable but not deletable: they are
                             the templates, and deleting one would leave every
                             custom role derived from it pointing at nothing. */}
                         {!role.is_system && (
-                          <Button variant="link" size="sm" disabled={!canEditRole(role)} className={`text-danger ${!canEditRole(role) ? 'opacity-50' : ''}`} onClick={() => handleDeleteRole(role.id, role.is_system)}>
+                          <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" disabled={!canEditRole(role)} onClick={() => handleDeleteRole(role.id, role.is_system)}>
                             {t('admin.roles.delete')}
-                          </Button>
+                          </button>
                         )}
-                      </>
+                      </div>
                     )}
-                  </td>
-                </tr>
+                  </span>
+                </div>
               ));
             })()}
-          </tbody>
-        </Table>
+        </div>
         </div>
       </div>
     </div>
@@ -2804,15 +2973,20 @@ const AdminPage = () => {
 
     return (
       <div className="admin-categories-tab">
-        <div className="admin-card admin-card--spacing">
-          <div className="admin-card__body">
-            <div className="d-flex justify-content-between mb-4">
-              <h5 className="mb-0">{t('admin.categories.groups_title')}</h5>
-              {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                <Button variant="primary" size="sm" onClick={() => handleOpenGroupModal()}>
-                  {t('admin.categories.add_group')}
-                </Button>
-              )}
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <div className="admin-categories__head admin-list__head">
+              <div className="admin-list__head-left">
+                <h5 className="admin-categories__title admin-list__title">{t('admin.categories.groups_title')}</h5>
+                {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
+                  <button type="button" className="ui-btn ui-btn--primary" onClick={() => handleOpenGroupModal()}>
+                    {t('admin.categories.add_group')}
+                  </button>
+                )}
+              </div>
+              <div className="admin-section__controls">
+                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+              </div>
             </div>
             {/* An empty <Table> still paints its header row, so a groups table
               with nothing in it read as a populated table whose content failed
@@ -2823,47 +2997,57 @@ const AdminPage = () => {
                 <div className="admin-empty-state__title">{t('admin.categories.groups_empty')}</div>
                 <div className="admin-empty-state__desc">{t('admin.categories.groups_empty_desc')}</div>
                 {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                  <Button variant="primary" size="sm" className="mt-2" onClick={() => handleOpenGroupModal()}>
-                    <PlusCircle size={14} className="me-1" /> {t('admin.categories.add_group')}
-                  </Button>
+                  <button type="button" className="ui-btn ui-btn--primary ui-btn--sm admin-btn--mt2" onClick={() => handleOpenGroupModal()}>
+                    <PlusCircle size={14} className="admin-btn-icon" /> {t('admin.categories.add_group')}
+                  </button>
                 )}
               </div>
             ) : (
-              <Table hover responsive>
-                <thead>
-                  <tr>
-                    <th style={{ width: '80px' }}>{t('admin.categories.group_order')}</th>
-                    <th>{t('admin.categories.group_title_en')}</th>
-                    <th>{t('admin.categories.group_title_ru')}</th>
-                    <th className="text-end">{t('admin.categories.group_actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <div className="admin-grid admin-grid--groups" data-view={categoriesView}>
+                <div className="admin-grid__head">
+                  <span className="admin-grid__cell admin-grid__cell--order">{t('admin.categories.group_order')}</span>
+                  <span className="admin-grid__cell">{t('admin.categories.group_title_en')}</span>
+                  <span className="admin-grid__cell">{t('admin.categories.group_title_ru')}</span>
+                  <span className="admin-grid__cell admin-grid__cell--end">{t('admin.categories.group_actions')}</span>
+                </div>
                   {groups.map(group => (
-                    <tr key={group.id} className="align-middle">
-                      <td>{group.order}</td>
-                      <td>{group.title?.en}</td>
-                      <td>{group.title?.ru}</td>
-                      <td className="text-end">
+                    <div key={group.id} className="admin-grid__row">
+                      <span className="admin-grid__cell admin-grid__cell--order admin-groups__cell-order">
+                        <span className="admin-grid__cell-label">{t('admin.categories.group_order')}</span>
+                        {group.order}
+                      </span>
+                      <span className="admin-grid__cell admin-groups__cell-title-en">
+                        <span className="admin-grid__cell-label">{t('admin.categories.group_title_en')}</span>
+                        {group.title?.en}
+                      </span>
+                      <span className="admin-grid__cell admin-groups__cell-title-ru">
+                        <span className="admin-grid__cell-label">{t('admin.categories.group_title_ru')}</span>
+                        {group.title?.ru}
+                      </span>
+                      <span className="admin-grid__cell admin-grid__cell--end admin-groups__cell-actions">
                         {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                          <>
-                            <Button variant="link" size="sm" onClick={() => handleOpenGroupModal(group)}>{t('common.edit')}</Button>
-                            <Button variant="link" size="sm" className="text-danger" onClick={() => handleDeleteGroup(group.id)}>{t('common.delete')}</Button>
-                          </>
+                          <div className="ui-actions">
+                            <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenGroupModal(group)}>{t('common.edit')}</button>
+                            <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={() => handleDeleteGroup(group.id)}>{t('common.delete')}</button>
+                          </div>
                         )}
-                      </td>
-                    </tr>
+                      </span>
+                    </div>
                   ))}
-                </tbody>
-              </Table>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="admin-card">
-          <div className="admin-card__body">
-            <div className="d-flex justify-content-between mb-4">
-              <h5 className="mb-0">{t('admin.categories.title')}</h5>
+        <div className="ui-card">
+          <div className="ui-card__body">
+            <div className="admin-categories__head admin-list__head">
+              <div className="admin-list__head-left">
+                <h5 className="admin-categories__title admin-list__title">{t('admin.categories.title')}</h5>
+              </div>
+              <div className="admin-section__controls">
+                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+              </div>
             </div>
             {showEmptyState ? (
               <div className="admin-empty-state">
@@ -2878,90 +3062,81 @@ const AdminPage = () => {
               <div className="admin-group-scaffold">
                 {groups.map(group => (
                   <div key={group.id} className="admin-group-scaffold__row">
-                    <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                      <Badge bg="secondary" className="admin-group-badge">
+                    <div className="admin-group-scaffold__head">
+                      <span className="ui-badge ui-badge--inline ui-badge--secondary admin-badge admin-group-badge">
                         {t('admin.categories.group_row_label')}
-                      </Badge>
-                      <span className="fw-bold">
+                      </span>
+                      <span className="admin-group-scaffold__name">
                         {typeof group.title === 'object' ? (group.title[currentLang] || group.title.en) : group.title}
                       </span>
                     </div>
-                    <div className="d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                      <span className="small text-muted">{t('admin.categories.scaffold_hint')}</span>
+                    <div className="admin-group-scaffold__foot">
+                      <span className="admin-group-scaffold__hint">{t('admin.categories.scaffold_hint')}</span>
                       {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                        <Button variant="outline-primary" size="sm" className="d-inline-flex align-items-center flex-shrink-0" onClick={() => handleOpenCatModal(null, group.id)}>
-                          <PlusCircle size={14} className="me-1" /> {t('admin.categories.create_btn')}
-                        </Button>
+                        <button type="button" className="ui-btn ui-btn--outline-primary ui-btn--sm admin-btn--inline-shrink admin-btn--nowrap" onClick={() => handleOpenCatModal(null, group.id)}>
+                          <PlusCircle size={14} className="admin-btn-icon" /> {t('admin.categories.create_btn')}
+                        </button>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <Table hover responsive>
-                <thead>
-                  <tr>
-                    <th style={{ width: '80px' }}>{t('admin.categories.table_order')}</th>
-                    <th>{t('admin.categories.table_title')}</th>
-                    <th>{t('admin.categories.table_stats')}</th>
-                    <th className="text-end">{t('admin.categories.table_actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <div className="admin-grid admin-grid--categories" data-view={categoriesView}>
+                <div className="admin-grid__head">
+                  <span className="admin-grid__cell admin-grid__cell--order">{t('admin.categories.table_order')}</span>
+                  <span className="admin-grid__cell">{t('admin.categories.table_title')}</span>
+                  <span className="admin-grid__cell">{t('admin.categories.table_stats')}</span>
+                  <span className="admin-grid__cell admin-grid__cell--end">{t('admin.categories.table_actions')}</span>
+                </div>
                   {groups.map(group => {
                     const groupCats = categories.filter(c => c.group_id === group.id).sort((a, b) => a.order - b.order);
                     return (
                       <React.Fragment key={group.id}>
-                        <tr className="table-active">
+                        <div className="admin-grid__row admin-grid__row--group">
                           {/* The badge is what stops this row from reading as a
                           category: its name sits in the Title column, bold, in
                           the same place a category title does — which looked
                           like the group had been duplicated into a category. */}
-                          <td colSpan="3" className="align-middle">
-                            <div className="d-flex align-items-center gap-2 flex-wrap">
-                              <Badge bg="secondary" className="admin-group-badge">
-                                {t('admin.categories.group_row_label')}
-                              </Badge>
-                              <span className="fw-bold">
-                                {typeof group.title === 'object' ? (group.title[currentLang] || group.title.en) : group.title}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="text-end">
-                            {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                              <Button variant="outline-primary" size="sm" className="d-inline-flex align-items-center" onClick={() => handleOpenCatModal(null, group.id)}>
-                                <PlusCircle size={14} className="me-1" /> {t('admin.categories.create_btn')}
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
+                          <span className="admin-grid__group-label">
+                            <span className="ui-badge ui-badge--inline ui-badge--secondary admin-badge admin-group-badge">
+                              {t('admin.categories.group_row_label')}
+                            </span>
+                            <span className="admin-group-scaffold__name">
+                              {typeof group.title === 'object' ? (group.title[currentLang] || group.title.en) : group.title}
+                            </span>
+                          </span>
+                          {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
+                            <button type="button" className="ui-btn ui-btn--outline-primary ui-btn--sm admin-btn--inline admin-btn--nowrap" onClick={() => handleOpenCatModal(null, group.id)}>
+                              <PlusCircle size={14} className="admin-btn-icon" /> {t('admin.categories.create_btn')}
+                            </button>
+                          )}
+                        </div>
                         {groupCats.length === 0 ? (
-                          <tr>
-                            <td colSpan="4" className="text-center text-muted py-3 small">
-                              {t('admin.categories.group_no_forums')}
-                            </td>
-                          </tr>
+                          <div className="admin-grid__state admin-grid__state--compact">{t('admin.categories.group_no_forums')}</div>
                         ) : groupCats.map(cat => (
-                          <tr key={cat.id} className="align-middle">
-                            <td>{cat.order}</td>
-                            <td>
-                              <div className="fw-bold">
+                          <div key={cat.id} className="admin-grid__row">
+                            <span className="admin-grid__cell admin-grid__cell--order admin-cats__cell-order">
+                              <span className="admin-grid__cell-label">{t('admin.categories.table_order')}</span>
+                              {cat.order}
+                            </span>
+                            <span className="admin-grid__cell admin-cats__cell-title"><span className="admin-cats__title">
                                 {resolveTitle(cat.title)}
-                              </div>
-                              <div className="small text-muted">
+                              </span><span className="admin-cats__desc">
                                 {typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description}
-                              </div>
-                            </td>
-                            <td>{t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}</td>
-                            <td className="text-end">
+                              </span></span>
+                            <span className="admin-grid__cell admin-cats__cell-stats">
+                              <span className="admin-grid__cell-label">{t('admin.categories.table_stats')}</span>
+                              {t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}
+                            </span>
+                            <span className="admin-grid__cell admin-grid__cell--end admin-cats__cell-actions">
                               {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                                <>
-                                  <Button variant="link" size="sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</Button>
-                                  <Button variant="link" size="sm" className="text-danger" onClick={() => handleDeleteCategory(cat.id)}>{t('common.delete')}</Button>
-                                </>
+                                <div className="ui-actions">
+                                  <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</button>
+                                  <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={() => handleDeleteCategory(cat.id)}>{t('common.delete')}</button>
+                                </div>
                               )}
-                            </td>
-                          </tr>
+                            </span></div>
                         ))}
                       </React.Fragment>
                     );
@@ -2971,58 +3146,51 @@ const AdminPage = () => {
                   table — a category that does not exist, invented by the UI. */}
                   {showUnassignedSection && (
                     <React.Fragment>
-                      <tr className="table-active">
-                        <td colSpan="3" className="fw-bold text-muted align-middle">
-                          {t('admin.categories.group_unassigned')}
-                        </td>
-                        <td className="text-end">
-                          {/* The create button here prefills NO group, and a category with
-                            no group is rejected and would be invisible on the forum. So
-                            it is offered only once a group exists to place the category
-                            into — with zero groups the admin is told to make one instead.
-                            This MUST be a JSX comment: a bare // in JSX children is not a
-                            comment at all, it renders as literal text. Guarded by
-                            scripts/check-jsx-no-line-comments.mjs. */}
-                          {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (groups.length > 0 ? (
-                            <Button variant="outline-secondary" size="sm" className="d-inline-flex align-items-center" onClick={() => handleOpenCatModal(null, 'unassigned')}>
-                              <PlusCircle size={14} className="me-1" /> {t('admin.categories.create_btn')}
-                            </Button>
-                          ) : (
-                            <span className="text-muted small">{t('admin.categories.need_group_first')}</span>
-                          ))}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td colSpan="4" className="small text-warning">
-                          {t('admin.categories.unassigned_warning')}
-                        </td>
-                      </tr>
+                      <div className="admin-grid__row admin-grid__row--group">
+                        <span className="admin-cats__unassigned-head">{t('admin.categories.group_unassigned')}</span>
+                        {/* The create button here prefills NO group, and a category with
+                          no group is rejected and would be invisible on the forum. So
+                          it is offered only once a group exists to place the category
+                          into — with zero groups the admin is told to make one instead.
+                          This MUST be a JSX comment: a bare // in JSX children is not a
+                          comment at all, it renders as literal text. Guarded by
+                          scripts/check-jsx-no-line-comments.mjs. */}
+                        {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (groups.length > 0 ? (
+                          <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--inline admin-btn--nowrap" onClick={() => handleOpenCatModal(null, 'unassigned')}>
+                            <PlusCircle size={14} className="admin-btn-icon" /> {t('admin.categories.create_btn')}
+                          </button>
+                        ) : (
+                          <span className="admin-cats__need-group">{t('admin.categories.need_group_first')}</span>
+                        ))}
+                      </div>
+                      <div className="admin-grid__state admin-grid__state--warn">{t('admin.categories.unassigned_warning')}</div>
                       {unassignedCats.map(cat => (
-                        <tr key={cat.id} className="align-middle">
-                          <td>{cat.order}</td>
-                          <td>
-                            <div className="fw-bold">
+                        <div key={cat.id} className="admin-grid__row">
+                          <span className="admin-grid__cell admin-grid__cell--order admin-cats__cell-order">
+                            <span className="admin-grid__cell-label">{t('admin.categories.table_order')}</span>
+                            {cat.order}
+                          </span>
+                          <span className="admin-grid__cell admin-cats__cell-title"><span className="admin-cats__title">
                               {resolveTitle(cat.title)}
-                            </div>
-                            <div className="small text-muted">
+                            </span><span className="admin-cats__desc">
                               {typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description}
-                            </div>
-                          </td>
-                          <td>{t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}</td>
-                          <td className="text-end">
+                            </span></span>
+                          <span className="admin-grid__cell admin-cats__cell-stats">
+                            <span className="admin-grid__cell-label">{t('admin.categories.table_stats')}</span>
+                            {t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}
+                          </span>
+                          <span className="admin-grid__cell admin-grid__cell--end admin-cats__cell-actions">
                             {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                              <>
-                                <Button variant="link" size="sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</Button>
-                                <Button variant="link" size="sm" className="text-danger" onClick={() => handleDeleteCategory(cat.id)}>{t('common.delete')}</Button>
-                              </>
+                              <div className="ui-actions">
+                                <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</button>
+                                <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={() => handleDeleteCategory(cat.id)}>{t('common.delete')}</button>
+                              </div>
                             )}
-                          </td>
-                        </tr>
+                          </span></div>
                       ))}
                     </React.Fragment>
                   )}
-                </tbody>
-              </Table>
+                </div>
             )}
           </div>
         </div>
@@ -3045,29 +3213,28 @@ const AdminPage = () => {
 
     return (
       <div className="admin-audit-tab">
-        <div className="admin-card">
-          <div className="admin-card__body">
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h5 className="mb-0">{t('admin.audit.title')}</h5>
-              <Button
-                variant="outline-secondary"
-                size="sm"
-                className="d-flex align-items-center gap-1"
-                onClick={triggerAuditReload}
-                disabled={loadingAudit}
-                title={t('admin.audit.refresh') || 'Refresh'}
-              >
+        <div className="ui-card">
+          <div className="ui-card__body">
+            <div className="admin-audit__head">
+              <h5 className="admin-audit__title">{t('admin.audit.title')}</h5>
+              <TooltipTrigger content={t('admin.audit.refresh') || 'Refresh'}><button
+ type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--icon-gap"
+ onClick={triggerAuditReload}
+ disabled={loadingAudit}>
                 <RefreshCw size={14} className={loadingAudit ? 'spin' : ''} />
                 <span>{t('admin.audit.refresh') || 'Refresh'}</span>
-              </Button>
+              </button></TooltipTrigger>
             </div>
 
             {/* Toolbar */}
-            <div className="d-flex flex-wrap gap-2 mb-3 align-items-center">
-              <div style={{ flex: '1 1 200px', minWidth: '200px' }}>
-                <InputGroup size="sm">
-                  <InputGroup.Text><Search size={14} /></InputGroup.Text>
-                  <Form.Control
+            <div className="admin-audit__toolbar">
+              <div className="admin-audit__search">
+                <div className="ui-search-field">
+                  <Search size={14} className="ui-search-field__icon" />
+                  <input
+                    id="admin-audit-search"
+                    aria-label={t('common.search_placeholder')}
+                    className="ui-form__control"
                     placeholder={t('common.search_placeholder')}
                     value={auditSearch}
                     onChange={e => {
@@ -3075,11 +3242,12 @@ const AdminPage = () => {
                       setAuditPage(1);
                     }}
                   />
-                </InputGroup>
+                </div>
               </div>
-              <Form.Select
-                size="sm"
-                style={{ width: 'auto' }}
+              <select
+                id="admin-audit-action-filter"
+                aria-label={t('admin.audit.table_action')}
+                className="ui-form__select admin-audit__filter"
                 value={auditActionFilter}
                 onChange={e => {
                   setAuditActionFilter(e.target.value);
@@ -3096,45 +3264,36 @@ const AdminPage = () => {
                     ))}
                   </optgroup>
                 ))}
-              </Form.Select>
+              </select>
             </div>
 
             {debouncedAuditSearch && auditTotal >= 2000 && (
-              <div className="alert alert-info py-2 px-3 mb-3 small">
+              <div className="ui-notice ui-notice--info admin-audit__hint">
                 {t('admin.audit.search_clarify_hint', { count: 2000 })}
               </div>
             )}
 
-            <div className="table-responsive">
-              <Table hover responsive>
-                <thead>
-                  <tr>
-                    <th style={{ minWidth: '150px' }}>{t('admin.audit.table_date')}</th>
-                    <th>{t('admin.audit.table_performer')}</th>
-                    <th>{t('admin.audit.table_action')}</th>
-                    <th>{t('admin.audit.table_details')}</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <div className="admin-grid admin-grid--audit">
+                <div className="admin-grid__head">
+                  <span className="admin-grid__cell admin-grid__cell--date">{t('admin.audit.table_date')}</span>
+                  <span className="admin-grid__cell">{t('admin.audit.table_performer')}</span>
+                  <span className="admin-grid__cell">{t('admin.audit.table_action')}</span>
+                  <span className="admin-grid__cell admin-grid__cell--details">{t('admin.audit.table_details')}</span>
+                </div>
                   {pageItems.map(log => {
                     const performerName = log.performerNickname
                       || users.find(u => u.id === log.performer_id)?.nickname
                       || 'Unknown User';
 
                     return (
-                      <tr key={log.id} className="align-middle">
-                        <td className="text-muted small text-nowrap">
+                      <div key={log.id} className="admin-grid__row">
+                        <span className="admin-grid__cell admin-grid__cell--date admin-audit__date">
                           {log.created_at ? <Timestamp date={log.created_at} /> : '...'}
-                        </td>
-                        <td>
-                          <div className="fw-bold">{performerName}</div>
-                        </td>
-                        <td>
-                          <span className="audit-badge">{auditActionLabel(log.action_type)}</span>
-                        </td>
-                        <td className="small text-muted" style={{ wordBreak: 'break-word', minWidth: '200px' }}>
+                        </span><span className="admin-grid__cell"><span className="admin-audit__performer">{performerName}</span></span>
+                        <span className="admin-grid__cell"><span className="audit-badge">{auditActionLabel(log.action_type)}</span></span>
+                        <span className="admin-grid__cell admin-grid__cell--details admin-audit__details">
                           {log.details && Object.keys(log.details).length > 0 ? (
-                            <div className="d-flex flex-column align-items-start gap-1">
+                            <div className="admin-audit__detail-list">
                               {Object.entries(log.details)
                                 .map(([k, v]) => {
                                   if (v === null || v === undefined || v === '') return null;
@@ -3166,39 +3325,27 @@ const AdminPage = () => {
                                     </div>
                                   );
                                 })}
-                              <Button
-                                variant="link"
-                                size="sm"
-                                className="p-0 text-decoration-none text-muted"
+                              <button
+                                type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                                 onClick={() => setSelectedAuditLog(log)}
                               >
                                 {t('admin.audit.view_details')}
-                              </Button>
+                              </button>
                             </div>
-                          ) : <span className="opacity-50">—</span>}
-                        </td>
-                      </tr>
+                          ) : <span className="admin-audit__empty-dash">—</span>}
+                        </span></div>
                     );
                   })}
                   {pageItems.length === 0 && !loadingAudit && (
-                    <tr>
-                      <td colSpan="4" className="text-center p-4 text-muted">{t('admin.audit.empty')}</td>
-                    </tr>
+                    <div className="admin-grid__state">{t('admin.audit.empty')}</div>
                   )}
                   {loadingAudit && (
-                    <tr>
-                      <td colSpan="4" className="text-center p-4 text-muted">
-                        <Spinner animation="border" size="sm" className="me-2" />
-                        {t('common.loading')}
-                      </td>
-                    </tr>
+                    <div className="admin-grid__state"><ForumSpinner variant="block" labelKey="common.loading" /></div>
                   )}
-                </tbody>
-              </Table>
-            </div>
+                </div>
 
-            <div className="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
-              <div className="small text-muted">
+            <div className="admin-audit__foot">
+              <div className="admin-audit__count">
                 {t('admin.audit.entries_count', { count: auditTotal })}
                 {auditSearch || auditActionFilter !== 'all' ? ` (${t('admin.audit.filtered_label')})` : ''}
               </div>
@@ -3215,12 +3362,14 @@ const AdminPage = () => {
   };
 
   return (
-    <div id="admin-page" className="admin-dashboard-layout">
+    <div id="admin-page" className="ui-dashboard-layout">
       {/* Sidebar with Desktop Sticky and Mobile Offcanvas */}
       <AdminSidebar
         groups={visibleNavGroups}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        activeSubTab={activeSubTab}
+        onSelectSubTab={setActiveSubTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
@@ -3228,44 +3377,81 @@ const AdminPage = () => {
       />
 
       {/* Main Content Area */}
-      <div className="admin-dashboard-content">
+      <div className="ui-dashboard-content">
         {/* Mobile top toggle bar (visible only on < lg screens) */}
-        <div className="admin-mobile-toggle-bar">
-          <Button
-            variant="outline-secondary"
-            size="sm"
+        <div className="ui-mobile-toggle-bar">
+          <button
+            type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm"
+            
             onClick={() => setMobileSidebarOpen(true)}
             aria-label={t('admin.nav.toggleMenu') || 'Open admin navigation'}
           >
-            <Menu size={18} className="admin-mobile-toggle-icon" />
+            <Menu size={18} className="ui-mobile-toggle-icon" />
             <span>{t('admin.dashboard')}</span>
-          </Button>
-          <span className="admin-mobile-toggle-current">
+          </button>
+          <span className="ui-mobile-toggle-current">
             {t(`admin.tabs.${activeTab}`)}
           </span>
         </div>
 
-        <div className="admin-dashboard-body">
-          <ForumBreadcrumbs
-            items={[
-              { label: t('nav.admin'), active: false, link: '/admin' },
-              { label: t(`admin.tabs.${activeTab}`), active: true }
-            ]}
-          />
-
-          {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
-          {activeTab === 'designs' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+        <div className="ui-dashboard-body">
+          {/* Per-tab scope for shared UI classes: the same element
+              everywhere is .ui-btn, one element in one place is
+              .admin-tab[data-tab="<tab-id>"] .ui-btn ... */}
+          <div className="admin-tab" data-tab={activeTab}>
+            {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
+          {activeTab === 'push' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <PushSettingsTab />}
+          {activeTab === 'designs-defaults' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
             <DesignsTab
+              surface="defaults"
               designs={designs}
+              defaultDesigns={defaultDesigns}
               settings={settings}
+              setSettings={setSettings}
               updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
               userId={user.uid}
             />
           )}
+          {activeTab === 'designs-custom' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <DesignsTab
+              surface="custom"
+              designs={designs}
+              defaultDesigns={defaultDesigns}
+              settings={settings}
+              setSettings={setSettings}
+              updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
+              userId={user.uid}
+            />
+          )}
+          {activeTab === 'designs-builtin' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <DesignsTab
+              surface="builtin"
+              designs={designs}
+              defaultDesigns={defaultDesigns}
+              settings={settings}
+              setSettings={setSettings}
+              updateSettings={(newSettings) => updateGlobalSettings(newSettings, user.uid)}
+              userId={user.uid}
+            />
+          )}
+          {activeTab === 'designs-assets' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            <AssetsTab />
+          )}
           {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
+          {activeTab === 'profile-fields' && hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS) && <ProfileFieldsTab />}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
+          {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (
+            <SmilesReactionsTab
+              canManageSmiles={hasPermission(PERMISSIONS.MANAGE_FORUM)}
+              canManageReactions={hasPermission(PERMISSIONS.MANAGE_REACTIONS)}
+              subTab={activeSubTab}
+            />
+          )}
+          {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
+          {activeTab === 'backups' && isSelfRoot && <BackupsTab subTab={activeSubTab} />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
+          </div>
         </div>
       </div>
 
@@ -3277,35 +3463,56 @@ const AdminPage = () => {
         size="lg"
         footer={
           <>
-            <Button variant="outline-secondary" onClick={() => setShowRoleModal(false)}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={handleSaveRole} disabled={roleSaveDisabled}>
+            <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setShowRoleModal(false)}>{t('common.cancel')}</button>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={handleSaveRole} disabled={roleSaveDisabled}>
               {saving ? t('admin.settings.saving') : t('admin.roles.save_btn')}
-            </Button>
+            </button>
           </>
         }
       >
-        <Form>
-          <Row>
-            <Col md={7}>
-              <Form.Group className="mb-4">
-                <Form.Label className="fw-bold">{t('admin.roles.modal_name')}</Form.Label>
-                <Form.Control
+        <form className="ui-form">
+          <div className="admin-form-grid">
+            <div className="admin-form-grid__wide">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="role-name-input">{t('admin.roles.modal_name')}</label>
+                <input
+                  id="role-name-input"
+                  className={`ui-form__control${showRoleNameError ? ' ui-form__control--invalid' : ''}`}
                   ref={roleNameRef}
                   type="text"
                   placeholder="e.g. Master Moderator"
                   value={roleForm.name}
                   onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })}
-                  isInvalid={showRoleNameError}
                 />
-                <Form.Control.Feedback type="invalid">
-                  {t('admin.roles.name_required_hint')}
-                </Form.Control.Feedback>
-              </Form.Group>
-            </Col>
-            <Col md={5}>
-              <Form.Group className="mb-4">
-                <Form.Label className="fw-bold">{t('admin.roles.modal_mask_limit')}</Form.Label>
-                <Form.Control
+                {showRoleNameError && (
+                  <div className="ui-form__error">
+                    {t('admin.roles.name_required_hint')}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="admin-form-grid__narrow">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="role-mask-limit-input">
+                  {t('admin.roles.modal_mask_limit')}
+                  {/* The long hint lives in the info icon's tooltip (owner,
+                      2026-12-11) instead of a paragraph under the field.
+                      The button keeps it reachable by keyboard: focus opens
+                      the same bubble, and the aria-label names the hint. */}
+                  <TooltipTrigger content={t('admin.roles.modal_mask_limit_help', { limit: settings?.maxCharactersPerUser ?? 10 })}>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--ghost ui-btn--icon admin-role__mask-help"
+                      aria-label={t('admin.roles.modal_mask_limit_help', { limit: settings?.maxCharactersPerUser ?? 10 })}
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      <Info size={14} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                </label>
+                <input
+                  id="role-mask-limit-input"
+                  className="ui-form__control"
                   type="number"
                   min="1"
                   max="100"
@@ -3313,31 +3520,16 @@ const AdminPage = () => {
                   value={roleForm.max_characters_limit}
                   onChange={(e) => setRoleForm({ ...roleForm, max_characters_limit: e.target.value })}
                 />
-                <div className="small text-muted mt-1 opacity-75">
-                  {t('admin.roles.modal_mask_limit_help', { limit: settings?.maxCharactersPerUser ?? 10 })}
-                </div>
-              </Form.Group>
-            </Col>
+              </div>
+            </div>
             {!editingRole && (
-              <Col md={5}>
-                <Form.Group className="mb-4">
-                  <Form.Label className="fw-bold">{t('admin.roles.modal_base_role')}</Form.Label>
-                  <Dropdown className="w-100">
-                    <Dropdown.Toggle
-                      variant="outline-management"
-                      className="w-100 d-flex justify-content-between align-items-center custom-select-toggle"
-                    >
-                      {roleForm.base_role_id === 'admin' ? t('admin.roles.system_roles.admin') :
-                        roleForm.base_role_id === 'moderator' ? t('admin.roles.system_roles.moderator') :
-                          roleForm.base_role_id === 'spectator' ? t('admin.roles.system_roles.spectator') :
-                            t('admin.roles.system_roles.player')}
-                    </Dropdown.Toggle>
-                    <Dropdown.Menu className="w-100 custom-select-menu shadow-sm">
-                      {['player', 'moderator', 'admin', 'spectator'].map(baseId => (
-                        <Dropdown.Item
-                          key={baseId}
-                          active={roleForm.base_role_id === baseId}
-                          onClick={() => {
+              <div className="admin-form-grid__narrow">
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="role-base-select">{t('admin.roles.modal_base_role')}</label>
+                  <CustomSelect
+                    id="role-base-select"
+                    value={roleForm.base_role_id}
+                    onChange={(baseId) => {
                             // The base role's CURRENT permissions come from adminRoles, the one list that
                             // actually carries them — see the note in handleOpenRoleModal. Reading the
                             // public `roles` here blanked the form a second time on every base change.
@@ -3354,19 +3546,18 @@ const AdminPage = () => {
                                   .filter(p => !allowed || allowed.includes(p))
                                 : roleForm.permissions
                             });
-                          }}
-                        >
-                          {t(`admin.roles.system_roles.${baseId}`)}
-                        </Dropdown.Item>
-                      ))}
-                    </Dropdown.Menu>
-                  </Dropdown>
-                </Form.Group>
-              </Col>
+                      }}
+                    options={['player', 'moderator', 'admin', 'spectator'].map(baseId => ({
+                      value: baseId,
+                      label: t(`admin.roles.system_roles.${baseId}`)
+                    }))}
+                  />
+                </div>
+              </div>
             )}
-          </Row>
+          </div>
 
-          <h6 className="fw-bold mb-3">{t('admin.roles.modal_perms')}</h6>
+          <h6 className="admin-role__perms-title">{t('admin.roles.modal_perms')}</h6>
           {PERMISSION_GROUPS.map(group => {
             // A role's own id is its ceiling — guest with empty base_role_id
             // must NOT fall back to 'player' and show every player permission.
@@ -3386,32 +3577,35 @@ const AdminPage = () => {
             if (visiblePerms.length === 0) return null;
 
             return (
-              <div key={group.id} className="mb-4">
-                <div className="small fw-bold text-uppercase text-primary mb-2 opacity-90 letter-spacing-1" style={{ fontSize: '0.7rem' }}>
+              <div key={group.id} className="admin-role__perm-group">
+                <div className="admin-role__perm-group-name">
                   {group.name[currentLang] || group.name.en}
                 </div>
-                <div className="modal-section-themed p-3 rounded mb-2">
-                  <Row>
+                <div className="admin-modal__section">
+                  <div className="admin-form-grid">
                     {visiblePerms.map(permId => {
                       const isChecked = roleForm.permissions.includes(permId);
                       return (
-                        <Col md={6} key={permId} className="mb-2">
-                          <Form.Check
-                            type="checkbox"
-                            id={`perm-${permId}`}
-                            label={PERMISSION_LABELS[permId]?.[currentLang] || PERMISSION_LABELS[permId]?.en || permId}
-                            checked={isChecked}
-                            onChange={() => togglePermission(permId)}
-                          />
-                        </Col>
+                        <div key={permId} className="admin-form-grid__half admin-form-grid__perm">
+                          <label className="admin-check" htmlFor={`perm-${permId}`}>
+                            <input
+                              type="checkbox"
+                              id={`perm-${permId}`}
+                              className="ui-form__check"
+                              checked={isChecked}
+                              onChange={() => togglePermission(permId)}
+                            />
+                            {PERMISSION_LABELS[permId]?.[currentLang] || PERMISSION_LABELS[permId]?.en || permId}
+                          </label>
+                        </div>
                       );
                     })}
-                  </Row>
+                  </div>
                 </div>
               </div>
             )
           })}
-        </Form>
+        </form>
       </ForumModal>
 
       {/* Category Modal */}
@@ -3421,98 +3615,109 @@ const AdminPage = () => {
         title={editingCat ? t('admin.categories.modal_edit') : t('admin.categories.modal_create')}
         footer={
           <>
-            <Button variant="outline-secondary" onClick={() => setShowCatModal(false)}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={handleSaveCategory} disabled={catSaveDisabled}>
+            <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setShowCatModal(false)}>{t('common.cancel')}</button>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={handleSaveCategory} disabled={catSaveDisabled}>
               {saving ? t('admin.settings.saving') : t('admin.categories.save_btn')}
-            </Button>
+            </button>
           </>
         }
         backdropClassName="confirm-modal-backdrop"
       >
-        <Form>
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.modal_title')} (EN)</Form.Label>
-                <Form.Control
+        <form className="ui-form">
+          <div className="admin-form-grid">
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="cat-title-en">{t('admin.categories.modal_title')} (EN)</label>
+                <input
+                  id="cat-title-en"
+                  className={`ui-form__control${showCatTitleError ? ' ui-form__control--invalid' : ''}`}
                   ref={catTitleRef}
                   type="text"
                   value={catForm.title?.en || ''}
                   onChange={(e) => setCatForm({ ...catForm, title: { ...catForm.title, en: e.target.value } })}
-                  isInvalid={showCatTitleError}
                   maxLength={128}
                 />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.modal_title')} (RU)</Form.Label>
-                <Form.Control
+              </div>
+            </div>
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="cat-title-ru">{t('admin.categories.modal_title')} (RU)</label>
+                <input
+                  id="cat-title-ru"
+                  className={`ui-form__control${showCatTitleError ? ' ui-form__control--invalid' : ''}`}
                   type="text"
                   value={catForm.title?.ru || ''}
                   onChange={(e) => setCatForm({ ...catForm, title: { ...catForm.title, ru: e.target.value } })}
-                  isInvalid={showCatTitleError}
                   maxLength={128}
                 />
                 {/* See the group modal: either language alone is a valid title. */}
-                <Form.Control.Feedback type="invalid">
-                  {t('admin.categories.title_one_required')}
-                </Form.Control.Feedback>
-              </Form.Group>
-            </Col>
-          </Row>
+                {showCatTitleError && (
+                  <div className="ui-form__error">
+                    {t('admin.categories.title_one_required')}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
 
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.modal_desc')} (EN)</Form.Label>
-                <Form.Control
-                  as="textarea"
+          <div className="admin-form-grid">
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="cat-desc-en">{t('admin.categories.modal_desc')} (EN)</label>
+                <textarea
+                  id="cat-desc-en"
+                  className={`ui-form__textarea${showCatDescError ? ' ui-form__control--invalid' : ''}`}
                   rows={2}
                   value={catForm.description?.en || ''}
                   onChange={(e) => setCatForm({ ...catForm, description: { ...catForm.description, en: e.target.value } })}
-                  isInvalid={showCatDescError}
                 />
-                <Form.Control.Feedback type="invalid">
-                  {t('admin.categories.desc_too_long')}
-                </Form.Control.Feedback>
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.modal_desc')} (RU)</Form.Label>
-                <Form.Control
-                  as="textarea"
+                {showCatDescError && (
+                  <div className="ui-form__error">
+                    {t('admin.categories.desc_too_long')}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="cat-desc-ru">{t('admin.categories.modal_desc')} (RU)</label>
+                <textarea
+                  id="cat-desc-ru"
+                  className={`ui-form__textarea${showCatDescError ? ' ui-form__control--invalid' : ''}`}
                   rows={2}
                   value={catForm.description?.ru || ''}
                   onChange={(e) => setCatForm({ ...catForm, description: { ...catForm.description, ru: e.target.value } })}
-                  isInvalid={showCatDescError}
                 />
-                <Form.Control.Feedback type="invalid">
-                  {t('admin.categories.desc_too_long')}
-                </Form.Control.Feedback>
-              </Form.Group>
-            </Col>
-          </Row>
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.modal_order')}</Form.Label>
-                <Form.Control
+                {showCatDescError && (
+                  <div className="ui-form__error">
+                    {t('admin.categories.desc_too_long')}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="admin-form-grid">
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="cat-order">{t('admin.categories.modal_order')}</label>
+                <input
+                  id="cat-order"
+                  className="ui-form__control"
                   type="number"
                   value={catForm.order}
                   onChange={(e) => setCatForm({ ...catForm, order: parseInt(e.target.value) || 0 })}
                 />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.modal_group_select')}</Form.Label>
-                <Form.Select
+              </div>
+            </div>
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="cat-group-select">{t('admin.categories.modal_group_select')}</label>
+                <select
+                  id="cat-group-select"
+                  className={`ui-form__select${showCatGroupError ? ' ui-form__control--invalid' : ''}`}
                   ref={catGroupRef}
                   value={catForm.group_id}
                   onChange={(e) => setCatForm({ ...catForm, group_id: e.target.value })}
-                  isInvalid={showCatGroupError}
                 >
                   <option value="" disabled>{t('admin.categories.modal_group_select')}...</option>
                   {groups.map(g => (
@@ -3520,19 +3725,64 @@ const AdminPage = () => {
                       {g.title?.[currentLang] || g.title?.en}
                     </option>
                   ))}
-                </Form.Select>
+                </select>
                 {/* The server refuses a category without a group, and the forum
                     index would never render it — so this is a real requirement,
                     stated on the field rather than only in a toast after a
-                    click. */}
-                <Form.Control.Feedback type="invalid">
-                  {t('admin.categories.group_required')}
-                </Form.Control.Feedback>
-              </Form.Group>
-            </Col>
-          </Row>
+                    click once a save has been attempted. */}
+                {showCatGroupError && (
+                  <div className="ui-form__error">
+                    {t('admin.categories.group_required')}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
 
-          <hr className="my-3" />
+          <hr className="admin-modal__divider" />
+
+          <div className="ui-form__group">
+            <label className="ui-switch admin-switch--tight" htmlFor="cat-show-special-settings">
+              <input
+                type="checkbox"
+                id="cat-show-special-settings"
+                className="ui-switch__input"
+                checked={Boolean(catForm.show_special_settings)}
+                onChange={(e) => setCatForm({ ...catForm, show_special_settings: e.target.checked })}
+              />
+              {<span className="admin-switch-label-bold">{t('admin.categories.show_special_settings')}</span>}
+            </label>
+            <p className="admin-catmodal__hint">{t('admin.categories.show_special_settings_help')}</p>
+
+            {settings.enableGameTopics && (
+              <>
+                <label className="ui-switch admin-switch--tight" htmlFor="cat-default-game-topic">
+                  <input
+                    type="checkbox"
+                    id="cat-default-game-topic"
+                    className="ui-switch__input"
+                    checked={Boolean(catForm.default_game_topic)}
+                    onChange={(e) => setCatForm({ ...catForm, default_game_topic: e.target.checked })}
+                  />
+                  {<span className="admin-switch-label-bold">{t('admin.categories.default_game_topic')}</span>}
+                </label>
+                <p className="admin-catmodal__hint">{t('admin.categories.default_game_topic_help')}</p>
+
+                {editingCat && (
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--outline-primary ui-btn--sm"
+                    disabled={makingGameTopics}
+                    onClick={handleMakeAllTopicsGame}
+                  >
+                    {makingGameTopics ? t('common.loading') : t('admin.categories.make_all_game_btn')}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <hr className="admin-modal__divider" />
 
           {/* Always visible, at the same level as the rest of the form.
               This was a collapsible panel once, and hiding it was a mistake:
@@ -3548,15 +3798,15 @@ const AdminPage = () => {
               it is. The hint below it repeats the rule in full for the same
               reason. */}
           <div className="admin-perm-overrides">
-            <div className="d-flex align-items-center justify-content-between mb-1">
-              <span className="fw-bold">{t('admin.categories.perms_override_toggle')}</span>
+            <div className="admin-perm-overrides__head">
+              <span className="admin-perm-overrides__title">{t('admin.categories.perms_override_toggle')}</span>
               {overrideCount > 0 && (
-                <Badge bg="warning" text="dark" className="flex-shrink-0">
+                <span className="ui-badge ui-badge--inline ui-badge--warning admin-badge admin-badge--shrink">
                   {overrideCount}
-                </Badge>
+                </span>
               )}
             </div>
-            <p className="text-muted small mb-3">{t('admin.categories.modal_perms_hint')}</p>
+            <p className="admin-perm-overrides__hint">{t('admin.categories.modal_perms_hint')}</p>
             <div id="cat-perm-overrides-panel" className="admin-perm-overrides__panel">
               {[
                 { permKey: PERMISSIONS.VIEW_FORUM, label: t('admin.categories.perm_view') },
@@ -3569,30 +3819,34 @@ const AdminPage = () => {
                 const allowedRoles = isOverridden ? (catForm.permissions[permKey] || []) : [];
                 const displayRoles = roles.filter(r => r.id !== 'root');
                 return (
-                  <div key={permKey} className="modal-section-themed p-3 rounded mb-2">
-                    <Form.Check
-                      type="switch"
-                      id={`cat-perm-override-${permKey}`}
-                      label={<span className="fw-bold">{label}</span>}
-                      checked={isOverridden}
-                      onChange={() => toggleCatPermOverride(permKey)}
-                      className="mb-2"
-                    />
+                  <div key={permKey} className="admin-modal__section">
+                    <label className="ui-switch admin-switch--loose" htmlFor={`cat-perm-override-${permKey}`}>
+                      <input
+                        type="checkbox"
+                        id={`cat-perm-override-${permKey}`}
+                        className="ui-switch__input"
+                        checked={isOverridden}
+                        onChange={() => toggleCatPermOverride(permKey)}
+                      />
+                      {<span className="admin-switch-label-bold">{label}</span>}
+                    </label>
                     {isOverridden && (
                       <>
-                        <div className="text-muted small mb-2" style={{ marginLeft: '2rem' }}>
+                        <div className="admin-perm-overrides__allowed-label">
                           {t('admin.categories.perm_allowed_roles')}
                         </div>
-                        <div className="d-flex flex-column gap-2" style={{ marginLeft: '2rem' }}>
+                        <div className="admin-perm-overrides__roles">
                           {displayRoles.map(role => (
-                            <Form.Check
-                              key={role.id}
-                              type="checkbox"
-                              id={`cat-perm-${permKey}-${role.id}`}
-                              label={role.name}
-                              checked={allowedRoles.includes(role.id)}
-                              onChange={() => toggleCatPermRole(permKey, role.id)}
-                            />
+                            <label className="admin-check" htmlFor={`cat-perm-${permKey}-${role.id}`}>
+                              <input
+                                type="checkbox"
+                                id={`cat-perm-${permKey}-${role.id}`}
+                                className="ui-form__check"
+                                checked={allowedRoles.includes(role.id)}
+                                onChange={() => toggleCatPermRole(permKey, role.id)}
+                              />
+                              {role.name}
+                            </label>
                           ))}
                         </div>
                       </>
@@ -3602,7 +3856,7 @@ const AdminPage = () => {
               })}
             </div>
           </div>
-        </Form>
+        </form>
       </ForumModal>
 
       {/* User Edit Modal */}
@@ -3611,90 +3865,106 @@ const AdminPage = () => {
         onHide={() => setShowUserModal(false)}
         title={t('admin.users.edit_user_title')}
         footer={
-          <Button variant="primary" onClick={handleSaveUserRole} disabled={saving}>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={handleSaveUserRole} disabled={saving}>
             {saving ? t('common.loading') : t('common.save')}
-          </Button>
+          </button>
         }
       >
         {editingUser && (
-          <Form>
-            <div className="mb-4 d-flex align-items-center modal-section-themed p-3 rounded shadow-sm">
+          <form className="ui-form">
+            <div className="admin-usermodal__head">
               {resolveAvatarUrl(editingUser.avatar_url) && (
                 <img
                   src={resolveAvatarUrl(editingUser.avatar_url)}
                   alt=""
-                  className="rounded-circle me-3 border border-2 border-card"
-                  style={{ width: '48px', height: '48px', objectFit: 'cover' }}
+                  className="admin-usermodal__avatar"
                 />
               )}
               <div>
-                <div className="fw-bold h5 mb-0" style={{ color: 'var(--primary-color)' }}>
+                <div className="admin-usermodal__name">
                   {editingUser.nickname || (isRootAdmin ? editingUser.email : '***')}
                 </div>
-                {isRootAdmin && <div className="small opacity-75">{editingUser.email}</div>}
+                {isRootAdmin && <div className="admin-usermodal__email">{editingUser.email}</div>}
               </div>
             </div>
 
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold text-secondary small text-uppercase letter-spacing-1">{t('admin.users.change_role_label')}</Form.Label>
-              <div className="d-flex flex-column gap-1">
-                {assignableRoles.map(r => (
-                  <div
-                    key={r.id}
-                    className={`p-2 rounded d-flex align-items-center mb-1 cursor-pointer role-radio-container`}
-                    style={{
-                      border: '1px solid',
-                      borderColor: userForm.role === r.id ? 'rgba(var(--primary-rgb), 0.4)' : 'rgba(var(--primary-rgb), 0.12)',
-                      background: userForm.role === r.id ? 'rgba(var(--primary-rgb), 0.08)' : 'transparent',
-                      transition: 'all 0.15s ease-in-out',
-                      opacity: userForm.role === r.id ? 1 : 0.8
-                    }}
-                    onClick={() => setUserForm({ ...userForm, role: r.id })}
-                    onMouseEnter={(e) => {
-                      if (userForm.role !== r.id) {
-                        e.currentTarget.style.borderColor = 'rgba(var(--primary-rgb), 0.25)';
-                        e.currentTarget.style.opacity = '1';
-                        e.currentTarget.style.background = 'rgba(var(--primary-rgb), 0.03)';
-                      }
-                    }}
-                    onMouseLeave={(e) => {
-                      if (userForm.role !== r.id) {
-                        e.currentTarget.style.borderColor = 'rgba(var(--primary-rgb), 0.12)';
-                        e.currentTarget.style.opacity = '0.8';
-                        e.currentTarget.style.background = 'transparent';
-                      }
-                    }}
-                  >
-                    <Form.Check
-                      type="radio"
-                      id={`role-radio-${r.id}`}
-                      name="userRole"
-                      checked={userForm.role === r.id}
-                      onChange={() => setUserForm({ ...userForm, role: r.id })}
-                      className="mb-0 me-2"
-                    />
-                    <label htmlFor={`role-radio-${r.id}`} className="mb-0 cursor-pointer flex-grow-1">
-                      <Badge bg={r.color || 'primary'} className={`role-badge px-3 ${['warning', 'light', 'management'].includes(r.color) ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.85rem' }}>
-                        {r.name}
-                      </Badge>
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </Form.Group>
-
-            <Form.Group className="mb-1">
-              <Form.Check
-                type="checkbox"
-                id="notify-role-change-checkbox"
-                label={t('admin.users.notify_role_change_label')}
-                checked={userForm.notifyRoleChange !== false}
-                onChange={(e) => setUserForm({ ...userForm, notifyRoleChange: e.target.checked })}
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="user-role-select">{t('admin.users.change_role_label')}</label>
+              <CustomSelect
+                id="user-role-select"
+                value={userForm.role}
+                onChange={(roleId) => setUserForm({ ...userForm, role: roleId })}
+                options={assignableRoles.map(r => ({
+                  value: r.id,
+                  label: r.name,
+                }))}
               />
-            </Form.Group>
-          </Form>
+            </div>
+
+            <div className="ui-form__group">
+              <label className="admin-check" htmlFor="notify-role-change-checkbox">
+                <input
+                  type="checkbox"
+                  id="notify-role-change-checkbox"
+                  className="ui-form__check"
+                  checked={userForm.notifyRoleChange !== false}
+                  onChange={(e) => setUserForm({ ...userForm, notifyRoleChange: e.target.checked })}
+                />
+                {t('admin.users.notify_role_change_label')}
+              </label>
+            </div>
+
+            {hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && (
+              <UserRecentIPsPanel
+                userId={editingUser.id}
+                onSelectIP={(ip, ipHash) => {
+                  setUserTabIPTarget({ show: true, ip: ip || '', ipHash: ipHash || '' });
+                }}
+              />
+            )}
+          </form>
         )}
       </ForumModal>
+
+      {/* Member Activity IP History Modal (§5.2) */}
+      <ForumModal
+        show={!!ipHistoryUser}
+        onHide={() => setIpHistoryUser(null)}
+        title={`${t('admin.visits.user_ips.title', 'Activity IP Addresses')}: ${ipHistoryUser?.nickname || ''}`}
+        size="lg"
+        footer={
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setIpHistoryUser(null)}>
+            {t('admin.visits.dossier.close', 'Close')}
+          </button>
+        }
+      >
+        {ipHistoryUser && (
+          <UserRecentIPsPanel
+            showTitle={false}
+            userId={ipHistoryUser.id}
+            onSelectIP={(ip, ipHash) => {
+              setUserTabIPTarget({ show: true, ip: ip || '', ipHash: ipHash || '' });
+            }}
+          />
+        )}
+      </ForumModal>
+
+      <AdminIPModal
+        show={userTabIPTarget.show}
+        onHide={() => setUserTabIPTarget({ show: false, ip: '', ipHash: '' })}
+        targetIP={userTabIPTarget.ip}
+        targetHash={userTabIPTarget.ipHash}
+        onOpenBanModal={(ip, accCount) => setUserTabBanTarget({ show: true, ip, accCount })}
+        onUnbanSuccess={() => {}}
+      />
+
+      <BanIPModal
+        show={userTabBanTarget.show}
+        onHide={() => setUserTabBanTarget({ show: false, ip: '', accCount: 0 })}
+        initialIP={userTabBanTarget.ip}
+        associatedAccountsCount={userTabBanTarget.accCount}
+        onBanSuccess={() => {}}
+      />
 
       {/* Bulk action confirmation modal — shows every selected nickname and lets
          the viewer drop anyone they accidentally picked before confirming. */}
@@ -3704,28 +3974,28 @@ const AdminPage = () => {
         title={bulkAction ? bulkModalTitle() : t('common.confirm_title')}
         footer={
           <>
-            <Button
-              variant="outline-secondary"
+            <button
+              type="button" className="ui-btn ui-btn--outline-secondary"
               onClick={handleCloseBulkModal}
               disabled={bulkPending}
             >
               {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
+            </button>
+            <button
+              type="button" className="ui-btn ui-btn--primary"
               onClick={handleBulkConfirm}
               disabled={bulkPending || (bulkAction === 'role' && !bulkRoleId) || effectiveBulkIds.length > adminBulkMaxIds}
             >
               {bulkPending ? t('common.loading') : t('admin.users.bulk_do')}
-            </Button>
+            </button>
           </>
         }
       >
-        <div className="mb-3">
-          <Form.Label className="fw-bold text-secondary small text-uppercase letter-spacing-1">
+        <div className="ui-form__group">
+          <span className="ui-form__label" id="bulk-modal-users-label">
             {t('admin.users.bulk_modal_users_label')}
-          </Form.Label>
-          <div className="d-flex flex-wrap gap-2" style={{ maxHeight: '260px', overflowY: 'auto', border: '1px solid rgba(var(--bs-gray-rgb),0.2)', padding: '8px', borderRadius: '6px', background: 'rgba(var(--bs-gray-rgb),0.03)' }}>
+          </span>
+          <div className="admin-bulk__list" role="group" aria-labelledby="bulk-modal-users-label">
             {effectiveBulkIds.map(id => {
               // The row may not be on the CURRENT page (selection persists
               // across pages, §8.2) — the snapshot keeps it visible and
@@ -3733,105 +4003,88 @@ const AdminPage = () => {
               const u = bulkSelectionSnap[id] || users.find(x => x.id === id);
               if (!u) return null;
               return (
-                <div key={id} className="d-flex align-items-center gap-2 px-2 py-1 rounded border shadow-sm" style={{ background: 'rgba(var(--bs-gray-rgb), 0.08)' }}>
+                <div key={id} className="admin-bulk__chip">
                   <img
-                    src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, size: 24 })}
+                    src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 24 })}
                     alt=""
-                    className="rounded-circle"
-                    style={{ width: '24px', height: '24px', objectFit: 'cover' }}
+                    className="admin-bulk__avatar"
                   />
-                  <span className="small">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="p-0 text-danger opacity-60 hover-opacity-100"
+                  <span className="admin-bulk__name">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
+                  <button
+                    type="button" className="ui-btn ui-btn--link ui-btn--sm admin-bulk__remove"
                     onClick={() => handleRemoveFromBulkSelection(id)}
                     aria-label={t('admin.users.bulk_modal_remove_user')}
                   >
-                    <span className="visually-hidden">{t('admin.users.bulk_modal_remove_user')}</span>
+                    <span className="ui-sr-only">{t('admin.users.bulk_modal_remove_user')}</span>
                     &times;
-                  </Button>
+                  </button>
                 </div>
               );
             })}
             {effectiveBulkIds.length === 0 && (
-              <span className="text-muted small">{t('admin.users.bulk_modal_none_left', 'Никто не выбран')}</span>
+              <span className="admin-bulk__none">{t('admin.users.bulk_modal_none_left', 'Никто не выбран')}</span>
             )}
           </div>
         </div>
 
         {effectiveBulkIds.length > adminBulkMaxIds && (
-          <div className="small text-danger mb-2">
+          <div className="admin-bulk__toomany">
             {t('admin.users.bulk_modal_too_many', { count: effectiveBulkIds.length })}
           </div>
         )}
 
         {bulkAction === 'role' && (
           <>
-            <Form.Group className="mb-3">
-              <Form.Label className="fw-bold text-secondary small text-uppercase letter-spacing-1">
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="bulk-role-select">
                 {t('admin.users.bulk_modal_role_label')}
-              </Form.Label>
-              <div className="d-flex flex-column gap-1">
-                {assignableRoles.map(r => (
-                  <div
-                    key={r.id}
-                    className={`p-2 rounded d-flex align-items-center mb-1 cursor-pointer role-radio-container`}
-                    style={{
-                      border: '1px solid',
-                      borderColor: bulkRoleId === r.id ? 'rgba(var(--primary-rgb), 0.4)' : 'rgba(var(--primary-rgb), 0.12)',
-                      background: bulkRoleId === r.id ? 'rgba(var(--primary-rgb), 0.08)' : 'transparent',
-                      transition: 'all 0.15s ease-in-out',
-                      opacity: bulkRoleId === r.id ? 1 : 0.8
-                    }}
-                    onClick={() => setBulkRoleId(r.id)}
-                  >
-                    <Form.Check
-                      type="radio"
-                      id={`bulk-role-radio-${r.id}`}
-                      name="bulkUserRole"
-                      checked={bulkRoleId === r.id}
-                      onChange={() => setBulkRoleId(r.id)}
-                      className="mb-0 me-2"
-                    />
-                    <label htmlFor={`bulk-role-radio-${r.id}`} className="mb-0 cursor-pointer flex-grow-1">
-                      <Badge bg={r.color || 'primary'} className={`role-badge px-3 ${['warning', 'light', 'management'].includes(r.color) ? 'text-dark' : 'text-white'}`} style={{ fontSize: '0.85rem' }}>
-                        {r.name}
-                      </Badge>
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </Form.Group>
-            <Form.Group className="mb-0">
-              <Form.Check
-                type="checkbox"
-                id="bulk-modal-notify-role-change"
-                label={t('admin.users.notify_role_change_label')}
-                checked={bulkRoleNotifyChange !== false}
-                onChange={(e) => setBulkRoleNotifyChange(e.target.checked)}
+              </label>
+              <CustomSelect
+                id="bulk-role-select"
+                value={bulkRoleId}
+                onChange={(roleId) => setBulkRoleId(roleId)}
+                placeholder={t('admin.users.bulk_modal_role_label')}
+                options={assignableRoles.map(r => ({
+                  value: r.id,
+                  label: r.name,
+                }))}
               />
-            </Form.Group>
+            </div>
+            <div className="ui-form__group">
+              <label className="admin-check" htmlFor="bulk-modal-notify-role-change">
+                <input
+                  type="checkbox"
+                  id="bulk-modal-notify-role-change"
+                  className="ui-form__check"
+                  checked={bulkRoleNotifyChange !== false}
+                  onChange={(e) => setBulkRoleNotifyChange(e.target.checked)}
+                />
+                {t('admin.users.notify_role_change_label')}
+              </label>
+            </div>
           </>
         )}
 
         {bulkAction === 'delete' && (
-          <Form.Group className="mb-1">
-            <Form.Check
-              type="checkbox"
-              id="bulk-modal-delete-posts"
-              label={t('admin.users.bulk_modal_delete_posts')}
-              checked={bulkDeletePosts}
-              onChange={(e) => setBulkDeletePosts(e.target.checked)}
-            />
-          </Form.Group>
+          <div className="ui-form__group">
+            <label className="admin-check" htmlFor="bulk-modal-delete-posts">
+              <input
+                type="checkbox"
+                id="bulk-modal-delete-posts"
+                className="ui-form__check"
+                checked={bulkDeletePosts}
+                onChange={(e) => setBulkDeletePosts(e.target.checked)}
+              />
+              {t('admin.users.bulk_modal_delete_posts')}
+            </label>
+          </div>
         )}
 
         {bulkAction === 'delete' && bulkDeletePosts && (
-          <div className="small text-danger">{t('admin.users.bulk_modal_delete_warning')}</div>
+          <div className="admin-bulk__warn">{t('admin.users.bulk_modal_delete_warning')}</div>
         )}
         {bulkAction === 'delete' && bulkDeletePosts && (
-          <div className={bulkContentCountLoading || !bulkContentCount ? 'text-muted small' : 'small text-danger'}>
+          <div className={`admin-bulk__count${bulkContentCountLoading || !bulkContentCount ? '' : ' admin-bulk__count--danger'}`}>
             {bulkContentCountLoading
               ? t('admin.users.delete_posts_counting')
               : bulkContentCount
@@ -3855,25 +4108,70 @@ const AdminPage = () => {
             It used to be rendered as a sibling of the modal, so while the
             dialog was open the checkbox sat behind the backdrop where it
             could not be reached — the option existed and was unreachable. */}
+        {confirmState.kind === 'ban-user' && (
+          <>
+            <label className="admin-confirm__label admin-confirm__label--first" htmlFor="ban-reason-input">
+              {t('admin.users.ban_reason_label')}
+            </label>
+            <input
+              id="ban-reason-input"
+              type="text"
+              className="ui-form__control admin-confirm__control"
+              value={banReason}
+              placeholder={t('admin.users.ban_reason_placeholder')}
+              onChange={e => {
+                setBanReason(e.target.value);
+                banReasonRef.current = e.target.value;
+              }}
+            />
+            <label className="admin-confirm__label" htmlFor="ban-until-input">
+              {t('admin.users.ban_until_label')}
+            </label>
+            {/* Date + 24-hour time as two fields (owner): a native
+                datetime-local renders in the OS locale's 12-hour
+                AM/PM format, which cannot be switched by attribute.
+                The server value is still composed as the same
+                `YYYY-MM-DDTHH:MM` string the datetime-local produced. */}
+            <div className="admin-confirm__datetime">
+              <input
+                id="ban-until-input"
+                type="date"
+                className="ui-form__control admin-confirm__control--tight"
+                value={banUntilDate}
+                onChange={e => commitBanUntil('date', e.target.value)}
+              />
+              <input
+                id="ban-until-time-input"
+                type="time"
+                className="ui-form__control admin-confirm__control--tight"
+                value={banUntilTime}
+                onChange={e => commitBanUntil('time', e.target.value)}
+                aria-label={t('admin.users.ban_until_time_label', 'Ban until time (24-hour)')}
+              />
+            </div>
+            <p className="admin-confirm__hint">{t('admin.users.ban_until_hint')}</p>
+          </>
+        )}
         {confirmState.kind === 'delete-user' && (
           <>
-            <label className="d-block mb-2 mt-3">
+            <label className="admin-confirm__check-label" htmlFor="confirm-delete-user-posts">
               <input
+                id="confirm-delete-user-posts"
                 type="checkbox"
                 checked={deleteUserPosts}
                 onChange={e => {
                   setDeleteUserPosts(e.target.checked);
                   deleteUserPostsRef.current = e.target.checked;
                 }}
-                className="form-check-input me-2"
+                className="ui-form__check admin-confirm__check"
               />
               {t('admin.users.delete_posts_label')}
             </label>
-            <p className="text-muted small mb-0">
+            <p className="admin-confirm__hint">
               {t('admin.users.delete_posts_hint')}
             </p>
               {deleteUserPosts && (
-                <p className={deleteContentCountLoading || !deleteContentCount ? 'text-muted small mb-0' : 'small text-danger mb-0'}>
+                <p className={`admin-confirm__hint${deleteContentCountLoading || !deleteContentCount ? '' : ' admin-confirm__hint--danger'}`}>
                   {deleteContentCountLoading
                     ? t('admin.users.delete_posts_counting')
                     : deleteContentCount
@@ -3903,14 +4201,14 @@ const AdminPage = () => {
         )}
       >
         {blockedDelete?.items?.length > 0 && (
-          <ul className="list-unstyled mt-3 mb-0 small">
+          <ul className="admin-blocked__list">
             {blockedDelete.items.map(it => (
               <li
                 key={it.id}
-                className="d-flex justify-content-between gap-3 py-2 border-top"
+                className="admin-blocked__item"
               >
-                <span className="fw-semibold">{it.label}</span>
-                {it.meta && <span className="text-muted text-nowrap">{it.meta}</span>}
+                <span className="admin-blocked__label">{it.label}</span>
+                {it.meta && <span className="admin-blocked__meta">{it.meta}</span>}
               </li>
             ))}
           </ul>
@@ -3936,56 +4234,62 @@ const AdminPage = () => {
         title={editingGroup ? t('admin.categories.modal_group_edit') : t('admin.categories.modal_group_create')}
         footer={
           <>
-            <Button variant="outline-secondary" onClick={() => setShowGroupModal(false)}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={handleSaveGroup} disabled={groupSaveDisabled}>
+            <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setShowGroupModal(false)}>{t('common.cancel')}</button>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={handleSaveGroup} disabled={groupSaveDisabled}>
               {saving ? t('admin.settings.saving') : t('common.save')}
-            </Button>
+            </button>
           </>
         }
       >
-        <Form>
-          <Row>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.group_title_en')}</Form.Label>
-                <Form.Control
+        <form className="ui-form">
+          <div className="admin-form-grid">
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="group-title-en">{t('admin.categories.group_title_en')}</label>
+                <input
+                  id="group-title-en"
+                  className={`ui-form__control${showGroupError ? ' ui-form__control--invalid' : ''}`}
                   ref={groupTitleRef}
                   type="text"
                   value={groupForm.title?.en || ''}
                   onChange={(e) => setGroupForm({ ...groupForm, title: { ...groupForm.title, en: e.target.value } })}
-                  isInvalid={showGroupError}
                   maxLength={128}
                 />
-              </Form.Group>
-            </Col>
-            <Col md={6}>
-              <Form.Group className="mb-3">
-                <Form.Label className="fw-bold">{t('admin.categories.group_title_ru')}</Form.Label>
-                <Form.Control
+              </div>
+            </div>
+            <div className="admin-form-grid__half">
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="group-title-ru">{t('admin.categories.group_title_ru')}</label>
+                <input
+                  id="group-title-ru"
+                  className={`ui-form__control${showGroupError ? ' ui-form__control--invalid' : ''}`}
                   type="text"
                   value={groupForm.title?.ru || ''}
                   onChange={(e) => setGroupForm({ ...groupForm, title: { ...groupForm.title, ru: e.target.value } })}
-                  isInvalid={showGroupError}
                   maxLength={128}
                 />
                 {/* Both fields are flagged while NEITHER is filled, because either
                     one alone is valid. Marking only EN would be a lie about what
                     the form accepts. */}
-                <Form.Control.Feedback type="invalid">
-                  {t('admin.categories.group_title_one_required')}
-                </Form.Control.Feedback>
-              </Form.Group>
-            </Col>
-          </Row>
-          <Form.Group className="mb-3">
-            <Form.Label className="fw-bold">{t('admin.categories.group_order')}</Form.Label>
-            <Form.Control
+                {showGroupError && (
+                  <div className="ui-form__error">
+                    {t('admin.categories.group_title_one_required')}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="group-order">{t('admin.categories.group_order')}</label>
+            <input
+                  id="group-order"
+              className="ui-form__control"
               type="number"
               value={groupForm.order}
               onChange={(e) => setGroupForm({ ...groupForm, order: parseInt(e.target.value) || 0 })}
             />
-          </Form.Group>
-        </Form>
+          </div>
+        </form>
       </ForumModal>
 
       {/* The root handover lives with the members table because that is where

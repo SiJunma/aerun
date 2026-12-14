@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Container, Button, Spinner, Alert } from 'react-bootstrap';
 import { Mail, RefreshCw, Send, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
+import { resendEmailChange } from '../../api/account-credentials';
+import ForumSpinner from './ForumSpinner';
 
 // EmailVerificationBanner — the honest resend control.
 //
@@ -14,7 +15,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 // mail_sent=true; a 503/502 (mail off, relay down) renders the error text
 // instead of a green checkmark.
 const EmailVerificationBanner = () => {
-  const { user, emailUnverified, resendVerificationEmail, checkVerificationStatus } = useAuth();
+  const { user, emailUnverified, pendingEmail, resendVerificationEmail, checkVerificationStatus } = useAuth();
   const { t } = useI18n();
 
   const [resending, setResending] = useState(false);
@@ -22,6 +23,11 @@ const EmailVerificationBanner = () => {
   const [cooldown, setCooldown] = useState(0);
   const [sentSuccess, setSentSuccess] = useState(false);
   const [sendError, setSendError] = useState('');
+  // The pending-email variant: a change was requested and the new address
+  // is not confirmed yet. Same banner shape, same cooldown, own resend.
+  const [resendingChange, setResendingChange] = useState(false);
+  const [sentChangeSuccess, setSentChangeSuccess] = useState(false);
+  const [changeError, setChangeError] = useState('');
 
   useEffect(() => {
     let timer = null;
@@ -73,77 +79,125 @@ const EmailVerificationBanner = () => {
     }
   };
 
-  // After all hooks: a non-member never sees the banner.
-  if (!user || !emailUnverified) return null;
+  const handleResendChange = async () => {
+    if (cooldown > 0 || resendingChange) return;
+    setResendingChange(true);
+    setChangeError('');
+    try {
+      const res = await resendEmailChange();
+      if (res?.mail_sent !== true) {
+        throw new Error(res?.mail_error || t('auth.email_change_resend_failed') || 'Could not send the confirmation letter');
+      }
+      setSentChangeSuccess(true);
+      setCooldown(60); // 60 seconds rate limit
+    } catch (err) {
+      console.error('[Resend Email Change Error]', err);
+      setSentChangeSuccess(false);
+      setChangeError(err?.message || t('auth.email_change_resend_failed') || 'Could not send the confirmation letter');
+    } finally {
+      setResendingChange(false);
+    }
+  };
+
+  // After all hooks: a non-member never sees the banner, and a member with
+  // a confirmed address and nothing pending never does either. The guard
+  // stands BEFORE the banner text below — bannerDesc reads user.email, and
+  // on a cold boot user is still null until the session restore (an async
+  // authRefresh) finishes, while the 600ms preloader timer can already let
+  // Layout mount. Reading user.email before this guard threw
+  // "Cannot read properties of null (reading 'email')" and, with no error
+  // boundary above the banner, unmounted the whole app into a blank page.
+  if (!user || (!emailUnverified && !pendingEmail)) return null;
+
+  // Two reasons to show, one banner. The verification case wins when both
+  // are true (an unverified account cannot have confirmed anything yet);
+  // the pending case is the requested email change whose letter is unopened.
+  const isPendingChange = !emailUnverified && !!pendingEmail;
+  const bannerTitle = isPendingChange
+    ? (t('auth.email_change_pending_title') || 'New email not confirmed')
+    : (t('auth.email_verification_required') || 'Email Verification Required');
+  const bannerDesc = isPendingChange
+    ? (t('auth.email_change_pending_desc', { email: pendingEmail }) || `We sent a confirmation letter to ${pendingEmail}. Your current address stays in place until you follow the link.`)
+    : (t('auth.email_verification_desc', { email: user.email }) || `Please verify your email address (${user.email}) to unlock full forum permissions.`);
+  const bannerSent = isPendingChange ? sentChangeSuccess : sentSuccess;
+  const bannerSentText = isPendingChange
+    ? (t('auth.email_change_resent') || 'A new confirmation letter has been sent.')
+    : (t('auth.verification_email_sent') || 'A new verification link has been sent to your email.');
+  const bannerError = isPendingChange ? changeError : sendError;
+  const bannerErrorLabel = isPendingChange
+    ? (t('auth.email_change_resend_failed') || 'Could not send the confirmation letter')
+    : (t('auth.verification_email_failed') || 'Could not send the verification email');
+  const handleResendBanner = isPendingChange ? handleResendChange : handleResend;
+  const resendingBanner = isPendingChange ? resendingChange : resending;
 
   return (
-    <Container className="email-verification-banner-wrapper py-2">
-      <div className="email-verification-banner d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 py-3 px-4 rounded-3">
+    <div className="ui-container email-verification-banner-wrapper">
+      <div className="email-verification-banner">
         {/* The left half (icon + text) and the right half (buttons) get their own
-            hook classes: the mobile layout in index.css has to collapse the two
-            halves independently, and Bootstrap utility classes alone could not
-            express "keep the icon on top of the text" on phones. */}
-        <div className="email-verification-left d-flex align-items-start gap-3">
-          <div className="email-verification-icon-box flex-shrink-0">
-            <Mail size={22} />
+            hook classes: the mobile layout in shared-surfaces.css collapses
+            the two halves independently, keeping the icon on top of the
+            text on phones. */}
+        <div className="email-verification-left">
+          <div className="email-verification-icon-box">
+            <Mail size={22} aria-hidden="true" />
           </div>
           <div>
-            <div className="email-verification-title fs-6 d-flex align-items-center gap-2">
-              {t('auth.email_verification_required') || 'Email Verification Required'}
+            <div className="email-verification-title">
+              {bannerTitle}
             </div>
-            <div className="email-verification-desc mt-1">
-              {t('auth.email_verification_desc', { email: user.email }) || `Please verify your email address (${user.email}) to unlock full forum permissions.`}
+            <div className="email-verification-desc">
+              {bannerDesc}
             </div>
-            {sentSuccess && (
-              <div className="email-verification-success mt-1 d-flex align-items-start gap-1">
-                <CheckCircle size={14} />
-                <span>{t('auth.verification_email_sent') || 'A new verification link has been sent to your email.'}</span>
+            {bannerSent && (
+              <div className="email-verification-success">
+                <CheckCircle size={14} aria-hidden="true" />
+                <span>{bannerSentText}</span>
               </div>
             )}
-            {sendError && (
-              <Alert variant="danger" className="py-1 px-2 small mt-2 mb-0 d-flex align-items-center gap-2">
-                <AlertTriangle size={14} className="flex-shrink-0" />
-                <span>{t('auth.verification_email_failed') || 'Could not send the verification email'}: {sendError}</span>
-              </Alert>
+            {bannerError && (
+              <div role="alert" className="ui-notice ui-notice--danger email-verification-error">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{bannerErrorLabel}: {bannerError}</span>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="email-verification-actions d-flex align-items-center gap-2 flex-shrink-0 flex-wrap">
-          <Button
-            size="sm"
-            className="email-verification-btn-primary d-flex align-items-center gap-2 px-3 shadow-sm border-0"
-            onClick={handleResend}
-            disabled={resending || cooldown > 0}
+        <div className="email-verification-actions">
+          <button
+            type="button"
+            className="ui-btn ui-btn--sm email-verification-btn-primary"
+            onClick={handleResendBanner}
+            disabled={resendingBanner || cooldown > 0}
           >
-            {resending ? (
-              <Spinner size="sm" animation="border" />
+            {resendingBanner ? (
+              <ForumSpinner size="sm" />
             ) : (
-              <Send size={15} />
+              <Send size={15} aria-hidden="true" />
             )}
             <span>
-              {cooldown > 0 
-                ? `${t('auth.resend_in') || 'Resend in'} ${cooldown}s` 
+              {cooldown > 0
+                ? `${t('auth.resend_in') || 'Resend in'} ${cooldown}s`
                 : (t('auth.resend_verification_email') || 'Resend Email')}
             </span>
-          </Button>
+          </button>
 
-          <Button
-            size="sm"
-            className="email-verification-btn-secondary d-flex align-items-center gap-2 px-3 shadow-sm"
+          <button
+            type="button"
+            className="ui-btn ui-btn--sm email-verification-btn-secondary"
             onClick={handleCheck}
             disabled={checking}
           >
             {checking ? (
-              <Spinner size="sm" animation="border" />
+              <ForumSpinner size="sm" />
             ) : (
-              <RefreshCw size={15} />
+              <RefreshCw size={15} aria-hidden="true" />
             )}
             <span>{t('auth.check_status') || 'Check Status'}</span>
-          </Button>
+          </button>
         </div>
       </div>
-    </Container>
+    </div>
   );
 };
 

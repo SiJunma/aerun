@@ -1,31 +1,37 @@
 import React from 'react';
-import { Breadcrumb } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
-import { useI18n } from '../../contexts/I18nProvider';
+import { useForumTitle } from '../../hooks/useForumTitle';
 
 /**
  * Reusable Breadcrumbs component for Aerun Forum.
  * @param {Array} items - Array of breadcrumb items: { label, to, active }
+ *
+ * The first crumb is the forum's own name, linking home — NOT the generic
+ * dictionary "Home" label. The name used to sit as text in the top navbar,
+ * where a long title squeezed the nav links (and the maintenance chip /
+ * user actions) off narrow screens; the crumbs wrap and the first item
+ * ellipsises instead (see forum-breadcrumbs.css), so a long name degrades
+ * gracefully there. The navbar brand text is gone — on the home page the
+ * name is the <h1> in Layout, everywhere else it is this crumb.
  */
 const ForumBreadcrumbs = ({ items = [], className = '' }) => {
-  const { t } = useI18n();
+  const forumTitle = useForumTitle();
 
   return (
-    <Breadcrumb className={`forum-breadcrumbs ${className}`.trim()}>
-      <Breadcrumb.Item linkAs={Link} linkProps={{ to: '/' }}>
-        {t('nav.home')}
-      </Breadcrumb.Item>
+    <ol className={`forum-breadcrumbs ${className}`.trim()}>
+      <li className="breadcrumb-item breadcrumb-item--forum">
+        <Link to="/" title={forumTitle}>{forumTitle}</Link>
+      </li>
       {items.map((item, index) => (
-        <Breadcrumb.Item
+        <li
           key={index}
-          linkAs={item.active ? undefined : Link}
-          linkProps={item.active ? undefined : { to: item.to }}
-          active={item.active}
+          className={`breadcrumb-item${item.active ? ' active' : ''}`}
+          aria-current={item.active ? 'page' : undefined}
         >
-          {item.label}
-        </Breadcrumb.Item>
+          {item.active ? item.label : <Link to={item.to}>{item.label}</Link>}
+        </li>
       ))}
-    </Breadcrumb>
+    </ol>
   );
 };
 

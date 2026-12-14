@@ -1,13 +1,19 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import ProtectedRoute from './components/common/ProtectedRoute';
+import ForumSpinner from './components/common/ForumSpinner';
+import { PERMISSIONS } from './constants/permissions';
 import Layout from './components/layout/Layout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ConfirmVerificationPage from './pages/ConfirmVerificationPage';
 import ConfirmPasswordResetPage from './pages/ConfirmPasswordResetPage';
+import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
+import BackupCloudOAuthPage from './pages/BackupCloudOAuthPage';
 import PendingPage from './pages/PendingPage';
 import BannedPage from './pages/BannedPage';
+import MaintenancePage from './pages/MaintenancePage';
+import GateShell from './components/layout/GateShell';
 import MainPage from './pages/MainPage';
 import CategoryPage from './pages/CategoryPage';
 import TopicFormPage from './pages/TopicFormPage';
@@ -21,73 +27,42 @@ import NewRepliesPage from './pages/NewRepliesPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
 import MessagesPage from './pages/MessagesPage';
+import SkeletonDebugPage from './pages/SkeletonDebugPage';
+import ThemesPage from './pages/ThemesPage';
+const SandboxPage = lazy(() => import('./features/sandbox/SandboxPage'));
 import { useAuth } from './contexts/AuthProvider';
 import GlobalModals from './components/common/GlobalModals';
+import ForumBackground from './components/layout/ForumBackground';
 import UnsentReplyNotice from './components/common/UnsentReplyNotice';
+import PwaManifestLink from './components/PwaManifestLink';
 import RealtimeStatusBanner from './components/common/RealtimeStatusBanner';
+import { sendTelemetryVisit, redactTelemetryEntryPath } from './utils/telemetrySession';
 
 /**
- * ActivityTracker — records every route change as user activity.
+ * ActivityTracker — records every route change as user activity and sends visit telemetry.
  * Mounted once inside the Router so it has access to useLocation.
- * Skips the mount render: the presence loop already beats on cold start, so a
- * mount-beat here is a guaranteed duplicate.
  */
 const ActivityTracker = () => {
   const location = useLocation();
-  const { recordActivity } = useAuth();
+  const { user, recordActivity, gateMode } = useAuth();
   const mountedRef = React.useRef(false);
 
   useEffect(() => {
+    // No wall visits (plan, decision 3): behind the gate this tracker
+    // sends nothing — no telemetry row, no activity beat.
+    if (gateMode === true) return;
+    sendTelemetryVisit({
+      // Never record OAuth code/state: the backup-cloud callback query
+      // is dropped whole, code/state params are stripped elsewhere.
+      entryPath: redactTelemetryEntryPath(location.pathname + location.search),
+      userId: user?.uid || '',
+    });
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
     }
     if (recordActivity) recordActivity();
-  }, [location.pathname, recordActivity]);
-
-  return null;
-};
-
-/**
- * IdentityRedirect — sends the visitor home when WHO they are changes.
- *
- * ProtectedRoute already bounces people off routes they may not enter, but it
- * answers only the routes it wraps. A topic page renders as a guest when the
- * session ends underneath it: the post list request is then refused by the
- * server (canViewTopic), and the member is left staring at whatever the page
- * managed to render before the refusal — an empty shell that looks like a
- * broken topic rather than a finished session.
- *
- * The rule is deliberately blunt — ANY change of identity lands on "/":
- *
- *   - signing out, anywhere, including from inside a topic that is now closed;
- *   - a role or status change applied by a moderator while the tab is open,
- *     which can revoke access to the very page being read;
- *   - signing in, so a guest deep in a thread lands on the index rather than
- *     staying on a URL whose content is about to change shape.
- *
- * It runs on identity, not on pathname, so it never fights the router: the
- * first render of a fresh page load has no previous identity to compare
- * against and is left alone, which is what keeps a direct link to a topic
- * working normally.
- */
-const IdentityRedirect = () => {
-  const { user, profile } = useAuth();
-  const navigate = useNavigate();
-  const identity = `${user?.uid || ''}|${profile?.role || ''}|${profile?.status || ''}`;
-  const previousIdentityRef = useRef(identity);
-
-  useEffect(() => {
-    const previous = previousIdentityRef.current;
-    previousIdentityRef.current = identity;
-
-    // No change, or the very first run: not a transition.
-    if (previous === identity) return;
-    // Only redirect away from somewhere; "/" is where they belong now.
-    if (window.location.pathname === '/') return;
-
-    navigate('/', { replace: true });
-  }, [identity, navigate]);
+  }, [location.pathname, location.search, user?.uid, recordActivity, gateMode]);
 
   return null;
 };
@@ -105,30 +80,128 @@ const ScrollToTop = () => {
   return null;
 };
 
+/**
+ * PreviewDesignKeeper — keeps `?preview_design=<id>` on the URL while the
+ * admin walks the forum in preview mode. Plain <Link>s and setSearchParams
+ * calls build URLs without the param, so the first click out of the landing
+ * page used to erase the tail — and with it the preview itself on the next
+ * DesignProvider re-render or reload. The keeper re-appends the remembered
+ * id on every in-app location change (replace, no history entry). A full
+ * reload without the param ends the preview on purpose: the remembered id
+ * lives only in memory, so deleting the tail and reloading is the way out.
+ */
+const PreviewDesignKeeper = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const previewIdRef = useRef(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const inUrl = params.get('preview_design');
+    if (inUrl) {
+      previewIdRef.current = inUrl;
+      return;
+    }
+    const remembered = previewIdRef.current;
+    if (!remembered) return;
+    params.set('preview_design', remembered);
+    navigate(
+      { pathname: location.pathname, search: `?${params.toString()}`, hash: location.hash },
+      { replace: true }
+    );
+  }, [location, navigate]);
+
+  return null;
+};
+
 const App = () => {
   // Only the id, and only for the banner: the resource it watches is keyed by
   // account, and a null uid is the honest "signed out" answer the banner already
   // handles by rendering nothing.
   const { user } = useAuth();
+  // Keyed by pathname so the page-enter fade replays on every route change.
+  // No exit animation: navigation never waits for the leaving page.
+  const { pathname } = useLocation();
+  // The gate routes render inside GateShell (Sprint 3), never with the
+  // forum background or the forum chrome below.
+  const isGatePath = (
+    pathname === '/login'
+    || pathname === '/register'
+    || pathname === '/pending'
+    || pathname === '/banned'
+    || pathname === '/maintenance'
+    || pathname.startsWith('/auth/')
+  );
+  const isSandboxPath = pathname === '/sandbox' || pathname.startsWith('/sandbox/');
+  const showForumBackground = !isGatePath;
+
+  if (isSandboxPath) {
+    return (
+      <>
+        <PwaManifestLink />
+        <Suspense fallback={<ForumSpinner variant="block" size="lg" />}>
+          <Routes>
+            <Route
+              path="/sandbox/:designRef"
+              element={
+                <ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}>
+                  <SandboxPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </>
+    );
+  }
 
   return (
     <>
       <ActivityTracker />
+      <PwaManifestLink />
       <ScrollToTop />
-      <IdentityRedirect />
+      {!isGatePath && <PreviewDesignKeeper />}
+      {/* The forum background lives HERE, outside the .page-enter wrapper,
+          on purpose. It is a fixed <img> (see .forum-bg-img): any transform
+          on an ancestor — and the page-enter animation IS a transform for
+          300ms on every route change — turns it into a scrolling image
+          relative to that ancestor. The wrapper is also keyed by pathname,
+          so the background used to be destroyed and re-created (and its
+          image re-fetched) on every navigation. Up here it mounts once and
+          stays fixed and loaded across route changes. */}
+      {showForumBackground && <ForumBackground />}
+      {/* GlobalModals mounts on gate paths too: the sign-in interstitial
+          arms its one-shot flags (maintenance/banned) precisely while the
+          caller sits on /login or /maintenance, and the modal is how they
+          finally read what happened. No flags = renders nothing, so the
+          gate shell's no-flash rule is untouched. */}
       <GlobalModals />
       {/* The rescue for a reply the forum never sent. Mounted HERE, outside the
           router, because the case that needs it most is the one where the topic
-          page no longer exists to show it on. */}
-      <UnsentReplyNotice />
+          page no longer exists to show it on. Gate pages have no replies to
+          rescue (and no unsent drafts of their own) — the notice stays off. */}
+      {!isGatePath && <UnsentReplyNotice />}
+      <div key={pathname} className="page-enter">
       <Routes>
-        {/* Public Routes */}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/auth/confirm-verification/:token" element={<ConfirmVerificationPage />} />
-        <Route path="/auth/confirm-password-reset/:token" element={<ConfirmPasswordResetPage />} />
-        <Route path="/pending" element={<ProtectedRoute requireActive={false}><Layout><PendingPage /></Layout></ProtectedRoute>} />
-        <Route path="/banned" element={<ProtectedRoute requireActive={false}><Layout><BannedPage /></Layout></ProtectedRoute>} />
+        {/* Gate routes (Sprint 3): one separate shell, no forum chrome.
+            /auth/* carries NO ProtectedRoute — a mail token must never
+            meet a redirect (check-gated-pages pins this). */}
+        <Route element={<GateShell />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/auth/confirm-verification/:token" element={<ConfirmVerificationPage />} />
+          <Route path="/auth/confirm-password-reset/:token" element={<ConfirmPasswordResetPage />} />
+          <Route path="/auth/confirm-email-change/:token" element={<ConfirmEmailChangePage />} />
+          {/* Offsite backup OAuth landing (phase 6 P0-2): the provider
+              redirects the browser here with ?code&state; the page
+              forwards them to the authenticated exchange endpoint. No
+              ProtectedRoute — a redirect there would swallow the code. */}
+          <Route path="/auth/backup-cloud-oauth" element={<BackupCloudOAuthPage />} />
+          <Route path="/pending" element={<ProtectedRoute requireActive={false}><PendingPage /></ProtectedRoute>} />
+          <Route path="/banned" element={<ProtectedRoute requireActive={false}><BannedPage /></ProtectedRoute>} />
+          <Route path="/maintenance" element={<ProtectedRoute requireActive={false} allowGuest><MaintenancePage /></ProtectedRoute>} />
+        </Route>
 
         {/* Active-user Routes (players, spectators, mods, admins) */}
         <Route path="/" element={<ProtectedRoute allowGuest><Layout><MainPage /></Layout></ProtectedRoute>} />
@@ -142,6 +215,11 @@ const App = () => {
         <Route path="/active-topics" element={<ProtectedRoute allowGuest><Layout><ActiveTopicsPage /></Layout></ProtectedRoute>} />
         <Route path="/new-replies" element={<ProtectedRoute allowGuest><Layout><NewRepliesPage /></Layout></ProtectedRoute>} />
         <Route path="/subscriptions" element={<ProtectedRoute><Layout><SubscriptionsPage /></Layout></ProtectedRoute>} />
+        {/* Designer hub (S10): hired designers (edit_assigned_designs) and
+            design admins (manage_designs); anyone else is bounced home by
+            ProtectedRoute. Inside Layout like every forum page — the hub
+            is part of the forum, not the sandbox shell. */}
+        <Route path="/themes" element={<ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}><Layout><ThemesPage /></Layout></ProtectedRoute>} />
         <Route path="/drafts" element={<ProtectedRoute><Layout><DraftsPage /></Layout></ProtectedRoute>} />
 
         {/* Posting-required Routes (spectators blocked) */}
@@ -150,16 +228,29 @@ const App = () => {
         {/* Admin-only Routes */}
         <Route path="/admin" element={<ProtectedRoute requireAdmin><Layout><AdminPage /></Layout></ProtectedRoute>} />
 
+        {/* Debug: скелетоны (только root-админ). Не в навигации, не индексируется. */}
+        <Route
+          path="/_debug/skeletons"
+          element={
+            <ProtectedRoute requireRootAdmin>
+              <Layout>
+                <SkeletonDebugPage />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>
 
       {/* Mounted OUTSIDE the router, on purpose. A degraded transport is not a
           property of a page: a member reading a topic never opens Notifications,
           but the notification badge in the nav is still quietly ageing on the
           poll. Putting the banner inside a route would have made the warning
           visible only to the members already looking at the affected thing. */}
-      <RealtimeStatusBanner uid={user?.uid} />
+      {!isGatePath && <RealtimeStatusBanner uid={user?.uid} />}
     </>
   );
 };

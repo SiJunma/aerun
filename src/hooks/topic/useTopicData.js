@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { subscribeToTopicStats } from '../../api/forum';
+import { subscribeToTopicStats, fetchTopic } from '../../api/forum';
 import { usePageTitle } from '../../contexts/TitleProvider';
 
 /**
@@ -11,7 +11,7 @@ import { usePageTitle } from '../../contexts/TitleProvider';
  * - Prevents reference cascades when topic data hasn't structurally changed.
  * - Automatically keeps the browser page title synchronized.
  */
-export const useTopicData = (id) => {
+export const useTopicData = (id, viewerUid = null) => {
   const { setPageTitle } = usePageTitle();
   const [topic, setTopic] = useState(null);
   const [topicNotFound, setTopicNotFound] = useState(false);
@@ -126,6 +126,23 @@ export const useTopicData = (id) => {
       }
     };
   }, [id]);
+
+  // One-shot full topic metadata read per topic/viewer change: brings extended
+  // topic settings and caller-scoped access flags (can_edit_special_settings,
+  // viewer_can_post, allowed_posters_users) without bloating the 15s /stats poll.
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    fetchTopic(id)
+      .then((fullTopic) => {
+        if (cancelled || !fullTopic) return;
+        setTopic((prev) => (prev && prev.id === fullTopic.id ? { ...prev, ...fullTopic } : fullTopic));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id, viewerUid]);
 
   // Synchronize document title with topic title
   useEffect(() => {

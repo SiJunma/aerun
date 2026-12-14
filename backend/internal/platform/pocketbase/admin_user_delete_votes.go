@@ -78,6 +78,9 @@ func purgeSinglePostForUserDeletion(txApp core.App, post *core.Record, adminPerf
 	).Bind(dbx.Params{"post": post.Id}).Execute(); err != nil {
 		return internalError("failed to delete votes for user deletion", err)
 	}
+	if err := cleanupReactionsForPost(txApp, post.Id); err != nil {
+		return err
+	}
 	if err := txApp.Delete(post); err != nil {
 		return internalError("failed to delete post for user deletion", err)
 	}
@@ -148,6 +151,10 @@ func purgeUserProfileVotes(txApp core.App, userID string) error {
 		if err := txApp.Delete(vote); err != nil {
 			return internalError("failed to delete received vote for user deletion", err)
 		}
+	}
+
+	if err := cleanupReactionsForUser(txApp, userID); err != nil {
+		return err
 	}
 	return nil
 }

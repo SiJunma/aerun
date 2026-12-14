@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Container, Card, Badge, Button, Row, Col } from 'react-bootstrap';
-import { Bell, BellOff, CheckCheck, UserCheck, Clock, Trash2, X, MessageSquare, TrendingUp, TrendingDown, Quote, AtSign } from 'lucide-react';
+import { TooltipTrigger } from '../components/common/Tooltip';
 import { useAuth } from '../contexts/AuthProvider';
 import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
-import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import {
   subscribeToUserNotifications,
   markNotificationRead,
@@ -12,59 +10,23 @@ import {
   deleteNotification,
   deleteAllUserNotifications
 } from '../api/notifications';
-import { Link } from 'react-router-dom';
-import ForumPagination from '../components/common/ForumPagination';
-import ForumEmptyState from '../components/common/ForumEmptyState';
-import Timestamp from '../components/common/Timestamp';
+import NotificationsToolbar from '../components/notifications/NotificationsToolbar';
+import NotificationsList from '../components/notifications/NotificationsList';
 import { useToast } from '../contexts/ToastProvider';
 import { refreshUnreadCounts } from '../api/dms';
-
-const TYPE_META = {
-  new_registration: {
-    icon: <UserCheck size={18} />,
-    labelKey: 'notifications.types.new_registration',
-    color: 'primary'
-  },
-  topic_reply: {
-    icon: <MessageSquare size={18} />,
-    labelKey: 'notifications.types.topic_reply',
-    color: 'info'
-  },
-  post_quoted: {
-    icon: <Quote size={18} />,
-    labelKey: 'notifications.types.post_quoted',
-    color: 'secondary'
-  },
-  reputation_change: {
-    // Dynamic icon, set in render
-    labelKey: 'notifications.types.reputation_change',
-    color: 'success'
-  },
-  role_change: {
-    icon: <UserCheck size={18} />,
-    labelKey: 'notifications.types.role_change',
-    color: 'warning'
-  },
-  post_mentioned: {
-    icon: <AtSign size={18} />,
-    labelKey: 'notifications.types.post_mentioned',
-    color: 'secondary'
-  },
-  // DMs are signalled only by the DM unread counter on the envelope icon,
-  // never by the notifications feed (Firebase parity: onDmMessageCreated
-  // never wrote to the notifications collection). No 'dm' entry here.
-  POST_MENTIONED: {
-    icon: <AtSign size={18} />,
-    labelKey: 'notifications.types.post_mentioned',
-    color: 'secondary'
-  }
-};
 
 const NotificationsPage = () => {
   const { profile, recordActivity, isRootAdmin } = useAuth();
   const { t } = useI18n();
   const { showToast } = useToast();
   const [deletingId, setDeletingId] = useState(null);
+
+  // True until the notifications subscription delivers its first value.
+  // The list starts as [] and the empty state used to render on that
+  // initial [] — so the "no notifications" banner flashed for a second
+  // on every visit before the real list arrived. The empty state is only
+  // honest after the first delivery.
+  const [isLoadingNotifs, setIsLoadingNotifs] = useState(true);
 
   const [userActive, setUserActive] = useState([]);
   
@@ -79,15 +41,23 @@ const NotificationsPage = () => {
   }, [setPageTitle, t]);
 
   useEffect(() => {
-    if (!profile?.uid) return;
     // Personal notifications (limit 100 newest).
     //
     // There is no second "admin broadcast" subscription. It called the same
     // caller-scoped endpoint with the same account id, so the page was polling
     // the identical resource twice and then rendering the union below — every
     // notification appeared two rows deep for anyone who could moderate.
-    const unsub = subscribeToUserNotifications(profile.uid, (notifs) => {
+    //
+    // No uid guard here on purpose: subscribeToUserNotifications calls the
+    // callback back immediately with [] when there is no uid, which is what
+    // flips the loading state off for that case too.
+    const unsub = subscribeToUserNotifications(profile?.uid, (notifs) => {
       setUserActive(notifs);
+      // The shared resource hands over its cached value immediately when
+      // another page already loaded it, and delivers after the first read
+      // otherwise — either way, this first emission is what the empty
+      // state has been waiting on.
+      setIsLoadingNotifs(false);
     });
     return () => unsub();
   }, [profile?.uid]);
@@ -99,7 +69,9 @@ const NotificationsPage = () => {
     if (n.type === 'topic_reply'       && notifSettings?.topic_reply?.in_app       === false) return false;
     if (n.type === 'post_quoted'       && notifSettings?.post_quoted?.in_app       === false) return false;
     if (isMention                      && notifSettings?.post_quoted?.in_app       === false) return false; // Reuse post_quoted setting for mentions
+    if (n.type === 'post_hide_addressed' && notifSettings?.post_quoted?.in_app     === false) return false;
     if (n.type === 'reputation_change' && notifSettings?.reputation_change?.in_app === false) return false;
+    if (n.type === 'post_reaction'     && notifSettings?.post_reaction?.in_app     === false) return false;
     if (n.type === 'new_registration'  && notifSettings?.new_registration?.in_app  === false) return false;
     return true;
   };
@@ -152,7 +124,7 @@ const NotificationsPage = () => {
 
     // Wait for animation to finish before calling API
     setTimeout(() => {
-      deleteNotification(id, profile?.uid)
+      deleteNotification(id)
         .then(() => {
           // Drop the row locally as well. `archived:true` rows are filtered out
           // of the next read, so without this an archived notification keeps
@@ -223,527 +195,31 @@ const NotificationsPage = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const renderNotification = (n, idx) => {
-    const meta = TYPE_META[n.type];
-    const { payload } = n;
-    const isDeleting = deletingId === n.id;
-    // Reverse numbering: newest (top) gets the highest number
-    const globalIndex = currentSet.length - ((currentPage - 1) * itemsPerPage + idx);
-
-    return (
-      <Card
-        key={n.id}
-        className={`mb-3 notification-card border-1 ${!n.read ? 'unread-notif' : 'read-notif'} shadow-sm ${isDeleting ? 'archiving-exit' : ''}`}
-      >
-        <Card.Body className="py-3 px-4 position-relative">
-          <Row className="align-items-start g-3">
-            <Col xs="auto" className="pt-1 flex-shrink-0">
-              <div 
-                className="d-flex align-items-center justify-content-center text-primary rounded-circle icon-box-small"
-                style={{ width: '40px', height: '40px' }}
-              >
-                {n.type === 'reputation_change' ? (
-                  payload?.value > 0 ? <TrendingUp size={18} className="text-success" /> : <TrendingDown size={18} className="text-danger" />
-                ) : (
-                  meta?.icon ?? <Bell size={18} />
-                )}
-              </div>
-            </Col>
-            <Col>
-              <div className="d-flex align-items-center flex-wrap justify-content-between gap-2 mb-2 line-height-1">
-                <div className="d-flex align-items-center flex-wrap gap-2">
-                  <span className="fw-bold small text-uppercase text-muted" style={{ letterSpacing: '1px', fontSize: '0.65rem' }}>
-                    {n.type === 'topic_reply' ? (
-                      (() => {
-                        const fullText = t('notifications.types.topic_reply', { count: payload.post_count, topic: '|||TOPIC|||' });
-                        const parts = fullText.split('|||TOPIC|||');
-                        return (
-                          <>
-                            {parts[0]}
-                            <Link 
-                              to={`/topic/${payload.topic_id}?post=${payload.last_post_id}`}
-                              className="text-primary text-decoration-none hover-underline"
-                              style={{ textTransform: 'none', letterSpacing: 'normal', fontSize: '0.75rem' }}
-                              onClick={() => !n.read && handleMarkRead(null, n.id)}
-                            >
-                              {payload.topic_title}
-                            </Link>
-                            {parts[1]}
-                          </>
-                        );
-                      })()
-                    ) : (n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED') ? (
-                      (() => {
-                        const typeKey = n.type === 'post_quoted' ? 'post_quoted' : 'post_mentioned';
-                        const fullText = t(`notifications.types.${typeKey}`, { topic: '|||TOPIC|||' });
-                        const parts = fullText.split('|||TOPIC|||');
-                        return (
-                          <>
-                            {parts[0]}
-                            <Link 
-                              to={`/topic/${payload.topic_id}?post=${payload.post_id}`}
-                              className="text-primary text-decoration-none hover-underline"
-                              style={{ textTransform: 'none', letterSpacing: 'normal', fontSize: '0.75rem' }}
-                              onClick={() => !n.read && handleMarkRead(null, n.id)}
-                            >
-                              {payload.topic_title}
-                            </Link>
-                            {parts[1]}
-                          </>
-                        );
-                      })()
-                    ) : n.type === 'reputation_change' && payload?.topic_title ? (
-                      (() => {
-                        const typeLabel = meta?.labelKey ? t(meta.labelKey) : n.type;
-                        return (
-                          <>
-                            {typeLabel} {t('notifications.in_topic')}
-                            <Link 
-                              to={`/topic/${payload.topic_id}?post=${payload.post_id || ''}`}
-                              className="text-decoration-none hover-underline"
-                              style={{ color: 'var(--content-link-color)', textTransform: 'none', letterSpacing: 'normal', fontSize: '0.75rem' }}
-                              onClick={() => !n.read && handleMarkRead(null, n.id)}
-                            >
-                              {payload.topic_title}
-                            </Link>
-                          </>
-                        );
-                      })()
-                    ) : n.type === 'dm' ? (
-                      (() => {
-                        // Deep link to the conversation with the sender. The DM
-                        // routes address a USER, not a conversation, so the
-                        // sender_uid in the payload is what makes this a real jump
-                        // rather than a link that lands on the message list.
-                        //
-                        // Comments in this position must live INSIDE the IIFE: a
-                        // bare // placed directly in JSX children is not a comment
-                        // at all, it becomes literal text in the rendered row.
-                        //
-                        // The phrase comes from the dictionary, not a hardcoded
-                        // ternary, so a third locale needs no change here.
-                        const typeLabel = meta?.labelKey
-                          ? t(meta.labelKey, t('notifications.direct_message'))
-                          : t('notifications.direct_message');
-                        const preview = (payload?.preview || '').trim();
-                        return (
-                          <>
-                            {typeLabel}{' '}
-                            {payload?.sender_uid ? (
-                              <Link
-                                to={`/messages/${payload.sender_uid}`}
-                                className="text-decoration-none hover-underline"
-                                style={{ color: 'var(--content-link-color)', textTransform: 'none', letterSpacing: 'normal', fontSize: '0.75rem' }}
-                                onClick={() => !n.read && handleMarkRead(null, n.id)}
-                              >
-                                {payload?.sender_nickname || payload.sender_uid}
-                              </Link>
-                            ) : (
-                              <span>{payload?.sender_nickname || typeLabel}</span>
-                            )}
-                            {preview && (
-                              <span className="text-muted" style={{ marginLeft: '0.35rem' }}>
-                                «{preview.length > 60 ? `${preview.slice(0, 60)}…` : preview}»
-                              </span>
-                            )}
-                          </>
-                        );
-                      })()
-                    ) : (
-                      (meta?.labelKey ? t(meta.labelKey) : n.type)
-                    )}
-                  </span>
-                  {!n.read && (
-                    <Badge 
-                      pill 
-                      className="text-uppercase px-2 badge-new"
-                    >
-                      {t('notifications.new_badge')}
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="d-flex align-items-center gap-2 gap-md-3 mt-1 mt-md-0 ms-auto flex-shrink-0">
-                  <span className="text-muted small d-flex align-items-center gap-1" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
-                    <Clock size={12} />
-                    <Timestamp date={n.created_at} />
-                  </span>
-                  
-                  <Button 
-                    variant="link" 
-                    className="p-0 text-muted archive-btn d-flex align-items-center"
-                    onClick={(e) => handleDelete(e, n.id)}
-                    title={t('notifications.delete', 'Удалить')}
-                  >
-                    <X size={18} />
-                  </Button>
-                </div>
-              </div>
-
-              {n.type === 'new_registration' && payload && (
-                <div className="ps-0 ps-md-1">
-                  <div className="mb-2 d-flex align-items-baseline gap-2">
-                    <span className="fw-bold fs-5">{payload.nickname}</span>
-                    {isRootAdmin && payload.email && (
-                      <span className="text-muted small">{payload.email}</span>
-                    )}
-                  </div>
-                  {payload.admin_message && (
-                    <div
-                      className="mt-2 p-3 rounded-3 small message-preview-box"
-                      style={{ 
-                        whiteSpace: 'pre-wrap', 
-                        wordBreak: 'break-word',
-                        lineHeight: '1.5'
-                      }}
-                    >
-                      {payload.admin_message}
-                    </div>
-                  )}
-                  <div className="mt-3 d-flex align-items-center">
-                    <Link 
-                      to="/admin?tab=users" 
-                      className="text-decoration-none small fw-bold text-primary"
-                      onClick={() => !n.read && handleMarkRead(null, n.id)}
-                    >
-                      {t('notifications.manage_users')}
-                    </Link>
-
-                    {!n.read && (
-                      <Button 
-                        variant="link" 
-                        size="sm" 
-                        className="p-0 ms-auto text-decoration-none small fw-bold text-muted transition-all d-flex align-items-center"
-                        onClick={(e) => handleMarkRead(e, n.id)}
-                      >
-                        <CheckCheck size={14} className="me-1" />
-                        {t('notifications.mark_as_read')}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {n.type === 'topic_reply' && payload && (
-                <div className="ps-0 ps-md-1">
-                  <div className="mt-3 d-flex align-items-center">
-                    <Link 
-                      to={`/topic/${payload.topic_id}?post=${payload.first_post_id}`} 
-                      className="text-decoration-none small fw-bold text-primary"
-                      onClick={() => !n.read && handleMarkRead(null, n.id)}
-                    >
-                      {t('notifications.go_to_message')}
-                    </Link>
-
-                    {!n.read && (
-                      <Button 
-                        variant="link" 
-                        size="sm" 
-                        className="p-0 ms-auto text-decoration-none small fw-bold text-muted transition-all d-flex align-items-center"
-                        onClick={(e) => handleMarkRead(e, n.id)}
-                      >
-                        <CheckCheck size={14} className="me-1" />
-                        {t('notifications.mark_as_read')}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {(n.type === 'post_quoted' || n.type === 'post_mentioned' || n.type === 'POST_MENTIONED') && payload && (
-                <div className="ps-0 ps-md-1">
-                  <div className="mt-3 d-flex align-items-center">
-                    <Link 
-                      to={`/topic/${payload.topic_id}?post=${payload.post_id}`} 
-                      className="text-decoration-none small fw-bold text-primary"
-                      onClick={() => !n.read && handleMarkRead(null, n.id)}
-                    >
-                      {t('notifications.go_to_message')}
-                    </Link>
-
-                    {!n.read && (
-                      <Button 
-                        variant="link" 
-                        size="sm" 
-                        className="p-0 ms-auto text-decoration-none small fw-bold text-muted transition-all d-flex align-items-center"
-                        onClick={(e) => handleMarkRead(e, n.id)}
-                      >
-                        <CheckCheck size={14} className="me-1" />
-                        {t('notifications.mark_as_read')}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {n.type === 'role_change' && payload && (
-                <div className="ps-0 ps-md-1">
-                  <div className="mt-2 text-muted small">
-                    {t('notifications.role_changed_to', { role: payload.new_role_name || payload.new_role }).replace('{role}', payload.new_role_name || payload.new_role)}
-                  </div>
-                  <div className="mt-3 d-flex align-items-center">
-                    <Link
-                      to={`/profile/${profile?.uid}`}
-                      className="text-decoration-none small fw-bold text-primary"
-                      onClick={() => !n.read && handleMarkRead(null, n.id)}
-                    >
-                      {t('notifications.view_profile')}
-                    </Link>
-
-                    {!n.read && (
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="p-0 ms-auto text-decoration-none small fw-bold text-muted transition-all d-flex align-items-center"
-                        onClick={(e) => handleMarkRead(e, n.id)}
-                      >
-                        <CheckCheck size={14} className="me-1" />
-                        {t('notifications.mark_as_read')}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {n.type === 'reputation_change' && payload && (
-                <div className="ps-0 ps-md-1">
-                  <div className="mt-2 text-muted small">
-                    {t(payload.value > 0 ? 'notifications.reputation_increased' : 'notifications.reputation_decreased', { user: payload.voter_nickname }).replace('{user}', payload.voter_nickname)}
-                  </div>
-                  {payload.comment && (
-                    <div
-                      className="mt-2 p-3 rounded-3 small message-preview-box"
-                      style={{ 
-                        whiteSpace: 'pre-wrap', 
-                        wordBreak: 'break-word',
-                        lineHeight: '1.5'
-                      }}
-                    >
-                      {payload.comment}
-                    </div>
-                  )}
-                  <div className="mt-3 d-flex align-items-center">
-                    {payload.post_id ? (
-                      <Link 
-                        to={`/topic/${payload.topic_id}?post=${payload.post_id}`} 
-                        className="text-decoration-none small fw-bold text-primary"
-                        onClick={() => !n.read && handleMarkRead(null, n.id)}
-                      >
-                        {payload.topic_title ? `${t('notifications.view_post')} → ${payload.topic_title}` : t('notifications.view_post')}
-                      </Link>
-                    ) : (
-                      <Link 
-                        to={`/profile/${profile?.uid}`} 
-                        className="text-decoration-none small fw-bold text-primary"
-                        onClick={() => !n.read && handleMarkRead(null, n.id)}
-                      >
-                        {t('notifications.view_profile')}
-                      </Link>
-                    )}
-
-                    {!n.read && (
-                      <Button 
-                        variant="link" 
-                        size="sm" 
-                        className="p-0 ms-auto text-decoration-none small fw-bold text-muted transition-all d-flex align-items-center"
-                        onClick={(e) => handleMarkRead(e, n.id)}
-                      >
-                        <CheckCheck size={14} className="me-1" />
-                        {t('notifications.mark_as_read')}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </Col>
-          </Row>
-
-          {/* Global index in the absolute bottom-left corner of the card body */}
-          <div 
-            className="position-absolute fw-bold" 
-            style={{ fontSize: '0.8rem', bottom: '5px', left: '7px', color: '#6c757d' }}
-          >
-            #{globalIndex}
-          </div>
-        </Card.Body>
-      </Card>
-    );
-  };
 
   return (
-    <Container className="py-5" style={{ maxWidth: '800px' }}>
-      <ForumBreadcrumbs 
-        items={[{ label: t('notifications.title'), active: true }]} 
+    <main id="notifications-page" className="notifications-page">
+      <NotificationsToolbar
+        unreadCount={unreadCount}
+        hasNotifications={activeNotifs.length > 0}
+        onMarkAllRead={handleMarkAllRead}
+        onDeleteAll={handleDeleteAll}
       />
-      <style>
-        {`
-          .notification-card {
-            background-color: var(--card-bg) !important;
-            border: 1px solid var(--border-color) !important;
-            transition: all 0.3s ease;
-            max-height: 500px;
-            overflow: hidden;
-            border-left: 4px solid transparent !important;
-          }
-          .notification-card.unread-notif {
-            border-left: 2px solid var(--primary-color) !important;
-            border-top-left-radius: 4px !important;
-            border-bottom-left-radius: 4px !important;
-            background-color: var(--card-bg) !important;
-          }
-          .notification-card.read-notif {
-            opacity: 1;
-            border-left: 2px solid transparent !important;
-          }
-          .notification-card.read-notif .card-body {
-            color: var(--secondary-color);
-          }
-          .notification-card:hover {
-            border-color: rgba(var(--primary-rgb), 0.3) !important;
-            transform: translateY(-1px);
-          }
-          .archive-btn:hover {
-            color: var(--bs-danger) !important;
-          }
-          .archiving-exit {
-            transform: translateX(30px);
-            opacity: 0;
-            max-height: 0;
-            margin-bottom: 0 !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-            pointer-events: none;
-          }
-          .badge-new {
-            font-size: 0.6rem;
-            background-color: var(--badge-bg, var(--primary-color)) !important;
-            color: var(--badge-text, #ffffff) !important;
-            border: 1px solid var(--badge-bg, var(--primary-color)) !important;
-            opacity: 1;
-          }
 
-          .icon-box {
-            background-color: #f1f5f9 !important;
-            border: 1px solid var(--border-color) !important;
-            padding: 12px;
-            border-radius: 12px;
-            color: #0f172a;
-            opacity: 1;
-            transition: transform 0.2s ease;
-          }
-          [data-theme='dark'] .icon-box {
-            background-color: #2d3d5a !important;
-            color: #f8fafc;
-          }
-          [data-theme='neutral'] .icon-box {
-            background-color: #e0dbca !important;
-            color: #433422;
-            border-color: rgba(67, 52, 34, 0.2) !important;
-          }
-          .icon-box-small {
-            background-color: #f8f9fa !important;
-            border: 1px solid var(--border-color) !important;
-          }
-          [data-theme='dark'] .icon-box-small {
-            background-color: #2d3d5a !important;
-          }
-          [data-theme='neutral'] .icon-box-small {
-            background-color: #e0dbca !important;
-            border-color: rgba(67, 52, 34, 0.15) !important;
-          }
-          .message-preview-box {
-            background-color: #f8f9fa !important;
-            border: 1px solid var(--border-color) !important;
-            color: var(--text-color) !important;
-          }
-          [data-theme='dark'] .message-preview-box {
-            background-color: #1a2333 !important;
-            border-color: rgba(255, 255, 255, 0.1) !important;
-          }
-          [data-theme='neutral'] .message-preview-box {
-            background-color: #e8e4d8 !important;
-            border-color: rgba(67, 52, 34, 0.12) !important;
-          }
-          .icon-box:hover {
-            opacity: 1;
-          }
-        `}
-      </style>
-
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <div className="d-flex align-items-center gap-3">
-          <div className="icon-box">
-            <Bell size={28} />
-          </div>
-          <div>
-            <h2 className="mb-0 fw-bold d-flex align-items-center gap-2">
-              {t('notifications.title')}
-              {unreadCount > 0 && (
-                <Badge pill bg="primary" style={{ fontSize: '0.85rem' }}>
-                  {unreadCount}
-                </Badge>
-              )}
-            </h2>
-          </div>
-        </div>
-        <div className="d-flex gap-2 ms-auto">
-          {unreadCount > 0 && (
-            <Button 
-              variant="outline-primary" 
-              size="sm" 
-              onClick={handleMarkAllRead} 
-              className="d-flex align-items-center gap-2 px-3 rounded-pill"
-            >
-              <CheckCheck size={14} />
-              {t('notifications.mark_all_read', 'Прочитать все')}
-            </Button>
-          )}
-          {activeNotifs.length > 0 && (
-            <Button 
-              variant="outline-danger" 
-              size="sm" 
-              onClick={handleDeleteAll} 
-              className="d-flex align-items-center gap-2 px-3 rounded-pill"
-            >
-              <Trash2 size={14} />
-              {t('notifications.delete_all', 'Очистить все')}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {currentSet.length > 0 && totalPages > 1 && (
-        <div className="d-flex justify-content-end mb-3">
-          <ForumPagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={handlePageChange}
-          />
-        </div>
-      )}
-
-      {currentSet.length === 0 ? (
-        <ForumEmptyState
-          icon={BellOff}
-          title={t('notifications.no_notifications')}
-          description={t('notifications.we_will_notify')}
-        />
-      ) : (
-        <>
-          <div className="notifications-list mb-4">
-            {currentItems.map((n, idx) => renderNotification(n, idx))}
-          </div>
-          
-          {totalPages > 1 && (
-            <div className="d-flex justify-content-center mt-5 mb-4">
-              <ForumPagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={handlePageChange}
-                centered
-              />
-            </div>
-          )}
-        </>
-      )}
-
-    </Container>
+      <NotificationsList
+        loading={isLoadingNotifs}
+        notifications={currentSet}
+        currentItems={currentItems}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        itemsPerPage={itemsPerPage}
+        deletingId={deletingId}
+        isRootAdmin={isRootAdmin}
+        currentUserId={profile?.uid}
+        onMarkRead={handleMarkRead}
+        onDelete={handleDelete}
+        onPageChange={handlePageChange}
+      />
+    </main>
   );
 };
 

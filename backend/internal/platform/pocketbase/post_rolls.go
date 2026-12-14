@@ -157,3 +157,29 @@ func redactPostRolls(payloads []map[string]any, acc AccessContext) {
 		}
 	}
 }
+
+// ensureForumDiceAllowed verifies that unrolled `[dice=...]` tags are permitted
+// under the forum's global `enable_dice` toggle and (when inside a category)
+// the caller's `use_dice` category/role permission.
+func ensureForumDiceAllowed(app core.App, acc AccessContext, categoryID, content string) error {
+	if !forum.HasDiceTags(content) {
+		return nil
+	}
+	if !loadForumSettings(app).EnableDice {
+		return forbiddenError("dice rolls are disabled on this forum")
+	}
+	if categoryID != "" {
+		allowed, err := categoryWriteAllowed(app, acc, categoryID, auth.PermUseDice)
+		if err != nil {
+			return internalError("failed to resolve dice permission", err)
+		}
+		if !allowed {
+			return forbiddenError("you cannot roll dice in this category")
+		}
+		return nil
+	}
+	if !auth.Has(acc.Permissions, auth.PermUseDice) {
+		return forbiddenError("you cannot roll dice")
+	}
+	return nil
+}

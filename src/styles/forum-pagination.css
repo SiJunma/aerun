@@ -39,6 +39,16 @@
   margin-top: 1rem;
 }
 
+/* Category card footer: the pager sits INSIDE the list card, so instead
+   of the list-page margins it carries the card divider and inner padding
+   (the old .forum-view-pagination wrapper). Placement delta only. */
+.forum-pagination-view--card {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 1rem;
+  border-top: 1px solid var(--forum-view-card-border);
+}
+
 /* Topic View only changes alignment inside the header row. */
 .forum-pagination-topic {
   flex: 0 0 auto;
@@ -105,6 +115,14 @@
   background: transparent;
 }
 
+/* Disabled First/Last were Bootstrap <a> elements: pointer cursor, click
+   changed nothing. The native span keeps that affordance; a disabled
+   <button> would report the default cursor instead. */
+.forum-pagination .page-item.first.disabled .page-link,
+.forum-pagination .page-item.last.disabled .page-link {
+  cursor: pointer;
+}
+
 .forum-pagination .page-item.disabled:not(.prev):not(.next):not(.first):not(.last) .page-link {
   border: none;
   background: transparent;
@@ -113,6 +131,22 @@
   font-size: 1rem;
   cursor: default;
   min-width: 1.5rem;
+}
+
+/* Screen-reader-only labels (First/More/Last/(current)): was the
+   Bootstrap `visually-hidden` utility, whose rule lived in
+   bootstrap.min.css — at Sprint J the labels would have painted
+   on screen silently. Own rule now (same shape as .ui-sr-only). */
+.forum-pagination__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 576px) {

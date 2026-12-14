@@ -1,0 +1,141 @@
+/* Offsite cloud destinations (PLAN_Admin_Backups.md phase 6).
+ *
+ * Neutral base first: every control is a shared .ui-* class; this file
+ * holds ONLY the backup-cloud delta (card/list/detail geometry), in
+ * the same spirit as BackupsTab.css. No copied base rules, colours
+ * from theme tokens only, fonts >= 14px. The detail surface mirrors
+ * .designs-detail (DesignsTab.css): a card on the place of the list,
+ * never a modal. */
+
+.backup-cloud-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.backup-cloud-tab > * {
+  min-width: 0;
+}
+
+.backup-cloud-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Delta over .ui-card: destination row, main block left, actions right. */
+.backup-cloud-card {
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  min-width: 0;
+}
+
+.backup-cloud-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+/* Delta over .ui-btn.ui-btn--link: the card title is a heading-size
+   button, left-aligned, never truncated away. */
+.ui-btn.backup-cloud-card__title {
+  justify-content: flex-start;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.backup-cloud-status {
+  overflow-wrap: anywhere;
+}
+
+.backup-cloud-list__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* "Add cloud" split: the button owns the plus icon; the provider menu
+   drops from it (position only — the surface is the shared .ui-card). */
+.backup-cloud-add {
+  position: relative;
+}
+
+.backup-cloud-add__menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 13rem;
+  padding: 0.35rem;
+}
+
+.ui-btn.backup-cloud-add__item {
+  justify-content: flex-start;
+  padding: 0.5rem 0.75rem;
+  font-size: 14px;
+  color: var(--text-color);
+  text-align: left;
+}
+
+/* Detail surface: same rhythm as .designs-detail. */
+.backup-cloud-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.backup-cloud-detail__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.backup-cloud-detail__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.backup-cloud-instructions {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.backup-cloud-redirect {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Delta over .ui-card__body: footer action row, try-actions on the
+   left (mirror of .designs-detail__actions / __try). */
+.backup-cloud-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.backup-cloud-detail__try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-right: auto;
+}

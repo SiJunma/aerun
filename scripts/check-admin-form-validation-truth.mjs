@@ -17,7 +17,7 @@ const groupTitleFilled = (f) => Boolean(trimmed(f?.title?.en) || trimmed(f?.titl
 const catTitleFilled = (f) => Boolean(trimmed(f?.title?.en) || trimmed(f?.title?.ru));
 const catGroupChosen = (f) => Boolean(f?.group_id);
 const catDescTooLong = (f) =>
-  trimmed(f?.description?.en).length + trimmed(f?.description?.ru).length > 1024;
+  trimmed(f?.description?.en).length > 1024 || trimmed(f?.description?.ru).length > 1024;
 
 const form = (title, over = {}) => ({
   title: { en: '', ru: '', ...title },
@@ -53,14 +53,17 @@ assert.equal(catGroupChosen(form({}, { group_id: 'g1' })), true, 'a chosen group
 assert.equal(catGroupChosen(form({}, { group_id: '' })), false, 'the empty sentinel must NOT satisfy it');
 assert.equal(catGroupChosen(form({}, { group_id: 'unassigned' })), true, 'the UI sentinel is a non-empty id here');
 
-// ── description length: measured over BOTH languages ─────────────────────────
+// ── description length: PER LANGUAGE, exactly as the server checks it ────────
+// (category_commands.go: len(en) > 1024 || len(ru) > 1024). Summing the two
+// languages condemned legal bilingual descriptions (owner, 2026-12-11).
 const longDesc = (n) => 'x'.repeat(n);
 assert.equal(catDescTooLong(form({}, { description: { en: longDesc(1024), ru: '' } })), false, '1024 exactly is allowed (server: > 1024 fails)');
-assert.equal(catDescTooLong(form({}, { description: { en: longDesc(1025), ru: '' } })), true, '1025 must fail');
+assert.equal(catDescTooLong(form({}, { description: { en: longDesc(1025), ru: '' } })), true, '1025 in EN must fail');
+assert.equal(catDescTooLong(form({}, { description: { en: '', ru: longDesc(1025) } })), true, '1025 in RU must fail');
 assert.equal(
   catDescTooLong(form({}, { description: { en: longDesc(600), ru: longDesc(500) } })),
-  true,
-  'the two languages add up — each alone is legal'
+  false,
+  '1100 across both languages is legal — the limit is per language'
 );
 
 console.log('admin form validity truth table OK — trim, either-language, sentinel and length boundaries all hold');

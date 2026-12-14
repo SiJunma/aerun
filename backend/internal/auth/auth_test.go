@@ -59,22 +59,44 @@ func TestRoleSpecsAreRankedAndConsistent(t *testing.T) {
 func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 	all := AllPermissions()
 
-	for _, role := range []Role{RoleRoot, RoleAdmin} {
-		got := DefaultPermissions(role)
-		if len(got) != len(all) {
-			t.Fatalf("%s must hold every permission, got %d of %d", role, len(got), len(all))
+	gotRoot := DefaultPermissions(RoleRoot)
+	if len(gotRoot) != len(all) {
+		t.Fatalf("%s must hold every permission, got %d of %d", RoleRoot, len(gotRoot), len(all))
+	}
+	for _, perm := range all {
+		if !Has(gotRoot, perm) {
+			t.Fatalf("%s is missing %q", RoleRoot, perm)
 		}
-		for _, perm := range all {
-			if !Has(got, perm) {
-				t.Fatalf("%s is missing %q", role, perm)
-			}
+	}
+
+	gotAdmin := DefaultPermissions(RoleAdmin)
+	// Two keys are reserved to the chief admin by default: view_raw_ip and
+	// edit_assigned_designs (the hired-designer right is handed out per
+	// custom role, never inherited by the administrator role — S9).
+	// manage_profile_fields is NOT reserved — administrators hold it by
+	// default (owner ruling, superseding CONCEPT §11.4's root-only default).
+	if len(gotAdmin) != len(all)-2 {
+		t.Fatalf("%s must hold every permission except view_raw_ip and edit_assigned_designs, got %d of %d", RoleAdmin, len(gotAdmin), len(all)-2)
+	}
+	if Has(gotAdmin, PermViewRawIP) {
+		t.Fatalf("%s must NOT hold %q by default", RoleAdmin, PermViewRawIP)
+	}
+	if Has(gotAdmin, PermEditAssignedDesigns) {
+		t.Fatalf("%s must NOT hold %q by default", RoleAdmin, PermEditAssignedDesigns)
+	}
+	if !Has(gotAdmin, PermManageProfileFields) {
+		t.Fatalf("%s must hold %q by default", RoleAdmin, PermManageProfileFields)
+	}
+	for _, perm := range all {
+		if perm != PermViewRawIP && perm != PermEditAssignedDesigns && !Has(gotAdmin, perm) {
+			t.Fatalf("%s is missing %q", RoleAdmin, perm)
 		}
 	}
 
 	// player: general + features + self-edit, no moderation or staff keys.
 	player := DefaultPermissions(RolePlayer)
 	for _, perm := range []Permission{
-		PermViewForum, PermPostReply, PermCreateTopic, PermUseReputation,
+		PermViewForum, PermPostReply, PermCreateTopic, PermUseReactions, PermUseReputation,
 		PermEditSelfReputation, PermDeleteSelfReputation,
 		PermUseMasks, PermCreateSelfMask, PermDeleteSelfMask, PermUseDice,
 		PermUseDirectMessages, PermEditSelfNickname,
@@ -120,6 +142,7 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 		// moderator is for.
 		PermUseDirectMessages,
 		// The staff half of the reputation split.
+		PermUseReactions,
 		PermDeleteOthersReputation, PermEditSelfReputation, PermDeleteSelfReputation,
 	} {
 		if !Has(moderator, perm) {
@@ -141,10 +164,12 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 		t.Fatal("moderator must not hold edit_others_reputation by default")
 	}
 
-	// spectator and guest: read-only access to the public forum.
-	if got := DefaultPermissions(RoleSpectator); len(got) != 1 || got[0] != PermViewForum {
-		t.Fatalf("spectator must hold exactly view_forum, got %v", got)
+	// spectator: read-only access to the public forum plus post reactions.
+	spectator := DefaultPermissions(RoleSpectator)
+	if len(spectator) != 2 || !Has(spectator, PermViewForum) || !Has(spectator, PermUseReactions) {
+		t.Fatalf("spectator must hold view_forum and use_reactions, got %v", spectator)
 	}
+	// guest: read-only access to the public forum.
 	if got := DefaultPermissions(RoleGuest); len(got) != 1 || got[0] != PermViewForum {
 		t.Fatalf("guest must hold exactly view_forum, got %v", got)
 	}
@@ -177,7 +202,7 @@ func TestEffectivePermissionsNarrowedByStatus(t *testing.T) {
 		t.Fatal("pending users keep edit_self_profile — the profile form must save")
 	}
 	for _, perm := range []Permission{
-		PermPostReply, PermCreateTopic, PermUseReputation,
+		PermPostReply, PermCreateTopic, PermUseReputation, PermUseReactions,
 	} {
 		if Has(playerPending, perm) {
 			t.Fatalf("pending users must lose %q", perm)

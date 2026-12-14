@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CloudOff } from 'lucide-react';
 import { notificationsResource } from '../../api/rtdb-notifications';
 import { useI18n } from '../../contexts/I18nProvider';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 /**
  * Says out loud when the forum has fallen back to polling.
@@ -23,30 +24,31 @@ import { useI18n } from '../../contexts/I18nProvider';
  * clause excludes them), so they are permanently on polling, and a banner that
  * cries wolf to every signed-out visitor is noise rather than a warning.
  */
-const RealtimeStatusBanner = ({ uid }) => {
+const RealtimeStatusBanner = ({ uid, forcedDegraded = false }) => {
   const { t } = useI18n();
+  const sandboxOptOut = useSandboxOptOut();
   const [degraded, setDegraded] = useState(false);
 
   useEffect(() => {
     // uid отсутствует — состояние уже false по умолчанию, сбрасывать не нужно.
-    if (!uid) {
+    if (!uid || sandboxOptOut) {
       return;
     }
     const resource = notificationsResource(uid);
     return resource.onTransportChange((transport) => {
       setDegraded(transport === 'polling');
     });
-  }, [uid]);
+  }, [uid, sandboxOptOut]);
 
-  if (!degraded) return null;
+  if (!forcedDegraded && !degraded) return null;
 
   return (
     <div
-      className="d-flex align-items-center justify-content-center gap-2 py-1 px-3 small text-muted"
+      className="realtime-status-banner"
       role="status"
       aria-live="polite"
     >
-      <CloudOff size={13} className="flex-shrink-0" />
+      <CloudOff size={13} className="realtime-status-banner__icon" />
       {/* "Updates may be delayed" rather than "realtime is broken": the member is
           being told the thing they will notice, which is that a reply might not
           appear instantly — not the name of a transport they did not ask for. */}

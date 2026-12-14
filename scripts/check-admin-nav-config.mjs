@@ -33,7 +33,14 @@
 //   5. every label the tree names exists in the dictionary, in BOTH
 //      languages, because a missing key renders the raw key path;
 //   6. the themeable DOM contract the sidebar promises is really there
-//      (`#admin-sidebar`, `data-tab`, `data-group`, the state classes).
+//      (`#admin-sidebar`, `data-tab`, `data-group`, the state classes);
+//   7. every section the navigation offers is one the page lets the viewer
+//      OPEN: the access switch and the redirect fallback list in AdminPage
+//      must name it, or the section bounces straight back to the previous
+//      tab — the sidebar shows it, the page renders it, and still nobody
+//      can get in (this is how the visits tab and then the assets tab
+//      broke: the tree, the render branch and the TABS list below were all
+//      updated, and the two guard lists were not).
 //
 // Run: node scripts/check-admin-nav-config.mjs
 import { readFileSync } from 'node:fs';
@@ -56,7 +63,7 @@ const adminPageSource = read('../src/pages/AdminPage.jsx');
 const failures = [];
 const fail = (message) => failures.push(message);
 
-const TABS = ['settings', 'designs', 'users', 'roles', 'categories', 'audit'];
+const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'smiles', 'visits', 'backups', 'audit'];
 const allPaths = collectVisibleTabPaths(ADMIN_NAV_GROUPS);
 
 // -- 1. Every permission named by the tree really exists ---------------------
@@ -75,6 +82,29 @@ for (const group of ADMIN_NAV_GROUPS) {
           'in src/constants/permissions.js - nobody could ever open it'
         );
       }
+    }
+    // A third-level tab is filtered by its own rights, so its permissions
+    // need the same existence check as a section's.
+    for (const child of item.children || []) {
+      for (const permission of child.anyOf || []) {
+        if (!knownPermissions.has(permission)) {
+          fail(
+            `the "${child.id}" sub-tab names the permission "${permission}", which does not exist ` +
+            'in src/constants/permissions.js - nobody could ever open it'
+          );
+        }
+      }
+    }
+  }
+}
+
+// A `?sub=` value must mean one child per section: two children sharing a
+// sub would make the URL ambiguous.
+for (const group of ADMIN_NAV_GROUPS) {
+  for (const item of group.children) {
+    const subs = (item.children || []).map((child) => child.sub);
+    if (new Set(subs).size !== subs.length) {
+      fail(`the "${item.id}" section names the same ?sub= value twice`);
     }
   }
 }
@@ -104,6 +134,36 @@ if (onlyCategories.length !== 1 || onlyCategories[0].id !== 'forumContent') {
 }
 if (collectVisibleTabPaths(onlyCategories).join() !== 'categories') {
   fail('a viewer who may only manage categories must see exactly the categories section');
+}
+
+// A third-level tab is filtered by its own rights, independently of its
+// section: a viewer who may manage reactions but not the forum sees the
+// smiles section with only the Reactions child, and vice versa.
+const onlyReactions = filterNavByPermissions(
+  ADMIN_NAV_GROUPS,
+  (permission) => permission === PERMISSIONS.MANAGE_REACTIONS
+);
+const smilesOnlyReactions = onlyReactions
+  .flatMap((g) => g.children)
+  .find((item) => item.path === 'smiles');
+if (!smilesOnlyReactions || smilesOnlyReactions.children?.map((c) => c.sub).join() !== 'reactions') {
+  fail('a viewer who may only manage reactions must see the smiles section with only the Reactions sub-tab');
+}
+const onlyForum = filterNavByPermissions(
+  ADMIN_NAV_GROUPS,
+  (permission) => permission === PERMISSIONS.MANAGE_FORUM
+);
+const smilesOnlyForum = onlyForum
+  .flatMap((g) => g.children)
+  .find((item) => item.path === 'smiles');
+if (!smilesOnlyForum || smilesOnlyForum.children?.map((c) => c.sub).join() !== 'smiles') {
+  fail('a viewer who may only manage the forum must see the smiles section with only the Stickers sub-tab');
+}
+const settingsOnlyForum = onlyForum
+  .flatMap((g) => g.children)
+  .find((item) => item.path === 'settings');
+if (!settingsOnlyForum || settingsOnlyForum.children?.length !== 6) {
+  fail('a viewer who may manage the forum must see all six Settings sub-tabs');
 }
 
 // -- 3. The users section keeps its three rights, one at a time --------------
@@ -166,7 +226,39 @@ if (findGroupForTab(ADMIN_NAV_GROUPS, 'nonexistent') !== null) {
   fail('an unknown section must not be attributed to a group');
 }
 
-// -- 5. Every label exists, in both languages --------------------------------
+// -- 5. Every section is one the page lets the viewer open -----------------
+//
+// The navigation tree decides which sections the sidebar DRAWS; two more
+// lists in AdminPage decide which sections the viewer may OPEN. The first
+// is the access switch (`canAccessTab`): a section with no case falls into
+// `default: return false`, so the redirect below fires the moment the tab
+// is clicked and the viewer lands back on the previous tab. The second is
+// the redirect's own fallback list: a section missing from it can never be
+// landed on, even when the viewer holds the right permission.
+
+for (const path of TABS) {
+  if (!adminPageSource.includes(`case '${path}':`)) {
+    fail(`canAccessTab has no case for the section "${path}" - clicking it bounces back to the previous tab`);
+  }
+}
+const fallbackMatch = adminPageSource.match(/const tabs = \[([^\]]+)\]/);
+if (!fallbackMatch) {
+  fail('the redirect fallback list (const tabs = [...]) is missing from AdminPage.jsx');
+} else {
+  const fallbackTabs = [...fallbackMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const path of TABS) {
+    if (!fallbackTabs.includes(path)) {
+      fail(`the redirect fallback list has no "${path}" - the section can never be landed on`);
+    }
+  }
+  for (const path of fallbackTabs) {
+    if (!TABS.includes(path)) {
+      fail(`the redirect fallback list names "${path}", which the navigation does not offer`);
+    }
+  }
+}
+
+// -- 6. Every label exists, in both languages --------------------------------
 //
 // A missing key renders the key path itself ("admin.nav.forumContent"), so
 // the defect is visible but easy to miss in review - and the other language
@@ -175,6 +267,9 @@ if (findGroupForTab(ADMIN_NAV_GROUPS, 'nonexistent') !== null) {
 const labelPaths = [
   ...ADMIN_NAV_GROUPS.map((group) => group.title),
   ...ADMIN_NAV_GROUPS.flatMap((group) => group.children.map((item) => item.title)),
+  ...ADMIN_NAV_GROUPS.flatMap((group) =>
+    group.children.flatMap((item) => (item.children || []).map((child) => child.title))
+  ),
 ];
 for (const key of labelPaths) {
   for (const language of ['en', 'ru']) {
@@ -187,7 +282,7 @@ for (const key of labelPaths) {
   }
 }
 
-// -- 6. The themeable DOM contract is really there ----------------------------
+// -- 7. The themeable DOM contract is really there ----------------------------
 //
 // A custom design is written against these names (see
 // markdowns/TODO_THEMEABLE_SPRINT_PLAN.md). A theme that targets
@@ -199,21 +294,24 @@ for (const [snippet, what] of [
   ['data-group={group.id}', 'a group must be marked with its data-group'],
   ['is-active', 'the open section must be marked with the is-active state class'],
   ['is-collapsed', 'a folded group must be marked with the is-collapsed state class'],
-  ['admin-sidebar--collapsed', 'collapsed sidebar state class must be present'],
-  ['admin-sidebar--expanded', 'expanded sidebar state class must be present'],
-  ['admin-sidebar__header', 'sidebar header class must be present'],
-  ['admin-sidebar__title', 'sidebar title class must be present'],
-  ['admin-sidebar__toggle-btn', 'sidebar toggle button class must be present'],
-  ['admin-sidebar__nav', 'sidebar nav class must be present'],
-  ['admin-sidebar__group', 'sidebar group class must be present'],
-  ['admin-sidebar__group-header', 'sidebar group header class must be present'],
-  ['admin-sidebar__group-chevron', 'sidebar group chevron class must be present'],
-  ['admin-sidebar__group-items', 'sidebar group items class must be present'],
-  ['admin-nav-item', 'nav item class must be present'],
-  ['admin-nav-item--active', 'nav item active modifier must be present'],
-  ['admin-nav-item__icon', 'nav item icon container class must be present'],
-  ['admin-nav-item__label', 'nav item label class must be present'],
-  ['admin-offcanvas', 'mobile offcanvas class must be present'],
+  ['ui-sidebar--collapsed', 'collapsed sidebar state class must be present'],
+  ['ui-sidebar--expanded', 'expanded sidebar state class must be present'],
+  ['ui-sidebar__header', 'sidebar header class must be present'],
+  ['ui-sidebar__title', 'sidebar title class must be present'],
+  ['ui-sidebar__toggle-btn', 'sidebar toggle button class must be present'],
+  ['ui-sidebar__nav', 'sidebar nav class must be present'],
+  ['ui-sidebar__group', 'sidebar group class must be present'],
+  ['ui-sidebar__group-header', 'sidebar group header class must be present'],
+  ['ui-sidebar__group-chevron', 'sidebar group chevron class must be present'],
+  ['ui-sidebar__group-items', 'sidebar group items class must be present'],
+  ['ui-nav-item', 'nav item class must be present'],
+  ['ui-nav-item--active', 'nav item active modifier must be present'],
+  ['ui-nav-item__icon', 'nav item icon container class must be present'],
+  ['ui-nav-item__label', 'nav item label class must be present'],
+  ['ui-subnav', 'third-level nav container class must be present'],
+  ['ui-subnav__item', 'third-level nav item class must be present'],
+  ['data-subtab={child.sub}', 'a third-level tab must be marked with its data-subtab'],
+  ['ui-offcanvas', 'mobile offcanvas class must be present'],
 ]) {
   if (!sidebarSource.includes(snippet)) {
     fail(`${what} (expected "${snippet}" in AdminSidebar.jsx)`);
@@ -223,10 +321,10 @@ for (const [snippet, what] of [
 // Layout hooks on the page
 for (const [snippet, what] of [
   ['id="admin-page"', 'the page layout must carry id="admin-page"'],
-  ['admin-dashboard-layout', 'admin-dashboard-layout container class must be present'],
-  ['admin-dashboard-content', 'admin-dashboard-content column class must be present'],
-  ['admin-dashboard-body', 'admin-dashboard-body container class must be present'],
-  ['admin-mobile-toggle-bar', 'admin-mobile-toggle-bar class must be present'],
+  ['ui-dashboard-layout', 'ui-dashboard-layout container class must be present'],
+  ['ui-dashboard-content', 'ui-dashboard-content column class must be present'],
+  ['ui-dashboard-body', 'ui-dashboard-body container class must be present'],
+  ['ui-mobile-toggle-bar', 'ui-mobile-toggle-bar class must be present'],
 ]) {
   if (!adminPageSource.includes(snippet)) {
     fail(`${what} (expected "${snippet}" in AdminPage.jsx)`);
@@ -252,7 +350,10 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
+const subTabCount = ADMIN_NAV_GROUPS.flatMap((g) => g.children).flatMap(
+  (item) => item.children || []
+).length;
 console.log(
-  `admin navigation OK - ${ADMIN_NAV_GROUPS.length} groups, ${TABS.length} sections, ` +
+  `admin navigation OK - ${ADMIN_NAV_GROUPS.length} groups, ${TABS.length} sections, ${subTabCount} sub-tabs, ` +
   'permissions, i18n and the themeable contract verified'
 );

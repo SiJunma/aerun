@@ -9,7 +9,7 @@ import { sendApi, pbUrl } from './pocketbase';
 // render the same rows as the category page, and a second copy of this mapping
 // is exactly how the two drifted apart in the first place.
 import { normalizeTopic } from './forum';
-import { recordAvatarUrl, resolveAvatarUrl } from './avatars';
+import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars';
 import { sharedPoll } from './shared-poll';
 
 // ── User profile normalisation ──────────────────────────────────────────────
@@ -66,6 +66,11 @@ export const normalizeUserProfile = (rec) => {
     // server name — that IS the column, not a rename of it.
     custom_role_id: rec.custom_role_id ?? '',
     avatar_url: recordAvatarUrl(rec) || resolveAvatarUrl(rec.avatar_url),
+    // The profile hero, resolved the same file-first way as the avatar: an
+    // uploaded banner through the record's `hero` file, a by-URL one through
+    // the column. `...rec` above already carries the raw values, so this only
+    // pins the resolved name the header renders.
+    hero_url: recordHeroUrl(rec),
     post_count: rec.posts_count ?? rec.post_count ?? 0,
     topics_count: rec.topics_count ?? 0,
     reputation: rec.reputation ?? 0,
@@ -525,6 +530,17 @@ export const fetchUserProfile = async (uid) => {
   return flight;
 };
 
+// invalidateUserProfileCache drops the short-TTL snapshot for one account, so
+// the next read goes to the server instead of replaying the pre-mutation row.
+// A caller that WRITES and then needs the row re-read — the auth store's
+// own-profile refresh after an avatar write-back — must call this first:
+// without it the refresh answers with the avatar the server held 30 seconds
+// ago and the fresh value is undone a moment later.
+export const invalidateUserProfileCache = (uid) => {
+  if (!uid) return;
+  _profileCache.delete(uid);
+};
+
 // A single read of one account, delivered once.
 //
 // THE REALTIME HOOK THAT WAS HERE IS GONE, and it was not a working refresh:
@@ -648,18 +664,21 @@ export const subscribeToEffectivePermissions = (uid, callback) => {
 /**
  * Reads ONE page of the public member board: GET /users?page=N&search=…&sort=…&order=…
  *
- * The server caps a page at 30 (and clamps perPage), narrows and orders BEFORE
- * the page is cut, and answers with the envelope {items, page, perPage,
- * totalItems, totalPages} — the same one the staff list uses. One request
- * renders one page; fetching the whole board to sort and filter it locally
- * (the old walk: page=1, page=2, … until totalPages) is precisely what this
- * replaces.
+ * The server fixes the page size at 36 (and clamps perPage to it), narrows
+ * and orders BEFORE the page is cut, and answers with the envelope {items,
+ * page, perPage, totalItems, totalPages} — the same one the staff list uses,
+ * at the staff list's own size of 30. 36 is the card grid's arithmetic: four
+ * cards per row on a desktop viewport, and at 30 the last row of every page
+ * ended two cards short. One request renders one page; fetching the whole
+ * board to sort and filter it locally (the old walk: page=1, page=2, …
+ * until totalPages) is precisely what this replaces.
  *
- * @param {{page?: number, search?: string, sort?: string, order?: string}} [query]
+ * @param {{page?: number, search?: string, role?: string, sort?: string, order?: string}} [query]
  */
-export const fetchMembers = async ({ page = 1, search = '', sort = '', order = '' } = {}) => {
+export const fetchMembers = async ({ page = 1, search = '', role = '', sort = '', order = '' } = {}) => {
   const params = new URLSearchParams({ page: String(page) });
   if (search) params.set('search', search);
+  if (role) params.set('role', role);
   if (sort) params.set('sort', sort);
   if (order) params.set('order', order);
   return await sendApi(`/api/aerun/users?${params.toString()}`);
@@ -761,9 +780,10 @@ export const toMembersRow = (u) => ({
   // column was permanently empty for every member on a public page — the
   // server sent the value and the client threw it away one line above where it
   // is read. It is a public profile field (it is already denormalised onto
-  // every post as `author_status_line`), so serving it here exposes nothing new.
+  // every post in the author DTO as `author.status_line`), so serving it here exposes nothing new.
   status_line: u.status_line,
   post_count: u.post_count ?? u.posts_count ?? 0,
+  game_post_count: u.game_post_count ?? 0,
   topics_count: u.topics_count ?? 0,
   reputation: u.reputation ?? 0,
   verified: u.verified,

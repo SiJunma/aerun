@@ -1,20 +1,25 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, FileText, MessageSquare, TrendingUp, History } from 'lucide-react';
+import { Users, FileText, MessageSquare, TrendingUp, History, Gamepad2 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { subscribeToActiveGuestsRtdb } from '../../api/rtdb-presence';
 import { CHIEF_ADMIN_ID } from '../../constants/permissions';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 const ForumStats = () => {
   const { t } = useI18n();
-  const { categories, activeUsers, forumStats, dailyActiveUsers: contextDailyUsers } = useAuth();
+  const { categories, activeUsers, forumStats, dailyActiveUsers: contextDailyUsers, settings } = useAuth();
 
+  const sandboxOptOut = useSandboxOptOut();
   const [activeGuestsRaw, setActiveGuestsRaw] = useState([]);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   
   useEffect(() => {
-    const unsubGuests = subscribeToActiveGuestsRtdb(setActiveGuestsRaw);
+    // Theme Sandbox (S5): the presence poll is a live read — inside the
+    // canvas it stays off (guests count reads 0 there). Production default
+    // is unchanged.
+    const unsubGuests = sandboxOptOut ? () => {} : subscribeToActiveGuestsRtdb(setActiveGuestsRaw);
 
     // Таймер для скользящего окна отсечения гостей (раз в 30 секунд)
     const timer = setInterval(() => {
@@ -25,7 +30,7 @@ const ForumStats = () => {
       unsubGuests();
       clearInterval(timer);
     };
-  }, []);
+  }, [sandboxOptOut]);
 
   // Онлайн пользователи и гости
   const { onlineUsers, activeGuestsCount } = useMemo(() => {
@@ -71,7 +76,7 @@ const ForumStats = () => {
   const newestUser = forumStats?.newestUser ?? null;
 
   return (
-    <section id="forum-statistics" className="forum-statistics mt-5 mb-4">
+    <section id="forum-statistics" className="forum-statistics">
       <div className="forum-stats-card">
         <header className="stats-header">
           <span className="stats-title">
@@ -98,6 +103,16 @@ const ForumStats = () => {
                   <span className="stat-label">{t('stats.posts')}</span>
                 </div>
               </div>
+
+              {settings?.enableGameTopics && (
+                <div className="stats-item stat-game-posts">
+                  <Gamepad2 size={14} className="stats-item-icon" />
+                  <div className="stats-item-text-group">
+                    <span className="stat-count">{(forumStats?.totalGamePosts ?? 0).toLocaleString()}</span>
+                    <span className="stat-label">{t('stats.game_posts')}</span>
+                  </div>
+                </div>
+              )}
 
               <div className="stats-item stat-members">
                 <Users size={14} className="stats-item-icon" />

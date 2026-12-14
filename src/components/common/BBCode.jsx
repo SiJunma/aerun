@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { TooltipTrigger } from './Tooltip';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Copy, Dices, EyeOff, Reply } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
-import { ALL_SMILES_MAP } from '../../config/smiles';
+import { useSmiles } from '../../contexts/SmilesProvider';
+import { parseTagParams } from '../../utils/bbcodeParams';
 
 /**
  * BBCode Component
@@ -38,24 +40,113 @@ import { ALL_SMILES_MAP } from '../../config/smiles';
 
 const BBCodeSpoiler = ({ title, children, t }) => {
   const [isOpen, setIsOpen] = useState(false);
+  // Mount-once: the content (and the media inside it) renders only after
+  // the first open, so closed spoilers cost nothing in media-heavy topics.
+  // After the first open the content stays mounted, so later toggles can
+  // animate smoothly via the grid-rows transition instead of popping in.
+  const [hasOpened, setHasOpened] = useState(false);
+  const containerRef = useRef(null);
+  const headerRef = useRef(null);
+  // Viewport position of the header captured BEFORE the toggle. Opening a
+  // long spoiler grows the page under the reader, and the browser's scroll
+  // anchoring can pin the element BELOW the spoiler instead of the header,
+  // throwing the view to the spoiler's end on the first open. We put the
+  // header back where it was.
+  const pinRef = useRef(null);
+
+  const toggle = () => {
+    const header = headerRef.current;
+    if (header) {
+      pinRef.current = { top: header.getBoundingClientRect().top };
+    }
+    if (!isOpen) setHasOpened(true);
+    setIsOpen((prev) => !prev);
+  };
+
+  // Layout effect, not a plain effect: the correction must land before the
+  // browser paints the expanded spoiler, or the jump flashes for a frame.
+  useLayoutEffect(() => {
+    const pin = pinRef.current;
+    if (!pin) return;
+    pinRef.current = null;
+    const header = headerRef.current;
+    const container = containerRef.current;
+    if (!header || !container) return;
+
+    let raf = 0;
+    let settleTimer = 0;
+    let stopped = false;
+    let ro = null;
+    const correct = () => {
+      if (stopped) return;
+      const drift = header.getBoundingClientRect().top - pin.top;
+      if (drift !== 0) {
+        window.scrollTo({ top: window.scrollY + drift, behavior: 'instant' });
+      }
+    };
+    const scheduleCorrect = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(correct);
+    };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(settleTimer);
+      clearTimeout(capTimer);
+      ro?.disconnect();
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchmove', stop);
+    };
+    const armSettle = () => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(stop, 1200);
+    };
+    // Correct the synchronous jump right away, before paint, then keep
+    // correcting while the content is still settling (lazy images inside
+    // the spoiler keep growing it for a while after the first open). The
+    // pin ends when the reader scrolls themselves, when the spoiler stops
+    // resizing for a bit, or after 5 s at the latest.
+    correct();
+    ro = new ResizeObserver(() => {
+      scheduleCorrect();
+      armSettle();
+    });
+    ro.observe(container);
+    armSettle();
+    const capTimer = setTimeout(stop, 5000);
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchmove', stop, { passive: true });
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(settleTimer);
+      clearTimeout(capTimer);
+      ro?.disconnect();
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchmove', stop);
+    };
+  }, [isOpen]);
 
   return (
-    <div className={`bbcode-spoiler my-2 ${isOpen ? 'is-open' : ''}`}>
+    <div ref={containerRef} className={`bbcode-spoiler ${isOpen ? 'is-open' : ''}`}>
       <div
-        className="bbcode-spoiler-header d-flex align-items-center justify-content-between gap-2"
-        onClick={() => setIsOpen(!isOpen)}
-        style={{ cursor: 'pointer' }}
+        ref={headerRef}
+        className="bbcode-spoiler-header"
+        onClick={toggle}
       >
-        <span className="spoiler-title fw-bold small">
+        <span className="spoiler-title">
           {title || t('bbcode.spoiler_default')}
         </span>
-        <span className="spoiler-icon opacity-50">
+        <span className="spoiler-icon">
           {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </span>
       </div>
-      {isOpen && (
-        <div className="bbcode-spoiler-content p-2">
-          {children}
+      {hasOpened && (
+        <div className="bbcode-spoiler-content-wrap" aria-hidden={!isOpen}>
+          <div className="bbcode-spoiler-content">
+            {children}
+          </div>
         </div>
       )}
     </div>
@@ -90,12 +181,6 @@ const ColumnsStacker = ({ children, stackAt }) => {
     <div
       ref={containerRef}
       className={`bbcode-columns ${isStacked ? 'stacked-forced' : ''}`}
-      style={{
-        display: 'flex',
-        flexDirection: isStacked ? 'column' : 'row',
-        gap: '1rem',
-        width: '100%'
-      }}
     >
       {children}
     </div>
@@ -128,11 +213,14 @@ const isTrustedAdminRole = (roleId) => {
 // a tag or attribute that is not listed is dropped, never evaluated.
 //
 //   - ALLOWED_TAGS: presentational tags a role-play forum legitimately
-//     needs. Everything raw-active (script, style, iframe, object, embed,
-//     meta, link, form, input, button, textarea, select, base, audio, video,
-//     source, track, svg, math, template) is simply not in the list.
+//     needs, plus the native media players audio/video/source (direct files
+//     only — CONCEPT §7.1; `autoplay` stays forbidden). Everything raw-active
+//     (script, style, iframe, object, embed, meta, link, form, input,
+//     button, textarea, select, base, track, svg, math, template) is simply
+//     not in the list.
 //   - ALLOWED_ATTRS: the presentation surface only (class, id, href, src,
-//     alt, title, width, height, style, colspan, rowspan, type). No event
+//     alt, title, width, height, style, colspan, rowspan, type) plus the
+//     media attributes (controls, loop, muted, preload, poster). No event
 //     handler, no `srcdoc`, no `formaction`, no `xlink:href`.
 //   - URL attributes (href/src) go through isSafeUrl: a non-allowlisted
 //     scheme is dropped (javascript:, vbscript:, data:text/html, blob:,
@@ -148,13 +236,24 @@ const ALLOWED_TAGS = new Set([
   'ul', 'ol', 'li', 'dl', 'dt', 'dd',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'blockquote', 'pre', 'code', 'q', 'cite',
-  'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption'
+  'section', 'article', 'header', 'footer', 'main', 'figure', 'figcaption',
+  // Native disclosure widgets: inert markup the browser toggles itself —
+  // the RP templates use them as collapsible blocks inside [html].
+  'details', 'summary',
+  // Native media players (CONCEPT §7.1): direct-file <audio>/<video> with
+  // <source> children, never an embedded page. `autoplay` is NOT in
+  // ALLOWED_ATTRS below. Kept in sync with utils/text.js's allowlist.
+  'audio', 'video', 'source'
 ]);
 const ALLOWED_ATTRS = new Set([
   'class', 'id', 'href', 'src', 'alt', 'title', 'width', 'height',
-  'colspan', 'rowspan', 'type', 'style'
+  'colspan', 'rowspan', 'type', 'style', 'open',
+  // Media attributes (CONCEPT §7.1). `controls`/`loop`/`muted` are boolean
+  // presence attributes; `preload`/`poster` carry values. `autoplay` is
+  // deliberately absent.
+  'controls', 'loop', 'muted', 'preload', 'poster'
 ]);
-const URL_ATTRS = new Set(['href', 'src']);
+const URL_ATTRS = new Set(['href', 'src', 'poster']);
 
 /**
  * isSafeUrl(value) — is this attribute value safe to render as href/src?
@@ -309,7 +408,25 @@ const safeHtmlToReact = (htmlStr, index, isAdminAuthor) => {
             continue;
           }
 
+          // Boolean presence attributes (`open` on <details>, the media
+          // `controls`/`loop`/`muted`): the DOM hands them over as ""
+          // (present, no value) or absent entirely. React wants a real
+          // boolean, and "" would warn / be dropped as authoritative — so
+          // a present one becomes `true`, explicitly.
+          if (attrName === 'open' || attrName === 'controls' || attrName === 'loop' || attrName === 'muted') {
+            attribs[attrName] = true;
+            continue;
+          }
+
           attribs[reactAttrName] = attrValue;
+        }
+
+        // Media default (CONCEPT §7.1): a page full of players must not pull
+        // every file up front. An author-supplied preload survives; only a
+        // MISSING one defaults to "none". Mirrors sanitizeHtml in
+        // utils/text.js — both surfaces render media the same way.
+        if ((tagName === 'audio' || tagName === 'video') && attribs.preload === undefined) {
+          attribs.preload = 'none';
         }
 
         const childNodes = Array.from(domNode.childNodes);
@@ -355,44 +472,45 @@ const CodeBlock = ({ rawText, t, showToast }) => {
       <pre className="bbcode-code">
         {rawText}
       </pre>
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="bbcode-copy-btn"
-        aria-label={t('bbcode.code_copy', 'Копировать код')}
-        title={copied ? t('bbcode.code_copied', 'Код скопирован') : t('bbcode.code_copy', 'Копировать код')}
-      >
+      <TooltipTrigger content={copied ? t('bbcode.code_copied', 'Код скопирован') : t('bbcode.code_copy', 'Копировать код')}><button
+ type="button"
+ onClick={handleCopy}
+ className="bbcode-copy-btn"
+ aria-label={t('bbcode.code_copy', 'Копировать код')}>
         {copied ? (
           <span className="bbcode-copy-check">✓</span>
         ) : (
           <Copy size={13} strokeWidth={1.8} />
         )}
-      </button>
+      </button></TooltipTrigger>
     </div>
   );
 };
 
-const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) => {
+const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disableDice = false }) => {
   const navigate = useNavigate();
   const { user, profile, hasPermission, PERMISSIONS, settings } = useAuth() || {};
+  const { smilesMap = {} } = useSmiles() || {};
   const { t } = useI18n();
   const { showToast } = useToast();
   if (typeof children !== 'string') return children;
 
   // 0. Preprocess text to wrap smile shortcodes into [smile] tags
   // We use a single regex to avoid overlapping matches and multi-pass issues
-  const sortedCodes = Object.keys(ALL_SMILES_MAP).sort((a, b) => b.length - a.length);
-  const smileRegex = new RegExp(sortedCodes.map(code => code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
-
-  const textWithSmiles = children.replace(smileRegex, (match, offset, fullText) => {
-    // Check if it's already wrapped in [smile] tags (user manually typed it)
-    const before = fullText.substring(0, offset);
-    const after = fullText.substring(offset + match.length);
-    if (before.endsWith('[smile]') && after.startsWith('[/smile]')) {
-      return match;
-    }
-    return `[smile]${match}[/smile]`;
-  });
+  const sortedCodes = Object.keys(smilesMap).sort((a, b) => b.length - a.length);
+  let textWithSmiles = children;
+  if (sortedCodes.length > 0) {
+    const smileRegex = new RegExp(sortedCodes.map(code => code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+    textWithSmiles = children.replace(smileRegex, (match, offset, fullText) => {
+      // Check if it's already wrapped in [smile] tags (user manually typed it)
+      const before = fullText.substring(0, offset);
+      const after = fullText.substring(offset + match.length);
+      if (before.endsWith('[smile]') && after.startsWith('[/smile]')) {
+        return match;
+      }
+      return `[smile]${match}[/smile]`;
+    });
+  }
 
   // 1. Tokenize the text into text chunks and tags
   const tokenRegex = /\[(\/?)([a-zA-Z0-9_*]+)(?:[\s=]([^\]]*))?\]/g;
@@ -608,7 +726,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         if (match) {
           const videoId = match[1];
           return (
-            <div key={`${index}-${i}`} className="ratio ratio-16x9 my-2 rounded overflow-hidden shadow-sm mx-auto bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={`${index}-${i}`} className="bbcode-media-wrapper bbcode-media-ratio">
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}
                 title="YouTube auto-embed"
@@ -627,36 +745,12 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
     const isInsideUrl = disableAutoEmbed || name === 'url';
     const content = children.map((child, i) => renderNode(child, i, isInsideUrl));
 
-    // Parameter parsing
-    const params = {};
-    if (rawParams) {
-      if (!rawParams.includes('=')) {
-        let val = rawParams;
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.substring(1, val.length - 1);
-        }
-        params.default = val;
-      } else {
-        const parts = rawParams.split(/\s+(?=[a-zA-Z]+\s*=)/);
-        parts.forEach(p => {
-          const trimmed = p.trim();
-          if (trimmed.includes('=')) {
-            const [k, ...v] = trimmed.split('=');
-            let val = v.join('=');
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.substring(1, val.length - 1);
-            }
-            params[k.toLowerCase()] = val;
-          } else if (!params.default) {
-            let val = trimmed;
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.substring(1, val.length - 1);
-            }
-            params.default = val;
-          }
-        });
-      }
-    }
+    // Parameter parsing — see utils/bbcodeParams.js. The split is
+    // quote-aware and a part only counts as key=value when it starts with
+    // a bare param name, so a positional value containing '=' (a link with
+    // a query string) lands in params.default instead of being misread
+    // as a named param.
+    const params = parseTagParams(rawParams);
 
     switch (name) {
       case 'b': return <strong key={index}>{content}</strong>;
@@ -691,31 +785,29 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return (
           <blockquote key={index} className="bbcode-quote">
             {(authorName || postId) && (
-              <div className="bbcode-quote-header fw-bold small mb-1 pb-2 border-bottom d-flex align-items-center" style={{ color: 'var(--primary-color)', lineHeight: '1.2' }}>
+              <div className="bbcode-quote-header">
                 {postId ? (
-                  <a
-                    href={topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`}
-                    className="text-decoration-none d-flex align-items-center gap-1"
-                    style={{ color: 'inherit', userSelect: 'text', cursor: 'pointer' }}
-                    draggable="false"
-                    title={t('bbcode.goto_message')}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      const el = document.getElementById(`post-${postId}`);
-                      if (el) {
-                        // Post is on this page — just scroll, no navigation
-                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        el.classList.add('highlight-new-post');
-                        setTimeout(() => el.classList.remove('highlight-new-post'), 2000);
-                      } else {
-                        // Post is on another page — navigate via router
-                        navigate(topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`);
-                      }
-                    }}
-                  >
+                  <TooltipTrigger content={t('bbcode.goto_message')}><a
+ href={topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`}
+ className="bbcode-quote-link"
+ 
+ draggable="false"
+ onClick={(e) => {
+ e.preventDefault();
+ const el = document.getElementById(`post-${postId}`);
+ if (el) {
+ // Post is on this page — just scroll, no navigation
+ el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+ el.classList.add('highlight-new-post');
+ setTimeout(() => el.classList.remove('highlight-new-post'), 2000);
+ } else {
+ // Post is on another page — navigate via router
+ navigate(topicId ? `/topic/${topicId}?post=${postId}` : `?post=${postId}`);
+ }
+ }}>
                     {authorName ? `${authorName} ${t('forum.wrote')}:` : `${t('forum.quote')}:`}
-                    <Reply size={14} className="opacity-50 flex-shrink-0" />
-                  </a>
+                    <Reply size={14} className="bbcode-quote-reply-icon" />
+                  </a></TooltipTrigger>
                 ) : (
                   <span>
                     {authorName ? `${authorName} ${t('forum.wrote')}:` : `${t('forum.quote')}:`}
@@ -728,7 +820,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         );
       }
       case 'list': {
-        const listClass = (params.default || params.type) === '1' ? 'ps-4 mb-2 list-decimal' : 'ps-4 mb-2';
+        const listClass = (params.default || params.type) === '1' ? 'bbcode-list bbcode-list-decimal' : 'bbcode-list';
         // Filter out whitespace-only nodes (spans or raw strings) between list items to avoid hydration errors
         const listContent = content.filter(c => {
           if (typeof c === 'string' && !c.trim()) return false;
@@ -754,7 +846,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         const isGif = imgUrl.toLowerCase().split('?')[0].endsWith('.gif');
 
         if (isGif && settings?.allowGifInPosts === false) {
-          return <a key={index} href={imgUrl} target="_blank" rel="noopener noreferrer" className="small text-muted italic">[{t('bbcode.gif_image')}: {imgUrl}]</a>;
+          return <a key={index} href={imgUrl} target="_blank" rel="noopener noreferrer" className="bbcode-gif-link">[{t('bbcode.gif_image')}: {imgUrl}]</a>;
         }
 
         const imgStyle = {};
@@ -767,7 +859,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           key={index}
           src={imgUrl}
           loading="lazy"
-          className="img-fluid rounded my-2 shadow-sm bbcode-img"
+          className="bbcode-img"
           style={imgStyle}
           alt={params.alt || params.default || "user post"}
           onError={(e) => { e.target.onerror = null; e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="%23f8f9fa" /><text x="50" y="50" font-family="Arial" font-size="12" fill="%23dc3545" text-anchor="middle" dominant-baseline="central">Image Not Found</text></svg>'; }}
@@ -786,7 +878,13 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return <span key={index} style={{ fontSize: sizeVal }}>{content}</span>;
       }
       case 'columns': {
-        const stackAtValue = params.stack;
+        // The stack width arrives either as a named param
+        // ([columns stack=768]) or positionally, as the editor writes it:
+        // [columns=<count>,<stackWidth>] lands in params.default as
+        // "2,768". (Before, only params.stack was read, so the editor's
+        // form never stacked at all — stackAt was undefined.)
+        const defaultParts = (params.default || '').split(',');
+        const stackAtValue = params.stack || defaultParts[1] || '768';
         // Filter out whitespace-only nodes between columns to avoid double spacing in flex
         const filtered = content.filter(c => {
           if (typeof c === 'string' && !c.trim()) return false;
@@ -805,32 +903,31 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         }
         return <div key={index} className="bbcode-col" style={colStyle}>{content}</div>;
       }
-      case 'left': return <div key={index} className="text-start">{content}</div>;
-      case 'center': return <div key={index} className="text-center">{content}</div>;
-      case 'right': return <div key={index} className="text-end">{content}</div>;
-      case 'justify': return <div key={index} style={{ textAlign: 'justify' }}>{content}</div>;
+      case 'left': return <div key={index} className="bbcode-align-left">{content}</div>;
+      case 'center': return <div key={index} className="bbcode-align-center">{content}</div>;
+      case 'right': return <div key={index} className="bbcode-align-right">{content}</div>;
+      case 'justify': return <div key={index} className="bbcode-align-justify">{content}</div>;
       case 'align': {
         const value = (params.default || 'left').toLowerCase();
-        if (value === 'left') return <div key={index} className="text-start">{content}</div>;
-        if (value === 'center') return <div key={index} className="text-center">{content}</div>;
-        if (value === 'right') return <div key={index} className="text-end">{content}</div>;
-        if (value === 'justify') return <div key={index} style={{ textAlign: 'justify' }}>{content}</div>;
-        return <div key={index} className="text-start">{content}</div>;
+        if (value === 'left') return <div key={index} className="bbcode-align-left">{content}</div>;
+        if (value === 'center') return <div key={index} className="bbcode-align-center">{content}</div>;
+        if (value === 'right') return <div key={index} className="bbcode-align-right">{content}</div>;
+        if (value === 'justify') return <div key={index} className="bbcode-align-justify">{content}</div>;
+        return <div key={index} className="bbcode-align-left">{content}</div>;
       }
       case 'dice': {
+        if (settings?.enableDice === false || disableDice) {
+          return <React.Fragment key={index}>{node.rawTag || `[dice=${params.default || ''}]`}</React.Fragment>;
+        }
         const sides = params.default || '20';
         return (
           <div
             key={index}
-            className="bbcode-dice my-2 d-inline-block p-2 rounded shadow-sm"
-            style={{
-              backgroundColor: 'var(--input-bg)',
-              border: '1px solid var(--input-border)'
-            }}
+            className="bbcode-dice"
           >
-            <div className="d-flex align-items-center gap-2">
-              <Dices size={18} style={{ color: 'var(--secondary-color)' }} />
-              <div className="small fw-bold" style={{ color: 'var(--input-text)' }}>
+            <div className="bbcode-dice-row">
+              <Dices size={18} className="bbcode-dice-icon" />
+              <div className="bbcode-dice-label">
                 {t('bbcode.dice_roll_pending', { sides })}
               </div>
             </div>
@@ -855,10 +952,10 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
 
         if (!canSee) {
           return (
-            <div key={index} className="bbcode-dice my-2 d-inline-block p-2 rounded shadow-sm" style={{ backgroundColor: 'var(--input-bg)', border: '1px solid var(--input-border)' }}>
-              <div className="d-flex align-items-center gap-2">
-                <EyeOff size={18} style={{ color: 'var(--secondary-color)' }} />
-                <div className="small fw-bold" style={{ color: 'var(--input-text)', opacity: 0.8 }}>
+            <div key={index} className="bbcode-dice">
+              <div className="bbcode-dice-row">
+                <EyeOff size={18} className="bbcode-dice-icon" />
+                <div className="bbcode-dice-label bbcode-dice-label--muted">
                   {t('bbcode.master_roll_hidden')}
                 </div>
               </div>
@@ -869,19 +966,15 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         return (
           <div
             key={index}
-            className="bbcode-dice my-2 d-inline-block p-2 rounded shadow-sm"
-            style={{
-              backgroundColor: 'var(--input-bg)',
-              border: '1px solid var(--input-border)'
-            }}
+            className="bbcode-dice"
           >
-            <div className="d-flex align-items-center gap-2">
-              <Dices size={18} style={{ color: isMaster ? 'var(--primary-color)' : 'var(--secondary-color)' }} />
-              <div className="d-flex flex-column" style={{ lineHeight: 1.2 }}>
-                <span className="fw-bold" style={{ color: 'var(--input-text)', fontSize: '1.1rem' }}>
+            <div className="bbcode-dice-row">
+              <Dices size={18} className={isMaster ? 'bbcode-dice-icon bbcode-dice-icon--master' : 'bbcode-dice-icon'} />
+              <div className="bbcode-dice-values">
+                <span className="bbcode-dice-value">
                   {roll.value}
                 </span>
-                <span style={{ fontSize: '0.7rem', color: 'var(--secondary-color)' }}>
+                <span className="bbcode-dice-meta">
                   {t('bbcode.of_sides', { sides: roll.sides })}
                   {isMaster && t('bbcode.master_badge')}
                 </span>
@@ -903,7 +996,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
 
         if (videoId) {
           return (
-            <div key={index} className="ratio ratio-16x9 my-2 rounded overflow-hidden shadow-sm d-block mx-auto bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
+            <div key={index} className="bbcode-media-wrapper bbcode-media-ratio">
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}
                 title="YouTube video player"
@@ -915,8 +1008,8 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           );
         } else if (urlRaw.endsWith('.mp4') || urlRaw.endsWith('.webm') || urlRaw.endsWith('.ogg')) {
           return (
-            <div key={index} className="my-2 rounded overflow-hidden shadow-sm d-block mx-auto bbcode-media-wrapper" style={{ maxWidth: '600px', width: '100%' }}>
-              <video controls className="w-100 h-100">
+            <div key={index} className="bbcode-media-wrapper">
+              <video controls preload="none">
                 <source src={urlRaw} />
               </video>
             </div>
@@ -943,7 +1036,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         }
 
         return (
-          <div key={index} className="bbcode-hide-placeholder shadow-sm">
+          <div key={index} className="bbcode-hide-placeholder">
             <div className="bbcode-hide-placeholder-icon">
               <EyeOff size={24} />
             </div>
@@ -968,8 +1061,11 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           if (threshold === 'hidden') {
             isVisible = false;
           } else if (threshold.startsWith('@')) {
-            const targetUid = threshold.substring(1).trim();
-            if (user && user.uid === targetUid) isVisible = true;
+            const targetUids = threshold
+              .split(',')
+              .map((s) => s.trim().replace(/^@/, ''))
+              .filter(Boolean);
+            if (user && targetUids.includes(user.uid)) isVisible = true;
           } else {
             thresholdNum = parseInt(threshold, 10);
             if (!isNaN(thresholdNum)) {
@@ -988,8 +1084,8 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
             <div key={index} className="bbcode-hide-container">
               <div className="bbcode-hide-header">
                 <EyeOff size={14} /> {t('forum.hidden_content')}
-                {isVisible && user && user.uid !== authorId && (hasPermission && hasPermission(PERMISSIONS.BYPASS_HIDE_TAGS)) && <span className="opacity-50 ms-1">(Admin View)</span>}
-                {threshold.startsWith('@') && <span className="opacity-50 ms-1 text-primary">({t('bbcode.addressed', { nick: params.nick ? `: ${params.nick}` : '' })})</span>}
+                {isVisible && user && user.uid !== authorId && (hasPermission && hasPermission(PERMISSIONS.BYPASS_HIDE_TAGS)) && <span className="bbcode-hide-note">(Admin View)</span>}
+                {threshold.startsWith('@') && <span className="bbcode-hide-note bbcode-hide-addressed">({t('bbcode.addressed', { nick: params.nick ? `: ${params.nick}` : '' })})</span>}
               </div>
               <div className="bbcode-hide-content">
                 {node.children.map(renderNode)}
@@ -1011,7 +1107,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
           }
 
           return (
-            <div key={index} className="bbcode-hide-placeholder shadow-sm">
+            <div key={index} className="bbcode-hide-placeholder">
               <div className="bbcode-hide-placeholder-icon">
                 <EyeOff size={24} />
               </div>
@@ -1026,27 +1122,18 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
       case 'hr': return <hr key={index} />;
       case 'smile': {
         const code = getTextContent(node);
-        const url = ALL_SMILES_MAP[code];
+        const url = smilesMap[code];
         if (!url) return <span key={index}>{code}</span>;
         return (
           <img
             key={index}
             src={url}
             alt={code}
-            title={code}
-            className="bbcode-smile d-inline-block"
-            style={{
-              height: 'auto',
-              width: 'auto',
-              maxWidth: 'none',
-              margin: '0 2px',
-              verticalAlign: 'middle',
-              border: 'none',
-              boxShadow: 'none',
-              outline: 'none',
-              borderRadius: '0',
-              padding: '0',
-              background: 'transparent'
+            loading="lazy"
+            className="bbcode-smile"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.hidden = true;
             }}
           />
         );
@@ -1080,11 +1167,21 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
         );
       }
       case 'table': {
-        const layout = params.layout ? String(params.layout).trim() : 'auto';
-        const width = params.width ? String(params.width).trim() : undefined;
-        const border = params.border ? String(params.border).trim() : undefined;
+        // The table attrs arrive either as named params
+        // ([table layout=auto width=100% border=#ccc]) or positionally,
+        // as the editor writes them: [table=<layout>,<width>,<border>]
+        // lands in params.default as one comma-separated string, with an
+        // optional 'noborders' flag as an extra part. (Before, only the
+        // named params were read, so the modal's width, border colour
+        // and no-borders choice were silently ignored in the render.)
+        // (split is paren-aware so an rgb()/rgba() border colour survives it)
+        const defaultParts = (params.default || '').split(/,(?![^()]*\))/).map(s => s.trim()).filter(Boolean);
+        const layout = params.layout ? String(params.layout).trim() : (defaultParts[0] || 'auto');
+        const width = params.width ? String(params.width).trim() : defaultParts[1];
+        const borderRaw = params.border ? String(params.border).trim() : defaultParts[2];
+        const border = borderRaw === 'noborders' ? undefined : borderRaw;
         const cellspacing = params.cellspacing ? String(params.cellspacing).trim() : undefined;
-        const noBorders = border === '0' || border === 'none' || border === 'false';
+        const noBorders = defaultParts.includes('noborders') || border === '0' || border === 'none' || border === 'false';
         const tableStyle = {
           width: width ? width : '100%',
           borderCollapse: 'collapse',
@@ -1147,7 +1244,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole }) =>
   }
 
   return (
-    <div className="bbcode-content" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', width: '100%' }}>
+    <div className="bbcode-content">
       {orphanTexts.map((text, i) => renderNode(text, i))}
       {processedTree.map((node, i) => renderNode(node, i))}
     </div>

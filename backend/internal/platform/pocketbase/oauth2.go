@@ -3,68 +3,121 @@ package pocketbase
 import (
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/SiJunma/aerun/backend/internal/config"
 )
 
-// configureOAuth2 reconciles the Google login on the users collection with the
-// deployment configuration on every startup.
+// configureOAuth2 reconciles the sign-in providers on the users collection
+// with the database records (forum_settings.auth_providers, Sprint 7) and
+// the deployment environment on startup.
 //
-// TWO OWNERSHIP MODES, mirroring the mail modes:
-//
-//   - A complete credential pair in the environment means the deployment opted
-//     in explicitly: the google provider is FORCED on with those credentials on
-//     every boot (a rotation in the env takes effect without touching pb_data).
-//
-//   - An empty (or incomplete) pair means the POCKETBASE ADMIN UI owns the
-//     provider: the reconcile does nothing at all, so the operator can enable
-//     and configure Google in the users collection's OAuth2 form and no
-//     restart ever undoes it. This is the default-install path — no code, no
-//     env edits. A migration runs exactly once, which is why the reconcile
-//     exists at all: without it, credentials supplied after a credential-less
-//     first boot would never enable the provider.
-//
-// With both values set the google provider appears in
-// GET /api/collections/users/auth-methods (endpoints, PKCE and scopes come
-// from PocketBase's own Google defaults — only the client id/secret are
-// stored, everything else is left empty on purpose).
-//
-// Once enabled — by either owner — the client secret lives in the collection
-// JSON inside pb_data (gitignored): keep pb_data out of repositories and
-// shared backups.
+// Precedence:
+//  1. Any provider records stored in `forum_settings.auth_providers` (DB) —
+//     the collection is rebuilt from the enabled+configured ones (possibly
+//     none: deleting/disabling the last provider disables OAuth2 entirely).
+//  2. Legacy google_client_id/google_client_secret pair in the singleton
+//     (a database configured before Sprint 7, mirrored by the admin API).
+//  3. Complete GoogleClientID + GoogleClientSecret in `cfg` (env fallback).
+//  4. Nothing set -> leave `users.OAuth2` untouched (PocketBase Admin UI
+//     ownership — the pre-existing invariant).
 func configureOAuth2(app core.App, cfg config.Config) error {
+	providers, rec, _ := loadStoredProviders(app)
+	if len(providers) > 0 {
+		return reconcileOAuth2Providers(app, providers, "database")
+	}
+
+	var dbID, dbSecret string
+	if rec != nil {
+		dbID = strings.TrimSpace(rec.GetString("google_client_id"))
+		dbSecret = strings.TrimSpace(rec.GetString("google_client_secret"))
+	}
+	if dbID != "" && dbSecret != "" {
+		return applyGoogleOAuth2(app, dbID, dbSecret, "database")
+	}
+
+	if cfg.GoogleClientID != "" && cfg.GoogleClientSecret != "" {
+		return applyGoogleOAuth2(app, cfg.GoogleClientID, cfg.GoogleClientSecret, "environment")
+	}
+
+	return nil
+}
+
+// reconcileOAuth2Providers rebuilds users.OAuth2.Providers from the stored
+// records: enabled AND configured entries only, in catalog order. A stored
+// configuration that yields no providers disables OAuth2 on the collection
+// (this is the "last provider removed" state — distinct from "no config at
+// all", which configureOAuth2 never touches). Telegram never appears here:
+// it is not a PocketBase OAuth2 provider.
+func reconcileOAuth2Providers(app core.App, stored map[string]storedProvider, source string) error {
+	wanted := make([]core.OAuth2ProviderConfig, 0, len(providerCatalog))
+	for _, entry := range providerCatalog {
+		if entry.Kind == providerKindTelegram {
+			continue
+		}
+		p, ok := stored[entry.ID]
+		if !ok || !p.Enabled || !p.configured() {
+			continue
+		}
+		wanted = append(wanted, core.OAuth2ProviderConfig{
+			Name:         entry.ID,
+			ClientId:     strings.TrimSpace(p.ClientID),
+			ClientSecret: strings.TrimSpace(p.ClientSecret),
+			AuthURL:      strings.TrimSpace(p.AuthURL),
+			TokenURL:     strings.TrimSpace(p.TokenURL),
+			UserInfoURL:  strings.TrimSpace(p.UserInfoURL),
+			DisplayName:  strings.TrimSpace(p.DisplayName),
+			Extra:        p.Extra,
+		})
+	}
+	return applyOAuth2Providers(app, wanted, source)
+}
+
+// applyOAuth2Providers writes the wanted provider list onto the users
+// collection (empty list = OAuth2 disabled). No-op when the collection
+// already matches, so a steady-state boot rewrites nothing.
+func applyOAuth2Providers(app core.App, providers []core.OAuth2ProviderConfig, source string) error {
 	users, err := app.FindCollectionByNameOrId("users")
 	if err != nil {
 		return fmt.Errorf("load users collection: %w", err)
 	}
 
-	if cfg.GoogleClientID == "" || cfg.GoogleClientSecret == "" {
-		// The admin UI owns the provider in this deployment. Touch nothing —
-		// not even to read state into a log — so a dashboard configuration can
-		// never be rolled back by a restart.
-		return nil
-	}
-
-	providers := []core.OAuth2ProviderConfig{{
-		Name:         "google",
-		ClientId:     cfg.GoogleClientID,
-		ClientSecret: cfg.GoogleClientSecret,
-	}}
-
-	if users.OAuth2.Enabled && oauth2ProvidersEqual(users.OAuth2.Providers, providers) {
+	enabled := len(providers) > 0
+	if users.OAuth2.Enabled == enabled && oauth2ProvidersEqual(users.OAuth2.Providers, providers) {
 		return nil // already in the configured state; no write, no churn
 	}
 
-	users.OAuth2.Enabled = true
-	users.OAuth2.Providers = providers
+	users.OAuth2.Enabled = enabled
+	if enabled {
+		users.OAuth2.Providers = providers
+	} else {
+		users.OAuth2.Providers = nil
+	}
 	if err := app.Save(users); err != nil {
 		return fmt.Errorf("save users collection: %w", err)
 	}
-	// Only the resulting state is logged — never the client id or secret.
-	app.Logger().Info("users google login reconciled", "enabled", true, "source", "environment")
+	// Only the resulting state is logged — never a client id or secret.
+	app.Logger().Info("users oauth2 providers reconciled", "enabled", enabled, "count", len(providers), "source", source)
 	return nil
+}
+
+// applyGoogleOAuth2 is the legacy single-provider path (env fallback and the
+// pre-Sprint-7 secrets card), expressed through the general reconcile.
+func applyGoogleOAuth2(app core.App, clientID, clientSecret, source string) error {
+	return applyOAuth2Providers(app, []core.OAuth2ProviderConfig{{
+		Name:         "google",
+		ClientId:     clientID,
+		ClientSecret: clientSecret,
+	}}, source)
+}
+
+// clearGoogleOAuth2 disables OAuth2 on the users collection. Kept for the
+// legacy secrets card's clear path; the general reconcile reaches the same
+// state when the last stored provider is removed.
+func clearGoogleOAuth2(app core.App) error {
+	return applyOAuth2Providers(app, nil, "database")
 }
 
 // oauth2ProvidersEqual compares the provider fields the reconcile owns; an

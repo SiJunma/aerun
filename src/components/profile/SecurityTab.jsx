@@ -1,28 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Card, Button, Form, Spinner, Alert, ListGroup, Badge } from 'react-bootstrap';
+import { TooltipTrigger } from '../common/Tooltip';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { pb } from '../../api/pocketbase';
-import { fetchMyAuthState, changeMyPassword, changeMyEmail, unlinkGoogle, requestMyPasswordReset } from '../../api/account-credentials';
+import {
+  fetchMyAuthState,
+  changeMyPassword,
+  changeMyEmail,
+  unlinkProvider,
+  linkTelegram,
+  requestMyPasswordReset,
+} from '../../api/account-credentials';
+import { TelegramWidget } from '../auth/ProviderButtons';
 import { Key, Mail } from 'lucide-react';
+import ForumSpinner from '../common/ForumSpinner';
+import { describeAuthError } from '../../utils/auth-errors';
 
-// SecurityTab manages the caller's sign-in methods.
-//
-// THE STATE IS FETCHED, NEVER ASSUMED. This component used to open with
-// `const hasGoogle = false; const hasPassword = true;` — two constants
-// presented as account facts. It told every member their Google account was
-// unlinked and their password was linked, which is the wrong way round for at
-// least one real population: an account that has only ever signed in with
-// Google has NO password, and the importer hands accounts a generated password
-// nobody was ever shown. Those are server facts and cannot be derived here.
-//
-// The password form also wrote through pb.collection('users').update(), which
-// migration 1766000000 forbids (users.UpdateRule = nil): every credential change
-// is a server command now.
-
+/**
+ * SecurityTab manages the caller's sign-in methods (Google OAuth, password, email).
+ */
 const SecurityTab = () => {
-  const { user } = useAuth();
+  const { user, checkVerificationStatus } = useAuth();
   const { t } = useI18n();
   const { showToast } = useToast();
 
@@ -35,18 +34,17 @@ const SecurityTab = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [emailInput, setEmailInput] = useState('');
-  // The "forgot your password?" disclosure starts CLOSED: it is an escape hatch
-  // for a locked-out member, not something to greet every visitor with.
   const [forgotOpen, setForgotOpen] = useState(false);
+  // Which provider's link widget/flow is currently open (null = none). One
+  // at a time: expanding a second row collapses the first.
+  const [linkingId, setLinkingId] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const state = await fetchMyAuthState();
       setAuth(state);
-      // Prefill only once per load: overwriting the field on every re-render
-      // would discard what the member is currently typing.
-      setEmailInput(prev => (prev ? prev : state.email));
+      setEmailInput((prev) => (prev ? prev : state.email));
     } catch (err) {
       console.error('[SecurityTab] auth state', err);
       setError(err?.message || 'Failed to load your sign-in methods');
@@ -62,24 +60,21 @@ const SecurityTab = () => {
 
   if (!user) return null;
 
-  // One place owns the busy flag, the banners and the state refresh, so no
-  // action can forget to clear its own spinner or reload the row it changed.
-  //
-  // SUCCESS TRAVELS AS A TOAST, NOT AS A BANNER. The success Alert used to
-  // render at the very top of the card — on the password form that is several
-  // screens of scrolling away from the "Send Reset Link" button the member just
-  // pressed, so the confirmation was effectively invisible. Every other screen
-  // in this app reports outcomes through the shared ToastProvider; this tab now
-  // does the same. Errors stay inline: they belong to a specific form field the
-  // caller must fix, and a toast would be gone before they read it.
+  // `successKey` may be a function of the action's result, so a toast can
+  // depend on what the server did — the email change reports a sent letter
+  // with one key and an applied address with another. The result is returned
+  // on success (false on failure) so callers can read server-reported state.
   const run = async (key, action, successKey) => {
     setBusy(key);
     setError(null);
     try {
-      await action();
-      showToast(t(successKey), 'success');
+      const result = await action();
+      const resolvedKey = typeof successKey === 'function' ? successKey(result) : successKey;
+      showToast(t(resolvedKey), 'success');
       await load();
-      return true;
+      // Void actions keep the old boolean contract; an action that returns a
+      // payload hands it to the caller instead.
+      return result === undefined ? true : result;
     } catch (err) {
       console.error('[SecurityTab]', key, err);
       setError(err?.message || 'Request failed');
@@ -89,23 +84,53 @@ const SecurityTab = () => {
     }
   };
 
-  const handleLinkGoogle = () =>
-    run('link-google', async () => {
-      // authWithOAuth2 replaces the session when it resolves to a different
-      // account; the guard below is the same one AdminPage uses before driving
-      // this flow on somebody's behalf.
+  // Link/unlink are per-provider (Sprint 7). Linking an OAuth2 provider
+  // runs PocketBase's authWithOAuth2 WHILE SIGNED IN: the SDK sends the
+  // current session token, and PocketBase falls back to the caller's own
+  // record and writes the ExternalAuth row for the identity just verified
+  // (see oauth_link_guard.go server-side). If that identity already belongs
+  // to a different account the server refuses (403) instead of signing this
+  // session in as them — the id check below is the belt to that brace.
+  // Telegram has no PocketBase provider, so it links through its widget to
+  // POST /me/auth/telegram instead.
+  const handleLinkProvider = (providerId) =>
+    run(`link-${providerId}`, async () => {
       const previousToken = pb.authStore.token;
       const previousRecord = pb.authStore.record;
-      const authData = await pb.collection('users').authWithOAuth2({ provider: 'google' });
+      let authData;
+      try {
+        authData = await pb.collection('users').authWithOAuth2({ provider: providerId });
+      } catch (err) {
+        // The guard's refusal (and any failed flow) must not leave a
+        // half-switched auth store behind.
+        pb.authStore.save(previousToken, previousRecord);
+        throw err;
+      }
       if (authData?.record?.id !== user?.uid && authData?.record?.id !== user?.id) {
         pb.authStore.save(previousToken, previousRecord);
-        throw new Error(t('auth.wrong_google_account'));
+        throw new Error(t('profile.auth_wrong_provider_account'));
       }
-    }, 'auth_google_linked');
+      setLinkingId(null);
+    }, 'profile.auth_provider_linked');
 
-  const handleUnlinkGoogle = () =>
-    run('unlink-google', () => unlinkGoogle(currentPassword), 'auth_google_unlinked')
-      .then(ok => { if (ok) setCurrentPassword(''); });
+  const handleLinkTelegram = (widgetData) =>
+    run('link-telegram', async () => {
+      try {
+        await linkTelegram(widgetData);
+      } catch (err) {
+        // A Telegram id bound to another member is a 409 with a stable
+        // server message; show the translated sentence, not the raw text.
+        if (err?.status === 409 || /already linked to a different/.test(err?.message || '')) {
+          throw new Error(t('profile.auth_telegram_taken'));
+        }
+        throw err;
+      }
+      setLinkingId(null);
+    }, 'profile.auth_provider_linked');
+
+  const handleUnlinkProvider = (providerId) =>
+    run(`unlink-${providerId}`, () => unlinkProvider(providerId, currentPassword), 'profile.auth_provider_unlinked')
+      .then((ok) => { if (ok) setCurrentPassword(''); });
 
   const handleChangePassword = (e) => {
     e.preventDefault();
@@ -115,8 +140,8 @@ const SecurityTab = () => {
     }
     run('password', () => changeMyPassword({
       currentPassword,
-      newPassword
-    }), 'auth_password_changed').then(ok => {
+      newPassword,
+    }), 'auth_password_changed').then((ok) => {
       if (ok) {
         setCurrentPassword('');
         setNewPassword('');
@@ -127,213 +152,251 @@ const SecurityTab = () => {
 
   const handleChangeEmail = (e) => {
     e.preventDefault();
-    run('email', () => changeMyEmail({
-      email: emailInput,
-      currentPassword
-    }), 'auth_email_changed').then(ok => { if (ok) setCurrentPassword(''); });
+    run('email', async () => {
+      try {
+        return await changeMyEmail({
+          email: emailInput,
+          currentPassword,
+        });
+      } catch (err) {
+        // A taken address comes back as 409; the shared auth-error mapper
+        // turns it into the translated "already registered" text instead of
+        // the raw server message (RegisterForm uses the same fallback).
+        throw new Error(describeAuthError(err, t) || err?.message || 'Request failed');
+      }
+    }, (res) => (res?.email_change_pending ? 'auth_email_change_sent' : 'auth_email_changed'))
+      .then((res) => {
+        if (!res) return;
+        if (res.email_change_pending) {
+          // Refresh the auth record so the site-wide banner picks up the
+          // pending address right away, not on the next reload.
+          checkVerificationStatus().catch(() => {});
+        }
+        setCurrentPassword('');
+      });
   };
 
   if (loading && !auth) {
     return (
-      <Card className="shadow-sm border-0 bg-card">
-        <Card.Body className="p-4 d-flex justify-content-center">
-          <Spinner animation="border" />
-        </Card.Body>
-      </Card>
+      <section className="ui-card profile-card">
+        <div className="ui-card__body">
+          <ForumSpinner variant="block" labelKey="common.loading" />
+        </div>
+      </section>
     );
   }
 
+  const passwordMismatch = confirmPassword.length > 0 && confirmPassword !== newPassword;
+
   return (
-    <Card className="shadow-sm border-0 bg-card">
-      <Card.Header className="py-3">
-        <h5 className="mb-0">{t('profile.auth_providers')}</h5>
-      </Card.Header>
-      <Card.Body className="p-4">
+    <section className="ui-card profile-card">
+      <header className="ui-card__header profile-card__header">
+        <h2 className="ui-card__title">{t('profile.auth_providers')}</h2>
+      </header>
+      <div className="ui-card__body">
         {error && (
-          <Alert variant="danger" className="py-2 small fw-bold mb-4">
+          <div className="ui-notice ui-notice--danger" role="alert">
             {error}
-          </Alert>
+          </div>
         )}
 
-        <ListGroup variant="flush" className="mb-4 bg-transparent">
-          {/* Google — the linked/unlinked badge is now the fetched fact. */}
-          <ListGroup.Item className="bg-transparent border-bottom d-flex justify-content-between align-items-center py-3 px-0">
-            <div className="d-flex align-items-center gap-3">
-              <div className="rounded-circle bg-light d-flex align-items-center justify-content-center" style={{ width: '40px', height: '40px' }}>
-                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" style={{ width: '20px' }} />
-              </div>
-              <div>
-                <div className="fw-bold">{t('profile.auth_provider_google')}</div>
-                <div className="small text-muted">
-                  {auth?.googleLinked
-                    ? t('profile.auth_linked')
-                    : auth?.googleEnabled
-                      ? t('profile.auth_not_linked')
-                      : t('profile.auth_provider_unavailable')}
+        <div className="profile-security-providers">
+          {(auth?.providers || []).map((provider) => {
+            const isTelegram = provider.kind === 'telegram';
+            // The server's own verdict decides whether a Link action exists
+            // (enabled AND configured). Fall back to `enabled` for payloads
+            // from an older server that predates can_link.
+            const canLink = provider.can_link !== undefined ? provider.can_link : provider.enabled;
+            const linkBusy = busy === `link-${provider.provider}`;
+            const unlinkBusy = busy === `unlink-${provider.provider}`;
+            const linkOpen = linkingId === provider.provider;
+            return (
+            <div className="profile-security-provider-row" key={provider.provider}>
+              <div className="profile-security-provider-info">
+                <div className="profile-security-icon-circle">
+                  <Key size={18} aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="profile-security-provider-name">
+                    {provider.provider === 'google'
+                      ? t('profile.auth_provider_google')
+                      : provider.name || provider.provider}
+                  </div>
+                  <div className="ui-muted">
+                    {provider.linked
+                      ? t('profile.auth_linked')
+                      : canLink
+                        ? t('profile.auth_not_linked')
+                        : t('profile.auth_provider_unavailable')}
+                  </div>
                 </div>
               </div>
+              <div className="ui-actions">
+                {provider.linked ? (
+                  <>
+                    <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
+                    <TooltipTrigger content={!provider.can_unlink ? t('profile.auth_only_method') : undefined}><button
+ type="button"
+ className="ui-btn ui-btn--secondary ui-btn--danger ui-btn--sm"
+ onClick={() => handleUnlinkProvider(provider.provider)}
+ disabled={unlinkBusy || !provider.can_unlink}>
+                      {unlinkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_unlink_provider', { name: provider.name || provider.provider })}
+                    </button></TooltipTrigger>
+                  </>
+                ) : canLink ? (
+                  isTelegram ? (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => setLinkingId(linkOpen ? null : provider.provider)}
+                      disabled={linkBusy}
+                      aria-expanded={linkOpen}
+                    >
+                      {linkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() => handleLinkProvider(provider.provider)}
+                      disabled={linkBusy}
+                    >
+                      {linkBusy ? <ForumSpinner size="sm" /> : t('profile.auth_add_provider', { name: provider.name || provider.provider })}
+                    </button>
+                  )
+                ) : (
+                  <span className="profile-badge profile-badge--muted">{t('profile.auth_not_linked')}</span>
+                )}
+              </div>
+              {isTelegram && linkOpen && !provider.linked && canLink && (
+                <div className="profile-security-telegram-link">
+                  <p className="ui-form__hint">{t('profile.auth_link_telegram_hint')}</p>
+                  <TelegramWidget
+                    botUsername={provider.bot_username}
+                    onAuth={handleLinkTelegram}
+                    disabled={linkBusy}
+                  />
+                </div>
+              )}
             </div>
-            <div className="d-flex align-items-center gap-2">
-              {auth?.googleLinked ? (
-                <>
-                  <Badge bg="success" className="px-3 py-2 opacity-75">{t('profile.auth_linked')}</Badge>
-                  <Button
-                    variant="outline-danger"
-                    size="sm"
-                    onClick={handleUnlinkGoogle}
-                    disabled={busy === 'unlink-google' || !auth?.canUnlinkGoogle}
-                    title={!auth?.canUnlinkGoogle ? t('profile.auth_only_method') : undefined}
-                  >
-                    {busy === 'unlink-google' ? <Spinner size="sm" animation="border" /> : t('profile.auth_unlink_google')}
-                  </Button>
-                </>
-              ) : auth?.googleEnabled ? (
-                <Button
-                  variant="outline-primary"
-                  size="sm"
-                  onClick={handleLinkGoogle}
-                  disabled={busy === 'link-google'}
-                >
-                  {busy === 'link-google' ? <Spinner size="sm" animation="border" /> : t('profile.auth_add_google')}
-                </Button>
-              ) : null}
-            </div>
-          </ListGroup.Item>
+            );
+          })}
 
-          {/* Password */}
-          <ListGroup.Item className="bg-transparent d-flex justify-content-between align-items-center py-3 px-0 border-bottom">
-            <div className="d-flex align-items-center gap-3">
-              <div className="rounded-circle bg-light d-flex align-items-center justify-content-center text-dark" style={{ width: '40px', height: '40px' }}>
-                <Key size={18} />
+          <div className="profile-security-provider-row">
+            <div className="profile-security-provider-info">
+              <div className="profile-security-icon-circle">
+                <Key size={18} aria-hidden="true" />
               </div>
               <div>
-                <div className="fw-bold">{t('profile.auth_provider_password')}</div>
-                <div className="small text-muted">
+                <div className="profile-security-provider-name">{t('profile.auth_provider_password')}</div>
+                <div className="ui-muted">
                   {auth?.hasPassword ? t('profile.auth_linked') : t('profile.auth_not_linked')}
                 </div>
               </div>
             </div>
             <div>
               {auth?.hasPassword ? (
-                <Badge bg="success" className="px-3 py-2 opacity-75">{t('profile.auth_linked')}</Badge>
+                <span className="profile-badge profile-badge--success">{t('profile.auth_linked')}</span>
               ) : (
-                <Badge bg="secondary" className="px-3 py-2 opacity-75">{t('profile.auth_not_linked')}</Badge>
+                <span className="profile-badge profile-badge--muted">{t('profile.auth_not_linked')}</span>
               )}
             </div>
-          </ListGroup.Item>
-        </ListGroup>
+          </div>
+        </div>
 
-        {!auth?.canUnlinkGoogle && auth?.googleLinked && (
-          <Alert variant="warning" className="py-2 small mb-4">
+        {(auth?.providers || []).some((p) => p.linked && !p.can_unlink) && (
+          <div className="ui-notice ui-notice--warning profile-security-notice">
             {t('profile.auth_only_method')}
-          </Alert>
+          </div>
         )}
 
-        <div className="p-3 modal-section-themed rounded mb-3">
-          <h6 className="fw-bold mb-2 d-flex align-items-center gap-2">
-            <Key size={16} className="text-warning" />
-            {auth?.hasPassword ? t('profile.auth_change_password') : t('profile.auth_add_password')}
-          </h6>
-          <p className="small text-muted mb-3 opacity-75">
-            {t('profile.auth_password_set_desc')}
-          </p>
-          <Form onSubmit={handleChangePassword}>
-            {/* The current password is the ownership proof the server asks for
-                when the account HAS one. It is hidden entirely when it does
-                not: an account with no password is confirmed by a recent
-                provider sign-in instead, and showing the field would only
-                invite a member to type something that cannot work. */}
+        <div className="profile-security-panel">
+          <div className="profile-section-heading">
+            <Key size={16} aria-hidden="true" />
+            <span>{auth?.hasPassword ? t('profile.auth_change_password') : t('profile.auth_add_password')}</span>
+          </div>
+          <p className="ui-form__hint">{t('profile.auth_password_set_desc')}</p>
+          <form className="ui-form" onSubmit={handleChangePassword}>
             {auth?.hasPassword && (
-              <Form.Group className="mb-3">
-                <Form.Label className="small fw-bold">{t('profile.auth_current_password')}</Form.Label>
-                <Form.Control
+              <div className="ui-form__group">
+                <label htmlFor="sec-current-password" className="ui-form__label">
+                  {t('profile.auth_current_password')}
+                </label>
+                <input
+                  id="sec-current-password"
                   type="password"
                   autoComplete="current-password"
+                  className="ui-form__control"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   disabled={busy === 'password'}
                 />
-              </Form.Group>
+              </div>
             )}
-            <Form.Group className="mb-3">
-              <Form.Label className="small fw-bold">{t('profile.auth_new_password')}</Form.Label>
-              <Form.Control
+            <div className="ui-form__group">
+              <label htmlFor="sec-new-password" className="ui-form__label">
+                {t('profile.auth_new_password')}
+              </label>
+              <input
+                id="sec-new-password"
                 type="password"
                 autoComplete="new-password"
+                className="ui-form__control"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 disabled={busy === 'password'}
               />
-              <Form.Text className="text-muted">
+              <span className="ui-form__hint">
                 {t('profile.auth_password_hint', { size: auth?.minPasswordLength || 8 })}
-              </Form.Text>
-            </Form.Group>
-            <Form.Group className="mb-3">
-              <Form.Label className="small fw-bold">{t('profile.auth_confirm_password')}</Form.Label>
-              <Form.Control
+              </span>
+            </div>
+            <div className="ui-form__group">
+              <label htmlFor="sec-confirm-password" className="ui-form__label">
+                {t('profile.auth_confirm_password')}
+              </label>
+              <input
+                id="sec-confirm-password"
                 type="password"
                 autoComplete="new-password"
+                className={`ui-form__control ${passwordMismatch ? 'ui-form__control--invalid' : ''}`}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 disabled={busy === 'password'}
-                isInvalid={confirmPassword.length > 0 && confirmPassword !== newPassword}
               />
-            </Form.Group>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={busy === 'password' || !newPassword || newPassword !== confirmPassword}
-              className="px-4 fw-bold"
-            >
-              {busy === 'password' ? <Spinner size="sm" animation="border" /> : t('common.save')}
-            </Button>
-          </Form>
+            </div>
+            <div className="ui-actions">
+              <button
+                type="submit"
+                className="ui-btn ui-btn--primary"
+                disabled={busy === 'password' || !newPassword || newPassword !== confirmPassword}
+              >
+                {busy === 'password' ? <ForumSpinner size="sm" /> : t('common.save')}
+              </button>
+            </div>
+          </form>
 
-          {/* FORGOT THE PASSWORD.
-              The reset flow exists and is reachable from the login screen
-              (ForgotPasswordForm), but whether this deployment ACTUALLY sends
-              mail is a server fact reported by /me/auth as `mail_enabled`
-              (configureSMTP reconciles it from AERUN_MAIL_MODE on every boot).
-
-              With mail off, MailHardDisableGuard aborts every send, so the
-              disclosure must not claim a link is on its way — a reset that
-              silently never arrives is worse than no reset at all. It says
-              plainly what is true instead, and points at the two routes that
-              work without mail: signing in with Google, or an administrator
-              setting a new one.
-
-              With mail on, the same disclosure issues the real request — to
-              the address the server already holds for this account, never a
-              typed one — and only then may say the link was sent.
-
-              It only appears when the account actually HAS a password,
-              because that is the only case where somebody can have forgotten it. */}
           {auth?.hasPassword && (
-            <div className="mt-3 pt-3 border-top">
-              <Button
-                variant="link"
-                size="sm"
-                className="p-0 text-decoration-none small"
-                onClick={() => setForgotOpen(v => !v)}
+            <div className="profile-security-forgot">
+              <button
+                type="button"
+                className="ui-btn ui-btn--ghost ui-btn--sm"
+                onClick={() => setForgotOpen((v) => !v)}
               >
                 {t('profile.auth_forgot_password')}
-              </Button>
+              </button>
 
               {forgotOpen && !auth?.mailEnabled && (
-                <Alert variant="warning" className="py-2 small mt-2 mb-0 text-start">
+                <div className="ui-notice ui-notice--warning profile-security-forgot__box">
                   {t('profile.auth_reset_mail_disabled')}
-                </Alert>
+                </div>
               )}
 
               {forgotOpen && auth?.mailEnabled && (
-                <Alert variant="info" className="py-2 small mt-2 mb-0 text-start">
-                  <div className="mb-2">
-                    {t('profile.auth_reset_mail_hint')}
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline-primary"
-                    className="fw-bold"
+                <div className="ui-notice profile-security-forgot__box">
+                  <div>{t('profile.auth_reset_mail_hint')}</div>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
                     disabled={busy === 'reset-mail'}
                     onClick={() =>
                       run(
@@ -343,57 +406,77 @@ const SecurityTab = () => {
                       )
                     }
                   >
-                    {busy === 'reset-mail' ? <Spinner size="sm" animation="border" /> : t('auth.send_reset_link')}
-                  </Button>
-                </Alert>
+                    {busy === 'reset-mail' ? <ForumSpinner size="sm" /> : t('auth.send_reset_link')}
+                  </button>
+                </div>
               )}
             </div>
           )}
         </div>
 
-        <div className="p-3 modal-section-themed rounded">
-          <h6 className="fw-bold mb-2 d-flex align-items-center gap-2">
-            <Mail size={16} className="text-warning" />
-            {t('profile.auth_change_email')}
-          </h6>
-          <p className="small text-muted mb-3 opacity-75">
-            {t('profile.auth_email_change_desc')}
+        <div className="profile-security-panel">
+          <div className="profile-section-heading">
+            <Mail size={16} aria-hidden="true" />
+            <span>{t('profile.auth_change_email')}</span>
+          </div>
+          <p className="ui-form__hint">
+            {auth?.mailEnabled
+              ? t('profile.auth_email_change_desc')
+              : t('profile.auth_email_change_mail_disabled')}
           </p>
-          <Form onSubmit={handleChangeEmail}>
-            <Form.Group className="mb-3">
-              <Form.Label className="small fw-bold">{t('profile.auth_email')}</Form.Label>
-              <Form.Control
+          {auth?.pendingEmail && (
+            <div className="ui-notice profile-security-notice" role="status">
+              {t('profile.auth_email_change_pending', { email: auth.pendingEmail })}
+            </div>
+          )}
+          {auth?.mailEnabled && !auth?.hasPassword && (
+            <div className="ui-notice ui-notice--warning profile-security-notice" role="status">
+              {t('profile.auth_email_needs_password')}
+            </div>
+          )}
+          <form className="ui-form" onSubmit={handleChangeEmail}>
+            <div className="ui-form__group">
+              <label htmlFor="sec-email-input" className="ui-form__label">
+                {t('profile.auth_email')}
+              </label>
+              <input
+                id="sec-email-input"
                 type="email"
+                className="ui-form__control"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                disabled={busy === 'email'}
+                disabled={busy === 'email' || !auth?.mailEnabled}
               />
-            </Form.Group>
+            </div>
             {auth?.hasPassword && (
-              <Form.Group className="mb-3">
-                <Form.Label className="small fw-bold">{t('profile.auth_current_password')}</Form.Label>
-                <Form.Control
+              <div className="ui-form__group">
+                <label htmlFor="sec-email-password" className="ui-form__label">
+                  {t('profile.auth_current_password')}
+                </label>
+                <input
+                  id="sec-email-password"
                   type="password"
                   autoComplete="current-password"
+                  className="ui-form__control"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  disabled={busy === 'email'}
+                  disabled={busy === 'email' || !auth?.mailEnabled}
                 />
-              </Form.Group>
+              </div>
             )}
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={busy === 'email' || !emailInput || emailInput === auth?.email}
-              className="px-4 fw-bold"
-            >
-              {busy === 'email' ? <Spinner size="sm" animation="border" /> : t('common.save')}
-            </Button>
-          </Form>
+            <div className="ui-actions">
+              <button
+                type="submit"
+                className="ui-btn ui-btn--primary"
+                disabled={busy === 'email' || !emailInput || emailInput === auth?.email || !auth?.mailEnabled || (auth?.mailEnabled && !auth?.hasPassword)}
+              >
+                {busy === 'email' ? <ForumSpinner size="sm" /> : t('common.save')}
+              </button>
+            </div>
+          </form>
         </div>
-
-      </Card.Body>
-    </Card>
+      </div>
+    </section>
   );
 };
 

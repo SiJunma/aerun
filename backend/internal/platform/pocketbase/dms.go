@@ -72,7 +72,17 @@ func isMemberOnline(userID string, now time.Time) bool {
 	presenceMu.RLock()
 	defer presenceMu.RUnlock()
 	m, ok := onlineMembers[userID]
-	return ok && !m.LastSeen.Before(now.Add(-presenceTTL))
+	if !ok {
+		return false
+	}
+	// "Online" is the last CLICK, not the last heartbeat tick. The heartbeat
+	// handler refreshes LastSeen on every 60s beat while any tab is open, so
+	// reading LastSeen here kept a member "online" forever whenever they left
+	// a tab open — and suppressed every push and DM email for them, even
+	// though the stats panel (activeMembersAt) already reads the click clock
+	// and shows them as gone. presenceActivityTime is that same clock, with
+	// a fallback to LastSeen when a map entry carries no click at all.
+	return !presenceActivityTime(m).Before(now.Add(-presenceTTL))
 }
 
 // dmEmailEnabled mirrors the Firebase check
@@ -146,7 +156,7 @@ func maybeEnqueueDMEmail(txApp core.App, conversationID string, recipient *core.
 		txApp.Logger().Debug("dm-email skipped: recipient nil or email disabled", "conversation_id", conversationID, "recipient_id", recipientId)
 		return
 	}
-	if isMemberOnline(recipient.Id, time.Now()) || isMemberRecentlyActive(txApp, recipient.Id, time.Now()) {
+	if shouldSuppressNotification(txApp, recipient, recipient.Id, time.Now()) {
 		txApp.Logger().Debug("dm-email skipped: recipient is online or recently active", "conversation_id", conversationID, "recipient_id", recipient.Id)
 		return
 	}
@@ -230,6 +240,9 @@ func editDMMessageHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		msg, err := txApp.FindRecordById(dmMessagesCollectionName, id)
 		if err != nil || msg == nil {
 			return 0, nil, notFoundError("message not found")
@@ -250,6 +263,13 @@ func editDMMessageHandler(e *core.RequestEvent) error {
 		// On edit the freeze applies the same way as for forum posts.
 		if form.Rolls != nil {
 			stored := storedRolls(msg)
+			if !loadForumSettings(txApp).EnableDice {
+				for rollID := range *form.Rolls {
+					if _, exists := stored[rollID]; !exists {
+						return 0, nil, forbiddenError("dice rolls are disabled on this forum")
+					}
+				}
+			}
 			if err := writeRollsFrozen(msg, cleanText, *form.Rolls, stored); err != nil {
 				return 0, nil, validationError(err.Error())
 			}
@@ -523,6 +543,9 @@ func createDMHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		// Verify recipients exist, are active, and may actually be messaged.
 		//
 		// THE RECIPIENT'S RIGHT IS CHECKED, NOT ONLY THE SENDER'S. The route already
@@ -754,6 +777,15 @@ func createDMHandler(e *core.RequestEvent) error {
 
 			// Email, first-unread only, offline only (Firebase parity).
 			maybeEnqueueDMEmail(txApp, conv.Id, rUser, senderNick, cleanText)
+
+			// Push, same gates as the email (offline only, per-user toggle):
+			// maybeEnqueuePushNotification re-checks them, and a failure to
+			// queue must not cost the message — the send already succeeded.
+			_ = maybeEnqueuePushNotification(txApp, rUser.Id, "push:dm", "push:dm:"+msg.Id+":"+rUser.Id, PushContent{
+				Title: "New Direct Message from " + senderNick,
+				Body:  dmEmailSnippet(cleanText),
+				URL:   "/messages/" + conv.Id,
+			})
 		}
 
 		return http.StatusOK, map[string]any{
@@ -942,6 +974,11 @@ func appendMessageToConversation(
 		publishSignal(txApp, realtimeSignalDMPost, msg.Id, rID)
 		if u, uErr := txApp.FindRecordById(usersCollectionName, rID); uErr == nil && u != nil {
 			maybeEnqueueDMEmail(txApp, conv.Id, u, senderNick, cleanText)
+			_ = maybeEnqueuePushNotification(txApp, rID, "push:dm", "push:dm:"+msg.Id+":"+rID, PushContent{
+				Title: "New Direct Message from " + senderNick,
+				Body:  dmEmailSnippet(cleanText),
+				URL:   "/messages/" + conv.Id,
+			})
 		}
 	}
 
@@ -983,6 +1020,9 @@ func sendDMMessageHandler(e *core.RequestEvent) error {
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
+		}
 		// Verify caller is a member of this conversation
 		member, err := txApp.FindFirstRecordByFilter(
 			dmMembersCollectionName,
@@ -996,6 +1036,9 @@ func sendDMMessageHandler(e *core.RequestEvent) error {
 		conv, err := txApp.FindRecordById(dmConversationsCollectionName, convID)
 		if err != nil || conv == nil {
 			return 0, nil, notFoundError("conversation not found")
+		}
+		if err := ensureForumDiceAllowed(txApp, AccessFrom(e), "", cleanText); err != nil {
+			return 0, nil, err
 		}
 
 		// The whole append — the removed/banned/permission re-checks, the

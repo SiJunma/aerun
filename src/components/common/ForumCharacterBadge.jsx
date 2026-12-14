@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { TooltipTrigger } from './Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 
 /**
@@ -38,36 +38,32 @@ const ForumCharacterBadge = ({
   // If ownerName is not provided, we just show the badge without tooltip
   const showTooltip = !hideTooltip && !!ownerName;
 
-  const badgeElement = (
-    <Badge 
-      className={`role-badge badge-character ${isSm ? 'badge-character-sm' : ''} ${className}`} 
-      style={{ cursor: showTooltip ? 'help' : 'default' }}
-      // The badge sits on the same line as the topic headline and must never be
-      // the thing that wraps it, so a long character name truncates instead.
-      title={named || undefined}
+  // The badge sits on the same line as the topic headline and must never be
+  // the thing that wraps it, so a long character name truncates instead.
+  const badge = (
+    <span
+      className={`role-badge badge-character ${showTooltip ? 'badge-character--tooltip' : 'badge-character--plain'} ${isSm ? 'badge-character-sm' : ''} ${className}`}
     >
       <span className="badge-character-name">{label}</span>
-    </Badge>
+    </span>
+  );
+
+  // Полное имя маски — кастомный тултип (не нативный title); владелец —
+  // тот же TooltipTrigger вместо старого CSS-only .ui-tooltip шелла.
+  const namedBadge = named ? (
+    <TooltipTrigger content={named}>{badge}</TooltipTrigger>
+  ) : (
+    badge
   );
 
   if (!showTooltip) {
-    return badgeElement;
+    return namedBadge;
   }
 
-  const renderTooltip = (props) => (
-    <Tooltip id="character-owner-tooltip" {...props}>
-      {t('character.player_tooltip', { ownerName })}
-    </Tooltip>
-  );
-
   return (
-    <OverlayTrigger
-      placement="top"
-      overlay={renderTooltip}
-      delay={{ show: 200, hide: 200 }}
-    >
-      {badgeElement}
-    </OverlayTrigger>
+    <TooltipTrigger content={t('character.player_tooltip', { ownerName })}>
+      {namedBadge}
+    </TooltipTrigger>
   );
 };
 

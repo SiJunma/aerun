@@ -70,6 +70,24 @@ type RoleSpec struct {
 	Permissions []Permission
 }
 
+func adminDefaultPermissions() []Permission {
+	all := AllPermissions()
+	perms := make([]Permission, 0, len(all)-1)
+	for _, p := range all {
+		// PermViewRawIP is reserved strictly for Chief Admin (Root) — the
+		// one key an ordinary administrator does not hold by default.
+		//
+		// PermEditAssignedDesigns is likewise reserved: the designer right
+		// is handed out per custom role by the owner (Theme Sandbox S9),
+		// never inherited by the administrator role. Root keeps it via
+		// AllPermissions().
+		if p != PermViewRawIP && p != PermEditAssignedDesigns {
+			perms = append(perms, p)
+		}
+	}
+	return perms
+}
+
 var roleSpecs = []RoleSpec{
 	{
 		Role:        RoleRoot,
@@ -85,7 +103,7 @@ var roleSpecs = []RoleSpec{
 		Rank:        800,
 		Color:       "danger",
 		IsSystem:    true,
-		Permissions: AllPermissions(),
+		Permissions: adminDefaultPermissions(),
 	},
 	{
 		Role:     RoleModerator,
@@ -146,6 +164,7 @@ var roleSpecs = []RoleSpec{
 			// honestly — for the one role that most needs it.
 			PermUseDirectMessages,
 			PermUseMasks,
+			PermUseReactions,
 			PermUseReputation,
 			// Reputation the moderator may retract: their OWN entries by
 			// default, and anybody else's only because this is the staff role.
@@ -183,6 +202,7 @@ var roleSpecs = []RoleSpec{
 			PermUseDice,
 			PermUseDirectMessages,
 			PermUseMasks,
+			PermUseReactions,
 			PermUseReputation,
 			// A player may adjust and retract their OWN reputation entries.
 			// Before the split there was no route for either, so the only way to
@@ -202,7 +222,7 @@ var roleSpecs = []RoleSpec{
 		Rank:        300,
 		Color:       "secondary",
 		IsSystem:    true,
-		Permissions: []Permission{PermViewForum},
+		Permissions: []Permission{PermViewForum, PermUseReactions},
 	},
 	{
 		Role:     RoleGuest,

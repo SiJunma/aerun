@@ -1,6 +1,6 @@
 # PROJECT_SPEC.md — функциональная спецификация Aerun
 
-> **Статус:** актуально (создан 2026-11-02, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
+> **Статус:** актуально (создан 2026-11-02, обновлено 2026-12-07, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
 > При изменении схемы, API или модели доступа обновляйте этот файл в том же коммите (правила: `.agent/rules/documentation_maintenance.md`).
 
 ---
@@ -13,11 +13,11 @@
 
 | Коллекция | Назначение | Ключевые поля (не исчерпывающе) |
 |-----------|-----------|--------------------------------|
-| `users` | аккаунты | `nickname` (без CRLF), `nickname_normalized` (уник.), `role_id`, `status` (`pending`/`active`/`banned`), `is_deleted` (soft-delete), `avatar`, `avatar_url`, `settings`, `post_count`, `topics_count`, `reputation`, `last_seen`, `email` (опц.), `legacy_firebase_uid` (историч.); чтение superuser-only (`ViewRule=nil`, `ListRule=nil`) |
+| `users` | аккаунты | `nickname` (без CRLF), `nickname_normalized` (уник.), `role_id`, `status` (`pending`/`active`/`banned`), `is_deleted` (soft-delete), `avatar`, `avatar_url`, `settings`, `post_count`, `game_post_count` (ответы в игровых темах, кроме заглавного поста), `topics_count`, `reputation`, `last_seen`, `email` (опц.), `legacy_firebase_uid` (историч.); чтение superuser-only (`ViewRule=nil`, `ListRule=nil`) |
 | `roles` | роли и права | `role_id`, `name`, `rank` (ранг-матрица), `permissions` (JSON-список ключей), `is_system`, `color` |
-| `categories` | категории форума | `name`, `slug` (уник.), `description`, `sort_order`, `allowed_roles`, права по постам/темам, bilingual-названия |
+| `categories` | категории форума | `name`, `slug` (уник.), `description`, `sort_order`, `allowed_roles`, права по постам/темам, bilingual-названия, `default_game_topic`, `show_special_settings` |
 | `category_groups` | группы категорий | `name`, `sort_order` |
-| `topics` | темы | `category_id`, `author_id`, `title` (без CRLF), `slug`, `description`, `locked`, `pinned`, `posts_count`, `last_post_id`, `last_post_created`, `last_post_author_id` |
+| `topics` | темы | `category_id`, `author_id`, `title` (без CRLF), `slug`, `description`, `locked`, `pinned`, `first_post_pinned`, `posts_count`, `last_post_id`, `last_post_created`, `last_post_author_id`, настройки отображения (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`) и особые настройки (`allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) |
 | `posts` | посты И черновики | `topic_id`, `author_id`, `content`, `sequence` (порядковый номер в теме), `is_draft` (черновик = пост с этим флагом), `edited`, `editor_id`, автор-маска (`author_ref`), `rolls`, гостевой `nickname` |
 | `characters` | маски/персонажи | владелец, имя, аватар, статус/подпись; лимит масок — настройка |
 | `designs` | темы оформления | CSS/настройки темы, `default_design_id` |
@@ -32,20 +32,57 @@
 | `dm_messages` | сообщения ЛС | `conversation_id`, отправитель, `content`, tombstone-удаление |
 | `guest_principals` | cookie-идентичность гостей | гостевой ID, аватар/имя |
 | `guest_presence` | присутствие гостей | `first_seen`, `last_seen` = момент последнего клика (15-мин окно онлайна), TTL, чистится кроном |
-| `forum_settings` | глобальные настройки | название, темы/дизайн, `email_templates`, `topics_per_page`, флаги dice/reputation/characters/masks, SMTP |
+| `forum_settings` | глобальные настройки | название, темы/дизайн, `email_templates`, `topics_per_page`, флаги dice/reputation/characters/masks/reactions (`enable_reactions`)/game topics (`enable_game_topics`, default `false`), админские секреты (`maxmind_license_key`, `geoip_updated_at`, `google_client_id`, `google_client_secret`, `ip_hash_salt`; правила закрыты, не отдаются в публичный `/settings`) |
 | `idempotency_keys` | идемпотентность | `actor`, `key`, `request_hash`, `response_json`, `status`; UNIQUE(actor, key); автоочистка кроном (старше 48ч) |
+| `visits` | сессии/визиты | `occurred_at`, `user_id`, `guest_id`, `session_id`, `ip` (90 дней retention), `ip_hash`, `country`, `city`, `device`, `browser`, `os`, `entry_path`, `referrer`, `is_bot`; правила закрыты |
+| `topic_visits` | просмотры тем | `topic_id`, `occurred_at`, `user_id`, `guest_id`, `session_id`; правила закрыты |
+| `ip_bans` | блокировки IP/подсетей | `ip_or_subnet`, `ip_start`, `ip_end` (16-байтный hex), `reason`, `banned_by`, `created_at`, `expires_at`, `is_active`; правила закрыты |
+| `daily_visits_summary` | суточные агрегаты | `date` (PK), `total_visits`, `unique_visitors`, `unique_members`, `unique_guests`, `bot_visits`, `new_registrations`, `posts_count`, `countries_json`, `devices_json`, `entry_paths_json`; правила закрыты |
+| `smile_groups` | группы стандартных смайлов | `name`, `slug` (уник.), `sort_order`, `enabled`; правила закрыты |
+| `smile_items` | стандартные смайлы | `group` (relation → `smile_groups`, cascade), `code` (уник.), `image` (FileField, до 5 МБ), `image_url`, `sort_order`, `enabled`; правила закрыты |
+| `user_smiles` | пользовательские смайлы (ссылки) | `owner` (relation → `users`, cascade), `group_name`, `image_url`, `code` (`UNIQUE(owner, code)`), `sort_order`; правила закрыты |
+| `reaction_groups` | группы реакций на посты | `slug` (уник.), `name` (JSON `{en,ru}`), `icon`, `sort_order`, `enabled`; правила закрыты |
+| `reaction_items` | доступные реакции на посты | `group_id` (relation → `reaction_groups`, cascade), `key` (уник.), `kind` (`unicode`\|`image`\|`smile_ref`), `emoji`, `image` (FileField, до 5 МБ), `image_url`, `smile_item_id`, `label` (JSON), `keywords`, `sort_order`, `enabled`; правила закрыты |
+| `post_reactions` | поставленные реакции | `post_id`, `topic_id`, `user_id`, `reaction_key`, `created`; `UNIQUE(post_id, user_id, reaction_key)`; правила закрыты |
+| `post_reaction_notifications` | анти-спам журнал уведомлений о реакциях | `post_id`, `topic_id`, `actor_id`, `reaction_key`, `created`; `UNIQUE(post_id, actor_id, reaction_key)`; правила закрыты |
 
-> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1780000000_topic_description.go`).
+> Полные списки полей и правила индексов — в соответствующих файлах миграций (`1765900000_domain_foundation.go` … `1797100000_enable_game_topics_setting.go`).
 
+> **Поле `favicon_url` и файл `favicon`** в коллекции `designs` (`1781000006`, `1781000008`) и в `forum_settings` (`1781000007`, `1781000008`) заменяют упразднённый `logo_url`. Загруженный файл хранится в FileField `favicon` (до 2 МБ на эндпоинте, PNG/JPEG/WebP/GIF/ICO/SVG, `Protected=false`), а `favicon_url` получает `/api/files/...`-путь. Новые дизайны создаются неактивными (`is_active: false`, `show_in_list: false`).
+
+> **Единый спиннер загрузки (`ForumSpinner`, `src/components/common/ForumSpinner.jsx`).** Компонент имеет две формы: инлайн (дефолт; размеры `sm`/`md`/`lg` — для кнопок и инлайн-рядов внутри контролов) и **блочная** (`variant="block"`) — единственное универсальное состояние загрузки страницы/секции/модалки: центрированная колонка, кастомный спиннер дизайна (или CSS-кольцо) фиксированно **56px**, подпись (`labelKey` через словарь или `label`) строго под ним. Страничные ветки загрузки рендерят только блок-вариант — самодельные пары «крошечный спиннер + текст рядом» запрещены (гейт в `scripts/check-forum-empty-state.mjs`).
+
+> **Непрерывность темы при разлогине (`resolveGuestThemeAfterSignOut`, `src/utils/designForce.js`; применение — `ThemeProvider`).** Разлогин тему не меняет: только что разлогинившийся гость — тот же юзер, и его гостевая тема равна теме завершённой сессии (при переходе member → guest она усыновляется как `guest_theme` со штампом текущей версии форса). Тема меняется только вручную (`changeTheme`), при логине юзером с другой темой (`serverTheme`) или форсом/no-choice перезаписью в `DesignProvider` — палитра следует за этими перезаписями через `GUEST_THEME_CHANGED_EVENT`, без перезагрузки. Воскрешение старого гостевого выбора из localStorage при логауте запрещено (белый всполох поверх форсированного дизайна).
+
+> **Мастер-тоггл выбора темы (`allow_user_custom_design`, клиент — `isThemeChoiceAllowed` в `src/utils/designForce.js`, зеркало на сервере в `active_design.go`).** Тоггл управляет выбором дизайна целиком, а не только кастомными дизайнами: включён — юзеры пикают любой дизайн (встроенный или кастомный) в профиле и в гостевом меню; выключен — пикеры не рендерятся вовсе, а сохранённая тема юзера (любая) игнорируется резолвом и перезаписывается на админский дефолт (`default_design_id`), т.е. все видят дизайн, определённый в админке. До прихода снапшота настроек флаг отсутствует и читается как «выбор разрешён».
+
+> **Кэш редактирования дизайна (`loadDesignForEdit`, `src/api/designs.js`).** Полная запись дизайна открывает detail-поверхность из сессионного кэша (`sessionStorage`, неймспейсы custom/default). Флаги `is_active`/`show_in_list` также едут в свежих list-summary, которые перечитываются после каждой мутации, — поэтому они **сверяются со summary при открытии** (`reconcileDesignCacheFlags`: расходящиеся флаги перезаписываются из summary и кэш переписывается; тело записи не трогается), а гейты detail-поверхности («показывать в списке выбора», кнопки применения) читают активацию из **живой карточки списка**, не из формы. Иначе карточка показывала «Active», а форма по устаревшей копии кэша блокировала тумблер показа в списке.
+
+> **Матрица режимов допуска (`isAdmitted` сервер / `isAdmittedClient` клиент; interstitial — `enforceSignInInterstitial` в `AuthProvider`).** Решение владельца 2026-12-10. Предикат один на сервере (`gate.go`) и зеркалится на клиенте (`src/api/gate.js`); клиентский interstitial вызывает `/me` ОДИН раз в тике логина, до любой отрисовки форума под новой идентичностью.
+>
+> | Режим | Гость | Залогиненный не-админ | Админ (`ADMIN_ACCESS`) | Забаненный (любой) |
+> |---|---|---|---|---|
+> | Открыт (`whitelist` OFF, maintenance OFF) | Публичный форум | Форум | Форум | Разлогин в тике логина; без стены — модалка с причиной/сроком (`ban_details`), за стеной — `/banned` |
+> | Белая стена (`whitelist` ON) | `/login` (форма доступна) | Форум (active) / `/pending` (pending) | Форум | `/banned` с причиной/сроком + ссылки login/register |
+> | maintenance, стена OFF | **Публичный форум с баннером** (текст «Show Maintenance Message» из настроек сразу под навбаром); попытка логина не-админа — разлогин + одноразовая maintenance-модалка | Разлогин в тике логина + одноразовая модалка; mid-session — то же при включении maintenance | Вход и пребывание разрешены; баннер виден | Как в открытой строке |
+> | maintenance + стена ON | `/maintenance` (страница с maintenance-текстом и ссылкой на логин для админов; роут `/login` достижим, залогиненный не-админ редиректится обратно на `/maintenance`) | `/maintenance` + одноразовая модалка при попытке входа | Вход разрешён | `/banned` (приоритет выше maintenance) |
+>
+> **Gate-страницы при выключенной стене.** При `whitelist` OFF статус-страницы `/maintenance`, `/pending`, `/banned` не существуют как посадочные: любое попадание на них (прямая ссылка, закладка, устаревшая вкладка) редиректит на главную (`ProtectedRoute`, до гостевой ветки; `/login` и `/register` при стене OFF и так уходят на главную в самих страницах, `/auth/*` остаётся без гварда). За стеной эти страницы работают как в матрице выше.
+>
+> Регистрация при maintenance запрещена на сервере (`/gate` и снапшот: `registrationEnabled=false`), ссылки на регистрацию не рендерятся. Модалки interstitial одноразовые: флаги (`maintenance_logout`/`maintenance_wall`/`banned_logout`) снимаются при первом показе и переживают только редиректы, не перезагрузку страницы. Гость без стены при maintenance видит публичную часть — сервер допускает гостевые чтения (`gate.go`: guest admitted iff `!whitelist`), данные только свои права гостя.
+>
+> Причина/срок бана аккаунта (`ban_reason`/`ban_until`, миграция `1798200000`) пишутся админ-командами бана (single PATCH + bulk; разбан чистит), отдаются ТОЛЬКО в собственном `/me` и только когда `status=banned`. Срок обязательности не имеет: пустой = бессрочно («Эта блокировка бессрочная» в модалке/`/banned`).
+
+## 2. RBAC — модель доступа
 ## 2. RBAC — модель доступа
 
 - Права задаются **ключами-строками** (см. `backend/internal/auth/permission.go`, реестр `allPermissions`). Каждая роль несёт список ключей; проверка — `RequirePermission(...)` на маршруте или в хендлере.
 - **Ранг-матрица:** операции над другой ролью разрешены, только если ранг вызывающего выше; проверяется в хендлерах (например, смена никнейма).
 - **Статус аккаунта** сужает права: `pending`/`banned`/`is_deleted` ограничены (гейт `requireLiveAccount` на всей группе `/api/aerun`), pending может писать только в guest-зоны.
-- **Корневая роль (`root`)** передаётся только через команду `POST /admin/transfer-root` (требует root-роль + пароль вызывающего).
+- **Корневая роль (`root`)** передаётся только через команду `POST /admin/transfer-root` (требует root-роль + пароль вызывающего); право `view_raw_ip` (просмотр незамаскированных IP) закреплено исключительно за Chief Admin (Root).
 - **Категории:** `allowed_roles` ограничивает видимость; отдельные права на посты/темы категории (split permissions).
 
-Полный список ключей прав (по `permission.go`): `admin_access`, `manage_forum`, `manage_designs`, `manage_roles`, `manage_categories`, `approve_users`, `ban_users`, `delete_users`, `change_roles`, `view_audit_log`, `moderate_content`, `move_topics`, `close_topics`, `pin_topics`, `edit_self_nickname`, `edit_others_nicknames`, `edit_self_avatar`, `edit_others_avatars`, `edit_self_status`, `edit_others_statuses`, `edit_self_signature`, `edit_others_signatures`, `edit_self_profile`, `edit_others_profile`, `edit_self_post`, `edit_others_posts`, `delete_self_post`, `delete_others_posts`, `edit_self_topic`, `edit_others_topics`, `delete_self_topic`, `delete_others_topics`, `delete_own_topic_with_replies`, `view_forum`, `post_reply`, `create_topic`, `use_reputation`, `edit_self_reputation`, `delete_self_reputation`, `edit_others_reputation`, `delete_others_reputation`, `use_masks`, `create_self_mask`, `delete_self_mask`, `create_others_mask`, `edit_others_mask`, `delete_others_mask`, `use_dice`, `view_master_dice`, `use_direct_messages`, `bypass_hide_tags`, `mention_all`.
+Полный список ключей прав (по `permission.go`): `admin_access`, `manage_forum`, `manage_designs`, `manage_reactions`, `manage_roles`, `manage_categories`, `manage_ip_bans`, `approve_users`, `ban_users`, `delete_users`, `change_roles`, `view_audit_log`, `view_visits_dashboard`, `view_raw_ip`, `moderate_content`, `move_topics`, `close_topics`, `pin_topics`, `edit_self_nickname`, `edit_others_nicknames`, `edit_self_avatar`, `edit_others_avatars`, `edit_self_status`, `edit_others_statuses`, `edit_self_signature`, `edit_others_signatures`, `edit_self_profile`, `edit_others_profile`, `edit_self_post`, `edit_others_posts`, `delete_self_post`, `delete_others_posts`, `edit_self_topic`, `edit_others_topics`, `delete_self_topic`, `delete_others_topics`, `delete_own_topic_with_replies`, `view_forum`, `post_reply`, `create_topic`, `use_reactions`, `use_reputation`, `edit_self_reputation`, `delete_self_reputation`, `edit_others_reputation`, `delete_others_reputation`, `use_masks`, `create_self_mask`, `delete_self_mask`, `create_others_mask`, `edit_others_mask`, `delete_others_mask`, `use_dice`, `view_master_dice`, `use_direct_messages`, `bypass_hide_tags`, `mention_all`.
 
 ---
 
@@ -55,7 +92,8 @@
 
 ### 3.1 Служебные
 - `GET /health` — liveness; `GET /status` — статус + статистика presence.
-- `GET /settings` — публичный снапшот настроек; `PATCH|PUT /admin/settings` (admin_access); `PUT /admin/settings/placeholder/{kind}` — загрузка identity-placeholder (multipart, без idempotency).
+- `GET /settings` — публичный снапшот настроек (без секретов); `PATCH|PUT /admin/settings` (admin_access); `PUT /admin/settings/placeholder/{kind}` — загрузка identity-placeholder (multipart, без idempotency); `PUT /admin/settings/favicon` — загрузка глобального favicon (multipart, без idempotency, admin_access).
+- `GET /admin/secrets`, `PATCH /admin/secrets` (`manage_forum`) — чтение (маскировано) и запись секретов интеграций в БД (MaxMind license key, Google OAuth2, SMTP, IP hash salt); `POST /admin/geoip/download` (`manage_forum`) — скачивание и hot-reload `GeoLite2-City.mmdb` по ключу из БД.
 
 ### 3.2 Аккаунт и профиль
 - `GET /me`; `PUT /me/settings`; `PUT /me/avatar` (multipart); `PATCH /me/nickname`; `PATCH /me/profile`.
@@ -70,12 +108,14 @@
 
 ### 3.4 Справочники
 - Роли: `GET /roles` (публично, для бейджей), `GET /admin/roles` (manage_roles, с матрицей прав), `POST|PATCH|DELETE /roles[...]`.
-- Дизайны: `GET /designs`, `GET /designs/{id}`, `POST|PATCH|DELETE /designs[...]` (manage_designs).
+- Дизайны: `GET /designs`, `GET /designs/{id}`, `POST|PATCH|DELETE /designs[...]` (manage_designs), `PUT /designs/{id}/favicon` — загрузка favicon дизайна (multipart, без idempotency, manage_designs).
 - Группы категорий: `GET|POST|PATCH|DELETE /category-groups[...]` (manage_categories на запись).
+- Смайлы: `GET /smiles` (публично, только `enabled`), `GET /admin/smiles`, `POST|PATCH|DELETE /admin/smiles/groups[...]`, `PUT /admin/smiles/groups/reorder`, `POST /admin/smiles/items` (multipart, до 5 МБ, без idempotency), `PATCH|DELETE /admin/smiles/items/{id}`, `PUT /admin/smiles/items/reorder` (`manage_forum`); пользовательские смайлы по URL (до 10000 всего / 10000 в группе): `GET|POST /me/smiles`, `PATCH|DELETE /me/smiles/{id}`, `PATCH /me/smiles/groups/rename`, `DELETE /me/smiles/groups`.
+- Реакции на посты: `GET /reactions/catalog` (публично: активные группы/элементы + `recent_keys` пользователя), `GET /admin/reactions` (`manage_reactions`, с `usage_count`), `POST|PATCH|DELETE /admin/reaction-groups[...]`, `POST /admin/reaction-groups/reorder`, `POST|PATCH /admin/reaction-items[...]` (поддерживает JSON и multipart до 5 МБ без idempotency), `POST /admin/reaction-items/import` (multipart ZIP-пак до 100 МБ с `reactions.json` в корне, до 500 элементов, без idempotency; спецификация: `markdowns/REACTIONS_PACK_FORMAT.md`), `DELETE /admin/reaction-items/{id}`, `POST /admin/reaction-items/reorder` (`manage_reactions`, все мутации с `audit_logs`).
 
 ### 3.5 Категории и форум-обзор
-- `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories).
-- `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — totals.
+- `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories), `POST /categories/{id}/make-game-topics` (`manage_categories`, массово переводит существующие темы категории в `is_game_topic=true` и пересчитывает `game_post_count`).
+- `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — totals (при включённом `enableGameTopics` включает `totalGamePosts`).
 
 ### 3.6 Пользователи и маски
 - `GET /users`, `GET /users/search`, `GET /nicknames/check`, `GET /users/{id}` — публичный DTO профиля (без `settings`).
@@ -87,10 +127,10 @@
 - `POST /guest/principal` — выдача/подтверждение гостевой cookie-идентичности (`aerun_guest_cap`, с флагом `Secure` при HTTPS).
 
 ### 3.8 Темы и посты
-- `POST|GET /topics`, `GET /topics/{id}`, `GET /topics/{id}/stats`, `GET /topics/{id}/context`, `PATCH|DELETE /topics/{id}`, `POST /topics/{id}/move` (move_topics).
+- `POST|GET /topics`, `GET /topics/{id}`, `GET /topics/{id}/stats`, `GET /topics/{id}/context`, `PATCH|DELETE /topics/{id}`, `POST /topics/{id}/move` (move_topics). Расширенные настройки темы (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`, а также особые: `allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) редактируются через `PATCH /topics/{id}`: display-поля доступны любому с правом редактирования первого поста (`edit_self_topic`/`edit_others_topics`/`moderate_content`), special-поля — модераторам/админам всегда и автору темы при `category.show_special_settings=true` (кроме `reply_min_chars`/`reply_max_chars` для первого поста).
 - `POST|GET /topics/{id}/posts`, `GET|PATCH|DELETE /posts/{id}`, `POST /topics/{id}/posts/move` (move_topics).
-- `getPostHandler` проверяет `canViewTopic`, возвращая 404 для недоступных постов; `listUserPostsHandler` фильтрует сообщения по `allowedCategoryIDs`.
-- Серверная генерация кубиков (`crypto/rand`) при публикации по тегам `[dice=N]`; заморозка существующих бросков при редактировании (`ValidateRollsFreeze`), отказ при конфликте `roll_id`. Ролевой AST-санитизатор HTML: админам разрешены script/style/iframe, обычным пользователям — строгий whitelist тегов/атрибутов без внешних зависимостей.
+- `getPostHandler` проверяет `canViewTopic`, возвращая 404 для недоступных постов; `listUserPostsHandler` фильтрует сообщения по `allowedCategoryIDs`. Все read/return-пути постов прогоняют тело поста через серверное редактирование `[hide]`/`[hide_secured]` (`redactPostHides` по текущему читателю), а адресация `@uid1,@uid2` рассылает уведомления `post_hide_addressed` (при создании и при первом добавлении адресата в редактировании).
+- Серверная генерация кубиков (`crypto/rand`) при публикации по тегам `[dice=N]` при активном `enable_dice` и отсутствии запрета `topic.forbid_dice` (при нарушении теги `[dice]` не бросаются, а при `!enable_dice` также блокируются в черновиках и ЛС); заморозка существующих бросков при редактировании (`ValidateRollsFreeze`), отказ при конфликте `roll_id`. Ролевой AST-санитизатор HTML: админам разрешены script/style/iframe, обычным пользователям — строгий whitelist тегов/атрибутов без внешних зависимостей.
 
 ### 3.9 Черновики
 - `GET /me/drafts`, `GET|PUT /topics/{id}/draft`, `DELETE /drafts/{id}`, `POST /drafts/{id}/publish`.
@@ -100,6 +140,7 @@
 - `POST /topics/{id}/subscribe`, `POST|DELETE /topics/{id}/unsubscribe` (+ `DELETE /topics/{id}/subscription`), `GET /topics/{id}/subscription`, `GET /me/subscriptions`.
 - `POST /topics/{id}/read`, `POST /me/topics/read-all` (без idempotency — идемпотентны по построению).
 - Голоса: `POST|DELETE /posts/{id}/vote`, `POST|DELETE /users/{id}/vote`, `PUT|DELETE /reputation/{id}` (use_reputation; владелец записи проверяется в хендлере), `GET /posts/{id}/voters`, `GET /users/{id}/reputation`, `GET /me/votes`.
+- Реакции на посты: `GET /posts/{id}/reactions` (участники с аватарками для модалки), `POST /posts/{id}/reactions` (toggle; `use_reactions` — активные пользователи и `spectator`, запрещено на своих постах и черновиках, разрешено на гостевых постах; публикует SSE-сигнал `topic.reaction` с проверкой публичности категории и уведомление `post_reaction` exactly-once через `post_reaction_notifications`; при переносе постов/тем `topic_id` синхронизируется без уведомлений, при hard-удалении поста/темы/аккаунта реакции и журнал зачищаются в той же транзакции).
 - `GET /admin/audit-logs` (view_audit_log).
 
 ### 3.11 ЛС
@@ -111,6 +152,16 @@
 - `GET /me/notifications`; `PATCH /me/notifications/{id}/read`; `POST /me/notifications/read-all`; `POST /me/notifications/archive-all`; `PATCH /me/notifications/{id}/archive`; `GET /me/unread-counts`.
 - `GET /admin/outbox-events`, `POST /admin/outbox-events/{id}/retry` (view_audit_log).
 - Шаблоны почты: `GET /admin/email-templates`, `PUT /admin/email-templates`, `POST /admin/email-templates/test` (admin_access).
+
+### 3.13 Аналитика посещений и IP-контроль
+- `POST /telemetry/visit`: сбор визитов и сессий (30 мин окно durable touch-дедупликации в памяти + БД, GeoIP, User-Agent, боты).
+- `GET /admin/analytics/dashboard?period=today|7d|30d|custom&from=YYYY-MM-DD&to=YYYY-MM-DD`: сводка KPI (сравнение с равным по длине предыдущим периодом), почасовая гистограмма, динамика по дням, топы стран/устройств/путей (без `/admin*`) (`view_visits_dashboard`).
+- `GET /admin/analytics/topics?period=today|7d|30d|custom&from=YYYY-MM-DD&to=YYYY-MM-DD`: статистика просмотров и уникальных читателей тем (`view_visits_dashboard`).
+- `GET /admin/analytics/visits`: постраничный лог визитов с фильтрами (вкл. `period`/`from`/`to`) и поиском; маскирование IP при отсутствии `view_raw_ip` (`view_visits_dashboard`).
+- `GET /admin/analytics/ip-dossier`: досье IP-адреса с историей, привязанными аккаунтами и статусом бана (`view_visits_dashboard`).
+- `GET /admin/analytics/suspicious`: детекция мультиаккаунтов, всплесков регистраций (24ч), частой смены IP и наплывов гостей (`view_visits_dashboard`).
+- `GET /admin/users/{id}/ips`: последние 10 IP-адресов активности участника для карточки пользователя (`view_visits_dashboard`, маскируется без `view_raw_ip`).
+- `POST /admin/ip-bans`, `POST /admin/ip-bans/{id}/unban`, `GET /admin/ip-bans`: управление банами по IP/подсети (`manage_ip_bans`, запись в `audit_logs`).
 
 ## 4. Жизненный цикл сущностей
 

@@ -9,7 +9,8 @@ package pocketbase
 //     stable `id ASC` tiebreak, and an unknown pair falls back to the default
 //     (most recently active) instead of erroring;
 //   - one request serves one page — the cap that stops a caller pulling the
-//     whole board in a single response.
+//     whole board in a single response. The public board's page is 36 (see
+//     TestPublicMembersListPageSize), four full rows of the card grid.
 //
 // (The whitelist itself — no email, no settings — is pinned in
 // user_profile_test.go's TestPublicMembersListHidesPrivateSettings.)
@@ -21,6 +22,117 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
+
+// TestPublicMembersListRoleFilter pins the role pill filter: `role` narrows
+// by the stored role id BEFORE the page is cut, and `roleCounts` rides the
+// same envelope as per-role totals over the SEARCH-narrowed set (the role
+// filter itself excluded), so the pills answer without a client-side walk.
+//
+// The identity fixtures seed five living accounts: player ×3 (active,
+// pending, banned — status is not role), moderator ×1, root ×1, spectator ×1.
+func TestPublicMembersListRoleFilter(t *testing.T) {
+	t.Run("role narrows before the page is cut", func(t *testing.T) {
+		scenario := tests.ApiScenario{
+			Name:           "guest filters the board by the moderator role",
+			Method:         http.MethodGet,
+			URL:            "/api/aerun/users?role=moderator",
+			TestAppFactory: newAerunTestApp,
+			ExpectedStatus: http.StatusOK,
+			ExpectedContent: []string{
+				`"nickname":"ModOne"`,
+				`"totalItems":1`,
+				`"totalPages":1`,
+			},
+			NotExpectedContent: []string{
+				`"nickname":"PlayerOne"`,
+				`"nickname":"RootOne"`,
+			},
+		}
+		scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+			seedIdentityFixtures(t, app)
+		}
+		scenario.Test(t)
+	})
+
+	// roleCounts is a Go map: its key order in the JSON body is not stable,
+	// so the per-role totals are asserted as individual pins, not one blob.
+	roleCountPins := []string{
+		`"moderator":1`, `"player":3`, `"root":1`, `"spectator":1`,
+	}
+
+	t.Run("role counts ride the envelope, unfiltered by the selected pill", func(t *testing.T) {
+		scenario := tests.ApiScenario{
+			Name:            "the pill counts stay put while a role is selected",
+			Method:          http.MethodGet,
+			URL:             "/api/aerun/users?role=moderator",
+			TestAppFactory:  newAerunTestApp,
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: append([]string{`"roleCounts":{`}, roleCountPins...),
+		}
+		scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+			seedIdentityFixtures(t, app)
+		}
+		scenario.Test(t)
+	})
+
+	t.Run("unknown role narrows to an empty board, counts intact", func(t *testing.T) {
+		scenario := tests.ApiScenario{
+			Name:           "an unknown role id empties the board, not the counts",
+			Method:         http.MethodGet,
+			URL:            "/api/aerun/users?role=ghost",
+			TestAppFactory: newAerunTestApp,
+			ExpectedStatus: http.StatusOK,
+			ExpectedContent: append([]string{
+				`"totalItems":0`,
+				`"items":[]`,
+				`"roleCounts":{`,
+			}, roleCountPins...),
+		}
+		scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+			seedIdentityFixtures(t, app)
+		}
+		scenario.Test(t)
+	})
+
+	t.Run("admin filter covers the chief admin too", func(t *testing.T) {
+		scenario := tests.ApiScenario{
+			Name:           "guest filters by admin and gets the chief admin as well",
+			Method:         http.MethodGet,
+			URL:            "/api/aerun/users?role=admin",
+			TestAppFactory: newAerunTestApp,
+			ExpectedStatus: http.StatusOK,
+			ExpectedContent: []string{
+				`"nickname":"RootOne"`,
+				`"totalItems":1`,
+			},
+			NotExpectedContent: []string{
+				`"nickname":"PlayerOne"`,
+				`"nickname":"ModOne"`,
+			},
+		}
+		scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+			seedIdentityFixtures(t, app)
+		}
+		scenario.Test(t)
+	})
+
+	t.Run("game post counter rides the row", func(t *testing.T) {
+		scenario := tests.ApiScenario{
+			Name:           "each row carries its game post counter",
+			Method:         http.MethodGet,
+			URL:            "/api/aerun/users?search=Player",
+			TestAppFactory: newAerunTestApp,
+			ExpectedStatus: http.StatusOK,
+			ExpectedContent: []string{
+				`"game_post_count":0`,
+			},
+		}
+		scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+			seedIdentityFixtures(t, app)
+		}
+		scenario.Test(t)
+	})
+}
 
 // TestPublicMembersListSearch pins the nickname filter of the public board.
 func TestPublicMembersListSearch(t *testing.T) {
@@ -109,6 +221,40 @@ func TestPublicMembersListSort(t *testing.T) {
 					`player@example.com`,
 					`"settings"`,
 				},
+			}
+			scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+				seedIdentityFixtures(t, app)
+			}
+			scenario.Test(t)
+		})
+	}
+}
+
+// TestPublicMembersListPageSize pins the board's page size: 36 by default and
+// as the ceiling (the card grid's four-per-row arithmetic — see
+// membersListPerPage). A caller asking for more is clamped, never honoured,
+// so the public route cannot become a whole-board dump however it is spelled.
+func TestPublicMembersListPageSize(t *testing.T) {
+	cases := []struct {
+		name  string
+		query string
+		want  string
+	}{
+		{name: "defaults to 36", query: "", want: `"perPage":36`},
+		{name: "an oversized request is clamped to 36", query: "?perPage=100", want: `"perPage":36`},
+		{name: "a huge request is clamped to 36", query: "?perPage=100000", want: `"perPage":36`},
+		{name: "garbage falls back to 36", query: "?perPage=abc", want: `"perPage":36`},
+		{name: "a smaller explicit size is honoured", query: "?perPage=10", want: `"perPage":10`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			scenario := tests.ApiScenario{
+				Name:            "guest reads the board: " + tc.name,
+				Method:          http.MethodGet,
+				URL:             "/api/aerun/users" + tc.query,
+				TestAppFactory:  newAerunTestApp,
+				ExpectedStatus:  http.StatusOK,
+				ExpectedContent: []string{tc.want},
 			}
 			scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
 				seedIdentityFixtures(t, app)

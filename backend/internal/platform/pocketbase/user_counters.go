@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -44,9 +45,10 @@ type UserCounterRecomputeReport struct {
 
 // UserCounters is one user's derived activity counters.
 type UserCounters struct {
-	Posts  int
-	Topics int
-	Rep    int
+	Posts     int
+	Topics    int
+	Rep       int
+	GamePosts int
 }
 
 // Changed reports whether the recompute modified anything.
@@ -104,21 +106,31 @@ func RecomputeUserCounters(app core.App, opts UserCounterRecomputeOptions) (User
 			"users collection has no counter columns; run the migrations first")
 	}
 
+	hasGamePostCount := usersCol.Fields.GetByName("game_post_count") != nil
+	var gamePostsCount map[string]int
+	if hasGamePostCount {
+		gamePostsCount, err = countGamePostsByAuthor(app)
+		if err != nil {
+			return UserCounterRecomputeReport{}, fmt.Errorf("count game posts: %w", err)
+		}
+	}
+
 	users, err := app.FindAllRecords(usersCol)
 	if err != nil {
 		return UserCounterRecomputeReport{}, fmt.Errorf("read users: %w", err)
 	}
 	for _, rec := range users {
 		report.Values[rec.Id] = UserCounters{
-			Posts:  postsCount[rec.Id],
-			Topics: topicsCount[rec.Id],
-			Rep:    reputation[rec.Id],
+			Posts:     postsCount[rec.Id],
+			Topics:    topicsCount[rec.Id],
+			Rep:       reputation[rec.Id],
+			GamePosts: gamePostsCount[rec.Id],
 		}
 	}
 
 	if opts.DryRun {
 		for _, rec := range users {
-			if userCountersCurrent(rec, report.Values[rec.Id]) {
+			if userCountersCurrent(rec, report.Values[rec.Id], hasGamePostCount) {
 				report.Unchanged = append(report.Unchanged, rec.Id)
 				continue
 			}
@@ -132,7 +144,7 @@ func RecomputeUserCounters(app core.App, opts UserCounterRecomputeOptions) (User
 	err = app.RunInTransaction(func(txApp core.App) error {
 		for _, rec := range users {
 			want := report.Values[rec.Id]
-			if userCountersCurrent(rec, want) {
+			if userCountersCurrent(rec, want, hasGamePostCount) {
 				report.Unchanged = append(report.Unchanged, rec.Id)
 				continue
 			}
@@ -140,6 +152,9 @@ func RecomputeUserCounters(app core.App, opts UserCounterRecomputeOptions) (User
 			rec.Set("posts_count", want.Posts)
 			rec.Set("topics_count", want.Topics)
 			rec.Set("reputation", want.Rep)
+			if hasGamePostCount {
+				rec.Set("game_post_count", want.GamePosts)
+			}
 			if err := txApp.Save(rec); err != nil {
 				return fmt.Errorf("update counters for %s: %w", rec.Id, err)
 			}
@@ -159,10 +174,14 @@ func RecomputeUserCounters(app core.App, opts UserCounterRecomputeOptions) (User
 // userCountersCurrent reports whether a record already holds the derived
 // values, which is what makes the pass idempotent: a correct row is left
 // alone and reported as unchanged instead of being rewritten on every run.
-func userCountersCurrent(rec *core.Record, want UserCounters) bool {
-	return rec.GetInt("posts_count") == want.Posts &&
+func userCountersCurrent(rec *core.Record, want UserCounters, checkGame bool) bool {
+	ok := rec.GetInt("posts_count") == want.Posts &&
 		rec.GetInt("topics_count") == want.Topics &&
 		rec.GetInt("reputation") == want.Rep
+	if checkGame {
+		ok = ok && rec.GetInt("game_post_count") == want.GamePosts
+	}
+	return ok
 }
 
 // adjustUserPostCount moves a user's denormalized post counter by delta inside
@@ -187,6 +206,110 @@ func adjustUserPostCount(txApp core.App, userID string, delta int) error {
 // adjustUserTopicCount is adjustUserPostCount for topics_count.
 func adjustUserTopicCount(txApp core.App, userID string, delta int) error {
 	return adjustUserCount(txApp, userID, "topics_count", delta)
+}
+
+// adjustUserGamePostCount adjusts users.game_post_count by delta inside txApp.
+func adjustUserGamePostCount(txApp core.App, userID string, delta int) error {
+	return adjustUserCount(txApp, userID, "game_post_count", delta)
+}
+
+// countGamePostsByAuthor returns the exact game_post_count for every account
+// author from current rows: published non-opening posts inside topics where
+// is_game_topic = true.
+func countGamePostsByAuthor(app core.App) (map[string]int, error) {
+	topicsCol, err := app.FindCachedCollectionByNameOrId(topicsCollectionName)
+	if err != nil || topicsCol == nil || topicsCol.Fields.GetByName("is_game_topic") == nil {
+		return map[string]int{}, nil
+	}
+	type authorCount struct {
+		AuthorID string `db:"author_id"`
+		Cnt      int    `db:"cnt"`
+	}
+	var rows []authorCount
+	query := "WITH ranked AS (" +
+		"SELECT p.author_id, ROW_NUMBER() OVER (PARTITION BY p.topic_id ORDER BY p.created ASC, p.id ASC) AS rn " +
+		"FROM " + postsCollectionName + " p " +
+		"JOIN " + topicsCollectionName + " t ON t.id = p.topic_id " +
+		"WHERE t.is_game_topic = true AND (p.is_draft = false OR p.is_draft IS NULL)" +
+		" AND (p.exclude_from_game_count = false OR p.exclude_from_game_count IS NULL)" +
+		") SELECT author_id, COUNT(*) AS cnt FROM ranked WHERE rn > 1 AND author_id != '' GROUP BY author_id"
+	if err := app.DB().NewQuery(query).All(&rows); err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(rows))
+	for _, row := range rows {
+		if row.AuthorID != "" {
+			out[row.AuthorID] = row.Cnt
+		}
+	}
+	return out, nil
+}
+
+// recomputeGamePostCountsForUsers recalculates `users.game_post_count` for a
+// specific set of account IDs inside the caller's transaction so toggling
+// `is_game_topic`, moving posts, or bulk-marking a category stays exact.
+func recomputeGamePostCountsForUsers(txApp core.App, userIDs []string) error {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	usersCol, err := txApp.FindCachedCollectionByNameOrId(usersCollectionName)
+	if err != nil || usersCol == nil || usersCol.Fields.GetByName("game_post_count") == nil {
+		return nil
+	}
+	unique := make([]string, 0, len(userIDs))
+	seen := make(map[string]bool, len(userIDs))
+	for _, uid := range userIDs {
+		if uid == "" || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		unique = append(unique, uid)
+	}
+	if len(unique) == 0 {
+		return nil
+	}
+
+	counts, err := countGamePostsByAuthor(txApp)
+	if err != nil {
+		return internalError("failed to count game posts", err)
+	}
+	for _, uid := range unique {
+		u, err := txApp.FindRecordById(usersCol, uid)
+		if err != nil || u == nil {
+			continue
+		}
+		want := counts[uid]
+		if u.GetInt("game_post_count") == want {
+			continue
+		}
+		u.Set("game_post_count", want)
+		if err := txApp.Save(u); err != nil {
+			return internalError("failed to update user game_post_count", err)
+		}
+	}
+	return nil
+}
+
+// topicPublishedAuthorIDs returns distinct account author IDs with at least one
+// published post in topicID.
+func topicPublishedAuthorIDs(app core.App, topicID string) ([]string, error) {
+	type row struct {
+		AuthorID string `db:"author_id"`
+	}
+	var rows []row
+	if err := app.DB().NewQuery(
+		"SELECT DISTINCT author_id FROM " + postsCollectionName +
+			" WHERE topic_id = {:topic} AND author_id != '' AND (is_draft = false OR is_draft IS NULL)",
+	).Bind(dbx.Params{"topic": topicID}).All(&rows); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.AuthorID != "" {
+			out = append(out, r.AuthorID)
+		}
+	}
+	return out, nil
 }
 
 // adjustUserCount applies a delta to one of the denormalized user counters,

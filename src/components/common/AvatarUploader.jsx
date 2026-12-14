@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Image as BSImage, Button, Form, Spinner, InputGroup } from 'react-bootstrap';
 import { useI18n } from '../../contexts/I18nProvider';
 import { resolveAvatarUrl } from '../../api/avatars';
+import { identityAvatar } from '../../utils/identity';
+import ForumSpinner from './ForumSpinner';
 
 const isStorageEnabled = true;
 
@@ -17,11 +18,36 @@ const isStorageEnabled = true;
  *                  picker: the component no longer fabricates a data URL,
  *                  because `avatar_url` is a 512-character text column and an
  *                  inline base64 image can never fit it.
+ *   onStage      – OPTIONAL staging callback (blob, filename) => void. When
+ *                  present, picking a file STAGES it instead of uploading:
+ *                  onUpload is never called, nothing is sent to the server,
+ *                  and the resized bytes are handed out for the caller to
+ *                  apply on Save. Callers that omit it keep the old
+ *                  immediate-upload behaviour (design placeholders, masks).
+ *   onStageUrl   – OPTIONAL staging callback (url) => void. When present,
+ *                  confirming a URL stages it instead of calling onChange.
+ *   stagedPreview – OPTIONAL preview override: what the element paints
+ *                  instead of `value` while a staged avatar is pending —
+ *                  a local blob: URL for a staged file, the remote URL for
+ *                  a staged link. It lives ONLY in this element; the caller
+ *                  owns the object URL and revokes it when staging clears.
+ *   onClearStaged – OPTIONAL () => void. When present together with
+ *                  stagedPreview, a discard control is shown that drops
+ *                  the staged pick and restores the saved avatar's preview.
  *   storagePath  – Storage path / identifier
  *   size         – preview circle size in px (default 80)
  *   label        – optional label text
+ *   name         – optional display name: seeds the shapes placeholder
+ *                  shown while there is no avatar (same mechanism as
+ *                  identityAvatar/placeholderAvatarUrl — DiceBear shapes,
+ *                  never initials, no third-party avatar service).
+ *   customPlaceholder – OPTIONAL resolved no-avatar placeholder
+ *                  (resolvedDesign.placeholderNoAvatar): what the preview
+ *                  paints while there is no avatar, exactly like every
+ *                  other surface. Callers editing the placeholder itself
+ *                  (DesignsTab) omit it and see the shapes default.
  */
-const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, size = 80, label, disabled = false, canUpload = true, allowGifs = true }) => {
+const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStageUrl, stagedPreview = '', onClearStaged, _storagePath, size = 80, label, name = '', customPlaceholder, disabled = false, canUpload = true, allowGifs = true }) => {
   const fileInputRef = useRef(null);
   const { t } = useI18n();
   const [mode, setMode] = useState('preview'); // 'preview' | 'url'
@@ -30,11 +56,17 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, si
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
 
-  const placeholderSrc = `https://ui-avatars.com/api/?name=?&background=666&color=fff&size=${size * 2}`;
+  // The preview resolves through the ONE identity helper, so an account
+  // without an avatar shows the forum's custom placeholder here too —
+  // the same picture posts, the navbar and the member list draw — and
+  // only falls back to the seeded shapes default when none is set.
+  const placeholderSrc = identityAvatar({ name, avatar: '', customPlaceholder, size: size * 2 });
   // The stored value may be a host-agnostic PocketBase file path (what the
   // avatar importer writes), so the preview resolves it; the value itself is
-  // left untouched, because it is what gets saved.
-  const displaySrc = resolveAvatarUrl(value) || placeholderSrc;
+  // left untouched, because it is what gets saved. A staged pick overrides
+  // the preview ONLY here — it never reaches `value`, the sidebar, the
+  // header or the posts until the caller applies it on Save.
+  const displaySrc = stagedPreview || resolveAvatarUrl(value) || placeholderSrc;
 
   const resizeImage = (file, minSide = 250) => {
     return new Promise((resolve) => {
@@ -107,12 +139,25 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, si
 
     try {
       // resizeImage returns a Blob (a File is passed through for GIFs, which
-      // are not re-encoded so animation survives). The bytes go to the server
-      // as multipart; the response carries the new avatar_url, which is what
-      // gets committed to state.
+      // are not re-encoded so animation survives).
       const uploadData = await resizeImage(file);
+
+      // STAGED mode (ProfilePage): the bytes are handed out and previewed
+      // locally only — no upload, no toast, no state change anywhere else.
+      // The spinner only covers the resize; there is no server round-trip.
+      if (typeof onStage === 'function') {
+        setUploading(false);
+        setProgress(0);
+        setMode('preview');
+        onStage(uploadData, file.name || 'avatar.png');
+        e.target.value = '';
+        return;
+      }
+
       setProgress(80);
 
+      // The bytes go to the server as multipart; the response carries the
+      // new avatar_url, which is what gets committed to state.
       if (typeof onUpload !== 'function') {
         throw new Error('no upload handler');
       }
@@ -149,29 +194,34 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, si
       return;
     }
     setError('');
+    // STAGED mode: the URL is parked for Save, not written into the form —
+    // the form carries the RESOLVED saved URL, which must never be sent
+    // back as a new avatar.
+    if (typeof onStageUrl === 'function') {
+      onStageUrl(urlInput);
+      setMode('preview');
+      return;
+    }
     onChange(urlInput);
     setMode('preview');
   };
 
   return (
-    <div className="d-flex flex-column align-items-start gap-2 mb-2">
-      {label && <div className="fw-bold small">{label}</div>}
+    <div className="avatar-uploader" style={{ '--avatar-uploader-size': `${size}px` }}>
+      {label && <div className="avatar-uploader__label">{label}</div>}
 
       {/* Preview */}
-      <div className="position-relative" style={{ width: size, height: size }}>
+      <div className="avatar-uploader__preview">
         {uploading ? (
-          <div
-            className="d-flex flex-column align-items-center justify-content-center rounded-circle bg-secondary text-white"
-            style={{ width: size, height: size, fontSize: '0.7rem' }}
-          >
-            <Spinner animation="border" size="sm" className="mb-1" />
+          <div className="avatar-uploader__progress">
+            <ForumSpinner size="sm" className="forum-spinner--gap-bottom" />
             {progress}%
           </div>
         ) : (
-          <BSImage
+          <img
             src={displaySrc}
-            roundedCircle
-            style={{ width: size, height: size, objectFit: 'cover' }}
+            alt=""
+            className="avatar-uploader__img"
             onError={(e) => { e.target.onerror = null; e.target.src = placeholderSrc; }}
           />
         )}
@@ -180,66 +230,78 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, _storagePath, si
       {/* Controls */}
       {mode === 'preview' && !disabled && (
         <>
-          <div className="d-flex gap-2">
+          <div className="avatar-uploader__controls">
             {canUpload && isStorageEnabled && (
-              <Button
-                variant="outline-secondary"
-                size="sm"
+              <button
+                type="button"
+                className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
               >
                 📁 {t('profile.upload_file')}
-              </Button>
+              </button>
             )}
-            <Button
-              variant="outline-secondary"
-              size="sm"
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-secondary ui-btn--sm"
               disabled={uploading}
               onClick={() => { setUrlInput(value || ''); setMode('url'); }}
             >
               🔗 {t('profile.by_url')}
-            </Button>
+            </button>
           </div>
           {canUpload && (
-            <div className="text-muted" style={{ fontSize: '0.7rem', opacity: 0.8 }}>
+            <div className="avatar-uploader__help">
               {t('profile.avatar_help', { size: 2 })}
             </div>
+          )}
+          {stagedPreview && typeof onClearStaged === 'function' && (
+            <button
+              type="button"
+              className="avatar-uploader__clear"
+              onClick={onClearStaged}
+            >
+              {t('profile.avatar_staged_cancel')}
+            </button>
           )}
         </>
       )}
 
       {mode === 'url' && (
-        <div className="d-flex flex-column gap-2 w-100" style={{ maxWidth: 360 }}>
-          <Form.Control
+        <div className="avatar-uploader__url">
+          <input
+            id="avatar-url-input"
             type="url"
             value={urlInput}
             autoFocus
             placeholder="https://..."
             onChange={(e) => setUrlInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleUrlConfirm(); if (e.key === 'Escape') setMode('preview'); }}
-            className="form-control-sm"
+            className="ui-form__control"
+            aria-label="https://..."
           />
-          <div className="d-flex gap-2">
-            <Button variant="primary" size="sm" onClick={handleUrlConfirm} className="px-3">
+          <div className="avatar-uploader__url-actions">
+            <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={handleUrlConfirm}>
               OK
-            </Button>
-            <Button variant="outline-secondary" size="sm" onClick={() => setMode('preview')} className="px-3">
+            </button>
+            <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => setMode('preview')}>
               {t('common.cancel') || '✕'}
-            </Button>
+            </button>
           </div>
         </div>
       )}
 
       {/* Hidden file input */}
       <input
+        id="avatar-file-input"
         ref={fileInputRef}
         type="file"
         accept={allowGifs ? "image/png, image/jpeg, image/webp, image/gif" : "image/png, image/jpeg, image/webp"}
-        style={{ display: 'none' }}
+        className="avatar-uploader__file"
         onChange={handleFileChange}
       />
 
-      {error && <div className="text-danger small">{error}</div>}
+      {error && <div className="avatar-uploader__error" role="alert">{error}</div>}
     </div>
   );
 };

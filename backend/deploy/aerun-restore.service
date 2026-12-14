@@ -1,0 +1,27 @@
+[Unit]
+Description=Aerun backup restore helper (consumes the queued restore task)
+After=network.target
+# The helper stops/starts aerun.service itself; it must not be stopped
+# as a side effect of that, so there is deliberately no BindsTo/PartOf.
+
+[Service]
+Type=oneshot
+# Root: stopping aerun.service and chowning the restored pb_data to the
+# service user both need it. The helper validates the archive (no
+# absolute/traversing/link entries), extracts with
+# --no-same-owner/--no-same-permissions and rolls back on any failure.
+User=root
+Group=root
+Environment=PROJECT_DIR=/home/deploy/project
+Environment=BACKUP_DIR=/home/deploy/project/backups
+Environment=PB_DATA=/home/deploy/project/backend/pb_data
+Environment=SERVICE=aerun.service
+Environment=SERVICE_USER=deploy
+Environment=SERVICE_GROUP=deploy
+ExecStart=/home/deploy/project/scripts/restore-backup.sh
+# A large pb_data unpack + health wait can take a while; do not let the
+# default start timeout kill the helper mid-swap.
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=multi-user.target

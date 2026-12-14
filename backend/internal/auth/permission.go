@@ -96,7 +96,9 @@ const (
 	PermPostReply   Permission = "post_reply"
 	PermCreateTopic Permission = "create_topic"
 
-	PermUseReputation Permission = "use_reputation"
+	PermUseReputation   Permission = "use_reputation"
+	PermUseReactions    Permission = "use_reactions"
+	PermManageReactions Permission = "manage_reactions"
 
 	// Reputation entries are split by ACTION (edit vs delete) and by SUBJECT
 	// (your own entry on somebody else's profile vs an entry somebody else
@@ -131,6 +133,29 @@ const (
 	PermUseDirectMessages Permission = "use_direct_messages"
 	PermBypassHideTags    Permission = "bypass_hide_tags"
 	PermMentionAll        Permission = "mention_all"
+
+	// Analytics & IP Control (PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md §7.1)
+	PermViewVisitsDashboard Permission = "view_visits_dashboard"
+	PermViewRawIP           Permission = "view_raw_ip"
+	PermManageIPBans        Permission = "manage_ip_bans"
+
+	// PermManageProfileFields creates, edits and deactivates custom profile
+	// field definitions and opens the admin "Profile fields" section
+	// (CONCEPT_CUSTOM_PROFILE_FIELDS.md §3.1). It rides on the permission,
+	// not on `manage_forum` as a whole, so a custom role can be handed
+	// exactly this surface. By default administrators and the chief admin
+	// hold it (see adminDefaultPermissions in role.go); it is NOT one of
+	// the reserved-for-root keys.
+	PermManageProfileFields Permission = "manage_profile_fields"
+
+	// PermEditAssignedDesigns is the hired-designer right (Theme Sandbox
+	// S9, plan §2.4): edit ONLY the custom design card(s) an administrator
+	// assigned to the account (`designs.assigned_user_id`). It is granted
+	// to NO system role by default — not even administrators (see
+	// adminDefaultPermissions) — because the owner creates the designer
+	// role deliberately; the chief admin holds it via AllPermissions()
+	// like every other key.
+	PermEditAssignedDesigns Permission = "edit_assigned_designs"
 )
 
 // allPermissions is the sorted registry of every known permission key.
@@ -155,6 +180,7 @@ var allPermissions = func() []Permission {
 		PermDeleteSelfReputation,
 		PermDeleteSelfTopic,
 		PermDeleteUsers,
+		PermEditAssignedDesigns,
 		PermEditOthersAvatars,
 		PermEditOthersMask,
 		PermEditOthersNicknames,
@@ -175,6 +201,9 @@ var allPermissions = func() []Permission {
 		PermManageCategories,
 		PermManageDesigns,
 		PermManageForum,
+		PermManageIPBans,
+		PermManageProfileFields,
+		PermManageReactions,
 		PermManageRoles,
 		PermMentionAll,
 		PermModerateContent,
@@ -184,10 +213,13 @@ var allPermissions = func() []Permission {
 		PermUseDice,
 		PermUseDirectMessages,
 		PermUseMasks,
+		PermUseReactions,
 		PermUseReputation,
 		PermViewAuditLog,
 		PermViewForum,
 		PermViewMasterDice,
+		PermViewRawIP,
+		PermViewVisitsDashboard,
 	}
 }()
 

@@ -20,7 +20,11 @@ const toNotification = (n) => ({
   archived: !!n.archived,
   created_at: n.created,
   payload: n.payload || {},
-  title: n.title
+  title: n.title,
+  // Who caused it — resolved server-side at read time (author projection),
+  // so the card can show avatar + nickname next to the sender's name in the
+  // body text. Null on legacy rows without a sender_id.
+  sender: n.sender || null
 });
 
 /**
@@ -64,7 +68,7 @@ export const notificationsResource = (uid) =>
         // Strict signal filtering: only a brand-new notification for THIS topic
         // triggers a re-read. A `topic.post`, `presence.update` or any other
         // system signal must NOT cause this resource to hammer
-        // GET /me/notifications?unread=true&type=quote&topic_id=...
+        // GET /me/notifications?unread=true&type=topic&topic_id=...&limit=100
         (signalTopic) => { if (signalTopic === 'notification.new') onDelivered(); },
         () => onDead(),
         // A quiet forum emits no signal for minutes, so the connection itself has
@@ -83,13 +87,21 @@ export const subscribeToUserNotifications = (uid, callback) => {
 };
 
 // TopicPage's filtered notifications loop (Variant B):
-// reads ONLY unread quotes and mentions for THIS topic instead of the caller's
-// entire 100-record inbox. Two resource names ensure this filtered loop
-// never poisons or is poisoned by NotificationsPage's unfiltered loop.
+// reads ONLY unread quotes, mentions and reactions for THIS topic instead of
+// the caller's entire 100-record inbox. Two resource names ensure this
+// filtered loop never poisons or is poisoned by NotificationsPage's
+// unfiltered loop.
+//
+// limit=100 (the backend max) is load-bearing, not cosmetic: the endpoint
+// defaults to 20, and reactions share those slots with quotes and mentions,
+// newest first — in a busy topic 20 unread reactions push an older quote or
+// mention off page 1, the resource never fetches page 2, and the scroll
+// observer never sees the notification to mark it read. That is exactly the
+// regression from switching this loop to type=topic.
 export const topicNotificationsResource = (uid, topicId) =>
   sharedPoll(`notifications:${uid}:topic:${topicId}`, {
     fetch: async () => {
-      const res = await sendApi(`/api/aerun/me/notifications?unread=true&type=quote&topic_id=${encodeURIComponent(topicId)}`);
+      const res = await sendApi(`/api/aerun/me/notifications?unread=true&type=topic&topic_id=${encodeURIComponent(topicId)}&limit=100`);
       return (res?.items || []).map(toNotification);
     },
     intervalMs: 15000,
@@ -164,8 +176,17 @@ export const markTopicNotificationsRead = async (uid, topicId, notifs = []) => {
 
 /**
  * Deletes / archives a notification.
+ *
+ * ONE argument, and that is the notification id — the same fix as
+ * markNotificationRead above. The signature used to be
+ * `(_uid, notifId, _isAdmin)`, and NotificationsPage called it as
+ * `deleteNotification(id, profile?.uid)`: id first, uid second. So `notifId`
+ * received the ACCOUNT id and the request went to
+ * `PATCH /me/notifications/<accountId>/archive`, which is a 404
+ * ("notification not found") — the row stayed and the toast said so.
+ * One argument means the only thing a caller can pass IS the id.
  */
-export const deleteNotification = async (_uid, notifId, _isAdmin = false) => {
+export const deleteNotification = async (notifId) => {
   if (!notifId) return;
   await sendApi(`/api/aerun/me/notifications/${notifId}/archive`, {
     method: 'PATCH'

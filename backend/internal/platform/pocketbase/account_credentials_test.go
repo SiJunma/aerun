@@ -6,17 +6,21 @@ package pocketbase
 // The load-bearing test is TestUnlinkRefusesToRemoveTheLastMethod: without that
 // guard, "unlink Google" on an account that only ever signed in with Google
 // locks the member out of their own forum, and mail delivery — the usual way
-// back — is hard-disabled (mail_guard.go).
+// back — may be disabled on a deployment without it.
 
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
+
+	"github.com/SiJunma/aerun/backend/internal/config"
 )
 
 // decodeAuthPayload reads the /me/auth response envelope.
@@ -286,6 +290,11 @@ func TestChangeEmailRules(t *testing.T) {
 	if status != http.StatusConflict {
 		t.Fatalf("an email already in use must be 409, got %d: %s", status, payload)
 	}
+	// The wording is the client mapper's contract: auth-errors.js recognises
+	// "already registered" and shows the translated text for it.
+	if !strings.Contains(string(payload), "already registered") {
+		t.Fatalf("the conflict must name the taken address in the mapper's words: %s", payload)
+	}
 
 	// Without the current password nothing changes.
 	status, payload, _ = categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/me/email",
@@ -297,8 +306,10 @@ func TestChangeEmailRules(t *testing.T) {
 		t.Fatal("the refused email change must not have been applied")
 	}
 
-	// The happy path moves it and keeps the verified flag (mail is disabled, so
-	// resetting it would strand the account unverified forever).
+	// The happy path with mail off moves it at once and keeps the verified
+	// flag: no letter can ever arrive, so resetting the flag would strand the
+	// account unverified forever. (With mail on the same request sends a
+	// confirmation letter instead — see TestChangeEmailWithMailSendsConfirmation.)
 	status, payload, _ = categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/me/email",
 		`{"email":"Player-New@Example.com ","current_password":"`+testPassword+`"}`,
 		tokens["player"], "test-idem-email-ok")
@@ -311,6 +322,188 @@ func TestChangeEmailRules(t *testing.T) {
 	}
 	if !record.Verified() {
 		t.Fatal("the verified flag must survive an email change while mail is disabled")
+	}
+}
+
+// newMailOnTestServer builds a mail-on test app: Aerun routes without the
+// hard-disable guard, the auth templates installed, the email-change confirm
+// hook bound, and SMTP reported on.
+func newMailOnTestServer(t *testing.T) (*tests.TestApp, *httptest.Server, map[string]string) {
+	t.Helper()
+	app, err := tests.NewTestApp(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Cleanup)
+
+	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
+		se.Router.BindFunc(assignRequestID)
+		registerRoutes(se, testAerunConfig())
+		return se.Next()
+	})
+	tokens := seedIdentityFixtures(t, app)
+	if err := configureAuthTemplates(app, config.Config{PublicURL: "http://127.0.0.1:8090"}); err != nil {
+		t.Fatal(err)
+	}
+	registerAuthMailHooks(app)
+	registerEmailChangeConfirmHook(app)
+	settings := app.Settings()
+	settings.SMTP.Enabled = true
+	if err := app.Save(settings); err != nil {
+		t.Fatalf("failed to enable SMTP settings: %v", err)
+	}
+
+	server := newTestServer(t, app)
+	t.Cleanup(server.Close)
+	return app, server, tokens
+}
+
+// TestChangeEmailWithMailSendsConfirmation proves the mail-on branch: the
+// request sends PocketBase's confirm-email-change letter to the NEW address
+// and leaves the login address untouched until the member confirms it with
+// the link and the current password.
+func TestChangeEmailWithMailSendsConfirmation(t *testing.T) {
+	app, server, tokens := newMailOnTestServer(t)
+
+	app.TestMailer.Reset()
+	status, payload, _ := categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/me/email",
+		`{"email":"player-new@example.com","current_password":"`+testPassword+`"}`,
+		tokens["player"], "test-idem-email-mail-on")
+	if status != http.StatusOK {
+		t.Fatalf("expected 200 requesting the email change, got %d: %s", status, payload)
+	}
+	if app.TestMailer.TotalSend() != 1 {
+		t.Fatalf("expected 1 confirmation email, got %d", app.TestMailer.TotalSend())
+	}
+	msg := app.TestMailer.LastMessage()
+	if len(msg.To) != 1 || msg.To[0].Address != "player-new@example.com" {
+		t.Fatalf("the confirmation must go to the new address, got %+v", msg.To)
+	}
+	for _, marker := range []string{"Confirm your new email address", "player-new@example.com", "/auth/confirm-email-change/"} {
+		if !strings.Contains(msg.HTML, marker) {
+			t.Errorf("confirmation HTML missing marker %q", marker)
+		}
+	}
+
+	// The login address stays put until the confirmation lands.
+	state := decodeAuthPayload(t, payload)
+	if pending, _ := state["email_change_pending"].(bool); !pending {
+		t.Fatalf("the response must report the change as pending: %s", payload)
+	}
+	if pendingEmail, _ := state["pending_email"].(string); pendingEmail != "player-new@example.com" {
+		t.Fatalf("the response must name the pending address, got %v: %s", state["pending_email"], payload)
+	}
+	record := mustRecord(t, app, fixPlayerID)
+	if record.Email() != "player@example.com" {
+		t.Fatalf("the email must not move before confirmation, got %q", record.Email())
+	}
+	if record.GetString("pending_email") != "player-new@example.com" {
+		t.Fatalf("the record must store the pending address, got %q", record.GetString("pending_email"))
+	}
+
+	// The round trip: the link in the letter, confirmed with the current
+	// password, applies the address and marks it verified.
+	m := regexp.MustCompile(`/auth/confirm-email-change/([^"]+)`).FindStringSubmatch(msg.HTML)
+	if len(m) != 2 {
+		t.Fatal("the confirmation letter must carry a confirm link")
+	}
+	status, payload, _ = categoryCall(t, http.MethodPost, server.URL+"/api/collections/users/confirm-email-change",
+		`{"token":"`+m[1]+`","password":"`+testPassword+`"}`, "", "")
+	if status != http.StatusNoContent {
+		t.Fatalf("expected 204 confirming the email change, got %d: %s", status, payload)
+	}
+	record = mustRecord(t, app, fixPlayerID)
+	if record.Email() != "player-new@example.com" {
+		t.Fatalf("the confirmed email must be applied, got %q", record.Email())
+	}
+	if !record.Verified() {
+		t.Fatal("the confirmed address must be verified")
+	}
+	if record.GetString("pending_email") != "" {
+		t.Fatalf("the confirm hook must clear the pending address, got %q", record.GetString("pending_email"))
+	}
+}
+
+// TestResendEmailChange proves the banner's Resend button: it re-sends the
+// confirmation letter for the stored pending address, answers 503 while mail
+// is off, and reports nothing to send once the change is confirmed.
+func TestResendEmailChange(t *testing.T) {
+	app, server, tokens := newMailOnTestServer(t)
+
+	app.TestMailer.Reset()
+	status, _, _ := categoryCall(t, http.MethodPatch, server.URL+"/api/aerun/me/email",
+		`{"email":"player-new@example.com","current_password":"`+testPassword+`"}`,
+		tokens["player"], "test-idem-email-resend")
+	if status != http.StatusOK {
+		t.Fatalf("expected 200 requesting the email change, got %d", status)
+	}
+
+	status, payload, _ := categoryCall(t, http.MethodPost, server.URL+"/api/aerun/me/email/resend",
+		`{}`, tokens["player"], "test-idem-email-resend-1")
+	if status != http.StatusOK {
+		t.Fatalf("expected 200 resending the confirmation, got %d: %s", status, payload)
+	}
+	state := decodeAuthPayload(t, payload)
+	if sent, _ := state["mail_sent"].(bool); !sent {
+		t.Fatalf("the resend must report mail_sent, got: %s", payload)
+	}
+	if app.TestMailer.TotalSend() != 2 {
+		t.Fatalf("expected a second confirmation email, got %d", app.TestMailer.TotalSend())
+	}
+
+	// Mail off after the request: the resend refuses with 503, not a silent
+	// success.
+	settings := app.Settings()
+	settings.SMTP.Enabled = false
+	if err := app.Save(settings); err != nil {
+		t.Fatalf("failed to disable SMTP settings: %v", err)
+	}
+	status, payload, _ = categoryCall(t, http.MethodPost, server.URL+"/api/aerun/me/email/resend",
+		`{}`, tokens["player"], "test-idem-email-resend-2")
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 resending with mail off, got %d: %s", status, payload)
+	}
+	state = decodeAuthPayload(t, payload)
+	if sent, _ := state["mail_sent"].(bool); sent {
+		t.Fatalf("the resend must not report mail_sent with mail off: %s", payload)
+	}
+	if app.TestMailer.TotalSend() != 2 {
+		t.Fatalf("no letter may leave with mail off, got %d", app.TestMailer.TotalSend())
+	}
+	settings.SMTP.Enabled = true
+	if err := app.Save(settings); err != nil {
+		t.Fatalf("failed to re-enable SMTP settings: %v", err)
+	}
+
+	// Confirm the change, then the resend has nothing left to send.
+	msg := app.TestMailer.LastMessage()
+	m := regexp.MustCompile(`/auth/confirm-email-change/([^"]+)`).FindStringSubmatch(msg.HTML)
+	if len(m) != 2 {
+		t.Fatal("the confirmation letter must carry a confirm link")
+	}
+	status, _, _ = categoryCall(t, http.MethodPost, server.URL+"/api/collections/users/confirm-email-change",
+		`{"token":"`+m[1]+`","password":"`+testPassword+`"}`, "", "")
+	if status != http.StatusNoContent {
+		t.Fatalf("expected 204 confirming the email change, got %d", status)
+	}
+	// The confirm rotates the record's token key, so the pre-confirm session
+	// is dead — the member signs in again with the new address, the same
+	// flow the confirm page sends them to. Mint the fresh session token.
+	freshToken, err := mustRecord(t, app, fixPlayerID).NewAuthToken()
+	if err != nil {
+		t.Fatalf("failed to mint a fresh auth token: %v", err)
+	}
+	status, payload, _ = categoryCall(t, http.MethodPost, server.URL+"/api/aerun/me/email/resend",
+		`{}`, freshToken, "test-idem-email-resend-3")
+	if status != http.StatusOK {
+		t.Fatalf("expected 200 resending with nothing pending, got %d: %s", status, payload)
+	}
+	state = decodeAuthPayload(t, payload)
+	if pending, _ := state["pending"].(bool); pending {
+		t.Fatalf("the resend must report nothing pending after the confirm: %s", payload)
+	}
+	if app.TestMailer.TotalSend() != 2 {
+		t.Fatalf("no letter may leave after the confirm, got %d", app.TestMailer.TotalSend())
 	}
 }
 

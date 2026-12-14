@@ -3,8 +3,8 @@ package pocketbase
 // Admin upload for the identity placeholder images (plan I5/D2).
 //
 // PUT /api/aerun/admin/settings/placeholder/{kind} stores one of the two custom
-// placeholder avatars — "deleted" (shown for a removed account) or "guest"
-// (shown for an anonymous visitor) — onto the forum_settings singleton and
+// placeholder avatars — "no-avatar" (shown for an account without an avatar)
+// or "guest" (shown for an anonymous visitor) — onto the forum_settings singleton and
 // rewrites its *_avatar_url reference, exactly as the user-avatar command does
 // for an account. Until an image is uploaded the reference stays empty and the
 // frontend falls back to its neutral default (src/utils/identity.js).
@@ -41,8 +41,8 @@ var identityPlaceholderKinds = map[string]struct {
 	fileField string
 	urlField  string
 }{
-	"deleted": {fileField: "deleted_avatar", urlField: "deleted_avatar_url"},
-	"guest":   {fileField: "guest_avatar", urlField: "guest_avatar_url"},
+	"no-avatar": {fileField: "no_avatar", urlField: "no_avatar_url"},
+	"guest":     {fileField: "guest_avatar", urlField: "guest_avatar_url"},
 }
 
 // uploadIdentityPlaceholderHandler stores an uploaded image as one of the two
@@ -51,7 +51,7 @@ func uploadIdentityPlaceholderHandler(e *core.RequestEvent) error {
 	kind := strings.TrimSpace(e.Request.PathValue("kind"))
 	fields, ok := identityPlaceholderKinds[kind]
 	if !ok {
-		return validationError("placeholder kind must be \"deleted\" or \"guest\"")
+		return validationError("placeholder kind must be \"no-avatar\" or \"guest\"")
 	}
 
 	// Defence in depth: the route already requires admin_access, but the handler
@@ -72,11 +72,11 @@ func uploadIdentityPlaceholderHandler(e *core.RequestEvent) error {
 	}
 
 	// Same audit trail as the settings command: name what changed, not its
-	// bytes, so "who replaced the deleted placeholder" is one query away. The
+	// bytes, so "who replaced the no-avatar placeholder" is one query away. The
 	// performer is the caller's own auth id — AccessContext carries only role,
 	// status and permissions, never the id.
 	_ = recordAuditLog(e.App, "settings_updated", e.Auth.Id, map[string]any{
-		"keys": []string{kind + "_avatar"},
+		"keys": []string{fields.fileField},
 	})
 
 	return e.JSON(http.StatusOK, map[string]any{

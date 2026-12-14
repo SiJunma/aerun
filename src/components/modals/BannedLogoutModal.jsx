@@ -1,11 +1,28 @@
 import React from 'react';
-import { Button } from 'react-bootstrap';
 import { UserX } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumModal from '../common/ForumModal';
+import { makeStorageKey } from '../../utils/storageScope';
+
+// The ban explanation written at eviction time (AuthProvider): what the
+// admin recorded when banning this account, read once here because the
+// modal renders after the sign-out, when no profile remains. Empty
+// reason/expiry simply omit their lines — a permanent ban with no reason
+// on file still explains itself with the generic message.
+const readBanDetails = () => {
+  try {
+    const raw = sessionStorage.getItem(makeStorageKey('ban_details', 'guest'));
+    if (!raw) return { reason: '', until: '' };
+    const parsed = JSON.parse(raw);
+    return { reason: parsed?.reason || '', until: parsed?.until || '' };
+  } catch {
+    return { reason: '', until: '' };
+  }
+};
 
 const BannedLogoutModal = ({ show, onHide }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { reason, until } = readBanDetails();
 
   return (
     <ForumModal
@@ -14,24 +31,31 @@ const BannedLogoutModal = ({ show, onHide }) => {
       title={t('auth.banned_logout_title')}
       size="md"
     >
-      <div className="text-center py-3">
-        <div 
-          className="d-inline-flex p-4 rounded-circle mb-4" 
-          style={{ background: 'rgba(220, 53, 69, 0.1)', border: '2px solid rgba(220, 53, 69, 0.2)' }}
-        >
-          <UserX size={48} className="text-danger" />
+      <div className="logout-modal">
+        <div className="logout-modal__icon logout-modal__icon--danger">
+          <UserX size={48} aria-hidden="true" />
         </div>
-        <p className="fs-5 mb-4 px-2">
+        <p className="logout-modal__message">
           {t('auth.banned_logout_message')}
         </p>
-        <div className="d-grid gap-2 col-md-8 mx-auto">
-          <Button 
-            variant="primary" 
+        {reason && (
+          <p className="logout-modal__reason">
+            <strong>{t('auth.banned_reason_label')}</strong> {reason}
+          </p>
+        )}
+        <p className="logout-modal__until">
+          {until
+            ? t('auth.banned_until_label', { date: new Date(until).toLocaleString(lang) })
+            : t('auth.banned_permanent')}
+        </p>
+        <div className="logout-modal__actions">
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary logout-modal__close"
             onClick={onHide}
-            className="fw-bold py-2 shadow-sm rounded-pill"
           >
             {t('common.close') || 'Close'}
-          </Button>
+          </button>
         </div>
       </div>
     </ForumModal>

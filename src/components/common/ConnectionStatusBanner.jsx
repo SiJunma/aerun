@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Alert, Button, Container } from 'react-bootstrap';
+import { TooltipTrigger } from './Tooltip';
 import { WifiOff, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { subscribeToStatus, probeStatus } from '../../api/rtdb-presence';
 import { notifyConnectionRestored } from '../../api/connection';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 /**
  * ConnectionStatusBanner — Global sticky alert when network or backend connection is lost.
  */
-const ConnectionStatusBanner = () => {
+const ConnectionStatusBanner = ({ forcedDisconnected = false }) => {
   const { t } = useI18n();
+  const sandboxOptOut = useSandboxOptOut();
   const [isDisconnected, setIsDisconnected] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const disconnectTimerRef = useRef(null);
@@ -21,6 +23,7 @@ const ConnectionStatusBanner = () => {
   const wasDisconnectedRef = useRef(false);
 
   useEffect(() => {
+    if (sandboxOptOut) return undefined;
     // 1. Browser online/offline event
     const handleBrowserOffline = () => {
       setIsDisconnected(true);
@@ -87,55 +90,40 @@ const ConnectionStatusBanner = () => {
         clearTimeout(disconnectTimerRef.current);
       }
     };
-  }, []);
+  }, [sandboxOptOut]);
 
-  if (!isDisconnected || dismissed) {
+  const disconnected = forcedDisconnected || isDisconnected;
+  if (!disconnected || dismissed) {
     return null;
   }
 
   return (
-    <div
-      className="connection-status-banner py-2 px-3 shadow"
-      style={{
-        backgroundColor: '#b02a37',
-        color: '#ffffff',
-        position: 'sticky',
-        top: 0,
-        zIndex: 1050,
-        fontSize: '0.9rem',
-        borderBottom: '1px solid rgba(0,0,0,0.2)'
-      }}
-    >
-      <Container className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-0">
-        <div className="d-flex align-items-center gap-2">
-          <WifiOff size={20} className="flex-shrink-0" />
+    <div className="connection-status-banner" role="alert">
+      <div className="ui-container connection-status-banner__inner">
+        <div className="connection-status-banner__main">
+          <WifiOff size={20} aria-hidden="true" />
           <span>
             {t('connection.lost')}
           </span>
         </div>
-        <div className="d-flex align-items-center gap-2 ms-auto">
-          <Button
-            variant="light"
-            size="sm"
+        <div className="connection-status-banner__actions">
+          <button
+            type="button"
+            className="connection-status-banner__reload"
             onClick={() => window.location.reload()}
-            className="d-flex align-items-center gap-1 py-1 px-2 fw-semibold"
-            style={{ fontSize: '0.8rem' }}
           >
-            <RefreshCw size={12} />
+            <RefreshCw size={12} aria-hidden="true" />
             {t('connection.refresh')}
-          </Button>
-          <Button
-            variant="link"
-            size="sm"
-            onClick={() => setDismissed(true)}
-            className="btn-dismiss p-1"
-            title={t('connection.dismiss')}
-            aria-label={t('connection.dismiss')}
-          >
-            <X size={18} />
-          </Button>
+          </button>
+          <TooltipTrigger content={t('connection.dismiss')}><button
+ type="button"
+ onClick={() => setDismissed(true)}
+ className="connection-status-banner__dismiss"
+ aria-label={t('connection.dismiss')}>
+            <X size={18} aria-hidden="true" />
+          </button></TooltipTrigger>
         </div>
-      </Container>
+      </div>
     </div>
   );
 };

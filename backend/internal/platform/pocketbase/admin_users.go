@@ -41,7 +41,9 @@ import (
 // active account).
 const (
 	// adminListDefaultPerPage is the page size when the caller does not ask
-	// for one.
+	// for one. Staff table only: the public member board has its own size
+	// (membersListPerPage in user_profile.go — 36, for the four-card grid),
+	// and the identical envelope must not couple the two page sizes.
 	adminListDefaultPerPage = 30
 	// adminListMaxPerPage caps it. 30 is both the default and the ceiling:
 	// this endpoint feeds a table that the client paginates, and a larger
@@ -237,9 +239,25 @@ func parseAdminPagination(pageRaw, perPageRaw string) (int, int) {
 	return page, perPage
 }
 
+// ptrString dereferences an optional form string to "" when absent — the
+// ban explanation fields are optional on the wire but always present on
+// the record once a ban lands.
+func ptrString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 type adminUpdateUserForm struct {
 	Role   *string `json:"role"`
 	Status *string `json:"status"`
+	// BanReason / BanUntil carry the account-ban explanation the login
+	// interstitial shows the member (reason text + optional expiry;
+	// empty = permanent). They are written only together with a ban and
+	// cleared by an unban — see applyBanDetails.
+	BanReason *string `json:"ban_reason"`
+	BanUntil  *string `json:"ban_until"`
 	// NotifyRoleChange asks the server to tell the target member that their
 	// role was changed. A missing field means true (see the handler): the
 	// AdminPage checkbox is checked by default, and callers that do not send
@@ -327,6 +345,17 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 				return 0, nil, validationError("invalid status value")
 			}
 			targetUser.Set("status", status)
+			// The ban explanation travels with the status write: a ban
+			// stores what the interstitial will say; an unban clears it,
+			// so a later re-ban never resurrects a stale reason.
+			if status == string(auth.StatusBanned) {
+				targetUser.Set("ban_reason", strings.TrimSpace(ptrString(form.BanReason)))
+				targetUser.Set("ban_until", strings.TrimSpace(ptrString(form.BanUntil)))
+			}
+			if status == string(auth.StatusActive) {
+				targetUser.Set("ban_reason", "")
+				targetUser.Set("ban_until", "")
+			}
 		}
 		// PocketBase validates the ENTIRE record on Save, not just the changed
 		// fields. A row created before the `status` column existed, or one whose
@@ -382,6 +411,8 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 			"old_status":      oldStatus,
 			"role":            targetUser.GetString("role"),
 			"status":          targetUser.GetString("status"),
+			"ban_reason":      targetUser.GetString("ban_reason"),
+			"ban_until":       targetUser.GetString("ban_until"),
 		})
 
 		// A fresh ban must vanish from "online now" immediately, and other
@@ -611,7 +642,7 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 		targetNickname := targetUser.GetString("nickname")
 
 		if deletePosts {
-			if err := purgeUserContent(txApp, userID, e.Auth.Id); err != nil {
+			if err := purgeUserContent(txApp, userID, e.Auth.Id, true); err != nil {
 				return 0, nil, err
 			}
 		}
@@ -668,6 +699,9 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 		if err := markUserDMErasesForever(txApp, userID); err != nil {
 			return 0, nil, err
 		}
+		if err := purgeUserSmiles(txApp, userID); err != nil {
+			return 0, nil, err
+		}
 
 		_ = recordAuditLog(txApp, "admin_user_delete", e.Auth.Id, map[string]any{
 			"target_id":       userID,
@@ -692,6 +726,176 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// adminDeleteUserPostsHandler answers DELETE /api/aerun/admin/users/{id}/posts:
+// hard-delete every published topic and post authored by the named account —
+// the standalone half of the delete_posts=true branch of
+// adminDeleteUserHandler, for the "delete all posts" button on a soft-deleted
+// user's profile. The purge itself is NOT reimplemented here: it is
+// purgeUserContent (admin_user_delete_purge.go) with includeDrafts=false,
+// the same residue path the user delete uses, so topics go through
+// purgeTopicResidue/deleteTopicPosts, remaining published posts through
+// purgeSinglePostForUserDeletion, and profile votes and push subscriptions
+// are purged along with them. The member's own drafts are NOT removed by
+// this endpoint: they survive in place (see purgeUserContent), and the
+// counts below do not include them.
+//
+// ACCESS. The gate is `delete_users`, checked in the handler — not
+// `admin_access` on the route, because the handler is the authority for
+// this endpoint and the route carries no permission gate. A moderator holds
+// `delete_others_posts` but not `delete_users`, so the moderator key does
+// not open this endpoint. There is deliberately NO rank check on the target
+// here: the rank matrix governs profile and role editing only, so an admin
+// may purge a peer admin's posts with the `delete_users` key alone. Root as
+// a target is not a case: root cannot be deleted, so no deleted root profile
+// exists for this endpoint to name. Self-targeting is
+// refused outright (403), like the avatar delete and the account delete:
+// the button this serves only ever names somebody else. The target's STATUS
+// is never checked: a soft-deleted, pending or banned target is purged by
+// the same permission check as an active one — only the rights govern,
+// never the status. A missing record answers 404; that is the only 404 on
+// this path.
+//
+// COUNTS. The response counts what the purge actually removed in this
+// transaction, counted before it runs: owned topics, plus every published
+// post the purge deletes — all published posts inside the owned topics
+// (including other members' replies, which die with the topic) and the
+// author's published posts elsewhere. Drafts are counted nowhere: the
+// author's own drafts inside their own topics survive deleteTopicPosts as
+// orphans and are left in place by this endpoint, and drafts elsewhere stay
+// too. The count is countUserContentForPurge, the same function the
+// content-counts preview uses, so the dialog and this endpoint agree.
+//
+// IDEMPOTENCY. The command is convergent by construction, like the avatar
+// delete: a repeat call finds nothing to purge and answers 200 with zeros,
+// so it carries no enforceIdempotency envelope — there is nothing a second
+// execution could duplicate, and the counts it reports are the counts of
+// THIS call, not a replayed first call.
+//
+// AUDIT. One `user_posts_deleted` row, written after the transaction commits
+// with a warn-only failure (an audit write must never fail a purge that
+// already succeeded), and only when something was actually deleted — a
+// repeat call with nothing left writes no row, because there is nothing to
+// audit. The per-post `post_delete` rows purgeUserContent writes inside the
+// transaction are inherited from the user delete and stay as they are.
+func adminDeleteUserPostsHandler(e *core.RequestEvent) error {
+	record := e.Auth
+	if record == nil {
+		return router.NewUnauthorizedError("authentication is required for this action", nil)
+	}
+	if record.Collection().Name != usersCollectionName {
+		return router.NewForbiddenError("this endpoint serves forum accounts only", nil)
+	}
+	acc := AccessFrom(e)
+	if !auth.Has(acc.Permissions, auth.PermDeleteUsers) {
+		return forbiddenError("you are not allowed to delete users")
+	}
+
+	userID := e.Request.PathValue("id")
+	target, err := e.App.FindRecordById(usersCollectionName, userID)
+	if err != nil || target == nil {
+		return notFoundError("user not found")
+	}
+	// One's own posts are never a staff-path target: the `delete_users` gate
+	// alone would pass an admin or root naming their own id, so the
+	// self-target ban is what refuses it. Use the ordinary post delete for
+	// your own posts.
+	if userID == record.Id {
+		return forbiddenError("you cannot delete your own posts here")
+	}
+	targetNickname := target.GetString("nickname")
+
+	var deletedTopics, deletedPosts int
+	if err := e.App.RunInTransaction(func(txApp core.App) error {
+		deletedTopics, deletedPosts, err = countUserContentForPurge(txApp, userID)
+		if err != nil {
+			return err
+		}
+		return purgeUserContent(txApp, userID, record.Id, false)
+	}); err != nil {
+		return err
+	}
+
+	if deletedTopics > 0 || deletedPosts > 0 {
+		if err := recordAuditLog(e.App, "user_posts_deleted", record.Id, map[string]any{
+			"target_id":       userID,
+			"target_nickname": targetNickname,
+			"deleted_topics":  deletedTopics,
+			"deleted_posts":   deletedPosts,
+		}); err != nil {
+			e.App.Logger().Warn("user posts delete could not be audited", "error", err, "userId", userID)
+		}
+	}
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"id":             userID,
+		"deleted_topics": deletedTopics,
+		"deleted_posts":  deletedPosts,
+		"request_id":     requestIDFrom(e),
+	})
+}
+
+// countUserContentForPurge counts what purgeUserContent with
+// includeDrafts=false is about to remove for userID: owned topics, and
+// every published post the purge deletes with them or after them. It runs
+// inside the caller's transaction, before the purge, so the numbers describe
+// exactly the rows this call removes. It is also the single source of truth
+// for the content-counts preview (adminUsersContentCountsHandler), so the
+// delete dialog and this endpoint agree.
+//
+// Drafts are counted nowhere: the standalone purge leaves them in place —
+// a draft in the author's own topic survives deleteTopicPosts as an orphan
+// and stays, and a draft elsewhere stays too. (The account delete with
+// delete_posts=true DOES remove drafts, so this preview understates that
+// case by the draft count; the dialog shows the content the delete-posts
+// action removes, drafts excluded, by decision.)
+func countUserContentForPurge(txApp core.App, userID string) (int, int, error) {
+	topics, err := txApp.FindAllRecords(
+		topicsCollectionName,
+		dbx.HashExp{"author_id": userID},
+	)
+	if err != nil {
+		return 0, 0, internalError("failed to list topics for user posts deletion", err)
+	}
+
+	ownTopicIDs := make(map[string]bool, len(topics))
+	for _, topic := range topics {
+		ownTopicIDs[topic.Id] = true
+	}
+
+	deletedPosts := 0
+	for _, topic := range topics {
+		// Same predicate as deleteTopicPosts: only published posts leave
+		// with the topic.
+		n, err := txApp.CountRecords(
+			postsCollectionName,
+			dbx.NewExp("topic_id = {:topic} AND (is_draft = false OR is_draft IS NULL)", dbx.Params{"topic": topic.Id}),
+		)
+		if err != nil {
+			return 0, 0, internalError("failed to count a topic's posts for user posts deletion", err)
+		}
+		deletedPosts += int(n)
+	}
+
+	authorPosts, err := txApp.FindAllRecords(
+		postsCollectionName,
+		dbx.HashExp{"author_id": userID},
+	)
+	if err != nil {
+		return 0, 0, internalError("failed to list posts for user posts deletion", err)
+	}
+	for _, post := range authorPosts {
+		// Published posts in the author's own topics are already counted
+		// above; every other published post is removed one by one.
+		// Drafts are not counted anywhere: the standalone purge leaves
+		// them in place (see purgeUserContent with includeDrafts=false).
+		if !ownTopicIDs[post.GetString("topic_id")] && !post.GetBool("is_draft") {
+			deletedPosts++
+		}
+	}
+
+	return len(topics), deletedPosts, nil
+}
+
 // adminBulkUpdateForm is the body of PATCH /admin/users/bulk. Role and Status
 // are each optional, but at least one must be present (§4.2 of the spec); both
 // may be sent in one pass (re-role a list AND ban it). ids is required,
@@ -701,6 +905,10 @@ type adminBulkUpdateForm struct {
 	Role             *string  `json:"role"`
 	Status           *string  `json:"status"`
 	NotifyRoleChange *bool    `json:"notify_role_change"`
+	// BanReason / BanUntil: the explanation every bulk-banned account gets
+	// (same contract as the single PATCH — see adminUpdateUserForm).
+	BanReason *string `json:"ban_reason"`
+	BanUntil  *string `json:"ban_until"`
 }
 
 // adminBulkDeleteForm is the body of DELETE /admin/users/bulk.
@@ -890,6 +1098,14 @@ func adminBulkUpdateUsersHandler(e *core.RequestEvent) error {
 			if status != "" {
 				targetUser.Set("status", status)
 			}
+			if status == string(auth.StatusBanned) {
+				targetUser.Set("ban_reason", strings.TrimSpace(ptrString(form.BanReason)))
+				targetUser.Set("ban_until", strings.TrimSpace(ptrString(form.BanUntil)))
+			}
+			if status == string(auth.StatusActive) {
+				targetUser.Set("ban_reason", "")
+				targetUser.Set("ban_until", "")
+			}
 
 			// PocketBase validates the ENTIRE record on Save — repair stale
 			// required fields so a role change is never blocked by old data.
@@ -1065,7 +1281,7 @@ func adminBulkDeleteUsersHandler(e *core.RequestEvent) error {
 			}
 
 			if deletePosts {
-				if err := purgeUserContent(txApp, id, e.Auth.Id); err != nil {
+				if err := purgeUserContent(txApp, id, e.Auth.Id, deletePosts); err != nil {
 					return 0, nil, err
 				}
 			}
@@ -1080,6 +1296,9 @@ func adminBulkDeleteUsersHandler(e *core.RequestEvent) error {
 			}
 
 			if err := markUserDMErasesForever(txApp, id); err != nil {
+				return 0, nil, err
+			}
+			if err := purgeUserSmiles(txApp, id); err != nil {
 				return 0, nil, err
 			}
 
@@ -1131,10 +1350,13 @@ func adminBulkDeleteUsersHandler(e *core.RequestEvent) error {
 
 // adminUsersContentCountsHandler answers POST /admin/users/content-counts:
 // how much authored content the "delete all their content" option would
-// destroy for each named account — owned topics and owned posts, the same
-// rows purgeUserContent removes. Read-only (no runCommand, no idempotency
-// key), but gated like every other admin users route: the counts leak
-// authorship volume to whoever could reach them.
+// destroy for each named account — owned topics and published posts, the
+// same rows the standalone delete-posts purge removes. It reuses
+// countUserContentForPurge, the single source of truth shared with that
+// endpoint, so the dialog preview and the endpoint agree; drafts are
+// counted nowhere (see countUserContentForPurge). Read-only (no runCommand,
+// no idempotency key), but gated like every other admin users route: the
+// counts leak authorship volume to whoever could reach them.
 func adminUsersContentCountsHandler(e *core.RequestEvent) error {
 	raw, err := readBodyLimited(e, adminBulkBodyBytes)
 	if err != nil {
@@ -1151,13 +1373,9 @@ func adminUsersContentCountsHandler(e *core.RequestEvent) error {
 
 	items := make([]map[string]any, 0, len(form.IDs))
 	for _, id := range form.IDs {
-		topics, err := e.App.CountRecords(topicsCollectionName, dbx.HashExp{"author_id": id})
+		topics, posts, err := countUserContentForPurge(e.App, id)
 		if err != nil {
-			return internalError("failed to count topics", err)
-		}
-		posts, err := e.App.CountRecords(postsCollectionName, dbx.HashExp{"author_id": id})
-		if err != nil {
-			return internalError("failed to count posts", err)
+			return err
 		}
 		items = append(items, map[string]any{
 			"id":     id,

@@ -1,0 +1,16 @@
+[Unit]
+Description=Watch for a queued Aerun backup restore task
+After=network.target
+
+[Path]
+# The admin panel's restore endpoint writes this task file (tmp +
+# rename) after verifying the archive; the helper service then performs
+# the swap outside the backend process. PathChanged also fires when the
+# file is created, which is exactly the queueing event. The helper
+# removes the task on every terminal outcome, so a failed restore does
+# not retrigger in a loop.
+PathChanged=/home/deploy/project/backups/.restore-task.json
+Unit=aerun-restore.service
+
+[Install]
+WantedBy=multi-user.target

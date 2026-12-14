@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Card, Form, Button, Badge, Alert, Spinner } from 'react-bootstrap';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { TooltipTrigger } from '../common/Tooltip';
 import { Mail, Eye, Send, RotateCcw, Save, AlertCircle, CheckCircle2, Code } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { fetchEmailTemplates, updateEmailWrapper, sendTestEmail } from '../../api/admin';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
+import { HtmlEditorField } from './CodeEditorField';
+import ForumSpinner from '../common/ForumSpinner';
 
 const EmailTemplatesSettings = ({ forumName }) => {
   const { t } = useI18n();
@@ -13,6 +15,9 @@ const EmailTemplatesSettings = ({ forumName }) => {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // CodeMirror handle ({ view, state }) from the wrapper editor, so a
+  // placeholder tag can be inserted at the cursor instead of appended.
+  const wrapperEditorRef = useRef(null);
   const [sendingTest, setSendingTest] = useState(false);
   const [wrapper, setWrapper] = useState('');
   const [isCustom, setIsCustom] = useState(false);
@@ -20,8 +25,12 @@ const EmailTemplatesSettings = ({ forumName }) => {
   const [showPreview, setShowPreview] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [fetchError, setFetchError] = useState(null);
-
-  const textareaRef = useRef(null);
+  // null until the field reports: a template that was never edited is
+  // treated as valid, an HTML error blocks Save like a missing {CONTENT}.
+  const [htmlValid, setHtmlValid] = useState(null);
+  const handleHtmlValidity = useCallback((valid) => {
+    setHtmlValid(valid);
+  }, []);
 
   const loadTemplates = async () => {
     try {
@@ -45,43 +54,29 @@ const EmailTemplatesSettings = ({ forumName }) => {
 
   const hasContentTag = wrapper.includes('{CONTENT}');
 
+  // The editor is CodeMirror now, not a textarea: there is no caret to
+  // restore, so a placeholder tag is appended at the end of the wrapper.
   const insertPlaceholder = (tag) => {
-    const el = textareaRef.current;
-    if (!el) {
-      setWrapper((prev) => prev + tag);
+    const view = wrapperEditorRef.current?.view;
+    if (view) {
+      const { from, to } = view.state.selection.main;
+      view.dispatch({
+        changes: { from, to, insert: tag },
+        selection: { anchor: from + tag.length },
+      });
+      view.focus();
       return;
     }
-    const start = el.selectionStart ?? wrapper.length;
-    const end = el.selectionEnd ?? wrapper.length;
-    const scrollTop = el.scrollTop;
-    const scrollLeft = el.scrollLeft;
-    const current = wrapper ?? el.value;
-    const nextVal = current.substring(0, start) + tag + current.substring(end);
-    const caret = start + tag.length;
-    setWrapper(nextVal);
-    // Restore caret + scroll after React re-renders the controlled textarea.
-    // focus({ preventScroll: true }) avoids scrolling the editor/page to top.
-    requestAnimationFrame(() => {
-      const node = textareaRef.current;
-      if (!node) return;
-      try {
-        node.focus({ preventScroll: true });
-      } catch {
-        node.focus();
-      }
-      try {
-        node.setSelectionRange(caret, caret);
-      } catch {
-        // ignore — some browsers throw if element is not focusable yet
-      }
-      node.scrollTop = scrollTop;
-      node.scrollLeft = scrollLeft;
-    });
+    setWrapper((prev) => (prev || '') + tag);
   };
 
   const handleSave = async () => {
     if (!hasContentTag) {
       showToast(t('admin.email_templates.content_required_error'), 'warning');
+      return;
+    }
+    if (htmlValid === false) {
+      showToast(t('admin.designs.validation_save_blocked'), 'warning');
       return;
     }
     try {
@@ -147,129 +142,121 @@ const EmailTemplatesSettings = ({ forumName }) => {
 
   if (loading) {
     return (
-      <Card className="shadow-sm border-0 mb-4">
-        <Card.Body className="p-4 text-center text-muted">
-          <Spinner animation="border" size="sm" className="me-2" />
-          <span>{t('admin.settings.saving', 'Loading...')}</span>
-        </Card.Body>
-      </Card>
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
+          <ForumSpinner variant="block" labelKey="common.loading" />
+        </div>
+      </div>
     );
   }
 
   if (fetchError) {
     return (
-      <Card className="shadow-sm border-0 mb-4">
-        <Card.Body className="p-4">
-          <Alert variant="danger" className="d-flex align-items-center justify-content-between mb-0">
-            <div>
-              <AlertCircle size={18} className="me-2" />
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
+          <div className="ui-notice ui-notice--danger admin-email__error">
+            <div className="admin-email__error-text">
+              <AlertCircle size={18} className="admin-email__error-icon" />
               <span>{fetchError}</span>
             </div>
-            <Button variant="outline-danger" size="sm" onClick={loadTemplates}>
+            <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={loadTemplates}>
               Retry
-            </Button>
-          </Alert>
-        </Card.Body>
-      </Card>
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Card className="shadow-sm border-0 mb-4">
-      <Card.Body className="p-4">
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div className="ui-card ui-card--spacing">
+      <div className="ui-card__body">
+        <div className="admin-email__head">
           <div>
-            <h5 className="mb-1 text-primary d-flex align-items-center gap-2">
-              <Mail size={20} />
+            <h5 className="admin-email__title">
+              <Mail size={20} className="admin-email__title-icon" />
               {t('admin.email_templates.title')}
             </h5>
-            <div className="small text-muted">
+            <div className="admin-email__subtitle">
               {t('admin.email_templates.subtitle')}
             </div>
           </div>
           <div>
             {isCustom ? (
-              <Badge bg="info" className="px-2 py-1 text-dark fw-semibold">
-                <CheckCircle2 size={12} className="me-1" />
+              <span className="ui-badge ui-badge--inline ui-badge--info admin-email__badge">
+                <CheckCircle2 size={12} className="admin-email__badge-icon" />
                 {t('admin.email_templates.custom_badge')}
-              </Badge>
+              </span>
             ) : (
-              <Badge bg="secondary" className="px-2 py-1 opacity-75">
+              <span className="ui-badge ui-badge--inline ui-badge--secondary admin-email__badge">
                 {t('admin.email_templates.default_badge')}
-              </Badge>
+              </span>
             )}
           </div>
         </div>
 
         {/* Placeholders bar */}
-        <div className="p-3 mb-3 rounded bg-light border d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <div className="small text-muted">
-            <Code size={15} className="me-1 text-primary" />
-            {t('admin.email_templates.placeholders_hint')}
+        <div className="admin-email__placeholders">
+          <div className="admin-email__placeholders-hint">
+            <Code size={15} className="admin-email__placeholders-icon" />
+            <span className="admin-email__placeholders-text">
+              {t('admin.email_templates.placeholders_hint')}
+            </span>
           </div>
-          <div className="d-flex gap-2">
+          <div className="admin-email__placeholders-tags">
             {['{TITLE}', '{APP_NAME}', '{CONTENT}'].map((tag) => (
-              <Button
-                key={tag}
-                variant="outline-secondary"
-                size="sm"
-                className="py-0 px-2 font-monospace"
-                style={{ fontSize: '12px' }}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => insertPlaceholder(tag)}
-                title={`Insert ${tag}`}
-              >
+              <TooltipTrigger key={tag} content={`Insert ${tag}`}><button
+ type="button"
+ className="ui-btn ui-btn--outline-secondary admin-email__tag-btn"
+ onMouseDown={(e) => e.preventDefault()}
+ onClick={() => insertPlaceholder(tag)}>
                 + {tag}
-              </Button>
+              </button></TooltipTrigger>
             ))}
           </div>
         </div>
 
-        {/* Editor */}
-        <Form.Group className="mb-3" controlId="emailWrapperEditor">
-          <Form.Label className="fw-bold small text-muted text-uppercase mb-1">
-            {t('admin.email_templates.wrapper_label')}
-          </Form.Label>
-          <Form.Control
-            ref={textareaRef}
-            as="textarea"
-            rows={14}
+        {/* Editor — HtmlEditorField (CodeMirror + HTML validation). Go
+            directives ({{ .Content }}, {{ .Token }}) are plain text to the
+            validator and pass it; the {CONTENT} tag check stays separate. */}
+        <div className="admin-email__editor">
+          <HtmlEditorField
+            ref={wrapperEditorRef}
+            id="emailWrapperEditor"
+            label={t('admin.email_templates.wrapper_label')}
             value={wrapper}
-            onChange={(e) => setWrapper(e.target.value)}
-            className="font-monospace"
-            style={{ fontSize: '13px', lineHeight: '1.45', tabSize: 2 }}
-            isInvalid={!hasContentTag}
+            onChange={(val) => setWrapper(val)}
+            onValidityChange={handleHtmlValidity}
+            minHeight="280px"
           />
           {!hasContentTag && (
-            <Form.Control.Feedback type="invalid" className="d-block mt-2">
-              <AlertCircle size={14} className="me-1" />
+            <div className="ui-form__error admin-email__editor-error">
+              <AlertCircle size={14} className="admin-email__error-icon" />
               {t('admin.email_templates.content_required_error')}
-            </Form.Control.Feedback>
+            </div>
           )}
-        </Form.Group>
+        </div>
 
         {/* Action Buttons */}
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
-          <div className="d-flex gap-2">
-            <Button
-              variant="outline-primary"
-              size="sm"
+        <div className="admin-email__actions">
+          <div className="admin-email__actions-left">
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-primary ui-btn--sm"
               onClick={() => setShowPreview(true)}
-              className="d-flex align-items-center gap-1"
             >
               <Eye size={15} />
               {t('admin.email_templates.preview_btn')}
-            </Button>
-            <Button
-              variant="outline-secondary"
-              size="sm"
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--outline-secondary ui-btn--sm"
               onClick={handleSendTest}
               disabled={sendingTest}
-              className="d-flex align-items-center gap-1"
             >
               {sendingTest ? (
                 <>
-                  <Spinner animation="border" size="sm" />
+                  <ForumSpinner size="sm" />
                   {t('admin.email_templates.sending_test')}
                 </>
               ) : (
@@ -278,30 +265,29 @@ const EmailTemplatesSettings = ({ forumName }) => {
                   {t('admin.email_templates.send_test_btn')}
                 </>
               )}
-            </Button>
+            </button>
             {isCustom && (
-              <Button
-                variant="outline-warning"
-                size="sm"
+              <button
+                type="button"
+                className="ui-btn ui-btn--outline-secondary ui-btn--sm"
                 onClick={() => setShowResetConfirm(true)}
                 disabled={saving}
-                className="d-flex align-items-center gap-1"
               >
                 <RotateCcw size={15} />
                 {t('admin.email_templates.reset_btn')}
-              </Button>
+              </button>
             )}
           </div>
 
-          <Button
-            variant="primary"
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary admin-email__save"
             onClick={handleSave}
-            disabled={saving || !hasContentTag}
-            className="d-flex align-items-center gap-1 px-4"
+            disabled={saving || !hasContentTag || htmlValid === false}
           >
             {saving ? (
               <>
-                <Spinner animation="border" size="sm" />
+                <ForumSpinner size="sm" />
                 {t('admin.email_templates.saving')}
               </>
             ) : (
@@ -310,9 +296,9 @@ const EmailTemplatesSettings = ({ forumName }) => {
                 {t('admin.email_templates.save_btn')}
               </>
             )}
-          </Button>
+          </button>
         </div>
-      </Card.Body>
+      </div>
 
       {/* Preview Modal */}
       <ForumModal
@@ -321,19 +307,16 @@ const EmailTemplatesSettings = ({ forumName }) => {
         title={t('admin.email_templates.preview_title')}
         size="lg"
         footer={
-          <Button variant="secondary" onClick={() => setShowPreview(false)}>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setShowPreview(false)}>
             {t('common.cancel', 'Close')}
-          </Button>
+          </button>
         }
       >
-        <div
-          className="border rounded overflow-hidden"
-          style={{ height: '540px', background: '#f8fafc' }}
-        >
+<div className="admin-email__preview-frame">
           <iframe
             title="Email Preview"
             srcDoc={generatePreviewHtml()}
-            style={{ width: '100%', height: '100%', border: 'none' }}
+            className="admin-email__preview-iframe"
             sandbox="allow-same-origin"
           />
         </div>
@@ -349,7 +332,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
         variant="warning"
         confirmText={t('admin.email_templates.reset_btn')}
       />
-    </Card>
+    </div>
   );
 };
 

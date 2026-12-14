@@ -10,9 +10,10 @@
 // a render-shape defect, so only inspecting the JSX tree catches it.
 //
 // Asserts, on the parsed AST of AdminPage.jsx:
-//   1. every <Table> inside renderCategories() is one branch of a ternary whose
-//      sibling branch renders .admin-empty-state, so it is unreachable with zero
-//      rows;
+//   1. every admin grid (.admin-grid) inside renderCategories() is one branch
+//      of a ternary whose sibling branch renders .admin-empty-state, so it is
+//      unreachable with zero rows (the Sprint H migration swapped <Table> for
+//      the grid, but the empty-state contract is unchanged);
 //   2. the unassigned pseudo-group heading sits behind a `cond && (...)` guard,
 //      so it cannot appear unless such legacy rows exist;
 //   3. the phantom copy is gone from the page and lives in the dictionary.
@@ -89,11 +90,17 @@ if (!fnNode) {
 const nodes = [...walk(fnNode)];
 const failures = [];
 
-// ── 1. no <Table> can render with zero rows ──────────────────────────────────
+// ── 1. no grid can render with zero rows ─────────────────────────────────────
 const tables = nodes.filter(
-  ([n]) => n.type === 'JSXElement' && n.openingElement?.name?.name === 'Table'
+  ([n]) =>
+    n.type === 'JSXElement' &&
+    n.openingElement?.attributes?.some(
+      (a) =>
+        a.name?.name === 'className' &&
+        String(a.value?.value ?? '').split(/\s+/).includes('admin-grid')
+    )
 );
-if (tables.length === 0) failures.push('renderCategories() renders no <Table> — layout was rewritten?');
+if (tables.length === 0) failures.push('renderCategories() renders no .admin-grid — layout was rewritten?');
 
 for (const [table, ancestors] of tables) {
   // The table must be the consequent or alternate of a ternary whose other
@@ -107,7 +114,7 @@ for (const [table, ancestors] of tables) {
   });
   if (!guarded) {
     failures.push(
-      `<Table> at line ${table.loc.start.line} has no non-table fallback sibling branch — ` +
+      `.admin-grid at line ${table.loc.start.line} has no non-table fallback sibling branch — ` +
       'with zero rows it still paints its header row'
     );
   }
@@ -165,4 +172,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`admin empty state OK — ${tables.length} table(s) guarded, unassigned section conditional`);
+console.log(`admin empty state OK — ${tables.length} grid(s) guarded, unassigned section conditional`);
