@@ -22,6 +22,9 @@ import ConnectionStatusBanner from '../../../components/common/ConnectionStatusB
 import RealtimeStatusBanner from '../../../components/common/RealtimeStatusBanner';
 import MaintenanceLogoutModal from '../../../components/modals/MaintenanceLogoutModal';
 import BannedLogoutModal from '../../../components/modals/BannedLogoutModal';
+import NotificationsToolbar from '../../../components/notifications/NotificationsToolbar';
+import NotificationsList from '../../../components/notifications/NotificationsList';
+import { NOTIFICATION_FIXTURES } from '../fixtures/notifications';
 import { CATEGORIES } from '../fixtures/categories';
 import { TOPICS, TOPIC_LIST } from '../fixtures/topics';
 import { POSTS } from '../fixtures/posts';
@@ -301,4 +304,48 @@ const SystemScenariosCard = ({ env, mode }) => {
 
 export const SystemScenariosStory = (controlValues, env) => (
   <SystemScenariosCard env={env} mode={controlValues.systemScenario || 'network'} />
+);
+
+// ── Notifications board (M3) ───────────────────────────────────────────────
+// Real extracted toolbar/list/item inside the production page shell.
+// State comes only from fixtures + the story control; every action is a
+// local noop report (no subscription, no mutation, no storage).
+const NotificationsBoardCard = ({ env, controlValues }) => {
+  const mode = controlValues.notifState || 'loaded';
+  const [readIds, setReadIds] = React.useState(new Set());
+  const [deletedIds, setDeleting] = React.useState(new Set());
+  const report = (name) => (...args) => env.onAction?.(name, args);
+  const base = mode === 'empty' ? [] : NOTIFICATION_FIXTURES;
+  const notifications = base
+    .filter((n) => !deletedIds.has(n.id))
+    .map((n) => ({ ...n, read: n.read || readIds.has(n.id) || mode === 'all-read' }));
+  const unreadCount = mode === 'loading' ? NOTIFICATION_FIXTURES.filter((n) => !n.read).length : notifications.filter((n) => !n.read).length;
+  return (
+    <main id="notifications-page" className="notifications-page">
+      <NotificationsToolbar
+        unreadCount={unreadCount}
+        hasNotifications={notifications.length > 0}
+        onMarkAllRead={report('notifications.markAll')}
+        onDeleteAll={report('notifications.deleteAll')}
+      />
+      <NotificationsList
+        loading={mode === 'loading'}
+        notifications={notifications}
+        currentItems={notifications}
+        currentPage={1}
+        totalPages={1}
+        itemsPerPage={15}
+        deletingId={null}
+        isRootAdmin={Boolean(env.isRootAdmin)}
+        currentUserId={env.profile?.uid || env.user?.uid || USERS.player.id}
+        onMarkRead={(e, id) => { if (e) e.stopPropagation(); setReadIds((prev) => new Set(prev).add(id)); report('notifications.markRead')(id); }}
+        onDelete={(e, id) => { if (e) e.stopPropagation(); setDeleting((prev) => new Set(prev).add(id)); report('notifications.delete')(id); }}
+        onPageChange={report('notifications.page')}
+      />
+    </main>
+  );
+};
+
+export const NotificationsStory = (controlValues, env) => (
+  <NotificationsBoardCard env={env} controlValues={controlValues} />
 );

@@ -51,10 +51,12 @@
 > `MaintenancePage`/`LoginPage` на fixture gate-bootstrap (контролы
 > стены/техработ/сообщения), assembled category/topic/profile из
 > выделенных блоков и system scenarios (ErrorCard, forced banners,
-> maintenance/banned logout modals). DM/уведомления отложены:
-> `DirectMessages` — 1563 строки с подписками/отправкой,
-> `NotificationsPage` — 699 строк с подпиской и мутациями в странице;
-> их разметка в песочнице не дублируется. У залогиненного mock-игрока
+> maintenance/banned logout modals). Уведомления закрыты нарезкой
+> M3 на `NotificationItem`/`NotificationsToolbar`/`NotificationsList`
+> с паритетом DOM и историей `pages/notifications`. ЛС остаются
+> отложенными до нарезки M4: `DirectMessages` — 1563 строки с
+> подписками/отправкой; их разметка в песочнице не дублируется.
+> У залогиненного mock-игрока
 > `LoginPage` честно уходит в `<Navigate>` (canvas пуст) — это
 > поведение страницы, а не декоративная форма. S7 — пресеты
 > Mobile Compact/Standard, Tablet, Desktop, Desktop Wide, Fluid и

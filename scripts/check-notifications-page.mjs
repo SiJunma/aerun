@@ -27,7 +27,14 @@ const stripComments = (src) =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 
-const page = stripComments(read('../src/pages/NotificationsPage.jsx'));
+const pageFile = stripComments(read('../src/pages/NotificationsPage.jsx'));
+const notificationItem = stripComments(read('../src/components/notifications/NotificationItem.jsx'));
+const notificationsToolbar = stripComments(read('../src/components/notifications/NotificationsToolbar.jsx'));
+const notificationsList = stripComments(read('../src/components/notifications/NotificationsList.jsx'));
+// M3 extraction: the same pins now live across page + extracted components.
+// `page` below is their union so every textual invariant keeps its meaning;
+// component-specific checks read their own file where the markup moved.
+const page = [pageFile, notificationItem, notificationsToolbar, notificationsList].join('\n');
 const css = read('../src/styles/notifications.css');
 const uiCss = read('../src/styles/ui.css');
 const themeVars = read('../src/styles/theme-variables.css');
@@ -64,19 +71,19 @@ check(
 // the card renders it through the shared avatar atom. A card that names
 // nobody is the bug this gate exists against.
 check(
-  /import ForumAuthorAvatar from '..\/components\/common\/ForumAuthorAvatar';/.test(page),
+  /import ForumAuthorAvatar from '..\/common\/ForumAuthorAvatar';/.test(notificationItem),
   'the sender avatar must come from the shared ForumAuthorAvatar component'
 );
 check(
-  /author-meta__identity notification-item__sender/.test(page),
+  /author-meta__identity notification-item__sender/.test(notificationItem),
   'the sender identity must reuse the shared author-meta__identity atom (avatar + nickname as one unit)'
 );
 check(
-  /<ForumAuthorAvatar[\s\S]{0,400}notification-item__sender-avatar/.test(page),
+  /<ForumAuthorAvatar[\s\S]{0,400}notification-item__sender-avatar/.test(notificationItem),
   'the sender avatar must render inside the notification headline'
 );
 check(
-  /notification-item__head[\s\S]{0,3000}senderIdentity/.test(page),
+  /notification-item__head[\s\S]{0,3000}senderIdentity/.test(notificationItem),
   'the headline must lead with the sender identity (WHO → WHAT → WHERE)'
 );
 check(
@@ -84,7 +91,7 @@ check(
   'the sender must not sit in the meta row anymore — it leads the headline'
 );
 check(
-  /payload\?\.author_nickname[\s\S]{0,300}n\.sender\?\.display_name/.test(page),
+  /payload\?\.author_nickname[\s\S]{0,300}n\.sender\?\.display_name/.test(notificationItem),
   'the sender name must fall back payload name → server sender.display_name'
 );
 
@@ -94,11 +101,11 @@ check(
   'the page root must be <main id="notifications-page"> — a custom theme hooks the shell by id'
 );
 check(
-  /<header id="notifications-header" className="notifications-header">/.test(page),
+  /<header id="notifications-header" className="notifications-header">/.test(notificationsToolbar),
   'the page head must be <header id="notifications-header">'
 );
 check(
-  /<section id="notifications-list" className="notifications-list">/.test(page),
+  /<section id="notifications-list" className="notifications-list">/.test(notificationsList),
   'the list must be <section id="notifications-list">'
 );
 check(
@@ -108,23 +115,23 @@ check(
 
 // ── Card identity + states ──────────────────────────────────────────────────
 check(
-  /id=\{`notification-\$\{n\.id\}`\}/.test(page),
+  /id=\{`notification-\$\{n\.id\}`\}/.test(notificationItem),
   'each card needs id="notification-{id}" (per-entity hook)'
 );
 check(
-  /data-notification-id=\{n\.id\}/.test(page),
+  /data-notification-id=\{n\.id\}/.test(notificationItem),
   'each card needs data-notification-id — JS hooks the entity, not the class'
 );
 check(
-  /data-notification-type=\{n\.type\}/.test(page),
+  /data-notification-type=\{n\.type\}/.test(notificationItem),
   'each card needs data-notification-type — per-type theming keys on it'
 );
 check(
-  /\$\{!n\.read \? 'is-unread' : 'is-read'\}/.test(page),
+  /\$\{!n\.read \? 'is-unread' : 'is-read'\}/.test(notificationItem),
   'read state must be the universal .is-unread / .is-read, not page-private names'
 );
 check(
-  /isDeleting \? ' is-deleting' : ''/.test(page),
+  /isDeleting \? ' is-deleting' : ''/.test(notificationItem),
   'the delete exit animation must be the .is-deleting state class'
 );
 for (const legacy of ['unread-notif', 'read-notif', 'archiving-exit', 'notification-card']) {
@@ -136,11 +143,11 @@ for (const legacy of ['unread-notif', 'read-notif', 'archiving-exit', 'notificat
 
 // ── Shared primitives (ui.css), page file keeps only its deltas ────────────
 check(
-  /ui-btn ui-btn--outline-primary notifications-header__action-btn/.test(page),
+  /ui-btn ui-btn--outline-primary notifications-header__action-btn/.test(notificationsToolbar),
   'the mark-all-read header button must be the shared outline-primary'
 );
 check(
-  /ui-btn ui-btn--outline-danger notifications-header__action-btn/.test(page),
+  /ui-btn ui-btn--outline-danger notifications-header__action-btn/.test(notificationsToolbar),
   'the delete-all header button must be the shared outline-danger'
 );
 check(
@@ -159,7 +166,7 @@ check(
   'the notifications header buttons must not set their own radius — it is inherited from .ui-btn'
 );
 check(
-  /ui-btn ui-btn--link notification-item__mark-btn/.test(page),
+  /ui-btn ui-btn--link notification-item__mark-btn/.test(notificationItem),
   'mark-as-read must reuse the shared .ui-btn--link with a page delta, not a private button'
 );
 check(
@@ -167,7 +174,7 @@ check(
   'both badges (header count + card NEW) must be the shared .ui-badge--inline primitive'
 );
 check(
-  /ui-actions notifications-header__actions/.test(page),
+  /ui-actions notifications-header__actions/.test(notificationsToolbar),
   'the header actions row must reuse the shared .ui-actions row'
 );
 // (the old .ui-btn--pill universal modifier is gone — see --btn-radius above)
@@ -203,7 +210,7 @@ check(
   'legacy global-ish class names (icon-box, badge-new, message-preview-box) must stay gone'
 );
 check(
-  /<footer className="notification-item__footer">/.test(page),
+  /<footer className="notification-item__footer">/.test(notificationItem),
   'the card footer must be a semantic <footer>, not a div'
 );
 

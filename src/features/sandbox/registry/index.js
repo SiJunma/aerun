@@ -14,7 +14,7 @@ import {
 } from '../stories/blocks';
 import {
   PendingGateStory, BannedGateStory, MaintenanceGateStory, LoginGateStory,
-  CategoryPageStory, TopicPageStory, ProfilePageStory, SystemScenariosStory,
+  CategoryPageStory, TopicPageStory, ProfilePageStory, SystemScenariosStory, NotificationsStory,
 } from '../stories/pages';
 
 export const STORY_GROUPS = [
@@ -493,6 +493,27 @@ export const STORIES = [
       },
     ],
     render: SystemScenariosStory,
+  },
+
+  {
+    id: 'pages/notifications',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_notifications',
+    controls: [
+      {
+        key: 'notifState',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_notif_state',
+        defaultValue: 'loaded',
+        options: [
+          { value: 'loaded', labelKey: 'sandbox.ctrl_notif_loaded' },
+          { value: 'all-read', labelKey: 'sandbox.ctrl_notif_all_read' },
+          { value: 'loading', labelKey: 'sandbox.ctrl_notif_loading' },
+          { value: 'empty', labelKey: 'sandbox.ctrl_notif_empty' },
+        ],
+      },
+    ],
+    render: NotificationsStory,
   },
 
 ];

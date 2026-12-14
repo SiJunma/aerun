@@ -29,7 +29,7 @@ const SRC = path.join(ROOT, 'src');
 
 // Pages that render a list and therefore need a shared empty state.
 const PAGES = [
-  'pages/NotificationsPage.jsx',
+  'components/notifications/NotificationsList.jsx',
   'pages/NewRepliesPage.jsx',
   'pages/ActiveTopicsPage.jsx',
   'pages/SubscriptionsPage.jsx',
@@ -145,7 +145,7 @@ for (const rel of PAGES) {
 for (const rel of [
   'pages/ActiveTopicsPage.jsx',
   'pages/NewRepliesPage.jsx',
-  'pages/NotificationsPage.jsx',
+  'components/notifications/NotificationsList.jsx',
   'pages/SubscriptionsPage.jsx',
   'pages/TopicPage.jsx',
 ]) {
