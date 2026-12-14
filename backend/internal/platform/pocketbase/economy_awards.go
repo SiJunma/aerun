@@ -1,0 +1,556 @@
+package pocketbase
+
+// Economy awards (CONCEPT_ECONOMY.md §9, phase 6): definitions with
+// categories, repeatable counters vs one-time grants, secret awards
+// hidden until earned, manual grant/revoke (profile + post menu),
+// automatic grants through the phase-5 rule engine and shop goods
+// (both already call grantAwardToUser). Levels/progress/pinned are
+// future (§13 п.8) — the metrics model lays the groundwork.
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+
+	"github.com/SiJunma/aerun/backend/internal/economy"
+)
+
+const (
+	economyAwardCategoriesCollection = "economy_award_categories"
+	economyAwardDefsCollection       = "economy_award_defs"
+	economyAwardsCollection          = "economy_awards"
+
+	economyAwardSourceManual = "manual"
+	economyAwardSourceRule   = "rule"
+	economyAwardSourceShop   = "shop"
+	economyAwardSourceAdmin  = "admin"
+)
+
+func awardDefPayload(row *core.Record) map[string]any {
+	return map[string]any{
+		"id":          row.Id,
+		"title":       decodeBilingual(row.Get("title")),
+		"description": decodeBilingual(row.Get("description")),
+		"icon":        row.GetString("icon"),
+		"image_url":   row.GetString("image_url"),
+		"color":       row.GetString("color"),
+		"rarity_tier": row.GetString("rarity_tier"),
+		"category_id": row.GetString("category_id"),
+		"repeatable":  row.GetBool("repeatable"),
+		"secret":      row.GetBool("secret"),
+		"grant_mode":  row.GetString("grant_mode"),
+		"enabled":     row.GetBool("enabled"),
+		"sort_order":  row.GetInt("sort_order"),
+		"created":     row.GetDateTime("created").String(),
+	}
+}
+
+func awardCategoryPayload(row *core.Record) map[string]any {
+	return map[string]any{
+		"id":         row.Id,
+		"slug":       row.GetString("slug"),
+		"title":      decodeBilingual(row.Get("title")),
+		"sort_order": row.GetInt("sort_order"),
+		"enabled":    row.GetBool("enabled"),
+	}
+}
+
+func awardPayload(row *core.Record, def *core.Record) map[string]any {
+	payload := map[string]any{
+		"id":           row.Id,
+		"award_def_id": row.GetString("award_def_id"),
+		"source":       row.GetString("source"),
+		"source_id":    row.GetString("source_id"),
+		"reason":       row.GetString("reason"),
+		"level":        row.GetInt("level"),
+		"created":      row.GetDateTime("created").String(),
+	}
+	if def != nil {
+		payload["def"] = awardDefPayload(def)
+	}
+	return payload
+}
+
+// ---- Grant / revoke (the phase-3/5 seam) -------------------------------------
+
+// grantAward mints one award instance. One-time definitions refuse a
+// second active grant (the existing row is returned unchanged);
+// repeatables bump the level counter on the newest active row instead
+// of piling rows (the counter IS the repeatable model, §9).
+func grantAward(txApp core.App, userID, awardDefID, source, sourceID, reason string) error {
+	def, err := txApp.FindRecordById(economyAwardDefsCollection, awardDefID)
+	if err != nil || def == nil {
+		return validationError("unknown award definition")
+	}
+	if !def.GetBool("enabled") {
+		return validationError("award definition is disabled")
+	}
+	var existing []*core.Record
+	_ = txApp.RecordQuery(economyAwardsCollection).
+		AndWhere(dbx.HashExp{"user_id": userID, "award_def_id": awardDefID, "revoked": false}).
+		OrderBy("created ASC", "id ASC").All(&existing)
+	if len(existing) > 0 {
+		if !def.GetBool("repeatable") {
+			return nil
+		}
+		latest := existing[len(existing)-1]
+		latest.Set("level", latest.GetInt("level")+1)
+		return txApp.Save(latest)
+	}
+	col, err := txApp.FindCollectionByNameOrId(economyAwardsCollection)
+	if err != nil {
+		return internalError("awards collection unavailable", err)
+	}
+	row := core.NewRecord(col)
+	row.Set("user_id", userID)
+	row.Set("award_def_id", awardDefID)
+	row.Set("source", source)
+	row.Set("source_id", sourceID)
+	row.Set("reason", strings.TrimSpace(reason))
+	row.Set("level", 1)
+	if err := txApp.Save(row); err != nil {
+		return internalError("failed to grant award", err)
+	}
+	return nil
+}
+
+// revokeAward marks the newest active grant revoked (shop refund /
+// sell-back, §6) — the row stays as journal history (§9).
+func revokeAward(txApp core.App, userID, awardDefID, source, sourceID string) error {
+	var rows []*core.Record
+	if err := txApp.RecordQuery(economyAwardsCollection).
+		AndWhere(dbx.HashExp{"user_id": userID, "award_def_id": awardDefID, "revoked": false}).
+		OrderBy("created DESC", "id DESC").Limit(1).All(&rows); err != nil || len(rows) == 0 {
+		return nil
+	}
+	rows[0].Set("revoked", true)
+	return txApp.Save(rows[0])
+}
+
+// ---- Reads ---------------------------------------------------------------------
+
+// awardDefsByIDs resolves definitions in one batched query.
+func awardDefsByIDs(app core.App, ids []string) map[string]*core.Record {
+	out := map[string]*core.Record{}
+	seen := map[string]bool{}
+	inArgs := make([]any, 0, len(ids))
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		inArgs = append(inArgs, id)
+	}
+	if len(inArgs) == 0 {
+		return out
+	}
+	var rows []*core.Record
+	if err := app.RecordQuery(economyAwardDefsCollection).
+		AndWhere(dbx.In("id", inArgs...)).All(&rows); err != nil {
+		return out
+	}
+	for _, row := range rows {
+		out[row.Id] = row
+	}
+	return out
+}
+
+// userAwardsHandler serves GET /api/aerun/users/{id}/economy/awards: the
+// public badge grid source. Secret awards the account has NOT earned
+// are invisible to everyone but staff; earned secret awards show to
+// the owner and staff (the reveal is the point — §9 «скрыта до
+// получения»). Revoked rows never render.
+func userAwardsHandler(e *core.RequestEvent) error {
+	userID := strings.TrimSpace(e.Request.PathValue("id"))
+	if userID == "" {
+		return validationError("user identifier is required")
+	}
+	settings := loadEconomySettings(e.App)
+	if !settings.Enabled || !settings.EnableAwards {
+		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
+	}
+	owner, err := e.App.FindRecordById(usersCollectionName, userID)
+	if err != nil || owner == nil || isUserDeleted(owner) {
+		return notFoundError("user not found")
+	}
+	isOwner := e.Auth != nil && e.Auth.Id == userID
+	isStaff := isEconomyAdmin(AccessFrom(e))
+	var rows []*core.Record
+	if err := e.App.RecordQuery(economyAwardsCollection).
+		AndWhere(dbx.HashExp{"user_id": userID, "revoked": false}).
+		OrderBy("created ASC", "id ASC").All(&rows); err != nil {
+		return internalError("failed to list awards", err)
+	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.GetString("award_def_id"))
+	}
+	defs := awardDefsByIDs(e.App, ids)
+	items := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		def := defs[row.GetString("award_def_id")]
+		if def != nil && def.GetBool("secret") && !isOwner && !isStaff {
+			continue
+		}
+		items = append(items, awardPayload(row, def))
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"items": items, "enabled": true, "request_id": requestIDFrom(e),
+	})
+}
+
+// listAwardDefsPublicHandler serves GET /api/aerun/economy/awards: enabled
+// definitions minus secrets (the shop/profile catalog).
+func listAwardDefsPublicHandler(e *core.RequestEvent) error {
+	settings := loadEconomySettings(e.App)
+	if !settings.Enabled || !settings.EnableAwards {
+		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
+	}
+	var rows []*core.Record
+	if err := e.App.RecordQuery(economyAwardDefsCollection).
+		AndWhere(dbx.HashExp{"enabled": true}).
+		OrderBy("sort_order ASC", "created ASC").All(&rows); err != nil {
+		return internalError("failed to list award definitions", err)
+	}
+	isStaff := isEconomyAdmin(AccessFrom(e))
+	items := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		if row.GetBool("secret") && !isStaff {
+			continue
+		}
+		items = append(items, awardDefPayload(row))
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"items": items, "enabled": true, "request_id": requestIDFrom(e),
+	})
+}
+
+// ---- Manual grant / revoke -----------------------------------------------------
+
+// awardGrantForm is the body of the manual-grant endpoints.
+type awardGrantForm struct {
+	UserID     string `json:"user_id"`
+	AwardDefID string `json:"award_def_id"`
+	Reason     string `json:"reason"`
+}
+
+// postAwardGrantHandler serves POST /api/aerun/posts/{id}/economy/grant-award
+// (§15.8 п.5): award from the post menu to the post AUTHOR.
+func postAwardGrantHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return err
+	}
+	var form struct {
+		AwardDefID string `json:"award_def_id"`
+		Reason     string `json:"reason"`
+	}
+	if err := json.Unmarshal(raw, &form); err != nil {
+		return validationError("invalid JSON body")
+	}
+	if strings.TrimSpace(form.AwardDefID) == "" {
+		return validationError("award_def_id is required")
+	}
+	reason, err := economy.ValidateReason(form.Reason)
+	if err != nil {
+		return validationError(err.Error())
+	}
+	postID := e.Request.PathValue("id")
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if _, err := requireEconomyEnabled(txApp); err != nil {
+			return 0, nil, err
+		}
+		post, err := txApp.FindRecordById(postsCollectionName, postID)
+		if err != nil || post == nil || post.GetBool("is_draft") {
+			return 0, nil, notFoundError("post not found")
+		}
+		recipientID := post.GetString("author_id")
+		if recipientID == "" {
+			return 0, nil, validationError("a guest post has no account to award")
+		}
+		if err := grantAward(txApp, recipientID, strings.TrimSpace(form.AwardDefID), economyAwardSourceManual, postID, reason); err != nil {
+			return 0, nil, err
+		}
+		_, _ = createNotification(txApp, recipientID, e.Auth.Id, "economy_award", "Economy: you received an award",
+			map[string]any{"award_def_id": strings.TrimSpace(form.AwardDefID), "post_id": postID, "reason": reason})
+		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// adminGrantAwardHandler serves POST /api/aerun/admin/economy/awards/grant.
+func adminGrantAwardHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return err
+	}
+	var form awardGrantForm
+	if err := json.Unmarshal(raw, &form); err != nil {
+		return validationError("invalid JSON body")
+	}
+	if strings.TrimSpace(form.UserID) == "" || strings.TrimSpace(form.AwardDefID) == "" {
+		return validationError("user_id and award_def_id are required")
+	}
+	reason, err := economy.ValidateReason(form.Reason)
+	if err != nil {
+		return validationError(err.Error())
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if _, err := requireEconomyEnabled(txApp); err != nil {
+			return 0, nil, err
+		}
+		target, err := txApp.FindRecordById(usersCollectionName, strings.TrimSpace(form.UserID))
+		if err != nil || target == nil || isUserDeleted(target) {
+			return 0, nil, notFoundError("user not found")
+		}
+		if err := grantAward(txApp, target.Id, strings.TrimSpace(form.AwardDefID), economyAwardSourceAdmin, e.Auth.Id, reason); err != nil {
+			return 0, nil, err
+		}
+		_ = recordAuditLog(txApp, "economy_award_granted", e.Auth.Id, map[string]any{
+			"user_id": target.Id, "award_def_id": form.AwardDefID, "reason": reason,
+		})
+		_, _ = createNotification(txApp, target.Id, e.Auth.Id, "economy_award", "Economy: you received an award",
+			map[string]any{"award_def_id": strings.TrimSpace(form.AwardDefID), "reason": reason})
+		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// adminRevokeAwardHandler serves POST /api/aerun/admin/economy/awards/revoke:
+// marks the newest active grant revoked, reason mandatory, audited (§9).
+func adminRevokeAwardHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return err
+	}
+	var form awardGrantForm
+	if err := json.Unmarshal(raw, &form); err != nil {
+		return validationError("invalid JSON body")
+	}
+	if strings.TrimSpace(form.UserID) == "" || strings.TrimSpace(form.AwardDefID) == "" {
+		return validationError("user_id and award_def_id are required")
+	}
+	reason, err := economy.ValidateReason(form.Reason)
+	if err != nil {
+		return validationError(err.Error())
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if _, err := requireEconomyEnabled(txApp); err != nil {
+			return 0, nil, err
+		}
+		targetID := strings.TrimSpace(form.UserID)
+		if err := revokeAward(txApp, targetID, strings.TrimSpace(form.AwardDefID), economyAwardSourceAdmin, e.Auth.Id); err != nil {
+			return 0, nil, err
+		}
+		_ = recordAuditLog(txApp, "economy_award_revoked", e.Auth.Id, map[string]any{
+			"user_id": targetID, "award_def_id": form.AwardDefID, "reason": reason,
+		})
+		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// ---- Admin CRUD: definitions & categories --------------------------------------
+
+type awardDefForm struct {
+	Title       map[string]any `json:"title"`
+	Description map[string]any `json:"description"`
+	Icon        string         `json:"icon"`
+	ImageURL    string         `json:"image_url"`
+	Color       string         `json:"color"`
+	RarityTier  string         `json:"rarity_tier"`
+	CategoryID  string         `json:"category_id"`
+	Repeatable  bool           `json:"repeatable"`
+	Secret      bool           `json:"secret"`
+	GrantMode   string         `json:"grant_mode"`
+	Enabled     bool           `json:"enabled"`
+	SortOrder   int            `json:"sort_order"`
+}
+
+func applyAwardDefForm(row *core.Record, f *awardDefForm) {
+	row.Set("title", f.Title)
+	row.Set("description", f.Description)
+	row.Set("icon", strings.TrimSpace(f.Icon))
+	row.Set("image_url", strings.TrimSpace(f.ImageURL))
+	row.Set("color", strings.TrimSpace(f.Color))
+	row.Set("rarity_tier", strings.TrimSpace(f.RarityTier))
+	row.Set("category_id", strings.TrimSpace(f.CategoryID))
+	row.Set("repeatable", f.Repeatable)
+	row.Set("secret", f.Secret)
+	mode := strings.TrimSpace(f.GrantMode)
+	if mode == "" {
+		mode = "both"
+	}
+	row.Set("grant_mode", mode)
+	row.Set("enabled", f.Enabled)
+	row.Set("sort_order", f.SortOrder)
+}
+
+func readAwardDefForm(e *core.RequestEvent) (awardDefForm, error) {
+	var f awardDefForm
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return f, err
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return f, validationError("invalid JSON body")
+	}
+	if len(f.Title) == 0 {
+		return f, validationError("title is required")
+	}
+	switch strings.TrimSpace(f.GrantMode) {
+	case "", "manual", "auto", "both":
+	default:
+		return f, validationError("grant_mode must be manual, auto or both")
+	}
+	return f, nil
+}
+
+// createAwardDefHandler serves POST /api/aerun/admin/economy/awards.
+func createAwardDefHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	f, err := readAwardDefForm(e)
+	if err != nil {
+		return err
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		col, err := txApp.FindCollectionByNameOrId(economyAwardDefsCollection)
+		if err != nil {
+			return 0, nil, internalError("award definitions collection unavailable", err)
+		}
+		row := core.NewRecord(col)
+		applyAwardDefForm(row, &f)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to create award definition", err)
+		}
+		_ = recordAuditLog(txApp, "economy_award_created", e.Auth.Id, map[string]any{"award_def_id": row.Id})
+		return http.StatusCreated, map[string]any{
+			"award_def":  awardDefPayload(row),
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// updateAwardDefHandler serves PATCH /api/aerun/admin/economy/awards/{id}.
+func updateAwardDefHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	f, err := readAwardDefForm(e)
+	if err != nil {
+		return err
+	}
+	id := e.Request.PathValue("id")
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		row, err := txApp.FindRecordById(economyAwardDefsCollection, id)
+		if err != nil || row == nil {
+			return 0, nil, notFoundError("award definition not found")
+		}
+		applyAwardDefForm(row, &f)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to update award definition", err)
+		}
+		_ = recordAuditLog(txApp, "economy_award_updated", e.Auth.Id, map[string]any{"award_def_id": row.Id})
+		return http.StatusOK, map[string]any{
+			"award_def":  awardDefPayload(row),
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// listAwardDefsAdminHandler serves GET /api/aerun/admin/economy/awards.
+func listAwardDefsAdminHandler(e *core.RequestEvent) error {
+	var rows []*core.Record
+	if err := e.App.RecordQuery(economyAwardDefsCollection).
+		OrderBy("sort_order ASC", "created ASC").All(&rows); err != nil {
+		return internalError("failed to list award definitions", err)
+	}
+	items := make([]map[string]any, len(rows))
+	for i, row := range rows {
+		items[i] = awardDefPayload(row)
+	}
+	return e.JSON(http.StatusOK, map[string]any{"items": items, "request_id": requestIDFrom(e)})
+}
+
+// createAwardCategoryHandler serves POST /api/aerun/admin/economy/award-categories.
+func createAwardCategoryHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return err
+	}
+	var f struct {
+		Slug      string         `json:"slug"`
+		Title     map[string]any `json:"title"`
+		SortOrder int            `json:"sort_order"`
+		Enabled   bool           `json:"enabled"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return validationError("invalid JSON body")
+	}
+	if strings.TrimSpace(f.Slug) == "" {
+		return validationError("slug is required")
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		col, err := txApp.FindCollectionByNameOrId(economyAwardCategoriesCollection)
+		if err != nil {
+			return 0, nil, internalError("award categories collection unavailable", err)
+		}
+		row := core.NewRecord(col)
+		row.Set("slug", strings.TrimSpace(f.Slug))
+		row.Set("title", f.Title)
+		row.Set("sort_order", f.SortOrder)
+		row.Set("enabled", f.Enabled)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to create award category", err)
+		}
+		_ = recordAuditLog(txApp, "economy_award_category_created", e.Auth.Id, map[string]any{"category_id": row.Id})
+		return http.StatusCreated, map[string]any{
+			"category":   awardCategoryPayload(row),
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}

@@ -58,6 +58,7 @@ export const TopicPostCard = ({
   editingChildren = null,
   onOpenDm,
   onGrantEconomy,
+  onGrantAward,
   onWidgetAction,
   onOpenRepVote,
   onToggleReaction,
@@ -693,6 +694,19 @@ export const TopicPostCard = ({
                   >
                     <Coins size={16} />
                     <span className="footer-link__label">{t('economy.post_grant_btn')}</span>
+                  </button>
+                )}
+                {/* Award from the post menu (§9, §15.8 п.5): same door as
+                    the currency grant — staff only, account author only. */}
+                {!isDraft && post.author?.user_id && settings?.enableEconomy && settings?.economyCurrency?.enable_awards !== false && hasPermission?.(PERMISSIONS.ECONOMY_GRANT) && onGrantAward && (
+                  <button
+                    type="button"
+                    className="footer-link footer-link--economy-award footer-link--icon"
+                    onClick={() => onGrantAward?.(post)}
+                    data-economy-award=""
+                  >
+                    <Award size={16} />
+                    <span className="footer-link__label">{t('economy.awards_grant_btn')}</span>
                   </button>
                 )}
 

@@ -1,0 +1,94 @@
+import React, { useEffect, useState } from 'react';
+import ForumModal from '../common/ForumModal';
+import { useToast } from '../../contexts/ToastProvider';
+import { useI18n } from '../../contexts/I18nProvider';
+import { fetchAwardDefs, grantPostAward } from '../../api/economy';
+import { resolveField } from '../../utils/text';
+
+/**
+ * EconomyAwardModal — award from the post menu (§15.8 п.5, phase 6):
+ * pick a definition, mandatory reason. Recipient is always the post
+ * AUTHOR (account), never a mask (§1). The server re-validates.
+ */
+const EconomyAwardModal = ({ show, onHide, postId = '', onDone }) => {
+  const { t, lang } = useI18n();
+  const { showToast } = useToast();
+  const [defs, setDefs] = useState([]);
+  const [awardDefId, setAwardDefId] = useState('');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!show) return;
+    fetchAwardDefs()
+      .then((res) => {
+        const items = res?.items || [];
+        setDefs(items);
+        setAwardDefId(items[0]?.id || '');
+      })
+      .catch(() => setDefs([]));
+  }, [show]);
+
+  if (!show) return null;
+  const canSubmit = Boolean(awardDefId) && reason.trim().length > 0 && !saving;
+
+  const submit = async () => {
+    if (!canSubmit) return;
+    setSaving(true);
+    try {
+      await grantPostAward({ postId, awardDefId, reason: reason.trim() });
+      showToast(t('economy.grant_success'), 'success');
+      onDone?.();
+      onHide?.();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ForumModal show={show} onHide={onHide} title={t('economy.awards_grant_btn')} data-testid="economy-award-modal">
+      <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="economy-award-def">{t('economy.awards_title')}</label>
+          <select
+            id="economy-award-def"
+            className="ui-form__select"
+            value={awardDefId}
+            onChange={(e) => setAwardDefId(e.target.value)}
+            required
+          >
+            {defs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {resolveField(d.title, lang) || d.id}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="economy-award-reason">{t('economy.grant_reason')}</label>
+          <textarea
+            id="economy-award-reason"
+            className="ui-form__textarea"
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={t('economy.grant_reason_placeholder')}
+            required
+          />
+        </div>
+        <div className="ui-actions">
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide} disabled={saving}>
+            {t('common.cancel')}
+          </button>
+          <button type="submit" className="ui-btn ui-btn--primary" disabled={!canSubmit}>
+            {saving ? t('economy.saving', 'Saving…') : t('economy.awards_grant_btn')}
+          </button>
+        </div>
+      </form>
+    </ForumModal>
+  );
+};
+
+export default EconomyAwardModal;

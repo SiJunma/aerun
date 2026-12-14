@@ -232,3 +232,39 @@ export const runRetroactive = (ruleId) =>
 
 export const fetchPostClawbackPreview = (postId) =>
   sendApi(`/api/aerun/posts/${postId}/economy-clawback-preview`);
+
+// --- Awards (phase 6) --------------------------------------------------------
+
+export const fetchAwardDefs = () => sendApi('/api/aerun/economy/awards');
+
+export const fetchUserAwards = (userId) =>
+  sendApi(`/api/aerun/users/${userId}/economy/awards`);
+
+export const grantPostAward = ({ postId, awardDefId, reason }) =>
+  sendApi(`/api/aerun/posts/${postId}/economy/grant-award`, {
+    method: 'POST',
+    ...withKey({ award_def_id: awardDefId, reason }),
+  });
+
+export const fetchAdminAwardDefs = () => sendApi('/api/aerun/admin/economy/awards');
+
+export const createAwardDef = (form) =>
+  sendApi('/api/aerun/admin/economy/awards', { method: 'POST', ...withKey(form) });
+
+export const updateAwardDef = ({ id, ...form }) =>
+  sendApi(`/api/aerun/admin/economy/awards/${id}`, { method: 'PATCH', ...withKey(form) });
+
+export const adminGrantAward = ({ userId, awardDefId, reason }) =>
+  sendApi('/api/aerun/admin/economy/awards/grant', {
+    method: 'POST',
+    ...withKey({ user_id: userId, award_def_id: awardDefId, reason }),
+  });
+
+export const adminRevokeAward = ({ userId, awardDefId, reason }) =>
+  sendApi('/api/aerun/admin/economy/awards/revoke', {
+    method: 'POST',
+    ...withKey({ user_id: userId, award_def_id: awardDefId, reason }),
+  });
+
+export const createAwardCategory = (form) =>
+  sendApi('/api/aerun/admin/economy/award-categories', { method: 'POST', ...withKey(form) });

@@ -5,7 +5,7 @@
 // shop delivery seam. Behavioural half:
 // backend/internal/platform/pocketbase/economy_inventory_test.go.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,7 +17,9 @@ const must = (cond, message) => { if (!cond) failures.push(message); };
 
 const inv = read('backend/internal/platform/pocketbase/economy_inventory.go');
 const shop = read('backend/internal/platform/pocketbase/economy_shop.go');
-const seams = read('backend/internal/platform/pocketbase/economy_seams.go');
+const seams = existsSync(join(root, 'backend/internal/platform/pocketbase/economy_seams.go'))
+  ? read('backend/internal/platform/pocketbase/economy_seams.go')
+  : '';
 const eco = read('backend/internal/platform/pocketbase/economy.go');
 const profile = read('backend/internal/platform/pocketbase/user_profile.go');
 const authors = read('backend/internal/platform/pocketbase/forum_authors.go');
@@ -26,7 +28,7 @@ const authors = read('backend/internal/platform/pocketbase/forum_authors.go');
 must(inv.includes('func grantInventoryItem'), 'grantInventoryItem implementation is missing');
 must(inv.includes('func revokeInventoryItem'), 'revokeInventoryItem implementation is missing');
 must(!seams.includes('grantInventoryItem'), 'seams must not keep the inventory stub');
-must(seams.includes('grantAward'), 'award seam must stay until phase 6');
+must(!seams.includes('grantAward') || seams.includes('economy_awards.go'), 'award seam must be replaced by the phase-6 engine');
 must(shop.includes('grantItemToUser'), 'shop must deliver item goods via the seam');
 
 // Instances: stack merge, unique serial, history on every move.

@@ -84,6 +84,7 @@ import {
 
 import ErrorCard from '../components/common/ErrorCard';
 import EconomyGrantModal from '../components/modals/EconomyGrantModal';
+import EconomyAwardModal from '../components/modals/EconomyAwardModal';
 import { respondToWidget, cancelWidget, donateToWidget, pullRaffleTicket } from '../api/economy';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
@@ -443,6 +444,7 @@ export default function TopicPage() {
   // Economy manual grant from the post menu (§15.8 п.5): the post whose
   // author is being granted to, or null when the modal is closed.
   const [economyGrantPost, setEconomyGrantPost] = useState(null);
+  const [economyAwardPost, setEconomyAwardPost] = useState(null);
 
   // Economy widget actions (§5): respond/donate/pull/cancel all end in a
   // server truth re-read of the affected post, so the card never shows a
@@ -2160,6 +2162,7 @@ export default function TopicPage() {
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
               onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onGrantAward={(p) => setEconomyAwardPost(p)}
               onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
@@ -2240,6 +2243,7 @@ export default function TopicPage() {
               onOpenDm={handleOpenDm}
               onOpenRepVote={handleOpenRepVote}
               onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onGrantAward={(p) => setEconomyAwardPost(p)}
               onWidgetAction={handleWidgetAction}
               onToggleReaction={handleToggleReaction}
               enableReactions={reactionsEnabled}
@@ -2317,6 +2321,7 @@ export default function TopicPage() {
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
               onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onGrantAward={(p) => setEconomyAwardPost(p)}
               onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
@@ -2443,6 +2448,12 @@ export default function TopicPage() {
         onHide={() => setEconomyGrantPost(null)}
         postId={economyGrantPost?.id || ''}
         userLabel={economyGrantPost?.author?.display_name || ''}
+        onDone={() => scheduleForumStateRefresh?.()}
+      />
+      <EconomyAwardModal
+        show={Boolean(economyAwardPost)}
+        onHide={() => setEconomyAwardPost(null)}
+        postId={economyAwardPost?.id || ''}
         onDone={() => scheduleForumStateRefresh?.()}
       />
     </main>

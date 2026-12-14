@@ -166,6 +166,45 @@ export const ECONOMY_RULES_FIXTURE = [
 ];
 
 export const ECONOMY_AWARDS_FIXTURE = [
-  { id: 'sbx-award-1', title: { en: 'First Steps', ru: 'Первые шаги' }, icon: '🏅', secret: false, repeatable: false, count: 1 },
-  { id: 'sbx-award-2', title: { en: 'Night Owl', ru: 'Ночная сова' }, icon: '🦉', secret: true, repeatable: true, count: 3 },
+  {
+    id: 'sbx-award-1',
+    award_def_id: 'sbx-awarddef-1',
+    source: 'manual',
+    source_id: 'sbx-post-1',
+    reason: 'Welcome aboard',
+    level: 1,
+    created: '2026-11-02T09:00:00.000Z',
+    def: {
+      id: 'sbx-awarddef-1',
+      title: { en: 'First Steps', ru: 'Первые шаги' },
+      description: { en: 'Your first post.', ru: 'Ваш первый пост.' },
+      icon: '🏅',
+      color: '',
+      rarity_tier: 'common',
+      category_id: '',
+      repeatable: false,
+      secret: false,
+      grant_mode: 'manual',
+      enabled: true,
+    },
+  },
+  {
+    id: 'sbx-award-2',
+    award_def_id: 'sbx-awarddef-2',
+    source: 'rule',
+    source_id: 'sbx-rule-1',
+    reason: 'Night owl',
+    level: 3,
+    created: '2026-12-01T02:00:00.000Z',
+    def: {
+      id: 'sbx-awarddef-2',
+      title: { en: 'Night Owl', ru: 'Ночная сова' },
+      icon: '🦉',
+      rarity_tier: 'rare',
+      repeatable: true,
+      secret: true,
+      grant_mode: 'auto',
+      enabled: true,
+    },
+  },
 ];

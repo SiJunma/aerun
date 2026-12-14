@@ -707,6 +707,16 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.GET("/admin/economy/rules/{id}/retro-preview", retroPreviewHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
 	group.POST("/admin/economy/rules/{id}/retroactive", retroRunHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.GET("/posts/{id}/economy-clawback-preview", postClawbackPreviewHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	// Phase 6: awards (definitions, grants, post-menu award, badge grid).
+	group.GET("/economy/awards", listAwardDefsPublicHandler).BindFunc(requireAdmitted)
+	group.GET("/users/{id}/economy/awards", userAwardsHandler).BindFunc(requireAdmitted)
+	group.POST("/posts/{id}/economy/grant-award", postAwardGrantHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.GET("/admin/economy/awards", listAwardDefsAdminHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.POST("/admin/economy/awards", createAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/economy/awards/{id}", updateAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/awards/grant", adminGrantAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/awards/revoke", adminRevokeAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/award-categories", createAwardCategoryHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 }
 
 // ---- Phase 1 handlers ----------------------------------------------------

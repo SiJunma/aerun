@@ -26,6 +26,11 @@ import {
   updateRule,
   fetchRetroPreview,
   runRetroactive,
+  fetchAdminAwardDefs,
+  createAwardDef,
+  updateAwardDef,
+  adminGrantAward,
+  adminRevokeAward,
 } from '../../api/economy';
 import ForumPagination from '../common/ForumPagination';
 import { pbUrl, pb } from '../../api/pocketbase';
@@ -67,6 +72,9 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const [rules, setRules] = useState([]);
   const [ruleForm, setRuleForm] = useState(null);
   const [retroByRule, setRetroByRule] = useState({});
+  const [awardDefs, setAwardDefs] = useState([]);
+  const [awardForm, setAwardForm] = useState(null);
+  const [awardGrantForm, setAwardGrantForm] = useState({ userId: '', awardDefId: '', reason: '' });
 
   const loadSettings = useCallback(async () => {
     try {
@@ -288,6 +296,61 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     }
   };
 
+  const loadAwardDefs = useCallback(async () => {
+    try {
+      const res = await fetchAdminAwardDefs();
+      setAwardDefs(res?.items || []);
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submitAwardDef = async () => {
+    if (!awardForm) return;
+    const payload = {
+      title: { en: awardForm.titleEn, ru: awardForm.titleRu },
+      description: { en: awardForm.descEn, ru: awardForm.descRu },
+      icon: awardForm.icon || '',
+      image_url: awardForm.imageUrl || '',
+      color: awardForm.color || '',
+      rarity_tier: awardForm.rarityTier || '',
+      category_id: awardForm.categoryId || '',
+      repeatable: Boolean(awardForm.repeatable),
+      secret: Boolean(awardForm.secret),
+      grant_mode: awardForm.grantMode || 'both',
+      enabled: awardForm.enabled !== false,
+      sort_order: Number(awardForm.sortOrder) || 0,
+    };
+    try {
+      if (awardForm.id) {
+        await updateAwardDef({ id: awardForm.id, ...payload });
+      } else {
+        await createAwardDef(payload);
+      }
+      showToast(t('admin.economy_settings.toast_saved'), 'success');
+      setAwardForm(null);
+      loadAwardDefs();
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
+  const submitAwardGrant = async (revoke = false) => {
+    const g = awardGrantForm;
+    if (!g.userId.trim() || !g.awardDefId || !g.reason.trim()) return;
+    try {
+      if (revoke) {
+        await adminRevokeAward({ userId: g.userId.trim(), awardDefId: g.awardDefId, reason: g.reason.trim() });
+      } else {
+        await adminGrantAward({ userId: g.userId.trim(), awardDefId: g.awardDefId, reason: g.reason.trim() });
+      }
+      showToast(t('economy.grant_success'), 'success');
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+  };
+
   const runRetro = async (ruleId) => {
     try {
       const res = await runRetroactive(ruleId);
@@ -305,6 +368,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     if (subTab === 'shop') loadGoods();
     if (subTab === 'items') loadItemDefs();
     if (subTab === 'rules') loadRules();
+    if (subTab === 'awards') loadAwardDefs();
     if (subTab === 'requests') loadRequests();
     if (subTab === 'ledger') loadLedger(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -417,6 +481,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
 
   if (subTab === 'rules') {
     return renderRules();
+  }
+
+  if (subTab === 'awards') {
+    return renderAwards();
   }
 
   if (subTab === 'requests') {
@@ -954,6 +1022,97 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t('economy.rules_title')}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderAwards() {
+    const f = awardForm || {};
+    const set = (key) => (e) =>
+      setAwardForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    const g = awardGrantForm;
+    const flag = (id, key, labelKey) => (
+      <div className="ui-form__group" key={id}>
+        <label className="ui-switch" htmlFor={id}>
+          <input type="checkbox" id={id} className="ui-switch__input" checked={Boolean(f[key])} onChange={set(key)} />
+          {t(labelKey)}
+        </label>
+      </div>
+    );
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('economy.awards_title')}</h3>
+            {awardDefs.length === 0 ? (
+              <p className="ui-muted">{t('economy.awards_empty')}</p>
+            ) : (
+              <ul className="ui-stack ui-stack--xs">
+                {awardDefs.map((d) => (
+                  <li key={d.id} data-award-def-row="">
+                    {d.icon ? `${d.icon} ` : ''}{d.title?.en || d.title?.ru || d.id}
+                    {d.repeatable ? ` · ${t('economy.awards_repeatable')}` : ''}
+                    {d.secret ? ` · ${t('economy.awards_secret')}` : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h4 className="ui-subtitle">{t('economy.awards_title')}</h4>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardDef(); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="award-title-en">Title (EN)</label>
+                <input id="award-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="award-title-ru">Title (RU)</label>
+                <input id="award-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="award-icon">Icon</label>
+                <input id="award-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
+              </div>
+              {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
+              {flag('award-secret', 'secret', 'economy.awards_secret')}
+              <div className="ui-form__group">
+                <label className="ui-switch" htmlFor="award-enabled">
+                  <input type="checkbox" id="award-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
+                  {t('economy.rules_enabled')}
+                </label>
+              </div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t('economy.awards_title')}</button>
+              </div>
+            </form>
+            <h4 className="ui-subtitle">{t('economy.awards_grant_btn')}</h4>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardGrant(false); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="award-grant-user">{t('economy.inventory_gift_to')}</label>
+                <input id="award-grant-user" className="ui-form__control" value={g.userId} onChange={(e) => setAwardGrantForm({ ...g, userId: e.target.value })} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="award-grant-def">{t('economy.awards_title')}</label>
+                <select id="award-grant-def" className="ui-form__select" value={g.awardDefId} onChange={(e) => setAwardGrantForm({ ...g, awardDefId: e.target.value })}>
+                  <option value="">—</option>
+                  {awardDefs.map((d) => (
+                    <option key={d.id} value={d.id}>{d.title?.en || d.title?.ru || d.id}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="award-grant-reason">{t('economy.grant_reason')}</label>
+                <input id="award-grant-reason" className="ui-form__control" value={g.reason} onChange={(e) => setAwardGrantForm({ ...g, reason: e.target.value })} />
+              </div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!g.userId.trim() || !g.awardDefId || !g.reason.trim()}>
+                  {t('economy.awards_grant_btn')}
+                </button>
+                <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={!g.userId.trim() || !g.awardDefId || !g.reason.trim()} onClick={() => submitAwardGrant(true)}>
+                  {t('economy.clawback_preview')}
+                </button>
               </div>
             </form>
           </div>
