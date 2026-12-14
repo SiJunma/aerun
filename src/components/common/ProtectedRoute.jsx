@@ -14,7 +14,7 @@ import { useAuth } from '../../contexts/AuthProvider';
  *  requirePermission {string|string[]|null} – permission key (or array where any grants access)
  */
 const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, requireRootAdmin = false, requirePosting = false, requireDm = false, requirePermission = null, allowGuest = false }) => {
-  const { user: firebaseUser, profile, settings, loading, hasPermission, PERMISSIONS, isRootAdmin, gate } = useAuth();
+  const { user: firebaseUser, profile, settings, loading, hasPermission, permissionsReady, PERMISSIONS, isRootAdmin, gate } = useAuth();
   const location = useLocation();
 
   if (loading || !settings) {
@@ -165,6 +165,19 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
 
   // Permission-gated route: single key or array of keys (any matching key grants access)
   if (requirePermission) {
+    // Wait for the /me permission projection before judging. On a cold
+    // deep link the projection has not landed yet and hasPermission
+    // falls back to the public role registry — which carries NO
+    // permissions for custom roles (deliberately: /roles publishes
+    // badge fields only). Judging then bounced a legitimate holder
+    // (e.g. a hired designer with only edit_assigned_designs) home
+    // before the answer arrived; rendering null here instead holds
+    // the route under the provider preloader until it does. An
+    // ANSWERED empty projection still denies below — only the
+    // unanswered window waits.
+    if (!permissionsReady) {
+      return null;
+    }
     const allowed = Array.isArray(requirePermission)
       ? requirePermission.some((perm) => hasPermission(perm))
       : hasPermission(requirePermission);

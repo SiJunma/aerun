@@ -563,7 +563,7 @@ const handleSave = async () => {
     if (isDefaultTarget) {
       await updateDefaultDesign(editingTarget.key, { ...form, name: trimmedName });
     } else if (editingTarget) {
-      await updateDesign(editingTarget.id, {
+      const savePayload = {
         ...form,
         name: trimmedName,
         // The live list card is the activation authority (see
@@ -572,7 +572,17 @@ const handleSave = async () => {
         // while it is not active.
         isActive: editingIsActive,
         showInList: editingIsActive ? Boolean(form.showInList) : false,
-      });
+      };
+      // Designer mode (S10): the assignment itself is admin-only on the
+      // server (S9) — a PATCH carrying assigned_user_id is refused
+      // outright, so the field must not ride the save at all. The
+      // editor never renders the picker in this mode; dropping the
+      // key here keeps the client from offering what the server
+      // forbids even if the form state somehow carries it.
+      if (isDesignerMode) {
+        delete savePayload.assignedUserId;
+      }
+      await updateDesign(editingTarget.id, savePayload);
     } else {
       // Staged uploads carry blob: preview URLs — never send those to the
       // server. The payload starts empty for staged fields; the real URLs

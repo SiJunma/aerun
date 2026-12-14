@@ -197,3 +197,95 @@ func TestDesignDesignerForbiddenSurfaces(t *testing.T) {
 		t.Fatalf("guest background upload = %d, want 401", st)
 	}
 }
+
+// The designer hub (/themes, S10) lists "my cards" from the PUBLIC list
+// endpoint: an authorised caller's summaries carry assigned_to_me, the
+// anonymous payload stays byte-identical (no field at all), and no list
+// response ever carries anybody's assigned uid — the hub may filter on
+// the boolean, never on data it should not have.
+func TestDesignListAssignedToMe(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	designerToken := seedDesignerAccount(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	mineID := createTestDesign(t, server.URL, tokens["root"], "ListMine")
+	theirsID := createTestDesign(t, server.URL, tokens["root"], "ListTheirs")
+	assignDesignTo(t, app, mineID, designerUserID)
+
+	type listItem struct {
+		ID            string `json:"id"`
+		Name          string `json:"name"`
+		AssignedToMe  *bool  `json:"assigned_to_me"`
+		AssignedUser  *string `json:"assigned_user_id"`
+	}
+	parseList := func(body []byte) map[string]listItem {
+		var payload struct {
+			Items []listItem `json:"items"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			t.Fatalf("list payload: %v (%s)", err, body)
+		}
+		byID := map[string]listItem{}
+		for _, item := range payload.Items {
+			byID[item.ID] = item
+		}
+		return byID
+	}
+
+	// Designer: own card true, foreign card false, never a uid.
+	_, designerBody := getAerunAuthed(t, server.URL+"/api/aerun/designs", designerToken)
+	designerList := parseList(designerBody)
+	mine, ok := designerList[mineID]
+	if !ok {
+		t.Fatalf("designer list is missing the assigned card: %s", designerBody)
+	}
+	if mine.AssignedToMe == nil || !*mine.AssignedToMe {
+		t.Fatalf("designer must see assigned_to_me=true on own card: %+v", mine)
+	}
+	if mine.AssignedUser != nil {
+		t.Fatalf("list must never carry assigned_user_id: %s", designerBody)
+	}
+	theirs, ok := designerList[theirsID]
+	if !ok {
+		t.Fatalf("designer list is missing the foreign card: %s", designerBody)
+	}
+	if theirs.AssignedToMe == nil || *theirs.AssignedToMe {
+		t.Fatalf("designer must see assigned_to_me=false on a foreign card: %+v", theirs)
+	}
+	if bytes.Contains(designerBody, []byte(designerUserID)) {
+		t.Fatalf("designer list leaked an assigned uid: %s", designerBody)
+	}
+
+	// Anonymous: the field is absent entirely (public payload unchanged)
+	// and no uid appears anywhere.
+	_, pubBody := getAerun(t, server.URL+"/api/aerun/designs")
+	pubList := parseList(pubBody)
+	if item, ok := pubList[mineID]; !ok || item.AssignedToMe != nil {
+		t.Fatalf("anonymous list must not carry assigned_to_me: %+v", item)
+	}
+	if bytes.Contains(pubBody, []byte("assigned_to_me")) || bytes.Contains(pubBody, []byte(designerUserID)) {
+		t.Fatalf("anonymous list leaked assignment data: %s", pubBody)
+	}
+
+	// A plain player is authorised but assigned nothing: false everywhere.
+	_, playerBody := getAerunAuthed(t, server.URL+"/api/aerun/designs", tokens["player"])
+	playerList := parseList(playerBody)
+	if item, ok := playerList[mineID]; !ok || item.AssignedToMe == nil || *item.AssignedToMe {
+		t.Fatalf("player must see assigned_to_me=false on the designer card: %+v", item)
+	}
+
+	// Manage holder: still no uid on the LIST (admins read it from the
+	// single GET); assigned_to_me is computed for them too.
+	_, rootBody := getAerunAuthed(t, server.URL+"/api/aerun/designs", tokens["root"])
+	rootList := parseList(rootBody)
+	if item, ok := rootList[mineID]; !ok || item.AssignedUser != nil {
+		t.Fatalf("manage holder's list must not carry assigned_user_id: %+v", item)
+	}
+	if item, ok := rootList[mineID]; !ok || item.AssignedToMe == nil || *item.AssignedToMe {
+		t.Fatalf("root is not the assignee; assigned_to_me must be false: %+v", item)
+	}
+}

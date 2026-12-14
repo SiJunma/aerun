@@ -28,6 +28,7 @@ import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
 import MessagesPage from './pages/MessagesPage';
 import SkeletonDebugPage from './pages/SkeletonDebugPage';
+import ThemesPage from './pages/ThemesPage';
 const SandboxPage = lazy(() => import('./features/sandbox/SandboxPage'));
 import { useAuth } from './contexts/AuthProvider';
 import GlobalModals from './components/common/GlobalModals';
@@ -214,6 +215,11 @@ const App = () => {
         <Route path="/active-topics" element={<ProtectedRoute allowGuest><Layout><ActiveTopicsPage /></Layout></ProtectedRoute>} />
         <Route path="/new-replies" element={<ProtectedRoute allowGuest><Layout><NewRepliesPage /></Layout></ProtectedRoute>} />
         <Route path="/subscriptions" element={<ProtectedRoute><Layout><SubscriptionsPage /></Layout></ProtectedRoute>} />
+        {/* Designer hub (S10): hired designers (edit_assigned_designs) and
+            design admins (manage_designs); anyone else is bounced home by
+            ProtectedRoute. Inside Layout like every forum page — the hub
+            is part of the forum, not the sandbox shell. */}
+        <Route path="/themes" element={<ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}><Layout><ThemesPage /></Layout></ProtectedRoute>} />
         <Route path="/drafts" element={<ProtectedRoute><Layout><DraftsPage /></Layout></ProtectedRoute>} />
 
         {/* Posting-required Routes (spectators blocked) */}

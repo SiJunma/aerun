@@ -260,6 +260,20 @@ export const subscribeToDesigns = (callback) => {
   };
 };
 
+// The designer's hub list (S10): the SAME public endpoint, but the
+// caller's own authorised request — the server stamps assigned_to_me
+// per summary (absent for anonymous callers). Deliberately NOT the
+// shared getDesigns cache: that cache is actor-blind (one guest's
+// fetch served to a signed-in designer would hide their cards, and
+// vice versa), so the hub always fetches fresh here. Filtering to
+// "mine" happens on this boolean only — never on a uid the public
+// payload does not carry.
+export const fetchMyDesigns = async () => {
+  const res = await sendApi('/api/aerun/designs');
+  const items = res?.items || [];
+  return items.map(toDesign).filter((d) => d.assignedToMe === true);
+};
+
 export const getDesigns = async (force = false) => {
   // The cache used to be write-only: every fetch stored into _cachedDesigns and
   // nothing ever read it back, so a remount of DesignProvider paid a full

@@ -1,0 +1,113 @@
+/* Designer hub — /themes page (Theme Sandbox S10/H2).
+ *
+ * The hub is a forum page, not a sandbox shell: it renders inside
+ * Layout with the forum chrome and the viewer's own theme. Base look
+ * comes from the shared .ui-* primitives (buttons, badges, empty
+ * state); this module owns only the page delta: the header, the card
+ * grid and the card internals. All colours via theme tokens; no
+ * Bootstrap, no inline styles.
+ */
+
+.themes-page {
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+}
+
+.themes-header {
+  margin-bottom: 1.5rem;
+}
+
+.themes-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.themes-subtitle {
+  margin: 0;
+  color: var(--text-muted, var(--secondary-color));
+}
+
+.themes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+/* Card: neutral .ui-card base + this page's delta (cover, header row,
+ * meta lines, action row). */
+.themes-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: var(--btn-radius, 0.5rem);
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.themes-card--inactive .themes-card__title {
+  opacity: 0.75;
+}
+
+.themes-card__cover {
+  aspect-ratio: 16 / 6;
+  overflow: hidden;
+}
+
+.themes-card__cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.themes-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0;
+}
+
+.themes-card__title {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.themes-card__badge--active {
+  background-color: var(--ui-badge-success-bg);
+  color: var(--ui-badge-success-text);
+}
+
+.themes-card__badge--inactive {
+  background-color: var(--ui-badge-neutral-bg, var(--card-bg));
+  color: var(--ui-badge-neutral-text, var(--text-muted, var(--secondary-color)));
+}
+
+.themes-card__base,
+.themes-card__listed {
+  margin: 0.5rem 1rem 0;
+  font-size: 0.875rem;
+  color: var(--text-muted, var(--secondary-color));
+}
+
+.themes-card__listed {
+  margin-top: 0.25rem;
+}
+
+.themes-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 1rem;
+}
+
+@media (max-width: 768px) {
+  .themes-grid {
+    grid-template-columns: 1fr;
+  }
+}

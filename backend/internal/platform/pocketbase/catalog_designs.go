@@ -137,6 +137,22 @@ func designSummaryPayload(r *core.Record) map[string]any {
 	}
 }
 
+// designSummaryPayloadForActor is the actor-aware twin of
+// designSummaryPayload (Theme Sandbox S10 designer hub): an authorised
+// caller learns "this card is mine" from `assigned_to_me` on each
+// summary, exactly like the single GET. The field is ABSENT for
+// anonymous callers, so the public payload is byte-identical to before,
+// and `assigned_user_id` never rides a list response (the hub filters
+// on the boolean; it never needs anybody's uid).
+func designSummaryPayloadForActor(r *core.Record, actorID string) map[string]any {
+	payload := designSummaryPayload(r)
+	if actorID != "" {
+		assigned := strings.TrimSpace(r.GetString("assigned_user_id"))
+		payload["assigned_to_me"] = assigned != "" && assigned == actorID
+	}
+	return payload
+}
+
 // listDesignsHandler serves GET /api/aerun/designs.
 // Public read: mirrors legacy Firestore `designs` collection (`allow read: if true;`).
 func listDesignsHandler(e *core.RequestEvent) error {
@@ -150,9 +166,13 @@ func listDesignsHandler(e *core.RequestEvent) error {
 		return internalError("failed to query designs", err)
 	}
 
+	actorID := ""
+	if e.Auth != nil {
+		actorID = e.Auth.Id
+	}
 	items := make([]map[string]any, 0, len(records))
 	for _, r := range records {
-		items = append(items, designSummaryPayload(r))
+		items = append(items, designSummaryPayloadForActor(r, actorID))
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{

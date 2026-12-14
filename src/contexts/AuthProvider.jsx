@@ -181,6 +181,20 @@ export const AuthProvider = ({ children }) => {
     uid: null,
     permissions: [],
   });
+  // Whether the /me permission projection has ANSWERED for the current
+  // identity at least once. Distinct from `permissions.length`: a
+  // projection that answered [] is a real answer, while "never asked"
+  // must not be read as "no rights" by a route gate. ProtectedRoute
+  // waits on this for requirePermission routes — before the answer a
+  // custom role's rights are invisible to the client (the public
+  // /roles payload carries no permissions), so gating on the fallback
+  // bounced a legitimate designer off a cold deep link to /themes
+  // (and the sandbox) before /me landed. See check-themes-hub.
+  const [permissionsReady, setPermissionsReady] = useState(false);
+  const applyEffectivePermissions = useCallback((uid, permissions) => {
+    setEffectivePermissions({ uid: uid || null, permissions: permissions || [] });
+    setPermissionsReady(true);
+  }, []);
   // The STORED role, from the same /me projection the permissions above ride
   // on — one poll, both halves of "who is this caller". The profile row is a
   // server read too, but a boot-time one: a role a moderator changed in
@@ -506,7 +520,7 @@ export const AuthProvider = ({ children }) => {
             permissions: me?.permissions || [],
           });
           if (me) {
-            setEffectivePermissions({ uid: rec.id, permissions: me.permissions || [] });
+            applyEffectivePermissions(rec.id, me.permissions || []);
             setMeRole(me.role || '');
           }
         } else {
@@ -559,7 +573,7 @@ export const AuthProvider = ({ children }) => {
       unsubSettings();
       unsubRoles();
     };
-  }, [syncUserFromAuthStore]);
+  }, [syncUserFromAuthStore, applyEffectivePermissions]);
 
   // Effective permissions, for every visitor INCLUDING a signed-out one.
   //
@@ -587,11 +601,11 @@ export const AuthProvider = ({ children }) => {
       // PREVIOUS identity (guest poll settling after a sign-in) must not
       // land as the new user's rights — the maintenance effect reads this
       // projection as the signed-in user's own answer.
-      setEffectivePermissions({ uid: user?.uid || null, permissions: me.permissions || [] });
+      applyEffectivePermissions(user?.uid || null, me.permissions || []);
       setMeRole(me.role || '');
     });
     return unsubscribe;
-  }, [user?.uid, restored, gateMode]);
+  }, [user?.uid, restored, gateMode, applyEffectivePermissions]);
 
   // Legacy localStorage migration: once the session is settled and we have a uid,
   // move any data from the old unscoped key `aerun_readmap_${uid}` onto the new
@@ -967,7 +981,7 @@ export const AuthProvider = ({ children }) => {
     // an untagged guest answer was read as the admin's own (see the state
     // declaration). Same one-shot shape as the bootstrap read at boot.
     if (me) {
-      setEffectivePermissions({ uid: rec.id, permissions: me.permissions || [] });
+      applyEffectivePermissions(rec.id, me.permissions || []);
       setMeRole(me.role || '');
     }
     const boot = gateRef.current;
@@ -1001,7 +1015,7 @@ export const AuthProvider = ({ children }) => {
       // refuses), so the account leaves "online now" with the session.
       await logoutRef.current?.();
     }
-  }, []);
+  }, [applyEffectivePermissions]);
 
   // loginWithProvider signs in through any PocketBase OAuth2 provider in
   // the catalog (Sprint 7). Telegram is NOT one — it has no PocketBase
@@ -2185,6 +2199,7 @@ export const AuthProvider = ({ children }) => {
     updateLocalTopicLastPost,
     updateLocalTopicPostsCount,
     hasPermission,
+    permissionsReady,
     roles,
     activeUsers,
     activeUserIds,
@@ -2197,7 +2212,7 @@ export const AuthProvider = ({ children }) => {
     loginWithGoogle, loginWithProvider, loginWithTelegram, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,
     updateSettings, updateProfile, applyOwnAvatarUrl, applyOwnHeroUrl, setLastSelectedMask, recordActivity, refreshForumState, scheduleForumStateRefresh, applyForumState, forumStats,
-    dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, roles, activeUsers,
+    dailyActiveUsers, updateLocalTopicLastPost, updateLocalTopicPostsCount, hasPermission, permissionsReady, roles, activeUsers,
     activeUserIds, isUserOnline
   ]);
 

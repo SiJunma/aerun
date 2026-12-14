@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield, Braces, RefreshCw, PanelLeftClose, PanelLeftOpen, Focus, X } from 'lucide-react';
+import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield, Braces, RefreshCw, PanelLeftClose, PanelLeftOpen, Focus, X, Palette } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { resolveDesignBaseTheme } from '../../../api/designs';
@@ -58,6 +58,10 @@ const SandboxHeader = ({
   const { hasPermission, PERMISSIONS } = useAuth();
 
   const canGoAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS) || hasPermission(PERMISSIONS.MANAGE_DESIGNS);
+  // S10: the hired designer returns to the hub (/themes), deferred since
+  // S0. Shown only to edit_assigned_designs holders who are not going to
+  // the admin (a manage_designs holder sees the admin link as before).
+  const canGoThemes = !canGoAdmin && hasPermission(PERMISSIONS.EDIT_ASSIGNED_DESIGNS);
   const adminHref = card
     ? `/admin?tab=${card.isDefaultDesign ? 'designs-builtin' : 'designs-custom'}&design=${encodeURIComponent(card.isDefaultDesign ? (card.key || card.id) : card.id)}`
     : '/admin?tab=designs';
@@ -277,6 +281,12 @@ const SandboxHeader = ({
             <Link to={adminHref} className="ui-btn ui-btn--outlined ui-btn--sm">
               <Shield size={15} aria-hidden="true" />
               <span>{t('sandbox.back_to_admin')}</span>
+            </Link>
+          )}
+          {canGoThemes && (
+            <Link to="/themes" className="ui-btn ui-btn--outlined ui-btn--sm">
+              <Palette size={15} aria-hidden="true" />
+              <span>{t('sandbox.back_to_themes')}</span>
             </Link>
           )}
           {card && onToggleVars && (
