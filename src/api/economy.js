@@ -123,3 +123,40 @@ export const createRedeemCode = ({ code, amount, maxRedemptions = 0, expiresAt =
 
 export const fetchAccrualRequests = () =>
   sendApi('/api/aerun/admin/economy/requests');
+
+// --- Shop (phase 3) ------------------------------------------------------
+
+export const fetchShopGoods = () => sendApi('/api/aerun/shop');
+
+export const fetchShopCategories = () => sendApi('/api/aerun/shop/categories');
+
+export const buyGood = ({ goodId, recipientId = '', anonymous = false, giftMessage = '' }) =>
+  sendApi('/api/aerun/shop/buy', {
+    method: 'POST',
+    ...withKey({ good_id: goodId, recipient_id: recipientId, anonymous, gift_message: giftMessage }),
+  });
+
+export const sellBackGood = ({ orderId }) =>
+  sendApi('/api/aerun/shop/sell-back', {
+    method: 'POST',
+    ...withKey({ order_id: orderId }),
+  });
+
+export const fetchMyOrders = () => sendApi('/api/aerun/me/shop/orders');
+
+export const wearProfileField = ({ fieldKey, value }) =>
+  sendApi('/api/aerun/me/economy/wear', {
+    method: 'POST',
+    ...withKey({ field_key: fieldKey, value }),
+  });
+
+export const fetchAdminGoods = () => sendApi('/api/aerun/admin/shop/goods');
+
+export const createAdminGood = (form) =>
+  sendApi('/api/aerun/admin/shop/goods', { method: 'POST', ...withKey(form) });
+
+export const updateAdminGood = ({ id, ...form }) =>
+  sendApi(`/api/aerun/admin/shop/goods/${id}`, { method: 'PATCH', ...withKey(form) });
+
+export const createShopCategory = (form) =>
+  sendApi('/api/aerun/admin/shop/categories', { method: 'POST', ...withKey(form) });

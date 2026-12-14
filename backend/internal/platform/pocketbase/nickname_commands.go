@@ -62,7 +62,12 @@ func changeMyNicknameHandler(e *core.RequestEvent) error {
 	}
 
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermEditSelfNickname) {
+	// Economy nickname token (§13 п.17): a purchased token stands in for
+	// the edit_self_nickname right. The token is spent in writeNickname's
+	// transaction (see spendNicknameTokenIfNeeded) so a refused rename
+	// (taken name, reserved name) never burns it.
+	hasToken := hasActiveEntitlement(e.App, e.Auth.Id, economyGoodNicknameToken, "nickname_token")
+	if !auth.Has(acc.Permissions, auth.PermEditSelfNickname) && !hasToken {
 		return forbiddenError("you are not allowed to change your own nickname")
 	}
 
@@ -272,6 +277,14 @@ func writeNickname(e *core.RequestEvent, targetID, nickname string, actorRole au
 		}
 		if err := applyNickname(txApp, record, nickname, e.Auth.Id, actorRole); err != nil {
 			return 0, nil, err
+		}
+		// Spend the shop token only on a rename that actually landed
+		// (§13 п.17: токен смены ника, одноразовый). A no-op rename to the
+		// same normalised name returns before this point already spent
+		// nothing — applyNickname's early return reaches here with the
+		// name unchanged, so only spend when the name really changed.
+		if record.GetString("nickname") == nickname {
+			_ = deactivateEntitlement(txApp, targetID, economyGoodNicknameToken, "nickname_token")
 		}
 		return http.StatusOK, map[string]any{
 			"id":         record.Id,

@@ -400,7 +400,7 @@ func TestProfileEditAvatarURLClearsStoredFile(t *testing.T) {
 	record.Set(avatarURLFieldName, "/api/files/"+collection.Id+"/someid/old.png")
 
 	remote := "https://example.com/avatars/new.png"
-	if err := applyProfile(record, profileForm{AvatarURL: &remote}); err != nil {
+	if err := applyProfile(app, record, profileForm{AvatarURL: &remote}); err != nil {
 		t.Fatalf("applyProfile with a remote avatar URL = %v, want nil", err)
 	}
 	if got := record.GetString(avatarFieldName); got != "" {

@@ -540,6 +540,11 @@ const Navigation = () => {
             <Link to="/members" data-nav="members" onClick={() => setExpanded(false)} className="ui-nav-item">
               {t('nav.members')}
             </Link>
+            {settings?.enableEconomy && settings?.economyCurrency?.enable_shop && (
+              <Link to="/shop" data-nav="shop" onClick={() => setExpanded(false)} className="ui-nav-item">
+                {t('nav.shop')}
+              </Link>
+            )}
             {isAdmin && (
               <Link to="/admin" data-nav="admin" onClick={() => setExpanded(false)} className="ui-nav-item">
                 {t('nav.admin')}

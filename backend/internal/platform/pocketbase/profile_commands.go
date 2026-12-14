@@ -125,7 +125,7 @@ var profileFieldLengths = map[string]int{
 // the uploader's client-side check — the server is the one that enforces it.
 var avatarURLImageExtensions = []string{".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
-func applyProfile(record *core.Record, form profileForm) error {
+func applyProfile(app core.App, record *core.Record, form profileForm) error {
 	values := map[string]*string{
 		"status_line": form.StatusLine,
 		"bio":         form.Bio,
@@ -151,6 +151,16 @@ func applyProfile(record *core.Record, form profileForm) error {
 		// unlimited, and a missing map key reads as 0, so a plain
 		// `len > profileFieldLengths[name]` would refuse any non-empty bio.
 		if max, ok := profileFieldLengths[name]; ok && len([]rune(trimmed)) > max {
+			// Economy status styling (§13 п.17): a purchased status_style
+			// raises the status_line cap for its owner. Checked against
+			// the record being edited, so staff editing a foreign
+			// profile benefits only from THAT account's entitlement.
+			if name == "status_line" && app != nil {
+				if extra := statusStyleLimit(app, record.Id); extra > 0 && len([]rune(trimmed)) <= extra {
+					record.Set(name, trimmed)
+					continue
+				}
+			}
 			return validationError(name + " is too long")
 		}
 		record.Set(name, trimmed)
@@ -271,7 +281,7 @@ func updateMyProfileHandler(e *core.RequestEvent) error {
 	// non-banned account change its own avatar, and the UI additionally
 	// gates the uploader on `edit_self_avatar`. The staff path below is
 	// stricter because its upload endpoint is.
-	if err := applyProfile(record, form); err != nil {
+	if err := applyProfile(e.App, record, form); err != nil {
 		return err
 	}
 	// Self-only, and deliberately OUTSIDE applyProfile so the staff path can
@@ -338,7 +348,7 @@ func updateUserProfileHandler(e *core.RequestEvent) error {
 		if err := checkNicknameRank(txApp, acc.Role, auth.Role(target.GetString("role")), target.GetString("nickname")); err != nil {
 			return 0, nil, err
 		}
-		if err := applyProfile(target, form); err != nil {
+		if err := applyProfile(txApp, target, form); err != nil {
 			return 0, nil, err
 		}
 		if err := txApp.Save(target); err != nil {

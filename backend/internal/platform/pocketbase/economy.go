@@ -627,6 +627,18 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.POST("/me/economy/redeem", redeemCodeHandler).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/redeem-codes", createRedeemCodeHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.GET("/admin/economy/requests", adminAccrualRequestsHandler).BindFunc(RequirePermission(auth.PermEconomyGrant))
+	// Phase 3: shop.
+	group.GET("/shop", listShopGoodsHandler).BindFunc(requireAdmitted)
+	group.GET("/shop/categories", listShopCategoriesHandler).BindFunc(requireAdmitted)
+	group.POST("/shop/buy", buyGoodHandler).BindFunc(enforceIdempotency)
+	group.POST("/shop/sell-back", sellBackGoodHandler).BindFunc(enforceIdempotency)
+	group.GET("/me/shop/orders", myOrdersHandler)
+	group.POST("/me/economy/wear", wearProfileFieldHandler).BindFunc(enforceIdempotency)
+	group.GET("/admin/shop/goods", listAdminGoodsHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.POST("/admin/shop/goods", createGoodHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/shop/goods/{id}", updateGoodHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/shop/categories", createShopCategoryHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/shop/orders/{id}/refund", refundOrderHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 }
 
 // ---- Phase 1 handlers ----------------------------------------------------

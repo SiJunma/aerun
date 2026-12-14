@@ -800,6 +800,10 @@ func postsHaveAuthorCharacter(app core.App) bool {
 // must not be read as "no masks allowed" either.
 func characterLimitFor(app core.App, ownerID string) (int, error) {
 	forumLimit := loadForumSettings(app).MaxCharactersPerUser
+	// Economy mask slots (§13 п.17): each purchased slot raises the cap
+	// by one. Counted here — the one place the cap is resolved — so
+	// every surface (create gate, profile counter) agrees.
+	forumLimit += countMaskSlotEntitlements(app, ownerID)
 
 	owner, err := app.FindRecordById(usersCollectionName, ownerID)
 	if err != nil || owner == nil {

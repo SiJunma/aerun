@@ -7,6 +7,10 @@ import {
   fetchEconomySettings,
   updateEconomySettings,
   fetchLedger,
+  fetchShopCategories,
+  fetchAdminGoods,
+  createAdminGood,
+  createShopCategory,
   fetchAccrualRequests,
   respondToWidget,
   bulkWelcomePreview,
@@ -44,6 +48,8 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const [filters, setFilters] = useState({ user_id: '', type: '', status: '', source: '' });
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
+  const [goods, setGoods] = useState([]);
+  const [goodForm, setGoodForm] = useState(null);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -121,7 +127,44 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     }
   };
 
+  const loadGoods = useCallback(async () => {
+    try {
+      const res = await fetchAdminGoods();
+      setGoods(res?.items || []);
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submitGood = async () => {
+    if (!goodForm) return;
+    try {
+      await createAdminGood({
+        title: { en: goodForm.titleEn, ru: goodForm.titleRu },
+        description: { en: goodForm.descEn, ru: goodForm.descRu },
+        price: Number(goodForm.price) || 0,
+        stock: Number(goodForm.stock) || 0,
+        unlimited_stock: Boolean(goodForm.unlimited),
+        per_user_limit: Number(goodForm.limit) || 0,
+        kind: goodForm.kind,
+        profile_field_key: goodForm.fieldKey,
+        profile_field_value: goodForm.fieldValue,
+        style_value: goodForm.styleValue,
+        token_key: goodForm.tokenKey,
+        sellback_price: Number(goodForm.sellback) || 0,
+        enabled: Boolean(goodForm.enabled),
+      });
+      showToast(t('admin.economy_settings.toast_saved'), 'success');
+      setGoodForm(null);
+      loadGoods();
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
   useEffect(() => {
+    if (subTab === 'shop') loadGoods();
     if (subTab === 'requests') loadRequests();
     if (subTab === 'ledger') loadLedger(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -223,6 +266,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const txt = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const bool = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.checked }));
+
+  if (subTab === 'shop') {
+    return renderShop();
+  }
 
   if (subTab === 'requests') {
     return renderRequests();
@@ -467,6 +514,81 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 </tbody>
               </table>
             )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderShop() {
+    const f = goodForm || {};
+    const set = (key) => (e) => setGoodForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.shop_admin_title')}</h3>
+            {goods.length === 0 ? (
+              <p className="ui-muted">{t('economy.shop_empty')}</p>
+            ) : (
+              <ul className="ui-stack ui-stack--xs">
+                {goods.map((g) => (
+                  <li key={g.id} data-good-row="">
+                    {g.title?.en || g.title?.ru || g.id} · {g.price} · {g.kind}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h4 className="ui-subtitle">{t('admin.economy_settings.shop_admin_create')}</h4>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitGood(); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-title-en">Title (EN)</label>
+                <input id="good-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-title-ru">Title (RU)</label>
+                <input id="good-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-kind">Kind</label>
+                <select id="good-kind" className="ui-form__select" value={f.kind || 'profile_field'} onChange={set('kind')}>
+                  <option value="profile_field">profile_field</option>
+                  <option value="item">item</option>
+                  <option value="award">award</option>
+                  <option value="nickname_color">nickname_color</option>
+                  <option value="mask_slot">mask_slot</option>
+                  <option value="nickname_token">nickname_token</option>
+                  <option value="status_style">status_style</option>
+                </select>
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-price">{t('economy.price_label')}</label>
+                <input id="good-price" className="ui-form__control" type="number" min="0" step="1" value={f.price || ''} onChange={set('price')} required />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-stock">Stock</label>
+                <input id="good-stock" className="ui-form__control" type="number" min="0" step="1" value={f.stock ?? ''} onChange={set('stock')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-switch" htmlFor="good-unlimited">
+                  <input type="checkbox" id="good-unlimited" className="ui-switch__input" checked={Boolean(f.unlimited)} onChange={set('unlimited')} />
+                  {t('economy.stock_unlimited')}
+                </label>
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-field-key">profile_field_key</label>
+                <input id="good-field-key" className="ui-form__control" value={f.fieldKey || ''} onChange={set('fieldKey')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="good-field-value">profile_field_value / style_value</label>
+                <input id="good-field-value" className="ui-form__control" value={f.fieldValue || ''} onChange={set('fieldValue')} />
+              </div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">
+                  {t('admin.economy_settings.shop_admin_create')}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
