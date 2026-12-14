@@ -44,10 +44,19 @@
 > (дефолт false = прод как раньше) в MainPage/Navbar/ForumStats,
 > провайдер песочницы ставит true; сетевых обращений из историй на
 > стенде 0 (фон-shell провайдера качает сам по своей сессии — это не
-> истории). Участники ОТЛОЖЕНЫ: `MembersPage` (684 строки) рендерит
-> строки инлайн и сам фетчит (`fetchMembers`), выделенных row/card
-> компонентов нет (есть только `MembersRowSkeleton`) — история
-> появится после выделения блоков, разметка не дублируется.
+> истории). Участники закрыты отдельной нарезкой M1/M2: страница
+> разрезана на `MemberItem`/`MembersToolbar`/`MembersList` с паритетом
+> DOM до/после, история `forum-blocks/members` монтирует эти блоки.
+> S6 — группа `pages`: настоящие `PendingPage`/`BannedPage`/
+> `MaintenancePage`/`LoginPage` на fixture gate-bootstrap (контролы
+> стены/техработ/сообщения), assembled category/topic/profile из
+> выделенных блоков и system scenarios (ErrorCard, forced banners,
+> maintenance/banned logout modals). DM/уведомления отложены:
+> `DirectMessages` — 1563 строки с подписками/отправкой,
+> `NotificationsPage` — 699 строк с подпиской и мутациями в странице;
+> их разметка в песочнице не дублируется. У залогиненного mock-игрока
+> `LoginPage` честно уходит в `<Navigate>` (canvas пуст) — это
+> поведение страницы, а не декоративная форма.
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в

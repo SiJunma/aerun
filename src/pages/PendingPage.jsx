@@ -5,6 +5,7 @@ import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 import ForumSpinner from '../components/common/ForumSpinner';
 import GateFormShell from '../components/layout/GateFormShell';
+import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
 
 // PendingPage — the gate for unverified/pending accounts.
 //
@@ -18,6 +19,7 @@ const PendingPage = () => {
   const { logout, profile, emailUnverified, resendVerificationEmail, checkVerificationStatus } = useAuth();
   const { translations } = useI18n(); // Access raw translations if needed, or just force key
   const { setPageTitle } = usePageTitle();
+  const sandboxOptOut = useSandboxOptOut();
   const [busy, setBusy] = React.useState(null);
   const [notice, setNotice] = React.useState(null);
 
@@ -38,10 +40,11 @@ const PendingPage = () => {
   }, [setPageTitle, emailUnverified, t]);
 
   React.useEffect(() => {
+    if (sandboxOptOut) return;
     if (profile && profile.status === 'active') {
       window.location.href = '/';
     }
-  }, [profile]);
+  }, [profile, sandboxOptOut]);
 
   const handleResend = async () => {
     if (busy) return;
@@ -63,7 +66,7 @@ const PendingPage = () => {
     setNotice(null);
     try {
       const verified = await checkVerificationStatus();
-      if (verified) {
+      if (verified && !sandboxOptOut) {
         window.location.href = '/';
         return;
       }

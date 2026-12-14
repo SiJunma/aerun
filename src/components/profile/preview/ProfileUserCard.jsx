@@ -9,6 +9,7 @@ import Timestamp from '../../common/Timestamp';
 import { subscribeToUserOnlineStatus } from '../../../api/rtdb-presence';
 import { toMillis } from '../../../utils/dates';
 import ProfileSkeleton from '../ProfileSkeleton';
+import { useSandboxOptOut } from '../../../contexts/SandboxOptOutContext';
 import ProfileHeaderActions from './ProfileHeaderActions';
 
 /**
@@ -31,6 +32,7 @@ const ProfileUserCard = ({
 }) => {
   const { t } = useI18n();
   const { resolvedDesign } = useDesign();
+  const sandboxOptOut = useSandboxOptOut();
 
   // Live presence for the banner card's "last seen" row: connected right now
   // reads "Online now", otherwise the durable last-visit time from the DTO.
@@ -38,9 +40,9 @@ const ProfileUserCard = ({
   const [isMetaRevealed, setIsMetaRevealed] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
   useEffect(() => {
-    if (!uid) return undefined;
+    if (!uid || sandboxOptOut) return undefined;
     return subscribeToUserOnlineStatus(uid, setIsOnline);
-  }, [uid]);
+  }, [uid, sandboxOptOut]);
 
   if (loading || !viewedProfile) {
     return <ProfileSkeleton section="header" />;

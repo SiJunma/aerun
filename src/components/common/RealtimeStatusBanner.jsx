@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CloudOff } from 'lucide-react';
 import { notificationsResource } from '../../api/rtdb-notifications';
 import { useI18n } from '../../contexts/I18nProvider';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 /**
  * Says out loud when the forum has fallen back to polling.
@@ -23,22 +24,23 @@ import { useI18n } from '../../contexts/I18nProvider';
  * clause excludes them), so they are permanently on polling, and a banner that
  * cries wolf to every signed-out visitor is noise rather than a warning.
  */
-const RealtimeStatusBanner = ({ uid }) => {
+const RealtimeStatusBanner = ({ uid, forcedDegraded = false }) => {
   const { t } = useI18n();
+  const sandboxOptOut = useSandboxOptOut();
   const [degraded, setDegraded] = useState(false);
 
   useEffect(() => {
     // uid отсутствует — состояние уже false по умолчанию, сбрасывать не нужно.
-    if (!uid) {
+    if (!uid || sandboxOptOut) {
       return;
     }
     const resource = notificationsResource(uid);
     return resource.onTransportChange((transport) => {
       setDegraded(transport === 'polling');
     });
-  }, [uid]);
+  }, [uid, sandboxOptOut]);
 
-  if (!degraded) return null;
+  if (!forcedDegraded && !degraded) return null;
 
   return (
     <div

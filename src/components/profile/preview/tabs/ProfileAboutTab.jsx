@@ -8,6 +8,7 @@ import { fetchUserPosts } from '../../../../api/forum';
 import BBCode from '../../../common/BBCode';
 import ForumRoleBadge from '../../../common/ForumRoleBadge';
 import Skeleton from '../../../common/Skeleton';
+import { useSandboxOptOut } from '../../../../contexts/SandboxOptOutContext';
 
 const ACTIVITY_COUNT = 4;
 
@@ -41,6 +42,7 @@ const relativeTime = (value, lang) => {
 const ProfileAboutTab = ({ uid, viewedProfile }) => {
   const { t, lang } = useI18n();
   const { profile } = useAuth();
+  const sandboxOptOut = useSandboxOptOut();
 
   const hasPersonalFields = Boolean(
     profile?.uid
@@ -50,13 +52,13 @@ const ProfileAboutTab = ({ uid, viewedProfile }) => {
   const [recentPosts, setRecentPosts] = useState(null);
 
   useEffect(() => {
-    if (!uid) return undefined;
+    if (!uid || sandboxOptOut) return undefined;
     let cancelled = false;
     fetchUserPosts(uid, 1, ACTIVITY_COUNT, 'all')
       .then((res) => { if (!cancelled) setRecentPosts(res?.posts || []); })
       .catch(() => { if (!cancelled) setRecentPosts([]); });
     return () => { cancelled = true; };
-  }, [uid]);
+  }, [uid, sandboxOptOut]);
 
   const infoItems = useMemo(() => [
     viewedProfile?.location && { icon: MapPin, label: t('profile.location'), value: viewedProfile.location },

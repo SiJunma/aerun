@@ -4,12 +4,14 @@ import { WifiOff, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { subscribeToStatus, probeStatus } from '../../api/rtdb-presence';
 import { notifyConnectionRestored } from '../../api/connection';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 /**
  * ConnectionStatusBanner — Global sticky alert when network or backend connection is lost.
  */
-const ConnectionStatusBanner = () => {
+const ConnectionStatusBanner = ({ forcedDisconnected = false }) => {
   const { t } = useI18n();
+  const sandboxOptOut = useSandboxOptOut();
   const [isDisconnected, setIsDisconnected] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const disconnectTimerRef = useRef(null);
@@ -21,6 +23,7 @@ const ConnectionStatusBanner = () => {
   const wasDisconnectedRef = useRef(false);
 
   useEffect(() => {
+    if (sandboxOptOut) return undefined;
     // 1. Browser online/offline event
     const handleBrowserOffline = () => {
       setIsDisconnected(true);
@@ -87,9 +90,10 @@ const ConnectionStatusBanner = () => {
         clearTimeout(disconnectTimerRef.current);
       }
     };
-  }, []);
+  }, [sandboxOptOut]);
 
-  if (!isDisconnected || dismissed) {
+  const disconnected = forcedDisconnected || isDisconnected;
+  if (!disconnected || dismissed) {
     return null;
   }
 

@@ -6,6 +6,7 @@ import { sanitizeHtml } from '../utils/text';
 import ForumSpinner from '../components/common/ForumSpinner';
 import GateFormShell from '../components/layout/GateFormShell';
 import { resolveGatePageConfig } from '../utils/gatePages';
+import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
 
 // MaintenancePage — the white wall's own page (Sprint 3).
 //
@@ -24,6 +25,7 @@ const MaintenancePage = () => {
   const { logout, user, profile, checkVerificationStatus, gate } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
+  const sandboxOptOut = useSandboxOptOut();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -44,7 +46,7 @@ const MaintenancePage = () => {
     setBusy(true);
     try {
       const verified = await checkVerificationStatus();
-      if (verified) {
+      if (verified && !sandboxOptOut) {
         window.location.href = '/';
       }
     } catch {
@@ -53,7 +55,7 @@ const MaintenancePage = () => {
     } finally {
       setBusy(false);
     }
-  }, [busy, checkVerificationStatus]);
+  }, [busy, checkVerificationStatus, sandboxOptOut]);
 
   return (
     <GateFormShell page="maintenance" variant="--xl" warning>

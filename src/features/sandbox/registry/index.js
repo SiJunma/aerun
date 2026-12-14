@@ -12,6 +12,10 @@ import {
   NavbarStory, LayoutStory, MainPageStory, ForumStatsStory,
   TopicRowStatesStory, PostCardStatesStory, ComposerStory, MembersStory,
 } from '../stories/blocks';
+import {
+  PendingGateStory, BannedGateStory, MaintenanceGateStory, LoginGateStory,
+  CategoryPageStory, TopicPageStory, ProfilePageStory, SystemScenariosStory,
+} from '../stories/pages';
 
 export const STORY_GROUPS = [
   {
@@ -25,6 +29,10 @@ export const STORY_GROUPS = [
   {
     id: 'atoms',
     labelKey: 'sandbox.group_atoms',
+  },
+  {
+    id: 'pages',
+    labelKey: 'sandbox.group_pages',
   },
 ];
 
@@ -362,6 +370,131 @@ export const STORIES = [
     ],
     render: MembersStory,
   },
+  // S6 pages. Gate stories mount the real pages; SandboxPage feeds them
+  // the decided bootstrap/settings from these controls. Assembled pages
+  // use extracted preview/topic blocks only — no page fetch/subscription.
+  {
+    id: 'pages/gate-pending',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_gate_pending',
+    controls: [
+      { key: 'gateWallOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_wall', defaultValue: true },
+      { key: 'gateMaintenanceOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_maintenance', defaultValue: false },
+      {
+        key: 'gateMaintenanceMessage',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_gate_maintenance_message',
+        defaultValue: 'shown',
+        options: [
+          { value: 'shown', labelKey: 'sandbox.ctrl_gate_maintenance_message_shown' },
+          { value: 'hidden', labelKey: 'sandbox.ctrl_gate_maintenance_message_hidden' },
+        ],
+      },
+    ],
+    render: PendingGateStory,
+  },
+  {
+    id: 'pages/gate-banned',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_gate_banned',
+    controls: [
+      { key: 'gateWallOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_wall', defaultValue: true },
+      { key: 'gateMaintenanceOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_maintenance', defaultValue: false },
+      {
+        key: 'gateMaintenanceMessage',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_gate_maintenance_message',
+        defaultValue: 'shown',
+        options: [
+          { value: 'shown', labelKey: 'sandbox.ctrl_gate_maintenance_message_shown' },
+          { value: 'hidden', labelKey: 'sandbox.ctrl_gate_maintenance_message_hidden' },
+        ],
+      },
+    ],
+    render: BannedGateStory,
+  },
+  {
+    id: 'pages/gate-maintenance',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_gate_maintenance',
+    controls: [
+      { key: 'gateWallOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_wall', defaultValue: true },
+      { key: 'gateMaintenanceOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_maintenance', defaultValue: false },
+      {
+        key: 'gateMaintenanceMessage',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_gate_maintenance_message',
+        defaultValue: 'shown',
+        options: [
+          { value: 'shown', labelKey: 'sandbox.ctrl_gate_maintenance_message_shown' },
+          { value: 'hidden', labelKey: 'sandbox.ctrl_gate_maintenance_message_hidden' },
+        ],
+      },
+      { key: 'gateMaintenanceOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_maintenance', defaultValue: true },
+    ],
+    render: MaintenanceGateStory,
+  },
+  {
+    id: 'pages/gate-login',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_gate_login',
+    controls: [
+      { key: 'gateWallOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_wall', defaultValue: true },
+      { key: 'gateMaintenanceOn', type: 'boolean', labelKey: 'sandbox.ctrl_gate_maintenance', defaultValue: false },
+      {
+        key: 'gateMaintenanceMessage',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_gate_maintenance_message',
+        defaultValue: 'shown',
+        options: [
+          { value: 'shown', labelKey: 'sandbox.ctrl_gate_maintenance_message_shown' },
+          { value: 'hidden', labelKey: 'sandbox.ctrl_gate_maintenance_message_hidden' },
+        ],
+      },
+    ],
+    render: LoginGateStory,
+  },
+  { id: 'pages/category', group: 'pages', titleKey: 'sandbox.story_page_category', render: CategoryPageStory },
+  {
+    id: 'pages/topic',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_topic',
+    controls: [
+      {
+        key: 'topicState',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_page_topic_closed',
+        defaultValue: 'open',
+        options: [
+          { value: 'open', labelKey: 'sandbox.ctrl_page_topic_open' },
+          { value: 'locked', labelKey: 'sandbox.ctrl_page_topic_locked' },
+        ],
+      },
+    ],
+    render: TopicPageStory,
+  },
+  { id: 'pages/profile', group: 'pages', titleKey: 'sandbox.story_page_profile', render: ProfilePageStory },
+  {
+    id: 'pages/system-scenarios',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_system_scenarios',
+    controls: [
+      {
+        key: 'systemScenario',
+        type: 'select',
+        labelKey: 'sandbox.story_page_system_scenarios',
+        defaultValue: 'network',
+        options: [
+          { value: 'network', labelKey: 'sandbox.ctrl_page_system_network' },
+          { value: 'banners', labelKey: 'sandbox.ctrl_page_system_banners' },
+          { value: 'maintenance-modal', labelKey: 'sandbox.ctrl_page_system_maintenance_modal' },
+          { value: 'banned-modal', labelKey: 'sandbox.ctrl_page_system_banned_modal' },
+        ],
+      },
+    ],
+    render: SystemScenariosStory,
+  },
+
 ];
 
 export const DEFAULT_STORY_ID = STORIES[0].id;

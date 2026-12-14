@@ -165,9 +165,52 @@ const SandboxPage = () => {
   // S5 layout story: maintenance banner visibility is a settings flag the
   // story owns (the real Layout reads it from mock settings).
   const settingsOverrides = useMemo(() => {
-    if (activeStory.id !== 'forum-blocks/layout') return null;
-    return controlValues.maintenanceOn ? { maintenanceMode: true } : { maintenanceMode: false };
-  }, [activeStory.id, controlValues.maintenanceOn]);
+    if (activeStory.id === 'forum-blocks/layout') {
+      return controlValues.maintenanceOn ? { maintenanceMode: true } : { maintenanceMode: false };
+    }
+    if (activeStory.group === 'pages') {
+      const wallOn = controlValues.gateWallOn !== false;
+      const maintenanceOn = Boolean(controlValues.gateMaintenanceOn);
+      const maintenanceMessage = controlValues.gateMaintenanceMessage === 'hidden'
+        ? ''
+        : 'Scheduled world maintenance in progress.';
+      return {
+        whitelistMode: wallOn,
+        maintenanceMode: maintenanceOn,
+        showMaintenanceMessage: maintenanceOn && controlValues.gateMaintenanceMessage === 'shown',
+        maintenanceMessage,
+        registrationEnabled: !maintenanceOn,
+        requireApproval: true,
+      };
+    }
+    return null;
+  }, [activeStory.group, activeStory.id, controlValues.gateMaintenanceMessage, controlValues.gateMaintenanceOn, controlValues.gateWallOn, controlValues.maintenanceOn]);
+
+  // S6: gate pages read the decided bootstrap (gate.*), not the settings
+  // snapshot behind the wall. The story controls are the only source here;
+  // no fetch and no storage read happens inside the canvas for it.
+  const gateBootstrapOverrides = useMemo(() => {
+    if (activeStory.group !== 'pages') return null;
+    const wallOn = controlValues.gateWallOn !== false;
+    const maintenanceOn = Boolean(controlValues.gateMaintenanceOn);
+    const showMaintenanceMessage = maintenanceOn && controlValues.gateMaintenanceMessage === 'shown';
+    const maintenanceMessage = controlValues.gateMaintenanceMessage === 'hidden'
+      ? ''
+      : 'Scheduled world maintenance in progress.';
+    return {
+      gateMode: true,
+      gate: {
+        whitelistMode: wallOn,
+        maintenanceMode: maintenanceOn,
+        showMaintenanceMessage,
+        maintenanceMessage,
+        registrationEnabled: !maintenanceOn,
+        requireApproval: true,
+        authProviders: [],
+        gatePages: {},
+      },
+    };
+  }, [activeStory.group, controlValues.gateMaintenanceMessage, controlValues.gateMaintenanceOn, controlValues.gateWallOn]);
 
   return (
     <div className="asb-shell">
@@ -255,6 +298,7 @@ const SandboxPage = () => {
                 onSelectLang={setMockLang}
                 profileOverrides={profileOverrides}
                 forumStateOverrides={forumStateOverrides}
+                gateBootstrapOverrides={gateBootstrapOverrides}
                 settingsOverrides={settingsOverrides}
                 onAction={handleSandboxAction}
               >

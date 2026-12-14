@@ -114,6 +114,9 @@ export const makeMockAuth = ({
   // S5 forum-state stories drive MainPage states through the mock auth —
   // loading / error / empty are story controls, never component edits.
   forumState = null,
+  // S6 gate stories drive the bootstrap exactly as the server sends it:
+  // gateMode/gate stay decided booleans/objects, never setters or fetches.
+  gateBootstrap = null,
   onAction,
 } = {}) => {
   const settings = settingsInput || makeSettingsFixture('open');
@@ -216,8 +219,13 @@ export const makeMockAuth = ({
     categoryGroups,
     forumStateLoading: false,
     forumStateError: null,
-    gateMode: false,
-    gate: null,
+    ...(gateBootstrap ? {
+      gateMode: gateBootstrap.gateMode,
+      gate: gateBootstrap.gate,
+    } : {
+      gateMode: false,
+      gate: null,
+    }),
     unreadTopicsCount: user ? 2 : 0,
     dmUnread: user ? { total: 1, conversations: {}, topics: 2, notifications: 1 } : { total: 0, conversations: {}, topics: 0, notifications: 0 },
     activeDmConvId: null,
@@ -294,6 +302,7 @@ const SandboxProviders = ({
   settingsOverrides = null,
   profileOverrides = null,
   forumStateOverrides = null,
+  gateBootstrapOverrides = null,
   reactionsEnabled = true,
   onAction,
   children,
@@ -304,8 +313,8 @@ const SandboxProviders = ({
   );
 
   const authValue = useMemo(
-    () => makeMockAuth({ role, status, settings, profileOverrides, forumState: forumStateOverrides, onAction }),
-    [role, status, settings, profileOverrides, forumStateOverrides, onAction]
+    () => makeMockAuth({ role, status, settings, profileOverrides, forumState: forumStateOverrides, gateBootstrap: gateBootstrapOverrides, onAction }),
+    [role, status, settings, profileOverrides, forumStateOverrides, gateBootstrapOverrides, onAction]
   );
 
   const i18nValue = useMemo(() => ({
