@@ -5,16 +5,21 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { subscribeToActiveGuestsRtdb } from '../../api/rtdb-presence';
 import { CHIEF_ADMIN_ID } from '../../constants/permissions';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 const ForumStats = () => {
   const { t } = useI18n();
   const { categories, activeUsers, forumStats, dailyActiveUsers: contextDailyUsers, settings } = useAuth();
 
+  const sandboxOptOut = useSandboxOptOut();
   const [activeGuestsRaw, setActiveGuestsRaw] = useState([]);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   
   useEffect(() => {
-    const unsubGuests = subscribeToActiveGuestsRtdb(setActiveGuestsRaw);
+    // Theme Sandbox (S5): the presence poll is a live read — inside the
+    // canvas it stays off (guests count reads 0 there). Production default
+    // is unchanged.
+    const unsubGuests = sandboxOptOut ? () => {} : subscribeToActiveGuestsRtdb(setActiveGuestsRaw);
 
     // Таймер для скользящего окна отсечения гостей (раз в 30 секунд)
     const timer = setInterval(() => {
@@ -25,7 +30,7 @@ const ForumStats = () => {
       unsubGuests();
       clearInterval(timer);
     };
-  }, []);
+  }, [sandboxOptOut]);
 
   // Онлайн пользователи и гости
   const { onlineUsers, activeGuestsCount } = useMemo(() => {

@@ -16,6 +16,7 @@ import AuthModal from '../modals/AuthModal';
 import { MAINTENANCE_BANNER_SHOW_EVENT } from './Layout';
 import { useForumTitle } from '../../hooks/useForumTitle';
 import { useForumLogo } from '../../hooks/useForumLogo';
+import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 const Navigation = () => {
   const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
@@ -26,6 +27,7 @@ const Navigation = () => {
   const [logoFailed, setLogoFailed] = React.useState(false);
   React.useEffect(() => { setLogoFailed(false); }, [forumLogo]);
   const { activeDesign, resolvedDesign } = useDesign();
+  const sandboxOptOut = useSandboxOptOut();
   const navigate = useNavigate();
   const [dmUnread, setDmUnread] = React.useState(0);
   const [expanded, setExpanded] = React.useState(false);
@@ -79,9 +81,13 @@ const Navigation = () => {
   // while the cards are loading, and hidden cards never appear once loaded.
   const [defaultDesigns, setDefaultDesigns] = React.useState([]);
   React.useEffect(() => {
+    // Theme Sandbox (S5): the guest theme picker reads the live design
+    // lists — inside the canvas it stays on dictionary fallbacks instead
+    // of issuing reads against the sandbox viewer's session.
+    if (sandboxOptOut) return undefined;
     const unsub = subscribeToDefaultDesigns(setDefaultDesigns);
     return () => unsub();
-  }, []);
+  }, [sandboxOptOut]);
 
   // Custom designs for the guest picker — the same summary list the member
   // picker in the profile reads. GET /api/aerun/designs is a public read
@@ -91,9 +97,10 @@ const Navigation = () => {
   // sign-out adoption got no checkmark anywhere in the menu).
   const [customDesigns, setCustomDesigns] = React.useState([]);
   React.useEffect(() => {
+    if (sandboxOptOut) return undefined;
     const unsub = subscribeToDesigns(setCustomDesigns);
     return () => unsub();
-  }, []);
+  }, [sandboxOptOut]);
 
   // The checkmark follows the card actually applied, not the `theme` state:
   // while the single-record GET for a fresh guest choice is in flight the
@@ -176,7 +183,10 @@ const Navigation = () => {
     // STATUS (the permission list is already status-narrowed by the server) —
     // the old `role === 'pending'` test could never fire, because a pending
     // account's role is a real role and its pending-ness is a status.
-    if (!user?.uid || !hasPermission(PERMISSIONS.USE_DIRECT_MESSAGES)) {
+    // Theme Sandbox (S5): the DM unread poll is a live read against the
+    // viewer's real session — inside the canvas it stays off (mock
+    // dmUnread from the fixture auth still renders the badges).
+    if (sandboxOptOut || !user?.uid || !hasPermission(PERMISSIONS.USE_DIRECT_MESSAGES)) {
       setDmUnread(0);
       setDmUnreadData({ total: 0, conversations: {} });
       return;
@@ -185,7 +195,7 @@ const Navigation = () => {
       setDmUnreadData(data || { total: 0, conversations: {} });
     });
     return () => unsub();
-  }, [user?.uid, hasPermission, PERMISSIONS.USE_DIRECT_MESSAGES]);
+  }, [user?.uid, hasPermission, PERMISSIONS.USE_DIRECT_MESSAGES, sandboxOptOut]);
 
   // Exclude the currently open DM conversation from the badge
   React.useEffect(() => {

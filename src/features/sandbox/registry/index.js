@@ -8,6 +8,10 @@ import {
   EmptyStateStory, SpinnerStory, ErrorCardStory, CustomSelectStory,
   TabsStory, ModalsStory, ToastTooltipStory,
 } from '../stories/atoms';
+import {
+  NavbarStory, LayoutStory, MainPageStory, ForumStatsStory,
+  TopicRowStatesStory, PostCardStatesStory, ComposerStory,
+} from '../stories/blocks';
 
 export const STORY_GROUPS = [
   {
@@ -241,6 +245,93 @@ export const STORIES = [
   { id: 'atoms/tabs', group: 'atoms', titleKey: 'sandbox.story_atom_tabs', render: TabsStory },
   { id: 'atoms/modals', group: 'atoms', titleKey: 'sandbox.story_atom_modals', render: ModalsStory },
   { id: 'atoms/toast-tooltip', group: 'atoms', titleKey: 'sandbox.story_atom_toast_tooltip', render: ToastTooltipStory },
+
+  // S5 blocks (group `forum_blocks`). Navbar/Layout/MainPage read the
+  // mock environment (role/status toolbar + forum-state controls);
+  // realtime is opted out by SandboxOptOutProvider.
+  { id: 'forum-blocks/navbar', group: 'forum_blocks', titleKey: 'sandbox.story_block_navbar', render: NavbarStory },
+  {
+    id: 'forum-blocks/layout',
+    group: 'forum_blocks',
+    titleKey: 'sandbox.story_block_layout',
+    controls: [
+      { key: 'maintenanceOn', type: 'boolean', labelKey: 'sandbox.ctrl_maintenance_on', defaultValue: false },
+    ],
+    render: LayoutStory,
+  },
+  {
+    id: 'forum-blocks/main-page',
+    group: 'forum_blocks',
+    titleKey: 'sandbox.story_block_main_page',
+    controls: [
+      {
+        key: 'mainState',
+        type: 'select',
+        labelKey: 'sandbox.story_block_main_state',
+        defaultValue: 'loaded',
+        options: [
+          { value: 'loaded', labelKey: 'sandbox.ctrl_main_loaded' },
+          { value: 'loading', labelKey: 'sandbox.ctrl_main_loading' },
+          { value: 'empty', labelKey: 'sandbox.ctrl_main_empty' },
+          { value: 'error', labelKey: 'sandbox.ctrl_main_error' },
+        ],
+      },
+    ],
+    render: MainPageStory,
+  },
+  { id: 'forum-blocks/forum-stats', group: 'forum_blocks', titleKey: 'sandbox.story_block_forum_stats', render: ForumStatsStory },
+  {
+    id: 'forum-blocks/topic-row-states',
+    group: 'forum_blocks',
+    titleKey: 'sandbox.story_block_topic_row',
+    controls: [
+      { key: 'showCategory', type: 'boolean', labelKey: 'sandbox.ctrl_show_category', defaultValue: true },
+    ],
+    render: TopicRowStatesStory,
+  },
+  {
+    id: 'forum-blocks/post-card-states',
+    group: 'forum_blocks',
+    titleKey: 'sandbox.story_block_post_card',
+    controls: [
+      {
+        key: 'postCardMode',
+        type: 'select',
+        labelKey: 'sandbox.story_block_post_card',
+        defaultValue: 'normal',
+        options: [
+          { value: 'first', labelKey: 'sandbox.ctrl_postcard_first' },
+          { value: 'normal', labelKey: 'sandbox.ctrl_postcard_normal' },
+          { value: 'mask', labelKey: 'sandbox.ctrl_postcard_mask' },
+          { value: 'signature', labelKey: 'sandbox.ctrl_postcard_signature' },
+          { value: 'reactions-off', labelKey: 'sandbox.ctrl_postcard_reactions_off' },
+          { value: 'draft', labelKey: 'sandbox.ctrl_postcard_draft' },
+          { value: 'deleted', labelKey: 'sandbox.ctrl_postcard_deleted' },
+        ],
+      },
+    ],
+    render: PostCardStatesStory,
+  },
+  {
+    id: 'forum-blocks/composer',
+    group: 'forum_blocks',
+    titleKey: 'sandbox.story_block_composer',
+    controls: [
+      {
+        key: 'composerMode',
+        type: 'select',
+        labelKey: 'sandbox.story_block_composer',
+        defaultValue: 'empty',
+        options: [
+          { value: 'empty', labelKey: 'sandbox.ctrl_composer_empty' },
+          { value: 'mask', labelKey: 'sandbox.ctrl_composer_mask' },
+          { value: 'locked', labelKey: 'sandbox.ctrl_composer_locked' },
+          { value: 'guest', labelKey: 'sandbox.ctrl_composer_guest' },
+        ],
+      },
+    ],
+    render: ComposerStory,
+  },
 ];
 
 export const DEFAULT_STORY_ID = STORIES[0].id;

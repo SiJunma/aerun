@@ -140,6 +140,35 @@ const SandboxPage = () => {
     ? { post_count: viewerPosts, posts_count: viewerPosts }
     : null;
 
+  // S5: MainPage state story drives the mock forum state (loading /
+  // error / empty / loaded) through the providers — no component edits.
+  const forumStateOverrides = useMemo(() => {
+    if (activeStory.id !== 'forum-blocks/main-page') return null;
+    switch (controlValues.mainState) {
+      case 'loading':
+        return { loading: true, error: null };
+      case 'error': {
+        // MainPage shows its ErrorCard only after the loading timeout
+        // expires, so the fixture error state keeps loading=true (the
+        // component's real semantics — see MainPage timeoutExpired).
+        const err = new Error('Sandbox fixture forum-state failure');
+        err.status = 500;
+        return { loading: true, error: err };
+      }
+      case 'empty':
+        return { loading: false, error: null, categories: [], categoryGroups: [] };
+      default:
+        return { loading: false, error: null };
+    }
+  }, [activeStory.id, controlValues.mainState]);
+
+  // S5 layout story: maintenance banner visibility is a settings flag the
+  // story owns (the real Layout reads it from mock settings).
+  const settingsOverrides = useMemo(() => {
+    if (activeStory.id !== 'forum-blocks/layout') return null;
+    return controlValues.maintenanceOn ? { maintenanceMode: true } : { maintenanceMode: false };
+  }, [activeStory.id, controlValues.maintenanceOn]);
+
   return (
     <div className="asb-shell">
       <SandboxHeader
@@ -225,6 +254,8 @@ const SandboxPage = () => {
                 lang={mockLang}
                 onSelectLang={setMockLang}
                 profileOverrides={profileOverrides}
+                forumStateOverrides={forumStateOverrides}
+                settingsOverrides={settingsOverrides}
                 onAction={handleSandboxAction}
               >
                 <SandboxStoryOutlet

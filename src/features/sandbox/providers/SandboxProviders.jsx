@@ -18,6 +18,7 @@ import {
   normalizePermissions,
 } from '../../../constants/permissions';
 import { buildMockActor, USERS, CUSTOM_ROLE_FIXTURE } from '../fixtures/users';
+import { SandboxOptOutProvider } from '../../../contexts/SandboxOptOutContext';
 import { makeSettingsFixture } from '../fixtures/settings';
 import { CATEGORIES, CATEGORY_GROUPS } from '../fixtures/categories';
 import { DEFAULT_SMILE_GROUPS, SMILES_MAP } from '../fixtures/smiles';
@@ -110,6 +111,9 @@ export const makeMockAuth = ({
   // S2 hide story: a per-story viewerPosts control may override the
   // fixture post counter the PARSER reads for [hide=<n>] thresholds.
   profileOverrides = null,
+  // S5 forum-state stories drive MainPage states through the mock auth —
+  // loading / error / empty are story controls, never component edits.
+  forumState = null,
   onAction,
 } = {}) => {
   const settings = settingsInput || makeSettingsFixture('open');
@@ -245,6 +249,12 @@ export const makeMockAuth = ({
     scheduleForumStateRefresh: noop('auth.scheduleForumStateRefresh'),
     applyForumState: noop('auth.applyForumState'),
     forumStats,
+    ...(forumState ? {
+      categories: forumState.categories ?? categories,
+      categoryGroups: forumState.categoryGroups ?? categoryGroups,
+      forumStateLoading: Boolean(forumState.loading),
+      forumStateError: forumState.error ?? null,
+    } : {}),
     dailyActiveUsers: activeUsers,
     updateLocalTopicLastPost: noop('auth.updateLocalTopicLastPost'),
     updateLocalTopicPostsCount: noop('auth.updateLocalTopicPostsCount'),
@@ -283,6 +293,7 @@ const SandboxProviders = ({
   settingsVariant = 'open',
   settingsOverrides = null,
   profileOverrides = null,
+  forumStateOverrides = null,
   reactionsEnabled = true,
   onAction,
   children,
@@ -293,8 +304,8 @@ const SandboxProviders = ({
   );
 
   const authValue = useMemo(
-    () => makeMockAuth({ role, status, settings, profileOverrides, onAction }),
-    [role, status, settings, profileOverrides, onAction]
+    () => makeMockAuth({ role, status, settings, profileOverrides, forumState: forumStateOverrides, onAction }),
+    [role, status, settings, profileOverrides, forumStateOverrides, onAction]
   );
 
   const i18nValue = useMemo(() => ({
@@ -369,6 +380,7 @@ const SandboxProviders = ({
   }, [settings?.enableReactions, reactionsEnabled, onAction]);
 
   return (
+    <SandboxOptOutProvider>
     <AuthContext.Provider value={authValue}>
       <I18nContext.Provider value={i18nValue}>
         <DesignContext.Provider value={designValue}>
@@ -388,6 +400,7 @@ const SandboxProviders = ({
         </DesignContext.Provider>
       </I18nContext.Provider>
     </AuthContext.Provider>
+    </SandboxOptOutProvider>
   );
 };
 

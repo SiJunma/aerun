@@ -13,6 +13,7 @@ import { toMillis, unreadFloor } from '../utils/dates';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { subscribeToForumMutations } from '../api/cross-tab';
 import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
+import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
 
 const MainPage = () => {
   const { t, lang } = useI18n();
@@ -32,6 +33,7 @@ const MainPage = () => {
   const { user, profile, categories, categoryGroups, readMap, forumStateLoading, forumStateError, refreshForumState, scheduleForumStateRefresh } = useAuth();
   const [timeoutExpired, setTimeoutExpired] = useState(false);
   const { setPageTitle } = usePageTitle();
+  const sandboxOptOut = useSandboxOptOut();
 
   const groups = categoryGroups;
 
@@ -52,6 +54,10 @@ const MainPage = () => {
   // the sibling-tab nudge applies; the index otherwise refreshes on mount
   // as before.
   useEffect(() => {
+    // Theme Sandbox (S5): never open live channels inside the canvas —
+    // the sandbox viewer's real session would otherwise receive signals
+    // meant for the live forum. Default false keeps production identical.
+    if (sandboxOptOut) return undefined;
     const unsubCrossTab = subscribeToForumMutations(() => scheduleForumStateRefresh());
     const unsubRealtime = canReceiveSignals()
       ? subscribeToRealtimeSignals((signalTopic) => {
@@ -62,7 +68,7 @@ const MainPage = () => {
       unsubCrossTab();
       unsubRealtime();
     };
-  }, [scheduleForumStateRefresh]);
+  }, [scheduleForumStateRefresh, sandboxOptOut]);
 
   // While a logged-in user's profile is still loading from Firestore, treat as loading
   // to prevent a flash of content with wrong permissions (profile=null → role='player', then

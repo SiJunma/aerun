@@ -35,7 +35,19 @@
 > стенде кликами Playwright. У `Button` нет вариантов
 > activate/deactivate/preview/icon — у компонента варианты
 > primary/secondary/ghost/filled/danger + `iconOnly`-проп; модификаторы
-> `.ui-btn--*` показаны отдельной разметкой по плану.
+> `.ui-btn--*` показаны отдельной разметкой по плану; S5 — группа
+> `forum_blocks` расширена (Navbar по mock-ролям, Layout рамкой с
+> MainPage внутри, MainPage в 4 состояниях контролом истории,
+> ForumStats, TopicRow-states полным набором, TopicPostCard-states
+> режимами контрола, TopicReplyComposer режимами пустой/маска/
+> locked/гость-спектатор): realtime opt-out — `SandboxOptOutContext`
+> (дефолт false = прод как раньше) в MainPage/Navbar/ForumStats,
+> провайдер песочницы ставит true; сетевых обращений из историй на
+> стенде 0 (фон-shell провайдера качает сам по своей сессии — это не
+> истории). Участники ОТЛОЖЕНЫ: `MembersPage` (684 строки) рендерит
+> строки инлайн и сам фетчит (`fetchMembers`), выделенных row/card
+> компонентов нет (есть только `MembersRowSkeleton`) — история
+> появится после выделения блоков, разметка не дублируется.
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в
