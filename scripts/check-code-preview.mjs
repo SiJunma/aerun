@@ -24,6 +24,7 @@ const store = read('../src/utils/codePreview.js');
 const editor = read('../src/components/admin/CodeEditor.jsx');
 const field = read('../src/components/admin/CodeEditorField.jsx');
 const designsTab = read('../src/components/admin/DesignsTab.jsx');
+const cardEditor = read('../src/components/designs/DesignCardEditor.jsx');
 const gateCard = read('../src/components/admin/GatePageCard.jsx');
 const provider = read('../src/contexts/DesignProvider.jsx');
 const gateShell = read('../src/components/layout/GateFormShell.jsx');
@@ -55,10 +56,15 @@ check('CodeEditorField publishes by previewTarget/owner', field.includes('publis
 check('Apply button shows a one-second applying state', editor.includes('const [applying, setApplying] = useState(false)') && editor.includes('setTimeout(() => setApplying(false), 1000)') && editor.includes('disabled={applying}') && editor.includes("t('admin.designs.apply_preview_applying')"));
 
 // ── Поля с целями ───────────────────────────────────────────────────────────
-for (const target of ['design:css', 'design:js', 'design:header', 'design:footer', 'settings:header', 'settings:footer']) {
+// H1 extraction: the per-card fields live in the shared editor; the
+// settings:header/settings:footer fields stay in the tab (surface 1).
+for (const target of ['design:css', 'design:js', 'design:header', 'design:footer']) {
+  check(`DesignCardEditor wires ${target}`, cardEditor.includes(`'${target}'`) || cardEditor.includes(`"${target}"`));
+}
+for (const target of ['settings:header', 'settings:footer']) {
   check(`DesignsTab wires ${target}`, designsTab.includes(`'${target}'`) || designsTab.includes(`"${target}"`));
 }
-check('design preview is owner-pinned to the edited card', designsTab.includes('previewOwner={previewOwner}') && designsTab.includes("isDefaultTarget ? editingTarget.key : editingTarget.id"));
+check('design preview is owner-pinned to the edited card', cardEditor.includes('previewOwner={previewOwner}') && cardEditor.includes("isDefaultTarget ? editingTarget.key : editingTarget.id"));
 for (const kind of ['css', 'js', 'html']) {
   check(`GatePageCard wires gate:<page>:${kind}`, gateCard.includes('gate:${page}:' + kind));
 }

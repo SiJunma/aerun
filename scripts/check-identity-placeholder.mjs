@@ -41,6 +41,7 @@ const directMessages = [
 ].join('\n');
 const adminApi = read('../src/api/admin.js');
 const designsTab = read('../src/components/admin/DesignsTab.jsx');
+const cardEditor = read('../src/components/designs/DesignCardEditor.jsx');
 const dictionary = read('../src/i18n/dictionary.js');
 
 const failures = [];
@@ -124,6 +125,11 @@ check(
 check(
   /uploadIdentityPlaceholder/.test(designsTab) && /AvatarUploader/.test(designsTab),
   'DesignsTab must wire the placeholder upload form (AvatarUploader + uploadIdentityPlaceholder)'
+);
+// H1: the per-card placeholder uploads live in the shared editor.
+check(
+  /uploadDesignPlaceholder/.test(cardEditor) && /AvatarUploader/.test(cardEditor),
+  'DesignCardEditor must wire the per-card placeholder uploads (AvatarUploader + uploadDesignPlaceholder)'
 );
 
 // ── The settings form is translated in BOTH languages ────────────────────────

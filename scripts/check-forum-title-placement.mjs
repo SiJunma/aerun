@@ -82,7 +82,7 @@ if (!/navbarLogoUrl: resolveAvatarUrl\(pick\(activeCard\?\.navbarLogoUrl, active
 if (!designsApi.includes("'overwriteNavbarLogo'")) {
   failures.push('api/designs.js does not carry the overwriteNavbarLogo toggle');
 }
-const designsTab = read('components/admin/DesignsTab.jsx');
+const designsTab = read('components/designs/DesignCardEditor.jsx');
 if (!designsTab.includes('overwrite_navbar_logo') || !designsTab.includes('handleNavbarLogoUpload')) {
   failures.push('DesignsTab.jsx has no per-card navbar logo overwrite field (OverwriteField + handleNavbarLogoUpload)');
 }

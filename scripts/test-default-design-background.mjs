@@ -615,7 +615,8 @@ describe('revision gates: banner placeholder and summary-driven UI', () => {
 
   it('the admin cards render their background from the summary, and the modal loads full records', () => {
     const designsTab = read('../src/components/admin/DesignsTab.jsx');
-    assert.match(designsTab, /loadDesignForEdit\(/, 'the modal loads its full record through the cached single-fetch helper');
+    const cardEditor = read('../src/components/designs/DesignCardEditor.jsx');
+    assert.match(cardEditor, /loadDesignForEdit\(/, 'the modal loads its full record through the cached single-fetch helper');
     assert.match(
       designsTab,
       /resolveAvatarUrl\(design\.bgDefaultUrl\)/,
@@ -628,7 +629,7 @@ describe('revision gates: banner placeholder and summary-driven UI', () => {
     );
     assert.match(designsTab, /designs-card__cover/, 'the cover has its own card element');
     assert.doesNotMatch(
-      designsTab,
+      cardEditor,
       /setForm\(formFromCard\(target\.card\)\)/,
       'the modal form must never be built from the summary card',
     );
@@ -661,24 +662,32 @@ describe('revision gates: banner placeholder and summary-driven UI', () => {
   });
 
   it('the edit gates read activation from the live card, not the cached form', () => {
+    // H1: these gates moved into the shared DesignCardEditor; the tab
+    // hands the editor the LIVE summary (re-fetched list) as a prop.
     const designsTab = read('../src/components/admin/DesignsTab.jsx');
+    const cardEditor = read('../src/components/designs/DesignCardEditor.jsx');
     assert.match(
       designsTab,
-      /loadDesignForEdit\([^)]*summary:\s*target\.card/,
+      /summary=\{editingTarget \? \(editingTarget\.kind === 'default'/,
+      'the tab hands the editor the live summary card',
+    );
+    assert.match(
+      cardEditor,
+      /loadDesignForEdit\([^)]*summary:\s*target\.card \|\| summary/,
       'opening the detail hands the fresh summary to the cache reconcile',
     );
     assert.match(
-      designsTab,
+      cardEditor,
       /const editingIsActive = editingTarget\?\.kind === 'custom'\s*\n\s*\? Boolean\(designs\.find\(\(d\) => d\.id === editingTarget\.id\)\?\.isActive\)/,
       'activation comes from the live list card the admin sees',
     );
     assert.doesNotMatch(
-      designsTab,
+      cardEditor,
       /showInListDisabled\s*=.*form\.isActive/,
       'the showInList gate must not read the form copy (stale cache)',
     );
     assert.match(
-      designsTab,
+      cardEditor,
       /isActive: editingIsActive,/,
       'the save re-sends the live activation instead of the cached form value',
     );

@@ -21,7 +21,9 @@ const check = (label, ok) => {
 };
 
 check('DesignsTab reads/writes the design param via useSearchParams', designsTab.includes("useSearchParams") && designsTab.includes("searchParams.get('design')") && designsTab.includes("{ replace: true }"));
-check('opening a card writes its identity into the URL', designsTab.includes("setDesignParam(target.kind === 'default' ? target.key : target.id)"));
+// H1: the ternary moved into the tab's slim handleOpenDetail (same
+// meaning: default key / custom id, null clears on create).
+check('opening a card writes its identity into the URL', designsTab.includes("setDesignParam(target ? (target.kind === 'default' ? target.key : target.id) : null)"));
 check('closing and saving clear the param', designsTab.split('setDesignParam(null)').length - 1 >= 2);
 check('direct link opens the param card from both lists', designsTab.includes('if (!designParam || showDetail) return') && designsTab.includes("designs?.find((d) => d.id === designParam)") && designsTab.includes("defaultDesigns?.find((d) => d.key === designParam"));
 

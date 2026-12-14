@@ -21,6 +21,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 
 const uiCss = read('../src/styles/ui.css');
 const designsTab = read('../src/components/admin/DesignsTab.jsx');
+const cardEditor = read('../src/components/designs/DesignCardEditor.jsx');
 const membersPage = read('../src/pages/MembersPage.jsx');
 const memberItem = read('../src/components/members/MemberItem.jsx');
 const membersList = read('../src/components/members/MembersList.jsx');
@@ -41,9 +42,12 @@ const check = (label, ok) => {
 check('outlined variant uses the forum-view-back tokens', /\.ui-btn--outlined \{\s*background-color: transparent;\s*border-color: var\(--secondary-color\);\s*color: var\(--secondary-color\);\s*\}/.test(uiCss));
 check('outlined hover fills with the secondary colour', /\.ui-btn--outlined:hover:not\(:disabled\)[\s\S]{0,200}background-color: var\(--secondary-color\)/.test(uiCss));
 
-check('DesignsTab back button is outlined', /ui-btn--outlined"[^>]*onClick=\{handleCloseDetail\}/.test(designsTab));
+// H1: the detail back button lives in the shared editor now.
+check('DesignCardEditor back button is outlined', /ui-btn--outlined"[^>]*onClick=\{handleCloseDetail\}/.test(cardEditor));
 check('DesignsTab import button is outlined', /ui-btn--outlined"[^>]*onClick=\{\(\) => importInputRef/.test(designsTab));
-check('DesignsTab try-row buttons are outlined', designsTab.includes('onClick={() => handlePreview(editingTarget.id)}') && designsTab.includes('onClick={handleSetAsMyTheme}') && designsTab.includes('onClick={handleSetAsForumDefault}') && designsTab.split('ui-btn--outlined').length - 1 >= 6);
+// H1: the try-row (Preview / Set as my theme / Set as forum default)
+// lives in the shared editor now; the tab keeps its import button.
+check('DesignCardEditor try-row buttons are outlined', cardEditor.includes('onClick={() => handlePreview(editingTarget.id)}') && cardEditor.includes('onClick={handleSetAsMyTheme}') && cardEditor.includes('onClick={handleSetAsForumDefault}') && cardEditor.split('ui-btn--outlined').length - 1 >= 5 && designsTab.includes('onClick={() => importInputRef'));
 check('member card view-profile is outlined', memberItem.includes('className="ui-btn ui-btn--outlined"'));
 // M1 extraction: the empty-state button lives in MembersList now. Keep the
 // same two-link contract — the page supplies handleResetFilters, and the

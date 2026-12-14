@@ -54,6 +54,7 @@ const walkSrc = (dir, extRe, out = []) => {
 // their theming-branch migration.
 const JSX_FILES = [
   '../src/components/admin/DesignsTab.jsx',
+  '../src/components/designs/DesignCardEditor.jsx',
   '../src/components/admin/AssetsTab.jsx',
   '../src/components/admin/SmilesTab.jsx',
   '../src/components/admin/SmilesReactionsTab.jsx',
