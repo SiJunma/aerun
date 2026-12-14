@@ -72,7 +72,12 @@
 > TopicPostCard/ProfileCustomFieldsCard) и стресс‑фикстуры; в
 > `TopicPostCard` добавлен `[data-user-role]` = роль аккаунта‑автора
 > (маска наследует аккаунт, гость — `guest`), гейт
-> `check-topic-post-role-hook.mjs` в `npm test`.
+> `check-topic-post-role-hook.mjs` в `npm test`. S11 — live reload
+> (`useCodePreview` + owner по `designRef`, индикатор saved/live +
+> время, overwrite‑правила и сброс — как в `DesignProvider`), перехват
+> ошибок JS канваса в оболочку, outline‑режим только в iframe,
+> хоткеи `1–4`/`[`/`]`/`f`/`r` (молчат в полях и при модалке) и
+> шпаргалка проверки темы в stage.
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в

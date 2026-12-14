@@ -49,6 +49,10 @@ const SandboxHeader = ({
   onSelectMockLang,
   varsOpen = false,
   onToggleVars,
+  outlineOn = false,
+  onToggleOutline,
+  livePreview = false,
+  liveAppliedAt = null,
 }) => {
   const { t } = useI18n();
   const { hasPermission, PERMISSIONS } = useAuth();
@@ -285,6 +289,23 @@ const SandboxHeader = ({
               <Braces size={15} aria-hidden="true" />
               <span>{t('sandbox.vars_toggle')}</span>
             </button>
+          )}
+          {card && onToggleOutline && (
+            <button
+              type="button"
+              className={`ui-btn ui-btn--outlined ui-btn--sm ${outlineOn ? 'asb-btn--active' : ''}`}
+              aria-pressed={outlineOn}
+              onClick={onToggleOutline}
+            >
+              <span>{t('sandbox.outline_toggle')}</span>
+            </button>
+          )}
+          {card && (
+            <span className="asb-header__live" aria-live="polite">
+              {livePreview
+                ? `${t('sandbox.live_preview')}${liveAppliedAt ? ` · ${t('sandbox.live_applied_at', { time: liveAppliedAt.toLocaleTimeString() })}` : ''}`
+                : t('sandbox.live_saved')}
+            </span>
           )}
         </nav>
       </div>

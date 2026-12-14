@@ -84,14 +84,23 @@ const createClonedStyleNode = (targetDoc, src) => {
   return style;
 };
 
+const OUTLINE_STYLE_ID = 'asb-outline-style';
+const OUTLINE_CSS = [
+  '.forum-item,.topic-item,.topic-post,.bbcode-quote,#forum-wrapper{outline:2px solid #e11d48 !important;outline-offset:-2px !important}',
+].join('\n');
+
 const SandboxCanvas = ({
   card,
   settings,
   storyId,
   viewport,
+  outlineOn = false,
+  previewCss = null,
+  previewJs = null,
   onViewportMeasure,
   onSandboxAction,
   onCanvasDoc,
+  onCanvasError,
   children,
 }) => {
   const { t } = useI18n();
@@ -244,10 +253,12 @@ const SandboxCanvas = ({
       styleEl.id = 'custom-design-style';
     }
     canvasDoc.head.appendChild(styleEl);
-    styleEl.textContent = card?.overwriteCss ? (card.css || '') : '';
+    // S11: live editor preview (owner already matched by the shell) wins
+    // over the saved card CSS, exactly like DesignProvider in production.
+    styleEl.textContent = previewCss ?? (card?.overwriteCss ? (card.css || '') : '');
 
     return undefined;
-  }, [canvasDoc, card, settings]);
+  }, [canvasDoc, card, settings, previewCss]);
 
   // Inject card JS (#custom-design-script) at the end of body.
   // Re-created when card or storyId changes (never when viewport changes).
@@ -257,17 +268,54 @@ const SandboxCanvas = ({
     const existing = canvasDoc.getElementById('custom-design-script');
     if (existing) existing.remove();
 
-    if (card?.overwriteJs && card?.js) {
+    const jsText = previewJs ?? (card?.overwriteJs ? card.js : null);
+    if (jsText) {
       const scriptEl = canvasDoc.createElement('script');
       scriptEl.id = 'custom-design-script';
-      scriptEl.textContent = card.js;
+      scriptEl.textContent = jsText;
       canvasDoc.body.appendChild(scriptEl);
     }
 
     return () => {
       canvasDoc.getElementById('custom-design-script')?.remove();
     };
-  }, [canvasDoc, card, storyId]);
+  }, [canvasDoc, card, storyId, previewJs]);
+
+  // S11: surface card JS errors in the shell instead of losing the canvas,
+  // and keep the iframe error listener scoped to this document only.
+  useEffect(() => {
+    if (!canvasDoc?.defaultView) return undefined;
+    const win = canvasDoc.defaultView;
+    const onError = (event) => {
+      onCanvasError?.({
+        message: event?.message || 'Script error',
+        storyId,
+        at: new Date().toISOString(),
+      });
+    };
+    win.addEventListener('error', onError);
+    return () => win.removeEventListener('error', onError);
+  }, [canvasDoc, onCanvasError, storyId]);
+
+  // S11: outline mode injects one style node into the canvas document
+  // only; removing the toggle removes the node (and nothing else).
+  useEffect(() => {
+    if (!canvasDoc?.head) return undefined;
+    let styleEl = canvasDoc.getElementById(OUTLINE_STYLE_ID);
+    if (!outlineOn) {
+      styleEl?.remove();
+      return undefined;
+    }
+    if (!styleEl) {
+      styleEl = canvasDoc.createElement('style');
+      styleEl.id = OUTLINE_STYLE_ID;
+      canvasDoc.head.appendChild(styleEl);
+    }
+    styleEl.textContent = OUTLINE_CSS;
+    return () => {
+      canvasDoc.getElementById(OUTLINE_STYLE_ID)?.remove();
+    };
+  }, [canvasDoc, outlineOn]);
 
   // Keep links and form submissions inside the sandbox without navigating the iframe.
   useEffect(() => {

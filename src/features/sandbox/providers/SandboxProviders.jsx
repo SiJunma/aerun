@@ -303,6 +303,8 @@ const SandboxProviders = ({
   profileOverrides = null,
   forumStateOverrides = null,
   gateBootstrapOverrides = null,
+  previewHeaderOverride = null,
+  previewFooterOverride = null,
   reactionsEnabled = true,
   onAction,
   children,
@@ -327,11 +329,18 @@ const SandboxProviders = ({
     translations,
   }), [lang, onSelectLang, onAction]);
 
-  const designValue = useMemo(() => ({
-    activeDesign: card || null,
-    resolvedDesign: resolveActiveDesign(settings, card || null),
-    previewDesignId: null,
-  }), [settings, card]);
+  const designValue = useMemo(() => {
+    const resolved = resolveActiveDesign(settings, card || null);
+    return {
+      activeDesign: card || null,
+      resolvedDesign: {
+        ...resolved,
+        headerHtml: previewHeaderOverride ?? resolved.headerHtml,
+        footerHtml: previewFooterOverride ?? resolved.footerHtml,
+      },
+      previewDesignId: null,
+    };
+  }, [settings, card, previewHeaderOverride, previewFooterOverride]);
 
   const themeValue = useMemo(() => {
     const baseTheme = card?.isDefaultDesign

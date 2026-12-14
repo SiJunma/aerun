@@ -14,6 +14,7 @@ import SandboxStoryOutlet from './components/SandboxStoryOutlet';
 import SandboxVariablesPanel from './components/SandboxVariablesPanel';
 import SandboxProviders from './providers/SandboxProviders';
 import { makeSettingsFixture } from './fixtures/settings';
+import { useCodePreview, previewValueFor } from '../../utils/codePreview';
 import { STORIES, DEFAULT_STORY_ID, findStoryById } from './registry';
 import {
   VIEWPORT_PRESETS, DEFAULT_VIEWPORT_ID, SANDBOX_ROLES, SANDBOX_STATUSES, SANDBOX_LANGUAGES,
@@ -119,6 +120,39 @@ const SandboxPage = () => {
   }, []);
   const varsRefreshKey = `${card?.id || ''}|${activeStoryId}|${viewportId}|${customWidth}|${customHeight}|${zoom}`;
 
+  // S11: live editor preview for THIS card (owner must match designRef,
+  // exactly like DesignProvider). The shell subscribes; the canvas applies.
+  const cardIdentity = card ? (card.isDefaultDesign ? card.key : card.id) : null;
+  const previewCssEntry = useCodePreview('design:css');
+  const previewJsEntry = useCodePreview('design:js');
+  const previewHeaderEntry = useCodePreview('design:header');
+  const previewFooterEntry = useCodePreview('design:footer');
+  const previewCss = previewValueFor(previewCssEntry, cardIdentity);
+  const previewJs = previewValueFor(previewJsEntry, cardIdentity);
+  const previewHeader = previewValueFor(previewHeaderEntry, cardIdentity);
+  const previewFooter = previewValueFor(previewFooterEntry, cardIdentity);
+  const [liveAppliedAt, setLiveAppliedAt] = useState(null);
+  const [outlineOn, setOutlineOn] = useState(() => parseBooleanParam(new URLSearchParams(window.location.search).get('outline')));
+  const [canvasError, setCanvasError] = useState(null);
+  const [canvasRemountKey, setCanvasRemountKey] = useState(0);
+  const prevPreviewRef = React.useRef({ css: previewCss, js: previewJs, header: previewHeader, footer: previewFooter });
+  useEffect(() => {
+    const prev = prevPreviewRef.current;
+    if (prev.css !== previewCss || prev.js !== previewJs || prev.header !== previewHeader || prev.footer !== previewFooter) {
+      setLiveAppliedAt(new Date());
+      prevPreviewRef.current = { css: previewCss, js: previewJs, header: previewHeader, footer: previewFooter };
+    }
+  }, [previewCss, previewJs, previewHeader, previewFooter]);
+  const hasLivePreview = Boolean(
+    (card?.overwriteCss && previewCss != null)
+    || (card?.overwriteJs && previewJs != null)
+    || (card?.overwriteHeader && previewHeader != null)
+    || (card?.overwriteFooter && previewFooter != null),
+  );
+  const handleCanvasError = useCallback((err) => {
+    setCanvasError(err);
+  }, []);
+
   const fixtureSettings = useMemo(() => makeSettingsFixture('open'), []);
 
   const loadDesign = useCallback(async () => {
@@ -179,6 +213,7 @@ const SandboxPage = () => {
     setParam('lang', mockLang, mockLang !== (shellLang === 'en' ? 'en' : 'ru'));
     setParam('sidebar', '1', sidebarCollapsed);
     setParam('focus', '1', focusCanvas);
+    setParam('outline', '1', outlineOn);
     const activeControls = controlsByStory[activeStoryId] || {};
     for (const key of [...next.keys()]) {
       if (key.startsWith('ctrl:') && !(key.slice(5) in activeControls)) next.delete(key);
@@ -189,7 +224,7 @@ const SandboxPage = () => {
     if (next.toString() !== new URLSearchParams(searchParams).toString()) {
       setSearchParams(next, { replace: true });
     }
-  }, [activeStoryId, viewportId, customWidth, customHeight, zoom, mockRole, mockStatus, mockLang, sidebarCollapsed, focusCanvas, controlsByStory, searchParams, setSearchParams, shellLang]);
+  }, [activeStoryId, viewportId, customWidth, customHeight, zoom, mockRole, mockStatus, mockLang, sidebarCollapsed, focusCanvas, outlineOn, controlsByStory, searchParams, setSearchParams, shellLang]);
 
   const handleSelectViewport = useCallback((presetId) => {
     setViewportId(presetId);
@@ -229,6 +264,43 @@ const SandboxPage = () => {
     }),
     [activeStory, controlsByStory]
   );
+
+  // S11 hotkeys: 1-4 presets, [/] neighbouring stories, f focus, r remount.
+  // Dormant while typing in a field or while a shell modal is open.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      const target = event.target;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"], .ui-modal__dialog')) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key;
+      const presetIds = ['mobile-compact', 'tablet', 'desktop', 'desktop-wide'];
+      if (['1', '2', '3', '4'].includes(key)) {
+        event.preventDefault();
+        handleSelectViewport(presetIds[Number(key) - 1]);
+        return;
+      }
+      if (key === '[' || key === ']') {
+        event.preventDefault();
+        const index = STORIES.findIndex((s) => s.id === activeStoryId);
+        const next = key === ']' ? Math.min(STORIES.length - 1, index + 1) : Math.max(0, index - 1);
+        setActiveStoryId(STORIES[next]?.id || activeStoryId);
+        return;
+      }
+      if (key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setFocusCanvas((v) => !v);
+        return;
+      }
+      if (key.toLowerCase() === 'r') {
+        event.preventDefault();
+        setCanvasRemountKey((v) => v + 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeStoryId, handleSelectViewport]);
 
   const handleControlChange = useCallback((key, value) => {
     setControlsByStory((prev) => ({
@@ -355,6 +427,10 @@ const SandboxPage = () => {
         onSelectMockLang={setMockLang}
         varsOpen={varsOpen}
         onToggleVars={() => setVarsOpen((open) => !open)}
+        outlineOn={outlineOn}
+        onToggleOutline={() => setOutlineOn((v) => !v)}
+        livePreview={hasLivePreview}
+        liveAppliedAt={liveAppliedAt}
       />
 
       {loading ? (
@@ -407,14 +483,25 @@ const SandboxPage = () => {
               <span className="asb-stage__story-id">{activeStory.id}</span>
             </div>
 
+            {canvasError && (
+              <div className="asb-stage__error" role="alert">
+                {t('sandbox.canvas_js_error', { message: canvasError.message })}
+              </div>
+            )}
+
             <SandboxCanvas
+              key={canvasRemountKey}
               card={card}
               settings={fixtureSettings}
               storyId={activeStory.id}
               viewport={activeViewport}
+              outlineOn={outlineOn}
+              previewCss={card?.overwriteCss ? previewCss : null}
+              previewJs={card?.overwriteJs ? previewJs : null}
               onViewportMeasure={setMeasuredSize}
               onSandboxAction={handleSandboxAction}
               onCanvasDoc={handleCanvasDoc}
+              onCanvasError={handleCanvasError}
             >
               <SandboxProviders
                 card={card}
@@ -425,6 +512,8 @@ const SandboxPage = () => {
                 profileOverrides={profileOverrides}
                 forumStateOverrides={forumStateOverrides}
                 gateBootstrapOverrides={gateBootstrapOverrides}
+                previewHeaderOverride={card?.overwriteHeader ? previewHeader : null}
+                previewFooterOverride={card?.overwriteFooter ? previewFooter : null}
                 settingsOverrides={settingsOverrides}
                 onAction={handleSandboxAction}
               >
@@ -441,6 +530,15 @@ const SandboxPage = () => {
               values={controlValues}
               onChange={handleControlChange}
             />
+
+            <div className="asb-stage__cheatsheet" aria-label={t('sandbox.cheatsheet_title')}>
+              <strong>{t('sandbox.cheatsheet_title')}:</strong>
+              <span>{t('sandbox.cheatsheet_variables')}</span>
+              <span>{t('sandbox.cheatsheet_bbcode')}</span>
+              <span>{t('sandbox.cheatsheet_hide_guest')}</span>
+              <span>{t('sandbox.cheatsheet_system')}</span>
+              <span>{t('sandbox.cheatsheet_mobile')}</span>
+            </div>
           </main>
 
           {varsOpen && (
