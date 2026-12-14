@@ -23,6 +23,7 @@ markdowns/Assets/
 # Production
 build/
 dist/
+audit-h1/
 
 # Environment variables
 .env
