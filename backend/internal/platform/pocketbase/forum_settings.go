@@ -510,6 +510,7 @@ func isTopicOpeningPost(app core.App, topicID, postID string) (bool, error) {
 	err := app.DB().NewQuery(
 		"SELECT id FROM " + postsCollectionName +
 			" WHERE topic_id = {:topic} AND (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')" +
 			" ORDER BY created ASC, id ASC LIMIT 1",
 	).Bind(dbx.Params{"topic": topicID}).One(&opening)
 	if err != nil {

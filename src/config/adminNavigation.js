@@ -103,6 +103,13 @@ export const ADMIN_NAV_GROUPS = [
         anyOf: [PERMISSIONS.MANAGE_CATEGORIES],
       },
       {
+        id: 'premoderation',
+        path: 'premoderation',
+        title: 'admin.tabs.premoderation',
+        icon: 'ShieldCheck',
+        anyOf: [PERMISSIONS.MODERATE_CONTENT],
+      },
+      {
         id: 'smiles',
         path: 'smiles',
         title: 'admin.tabs.smiles_reactions',

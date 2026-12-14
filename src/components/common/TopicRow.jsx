@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Pin, Lock, MessageSquare } from 'lucide-react';
+import { Pin, Lock, MessageSquare, Clock } from 'lucide-react';
 import LastPostInfo from './LastPostInfo';
 import AuthorMeta from './AuthorMeta';
 import TopicMiniPagination from './TopicMiniPagination';
@@ -123,6 +123,12 @@ const TopicRow = ({
           )}
           {topic.is_locked && (
             <span className="topic-icon topic-locked" aria-hidden="true"><Lock size={14} /></span>
+          )}
+          {/* Premoderation (§4): a hidden topic the viewer may still see
+              (author/staff) carries the pending indicator. Server-set
+              `pending_approval`; never rendered for anyone else. */}
+          {topic.pending_approval && (
+            <span className="topic-icon topic-pending-approval" aria-label={t('forum.premoderation.pending_topic')}><Clock size={14} /></span>
           )}
           <h6 className="topic-title">
             <Link to={`/topic/${topic.id}`} title={t('stats.to_first_post')}>

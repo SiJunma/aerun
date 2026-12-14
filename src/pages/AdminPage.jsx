@@ -46,6 +46,8 @@ import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
 import GatePagesSettings from '../components/admin/GatePagesSettings';
 import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
 import VisitsTab from '../components/admin/VisitsTab';
+import PremoderationTab from '../components/admin/PremoderationTab';
+import { fetchModerationQueue } from '../api/forum';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
 import BackupsTab from '../components/admin/BackupsTab';
@@ -274,6 +276,19 @@ const AdminPage = () => {
     (sub) => setSearchParams({ tab: activeTab, sub }, { replace: true }),
     [setSearchParams, activeTab]
   );
+  // The waiting-premoderation count for the sidebar badge (§3): one read of
+  // the queue endpoint (which carries the count) on mount for staff, then
+  // kept current by the tab itself via onCountChange after every action.
+  const [premoderationCount, setPremoderationCount] = useState(0);
+  useEffect(() => {
+    if (!hasPermission(PERMISSIONS.MODERATE_CONTENT)) return undefined;
+    let alive = true;
+    fetchModerationQueue()
+      .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [hasPermission]);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   // Table ↔ adaptive-list presentation per admin section (localStorage only).
@@ -660,6 +675,7 @@ const AdminPage = () => {
       case 'roles': return hasPermission(PERMISSIONS.MANAGE_ROLES);
       case 'profile-fields': return hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS);
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
+      case 'premoderation': return hasPermission(PERMISSIONS.MODERATE_CONTENT);
       case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
       case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
@@ -1012,7 +1028,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'smiles', 'visits', 'backups', 'audit'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable);
@@ -1039,6 +1055,7 @@ const AdminPage = () => {
     enableCharacters: true,
     enableDice: true,
     enableGameTopics: false,
+    enablePostPremoderation: false,
     showEditedNote: true,
     enableReactions: true,
     allowGifAvatars: true,
@@ -1100,6 +1117,7 @@ const AdminPage = () => {
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
           enableGameTopics: data.enableGameTopics ?? false,
+          enablePostPremoderation: data.enablePostPremoderation ?? false,
           showEditedNote: data.showEditedNote ?? true,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
@@ -1367,6 +1385,7 @@ const AdminPage = () => {
         group_id: cat.group_id || '',
         permissions: initialPermissions,
         default_game_topic: Boolean(cat.default_game_topic),
+        require_post_approval: Boolean(cat.require_post_approval),
         show_special_settings: Boolean(cat.show_special_settings),
       });
     } else {
@@ -1397,6 +1416,7 @@ const AdminPage = () => {
         order: initialOrder,
         group_id: initialGroupId,
         default_game_topic: false,
+        require_post_approval: false,
         show_special_settings: false,
         // No keys at all, so every permission reads as "inherit". An empty
         // object rather than an explicit empty array: `[]` would mean
@@ -2128,7 +2148,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enablePostPremoderation', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2187,6 +2207,21 @@ const AdminPage = () => {
               </label>
               <div className="ui-setting__hint">
                 {t('admin.settings.enable_game_topics_help')}
+              </div>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="post-premoderation-switch">
+              <input
+                type="checkbox"
+                id="post-premoderation-switch"
+                className="ui-switch__input"
+                checked={Boolean(settings.enablePostPremoderation)}
+                onChange={(e) => setSettings({ ...settings, enablePostPremoderation: e.target.checked })}
+              />
+                {t('admin.settings.enable_post_premoderation')}
+              </label>
+              <div className="ui-setting__hint">
+                {t('admin.settings.enable_post_premoderation_help')}
               </div>
             </div>
             <div className="ui-setting">
@@ -3374,6 +3409,7 @@ const AdminPage = () => {
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
+        premoderationBadge={premoderationCount}
       />
 
       {/* Main Content Area */}
@@ -3440,6 +3476,9 @@ const AdminPage = () => {
           {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
           {activeTab === 'profile-fields' && hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS) && <ProfileFieldsTab />}
+          {activeTab === 'premoderation' && hasPermission(PERMISSIONS.MODERATE_CONTENT) && (
+            <PremoderationTab t={t} showToast={showToast} onCountChange={setPremoderationCount} />
+          )}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
           {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (
             <SmilesReactionsTab
@@ -3753,6 +3792,18 @@ const AdminPage = () => {
               {<span className="admin-switch-label-bold">{t('admin.categories.show_special_settings')}</span>}
             </label>
             <p className="admin-catmodal__hint">{t('admin.categories.show_special_settings_help')}</p>
+
+            <label className="ui-switch admin-switch--tight" htmlFor="cat-require-post-approval">
+              <input
+                type="checkbox"
+                id="cat-require-post-approval"
+                className="ui-switch__input"
+                checked={Boolean(catForm.require_post_approval)}
+                onChange={(e) => setCatForm({ ...catForm, require_post_approval: e.target.checked })}
+              />
+              {<span className="admin-switch-label-bold">{t('admin.categories.require_post_approval')}</span>}
+            </label>
+            <p className="admin-catmodal__hint">{t('admin.categories.require_post_approval_help')}</p>
 
             {settings.enableGameTopics && (
               <>

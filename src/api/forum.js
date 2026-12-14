@@ -630,6 +630,58 @@ export const createPost = async (postData, idempotencyKey) => {
   return created;
 };
 
+// ── Post premoderation ────────────────────────────────────────────────────────
+// approvePost / rejectPost / batchApprovePosts map 1:1 onto the server's
+// queue decisions (PLAN_Post_Premoderation.md §3). The server gates on
+// moderate_content; these wrappers carry the idempotency key the command
+// layer requires and broadcast so sibling tabs refresh without a reload.
+
+export const approvePost = async (postId, idempotencyKey) => {
+  const res = await sendApi(`/api/aerun/posts/${postId}/approve`, {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: {}
+  });
+  const post = normalizePost(res?.post);
+  if (post?.topic_id) broadcastForumMutation({ kind: 'post-approved', topicId: post.topic_id });
+  return { post, approved: res?.approved === true };
+};
+
+export const rejectPost = async (postId, reason = '', idempotencyKey) => {
+  const res = await sendApi(`/api/aerun/posts/${postId}/reject`, {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: reason ? { reason } : {}
+  });
+  const post = normalizePost(res?.post);
+  if (post?.topic_id) broadcastForumMutation({ kind: 'post-approved', topicId: post.topic_id });
+  return { post, rejected: res?.rejected === true };
+};
+
+export const batchApprovePosts = async (postIds, idempotencyKey) => {
+  const res = await sendApi(`/api/aerun/posts/batch-approve`, {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: { post_ids: postIds }
+  });
+  broadcastForumMutation({ kind: 'premoderation-changed' });
+  return { approved: res?.approved ?? 0 };
+};
+
+export const fetchModerationQueue = async () => {
+  const res = await sendApi(`/api/aerun/admin/premoderation`);
+  return {
+    enabled: res?.enabled === true,
+    groups: (res?.groups || []).map((g) => ({
+      category_id: g.category_id,
+      category_name: g.category_name || '',
+      items: (g.items || []).map(normalizePost)
+    })),
+    pendingTopics: res?.pending_topics || [],
+    count: res?.count ?? 0
+  };
+};
+
 // ── Draft Posts ─────────────────────────────────────────────────────────────
 //
 // These used to be localStorage under `aerun_draft_${topicId}_${uid}`, a
@@ -829,6 +881,9 @@ export const updateTopic = async (topicId, data, _performerId, _authorId) => {
   if (data.reply_min_chars !== undefined) body.reply_min_chars = data.reply_min_chars;
   if (data.reply_max_chars !== undefined) body.reply_max_chars = data.reply_max_chars;
   if (data.forbid_delete_posts !== undefined) body.forbid_delete_posts = Boolean(data.forbid_delete_posts);
+  // The topic's own premoderation trigger (§1). A pointer on the server:
+  // absent = untouched, so only an explicit flip is sent.
+  if (data.require_post_approval !== undefined) body.require_post_approval = Boolean(data.require_post_approval);
 
   const result = await sendApi(`/api/aerun/topics/${topicId}`, {
     method: 'PATCH',

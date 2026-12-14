@@ -6,7 +6,8 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
-import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House } from 'lucide-react';
+import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House, ShieldCheck } from 'lucide-react';
+import { fetchModerationQueue } from '../../api/forum';
 import { subscribeToDmUnread } from '../../api/dms';
 import { subscribeToDefaultDesigns, subscribeToDesigns } from '../../api/designs';
 import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultDesignPicker';
@@ -33,6 +34,29 @@ const Navigation = () => {
   const [expanded, setExpanded] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState('login');
+  // Waiting-premoderation count for staff (§3): the same server number the
+  // admin tab badge shows, read once per mount for moderate_content
+  // holders. The admin tab keeps it current after its own actions.
+  const [pushPremoderationCount, setPremoderationCount] = React.useState(0);
+  const canModerate = !!(user && hasPermission(PERMISSIONS.MODERATE_CONTENT));
+  React.useEffect(() => {
+    if (!canModerate || sandboxOptOut) {
+      setPremoderationCount(0);
+      return undefined;
+    }
+    let alive = true;
+    const load = () => {
+      fetchModerationQueue()
+        .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [canModerate, sandboxOptOut, user?.uid]);
 
   // Local dropdown state (replaces the Bootstrap NavDropdown): three
   // independent menus — the signed-in user menu and the two guest theme
@@ -305,6 +329,26 @@ const Navigation = () => {
               <span className="maintenance-pulse-dot"></span>
               {t('navbar.maintenance')}
             </button></TooltipTrigger>
+          )}
+
+          {/* Premoderation queue (§3): staff-only link with the waiting
+              count badge. The admin tab carries the same number; this is
+              the navbar half of the same badge. */}
+          {canModerate && settings?.enablePostPremoderation && (
+            <Link
+              to="/admin?tab=premoderation"
+              onClick={() => setExpanded(false)}
+              className="ui-icon-link"
+              title={t('admin.tabs.premoderation')}
+              aria-label={`${t('admin.tabs.premoderation')}${pushPremoderationCount > 0 ? ` (${pushPremoderationCount})` : ''}`}
+            >
+              <ShieldCheck size={20} />
+              {pushPremoderationCount > 0 && (
+                <span className="ui-badge">
+                  {pushPremoderationCount > 99 ? '99+' : pushPremoderationCount}
+                </span>
+              )}
+            </Link>
           )}
 
           {/* Notifications bell */}

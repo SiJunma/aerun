@@ -132,6 +132,18 @@ export const PostCardStatesStory = (controlValues, env) => {
   }
   if (mode === 'reactions-off') return renderPost(env, base, { enableReactions: false });
   if (mode === 'draft') return renderPost(env, { ...base, is_draft: true }, { isDraft: true });
+  // Premoderation (§4): pending as the author sees it, pending as a
+  // moderator sees it (panel), rejected with the reason.
+  if (mode === 'pending-author') {
+    // The author viewing their own pending post: pose as the poster
+    // (USERS.player) so the card's own-post affordances match.
+    return renderPost(
+      { ...env, user: { uid: USERS.player.id }, profile: USERS.player },
+      { ...POSTS.pending }
+    );
+  }
+  if (mode === 'pending-staff') return renderPost(env, { ...POSTS.pending });
+  if (mode === 'rejected') return renderPost(env, { ...POSTS.rejected });
   if (mode === 'deleted') return renderPost(env, base, { authorStats: { [base.author.user_id]: null } });
   return renderPost(env, base);
 };

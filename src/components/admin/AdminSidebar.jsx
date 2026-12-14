@@ -25,6 +25,7 @@ import {
   ListPlus,
   DatabaseBackup,
   CloudUpload,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -76,6 +77,7 @@ const ICON_MAP = {
   ListPlus,
   DatabaseBackup,
   CloudUpload,
+  ShieldCheck,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */
@@ -96,6 +98,9 @@ const AdminSidebar = ({
   onToggleCollapse,
   mobileOpen = false,
   onCloseMobile,
+  // Waiting-premoderation count for the section badge (§3): the server's
+  // distinct waiting items. Null/0 renders no badge.
+  premoderationBadge = 0,
 }) => {
   const { hasPermission } = useAuth();
   const { t } = useI18n();
@@ -227,7 +232,14 @@ const AdminSidebar = ({
                         <NavIcon name={item.icon} size={18} />
                       </span>
                       {!isCollapsedMode && (
-                        <span className="ui-truncate ui-nav-item__label">{itemTitle}</span>
+                        <span className="ui-truncate ui-nav-item__label">
+                          {itemTitle}
+                          {item.path === 'premoderation' && premoderationBadge > 0 && (
+                            <span className="ui-badge ui-badge--inline ui-badge--warning admin-badge" aria-label={`${premoderationBadge} ${t('admin.premoderation.badge_label')}`}>
+                              {premoderationBadge > 99 ? '99+' : premoderationBadge}
+                            </span>
+                          )}
+                        </span>
                       )}
                     </button>
                   );

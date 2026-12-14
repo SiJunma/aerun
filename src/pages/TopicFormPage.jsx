@@ -49,6 +49,11 @@ const TopicFormPage = () => {
   }
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [pinFirstPost, setPinFirstPost] = useState(false);
+  // Premoderation (§1): the author's own "replies need approval" choice at
+  // topic creation. Stored on the topic; gated on the master toggle by the
+  // server, and shown only when the feature exists so the form stays clean
+  // while it is off.
+  const [requirePostApproval, setRequirePostApproval] = useState(false);
   const [guestNickname, setGuestNickname] = useState(() => {
     try {
       return localStorage.getItem(makeStorageKey('guest_nickname', 'guest')) || '';
@@ -110,6 +115,7 @@ const TopicFormPage = () => {
             if (draft.content) setContent(draft.content);
             if (draft.characterId) setSelectedCharacterId(draft.characterId);
             if (draft.pinFirstPost) setPinFirstPost(draft.pinFirstPost);
+            if (draft.requirePostApproval) setRequirePostApproval(draft.requirePostApproval);
             if (!user && draft.guestNickname) setGuestNickname(draft.guestNickname);
             setDraftLoaded(true);
           }
@@ -138,6 +144,7 @@ const TopicFormPage = () => {
       content,
       characterId: selectedCharacterId,
       pinFirstPost,
+      requirePostApproval,
       guestNickname: user ? undefined : guestNickname,
       updatedAt: Date.now(),
     };
@@ -146,7 +153,7 @@ const TopicFormPage = () => {
     } catch {
       // Ignore quota/private-mode errors
     }
-  }, [title, description, content, selectedCharacterId, pinFirstPost, guestNickname, draftLoaded, user, categoryId]);
+  }, [title, description, content, selectedCharacterId, pinFirstPost, requirePostApproval, guestNickname, draftLoaded, user, categoryId]);
 
   const canUseMasks = user && hasPermission(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
 
@@ -184,6 +191,7 @@ const TopicFormPage = () => {
         title: title.trim(),
         description: description.trim(),
         pin_first_post: pinFirstPost,
+        require_post_approval: Boolean(requirePostApproval),
         character_id: selectedCharacterId || '',
       };
       const firstPostData = {
@@ -219,7 +227,7 @@ const TopicFormPage = () => {
       submitInFlightRef.current.end();
       setSubmitting(false);
     }
-  }, [title, description, content, selectedCharacterId, pinFirstPost, guestNickname, submitting, user, characters, categoryId, navigate, showToast, t, markTopicRead, scheduleForumStateRefresh]);
+  }, [title, description, content, selectedCharacterId, pinFirstPost, requirePostApproval, guestNickname, submitting, user, characters, categoryId, navigate, showToast, t, markTopicRead, scheduleForumStateRefresh]);
 
   if (!category) {
     return (
@@ -373,6 +381,21 @@ const TopicFormPage = () => {
               {t('forum.pin_first_post')}
             </label>
           </div>
+
+          {settings?.enablePostPremoderation && (
+            <div className="topic-form-field topic-form-field--checkbox">
+              <input
+                type="checkbox"
+                id="requirePostApproval"
+                className="ui-form__check topic-select-input"
+                checked={requirePostApproval}
+                onChange={(e) => setRequirePostApproval(e.target.checked)}
+              />
+              <label htmlFor="requirePostApproval">
+                {t('forum.require_post_approval')}
+              </label>
+            </div>
+          )}
 
           <div className="topic-form-actions">
             <Button

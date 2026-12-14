@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Clock, ShieldCheck, ShieldX } from 'lucide-react';
+import { approvePost, rejectPost } from '../../api/forum';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
@@ -67,6 +68,11 @@ export const TopicPostCard = ({
   // Reaction picker state (moved from PostReactionsBar) — must be before early returns
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showCharTip, setShowCharTip] = useState(false);
+  // Premoderation panel state (declared with the other hooks, above every
+  // early return — rules-of-hooks).
+  const [modBusy, setModBusy] = useState(false);
+  const [modReasonOpen, setModReasonOpen] = useState(false);
+  const [modReason, setModReason] = useState('');
   const addBtnRef = useRef(null);
   const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
   const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
@@ -189,6 +195,10 @@ export const TopicPostCard = ({
     && Boolean(topic?.forbid_delete_posts)
     && !(isTopicAuthor && isOwnPost)
     && !isTopicStaff;
+  // Premoderation (§2): quoting — like voting and reacting — is unavailable
+  // on an unapproved post; the quote button below keys off canReply.
+  const canQuote = !isUnapproved;
+
   const canDelete = (!topicLocked || canModerateLocked)
     && (post.is_draft
       || (authorId === user?.uid ? canDeleteSelf : canDeleteOthers))
@@ -198,8 +208,47 @@ export const TopicPostCard = ({
   const canEdit = canEditPost?.(post) && (!topicLocked || canModerateLocked);
 
   // Reputation voting is gated on authentication and the USE_REPUTATION permission.
-  const canVote = user && hasPermission?.(PERMISSIONS.USE_REPUTATION);
-  const canReact = reactionsFeatureEnabled && !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS));
+  // Premoderation (§2/§4): the state rides on every post the reader may
+  // see. A pending post is badged for its author and actioned by staff;
+  // a rejected post shows the author the reason. Neither may be voted on
+  // or reacted to until approval — the server refuses (409), and the card
+  // hides those affordances up front.
+  const moderationState = post.moderation_state || 'approved';
+  const isPendingApproval = moderationState === 'pending';
+  const isRejected = moderationState === 'rejected';
+  const isUnapproved = isPendingApproval || isRejected;
+  const canModeratePost = !!(user && hasPermission?.(PERMISSIONS.MODERATE_CONTENT));
+
+  const handleApprove = async () => {
+    if (modBusy) return;
+    setModBusy(true);
+    try {
+      await approvePost(post.id, `approve-${post.id}-${Date.now()}`);
+      showToast?.(t('forum.premoderation.approved'), 'success');
+    } catch (e) {
+      showToast?.(e?.message || t('forum.premoderation.failed'), 'danger');
+    } finally {
+      setModBusy(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (modBusy) return;
+    setModBusy(true);
+    try {
+      await rejectPost(post.id, modReason.trim(), `reject-${post.id}-${Date.now()}`);
+      showToast?.(t('forum.premoderation.rejected'), 'success');
+      setModReasonOpen(false);
+      setModReason('');
+    } catch (e) {
+      showToast?.(e?.message || t('forum.premoderation.failed'), 'danger');
+    } finally {
+      setModBusy(false);
+    }
+  };
+
+  const canVote = user && hasPermission?.(PERMISSIONS.USE_REPUTATION) && !isUnapproved;
+  const canReact = reactionsFeatureEnabled && !!(user && !isOwnPost && hasPermission?.(PERMISSIONS.USE_REACTIONS)) && !isUnapproved;
   const reactions = reactionsFeatureEnabled && Array.isArray(post.reactions) ? post.reactions : [];
   const postReactionsTotal = reactions.reduce((sum, rx) => sum + (rx.count || 0), 0);
 
@@ -241,6 +290,78 @@ export const TopicPostCard = ({
       data-user-role={authorRole}
       className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''}`}
     >
+      {/* Premoderation (§4): the author's pending/rejected badge and the
+          moderator's in-topic approval panel. Only audiences who may see
+          an unapproved post ever receive one, so this never renders for
+          an uninvolved reader. */}
+      {isPendingApproval && (
+        <div className="post-moderation-strip post-moderation-strip--pending">
+          <Clock size={13} />
+          <span className="post-moderation-strip__label">
+            {canModeratePost
+              ? t('forum.premoderation.pending_staff')
+              : t('forum.premoderation.pending_author')}
+          </span>
+        </div>
+      )}
+      {isRejected && (
+        <div className="post-moderation-strip post-moderation-strip--rejected">
+          <ShieldX size={13} />
+          <span className="post-moderation-strip__label">
+            {t('forum.premoderation.rejected_author')}
+          </span>
+          {post.moderation_reason && (
+            <span className="post-moderation-strip__reason">{post.moderation_reason}</span>
+          )}
+        </div>
+      )}
+      {isUnapproved && canModeratePost && (
+        <div className="post-moderation-panel">
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary ui-btn--sm"
+            disabled={modBusy}
+            onClick={handleApprove}
+          >
+            <ShieldCheck size={14} />
+            <span>{t('forum.premoderation.approve')}</span>
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn--danger ui-btn--sm"
+            disabled={modBusy}
+            onClick={() => setModReasonOpen((v) => !v)}
+          >
+            <ShieldX size={14} />
+            <span>{t('forum.premoderation.reject')}</span>
+          </button>
+          {modReasonOpen && (
+            <div className="post-moderation-panel__reason">
+              <label className="ui-label" htmlFor={`mod-reason-${post.id}`}>
+                {t('forum.premoderation.reason_label')}
+              </label>
+              <input
+                id={`mod-reason-${post.id}`}
+                className="ui-input"
+                type="text"
+                value={modReason}
+                maxLength={512}
+                onChange={(e) => setModReason(e.target.value)}
+                placeholder={t('forum.premoderation.reason_placeholder')}
+              />
+              <button
+                type="button"
+                className="ui-btn ui-btn--danger ui-btn--sm"
+                disabled={modBusy}
+                onClick={handleReject}
+              >
+                {t('forum.premoderation.reject_confirm')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Pinned marker strip */}
       {isPinnedFirstPost && (
         <div className="pinned-first-post-strip">
@@ -634,7 +755,7 @@ export const TopicPostCard = ({
                     <Send size={16} />
                     <span className="footer-link__label">{t('forum.publish_action')}</span>
                   </button>
-                ) : canReply && onQuote ? (
+                ) : (canReply && canQuote) && onQuote ? (
                   <button
                     type="button"
                     className="footer-link footer-link--quote footer-link--icon"
