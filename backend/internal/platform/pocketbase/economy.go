@@ -700,6 +700,13 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.PATCH("/admin/economy/items/{id}", updateItemDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/items/grant", adminGrantItemHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/rarity-tiers", createRarityTierHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	// Phase 5: automation (rules, retroactive, clawback preview).
+	group.GET("/admin/economy/rules", listRulesAdminHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.POST("/admin/economy/rules", createRuleHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/economy/rules/{id}", updateRuleHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.GET("/admin/economy/rules/{id}/retro-preview", retroPreviewHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.POST("/admin/economy/rules/{id}/retroactive", retroRunHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.GET("/posts/{id}/economy-clawback-preview", postClawbackPreviewHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
 }
 
 // ---- Phase 1 handlers ----------------------------------------------------

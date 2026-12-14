@@ -491,6 +491,9 @@ func createTopicHandler(e *core.RequestEvent) error {
 			if err := adjustUserTopicCount(txApp, e.Auth.Id, 1); err != nil {
 				return 0, nil, err
 			}
+			// Economy automation (§8): metrics + outbox events (post +
+			// topic), applied async by the worker.
+			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
 		}
 
 		// The author display fields are resolved BEFORE the transaction commits,

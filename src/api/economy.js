@@ -210,3 +210,25 @@ export const adminGrantItem = ({ userId, itemDefId, quantity = 1 }) =>
 
 export const createRarityTier = (form) =>
   sendApi('/api/aerun/admin/economy/rarity-tiers', { method: 'POST', ...withKey(form) });
+
+// --- Automation rules (phase 5) --------------------------------------------
+
+export const fetchAdminRules = () => sendApi('/api/aerun/admin/economy/rules');
+
+export const createRule = (form) =>
+  sendApi('/api/aerun/admin/economy/rules', { method: 'POST', ...withKey(form) });
+
+export const updateRule = ({ id, ...form }) =>
+  sendApi(`/api/aerun/admin/economy/rules/${id}`, { method: 'PATCH', ...withKey(form) });
+
+export const fetchRetroPreview = (ruleId) =>
+  sendApi(`/api/aerun/admin/economy/rules/${ruleId}/retro-preview`);
+
+export const runRetroactive = (ruleId) =>
+  sendApi(`/api/aerun/admin/economy/rules/${ruleId}/retroactive`, {
+    method: 'POST',
+    ...withKey({}),
+  });
+
+export const fetchPostClawbackPreview = (postId) =>
+  sendApi(`/api/aerun/posts/${postId}/economy-clawback-preview`);

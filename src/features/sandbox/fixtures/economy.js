@@ -135,6 +135,36 @@ export const ECONOMY_ITEMS_FIXTURE = [
   },
 ];
 
+export const ECONOMY_RULES_FIXTURE = [
+  {
+    id: 'sbx-rule-1',
+    title: { en: 'Long post bonus', ru: 'Бонус за длинный пост' },
+    trigger: 'post_created',
+    conditions: { min_signs: 500 },
+    rewards: { currency_fixed: 25 },
+    frequency_every: 0,
+    cap_total_per_user: 0,
+    cap_per_day_per_user: 3,
+    cooldown_hours: 0,
+    chance_bps: 0,
+    once_per: '',
+    mode: 'all',
+    moderated: false,
+    enabled: true,
+    version: 2,
+  },
+  {
+    id: 'sbx-rule-2',
+    title: { en: '100 posts milestone', ru: 'Рубеж 100 постов' },
+    trigger: 'post_count_milestone',
+    conditions: { threshold: 100 },
+    rewards: { currency_fixed: 500 },
+    once_per: 'account',
+    enabled: true,
+    version: 1,
+  },
+];
+
 export const ECONOMY_AWARDS_FIXTURE = [
   { id: 'sbx-award-1', title: { en: 'First Steps', ru: 'Первые шаги' }, icon: '🏅', secret: false, repeatable: false, count: 1 },
   { id: 'sbx-award-2', title: { en: 'Night Owl', ru: 'Ночная сова' }, icon: '🦉', secret: true, repeatable: true, count: 3 },

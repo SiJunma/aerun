@@ -90,6 +90,12 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerEconomyWidgetExpiryCron(se.App); err != nil {
 			return err
 		}
+		// Economy automation outbox worker (phase 5): applies accrual
+		// rules to source events asynchronously; failures stay on the
+		// event row and never fail a post (§8).
+		if err := registerEconomyAutomationCron(se.App); err != nil {
+			return err
+		}
 		// Visits and retention crons (§7.2 of PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
 		if err := registerVisitsDailyAggregationCron(se.App); err != nil {
 			return err

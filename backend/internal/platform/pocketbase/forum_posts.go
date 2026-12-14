@@ -335,6 +335,10 @@ func createPostHandler(e *core.RequestEvent) error {
 					return 0, nil, err
 				}
 			}
+			// Economy automation (§8): metrics + outbox event in THIS
+			// transaction; rule application is async in the worker, so a
+			// broken rule can never fail the reply.
+			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
 		}
 
 		// Notifications are a CONSEQUENCE of the post, written in the same
@@ -1205,6 +1209,13 @@ func deletePostHandler(e *core.RequestEvent) error {
 		// returns their holds in the same transaction; completed widgets
 		// stay in the journal as history.
 		if err := cancelWidgetsForPost(txApp, post.Id); err != nil {
+			return 0, nil, err
+		}
+		// Economy automation (§8, §13 п.16): the post's rule grants are
+		// taken back in the same transaction — by the author automatically
+		// (no dialog), by staff as part of the moderation delete. The
+		// clawback is a compensating ledger leg, never an edit.
+		if _, err := clawbackPostGrants(txApp, post.Id, e.Auth.Id, "post deleted"); err != nil {
 			return 0, nil, err
 		}
 		if err := txApp.Delete(post); err != nil {

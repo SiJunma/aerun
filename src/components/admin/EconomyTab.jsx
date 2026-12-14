@@ -21,6 +21,11 @@ import {
   updateItemDef,
   adminGrantItem,
   fetchRarityTiers,
+  fetchAdminRules,
+  createRule,
+  updateRule,
+  fetchRetroPreview,
+  runRetroactive,
 } from '../../api/economy';
 import ForumPagination from '../common/ForumPagination';
 import { pbUrl, pb } from '../../api/pocketbase';
@@ -59,6 +64,9 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const [itemForm, setItemForm] = useState(null);
   const [rarityTiers, setRarityTiers] = useState([]);
   const [grantItemForm, setGrantItemForm] = useState({ userId: '', itemDefId: '', quantity: 1 });
+  const [rules, setRules] = useState([]);
+  const [ruleForm, setRuleForm] = useState(null);
+  const [retroByRule, setRetroByRule] = useState({});
 
   const loadSettings = useCallback(async () => {
     try {
@@ -229,9 +237,74 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     }
   };
 
+  const loadRules = useCallback(async () => {
+    try {
+      const res = await fetchAdminRules();
+      setRules(res?.items || []);
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submitRule = async () => {
+    if (!ruleForm) return;
+    const payload = {
+      title: { en: ruleForm.titleEn, ru: ruleForm.titleRu },
+      trigger: ruleForm.trigger || 'post_created',
+      conditions: { min_signs: Number(ruleForm.minSigns) || 0 },
+      rewards: { currency_fixed: Number(ruleForm.reward) || 0 },
+      cap_total_per_user: Number(ruleForm.cap) || 0,
+      cap_per_day_per_user: Number(ruleForm.capPerDay) || 0,
+      cooldown_hours: Number(ruleForm.cooldown) || 0,
+      chance_bps: Number(ruleForm.chance) || 0,
+      frequency_every: Number(ruleForm.frequency) || 0,
+      once_per: ruleForm.oncePer || '',
+      mode: ruleForm.mode || 'all',
+      moderated: Boolean(ruleForm.moderated),
+      enabled: ruleForm.enabled !== false,
+      sort_order: Number(ruleForm.sortOrder) || 0,
+    };
+    try {
+      if (ruleForm.id) {
+        await updateRule({ id: ruleForm.id, ...payload });
+      } else {
+        await createRule(payload);
+      }
+      showToast(t('admin.economy_settings.toast_saved'), 'success');
+      setRuleForm(null);
+      loadRules();
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
+  const previewRetro = async (ruleId) => {
+    try {
+      const res = await fetchRetroPreview(ruleId);
+      setRetroByRule((prev) => ({ ...prev, [ruleId]: res }));
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
+  const runRetro = async (ruleId) => {
+    try {
+      const res = await runRetroactive(ruleId);
+      showToast(
+        t('admin.economy_settings.toast_saved'),
+        'success',
+      );
+      setRetroByRule((prev) => ({ ...prev, [ruleId]: { ...res, emission: res?.emission ?? 0 } }));
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
   useEffect(() => {
     if (subTab === 'shop') loadGoods();
     if (subTab === 'items') loadItemDefs();
+    if (subTab === 'rules') loadRules();
     if (subTab === 'requests') loadRequests();
     if (subTab === 'ledger') loadLedger(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,6 +413,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
 
   if (subTab === 'items') {
     return renderItems();
+  }
+
+  if (subTab === 'rules') {
+    return renderRules();
   }
 
   if (subTab === 'requests') {
@@ -788,6 +865,95 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantItemForm.userId.trim() || !grantItemForm.itemDefId}>
                   {t('economy.inventory_gift')}
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderRules() {
+    const f = ruleForm || {};
+    const set = (key) => (e) =>
+      setRuleForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    const triggers = ['post_created', 'topic_created', 'topic_replies', 'post_count_milestone', 'game_post_milestone', 'account_age', 'daily_visit', 'streak_milestone', 'post_in_topic', 'first_post_of'];
+    const numField = (id, labelKey, key) => (
+      <div className="ui-form__group" key={id}>
+        <label className="ui-form__label" htmlFor={id}>{t(labelKey)}</label>
+        <input id={id} className="ui-form__control" type="number" min="0" value={f[key] ?? ''} onChange={set(key)} />
+      </div>
+    );
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('economy.rules_title')}</h3>
+            {rules.length === 0 ? (
+              <p className="ui-muted">{t('economy.rules_title')}</p>
+            ) : (
+              <ul className="ui-stack ui-stack--xs">
+                {rules.map((r) => {
+                  const retro = retroByRule[r.id];
+                  return (
+                    <li key={r.id} data-rule-row="" className="ui-stack ui-stack--xs">
+                      <div className="ui-actions">
+                        <span>{r.title?.en || r.title?.ru || r.id} · {r.trigger} · v{r.version}{r.enabled ? '' : ' · disabled'}</span>
+                        <span className="ui-actions">
+                          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setRuleForm({
+                            id: r.id, titleEn: r.title?.en || '', titleRu: r.title?.ru || '', trigger: r.trigger,
+                            minSigns: r.conditions?.min_signs ?? 0, reward: r.rewards?.currency_fixed ?? 0,
+                            cap: r.cap_total_per_user ?? 0, capPerDay: r.cap_per_day_per_user ?? 0,
+                            cooldown: r.cooldown_hours ?? 0, chance: r.chance_bps ?? 0,
+                            frequency: r.frequency_every ?? 0, oncePer: r.once_per || '',
+                            mode: r.mode || 'all', moderated: Boolean(r.moderated),
+                            enabled: Boolean(r.enabled), sortOrder: r.sort_order ?? 0,
+                          })}>{t('economy.rules_title')}</button>
+                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => previewRetro(r.id)}>{t('economy.rules_retro_preview')}</button>
+                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => runRetro(r.id)}>{t('economy.rules_retro_run')}</button>
+                        </span>
+                      </div>
+                      {retro && (
+                        <p className="ui-muted">{t('economy.rules_retro_users')}: {retro.users ?? retro.paid ?? 0} · {t('economy.rules_retro_emission')}: {retro.emission ?? 0}</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <h4 className="ui-subtitle">{t('economy.rules_title')}</h4>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitRule(); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="rule-title-en">Title (EN)</label>
+                <input id="rule-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="rule-title-ru">Title (RU)</label>
+                <input id="rule-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="rule-trigger">{t('economy.rules_trigger')}</label>
+                <select id="rule-trigger" className="ui-form__select" value={f.trigger || 'post_created'} onChange={set('trigger')}>
+                  {triggers.map((tr) => (<option key={tr} value={tr}>{tr}</option>))}
+                </select>
+              </div>
+              {numField('rule-min-signs', 'economy.rules_min_signs', 'minSigns')}
+              {numField('rule-reward', 'economy.rules_reward', 'reward')}
+              {numField('rule-cap', 'economy.rules_cap', 'cap')}
+              <div className="ui-form__group">
+                <label className="ui-switch" htmlFor="rule-moderated">
+                  <input type="checkbox" id="rule-moderated" className="ui-switch__input" checked={Boolean(f.moderated)} onChange={set('moderated')} />
+                  moderated
+                </label>
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-switch" htmlFor="rule-enabled">
+                  <input type="checkbox" id="rule-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
+                  {t('economy.rules_enabled')}
+                </label>
+              </div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t('economy.rules_title')}</button>
               </div>
             </form>
           </div>

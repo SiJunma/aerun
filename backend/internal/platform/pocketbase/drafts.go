@@ -579,6 +579,9 @@ func publishDraftHandler(e *core.RequestEvent) error {
 				return 0, nil, err
 			}
 		}
+		// Economy automation (§8): a published draft IS a post — same
+		// metrics + outbox events as a direct reply.
+		enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
 
 		// The nudge for the topic itself, in the same transaction as the
 		// publication — the same call createPostHandler makes. Without it a
