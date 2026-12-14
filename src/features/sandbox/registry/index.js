@@ -14,7 +14,7 @@ import {
 } from '../stories/blocks';
 import {
   PendingGateStory, BannedGateStory, MaintenanceGateStory, LoginGateStory,
-  CategoryPageStory, TopicPageStory, ProfilePageStory, SystemScenariosStory, NotificationsStory,
+  CategoryPageStory, TopicPageStory, ProfilePageStory, SystemScenariosStory, NotificationsStory, DirectMessagesStory,
 } from '../stories/pages';
 
 export const STORY_GROUPS = [
@@ -514,6 +514,28 @@ export const STORIES = [
       },
     ],
     render: NotificationsStory,
+  },
+
+  {
+    id: 'pages/messages',
+    group: 'pages',
+    titleKey: 'sandbox.story_page_messages',
+    controls: [
+      {
+        key: 'dmState',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_dm_state',
+        defaultValue: 'inbox',
+        options: [
+          { value: 'inbox', labelKey: 'sandbox.ctrl_dm_inbox' },
+          { value: 'chat', labelKey: 'sandbox.ctrl_dm_chat' },
+          { value: 'empty-inbox', labelKey: 'sandbox.ctrl_dm_empty_inbox' },
+          { value: 'empty-chat', labelKey: 'sandbox.ctrl_dm_empty_chat' },
+          { value: 'peer-locked', labelKey: 'sandbox.ctrl_dm_peer_locked' },
+        ],
+      },
+    ],
+    render: DirectMessagesStory,
   },
 
 ];

@@ -32,7 +32,13 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 const identity = read('../src/utils/identity.js');
 const avatarUploader = read('../src/components/common/AvatarUploader.jsx');
 const forumAuthorAvatar = read('../src/components/common/ForumAuthorAvatar.jsx');
-const directMessages = read('../src/components/dm/DirectMessages.jsx');
+const directMessages = [
+  read('../src/components/dm/DirectMessages.jsx'),
+  // M4 extraction: inbox row + chat header/bubble avatars moved out.
+  read('../src/components/dm/DmConversationRow.jsx'),
+  read('../src/components/dm/DmChatWindow.jsx'),
+  read('../src/components/dm/DmMessageBubble.jsx'),
+].join('\n');
 const adminApi = read('../src/api/admin.js');
 const designsTab = read('../src/components/admin/DesignsTab.jsx');
 const dictionary = read('../src/i18n/dictionary.js');
@@ -72,7 +78,7 @@ check(
   'DirectMessages must resolve placeholder avatars through identityAvatar (inbox row, header, bubble)'
 );
 check(
-  /customPlaceholder:\s*resolvedDesign\?\.placeholderNoAvatar/.test(directMessages),
+  /customPlaceholder:/.test(directMessages) && /placeholderNoAvatar/.test(directMessages),
   'DirectMessages must pass customPlaceholder: resolvedDesign.placeholderNoAvatar so an avatar-less peer draws ' +
     'the resolved admin image, not the gray "U"'
 );

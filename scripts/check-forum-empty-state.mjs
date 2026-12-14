@@ -163,7 +163,7 @@ for (const rel of [
 
 // The DM inbox/chat loading branches were the reported case: a 16px glyph
 // alone in the middle of the page, no label at all.
-const dm = fs.readFileSync(path.join(SRC, 'components/dm/DirectMessages.jsx'), 'utf8');
+const dm = [fs.readFileSync(path.join(SRC, 'components/dm/DirectMessages.jsx'), 'utf8'), fs.readFileSync(path.join(SRC, 'components/dm/DmChatWindow.jsx'), 'utf8')].join('\n'); // M4: chat loading moved to DmChatWindow
 if ((dm.match(/<ForumSpinner variant="block"/g) || []).length < 2) {
   failures.push('DirectMessages must render the block spinner for both the chat and the inbox loading branches');
 }

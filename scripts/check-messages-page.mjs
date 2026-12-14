@@ -32,7 +32,17 @@ const stripComments = (src) =>
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 
 const page = stripComments(read('../src/pages/MessagesPage.jsx'));
-const dm = stripComments(read('../src/components/dm/DirectMessages.jsx'));
+const dmContainer = stripComments(read('../src/components/dm/DirectMessages.jsx'));
+// M4 extraction: shell/row/bubble/composer markup now lives across the
+// container and DmChatWindow/DmConversationRow/DmMessageBubble/DmComposer.
+// `dm` below is their union so every textual invariant keeps its meaning.
+const dm = [
+  dmContainer,
+  stripComments(read('../src/components/dm/DmChatWindow.jsx')),
+  stripComments(read('../src/components/dm/DmConversationRow.jsx')),
+  stripComments(read('../src/components/dm/DmMessageBubble.jsx')),
+  stripComments(read('../src/components/dm/DmComposer.jsx')),
+].join('\n');
 const css = read('../src/styles/messages.css');
 const indexCss = read('../src/index.css');
 const themeVars = read('../src/styles/theme-variables.css');

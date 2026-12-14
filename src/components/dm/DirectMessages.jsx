@@ -37,10 +37,14 @@ import {
 import { createInFlight, newIdempotencyKey } from '../../utils/inflight';
 import { playNotificationSound } from '../../utils/notificationSound';
 import Timestamp from '../common/Timestamp';
+import DmMessageBubble from './DmMessageBubble';
+import DmConversationRow from './DmConversationRow';
+import DmComposer from './DmComposer';
+import DmChatWindow from './DmChatWindow';
 import ErrorCard from '../common/ErrorCard';
 import ConfirmModal from '../common/ConfirmModal';
 import { PERMISSIONS } from '../../constants/permissions';
-import { deletedDisplayName, identityAvatar } from '../../utils/identity';
+import { deletedDisplayName } from '../../utils/identity';
 import { toMillis as toEpochMs } from '../../utils/dates';
 
 /**
@@ -896,15 +900,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
   };
 
 
-  const formatTs = (ts) => {
-    if (!ts) return '';
-    return <Timestamp date={ts} />;
-  };
 
-  const formatDate = (ts) => {
-    if (!ts) return '';
-    return <Timestamp date={ts} />;
-  };
 
   // ── Deletion handler ─────────────────────────────────────────────────────
   //
@@ -1083,318 +1079,66 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
   );
 
   if (activeChatId && activePeer) {
-    // Deletion is soft, so a removed peer keeps their nickname and avatar —
-    // there is no separate "deleted" image anymore, and no branch for it:
-    // the peer draws their own (preserved) picture, else the forum's
-    // no-avatar placeholder, else shapes seeded by name. Never initials.
-    const peerAvatarSrc = identityAvatar({
-      name: activePeer.name || '',
-      avatar: activePeer.avatar,
-      customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-      size: 32,
-    });
-    const peerAvatarFallback = identityAvatar({
-      name: activePeer.name || '',
-      avatar: '',
-      customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-      size: 32,
-    });
     return (
-      <>
-        <section
-          id="dm-container"
-          className="dm-container ui-card"
-          data-dm-mode={mode === 'chat' ? 'chat' : 'inbox'}
-        >
-        {/* Header */}
-        <header id="dm-chat-header">
-          {mode === 'chat' ? (
-            <Link to="/messages" className="dm-chat-header__back" aria-label={t('dm.inbox')}>
-              <ArrowLeft size={18} color="#ffffff" />
-            </Link>
-          ) : (
-            <button
-              type="button"
-              className="dm-chat-header__back"
-              aria-label={t('dm.inbox')}
-              onClick={() => { setActiveChatId(null); setActivePeer(null); setMessages([]); }}
-            >
-              <ArrowLeft size={18} color="#ffffff" />
-            </button>
-          )}
-          <img
-            src={peerAvatarSrc}
-            alt=""
-            className="dm-avatar"
-            width="32"
-            height="32"
-            onError={(e) => { e.target.onerror = null; e.target.src = peerAvatarFallback; }}
+      <DmChatWindow
+        mode={mode}
+        activeChatId={activeChatId}
+        activePeer={activePeer}
+        resolvedDesignPlaceholder={resolvedDesign?.placeholderNoAvatar}
+        chatError={chatError}
+        loadingChat={loadingChat}
+        visibleMessages={visibleMessages}
+        hasMoreOlder={hasMoreOlder}
+        loadingOlder={loadingOlder}
+        showScrollBottom={showScrollBottom}
+        unreadBelowCount={unreadBelowCount}
+        onBack={() => { setActiveChatId(null); setActivePeer(null); setMessages([]); }}
+        onPromptDelete={promptDeleteConversation}
+        onRetryChat={() => { setChatError(null); setLoadingChat(true); }}
+        onLoadOlder={handleLoadOlder}
+        onScroll={handleScroll}
+        onScrollToUnreadOrBottom={scrollToUnreadOrBottom}
+        scrollContainerRef={scrollContainerRef}
+        messagesEndRef={messagesEndRef}
+        myUid={myUid}
+        profileRole={profile?.role}
+        editingMsgId={editingMsgId}
+        editingText={editingText}
+        onEditingTextChange={setEditingText}
+        onStartEdit={handleStartDmEdit}
+        onCancelEdit={handleCancelDmEdit}
+        onSaveEdit={handleSaveDmEdit}
+        onDeleteMessage={handleDeleteDm}
+        editTextareaRef={dmEditTextareaRef}
+        onAdjustEditHeight={adjustDmEditTextareaHeight}
+        composer={(
+          <DmComposer
+            locked={peerStatus !== 'active' || (isPendingSelf && isDraftId(activeChatId))}
+            lockedReason={peerStatus}
+            messageText={messageText}
+            onMessageTextChange={setMessageText}
+            sending={sending}
+            onSend={handleSend}
+            computedMaxChars={computedMaxChars}
+            showDice={settings?.enableDice !== false && hasPermission && hasPermission(PERMISSIONS.USE_DICE)}
+            editorRef={editorRef}
           />
-          <div className="dm-chat-header__peer">
-            <Link to={`/profile/${activePeer.uid}`} className="dm-chat-header__name">
-              {activePeer.name}
-            </Link>
-            <span className="dm-chat-header__private">
-              <Lock size={11} color="#ffffff" />
-              <span>{t('dm.encryption_badge')}</span>
-            </span>
-          </div>
-          <TooltipTrigger content={t('dm.delete_conversation')}><button
- type="button"
- className="ui-btn ui-btn--link dm-chat-header__delete"
- onClick={(e) => promptDeleteConversation(activeChatId, e)}
- aria-label={t('dm.delete_conversation')}>
-            <Trash2 size={17} />
-          </button></TooltipTrigger>
-        </header>
-
-        {/* Two-column body: messages left, editor right — stacks vertically on mobile (see index.css) */}
-        <div className="dm-chat-body">
-
-          {/* Left: scrollable message feed with floating scroll-to-bottom button */}
-          <div className="dm-messages-wrapper">
-            <section id="dm-chat-messages" ref={scrollContainerRef} onScroll={handleScroll} aria-label={t('dm.inbox')}>
-            <PrivacyNotice />
-            {chatError ? (
-              <ErrorCard
-                title={t('dm.failed_load_messages')}
-                error={chatError}
-                onRetry={() => {
-                  setChatError(null);
-                  setLoadingChat(true);
-                }}
-              />
-            ) : loadingChat ? (
-              <ForumSpinner variant="block" labelKey="dm.loading" />
-            ) : visibleMessages.length === 0 ? (
-              <div className="dm-empty">
-                <MessageCircle size={32} className="dm-empty__icon" />
-                <p>{t('dm.empty_chat')}</p>
-              </div>
-            ) : (
-              <div className="dm-chat-messages__feed">
-                {hasMoreOlder && visibleMessages.length > 0 && (
-                  <div className="dm-load-older">
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--link dm-load-older__btn"
-                      disabled={loadingOlder}
-                      onClick={handleLoadOlder}
-                    >
-                      {loadingOlder ? (
-                        <>
-                          <ForumSpinner size="sm" />
-                          <span>{t('dm.loading')}</span>
-                        </>
-                      ) : (
-                        <span>{t('dm.load_older')}</span>
-                      )}
-                    </button>
-                  </div>
-                )}
-                {visibleMessages.map((msg, index) => {
-                  const isMe = msg.sender_uid === myUid;
-                  const allConversationRolls = visibleMessages.reduce((acc, m) => ({ ...acc, ...(m.rolls || {}) }), {});
-
-                  return (
-                    <article
-                      key={msg.id || index}
-                      id={msg.id ? `dm-message-${msg.id}` : undefined}
-                      data-message-id={msg.id || undefined}
-                      data-message-sender={isMe ? 'me' : 'peer'}
-                      className={`dm-message ${isMe ? 'dm-message--me' : 'dm-message--peer'}`}
-                    >
-                      {!isMe && (
-                        <img
-                          src={peerAvatarSrc}
-                          alt=""
-                          className="dm-avatar dm-message__avatar"
-                          width="32"
-                          height="32"
-                        />
-                      )}
-                      <div
-                        className={`dm-chat-bubble ${isMe ? 'dm-bubble-me' : 'dm-bubble-peer'}`}
-                      >
-                        {/* Editing replaces the bubble in place, so the surrounding thread does not
-                            jump while somebody fixes a typo. */}
-                        {editingMsgId === msg.id ? (
-                          <div className="dm-message__edit">
-                            <textarea
-                              id="dm-edit-textarea"
-                              aria-label={t('dm.edit')}
-                              ref={dmEditTextareaRef}
-                              className="ui-form__textarea dm-message__edit-textarea"
-                              value={editingText}
-                              onChange={(e) => {
-                                setEditingText(e.target.value);
-                                adjustDmEditTextareaHeight();
-                              }}
-                              autoFocus
-                            />
-                            <div className="dm-message__edit-actions">
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--sm ui-btn--outline-secondary"
-                                onClick={handleCancelDmEdit}
-                              >
-                                {t('dm.cancel')}
-                              </button>
-                              <button
-                                type="button"
-                                className="ui-btn ui-btn--sm ui-btn--primary"
-                                disabled={!editingText.trim()}
-                                onClick={() => handleSaveDmEdit(msg)}
-                              >
-                                {t('dm.save')}
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            {msg.deleted ? (
-                              <div className="dm-message__deleted">
-                                {t('dm.message_deleted_short')}
-                              </div>
-                            ) : (
-                              <div className="dm-message__text">
-                                <BBCode rolls={allConversationRolls} isDM={true} authorRole={isMe ? profile?.role : undefined}>{msg.text}</BBCode>
-                              </div>
-                            )}
-                            <div className="dm-message__meta">
-                              {formatTs(msg.timestamp)}
-                              {/* An edited message says so. A client that cannot
-                                  show this should omit the marker rather than print
-                                  a raw timestamp. */}
-                              {msg.edited && !msg.deleted && (
-                                <span className="dm-message__edited">· {t('dm.edited_badge')}</span>
-                              )}
-                            </div>
-                            {/* Actions on YOUR OWN messages only. There is no
-                                permission key here and there must not be: the server
-                                decides by authorship, and a staff account gets no
-                                extra power inside somebody else's conversation.
-                                A tombstone offers neither action — there is no text
-                                left to correct. */}
-                            {isMe && !msg.deleted && editingMsgId !== msg.id && (
-                              <div className="dm-message__actions">
-                                <button
-                                  type="button"
-                                  className="dm-bubble-action"
-                                  onClick={() => handleStartDmEdit(msg)}
-                                >
-                                  {t('dm.edit')}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="dm-bubble-action"
-                                  onClick={() => handleDeleteDm(msg)}
-                                >
-                                  {t('common.delete')}
-                                </button>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-                <div ref={messagesEndRef} />
-              </div>
-            )}
-            </section>
-
-            {/* Floating scroll-to-bottom / unread button */}
-            {showScrollBottom && (
-              <TooltipTrigger content={unreadBelowCount > 0
-                  ? t('dm.unread_below', { count: unreadBelowCount })
-                  : t('dm.scroll_to_bottom')}><button
- type="button"
- onClick={scrollToUnreadOrBottom}
- className="dm-scroll-bottom">
-                <ChevronDown size={22} />
-                {unreadBelowCount > 0 && (
-                  <span className="ui-badge ui-badge--inline dm-scroll-bottom__badge">
-                    {unreadBelowCount > 99 ? '99+' : unreadBelowCount}
-                  </span>
-                )}
-              </button></TooltipTrigger>
-            )}
-          </div>
-
-          {/* Right: editor column */}
-          {peerStatus !== 'active' || (isPendingSelf && isDraftId(activeChatId)) ? (
-            <div className="dm-editor-col dm-editor-locked">
-              <div className="dm-editor-locked__card">
-                <Lock size={32} className="dm-editor-locked__icon" />
-                <p className="dm-editor-locked__text">
-                  {peerStatus === 'deleted'
-                    ? t('dm.account_deleted')
-                    : peerStatus === 'banned'
-                      ? t('dm.user_banned')
-                      : t('dm.pending_cannot_start')}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="dm-editor-col" id="dm-chat-composer">
-              <div className="dm-editor-col__grow">
-                <RichEditor
-                  ref={editorRef}
-                  id="dm-reply-editor"
-                  value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  placeholder={t('dm.placeholder')}
-                  rows={4}
-                  autoResize={true}
-                  hideFooter={true}
-                  maxLength={computedMaxChars}
-                  showDice={settings?.enableDice !== false && hasPermission && hasPermission(PERMISSIONS.USE_DICE)}
-                  hideDiceType={true}
-                  isEdit={false}
-                  showHide={false}
-                  smilesDropDirection="start"
-                  smilesFullWidth={false}
-                  onSubmit={handleSend}
-                />
-              </div>
-              <div className="dm-editor-col__actions">
-                <button
-                  type="button"
-                  className="ui-btn ui-btn--primary dm-chat-send"
-                  onClick={handleSend}
-                  disabled={sending || !messageText.trim()}
-                >
-                  {sending ? <ForumSpinner size="sm" /> : <Send size={16} />}
-                  <span>{t('dm.send_button')}</span>
-                </button>
-                <div className={`dm-chat-send__counter${computedMaxChars && messageText.length >= computedMaxChars ? ' is-danger' : ''}`}>
-                  {computedMaxChars > 0
-                    ? `${messageText.length} / ${computedMaxChars}`
-                    : t('dm.chars_label', { count: messageText.length })
-                  }
-                </div>
-              </div>
-            </div>
-          )}
-
-        </div>
-      </section>
-
-      <ConfirmModal
-        show={!!deleteConfirmConvId}
-        onHide={() => setDeleteConfirmConvId(null)}
-        onConfirm={handleConfirmDelete}
-        title={t('dm.delete_conversation')}
-        message={t('dm.delete_conversation_confirm')}
-        confirmText={t('common.delete')}
-        cancelText={t('dm.cancel')}
-        variant="danger"
+        )}
+        confirmModal={(
+          <ConfirmModal
+            show={!!deleteConfirmConvId}
+            onHide={() => setDeleteConfirmConvId(null)}
+            onConfirm={handleConfirmDelete}
+            title={t('dm.delete_conversation')}
+            message={t('dm.delete_conversation_confirm')}
+            confirmText={t('common.delete')}
+            cancelText={t('dm.cancel')}
+            variant="danger"
+          />
+        )}
       />
-    </>
-  );
-}
+    );
+  }
 
   // ── Inbox View ────────────────────────────────────────────────────────────
   return (
@@ -1429,112 +1173,15 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
           </div>
         ) : (
           <div className="dm-conversation-list__rows">
-            {inboxRows.map((conv) => {
-              const peerUid = conv.participants?.find(p => p !== myUid);
-              // peerName is what the row PRINTS (localized "Deleted user" when the
-              // peer is gone); peerRawName is the value the avatar is seeded from.
-              // The two must differ: seeding the avatar with the localized label
-              // would give a deleted account a language-dependent initial. The raw
-              // entry is empty for a removed peer, so the shared helper draws the
-              // one neutral "U" in every surface and language (plan D1).
-              const peerRawName = conv.participantNames?.[peerUid] || '';
-              const peerName = peerRawName || deletedDisplayName(lang);
-              const peerAvatar = conv.participantAvatars?.[peerUid] || '';
-              const unreadCount = conv.unread?.[myUid] || 0;
-              return (
-                <article
-                  key={conv.id}
-                  id={`dm-conversation-${conv.id}`}
-                  data-conversation-id={conv.id}
-                  data-user-id={peerUid || undefined}
-                  className={`dm-conversation${unreadCount > 0 ? ' is-unread' : ''}${conv.__draft ? ' is-draft' : ''}`}
-                  onClick={() => { if (peerUid) openInboxConversation(conv); }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && peerUid) { e.preventDefault(); openInboxConversation(conv); } }}
-                >
-                  <div className="dm-conversation__avatar-wrap">
-                    <img
-                      src={identityAvatar({
-                        name: peerRawName,
-                        avatar: peerAvatar,
-                        customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-                        size: 44,
-                      })}
-                      alt=""
-                      className="dm-avatar"
-                      width="44"
-                      height="44"
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = identityAvatar({
-                          name: peerRawName,
-                          avatar: '',
-                          customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-                          size: 44,
-                        });
-                      }}
-                    />
-                    {unreadCount > 0 && (
-                      <span className="ui-badge ui-badge--inline dm-conversation__unread-badge">
-                        {unreadCount}
-                      </span>
-                    )}
-                  </div>
-                  <div className="dm-conversation__info">
-                    <div className="dm-conversation__head">
-                      <span className="dm-conversation__name">
-                        {peerName}
-                        {/* A draft says so inline, right after the name, so the
-                            member never confuses an unsent draft for a real
-                            thread with an empty preview. */}
-                        {conv.__draft && (
-                          <span className="dm-draft-badge">
-                            {t('dm.draft_badge')}
-                          </span>
-                        )}
-                      </span>
-                      {/* The date shares the FIRST line with the name and never
-                          overlaps it: the name shrinks (truncate) while the
-                          date keeps its width (flex-shrink 0, nowrap). Below
-                          568px this span is hidden and the date moves to its
-                          own second line (.dm-conversation__date-mobile), so
-                          the timestamp is never printed twice. */}
-                      <span className="dm-conversation__date">
-                        {formatDate(conv.lastTimestamp)}
-                      </span>
-                    </div>
-                    {/* Second line on wider screens: the words of the last
-                        message, not a repeat of the date. Phones hide it —
-                        there the second line carries the timestamp instead. */}
-                    {conv.__draft ? (
-                      <p className="dm-conversation__preview dm-draft-preview">
-                        {t('dm.draft_preview')}
-                      </p>
-                    ) : (
-                      conv.lastMessage && (
-                        <p className="dm-conversation__preview">
-                          {conv.lastMessage}
-                        </p>
-                      )
-                    )}
-                    {/* Second line on phones only: when the last message
-                        arrived. Hidden above 568px, where the same date is
-                        already on the first line. */}
-                    <p className="dm-conversation__date-mobile">
-                      {formatDate(conv.lastTimestamp)}
-                    </p>
-                  </div>
-                  <TooltipTrigger content={t('dm.remove_for_me')}><button
- type="button"
- className="dm-trash-btn"
- onClick={(e) => promptDeleteConversation(conv.id, e)}
- aria-label={t('dm.remove_for_me')}>
-                    <Trash2 size={16} />
-                  </button></TooltipTrigger>
-                </article>
-              );
-            })}
+            {inboxRows.map((conv) => (
+              <DmConversationRow
+                key={conv.id}
+                conversation={conv}
+                myUid={myUid}
+                onOpen={openInboxConversation}
+                onPromptDelete={promptDeleteConversation}
+              />
+            ))}
           </div>
         )}
       </section>

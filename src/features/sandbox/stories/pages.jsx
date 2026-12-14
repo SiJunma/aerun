@@ -25,6 +25,10 @@ import BannedLogoutModal from '../../../components/modals/BannedLogoutModal';
 import NotificationsToolbar from '../../../components/notifications/NotificationsToolbar';
 import NotificationsList from '../../../components/notifications/NotificationsList';
 import { NOTIFICATION_FIXTURES } from '../fixtures/notifications';
+import DmChatWindow from '../../../components/dm/DmChatWindow';
+import DmConversationRow from '../../../components/dm/DmConversationRow';
+import DmComposer from '../../../components/dm/DmComposer';
+import { DM_CONVERSATION_FIXTURES, DM_MESSAGE_FIXTURES } from '../fixtures/directMessages';
 import { CATEGORIES } from '../fixtures/categories';
 import { TOPICS, TOPIC_LIST } from '../fixtures/topics';
 import { POSTS } from '../fixtures/posts';
@@ -348,4 +352,101 @@ const NotificationsBoardCard = ({ env, controlValues }) => {
 
 export const NotificationsStory = (controlValues, env) => (
   <NotificationsBoardCard env={env} controlValues={controlValues} />
+);
+
+// ── Direct messages (M4) ───────────────────────────────────────────────────
+// Real extracted chat window / conversation rows / composer on fixtures.
+// No subscriptions: inbox rows and the open thread are fixture data;
+// send/edit/delete/open are local noop reports only.
+const DirectMessagesCard = ({ env, controlValues }) => {
+  const mode = controlValues.dmState || 'inbox';
+  const myUid = env.profile?.uid || env.user?.uid || USERS.player.id;
+  const report = (name) => (...args) => env.onAction?.(name, args);
+  const [messageText, setMessageText] = React.useState('');
+  const editorRef = React.useRef(null);
+  const scrollContainerRef = React.useRef(null);
+  const messagesEndRef = React.useRef(null);
+  const editTextareaRef = React.useRef(null);
+  const [editingMsgId, setEditingMsgId] = React.useState(null);
+  const [editingText, setEditingText] = React.useState('');
+  const peer = USERS.moderator;
+  const activePeer = { uid: peer.id, name: peer.nickname, avatar: peer.avatar_url };
+  const messages = mode === 'empty-chat' ? [] : DM_MESSAGE_FIXTURES;
+  if (mode === 'inbox' || mode === 'empty-inbox') {
+    const rows = mode === 'empty-inbox' ? [] : DM_CONVERSATION_FIXTURES;
+    return (
+      <>
+        <section id="dm-container" className="dm-container ui-card" data-dm-mode="inbox">
+          <header id="dm-inbox-header">
+            <span className="dm-inbox-header__icon" aria-hidden="true">✉</span>
+            <h5 className="dm-inbox-header__title">{env.t('dm.inbox')}</h5>
+          </header>
+          <section id="dm-conversation-list" aria-label={env.t('dm.inbox')}>
+            <div className="dm-privacy-notice"><span>{env.t('dm.privacy_notice')}</span></div>
+            {rows.length === 0 ? (
+              <div className="dm-empty"><p>{env.t('dm.no_conversations')}</p></div>
+            ) : (
+              <div className="dm-conversation-list__rows">
+                {rows.map((conv) => (
+                  <DmConversationRow key={conv.id} conversation={conv} myUid={myUid} onOpen={report('dm.open')} onPromptDelete={report('dm.promptDelete')} />
+                ))}
+              </div>
+            )}
+          </section>
+        </section>
+      </>
+    );
+  }
+  return (
+    <DmChatWindow
+      mode="inbox"
+      activeChatId="sbx-dm-c1"
+      activePeer={activePeer}
+      resolvedDesignPlaceholder={env.resolvedDesign?.placeholderNoAvatar}
+      chatError={null}
+      loadingChat={false}
+      visibleMessages={messages}
+      hasMoreOlder={false}
+      loadingOlder={false}
+      showScrollBottom={false}
+      unreadBelowCount={0}
+      onBack={report('dm.back')}
+      onPromptDelete={report('dm.promptDelete')}
+      onRetryChat={report('dm.retry')}
+      onLoadOlder={report('dm.loadOlder')}
+      onScroll={noop}
+      onScrollToUnreadOrBottom={report('dm.scrollBottom')}
+      scrollContainerRef={scrollContainerRef}
+      messagesEndRef={messagesEndRef}
+      myUid={myUid}
+      profileRole={env.profile?.role}
+      editingMsgId={editingMsgId}
+      editingText={editingText}
+      onEditingTextChange={setEditingText}
+      onStartEdit={(msg) => { setEditingMsgId(msg.id); setEditingText(msg.text || ''); }}
+      onCancelEdit={() => { setEditingMsgId(null); setEditingText(''); }}
+      onSaveEdit={report('dm.saveEdit')}
+      onDeleteMessage={report('dm.deleteMessage')}
+      editTextareaRef={editTextareaRef}
+      onAdjustEditHeight={noop}
+      composer={(
+        <DmComposer
+          locked={mode === 'peer-locked'}
+          lockedReason="banned"
+          messageText={messageText}
+          onMessageTextChange={setMessageText}
+          sending={false}
+          onSend={() => { report('dm.send')(messageText); setMessageText(''); editorRef.current?.focus?.(); }}
+          computedMaxChars={1000}
+          showDice={false}
+          editorRef={editorRef}
+        />
+      )}
+      confirmModal={null}
+    />
+  );
+};
+
+export const DirectMessagesStory = (controlValues, env) => (
+  <DirectMessagesCard env={env} controlValues={controlValues} />
 );
