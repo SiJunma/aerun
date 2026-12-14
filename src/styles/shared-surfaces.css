@@ -1809,12 +1809,12 @@
 }
 
 .rep-preview-badge--success {
-  background-color: var(--bs-success, #198754);
+  background-color: #198754;
   color: #ffffff;
 }
 
 .rep-preview-badge--danger {
-  background-color: var(--bs-danger, #dc3545);
+  background-color: #dc3545;
   color: #ffffff;
 }
 

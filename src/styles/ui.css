@@ -1453,10 +1453,6 @@
 /* ── Mobile offcanvas drawer ─────────────────────────────────────────────── */
 
 .ui-offcanvas {
-  --bs-offcanvas-bg: var(--card-bg);
-  --bs-offcanvas-color: var(--text-color);
-  --bs-offcanvas-border-color: var(--border-color);
-  --bs-offcanvas-width: 17rem;
   background-color: var(--card-bg);
   color: var(--text-color);
   border-right: 1px solid var(--border-color);

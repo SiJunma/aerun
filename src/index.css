@@ -1,134 +1,131 @@
-:root {
-  /* Default Light Theme */
-  --bg-color: #f4f6f8;
-  /* Soft cool off-white background to make cards pop */
-  --text-color: #212529;
-  --card-bg: #ffffff;
-  --border-color: #c6ccd2;
-  /* Slightly softened from #b2b9c0 to be less distracting */
-  --nav-bg: #212529;
-  --link-color: #475569;
-  /* Slate 600 */
-  --content-link-color: #0284c7;
-  /* Light theme post links */
-  --primary-color: #1e293b;
-  /* Slate 800 */
-  --primary-rgb: 30, 41, 59;
-  /* RGB for #1e293b */
-  --secondary-color: #64748b;
-  --footer-bg: #f8f9fa;
-  --footer-border: #c6ccd2;
-  --theme-invert: none;
-  /* Form Elements */
-  --input-bg: #fbfbfb;
-  --input-border: #c6ccd2;
-  --input-text: #212529;
-  --input-placeholder: #6c757d;
-  /* Muted Role Colors - Light (Professional & Deep) */
-  --role-admin: #be123c;
-  /* Rose 700 - Deeper */
-  --role-mod: #0e7490;
-  /* Cyan 700 - Calmer */
-  --role-player: #1d4ed8;
-  /* Blue 700 */
-  --role-spectator: #4b5563;
-  /* Gray 600 */
-  --role-banned: #111827;
-  /* Gray 900 */
-  /* Block Backgrounds */
-  --block-bg: rgba(30, 41, 59, 0.03);
-  /* Light Slate wash */
-  /* Accent badge (unread counter etc.) — also the role badge's
-     light/warning fallback (--badge-bg-rgb consumed by .role-badge in
-     src/styles/ui.css). */
-  --badge-bg: #0284c7;
-  --badge-text: #ffffff;
-  --badge-bg-rgb: 75, 85, 99;
-  /* Default gray 600 */
+/* Base theme tokens (:root + [data-theme=dark]/[neutral]) lived here until
+   Sprint J: as bare selectors they also matched the sandbox Variables
+   panel extraction, inflating its prod count (496) against the theme
+   file (471). theme-variables.css is now the single token source. */
+
+
+/* ── Base reset (was Bootstrap reboot; Sprint J) ────────────────────────────
+   Only the element rules the render actually leaned on, measured by the
+   parity snapshot before/after the Bootstrap import came out:
+   box-sizing everywhere (without it paddings inflate every box),
+   zeroed margins on text blocks/headings (UA defaults add them back
+   otherwise), form controls inheriting the page font (native widgets
+   fell back to Arial/13px), media vertical alignment (inline images
+   gained baseline-descender gaps), and the table/list/hr defaults
+   post content relies on. Class rules elsewhere in the project still
+   win: element specificity loses to every class selector. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-[data-theme='dark'] {
-  --bg-color: #0f172a;
-  /* Deep Slate */
-  --text-color: #f8fafc;
-  --card-bg: #1e293b;
-  --border-color: #334155;
-  --nav-bg: #080d1e;
-  --link-color: #94a3b8;
-  /* Slate link */
-  --content-link-color: #38bdf8;
-  /* Dark theme post links */
-  --primary-color: #f1f5f9;
-  --primary-rgb: 241, 245, 249;
-  /* Slate 100 for a "Cold White" accent */
-  --secondary-color: #94a3b8;
-  /* Slate 400 - Clear but secondary */
-  --footer-bg: #080d1e;
-  --footer-border: #1e293b;
-  --theme-invert: invert(1);
-  /* Form Elements - Even darker for "cut-in" effect */
-  --input-bg: #020617;
-  --input-border: #334155;
-  --input-text: #f8fafc;
-  --input-placeholder: #64748b;
-  /* Muted Role Colors - Dark (Subtle glows, no neon) */
-  --role-admin: #fda4af;
-  /* Rose 300 - Softer */
-  --role-mod: #67e8f9;
-  /* Cyan 300 - Calmer */
-  --role-player: #93c5fd;
-  /* Blue 300 - Softer */
-  --role-spectator: #94a3b8;
-  /* Slate 400 */
-  --role-banned: #f8fafc;
-  /* Slate 50 */
-  /* Block Backgrounds */
-  --block-bg: rgba(255, 255, 255, 0.04);
-  /* Accent badge (unread counter etc.) */
-  --badge-bg: #38bdf8;
-  --badge-text: #0f172a;
+body {
+  line-height: 1.5;
 }
 
-[data-theme='neutral'] {
-  --bg-color: #f4f1ea;
-  /* Refined Sepia */
-  --text-color: #382d1d;
-  /* Darkened for better contrast */
-  --card-bg: #fffcf5;
-  --border-color: #d2ccba;
-  /* Slightly darker border */
-  --nav-bg: #2c241a;
-  --link-color: #8c7152;
-  /* Darkened for visibility */
-  --content-link-color: #b45309;
-  /* Neutral theme post links */
-  --primary-color: #a68a64;
-  --primary-rgb: 166, 138, 100;
-  --secondary-color: #5c4b3a;
-  /* Darkened */
-  --footer-bg: #2c241a;
-  --footer-border: #3c3836;
-  /* Form Elements - Even darker for "cut-in" effect in Sepia */
-  --input-bg: #efede8;
-  --input-border: #d2ccba;
-  --input-text: #382d1d;
-  --input-placeholder: #5c4b3a;
-  /* Role Colors - Neutral (Sepia) */
-  --role-admin: #991b1b;
-  /* Dark red */
-  --role-mod: #0e7490;
-  /* Dark cyan */
-  --role-player: #1e40af;
-  /* Dark blue */
-  --role-spectator: #4b5563;
-  /* Dark gray */
-  --role-banned: #1a150f;
-  /* Pitch black */
-  /* Block Backgrounds */
-  --block-bg: rgba(67, 52, 34, 0.03);
-  /* Accent badge (unread counter etc.) */
-  --badge-bg: #b45309;
-  --badge-text: #ffffff;
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+ol,
+ul,
+dl,
+blockquote,
+figure,
+pre,
+fieldset,
+legend {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 2.5rem;
+}
+
+h2 {
+  font-size: 2rem;
+}
+
+h3 {
+  font-size: 1.75rem;
+}
+
+h4 {
+  font-size: 1.5rem;
+}
+
+h5 {
+  font-size: 1.25rem;
+}
+
+h6 {
+  font-size: 1rem;
+}
+
+ol,
+ul {
+  padding-left: 2rem;
+}
+
+dd {
+  margin-bottom: 0;
+}
+
+button,
+input,
+optgroup,
+select,
+textarea {
+  font-family: inherit;
+  font-size: 100%;
+  line-height: 1.5;
+  margin: 0;
+}
+
+label {
+  display: inline-block;
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+caption {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  text-align: left;
+}
+
+th {
+  text-align: inherit;
+  font-weight: 400;
+}
+
+hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid;
+  opacity: 0.25;
 }
 
 /* ── Scrollbars (global, theme-aware) ──────────────────────────────────────
@@ -549,16 +546,46 @@ label.fw-bold {
   }
 }
 
-/* Table Styling */
-.table {
-  color: var(--text-color) !important;
-  background-color: var(--card-bg) !important;
-  border-color: var(--border-color) !important;
+/* ── Bootstrap-era table classes in POST CONTENT (Sprint J) ─────────────────
+   Owner-authored [html] tables carry `table table-striped
+   table-bordered table-hover`, a `table-responsive` wrapper and the
+   compact `table-sm` — the class attribute survives both sanitisers
+   (BBCode.jsx ALLOWED_ATTRS keeps `class`, utils/text.js keeps it too),
+   so these classes are styled by the project itself now, on theme
+   tokens, inside .bbcode-content only. App markup must NOT use them
+   (check-no-bootstrap gate); user HTML in posts is the one exception.
+   The rules below replaced the old unscoped .table* overrides: the app
+   tables (.hotkeys-table, members, admin) render through their own
+   .ui-* / module CSS and never carried these class names. */
+.bbcode-content .table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
-.table thead th {
-  background-color: var(--nav-bg) !important;
-  color: #ffffff !important;
+.bbcode-content .table {
+  margin-bottom: 1rem;
+  color: var(--text-color);
+  vertical-align: top;
+}
+
+.bbcode-content .table > :not(caption) > * > * {
+  padding: 0.5rem 0.5rem;
+  background-color: transparent;
+  border-bottom-width: 1px;
+  box-shadow: none;
+}
+
+.bbcode-content .table > tbody {
+  vertical-align: inherit;
+}
+
+.bbcode-content .table > thead {
+  vertical-align: bottom;
+}
+
+.bbcode-content .table thead th {
+  background-color: var(--nav-bg);
+  color: #ffffff;
   /* Keep header text light for contrast */
   border-bottom: 2px solid var(--border-color);
   font-size: 0.875rem;
@@ -567,27 +594,36 @@ label.fw-bold {
   padding: 12px;
 }
 
-[data-theme='neutral'] .table thead th {
-  color: #f4f1ea !important;
+[data-theme='neutral'] .bbcode-content .table thead th {
+  color: #f4f1ea;
 }
 
-.table tbody td {
-  background-color: transparent !important;
-  color: var(--text-color) !important;
-  border-color: var(--border-color) !important;
+.bbcode-content .table tbody td {
+  color: var(--text-color);
+  border-color: var(--border-color);
   padding: 12px;
 }
 
-.table-hover tbody tr:hover td {
-  background-color: rgba(255, 255, 255, 0.03) !important;
+.bbcode-content .table-bordered > :not(caption) > * {
+  border-width: 1px 0;
 }
 
-[data-theme='light'] .table-hover tbody tr:hover td {
-  background-color: rgba(0, 0, 0, 0.03) !important;
+.bbcode-content .table-bordered > :not(caption) > * > * {
+  border-width: 0 1px;
 }
 
-[data-theme='neutral'] .table-hover tbody tr:hover td {
-  background-color: rgba(0, 0, 0, 0.02) !important;
+.bbcode-content .table-sm > :not(caption) > * > * {
+  padding: 0.25rem 0.25rem;
+}
+
+.bbcode-content .table-striped > tbody > tr:nth-of-type(odd) > * {
+  background-color: var(--block-bg);
+  color: var(--text-color);
+}
+
+.bbcode-content .table-hover > tbody > tr:hover > * {
+  background-color: rgba(var(--primary-rgb), 0.035);
+  color: var(--text-color);
 }
 
 /* Ensure bootstrap colors inherit properly where needed */
@@ -2458,6 +2494,57 @@ a.badge.bg-danger:hover {
   /* Main highlights */
 }
 
+/* Custom header HTML banner (#forum-banner, RawHtml from the design
+   record) is site-owner content, like post [html]: the shipped header
+   markup carries Bootstrap classes `container mt-4 mb-2` on the wrapper
+   and `d-none d-lg-block` on the side rail. Implement exactly those,
+   scoped to the banner, so the rail hides below lg and the container
+   keeps its centred measure (the global .container max-width override
+   at >=1200px above still wins there, as it did over Bootstrap). */
+.forum-banner .container {
+  width: 100%;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+@media (min-width: 576px) {
+  .forum-banner .container {
+    max-width: 540px;
+  }
+}
+
+@media (min-width: 768px) {
+  .forum-banner .container {
+    max-width: 720px;
+  }
+}
+
+@media (min-width: 992px) {
+  .forum-banner .container {
+    max-width: 960px;
+  }
+}
+
+.forum-banner .mt-4 {
+  margin-top: 1.5rem;
+}
+
+.forum-banner .mb-2 {
+  margin-bottom: 0.5rem;
+}
+
+.forum-banner .d-none {
+  display: none !important;
+}
+
+@media (min-width: 992px) {
+  .forum-banner .d-lg-block {
+    display: block !important;
+  }
+}
+
 .banner-content img {
   max-width: 100%;
   height: auto;
@@ -2606,15 +2693,16 @@ a.badge.bg-danger:hover {
 [data-theme='dark'] .form-check-input:checked {
   background-color: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
-  /* Dark checkmark for light background in dark theme */
-  --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%230f172a' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+  /* Dark checkmark for light background in dark theme (was Bootstrap's
+     --bs-form-check-bg-image custom property; the gate forbids --bs-*). */
+  --form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%230f172a' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
 }
 
 [data-theme='neutral'] .form-check-input:checked {
   background-color: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
   /* White checkmark for better visibility on golden-tan background */
-  --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+  --form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23ffffff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
 }
 
 /* Ensure checkmarks are clear */
@@ -3378,7 +3466,7 @@ kbd {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  background-color: var(--bs-gray-700) !important;
+  background-color: #495057 !important;
   color: #ffffff !important;
   padding: 0.25em 0.5em;
   line-height: 1.3;
