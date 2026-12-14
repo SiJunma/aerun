@@ -2,6 +2,12 @@ import TopicRow from '../../../components/common/TopicRow';
 import { TOPICS } from '../fixtures/topics';
 import { CATEGORIES } from '../fixtures/categories';
 import { BbcodePostStory, MediaStory, HideStory, DiceStory, MegaStory } from '../stories/bbcode';
+import {
+  ButtonsStory, BreadcrumbsStory, PaginationStory, RoleBadgesStory,
+  AuthorStory, LastPostStory, TimestampStory, SkeletonStory,
+  EmptyStateStory, SpinnerStory, ErrorCardStory, CustomSelectStory,
+  TabsStory, ModalsStory, ToastTooltipStory,
+} from '../stories/atoms';
 
 export const STORY_GROUPS = [
   {
@@ -11,6 +17,10 @@ export const STORY_GROUPS = [
   {
     id: 'bbcode',
     labelKey: 'sandbox.group_bbcode',
+  },
+  {
+    id: 'atoms',
+    labelKey: 'sandbox.group_atoms',
   },
 ];
 
@@ -168,6 +178,69 @@ export const STORIES = [
     titleKey: 'sandbox.story_bbcode_mega',
     render: MegaStory,
   },
+
+  // S4 atoms (group `atoms`). Real common/ components; stateful ones
+  // (select/tabs/modals) live in dedicated component instances.
+  { id: 'atoms/buttons', group: 'atoms', titleKey: 'sandbox.story_atom_buttons', render: ButtonsStory },
+  { id: 'atoms/breadcrumbs', group: 'atoms', titleKey: 'sandbox.story_atom_breadcrumbs', render: BreadcrumbsStory },
+  {
+    id: 'atoms/pagination',
+    group: 'atoms',
+    titleKey: 'sandbox.story_atom_pagination',
+    controls: [
+      {
+        key: 'pagePosition',
+        type: 'select',
+        labelKey: 'sandbox.story_atom_pagination',
+        defaultValue: 'middle',
+        options: [
+          { value: 'first', labelKey: 'sandbox.ctrl_page_first' },
+          { value: 'middle', labelKey: 'sandbox.ctrl_page_middle' },
+          { value: 'last', labelKey: 'sandbox.ctrl_page_last' },
+        ],
+      },
+    ],
+    render: PaginationStory,
+  },
+  { id: 'atoms/role-badges', group: 'atoms', titleKey: 'sandbox.story_atom_role_badges', render: RoleBadgesStory },
+  { id: 'atoms/author', group: 'atoms', titleKey: 'sandbox.story_atom_author', render: AuthorStory },
+  { id: 'atoms/last-post', group: 'atoms', titleKey: 'sandbox.story_atom_last_post', render: LastPostStory },
+  { id: 'atoms/timestamp', group: 'atoms', titleKey: 'sandbox.story_atom_timestamp', render: TimestampStory },
+  { id: 'atoms/skeleton', group: 'atoms', titleKey: 'sandbox.story_atom_skeleton', render: SkeletonStory },
+  { id: 'atoms/empty-state', group: 'atoms', titleKey: 'sandbox.story_atom_empty_state', render: EmptyStateStory },
+  { id: 'atoms/spinner', group: 'atoms', titleKey: 'sandbox.story_atom_spinner', render: SpinnerStory },
+  {
+    id: 'atoms/error-card',
+    group: 'atoms',
+    titleKey: 'sandbox.story_atom_error_card',
+    controls: [
+      {
+        key: 'withRetry',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_err_with_retry',
+        defaultValue: 'yes',
+        options: [
+          { value: 'yes', labelKey: 'sandbox.ctrl_err_with_retry' },
+          { value: 'no', labelKey: 'sandbox.ctrl_err_no_retry' },
+        ],
+      },
+      {
+        key: 'withDetails',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_err_with_details',
+        defaultValue: 'yes',
+        options: [
+          { value: 'yes', labelKey: 'sandbox.ctrl_err_with_details' },
+          { value: 'no', labelKey: 'sandbox.ctrl_err_no_details' },
+        ],
+      },
+    ],
+    render: ErrorCardStory,
+  },
+  { id: 'atoms/custom-select', group: 'atoms', titleKey: 'sandbox.story_atom_custom_select', render: CustomSelectStory },
+  { id: 'atoms/tabs', group: 'atoms', titleKey: 'sandbox.story_atom_tabs', render: TabsStory },
+  { id: 'atoms/modals', group: 'atoms', titleKey: 'sandbox.story_atom_modals', render: ModalsStory },
+  { id: 'atoms/toast-tooltip', group: 'atoms', titleKey: 'sandbox.story_atom_toast_tooltip', render: ToastTooltipStory },
 ];
 
 export const DEFAULT_STORY_ID = STORIES[0].id;

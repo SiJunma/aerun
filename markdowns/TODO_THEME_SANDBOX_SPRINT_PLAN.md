@@ -22,7 +22,20 @@
 > 469 `body` ∪ 2 новых из `[data-theme='dark']`), значения —
 > `getComputedStyle` поверх CSS карточки, фильтр переопределённых —
 > второй проход с `disabled` на `#custom-design-style`
-> (`display:none` таблицу из каскада не вынимает — измерено на стенде).
+> (`display:none` таблицу из каскада не вынимает — измерено на стенде);
+> S4 — группа `atoms` (15 историй на реальных `common/`-компонентах:
+> Button-варианты пропами + `.ui-btn--activate/--deactivate/--preview`
+> разметкой, Breadcrumbs 1/3/5, Pagination, RoleBadge все системные +
+> кастомная роль из мока, AuthorAvatar/Name (фото/плейсхолдер/онлайн/
+> маска/64 символа/спецсимволы), LastPostInfo, Timestamp от `Date.now()`,
+> Skeleton, EmptyState, Spinner, ErrorCard, CustomSelect, ForumTabs,
+> Modals с вложенной и Confirm, Toast+Tooltip; `[html]` добавлен в
+> mega-showcase). Модалки/тосты/тултипы порталятся в канвас; Escape
+> закрывает только верхнюю, Tab-ловушка и scroll-lock проверены на
+> стенде кликами Playwright. У `Button` нет вариантов
+> activate/deactivate/preview/icon — у компонента варианты
+> primary/secondary/ghost/filled/danger + `iconOnly`-проп; модификаторы
+> `.ui-btn--*` показаны отдельной разметкой по плану.
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в

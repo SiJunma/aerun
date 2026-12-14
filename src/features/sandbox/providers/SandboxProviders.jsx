@@ -17,7 +17,7 @@ import {
   PERMISSIONS,
   normalizePermissions,
 } from '../../../constants/permissions';
-import { buildMockActor, USERS } from '../fixtures/users';
+import { buildMockActor, USERS, CUSTOM_ROLE_FIXTURE } from '../fixtures/users';
 import { makeSettingsFixture } from '../fixtures/settings';
 import { CATEGORIES, CATEGORY_GROUPS } from '../fixtures/categories';
 import { DEFAULT_SMILE_GROUPS, SMILES_MAP } from '../fixtures/smiles';
@@ -95,6 +95,8 @@ export const makeTranslator = (lang) => (path, params = {}, fallback = null) => 
   return fallbackText || path;
 };
 
+const MOCK_ROLES = [...DEFAULT_ROLES, CUSTOM_ROLE_FIXTURE];
+
 export const makeMockAuth = ({
   role = 'player',
   status = 'active',
@@ -104,6 +106,7 @@ export const makeMockAuth = ({
   readMap = DEFAULT_READ_MAP,
   forumStats = DEFAULT_FORUM_STATS,
   activeUsers = DEFAULT_ACTIVE_USERS,
+  roles = MOCK_ROLES,
   // S2 hide story: a per-story viewerPosts control may override the
   // fixture post counter the PARSER reads for [hide=<n>] thresholds.
   profileOverrides = null,
@@ -187,7 +190,7 @@ export const makeMockAuth = ({
       return true;
     }
 
-    const roleDef = DEFAULT_ROLES.find((r) => r.id === role);
+    const roleDef = roles.find((r) => r.id === role);
     return normalizePermissions(roleDef?.permissions || []).includes(perm);
   };
 
@@ -246,7 +249,7 @@ export const makeMockAuth = ({
     updateLocalTopicLastPost: noop('auth.updateLocalTopicLastPost'),
     updateLocalTopicPostsCount: noop('auth.updateLocalTopicPostsCount'),
     hasPermission,
-    roles: DEFAULT_ROLES,
+    roles,
     activeUsers,
     activeUserIds,
     isUserOnline,

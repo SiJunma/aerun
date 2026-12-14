@@ -239,6 +239,7 @@ export const buildMegaPost = (lang = 'ru') => {
       '[url=/]' + t({ en: 'link', ru: 'ссылка' }) + '[/url] [img]' + LOCAL_SMILE_ASSETS.happy + '[/img] [smile]:hi:[/smile] :cry:',
       '[dice=20] [roll=sbx-roll-1 value=14 sides=20]',
       '[hr]',
+      '[html]<p>' + t({ en: 'Whitelisted ', ru: 'Из белого списка ' }) + '<b>' + t({ en: 'bold', ru: 'жирное' }) + '</b>' + t({ en: ' inside the showcase.', ru: ' внутри витрины.' }) + '</p>[/html]',
       t({ en: 'After the rule, the showcase ends. Hide blocks live in their own story.', ru: 'После линии витрина заканчивается. Блоки hide живут в своей истории.' }),
     ].join('\n'),
   });

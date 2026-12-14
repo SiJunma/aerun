@@ -63,6 +63,17 @@ const makeMemberRecord = ({
   },
 });
 
+// Custom (non-system) role fixture for ForumRoleBadge — resolves through
+// the mock Auth `roles` list, like a designer-created role in production.
+export const CUSTOM_ROLE_FIXTURE = {
+  id: 'sbx-role-herald',
+  nameKey: null,
+  name: 'Herald of the Silver Spire',
+  color: 'secondary',
+  is_system: false,
+  permissions: [],
+};
+
 export const USERS = {
   root: makeMemberRecord({
     id: 'sbx-user-root',
