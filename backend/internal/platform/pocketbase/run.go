@@ -84,6 +84,12 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerIdempotencyPruneCron(se.App); err != nil {
 			return err
 		}
+		// Economy widget expiry sweep (phase 2): pending offers/requests
+		// past their deadline release their holds on this tick; the lazy
+		// expiry on any widget touch covers the gap between ticks.
+		if err := registerEconomyWidgetExpiryCron(se.App); err != nil {
+			return err
+		}
 		// Visits and retention crons (§7.2 of PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
 		if err := registerVisitsDailyAggregationCron(se.App); err != nil {
 			return err

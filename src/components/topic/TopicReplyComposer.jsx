@@ -5,6 +5,7 @@ import RichEditor from '../common/RichEditor';
 import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
 import PostSettingsSpoiler from './PostSettingsSpoiler';
+import WidgetComposer from './WidgetComposer';
 
 /**
  * TopicReplyComposer: Reply composer card including character/mask selection,
@@ -40,6 +41,7 @@ export const TopicReplyComposer = React.forwardRef(({
 }, ref) => {
   const replyEditorRef = React.useRef(null);
   const postSpoilersRef = React.useRef(null);
+  const [widgetSpec, setWidgetSpec] = React.useState(null);
 
   // Expose focus method to parent via ref, plus the post-settings
   // collection/reset: the parent (TopicPage) reads the spoiler values
@@ -49,6 +51,8 @@ export const TopicReplyComposer = React.forwardRef(({
     focus: () => replyEditorRef.current?.focus(),
     collectPostSettings: () => postSpoilersRef.current?.collectSettings?.(),
     resetPostSettings: () => postSpoilersRef.current?.resetSettings?.(),
+    collectWidgetSpec: () => widgetSpec,
+    resetWidgetSpec: () => setWidgetSpec(null),
   }));
 
   // Auto-focus editor when form moves to inline mode (e.g., after clicking "Quote")
@@ -302,6 +306,22 @@ export const TopicReplyComposer = React.forwardRef(({
               isDraft={false}
               t={t}
             />
+
+            {/* Economy widget insertion (§5): builds a spec that rides
+                the draft save / reply submit; the server activates it
+                atomically at publication. Shown only while the module
+                and its transfer sub-toggle are on. */}
+            {user && settings?.enableEconomy && (
+              <div className="topic-reply__field">
+                <WidgetComposer t={t} onSpec={setWidgetSpec} disabled={submitting || draftSaving} />
+                {widgetSpec && (
+                  <span className="ui-muted" data-economy-widget-spec="">
+                    {t(`economy.widget_type_${widgetSpec.kind}`, widgetSpec.kind)}
+                    {widgetSpec.amount ? ` · ${widgetSpec.amount}` : ''}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="topic-reply__actions">
               {user && !hasDraft && (

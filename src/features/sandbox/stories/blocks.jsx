@@ -139,6 +139,17 @@ export const PostCardStatesStory = (controlValues, env) => {
     // env.settings. No live request — fixtures only.
     const withEconomy = {
       ...base,
+      economy_widgets: [{
+        id: 'sbx-widget-1',
+        kind: 'offer',
+        status: 'pending',
+        amount: 150,
+        caption: 'For the road',
+        creator_id: base.author.user_id,
+        recipient_id: 'sbx-user-mod',
+        post_id: base.id,
+        created: '2026-12-10T12:00:00.000Z',
+      }],
       author: {
         ...base.author,
         economy_balance: ECONOMY_WALLET_FIXTURE.balance,

@@ -14,6 +14,7 @@ import { copyLink } from '../../utils/share';
 import { resolveField } from '../../utils/text';
 import ProfileFieldValue from '../common/ProfileFieldValue';
 import CurrencyAmount from '../common/CurrencyAmount';
+import EconomyWidget from './EconomyWidget';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -57,6 +58,7 @@ export const TopicPostCard = ({
   editingChildren = null,
   onOpenDm,
   onGrantEconomy,
+  onWidgetAction,
   onOpenRepVote,
   onToggleReaction,
   enableReactions = true,
@@ -452,6 +454,20 @@ export const TopicPostCard = ({
               <BBCode rolls={post.rolls} authorId={authorId} authorRole={post.author?.role} disableDice={Boolean(topic?.forbid_dice)}>
                 {post.content}
               </BBCode>
+
+              {/* Economy widgets (§5): separate entities rendered under
+                  the content — never part of the text, so a quote copies
+                  only BBCode and never duplicates a widget. */}
+              {Array.isArray(post.economy_widgets) && post.economy_widgets.map((w) => (
+                <EconomyWidget
+                  key={w.id}
+                  widget={w}
+                  currency={settings?.economyCurrency}
+                  lang={lang}
+                  t={t}
+                  onAction={onWidgetAction ? (widget, action, extra) => onWidgetAction(widget, action, extra) : undefined}
+                />
+              ))}
 
               {liveSignature && (
                 <div className="post-signature">

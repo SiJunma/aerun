@@ -362,6 +362,7 @@ func createPostHandler(e *core.RequestEvent) error {
 		postOut := postPayload(post)
 		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
+		attachPostWidgets(txApp, []map[string]any{postOut}, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 		redactPostRolls([]map[string]any{postOut}, acc)
 		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
@@ -455,6 +456,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 	}
 	decoratePostAuthors(e.App, items, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	decoratePostReactions(e.App, items, viewerIDFromEvent(e))
+	attachPostWidgets(e.App, items, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 	// After the author pass, because redaction is the LAST thing that touches
 	// the payload: a master throw's value must not survive into a guest's
 	// response, and this is the route guests read the forum through.
@@ -761,6 +763,7 @@ func getPostHandler(e *core.RequestEvent) error {
 	payload := postPayload(record)
 	decoratePostAuthors(e.App, []map[string]any{payload}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	decoratePostReactions(e.App, []map[string]any{payload}, viewerIDFromEvent(e))
+	attachPostWidgets(e.App, []map[string]any{payload}, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 	// This is a PUBLIC deep-link route, so the single-post answer redacts too:
 	// a permalink to a post with a master throw must not be the way around it.
 	redactPostRolls([]map[string]any{payload}, AccessFrom(e))
@@ -999,6 +1002,7 @@ func editPostHandler(e *core.RequestEvent) error {
 		postOut := postPayload(post)
 		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
+		attachPostWidgets(txApp, []map[string]any{postOut}, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 		// The edited card is rendered straight from this answer, so the rolls it
 		// carries are the ones the page will show — and they go through the same
 		// redaction as the list route.
@@ -1195,6 +1199,12 @@ func deletePostHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to delete votes for deleted post", err)
 		}
 		if err := cleanupReactionsForPost(txApp, post.Id); err != nil {
+			return 0, nil, err
+		}
+		// Economy (§5): deleting a post cancels its pending widgets and
+		// returns their holds in the same transaction; completed widgets
+		// stay in the journal as history.
+		if err := cancelWidgetsForPost(txApp, post.Id); err != nil {
 			return 0, nil, err
 		}
 		if err := txApp.Delete(post); err != nil {

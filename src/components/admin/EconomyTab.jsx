@@ -7,6 +7,8 @@ import {
   fetchEconomySettings,
   updateEconomySettings,
   fetchLedger,
+  fetchAccrualRequests,
+  respondToWidget,
   bulkWelcomePreview,
   bulkWelcomeGrant,
   reverseLedgerRow,
@@ -40,6 +42,8 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState('');
   const [filters, setFilters] = useState({ user_id: '', type: '', status: '', source: '' });
+  const [requests, setRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -94,7 +98,31 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canViewLogs, filters]);
 
+  const loadRequests = useCallback(async () => {
+    setRequestsLoading(true);
+    try {
+      const res = await fetchAccrualRequests();
+      setRequests(res?.items || []);
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.ledger_load_error'), 'danger');
+    } finally {
+      setRequestsLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const decideRequest = async (widget, action) => {
+    try {
+      await respondToWidget({ widgetId: widget.id, action });
+      showToast(t('economy.grant_success'), 'success');
+      loadRequests();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+  };
+
   useEffect(() => {
+    if (subTab === 'requests') loadRequests();
     if (subTab === 'ledger') loadLedger(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab]);
@@ -195,6 +223,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const txt = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const bool = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.checked }));
+
+  if (subTab === 'requests') {
+    return renderRequests();
+  }
 
   if (subTab === 'ledger' && canViewLogs) {
     return renderLedger();
@@ -388,6 +420,53 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </table>
             )}
             <ForumPagination currentPage={ledgerPage} totalPages={ledgerTotalPages} onPageChange={(p) => { setLedgerPage(p); loadLedger(p); }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderRequests() {
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_requests')}</h3>
+            {requestsLoading ? (
+              <p className="ui-muted">{t('common.loading')}</p>
+            ) : requests.length === 0 ? (
+              <p className="ui-muted">{t('admin.economy_settings.requests_empty')}</p>
+            ) : (
+              <table className="economy-ledger-table">
+                <thead>
+                  <tr>
+                    <th>{t('admin.economy_settings.ledger_col_time')}</th>
+                    <th>{t('economy.balance_label')}</th>
+                    <th>{t('admin.economy_settings.request_amount')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_reason')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {requests.map((w) => (
+                    <tr key={w.id} data-accrual-request="">
+                      <td>{String(w.created || '').replace('T', ' ').slice(0, 19)}</td>
+                      <td>{w.creator_id}</td>
+                      <td>{w.amount}</td>
+                      <td>{w.caption || ''}</td>
+                      <td>
+                        <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => decideRequest(w, 'approve')}>
+                          {t('admin.economy_settings.requests_approve')}
+                        </button>{' '}
+                        <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => decideRequest(w, 'reject')}>
+                          {t('admin.economy_settings.requests_reject')}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       </div>

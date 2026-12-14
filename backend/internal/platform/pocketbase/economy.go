@@ -617,7 +617,17 @@ func notifyEconomyGrant(txApp core.App, senderID, recipientID string, leg ledger
 // registerEconomyPhaseRoutes binds the phase 2–6 economy routes. Phase 1
 // registers its own routes inline in run.go; later phases append theirs
 // here so the route table stays one block per module.
-func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {}
+func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
+	// Phase 2: widgets, donations, raffle, redeem codes, accrual queue.
+	group.POST("/posts/{id}/economy-widgets", createWidgetOnPostHandler).BindFunc(enforceIdempotency)
+	group.POST("/economy-widgets/{id}/cancel", cancelWidgetHandler).BindFunc(enforceIdempotency)
+	group.POST("/economy-widgets/{id}/respond", respondWidgetHandler).BindFunc(enforceIdempotency)
+	group.POST("/economy-widgets/{id}/donate", donateHandler).BindFunc(enforceIdempotency)
+	group.POST("/economy-widgets/{id}/pull", pullRaffleTicketHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/economy/redeem", redeemCodeHandler).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/redeem-codes", createRedeemCodeHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.GET("/admin/economy/requests", adminAccrualRequestsHandler).BindFunc(RequirePermission(auth.PermEconomyGrant))
+}
 
 // ---- Phase 1 handlers ----------------------------------------------------
 

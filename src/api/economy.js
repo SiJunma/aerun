@@ -70,3 +70,56 @@ export const bulkWelcomeGrant = ({ reason }) =>
     method: 'POST',
     ...withKey({ reason }),
   });
+
+// --- Widgets (phase 2) ---------------------------------------------------
+
+export const createPostWidget = ({ postId, spec }) =>
+  sendApi(`/api/aerun/posts/${postId}/economy-widgets`, {
+    method: 'POST',
+    ...withKey(spec),
+  });
+
+export const respondToWidget = ({ widgetId, action }) =>
+  sendApi(`/api/aerun/economy-widgets/${widgetId}/respond`, {
+    method: 'POST',
+    ...withKey({ action }),
+  });
+
+export const cancelWidget = ({ widgetId }) =>
+  sendApi(`/api/aerun/economy-widgets/${widgetId}/cancel`, {
+    method: 'POST',
+    ...withKey({}),
+  });
+
+export const donateToWidget = ({ widgetId, amount, amountHidden = false, message = '' }) =>
+  sendApi(`/api/aerun/economy-widgets/${widgetId}/donate`, {
+    method: 'POST',
+    ...withKey({ amount, amount_hidden: amountHidden, message }),
+  });
+
+export const pullRaffleTicket = ({ widgetId }) =>
+  sendApi(`/api/aerun/economy-widgets/${widgetId}/pull`, {
+    method: 'POST',
+    ...withKey({}),
+  });
+
+export const redeemCode = ({ code }) =>
+  sendApi('/api/aerun/me/economy/redeem', {
+    method: 'POST',
+    ...withKey({ code }),
+  });
+
+export const createRedeemCode = ({ code, amount, maxRedemptions = 0, expiresAt = '', reason = '' }) =>
+  sendApi('/api/aerun/admin/economy/redeem-codes', {
+    method: 'POST',
+    ...withKey({
+      code,
+      amount,
+      max_redemptions: maxRedemptions,
+      expires_at: expiresAt,
+      reason,
+    }),
+  });
+
+export const fetchAccrualRequests = () =>
+  sendApi('/api/aerun/admin/economy/requests');

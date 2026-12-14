@@ -84,6 +84,7 @@ import {
 
 import ErrorCard from '../components/common/ErrorCard';
 import EconomyGrantModal from '../components/modals/EconomyGrantModal';
+import { respondToWidget, cancelWidget, donateToWidget, pullRaffleTicket } from '../api/economy';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
 
@@ -442,6 +443,33 @@ export default function TopicPage() {
   // Economy manual grant from the post menu (§15.8 п.5): the post whose
   // author is being granted to, or null when the modal is closed.
   const [economyGrantPost, setEconomyGrantPost] = useState(null);
+
+  // Economy widget actions (§5): respond/donate/pull/cancel all end in a
+  // server truth re-read of the affected post, so the card never shows a
+  // client-side guess about money.
+  const handleWidgetAction = useCallback(async (widget, action) => {
+    try {
+      if (action === 'cancel') {
+        await cancelWidget({ widgetId: widget.id });
+      } else if (action === 'donate') {
+        const amount = Number(window.prompt(t('economy.donate_custom')));
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        await donateToWidget({ widgetId: widget.id, amount });
+      } else if (action === 'pull') {
+        const res = await pullRaffleTicket({ widgetId: widget.id });
+        if (res?.ticket) {
+          showToast(`${t('economy.raffle_mine')}: ${res.ticket.prize_kind}${res.ticket.prize_amount > 0 ? ` · ${res.ticket.prize_amount}` : ''}`, 'success');
+        }
+      } else {
+        await respondToWidget({ widgetId: widget.id, action });
+      }
+      scheduleForumStateRefresh?.();
+      loadPosts?.();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The guest nickname persists in localStorage so it is pre-filled on the
   // next visit (legacy monolith parity).
   const [guestNickname, setGuestNickname] = useState(() => {
@@ -778,7 +806,11 @@ export default function TopicPage() {
       // side, RollDraftDice) — rolling here would freeze a value the author
       // can still change.
       const postSettings = replyRef.current?.collectPostSettings?.();
-      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId, undefined, postSettings);
+      const widgetSpec = replyRef.current?.collectWidgetSpec?.();
+      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId, undefined, {
+        ...postSettings,
+        ...(widgetSpec ? { economy_widget: widgetSpec } : {}),
+      });
       if (isMountedRef.current) {
         setMyDraft(decorateDraft(saved, selectedCharacterId));
         setReplyContent('');
@@ -2128,6 +2160,7 @@ export default function TopicPage() {
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
               onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
           />
@@ -2207,6 +2240,7 @@ export default function TopicPage() {
               onOpenDm={handleOpenDm}
               onOpenRepVote={handleOpenRepVote}
               onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onWidgetAction={handleWidgetAction}
               onToggleReaction={handleToggleReaction}
               enableReactions={reactionsEnabled}
             />
@@ -2283,6 +2317,7 @@ export default function TopicPage() {
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
               onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
           />
