@@ -33,6 +33,11 @@ export const PERMISSIONS = {
   MANAGE_PROFILE_FIELDS: 'manage_profile_fields',
   MANAGE_ROLES: 'manage_roles',
   MANAGE_CATEGORIES: 'manage_categories',
+  // Economy (CONCEPT_ECONOMY.md §2): config / grants / journal, split by
+  // action so a game master can hold the grant right alone.
+  MANAGE_ECONOMY: 'manage_economy',
+  ECONOMY_GRANT: 'economy_grant',
+  VIEW_ECONOMY_LOGS: 'view_economy_logs',
   DELETE_USERS: 'delete_users',
   VIEW_AUDIT_LOG: 'view_audit_log',
 
@@ -150,6 +155,9 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.EDIT_SELF_PROFILE]: { en: 'Edit Own Profile Fields', ru: 'Смена своих данных профиля' },
   [PERMISSIONS.EDIT_OTHERS_PROFILE]: { en: "Edit Others' Profile Fields", ru: 'Правка чужих данных профиля' },
   [PERMISSIONS.MANAGE_PROFILE_FIELDS]: { en: 'Manage Profile Fields', ru: 'Управление полями профиля' },
+  [PERMISSIONS.MANAGE_ECONOMY]: { en: 'Manage Economy', ru: 'Управление экономикой' },
+  [PERMISSIONS.ECONOMY_GRANT]: { en: 'Grant Economy Currency', ru: 'Выдача валюты' },
+  [PERMISSIONS.VIEW_ECONOMY_LOGS]: { en: 'View Economy Journal', ru: 'Просмотр журнала экономики' },
   [PERMISSIONS.MANAGE_ROLES]: { en: 'Manage Roles', ru: 'Управление ролями' },
   [PERMISSIONS.MANAGE_CATEGORIES]: { en: 'Manage Categories', ru: 'Управление категориями' },
   [PERMISSIONS.DELETE_USERS]: { en: 'Delete Users', ru: 'Удаление пользователей' },
@@ -225,7 +233,10 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.MANAGE_CATEGORIES,
       PERMISSIONS.VIEW_AUDIT_LOG,
       // Custom profile field definitions — an administrator act by default.
-      PERMISSIONS.MANAGE_PROFILE_FIELDS
+      PERMISSIONS.MANAGE_PROFILE_FIELDS,
+      PERMISSIONS.MANAGE_ECONOMY,
+      PERMISSIONS.ECONOMY_GRANT,
+      PERMISSIONS.VIEW_ECONOMY_LOGS
     ]
   },
   {

@@ -1,0 +1,399 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Coins, Download, RefreshCw } from 'lucide-react';
+import { useI18n } from '../../contexts/I18nProvider';
+import { useToast } from '../../contexts/ToastProvider';
+import { useAuth } from '../../contexts/AuthProvider';
+import {
+  fetchEconomySettings,
+  updateEconomySettings,
+  fetchLedger,
+  bulkWelcomePreview,
+  bulkWelcomeGrant,
+  reverseLedgerRow,
+} from '../../api/economy';
+import ForumPagination from '../common/ForumPagination';
+import { pbUrl, pb } from '../../api/pocketbase';
+
+/**
+ * EconomyTab — the admin Economy section (§2): second level with the
+ * third level inside (Currency / Shop / Items / Rules / Awards /
+ * Requests / Journal). Phase 1 ships Currency + Journal; later phases
+ * fill their sub-tabs. The section stays visible with the master toggle
+ * OFF: it is how the module is configured before enabling.
+ */
+const EconomyTab = ({ subTab = 'currency' }) => {
+  const { t } = useI18n();
+  const { showToast } = useToast();
+  const { hasPermission, PERMISSIONS } = useAuth();
+  const canManage = hasPermission(PERMISSIONS.MANAGE_ECONOMY);
+  const canViewLogs = hasPermission(PERMISSIONS.VIEW_ECONOMY_LOGS);
+
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [bulkPreview, setBulkPreview] = useState(null);
+  const [bulkReason, setBulkReason] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const [ledgerItems, setLedgerItems] = useState([]);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState('');
+  const [filters, setFilters] = useState({ user_id: '', type: '', status: '', source: '' });
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await fetchEconomySettings();
+      const s = res?.settings || {};
+      setForm({
+        name_ru_one: s.names?.ru_one || '',
+        name_ru_few: s.names?.ru_few || '',
+        name_ru_many: s.names?.ru_many || '',
+        name_en_one: s.names?.en_one || '',
+        name_en_other: s.names?.en_other || '',
+        symbol: s.symbol || '',
+        icon_emoji: s.icon_emoji || '',
+        icon_url: s.icon_url || '',
+        icon_color: s.icon_color || '',
+        show_in_posts: Boolean(s.show_in_posts),
+        show_in_members: Boolean(s.show_in_members),
+        show_in_navbar: Boolean(s.show_in_navbar),
+        balance_visibility: s.balance_visibility || 'members',
+        starting_balance: s.starting_balance ?? 0,
+        max_transfer_amount: s.max_transfer_amount ?? 0,
+        daily_transfer_limit: s.daily_transfer_limit ?? 0,
+        enable_transfers: s.enable_transfers !== false,
+        enable_shop: s.enable_shop !== false,
+        enable_inventory: s.enable_inventory !== false,
+        enable_automation: s.enable_automation !== false,
+        enable_awards: s.enable_awards !== false,
+        forum_timezone: s.forum_timezone || 'UTC',
+      });
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { loadSettings(); }, [loadSettings]);
+
+  const loadLedger = useCallback(async (page = ledgerPage) => {
+    if (!canViewLogs) return;
+    setLedgerLoading(true);
+    setLedgerError('');
+    try {
+      const res = await fetchLedger({ page, limit: 50, ...filters });
+      setLedgerItems(res?.items || []);
+      setLedgerTotalPages(Math.max(1, res?.totalPages || 1));
+    } catch (err) {
+      setLedgerError(err?.message || t('admin.economy_settings.ledger_load_error'));
+      setLedgerItems([]);
+    } finally {
+      setLedgerLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canViewLogs, filters]);
+
+  useEffect(() => {
+    if (subTab === 'ledger') loadLedger(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab]);
+
+  const saveSettings = async () => {
+    if (!form || saving) return;
+    setSaving(true);
+    try {
+      await updateEconomySettings({
+        name_ru_one: form.name_ru_one,
+        name_ru_few: form.name_ru_few,
+        name_ru_many: form.name_ru_many,
+        name_en_one: form.name_en_one,
+        name_en_other: form.name_en_other,
+        symbol: form.symbol,
+        icon_emoji: form.icon_emoji,
+        icon_url: form.icon_url,
+        icon_color: form.icon_color,
+        show_in_posts: form.show_in_posts,
+        show_in_members: form.show_in_members,
+        show_in_navbar: form.show_in_navbar,
+        balance_visibility: form.balance_visibility,
+        starting_balance: Number(form.starting_balance) || 0,
+        max_transfer_amount: Number(form.max_transfer_amount) || 0,
+        daily_transfer_limit: Number(form.daily_transfer_limit) || 0,
+        enable_transfers: form.enable_transfers,
+        enable_shop: form.enable_shop,
+        enable_inventory: form.enable_inventory,
+        enable_automation: form.enable_automation,
+        enable_awards: form.enable_awards,
+        forum_timezone: form.forum_timezone,
+      });
+      showToast(t('admin.economy_settings.toast_saved'), 'success');
+      loadSettings();
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runBulkPreview = async () => {
+    try {
+      setBulkPreview(await bulkWelcomePreview());
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
+  const runBulk = async () => {
+    if (!bulkReason.trim() || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const res = await bulkWelcomeGrant({ reason: bulkReason.trim() });
+      showToast(t('admin.economy_settings.bulk_done', { count: res?.granted ?? 0, skipped: res?.skipped ?? 0 }), 'success');
+      await runBulkPreview();
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const reverseRow = async (row) => {
+    const reason = window.prompt(t('admin.economy_settings.award_reason'));
+    if (!reason || !reason.trim()) return;
+    try {
+      await reverseLedgerRow({ ledgerId: row.id, reason: reason.trim() });
+      showToast(t('economy.grant_success'), 'success');
+      loadLedger(ledgerPage);
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+  };
+
+  const exportCsv = () => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters)) {
+      if (v) qs.set(k, v);
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    fetch(`${pbUrl}/api/aerun/admin/economy/ledger.csv${suffix}`, {
+      headers: { Authorization: pb.authStore.token || '' },
+    })
+      .then((r) => r.blob())
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'economy-ledger.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      })
+      .catch(() => showToast(t('admin.economy_settings.ledger_load_error'), 'danger'));
+  };
+
+
+  const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const txt = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const bool = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.checked }));
+
+  if (subTab === 'ledger' && canViewLogs) {
+    return renderLedger();
+  }
+
+  if (!canManage) {
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <p className="ui-notice ui-notice--warning">{t('economy.disabled_note')}</p>
+      </div>
+    );
+  }
+
+  if (!form) {
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <p className="ui-muted">{t('common.loading')}</p>
+      </div>
+    );
+  }
+
+  const switchRow = (id, labelKey, hintKey, checked, onChange) => (
+    <div className="ui-form__group" key={id}>
+      <label className="ui-switch" htmlFor={id}>
+        <input type="checkbox" id={id} className="ui-switch__input" checked={Boolean(checked)} onChange={onChange} />
+        {t(labelKey)}
+      </label>
+      {hintKey && <div className="ui-form__hint">{t(hintKey)}</div>}
+    </div>
+  );
+
+  const textRow = (id, labelKey, key, type = 'text') => (
+    <div className="ui-form__group" key={id}>
+      <label className="ui-form__label" htmlFor={id}>{t(labelKey)}</label>
+      <input id={id} className="ui-form__control" type={type} value={form[key] ?? ''} onChange={type === 'number' ? num(key) : txt(key)} />
+    </div>
+  );
+
+  return renderCurrency();
+
+  function renderCurrency() {
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_currency')}</h3>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
+              {textRow('eco-name-ru-one', 'admin.economy_settings.currency_name_ru_one', 'name_ru_one')}
+              {textRow('eco-name-ru-few', 'admin.economy_settings.currency_name_ru_few', 'name_ru_few')}
+              {textRow('eco-name-ru-many', 'admin.economy_settings.currency_name_ru_many', 'name_ru_many')}
+              {textRow('eco-name-en-one', 'admin.economy_settings.currency_name_en_one', 'name_en_one')}
+              {textRow('eco-name-en-other', 'admin.economy_settings.currency_name_en_other', 'name_en_other')}
+              {textRow('eco-symbol', 'admin.economy_settings.currency_symbol', 'symbol')}
+              {textRow('eco-icon-emoji', 'admin.economy_settings.currency_icon_emoji', 'icon_emoji')}
+              {textRow('eco-icon-url', 'admin.economy_settings.currency_icon_url', 'icon_url')}
+              {textRow('eco-icon-color', 'admin.economy_settings.currency_icon_color', 'icon_color')}
+              {switchRow('eco-show-posts', 'admin.economy_settings.show_in_posts', null, form.show_in_posts, bool('show_in_posts'))}
+              {switchRow('eco-show-members', 'admin.economy_settings.show_in_members', null, form.show_in_members, bool('show_in_members'))}
+              {switchRow('eco-show-navbar', 'admin.economy_settings.show_in_navbar', null, form.show_in_navbar, bool('show_in_navbar'))}
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="eco-visibility">{t('admin.economy_settings.balance_visibility')}</label>
+                <select id="eco-visibility" className="ui-form__select" value={form.balance_visibility} onChange={(e) => setForm({ ...form, balance_visibility: e.target.value })}>
+                  <option value="all">{t('admin.economy_settings.visibility_all')}</option>
+                  <option value="members">{t('admin.economy_settings.visibility_members')}</option>
+                  <option value="owner_staff">{t('admin.economy_settings.visibility_owner_staff')}</option>
+                </select>
+              </div>
+              {textRow('eco-starting', 'admin.economy_settings.starting_balance', 'starting_balance', 'number')}
+              {textRow('eco-max-transfer', 'admin.economy_settings.max_transfer_amount', 'max_transfer_amount', 'number')}
+              {textRow('eco-daily-limit', 'admin.economy_settings.daily_transfer_limit', 'daily_transfer_limit', 'number')}
+              {switchRow('eco-sub-transfers', 'admin.economy_settings.sub_transfers', null, form.enable_transfers, bool('enable_transfers'))}
+              {switchRow('eco-sub-shop', 'admin.economy_settings.sub_shop', null, form.enable_shop, bool('enable_shop'))}
+              {switchRow('eco-sub-inventory', 'admin.economy_settings.sub_inventory', null, form.enable_inventory, bool('enable_inventory'))}
+              {switchRow('eco-sub-automation', 'admin.economy_settings.sub_automation', null, form.enable_automation, bool('enable_automation'))}
+              {switchRow('eco-sub-awards', 'admin.economy_settings.sub_awards', null, form.enable_awards, bool('enable_awards'))}
+              {textRow('eco-timezone', 'admin.economy_settings.forum_timezone', 'forum_timezone')}
+              <div className="ui-form__hint">{t('admin.economy_settings.forum_timezone_help')}</div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
+                  {saving ? t('admin.economy_settings.saving') : t('admin.economy_settings.save_btn')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+
+  function renderBulk() {
+    return (
+      <>
+        <h4 className="ui-subtitle">{t('admin.economy_settings.bulk_title')}</h4>
+        <p className="ui-muted">{t('admin.economy_settings.bulk_desc')}</p>
+        <div className="ui-actions">
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={runBulkPreview}>
+            {t('admin.economy_settings.bulk_preview_btn')}
+          </button>
+        </div>
+        {bulkPreview && (
+          <dl className="ui-stack ui-stack--xs">
+            <div className="ui-actions"><dt className="ui-muted">{t('admin.economy_settings.bulk_accounts')}</dt><dd>{bulkPreview.accounts_total}</dd></div>
+            <div className="ui-actions"><dt className="ui-muted">{t('admin.economy_settings.bulk_eligible')}</dt><dd>{bulkPreview.eligible}</dd></div>
+            <div className="ui-actions"><dt className="ui-muted">{t('admin.economy_settings.bulk_emission')}</dt><dd>{bulkPreview.total_emission}</dd></div>
+          </dl>
+        )}
+        <div className="ui-form__group">
+          <label className="ui-form__label" htmlFor="eco-bulk-reason">{t('admin.economy_settings.bulk_reason')}</label>
+          <input id="eco-bulk-reason" className="ui-form__control" value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} />
+        </div>
+        <div className="ui-actions">
+          <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={runBulk} disabled={!bulkReason.trim() || bulkBusy}>
+            {t('admin.economy_settings.bulk_run_btn')}
+          </button>
+        </div>
+      </>
+    );
+  }
+
+
+  function renderLedger() {
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_ledger')}</h3>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); setLedgerPage(1); loadLedger(1); }}>
+              <div className="ui-actions">
+                <label className="ui-form__group">
+                  <span className="ui-form__label">{t('admin.economy_settings.ledger_filter_user')}</span>
+                  <input className="ui-form__control" value={filters.user_id} onChange={(e) => setFilters({ ...filters, user_id: e.target.value })} />
+                </label>
+                <label className="ui-form__group">
+                  <span className="ui-form__label">{t('admin.economy_settings.ledger_filter_type')}</span>
+                  <input className="ui-form__control" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} />
+                </label>
+                <label className="ui-form__group">
+                  <span className="ui-form__label">{t('admin.economy_settings.ledger_filter_status')}</span>
+                  <input className="ui-form__control" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} />
+                </label>
+                <label className="ui-form__group">
+                  <span className="ui-form__label">{t('admin.economy_settings.ledger_filter_source')}</span>
+                  <input className="ui-form__control" value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })} />
+                </label>
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={ledgerLoading}>
+                  <RefreshCw size={14} aria-hidden="true" /> {t('admin.visits.refresh')}
+                </button>
+                <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={exportCsv}>
+                  <Download size={14} aria-hidden="true" /> {t('admin.economy_settings.ledger_export_csv')}
+                </button>
+              </div>
+            </form>
+            {ledgerError && <p className="ui-notice ui-notice--danger">{ledgerError}</p>}
+            {ledgerItems.length === 0 && !ledgerLoading ? (
+              <p className="ui-muted">{t('admin.economy_settings.ledger_empty')}</p>
+            ) : (
+              <table className="economy-ledger-table">
+                <thead>
+                  <tr>
+                    <th>{t('admin.economy_settings.ledger_col_time')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_type')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_status')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_amount')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_balance_after')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_source')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_reason')}</th>
+                    <th>{t('admin.economy_settings.ledger_col_actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledgerItems.map((row) => (
+                    <tr key={row.id} data-ledger-row="">
+                      <td>{String(row.created || '').replace('T', ' ').slice(0, 19)}</td>
+                      <td>{row.type}</td>
+                      <td>{row.status}</td>
+                      <td>{row.amount}</td>
+                      <td>{row.balance_after}</td>
+                      <td>{row.source}</td>
+                      <td>{row.reason || ''}</td>
+                      <td>
+                        {row.status === 'completed' && (
+                          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => reverseRow(row)}>
+                            {t('admin.economy_settings.ledger_reverse_btn')}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <ForumPagination currentPage={ledgerPage} totalPages={ledgerTotalPages} onPageChange={(p) => { setLedgerPage(p); loadLedger(p); }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+};
+
+export default EconomyTab;
+

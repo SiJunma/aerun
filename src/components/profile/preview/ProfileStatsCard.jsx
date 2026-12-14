@@ -1,8 +1,9 @@
 import React from 'react';
-import { MessageSquare, Star, Dices, Layers } from 'lucide-react';
+import { MessageSquare, Star, Dices, Layers, Coins } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import ProfileSkeleton from '../ProfileSkeleton';
+import CurrencyAmount from '../../common/CurrencyAmount';
 
 /**
  * ProfileStatsCard — the profile counters as tiles under the header: posts,
@@ -23,7 +24,7 @@ const ProfileStatsCard = ({
   myVote,
   onOpenVoteModal,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { profile, settings } = useAuth();
 
   if (loading || !viewedProfile) {
@@ -48,6 +49,20 @@ const ProfileStatsCard = ({
       ? [{ icon: Dices, value: viewedProfile?.game_post_count || 0, label: t('profile.game_posts_count') }]
       : []),
     { icon: Layers, value: viewedProfile?.topics_count || 0, label: t('profile.topics_count') },
+    // Economy tile (§3): only when the server sent the wallet for this
+    // reader — a hidden balance omits the key, so the tile is absent
+    // rather than zero. Earned-total rides as the tile sub-line.
+    ...(settings?.enableEconomy && viewedProfile?.economy_balance !== undefined
+      ? [{
+          icon: Coins,
+          value: viewedProfile.economy_balance,
+          label: t('economy.balance_label'),
+          isEconomy: true,
+          sub: viewedProfile.economy_earned_total !== undefined
+            ? `${t('economy.earned_label')}: ${Number(viewedProfile.economy_earned_total || 0).toLocaleString()}`
+            : null,
+        }]
+      : []),
   ];
 
   return (
@@ -64,8 +79,15 @@ const ProfileStatsCard = ({
                 <Icon size={18} />
               </span>
               <span className="profile-stats-card__texts">
-                <span className="profile-stats-card__value">{Number(tile.value || 0).toLocaleString()}</span>
+                {tile.isEconomy ? (
+                  <span className="profile-stats-card__value">
+                    <CurrencyAmount amount={tile.value} currency={settings?.economyCurrency} lang={lang} />
+                  </span>
+                ) : (
+                  <span className="profile-stats-card__value">{Number(tile.value || 0).toLocaleString()}</span>
+                )}
                 <span className="profile-stats-card__label">{tile.label}</span>
+                {tile.sub && <span className="profile-stats-card__label">{tile.sub}</span>}
               </span>
               {tile.isReputation && canVote && (
                 <span className="profile-stats-card__vote">

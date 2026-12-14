@@ -125,15 +125,28 @@ type profileFieldDef struct {
 type profileFieldReader struct {
 	Authenticated bool
 	Role          string
+	// UserID is the caller's account id ("" for a guest). Profile-field
+	// visibility deliberately never consults it; the ECONOMY post-card
+	// projection does (the owner arm of balance visibility, §3) — the
+	// field rides here because every post-surface reader is built once
+	// and shared by both projections.
+	UserID string
 }
 
 // readerFromAccess builds the snapshot a request's AccessContext implies.
-func readerFromAccess(acc AccessContext, authenticated bool) profileFieldReader {
+// The caller's account id travels on the side (userID, "" for a guest):
+// post-card economy visibility needs the owner arm, profile fields never
+// consult it.
+func readerFromAccess(acc AccessContext, authenticated bool, userID ...string) profileFieldReader {
 	role := string(acc.Role)
 	if role == "" {
 		role = string(auth.RoleGuest)
 	}
-	return profileFieldReader{Authenticated: authenticated, Role: role}
+	reader := profileFieldReader{Authenticated: authenticated, Role: role}
+	if len(userID) > 0 {
+		reader.UserID = userID[0]
+	}
+	return reader
 }
 
 // readerFromAuth builds the snapshot from the caller's auth record (nil for
@@ -147,6 +160,7 @@ func readerFromAuth(record *core.Record) profileFieldReader {
 	return profileFieldReader{
 		Authenticated: true,
 		Role:          record.GetString("role"),
+		UserID:        record.Id,
 	}
 }
 

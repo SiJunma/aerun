@@ -15,6 +15,7 @@ import { TOPICS } from '../fixtures/topics';
 import { POSTS } from '../fixtures/posts';
 import { MEMBER_FIXTURES, MEMBER_FIXTURE_ONLINE_IDS } from '../fixtures/members';
 import { USERS, CHARACTER_MASKS } from '../fixtures/users';
+import { ECONOMY_CURRENCY_FIXTURE, ECONOMY_WALLET_FIXTURE } from '../fixtures/economy';
 
 const noop = () => {};
 
@@ -131,6 +132,25 @@ export const PostCardStatesStory = (controlValues, env) => {
     });
   }
   if (mode === 'reactions-off') return renderPost(env, base, { enableReactions: false });
+  if (mode === 'economy') {
+    // Economy phase 1 history: the card with the account wallet. The
+    // balance rides the author DTO exactly like the server sends it
+    // (present only when visible); the currency descriptor rides
+    // env.settings. No live request — fixtures only.
+    const withEconomy = {
+      ...base,
+      author: {
+        ...base.author,
+        economy_balance: ECONOMY_WALLET_FIXTURE.balance,
+        economy_earned_total: ECONOMY_WALLET_FIXTURE.earned_total,
+      },
+    };
+    return renderPost(
+      env,
+      withEconomy,
+      { settings: { ...env.settings, enableEconomy: true, economyCurrency: ECONOMY_CURRENCY_FIXTURE } },
+    );
+  }
   if (mode === 'draft') return renderPost(env, { ...base, is_draft: true }, { isDraft: true });
   if (mode === 'deleted') return renderPost(env, base, { authorStats: { [base.author.user_id]: null } });
   return renderPost(env, base);

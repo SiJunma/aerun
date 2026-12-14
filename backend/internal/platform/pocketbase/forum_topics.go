@@ -502,7 +502,7 @@ func createTopicHandler(e *core.RequestEvent) error {
 		postOut := postPayload(post)
 		decorateTopicAuthors(txApp, []map[string]any{topicOut})
 		decorateTopicViewerFields(txApp, acc, topicOut, topic, viewerIDFromEvent(e))
-		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
 		redactPostHides(txApp, []map[string]any{postOut}, AccessFrom(e), viewerIDFromEvent(e))

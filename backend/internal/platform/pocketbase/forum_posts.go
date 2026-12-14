@@ -360,7 +360,7 @@ func createPostHandler(e *core.RequestEvent) error {
 		// with its author's real name and score instead of a placeholder that
 		// only fills in on the next poll.
 		postOut := postPayload(post)
-		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		redactPostRolls([]map[string]any{postOut}, acc)
 		redactPostHides(txApp, []map[string]any{postOut}, acc, viewerIDFromEvent(e))
@@ -453,7 +453,7 @@ func listPostsHandler(e *core.RequestEvent) error {
 	for i, r := range records {
 		items[i] = postPayload(r)
 	}
-	decoratePostAuthors(e.App, items, readerFromAccess(AccessFrom(e), e.Auth != nil))
+	decoratePostAuthors(e.App, items, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	decoratePostReactions(e.App, items, viewerIDFromEvent(e))
 	// After the author pass, because redaction is the LAST thing that touches
 	// the payload: a master throw's value must not survive into a guest's
@@ -759,7 +759,7 @@ func getPostHandler(e *core.RequestEvent) error {
 		return notFoundError("post not found")
 	}
 	payload := postPayload(record)
-	decoratePostAuthors(e.App, []map[string]any{payload}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+	decoratePostAuthors(e.App, []map[string]any{payload}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	decoratePostReactions(e.App, []map[string]any{payload}, viewerIDFromEvent(e))
 	// This is a PUBLIC deep-link route, so the single-post answer redacts too:
 	// a permalink to a post with a master throw must not be the way around it.
@@ -997,7 +997,7 @@ func editPostHandler(e *core.RequestEvent) error {
 		// author DTO, so a mask change would appear to do nothing
 		// until a reload.
 		postOut := postPayload(post)
-		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		// The edited card is rendered straight from this answer, so the rolls it
 		// carries are the ones the page will show — and they go through the same

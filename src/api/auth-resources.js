@@ -788,7 +788,11 @@ export const toMembersRow = (u) => ({
   reputation: u.reputation ?? 0,
   verified: u.verified,
   created: u.created,
-  last_seen: u.last_seen
+  last_seen: u.last_seen,
+  // Economy (§3): carried ONLY when the server sent it (members surface
+  // on + this reader may see it). The key stays absent otherwise — a
+  // hidden balance must never arrive as 0 through this mapper.
+  ...(u.economy_balance !== undefined ? { economy_balance: u.economy_balance } : {}),
 });
 
 export const subscribeToAllUsers = (callback, { staff = false } = {}) => {

@@ -1,0 +1,72 @@
+// Economy module client (CONCEPT_ECONOMY.md). Every read and mutation
+// goes through the command layer (`sendApi`), never the PocketBase SDK:
+// the economy collections are server-only (nil browser rules), exactly
+// like reputation_votes. `sendApi` attaches an Idempotency-Key to every
+// mutation automatically, so a double-click replays the stored response
+// instead of minting or debiting twice.
+
+import { sendApi, generateIdempotencyKey } from './pocketbase';
+
+const withKey = (body) => ({
+  body,
+  headers: { 'Idempotency-Key': generateIdempotencyKey() },
+});
+
+// --- Wallet --------------------------------------------------------------
+
+export const fetchMyEconomy = () => sendApi('/api/aerun/me/economy');
+
+export const fetchMyEconomyHistory = ({ page = 1, limit = 50 } = {}) =>
+  sendApi(`/api/aerun/me/economy/history?page=${page}&limit=${limit}`);
+
+// --- Manual grants -------------------------------------------------------
+
+/** Grant (positive) or debit (negative) a wallet. `force` permits going
+ * below zero and must be an explicit admin confirmation (§4). */
+export const grantCurrency = ({ userId, amount, reason, force = false, sourceId = '' }) =>
+  sendApi('/api/aerun/admin/economy/grant', {
+    method: 'POST',
+    ...withKey({ user_id: userId, amount, reason, force, source_id: sourceId }),
+  });
+
+export const grantPostAuthor = ({ postId, amount, reason, force = false }) =>
+  sendApi(`/api/aerun/posts/${postId}/economy/grant`, {
+    method: 'POST',
+    ...withKey({ amount, reason, force }),
+  });
+
+export const reverseLedgerRow = ({ ledgerId, reason }) =>
+  sendApi(`/api/aerun/admin/economy/ledger/${ledgerId}/reverse`, {
+    method: 'POST',
+    ...withKey({ reason }),
+  });
+
+// --- Admin: settings -----------------------------------------------------
+
+export const fetchEconomySettings = () => sendApi('/api/aerun/admin/economy/settings');
+
+export const updateEconomySettings = (patch) =>
+  sendApi('/api/aerun/admin/economy/settings', {
+    method: 'PATCH',
+    ...withKey(patch),
+  });
+
+// --- Admin: journal ------------------------------------------------------
+
+export const fetchLedger = (params = {}) => {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') qs.set(key, String(value));
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return sendApi(`/api/aerun/admin/economy/ledger${suffix}`);
+};
+
+export const bulkWelcomePreview = () =>
+  sendApi('/api/aerun/admin/economy/bulk-welcome/preview');
+
+export const bulkWelcomeGrant = ({ reason }) =>
+  sendApi('/api/aerun/admin/economy/bulk-welcome', {
+    method: 'POST',
+    ...withKey({ reason }),
+  });

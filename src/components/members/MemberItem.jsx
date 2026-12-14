@@ -5,6 +5,8 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
 import { identityAvatar } from '../../utils/identity';
 import ForumRoleBadge from '../common/ForumRoleBadge';
+import CurrencyAmount from '../common/CurrencyAmount';
+import { useAuth } from '../../contexts/AuthProvider';
 
 // MemberItem — one member entry/card (M1 extraction from MembersPage).
 // The SAME article serves both presentations: `data-view` on the page
@@ -13,7 +15,8 @@ import ForumRoleBadge from '../common/ForumRoleBadge';
 // helpers (dates, presence, DM gate) are computed by the page and
 // passed in — this component touches no network and reads no page state.
 const MemberItem = ({ user: u, online, lastSeenMs, showGamePosts, showReputation, canMessage, formatDate, formatLastSeen, formatNumber }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { settings } = useAuth();
   const { resolvedDesign } = useDesign();
   const joined = u.created_at || u.registered_at || u.joined_at;
   const lastSeen = lastSeenMs;
@@ -97,6 +100,16 @@ const MemberItem = ({ user: u, online, lastSeenMs, showGamePosts, showReputation
           <div className="member-stat member-reputation">
             <span className="member-stat__value">{formatNumber(u.reputation)}</span>
             <span className="member-stat__label">{t('forum.rep')}</span>
+          </div>
+        )}
+        {/* Economy (§3): the server sends economy_balance only when the
+            members surface is on AND this reader may see it. */}
+        {u.economy_balance !== undefined && (
+          <div className="member-stat member-economy" data-economy-balance="">
+            <span className="member-stat__value">
+              <CurrencyAmount amount={u.economy_balance} currency={settings?.economyCurrency} lang={lang} />
+            </span>
+            <span className="member-stat__label">{t('economy.balance_label')}</span>
           </div>
         )}
       </div>

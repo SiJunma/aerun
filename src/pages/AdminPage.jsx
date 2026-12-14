@@ -49,6 +49,7 @@ import VisitsTab from '../components/admin/VisitsTab';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
 import BackupsTab from '../components/admin/BackupsTab';
+import EconomyTab from '../components/admin/EconomyTab';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
@@ -1039,6 +1040,7 @@ const AdminPage = () => {
     enableCharacters: true,
     enableDice: true,
     enableGameTopics: false,
+    enableEconomy: false,
     showEditedNote: true,
     enableReactions: true,
     allowGifAvatars: true,
@@ -1100,6 +1102,7 @@ const AdminPage = () => {
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
           enableGameTopics: data.enableGameTopics ?? false,
+          enableEconomy: data.enableEconomy ?? false,
           showEditedNote: data.showEditedNote ?? true,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
@@ -2128,7 +2131,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableEconomy', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2188,6 +2191,28 @@ const AdminPage = () => {
               <div className="ui-setting__hint">
                 {t('admin.settings.enable_game_topics_help')}
               </div>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="economy-switch">
+              <input
+                type="checkbox"
+                id="economy-switch"
+                className="ui-switch__input"
+                checked={Boolean(settings.enableEconomy)}
+                onChange={(e) => setSettings({ ...settings, enableEconomy: e.target.checked })}
+              />
+                {t('admin.settings.enable_economy')}
+              </label>
+              <div className="ui-setting__hint">
+                {t('admin.settings.enable_economy_help')}
+              </div>
+              {settings.enableEconomy && (
+                <div className="ui-setting__field">
+                  <Link to="/admin?tab=economy" className="ui-btn ui-btn--outline-primary ui-btn--sm">
+                    {t('admin.settings.economy_configure')}
+                  </Link>
+                </div>
+              )}
             </div>
             <div className="ui-setting">
               <label className="ui-switch" htmlFor="edited-note-switch">
@@ -3451,6 +3476,9 @@ const AdminPage = () => {
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
           {activeTab === 'backups' && isSelfRoot && <BackupsTab subTab={activeSubTab} />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
+          {activeTab === 'economy' && (hasPermission(PERMISSIONS.MANAGE_ECONOMY) || hasPermission(PERMISSIONS.ECONOMY_GRANT) || hasPermission(PERMISSIONS.VIEW_ECONOMY_LOGS)) && (
+            <EconomyTab subTab={activeSubTab || 'currency'} />
+          )}
           </div>
         </div>
       </div>

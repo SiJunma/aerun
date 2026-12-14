@@ -1,0 +1,96 @@
+// Economy fixtures for the sandbox canvas (CONCEPT_ECONOMY.md). Pure
+// data — no network, no live queries (the sandbox isolation gate forbids
+// them). The currency descriptor mirrors the server's currencyPayload
+// shape; the wallet rows mirror the profile/post DTO keys the server
+// sends when the surface is on.
+
+export const ECONOMY_CURRENCY_FIXTURE = {
+  enabled: true,
+  names: {
+    ru_one: 'монета',
+    ru_few: 'монеты',
+    ru_many: 'монет',
+    en_one: 'coin',
+    en_other: 'coins',
+  },
+  symbol: '¤',
+  icon_emoji: '🪙',
+  icon_url: '',
+  icon_color: '',
+  show_in_posts: true,
+  show_in_members: true,
+  show_in_navbar: true,
+  balance_visibility: 'members',
+  starting_balance: 25,
+  max_transfer_amount: 0,
+  daily_transfer_limit: 0,
+  enable_transfers: true,
+  enable_shop: true,
+  enable_inventory: true,
+  enable_automation: true,
+  enable_awards: true,
+  forum_timezone: 'America/Toronto',
+};
+
+export const ECONOMY_WALLET_FIXTURE = {
+  balance: 1250,
+  earned_total: 3400,
+  held: 150,
+  available: 1100,
+};
+
+export const ECONOMY_LEDGER_FIXTURE = [
+  {
+    id: 'sbx-ledger-1',
+    type: 'grant',
+    status: 'completed',
+    currency_id: 'main',
+    amount: 150,
+    balance_after: 1250,
+    earned_after: 3400,
+    source: 'admin',
+    source_id: 'sbx-post-1',
+    reason: 'Event reward',
+    created: '2026-12-10T12:00:00.000Z',
+  },
+  {
+    id: 'sbx-ledger-2',
+    type: 'welcome',
+    status: 'completed',
+    currency_id: 'main',
+    amount: 25,
+    balance_after: 1100,
+    earned_after: 3250,
+    source: 'rule',
+    source_id: '',
+    reason: 'starting balance',
+    created: '2026-11-02T09:00:00.000Z',
+  },
+];
+
+export const ECONOMY_GOODS_FIXTURE = [
+  {
+    id: 'sbx-good-1',
+    title: { en: 'Golden Frame', ru: 'Золотая рамка' },
+    price: 500,
+    stock: 12,
+    kind: 'profile_field',
+  },
+  {
+    id: 'sbx-good-2',
+    title: { en: 'Lucky Charm', ru: 'Талисман удачи' },
+    price: 120,
+    stock: null,
+    kind: 'item',
+  },
+];
+
+export const ECONOMY_ITEMS_FIXTURE = [
+  { id: 'sbx-item-1', name: { en: 'Steel Sword', ru: 'Стальной меч' }, icon: '🗡️', rarity: 'rare', quantity: 1, equipped: true },
+  { id: 'sbx-item-2', name: { en: 'Health Potion', ru: 'Зелье здоровья' }, icon: '🧪', rarity: 'common', quantity: 4, equipped: false },
+];
+
+export const ECONOMY_AWARDS_FIXTURE = [
+  { id: 'sbx-award-1', title: { en: 'First Steps', ru: 'Первые шаги' }, icon: '🏅', secret: false, repeatable: false, count: 1 },
+  { id: 'sbx-award-2', title: { en: 'Night Owl', ru: 'Ночная сова' }, icon: '🦉', secret: true, repeatable: true, count: 3 },
+];

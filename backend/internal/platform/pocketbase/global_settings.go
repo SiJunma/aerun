@@ -155,6 +155,12 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"enableDice":           settings.EnableDice,
 		"enableReactions":      settings.EnableReactions,
 		"enableGameTopics":     settings.EnableGameTopics,
+		"enableEconomy":        settings.EnableEconomy,
+		// The currency descriptor every balance surface renders from
+		// (names/icons/toggles, economy phase 1). Public on purpose: the
+		// names and toggles are the forum's own presentation, and the
+		// BALANCES stay server-gated per reader.
+		"economyCurrency": currencyPayload(loadEconomySettings(app)),
 		// Global gate for the "(edited …)" mark: when false, the mark is
 		// hidden everywhere, whatever the topic's own setting says.
 		"showEditedNote":        settings.ShowEditedNote,
@@ -248,6 +254,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableDice             *bool           `json:"enableDice"`
 			EnableReactions        *bool           `json:"enableReactions"`
 			EnableGameTopics       *bool           `json:"enableGameTopics"`
+			EnableEconomy          *bool           `json:"enableEconomy"`
 			ShowEditedNote         *bool           `json:"showEditedNote"`
 			AllowGifAvatars        *bool           `json:"allowGifAvatars"`
 			AllowGifInPosts        *bool           `json:"allowGifInPosts"`
@@ -428,6 +435,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnableGameTopics != nil {
 				v := *body.EnableGameTopics
 				set("enableGameTopics", func() { record.Set("enable_game_topics", v) })
+			}
+			if body.EnableEconomy != nil {
+				v := *body.EnableEconomy
+				set("enableEconomy", func() { record.Set("enable_economy", v) })
 			}
 			if body.ShowEditedNote != nil {
 				v := *body.ShowEditedNote

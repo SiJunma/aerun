@@ -60,6 +60,19 @@ func draftPayload(app core.App, r *core.Record, reader profileFieldReader) map[s
 	if fields := authorCustomFieldsForReader(app, r.GetString("author_id"), reader); len(fields) > 0 {
 		payload["author_custom_fields"] = fields
 	}
+	// Draft–post parity (§13 п.9): the draft card shows the currency
+	// exactly like a published post when the posts surface is on. The
+	// draft is private to its author, so the reader IS the owner and
+	// the owner arm of visibility always lets it through; the value is
+	// the ACCOUNT wallet (§1), never a mask's.
+	if settings := loadEconomySettings(app); settings.Enabled && settings.ShowInPosts {
+		if author := r.GetString("author_id"); author != "" {
+			if rec, err := app.FindRecordById(usersCollectionName, author); err == nil && rec != nil && !isUserDeleted(rec) {
+				payload["economy_balance"] = rec.GetInt("economy_balance")
+				payload["economy_earned_total"] = rec.GetInt("economy_earned_total")
+			}
+		}
+	}
 	return payload
 }
 
@@ -238,7 +251,7 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to save draft", err)
 		}
 		return http.StatusOK, map[string]any{
-			"draft":      draftPayload(txApp, post, readerFromAccess(AccessFrom(e), e.Auth != nil)),
+			"draft":      draftPayload(txApp, post, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e))),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -266,7 +279,7 @@ func getDraftHandler(e *core.RequestEvent) error {
 	)
 	var payload any
 	if post != nil {
-		payload = draftPayload(e.App, post, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		payload = draftPayload(e.App, post, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"draft":      payload,
@@ -550,7 +563,7 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// re-render the fresh post with the account name and the mask appeared to
 		// vanish the moment the draft was published.
 		postOut := postPayload(post)
-		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
 		// Publishing turns a private row into forum content, so this is the first
 		// moment the answer needs the same per-reader redaction the list route

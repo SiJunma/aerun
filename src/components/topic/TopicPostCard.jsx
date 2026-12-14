@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins } from 'lucide-react';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Timestamp from '../common/Timestamp';
@@ -13,6 +13,7 @@ import { useReactions } from '../../contexts/ReactionsProvider';
 import { copyLink } from '../../utils/share';
 import { resolveField } from '../../utils/text';
 import ProfileFieldValue from '../common/ProfileFieldValue';
+import CurrencyAmount from '../common/CurrencyAmount';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -55,6 +56,7 @@ export const TopicPostCard = ({
   myVotes = {},
   editingChildren = null,
   onOpenDm,
+  onGrantEconomy,
   onOpenRepVote,
   onToggleReaction,
   enableReactions = true,
@@ -309,6 +311,24 @@ export const TopicPostCard = ({
                     </dt>
                     <dd>{reputation}</dd>
                   </div>
+
+                  {/* Economy (§3): the ACCOUNT wallet next to reputation —
+                      the server only sends the key when the posts surface
+                      is on AND this reader may see the balance, so an
+                      absent key renders nothing (never a fake zero).
+                      Mask posts show the owner's wallet (§1). */}
+                  {post.author?.economy_balance !== undefined && (
+                    <div className="post-author__meta-row post-author__meta-row--economy" data-economy-balance="">
+                      <dt className="post-author__meta-label">{t('economy.balance_label')}:</dt>
+                      <dd><CurrencyAmount amount={post.author.economy_balance} currency={settings?.economyCurrency} lang={lang} /></dd>
+                    </div>
+                  )}
+                  {post.author?.economy_earned_total !== undefined && (
+                    <div className="post-author__meta-row post-author__meta-row--economy" data-economy-earned="">
+                      <dt className="post-author__meta-label">{t('economy.earned_label')}:</dt>
+                      <dd><CurrencyAmount amount={post.author.economy_earned_total} currency={settings?.economyCurrency} lang={lang} /></dd>
+                    </div>
+                  )}
 
                   {/* Custom profile fields (§6): after reputation, in
                       sort order (the DTO object preserves the server's
@@ -622,6 +642,21 @@ export const TopicPostCard = ({
                   >
                     <Edit size={16} />
                     <span className="footer-link__label">{t('forum.edit_action')}</span>
+                  </button>
+                )}
+                {/* Economy grant from the post menu (§15.8 п.5): only with
+                    economy_grant, only while the feature is on, never on
+                    a draft or a guest post. The server re-checks all of
+                    it; this button is just the door. */}
+                {!isDraft && post.author?.user_id && settings?.enableEconomy && hasPermission?.(PERMISSIONS.ECONOMY_GRANT) && onGrantEconomy && (
+                  <button
+                    type="button"
+                    className="footer-link footer-link--economy footer-link--icon"
+                    onClick={() => onGrantEconomy?.(post)}
+                    data-economy-grant=""
+                  >
+                    <Coins size={16} />
+                    <span className="footer-link__label">{t('economy.post_grant_btn')}</span>
                   </button>
                 )}
 
