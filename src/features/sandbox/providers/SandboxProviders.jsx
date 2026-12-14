@@ -104,10 +104,16 @@ export const makeMockAuth = ({
   readMap = DEFAULT_READ_MAP,
   forumStats = DEFAULT_FORUM_STATS,
   activeUsers = DEFAULT_ACTIVE_USERS,
+  // S2 hide story: a per-story viewerPosts control may override the
+  // fixture post counter the PARSER reads for [hide=<n>] thresholds.
+  profileOverrides = null,
   onAction,
 } = {}) => {
   const settings = settingsInput || makeSettingsFixture('open');
-  const { user, profile } = buildMockActor({ role, status });
+  const { user, profile: baseProfile } = buildMockActor({ role, status });
+  const profile = baseProfile && profileOverrides
+    ? { ...baseProfile, ...profileOverrides }
+    : baseProfile;
 
   const noop = (name) => (...args) => {
     onAction?.(name, args);
@@ -273,6 +279,7 @@ const SandboxProviders = ({
   onSelectLang,
   settingsVariant = 'open',
   settingsOverrides = null,
+  profileOverrides = null,
   reactionsEnabled = true,
   onAction,
   children,
@@ -283,8 +290,8 @@ const SandboxProviders = ({
   );
 
   const authValue = useMemo(
-    () => makeMockAuth({ role, status, settings, onAction }),
-    [role, status, settings, onAction]
+    () => makeMockAuth({ role, status, settings, profileOverrides, onAction }),
+    [role, status, settings, profileOverrides, onAction]
   );
 
   const i18nValue = useMemo(() => ({

@@ -122,6 +122,14 @@ const SandboxPage = () => {
     ? canAccessSandboxCard(card, { hasPermission, PERMISSIONS })
     : true;
 
+  // S2: the bbcode/hide story's viewerPosts control drives the PARSER's
+  // [hide=<n>] threshold via a profile override — a story control, not a
+  // new global shell switch (brief S2).
+  const viewerPosts = Number(controlValues.viewerPosts);
+  const profileOverrides = activeStory.id === 'bbcode/hide' && Number.isFinite(viewerPosts)
+    ? { post_count: viewerPosts, posts_count: viewerPosts }
+    : null;
+
   return (
     <div className="asb-shell">
       <SandboxHeader
@@ -203,6 +211,7 @@ const SandboxPage = () => {
                 status={mockStatus}
                 lang={mockLang}
                 onSelectLang={setMockLang}
+                profileOverrides={profileOverrides}
                 onAction={handleSandboxAction}
               >
                 <SandboxStoryOutlet
