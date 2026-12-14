@@ -1,6 +1,15 @@
 # Native Theme Sandbox — план спринтов для агентов
 
 > **Статус:** актуализировано 2026-12-13 по живому коду ветки `main`.
+>
+> **Выполнено:** S0 — коммит `a8c3d6cc`, проверка и фиксы ядра — фаза A
+> брифа 2026-12-13 (`14a57783`, `34264b7a`: гейт изоляции
+> `scripts/check-sandbox-isolation.mjs`, истории монтируются без вложенного
+> Router — портал в iframe + `<MemoryRouter>` падал на react-router v7,
+> заменено на контексты локации/навигации); S1 — коммит `d80202e2` +
+> фаза A; S9 — коммит `a6339e7c` (право `edit_assigned_designs`,
+> `designs.assigned_user_id`, серверные гейты `requireCanMutateCustomDesign`,
+> признак `assigned_to_me`; CI backend run 235 success).
 > Предыдущая редакция писалась под Firestore и незавершённую темизацию и
 > supersede-ится этой целиком: Firestore в проекте нет, темизация
 > (спринты A–I) выполнена, план её лежит в
