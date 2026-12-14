@@ -29,7 +29,6 @@ export default defineConfig({
         assetFileNames: 'assets/[name]-[hash].[ext]',
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom'],
-          ui: ['react-bootstrap', 'bootstrap'],
           icons: ['lucide-react'],
         }
       }
