@@ -718,7 +718,11 @@ export default function BackupCloudTab() {
           <p className="ui-muted backups-header__desc">{t('admin.backups.cloud_desc')}</p>
         </div>
       </div>
-      {error && !loading ? <ErrorCard error={error} onRetry={refresh} /> : detail ? renderDetail() : renderList()}
+      {loading ? (
+        <ForumSpinner variant="block" labelKey="common.loading" />
+      ) : error ? (
+        <ErrorCard error={error} onRetry={refresh} />
+      ) : detail ? renderDetail() : renderList()}
       <ConfirmModal
         show={confirmState.show}
         title={confirmState.title}
