@@ -10,7 +10,7 @@ import {
 } from '../stories/atoms';
 import {
   NavbarStory, LayoutStory, MainPageStory, ForumStatsStory,
-  TopicRowStatesStory, PostCardStatesStory, ComposerStory,
+  TopicRowStatesStory, PostCardStatesStory, ComposerStory, MembersStory,
 } from '../stories/blocks';
 
 export const STORY_GROUPS = [
@@ -331,6 +331,36 @@ export const STORIES = [
       },
     ],
     render: ComposerStory,
+  },
+  {
+    id: 'forum-blocks/members',
+    group: 'forum_blocks',
+    titleKey: 'sandbox.story_block_members',
+    controls: [
+      {
+        key: 'membersView',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_members_view',
+        defaultValue: 'list',
+        options: [
+          { value: 'list', labelKey: 'forum.view_list' },
+          { value: 'cards', labelKey: 'forum.view_cards' },
+        ],
+      },
+      {
+        key: 'membersState',
+        type: 'select',
+        labelKey: 'sandbox.ctrl_members_state',
+        defaultValue: 'loaded',
+        options: [
+          { value: 'loaded', labelKey: 'sandbox.ctrl_members_loaded' },
+          { value: 'loading', labelKey: 'sandbox.ctrl_members_loading' },
+          { value: 'empty', labelKey: 'sandbox.ctrl_members_empty' },
+          { value: 'filtered-empty', labelKey: 'sandbox.ctrl_members_filtered_empty' },
+        ],
+      },
+    ],
+    render: MembersStory,
   },
 ];
 

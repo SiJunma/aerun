@@ -6,9 +6,14 @@ import MainPage from '../../../pages/MainPage';
 import TopicRow from '../../../components/common/TopicRow';
 import { TopicPostCard } from '../../../components/topic/TopicPostCard';
 import { TopicReplyComposer } from '../../../components/topic/TopicReplyComposer';
+import MembersToolbar from '../../../components/members/MembersToolbar';
+import MembersList from '../../../components/members/MembersList';
+import MemberItem from '../../../components/members/MemberItem';
+import Timestamp from '../../../components/common/Timestamp';
 import { CATEGORIES } from '../fixtures/categories';
 import { TOPICS } from '../fixtures/topics';
 import { POSTS } from '../fixtures/posts';
+import { MEMBER_FIXTURES, MEMBER_FIXTURE_ONLINE_IDS } from '../fixtures/members';
 import { USERS, CHARACTER_MASKS } from '../fixtures/users';
 
 const noop = () => {};
@@ -188,3 +193,91 @@ export const ComposerStory = (controlValues, env) => {
     />
   );
 };
+
+// ── Members board (M2) ─────────────────────────────────────────────────────
+// Real extracted MemberItem/MembersList/MembersToolbar inside the same
+// .members-page[data-view] shell the production page uses. Toolbar and
+// list callbacks are local/noop reports only: no fetch, no presence
+// subscription, no settings write. Dates/numbers reuse the page helper
+// semantics, while presence and the DM gate are derived from fixtures
+// and the mock viewer.
+const MembersBoardCard = ({ env, controlValues }) => {
+  const [viewMode, setViewMode] = React.useState(controlValues.membersView || 'list');
+  const [searchInput, setSearchInput] = React.useState('');
+  const [sortKey, setSortKey] = React.useState('last_seen-desc');
+  const [roleFilter, setRoleFilter] = React.useState('');
+  const stateMode = controlValues.membersState || 'loaded';
+  const showSkeletons = stateMode === 'loading';
+  const users = stateMode === 'empty' || stateMode === 'filtered-empty' ? [] : MEMBER_FIXTURES;
+  const hasActiveFilter = stateMode === 'filtered-empty' || Boolean(searchInput || roleFilter);
+  const rolePills = React.useMemo(() => {
+    const counts = {};
+    MEMBER_FIXTURES.forEach((user) => { counts[user.role] = (counts[user.role] || 0) + 1; });
+    const pills = (env.roles || [])
+      .filter((role) => role.id !== 'root' && counts[role.id] != null)
+      .map((role) => ({ id: role.id, label: role.name, count: counts[role.id] || 0 }));
+    return { total: MEMBER_FIXTURES.length, pills };
+  }, [env.roles]);
+  const report = (name) => (...args) => env.onAction?.(name, args);
+  const formatDate = (timestamp) => {
+    if (!timestamp) return '...';
+    return <Timestamp date={timestamp} />;
+  };
+  const formatNumber = (value) => (Number(value) || 0).toLocaleString(env.lang === 'ru' ? 'ru-RU' : 'en-US');
+  const lastSeenMs = (user) => Date.parse(user.last_seen) || Date.parse(user.created_at || user.created) || 0;
+  const canMessage = (user) => Boolean(
+    env.profile
+    && env.hasPermission?.(env.PERMISSIONS.USE_DIRECT_MESSAGES)
+    && env.profile.status !== 'pending'
+    && user.status !== 'banned'
+    && env.profile.id !== user.id,
+  );
+
+  React.useEffect(() => { setViewMode(controlValues.membersView || 'list'); }, [controlValues.membersView]);
+
+  return (
+    <main id="members-page" className="members-page" data-view={viewMode}>
+      <MembersToolbar
+        searchInput={searchInput}
+        onSearchInputChange={(value) => { setSearchInput(value); report('members.search')(value); }}
+        sortKey={sortKey}
+        onSortChange={(value) => { setSortKey(value); report('members.sort')(value); }}
+        isRefreshing={false}
+        onRefresh={report('members.refresh')}
+        viewMode={viewMode}
+        onViewModeChange={(mode) => { setViewMode(mode); report('members.view')(mode); }}
+        roleFilter={roleFilter}
+        rolePills={rolePills}
+        onRoleFilterChange={(roleId) => { setRoleFilter(roleId); report('members.role')(roleId); }}
+      />
+      <MembersList
+        loading={showSkeletons}
+        showSkeletons={showSkeletons}
+        users={users}
+        isEmptyBoard={!showSkeletons && users.length === 0}
+        hasActiveFilter={hasActiveFilter}
+        showGamePosts={Boolean(env.settings?.enableGameTopics)}
+        showReputation={Boolean(env.settings?.enableReputation)}
+        renderMember={(user) => (
+          <MemberItem
+            key={user.id}
+            user={user}
+            online={MEMBER_FIXTURE_ONLINE_IDS.has(user.id)}
+            lastSeenMs={lastSeenMs(user)}
+            showGamePosts={Boolean(env.settings?.enableGameTopics)}
+            showReputation={Boolean(env.settings?.enableReputation)}
+            canMessage={canMessage(user)}
+            formatDate={formatDate}
+            formatLastSeen={formatDate}
+            formatNumber={formatNumber}
+          />
+        )}
+        onResetFilters={() => { setSearchInput(''); setRoleFilter(''); report('members.resetFilters')(); }}
+      />
+    </main>
+  );
+};
+
+export const MembersStory = (controlValues, env) => (
+  <MembersBoardCard env={env} controlValues={controlValues} />
+);
