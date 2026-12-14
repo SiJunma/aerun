@@ -22,6 +22,8 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 const uiCss = read('../src/styles/ui.css');
 const designsTab = read('../src/components/admin/DesignsTab.jsx');
 const membersPage = read('../src/pages/MembersPage.jsx');
+const memberItem = read('../src/components/members/MemberItem.jsx');
+const membersList = read('../src/components/members/MembersList.jsx');
 const profileHeaderActions = read('../src/components/profile/preview/ProfileHeaderActions.jsx');
 const dashboardHeader = read('../src/components/profile/dashboard/ProfileDashboardHeader.jsx');
 const recentVisits = read('../src/components/admin/RecentVisitsTable.jsx');
@@ -42,8 +44,11 @@ check('outlined hover fills with the secondary colour', /\.ui-btn--outlined:hove
 check('DesignsTab back button is outlined', /ui-btn--outlined"[^>]*onClick=\{handleCloseDetail\}/.test(designsTab));
 check('DesignsTab import button is outlined', /ui-btn--outlined"[^>]*onClick=\{\(\) => importInputRef/.test(designsTab));
 check('DesignsTab try-row buttons are outlined', designsTab.includes('onClick={() => handlePreview(editingTarget.id)}') && designsTab.includes('onClick={handleSetAsMyTheme}') && designsTab.includes('onClick={handleSetAsForumDefault}') && designsTab.split('ui-btn--outlined').length - 1 >= 6);
-check('member card view-profile is outlined', membersPage.includes('className="ui-btn ui-btn--outlined"'));
-check('members reset-filters is outlined', membersPage.includes('onClick={handleResetFilters}') && membersPage.includes('ui-btn--outlined'));
+check('member card view-profile is outlined', memberItem.includes('className="ui-btn ui-btn--outlined"'));
+// M1 extraction: the empty-state button lives in MembersList now. Keep the
+// same two-link contract — the page supplies handleResetFilters, and the
+// list binds that callback to the outlined reset button.
+check('members reset-filters is outlined', membersPage.includes('onResetFilters={handleResetFilters}') && membersList.includes('onClick={onResetFilters}') && membersList.includes('ui-btn--outlined'));
 check('profile header actions are outlined', profileHeaderActions.split('ui-btn--outlined').length - 1 >= 2);
 check('dashboard header back is outlined', dashboardHeader.includes('ui-btn--outlined'));
 check('visits filter pills are outlined', recentVisits.includes('ui-btn--outlined') && visitsTab.includes('ui-btn--outlined'));

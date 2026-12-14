@@ -866,8 +866,10 @@ console.log('OK  forum read contract: "override off" is stored as the live inher
 // list did not change".
 {
   const membersPage = read('../src/pages/MembersPage.jsx');
+  const membersToolbar = read('../src/components/members/MembersToolbar.jsx');
   const membersApi = stripComments(resources);
   const membersUi = stripComments(membersPage);
+  const membersToolbarUi = stripComments(membersToolbar);
 
   // 1. The handler bumps the nonce that the loader effect depends on. There is
   //    no subscription to hand over a loader: the board is read one page at a
@@ -884,11 +886,20 @@ console.log('OK  forum read contract: "override off" is stored as the live inher
     'the loader effect must depend on the refresh nonce, or the button cannot re-read the page'
   );
 
-  // 2. A control is bound to that handler.
+  // 2. A control is bound to that handler. M1 extraction moved the button
+  //    into MembersToolbar, but the contract is the same two links: the page
+  //    must pass its handler down, and the toolbar must bind that callback to
+  //    the refresh control. Checking only one file would let either half of
+  //    the wiring silently disappear.
   assert.match(
     membersUi,
-    /onClick=\{handleRefresh\}/,
-    'MembersPage must bind a control to handleRefresh — otherwise the handler is written and never called'
+    /onRefresh=\{handleRefresh\}/,
+    'MembersPage must pass handleRefresh to MembersToolbar — otherwise the refresh handler is written and never called'
+  );
+  assert.match(
+    membersToolbarUi,
+    /onClick=\{onRefresh\}/,
+    'MembersToolbar must bind its refresh control to onRefresh — otherwise the page handler is written and never called'
   );
 
   // 3. The subscription is no longer the way to re-read. The loader is the
@@ -927,8 +938,12 @@ console.log('OK  forum read contract: "override off" is stored as the live inher
   const REFRESH_KEYS = ['refresh_members', 'members_refreshed'];
 
   for (const key of REFRESH_KEYS) {
+    // `members_refreshed` is reported by the page handler; the toolbar owns
+    // the visible `refresh_members` tooltip/aria label after M1. The same
+    // localisation rule applies across that component boundary.
+    const refreshedUi = key === 'members_refreshed' ? membersUi : `${membersUi}\n${membersToolbarUi}`;
     assert.match(
-      membersUi,
+      refreshedUi,
       new RegExp("t\\('forum\\." + key + "'\\)"),
       'the refresh must render "forum.' + key + '" through t(), not an inline ternary'
     );
