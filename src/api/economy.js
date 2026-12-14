@@ -160,3 +160,53 @@ export const updateAdminGood = ({ id, ...form }) =>
 
 export const createShopCategory = (form) =>
   sendApi('/api/aerun/admin/shop/categories', { method: 'POST', ...withKey(form) });
+
+// --- Inventory (phase 4) ---------------------------------------------------
+
+export const fetchMyInventory = () => sendApi('/api/aerun/me/economy/inventory');
+
+export const fetchUserInventory = (userId) =>
+  sendApi(`/api/aerun/users/${userId}/economy/inventory`);
+
+export const fetchRarityTiers = () => sendApi('/api/aerun/economy/rarity-tiers');
+
+export const giftItem = ({ itemId, recipientId, quantity = 1, message = '' }) =>
+  sendApi(`/api/aerun/me/economy/items/${itemId}/gift`, {
+    method: 'POST',
+    ...withKey({ recipient_id: recipientId, quantity, message }),
+  });
+
+export const equipItem = (itemId) =>
+  sendApi(`/api/aerun/me/economy/items/${itemId}/equip`, {
+    method: 'POST',
+    ...withKey({}),
+  });
+
+export const unequipItem = (itemId) =>
+  sendApi(`/api/aerun/me/economy/items/${itemId}/unequip`, {
+    method: 'POST',
+    ...withKey({}),
+  });
+
+export const setShowEquippedInPosts = (show) =>
+  sendApi('/api/aerun/me/economy/show-equipped', {
+    method: 'POST',
+    ...withKey({ show }),
+  });
+
+export const fetchAdminItemDefs = () => sendApi('/api/aerun/admin/economy/items');
+
+export const createItemDef = (form) =>
+  sendApi('/api/aerun/admin/economy/items', { method: 'POST', ...withKey(form) });
+
+export const updateItemDef = ({ id, ...form }) =>
+  sendApi(`/api/aerun/admin/economy/items/${id}`, { method: 'PATCH', ...withKey(form) });
+
+export const adminGrantItem = ({ userId, itemDefId, quantity = 1 }) =>
+  sendApi('/api/aerun/admin/economy/items/grant', {
+    method: 'POST',
+    ...withKey({ user_id: userId, item_def_id: itemDefId, quantity }),
+  });
+
+export const createRarityTier = (form) =>
+  sendApi('/api/aerun/admin/economy/rarity-tiers', { method: 'POST', ...withKey(form) });

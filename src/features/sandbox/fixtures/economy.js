@@ -86,8 +86,53 @@ export const ECONOMY_GOODS_FIXTURE = [
 ];
 
 export const ECONOMY_ITEMS_FIXTURE = [
-  { id: 'sbx-item-1', name: { en: 'Steel Sword', ru: 'Стальной меч' }, icon: '🗡️', rarity: 'rare', quantity: 1, equipped: true },
-  { id: 'sbx-item-2', name: { en: 'Health Potion', ru: 'Зелье здоровья' }, icon: '🧪', rarity: 'common', quantity: 4, equipped: false },
+  {
+    id: 'sbx-item-1',
+    item_def_id: 'sbx-def-sword',
+    quantity: 1,
+    serial: 'sbx-def-sword-sbx-item-1',
+    origin: 'shop',
+    equipped_slot: 'hand',
+    created: '2026-12-01T10:00:00.000Z',
+    def: {
+      id: 'sbx-def-sword',
+      name: { en: 'Steel Sword', ru: 'Стальной меч' },
+      description: { en: 'A trusty blade.', ru: 'Надёжный клинок.' },
+      icon: '🗡️',
+      rarity_tier: 'rare',
+      stackable: false,
+      can_gift: true,
+      tradeable: false,
+      sellable_back: true,
+      destructible: true,
+      account_bound: false,
+      equip_slot: 'hand',
+      enabled: true,
+    },
+  },
+  {
+    id: 'sbx-item-2',
+    item_def_id: 'sbx-def-potion',
+    quantity: 4,
+    serial: '',
+    origin: 'admin',
+    equipped_slot: '',
+    created: '2026-12-02T10:00:00.000Z',
+    def: {
+      id: 'sbx-def-potion',
+      name: { en: 'Health Potion', ru: 'Зелье здоровья' },
+      icon: '🧪',
+      rarity_tier: 'common',
+      stackable: true,
+      can_gift: true,
+      tradeable: false,
+      sellable_back: false,
+      destructible: true,
+      account_bound: false,
+      equip_slot: '',
+      enabled: true,
+    },
+  },
 ];
 
 export const ECONOMY_AWARDS_FIXTURE = [

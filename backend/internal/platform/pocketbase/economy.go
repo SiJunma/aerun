@@ -494,6 +494,54 @@ func attachAuthorEconomy(app core.App, displays map[string]authorDisplay, reader
 	}
 }
 
+// attachAuthorEquipment fills each display's equipped inventory for the
+// post card (phase 4, §7): ONLY for authors who opted into showing
+// equipped items in posts. One query over items for the whole page plus
+// one batched definitions lookup — never per author. Deleted accounts
+// and a disabled inventory contribute nothing.
+func attachAuthorEquipment(app core.App, displays map[string]authorDisplay) {
+	if len(displays) == 0 {
+		return
+	}
+	settings := loadEconomySettings(app)
+	if !settings.Enabled || !settings.EnableInventory {
+		return
+	}
+	eligible := make([]string, 0, len(displays))
+	for userID, display := range displays {
+		if display.IsDeleted {
+			continue
+		}
+		if showEquippedInPosts(app, userID) {
+			eligible = append(eligible, userID)
+		}
+	}
+	if len(eligible) == 0 {
+		return
+	}
+	inArgs := make([]any, len(eligible))
+	for i, id := range eligible {
+		inArgs[i] = id
+	}
+	var rows []*core.Record
+	if err := app.RecordQuery(economyItemsCollection).
+		AndWhere(dbx.In("owner_id", inArgs...)).
+		AndWhere(dbx.HashExp{"destroyed": false}).
+		OrderBy("created ASC", "id ASC").All(&rows); err != nil {
+		return
+	}
+	defs := itemDefsOf(app, rows)
+	for _, row := range rows {
+		if row.GetString("equipped_slot") == "" {
+			continue
+		}
+		userID := row.GetString("owner_id")
+		display := displays[userID]
+		display.EquippedItems = append(display.EquippedItems, itemPayload(row, defs[row.GetString("item_def_id")]))
+		displays[userID] = display
+	}
+}
+
 // welcomeGrant mints the configured starting balance for one new account
 // (§3). It is called from the registration transaction and from profile
 // reads for accounts that predate the feature's first activation, and is
@@ -639,6 +687,19 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.PATCH("/admin/shop/goods/{id}", updateGoodHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.POST("/admin/shop/categories", createShopCategoryHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.POST("/admin/shop/orders/{id}/refund", refundOrderHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	// Phase 4: inventory (item definitions, tiers, gifts, equipment).
+	group.GET("/me/economy/inventory", myInventoryHandler)
+	group.GET("/users/{id}/economy/inventory", userInventoryHandler).BindFunc(requireAdmitted)
+	group.GET("/economy/rarity-tiers", listRarityTiersHandler).BindFunc(requireAdmitted)
+	group.POST("/me/economy/items/{id}/gift", giftItemHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/economy/items/{id}/equip", equipItemHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/economy/items/{id}/unequip", unequipItemHandler).BindFunc(enforceIdempotency)
+	group.POST("/me/economy/show-equipped", setShowEquippedHandler).BindFunc(enforceIdempotency)
+	group.GET("/admin/economy/items", listItemDefsAdminHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.POST("/admin/economy/items", createItemDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/economy/items/{id}", updateItemDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/items/grant", adminGrantItemHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/rarity-tiers", createRarityTierHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 }
 
 // ---- Phase 1 handlers ----------------------------------------------------

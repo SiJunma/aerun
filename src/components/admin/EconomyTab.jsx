@@ -16,6 +16,11 @@ import {
   bulkWelcomePreview,
   bulkWelcomeGrant,
   reverseLedgerRow,
+  fetchAdminItemDefs,
+  createItemDef,
+  updateItemDef,
+  adminGrantItem,
+  fetchRarityTiers,
 } from '../../api/economy';
 import ForumPagination from '../common/ForumPagination';
 import { pbUrl, pb } from '../../api/pocketbase';
@@ -50,6 +55,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [goods, setGoods] = useState([]);
   const [goodForm, setGoodForm] = useState(null);
+  const [itemDefs, setItemDefs] = useState([]);
+  const [itemForm, setItemForm] = useState(null);
+  const [rarityTiers, setRarityTiers] = useState([]);
+  const [grantItemForm, setGrantItemForm] = useState({ userId: '', itemDefId: '', quantity: 1 });
 
   const loadSettings = useCallback(async () => {
     try {
@@ -163,8 +172,66 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     }
   };
 
+  const loadItemDefs = useCallback(async () => {
+    try {
+      const [defs, tiers] = await Promise.all([fetchAdminItemDefs(), fetchRarityTiers()]);
+      setItemDefs(defs?.items || []);
+      setRarityTiers(tiers?.items || []);
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submitItemDef = async () => {
+    if (!itemForm) return;
+    const payload = {
+      name: { en: itemForm.nameEn, ru: itemForm.nameRu },
+      description: { en: itemForm.descEn, ru: itemForm.descRu },
+      icon: itemForm.icon || '',
+      image_url: itemForm.imageUrl || '',
+      rarity_tier: itemForm.rarityTier || '',
+      stackable: Boolean(itemForm.stackable),
+      can_gift: Boolean(itemForm.canGift),
+      tradeable: Boolean(itemForm.tradeable),
+      sellable_back: Boolean(itemForm.sellableBack),
+      destructible: Boolean(itemForm.destructible),
+      account_bound: Boolean(itemForm.accountBound),
+      equip_slot: itemForm.equipSlot || '',
+      enabled: itemForm.enabled !== false,
+      sort_order: Number(itemForm.sortOrder) || 0,
+    };
+    try {
+      if (itemForm.id) {
+        await updateItemDef({ id: itemForm.id, ...payload });
+      } else {
+        await createItemDef(payload);
+      }
+      showToast(t('admin.economy_settings.toast_saved'), 'success');
+      setItemForm(null);
+      loadItemDefs();
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    }
+  };
+
+  const submitGrantItem = async () => {
+    if (!grantItemForm.userId.trim() || !grantItemForm.itemDefId) return;
+    try {
+      await adminGrantItem({
+        userId: grantItemForm.userId.trim(),
+        itemDefId: grantItemForm.itemDefId,
+        quantity: Number(grantItemForm.quantity) || 1,
+      });
+      showToast(t('economy.grant_success'), 'success');
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+  };
+
   useEffect(() => {
     if (subTab === 'shop') loadGoods();
+    if (subTab === 'items') loadItemDefs();
     if (subTab === 'requests') loadRequests();
     if (subTab === 'ledger') loadLedger(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,6 +336,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
 
   if (subTab === 'shop') {
     return renderShop();
+  }
+
+  if (subTab === 'items') {
+    return renderItems();
   }
 
   if (subTab === 'requests') {
@@ -586,6 +657,136 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">
                   {t('admin.economy_settings.shop_admin_create')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderItems() {
+    const f = itemForm || {};
+    const set = (key) => (e) =>
+      setItemForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    const flags = [
+      ['stackable', 'economy.item_stackable'],
+      ['canGift', 'can_gift'],
+      ['tradeable', 'tradeable'],
+      ['sellableBack', 'sellable_back'],
+      ['destructible', 'destructible'],
+      ['accountBound', 'account_bound'],
+      ['enabled', 'enabled'],
+    ];
+    return (
+      <div className="admin-tab" data-tab="economy">
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_items')}</h3>
+            <p className="ui-muted">{t('economy.inventory_title')}</p>
+            {itemDefs.length === 0 ? (
+              <p className="ui-muted">{t('economy.inventory_empty')}</p>
+            ) : (
+              <ul className="ui-stack ui-stack--xs">
+                {itemDefs.map((d) => (
+                  <li key={d.id} data-item-def-row="" className="ui-actions">
+                    <span>
+                      {d.icon ? `${d.icon} ` : ''}
+                      {d.name?.en || d.name?.ru || d.id} · {d.rarity_tier || '—'} ·{' '}
+                      {d.stackable ? t('economy.item_stackable') : t('economy.item_unique')}
+                      {d.enabled ? '' : ' · disabled'}
+                    </span>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() =>
+                        setItemForm({
+                          id: d.id,
+                          nameEn: d.name?.en || '',
+                          nameRu: d.name?.ru || '',
+                          descEn: d.description?.en || '',
+                          descRu: d.description?.ru || '',
+                          icon: d.icon || '',
+                          imageUrl: d.image_url || '',
+                          rarityTier: d.rarity_tier || '',
+                          stackable: Boolean(d.stackable),
+                          canGift: Boolean(d.can_gift),
+                          tradeable: Boolean(d.tradeable),
+                          sellableBack: Boolean(d.sellable_back),
+                          destructible: Boolean(d.destructible),
+                          accountBound: Boolean(d.account_bound),
+                          equipSlot: d.equip_slot || '',
+                          enabled: Boolean(d.enabled),
+                          sortOrder: d.sort_order ?? 0,
+                        })
+                      }
+                    >
+                      {t('admin.economy_settings.shop_admin_create')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h4 className="ui-subtitle">{t('admin.economy_settings.shop_admin_create')}</h4>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitItemDef(); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="item-name-en">Name (EN)</label>
+                <input id="item-name-en" className="ui-form__control" value={f.nameEn || ''} onChange={set('nameEn')} required />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="item-name-ru">Name (RU)</label>
+                <input id="item-name-ru" className="ui-form__control" value={f.nameRu || ''} onChange={set('nameRu')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="item-rarity">{t('economy.inventory_rarity')}</label>
+                <select id="item-rarity" className="ui-form__select" value={f.rarityTier || ''} onChange={set('rarityTier')}>
+                  <option value="">—</option>
+                  {rarityTiers.map((tier) => (
+                    <option key={tier.id} value={tier.key}>{tier.key}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="item-icon">Icon</label>
+                <input id="item-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="item-slot">equip_slot</label>
+                <input id="item-slot" className="ui-form__control" value={f.equipSlot || ''} onChange={set('equipSlot')} />
+              </div>
+              {flags.map(([key, label]) => (
+                <div className="ui-form__group" key={key}>
+                  <label className="ui-switch" htmlFor={`item-${key}`}>
+                    <input type="checkbox" id={`item-${key}`} className="ui-switch__input" checked={Boolean(f[key])} onChange={set(key)} />
+                    {label}
+                  </label>
+                </div>
+              ))}
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">
+                  {t('admin.economy_settings.shop_admin_create')}
+                </button>
+              </div>
+            </form>
+            <h4 className="ui-subtitle">{t('economy.inventory_gift')}</h4>
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitGrantItem(); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="grant-item-user">{t('economy.inventory_gift_to')}</label>
+                <input id="grant-item-user" className="ui-form__control" value={grantItemForm.userId} onChange={(e) => setGrantItemForm({ ...grantItemForm, userId: e.target.value })} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="grant-item-def">{t('economy.item_title')}</label>
+                <select id="grant-item-def" className="ui-form__select" value={grantItemForm.itemDefId} onChange={(e) => setGrantItemForm({ ...grantItemForm, itemDefId: e.target.value })}>
+                  <option value="">—</option>
+                  {itemDefs.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name?.en || d.name?.ru || d.id}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantItemForm.userId.trim() || !grantItemForm.itemDefId}>
+                  {t('economy.inventory_gift')}
                 </button>
               </div>
             </form>

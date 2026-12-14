@@ -62,6 +62,12 @@ type authorDisplay struct {
 	EconomyBalance int
 	EconomyEarned  int
 	EconomyVisible bool
+	// EquippedItems carries the account's equipped inventory instances
+	// (phase 4) for post cards — filled by attachAuthorEquipment ONLY
+	// when the owner opted into showing them in posts. A nil slice means
+	// "nothing to show" (the DTO omits the key). Profile pages always
+	// include the equipped set regardless of this opt-in.
+	EquippedItems []map[string]any
 }
 
 // loadAuthorDisplays resolves the display projection for every id in userIDs.
@@ -481,6 +487,12 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 		dto["economy_balance"] = display.EconomyBalance
 		dto["economy_earned_total"] = display.EconomyEarned
 	}
+	// Equipped inventory (phase 4): rides the same DTO, but only when the
+	// owner opted into showing equipped items in posts (§7). The mask
+	// swap below does not touch it — equipment belongs to the account.
+	if !display.IsDeleted && len(display.EquippedItems) > 0 {
+		dto["equipped_items"] = display.EquippedItems
+	}
 
 	// THE MASK IS BAKED, SO IT STILL RENDERS.
 	//
@@ -518,6 +530,7 @@ func decoratePostAuthors(app core.App, payloads []map[string]any, reader profile
 	displays := loadAuthorDisplays(app, collectAuthorIDs(payloads, "author_id"))
 	attachAuthorCustomFields(app, displays, reader)
 	attachAuthorEconomy(app, displays, reader)
+	attachAuthorEquipment(app, displays)
 	masks := loadCharacterDisplays(app, collectCharacterIDs(payloads, ""))
 	for _, payload := range payloads {
 		decoratePostAuthor(app, payload, displays, masks)

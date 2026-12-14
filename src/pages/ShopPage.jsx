@@ -3,7 +3,7 @@ import { ShoppingBag } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { useToast } from '../contexts/ToastProvider';
-import { fetchShopGoods, buyGood } from '../api/economy';
+import { fetchShopGoods, buyGood, fetchMyOrders, sellBackGood } from '../api/economy';
 import { resolveField } from '../utils/text';
 import CurrencyAmount from '../components/common/CurrencyAmount';
 import ErrorCard from '../components/common/ErrorCard';
@@ -20,6 +20,7 @@ const ShopPage = () => {
   const { user, settings } = useAuth();
   const { showToast } = useToast();
   const [items, setItems] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState('');
@@ -30,6 +31,14 @@ const ShopPage = () => {
     try {
       const res = await fetchShopGoods();
       setItems(res?.items || []);
+      if (user) {
+        try {
+          const ord = await fetchMyOrders();
+          setOrders(ord?.items || []);
+        } catch {
+          setOrders([]);
+        }
+      }
     } catch (err) {
       setError(err);
     } finally {
@@ -37,7 +46,24 @@ const ShopPage = () => {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [user]);
+
+  const sellBack = async (good) => {
+    const order = orders.find(
+      (o) => o.good_id === good.id && o.status === 'completed' && o.recipient_id === user?.uid,
+    );
+    if (!order) return;
+    setBusyId(good.id);
+    try {
+      await sellBackGood({ orderId: order.id });
+      showToast(t('economy.grant_success'), 'success');
+      await load();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    } finally {
+      setBusyId('');
+    }
+  };
 
   const buy = async (good, gift = false) => {
     if (!user) {
@@ -123,8 +149,15 @@ const ShopPage = () => {
                 >
                   {t('economy.buy_gift_btn')}
                 </button>
-                {good.sellback_price > 0 && (
-                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled>
+                {good.sellback_price > 0 && orders.some(
+                  (o) => o.good_id === good.id && o.status === 'completed' && o.recipient_id === user?.uid,
+                ) && (
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost ui-btn--sm"
+                    disabled={busyId === good.id}
+                    onClick={() => sellBack(good)}
+                  >
                     {t('economy.sell_back_btn')}
                   </button>
                 )}

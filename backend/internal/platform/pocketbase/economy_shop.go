@@ -549,6 +549,12 @@ func buyGoodHandler(e *core.RequestEvent) error {
 		recipientID := strings.TrimSpace(form.RecipientID)
 		if recipientID == "" {
 			recipientID = e.Auth.Id
+		} else if _, err := txApp.FindRecordById(usersCollectionName, recipientID); err != nil {
+			// The shop UI asks for a nickname; the API takes an account
+			// id. Resolve the nickname here so the gift door works.
+			if resolved := resolveAccountByNickname(txApp, recipientID); resolved != "" {
+				recipientID = resolved
+			}
 		}
 		recipient, err := txApp.FindRecordById(usersCollectionName, recipientID)
 		if err != nil || recipient == nil || isUserDeleted(recipient) {

@@ -345,6 +345,7 @@ export const TopicPostCard = ({
                     .filter((field) => field?.value)
                     .map((field) => {
                       const label = resolveField(field.label, lang) || field.key;
+
                       return (
                         <div
                           key={field.key}
@@ -358,6 +359,25 @@ export const TopicPostCard = ({
                         </div>
                       );
                     })}
+
+                  {/* Equipped inventory (§7, phase 4): the server sends
+                      equipped_items ONLY when the author opted into
+                      showing them in posts — an absent key renders
+                      nothing, exactly like a hidden balance. */}
+                  {Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="post-author__meta-row post-author__meta-row--equipped"
+                      data-equipped-item=""
+                    >
+                      <dt className="post-author__meta-label">{resolveField(item.def?.name, lang) || item.item_def_id}:</dt>
+                      <dd>
+                        {item.def?.icon ? `${item.def.icon} ` : ''}
+                        {item.def?.rarity_tier || ''}
+                        {item.quantity > 1 ? ` ×${item.quantity}` : ''}
+                      </dd>
+                    </div>
+                  ))}
                 </dl>
 
                 {/* Mobile: icon-only stats */}
