@@ -13,7 +13,7 @@ function walk(dir) {
   for (const e of readdirSync(dir)) {
     const p = join(dir, e);
     if (statSync(p).isDirectory()) out.push(...walk(p));
-    else if (/\.jsx?$/.test(e) && !p.includes('legacy_backup')) out.push(p);
+    else if (/\.jsx?$/.test(e)) out.push(p);
   }
   return out;
 }

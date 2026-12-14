@@ -145,6 +145,21 @@ export const buildBbcodePosts = (lang = 'ru') => {
       content: [
         '[table=auto,100%,#8a6d2f][tr][td width=40%][b]' + t({ en: 'Watch', ru: 'Караул' }) + '[/b][/td][td bgcolor=#22304a]' + t({ en: 'Gate', ru: 'Ворота' }) + '[/td][/tr][tr][td]' + t({ en: 'Midnight', ru: 'Полночь' }) + '[/td][td]' + t({ en: 'Closed', ru: 'Закрыто' }) + '[/td][/tr][/table]',
         '[table=noborders][tr][td]' + t({ en: 'Left cell', ru: 'Левая ячейка' }) + '[/td][td]' + t({ en: 'Right cell', ru: 'Правая ячейка' }) + '[/td][/tr][/table]',
+        // Bootstrap-era table classes in [html] (Sprint J parity pin):
+        // the owner hand-writes responsive tables with
+        // `table table-striped table-bordered table-hover` inside a
+        // `table-responsive` wrapper, plus the compact `table-sm`
+        // variant. The class attribute survives the sanitiser
+        // (BBCode.jsx ALLOWED_ATTRS), so these classes are styled by the
+        // project's own .bbcode-content rules (index.css) since
+        // Bootstrap left.
+        '[html]<div class="table-responsive"><table class="table table-striped table-bordered table-hover">' +
+        '<thead><tr><th>' + t({ en: 'Watch', ru: 'Караул' }) + '</th><th>' + t({ en: 'Gate', ru: 'Ворота' }) + '</th></tr></thead>' +
+        '<tbody><tr><td>' + t({ en: 'Midnight', ru: 'Полночь' }) + '</td><td>' + t({ en: 'Closed', ru: 'Закрыто' }) + '</td></tr>' +
+        '<tr><td>' + t({ en: 'Dawn', ru: 'Рассвет' }) + '</td><td>' + t({ en: 'Open', ru: 'Открыто' }) + '</td></tr></tbody></table></div>' +
+        '<div class="table-responsive"><table class="table table-sm"><tbody><tr><td>' +
+        t({ en: 'Compact row', ru: 'Компактная строка' }) + '</td><td>' + t({ en: 'Note', ru: 'Заметка' }) +
+        '</td></tr></tbody></table></div>[/html]',
       ].join('\n'),
     }),
 

@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 
 /**
  * Reusable Skeleton component for loading states.
@@ -7,6 +6,12 @@ import PropTypes from 'prop-types';
  *
  * `count` renders that many identical strips (e.g. a two-line text block);
  * a single strip is the default and renders exactly as before.
+ *
+ * PropTypes lived in the removed `prop-types` package (it arrived
+ * transitively through react-bootstrap; Sprint J) — the shapes are
+ * documented in the JSDoc below instead:
+ * width/height: string|number, variant: 'text'|'circle'|'rect'|
+ * 'badge'|'avatar', className: string, style: object, count: number.
  */
 const Skeleton = ({ width, height, variant, className = '', style = {}, count = 1 }) => {
   const baseClass = 'skeleton';
@@ -31,15 +36,6 @@ const Skeleton = ({ width, height, variant, className = '', style = {}, count = 
       ))}
     </>
   );
-};
-
-Skeleton.propTypes = {
-  width: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  height: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  variant: PropTypes.oneOf(['text', 'circle', 'rect', 'badge', 'avatar']),
-  className: PropTypes.string,
-  style: PropTypes.object,
-  count: PropTypes.number
 };
 
 export default Skeleton;

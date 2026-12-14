@@ -38,21 +38,17 @@ const groupOf = (name) => name.replace(/^--/, '').split('-')[0] || 'misc';
 // theme file actually uses (theme-variables.css writes its theme blocks
 // without the `body` qualifier).
 //
-// Scope: the theme-running sheet only. src/index.css ALSO declares a
-// subset of theme tokens under the same [data-theme=…] selectors (legacy
-// Bootstrap-era defaults) — counting every cloned sheet inflated the
-// panel to 496 against theme-variables.css's 471 unique body+dark
-// tokens (measured on the stand), so only the sheet identified as
-// theme-variables.css counts (dev: data-vite-dev-id attribute; the card
-// sheet #custom-design-style always counts too — its tokens are card
-// tokens the designer may have invented). That is still fully extracted
-// from the canvas tables — no hand-kept registry.
+// Scope: the theme-running sheet only (dev: data-vite-dev-id attribute;
+// the card sheet #custom-design-style always counts too — its tokens are
+// card tokens the designer may have invented). That is still fully
+// extracted from the canvas tables — no hand-kept registry. Since
+// Sprint J the base tokens live ONLY in theme-variables.css (the
+// index.css duplicates are gone), so dev and prod counts agree.
 //
 // Prod caveat: Vite bundles all CSS into shared assets, so no sheet
 // carries the theme-variables identity there. When nothing matches, we
-// fall back to every sheet (values stay correct via getComputedStyle;
-// the count then also includes the index.css legacy subset). Cross-origin
-// sheets throw on access: count them, never fail silently.
+// fall back to every sheet (values stay correct via getComputedStyle).
+// Cross-origin sheets throw on access: count them, never fail silently.
 const extractTokens = (doc) => {
   const names = new Set();
   let skipped = 0;

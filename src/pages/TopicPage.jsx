@@ -1650,8 +1650,7 @@ export default function TopicPage() {
   // gone: /api/aerun/users/{uid} no longer fires once per author on every
   // page load.
 
-  // 15. Mark topic as read when posts are displayed (legacy monolith parity,
-  // legacy_backup 633-654).
+  // 15. Mark topic as read when posts are displayed.
   //
   // The read cursor is PINNED to the id of the last post this screen rendered:
   // a reply that lands after the load (live update or a race) must stay
@@ -1709,15 +1708,14 @@ export default function TopicPage() {
     loadPostsRef.current();
   }, [id, hasTopic, topicNotFound, topicRestricted, currentPage]);
 
-  // 16b. Live updates from OTHER readers (legacy monolith parity).
+  // 16b. Live updates from OTHER readers.
   //
   // The stats loop (subscribeToTopicStats: realtime nudge + 15s fallback)
   // keeps `topic` fresh, but freshness alone renders nothing: THIS is the
-  // consumer the poll exists for. The monolith's "Load posts whenever topic
-  // id or page changes" effect (legacy_backup 572-631) reloaded the page the
-  // moment the freshness key moved — another member posted, a post was
-  // deleted — and the hook decomposition lost it, freezing every reader on
-  // the posts they opened with.
+  // consumer the poll exists for. When the freshness key moves —
+  // another member posted, a post was deleted — this effect reloads
+  // the page so readers are never frozen on the posts they opened
+  // with.
   //
   // The key is deliberately ONLY the freshness fields (last_post_id,
   // posts_count): an optimistic submitReply bumps posts_count WITHOUT
