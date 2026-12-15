@@ -684,6 +684,10 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// Forum-wide totals for the stats panel. Counted on read rather than cached —
 	// see listForumStatsHandler.
 	group.GET("/forum-stats", listForumStatsHandler).BindFunc(requireAdmitted)
+	// Full-text search (PLAN_SEARCH_PAGE_SPRINTS.md). Public like the topic
+	// lists (guests included); the handler scopes every query through
+	// canViewCategory/canViewTopic itself, so no permission gate lives here.
+	group.GET("/search", searchHandler).BindFunc(requireAdmitted)
 	group.POST("/categories", createCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.PATCH("/categories/{id}", updateCategoryHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)
 	group.POST("/categories/{id}/make-game-topics", makeCategoryTopicsGameHandler).BindFunc(RequirePermission(auth.PermManageCategories)).BindFunc(enforceIdempotency)

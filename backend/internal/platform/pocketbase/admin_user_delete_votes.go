@@ -86,6 +86,11 @@ func purgeSinglePostForUserDeletion(txApp core.App, post *core.Record, adminPerf
 	if err := txApp.Delete(post); err != nil {
 		return internalError("failed to delete post for user deletion", err)
 	}
+	// SEARCH INDEX (same transaction): the purged post leaves the index
+	// with its row.
+	if err := ftsRemovePost(txApp, post.Id); err != nil {
+		return err
+	}
 	if topic != nil {
 		if err := rebuildTopicProjection(txApp, topic); err != nil {
 			return internalError("failed to rebuild topic projection after user deletion", err)

@@ -347,6 +347,12 @@ func createPostHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to save post", err)
 		}
 
+		// SEARCH INDEX (same transaction): approved posts enter posts_fts;
+		// a post born pending stays out until approvePostTx indexes it.
+		if err := ftsIndexPost(txApp, post, topic); err != nil {
+			return 0, nil, err
+		}
+
 		if !pending {
 			// Update topic counters and projection through the single writer, so a
 			// topic LIST row renders "who spoke last" from the same columns the
@@ -1052,6 +1058,15 @@ func editPostHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to update post", err)
 		}
 
+		// SEARCH INDEX (same transaction): the edited body (and a possible
+		// mask change) replaces the indexed row. ftsIndexPost no-ops for a
+		// post that is not approved — an edit never publishes a pending
+		// post into the index; the author editing a REJECTED post sends it
+		// back to pending, still out of the index.
+		if err := ftsIndexPost(txApp, post, topic); err != nil {
+			return 0, nil, err
+		}
+
 		// Flipping the game exclusion moves the author's game counter by
 		// exactly one — but only for a reply in a game topic. The opening
 		// post never counted, so flipping its flag (which the UI never
@@ -1325,6 +1340,13 @@ func deletePostHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to delete post", err)
 		}
 
+		// SEARCH INDEX (same transaction): the deleted post leaves the
+		// index with its row — a denormalized copy must never outlive the
+		// post it indexes.
+		if err := ftsRemovePost(txApp, postID); err != nil {
+			return 0, nil, err
+		}
+
 		// Recount AFTER the delete, so the projection reflects what is actually
 		// there. There is no deleted flag left to filter on, which is exactly why
 		// the counter and the feed can no longer disagree. The single rebuild
@@ -1411,6 +1433,12 @@ func movePostsHandler(e *core.RequestEvent) error {
 			post.Set("topic_id", targetTopic.Id)
 			if err := txApp.Save(post); err != nil {
 				return 0, nil, internalError("failed to move post", err)
+			}
+
+			// SEARCH INDEX (same transaction): topic/category/title follow
+			// the post into the target topic's filing.
+			if err := ftsRefilePost(txApp, pid, targetTopic); err != nil {
+				return 0, nil, err
 			}
 
 			// The votes travel with the post. `reputation_votes.topic_id` is a

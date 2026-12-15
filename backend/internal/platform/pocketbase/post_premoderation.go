@@ -529,6 +529,14 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 	if err := txApp.Save(post); err != nil {
 		return false, internalError("failed to approve post", err)
 	}
+
+	// SEARCH INDEX (same transaction): approval is the moment the post
+	// becomes publicly readable, so it enters posts_fts exactly here —
+	// and a still-hidden topic's approved opener stays filtered for
+	// strangers by the search handler's visibility gate.
+	if err := ftsIndexPost(txApp, post, topic); err != nil {
+		return false, err
+	}
 	if authorID != "" {
 		if err := adjustUserPostCount(txApp, authorID, 1); err != nil {
 			return false, err
@@ -614,6 +622,14 @@ func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string)
 	post.Set("moderation_reason", reason)
 	if err := txApp.Save(post); err != nil {
 		return false, internalError("failed to reject post", err)
+	}
+
+	// SEARCH INDEX (same transaction): a rejected post must not be
+	// findable. It was never indexed while pending, so this is a
+	// convergent no-op today — kept explicit so the invariant does not
+	// depend on that accident.
+	if err := ftsRemovePost(txApp, post.Id); err != nil {
+		return false, err
 	}
 
 	// ECONOMY×PREMODERATION SEAM: rejection settles the post like a

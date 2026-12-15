@@ -585,6 +585,12 @@ func publishDraftHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to publish draft", err)
 		}
 
+		// SEARCH INDEX (same transaction): a draft published approved
+		// enters posts_fts here; born pending, approval indexes it later.
+		if err := ftsIndexPost(txApp, post, topic); err != nil {
+			return 0, nil, err
+		}
+
 		if !pending {
 			topic.Set("posts_count", topic.GetInt("posts_count")+1)
 			// Same denormalisation createPostHandler writes, through the same

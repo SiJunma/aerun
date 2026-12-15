@@ -45,6 +45,11 @@ func purgeUserContent(txApp core.App, userID string, adminPerformerID string, in
 		if err := adjustUserTopicCount(txApp, topic.GetString("author_id"), -1); err != nil {
 			return err
 		}
+		// SEARCH INDEX (same transaction): the doomed topic's posts leave
+		// the index with the topic.
+		if err := ftsRemoveTopic(txApp, topic.Id); err != nil {
+			return err
+		}
 		if err := deleteTopicPosts(txApp, topic); err != nil {
 			return err
 		}

@@ -502,6 +502,13 @@ func createTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to create initial post", err)
 		}
 
+		// SEARCH INDEX (same transaction): an approved opener enters
+		// posts_fts now; a pending opener stays out until approval makes
+		// the topic public (approvePostTx).
+		if err := ftsIndexPost(txApp, post, topic); err != nil {
+			return 0, nil, err
+		}
+
 		// The topic and its opening message are always the same voice, so the
 		// opener AuthorRef is a projection of the post row — never a separately
 		// validated nickname. setTopicOpener copies the post's stored variant.
@@ -1426,6 +1433,14 @@ func updateTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to update topic", err)
 		}
 
+		// SEARCH INDEX (same transaction): a title change rewrites the
+		// denormalized title on every indexed post of the topic. A
+		// description-only edit rewrites the same value — harmless, and
+		// cheaper than branching on which fields changed.
+		if err := ftsRetitleTopic(txApp, id, topic.GetString("title")); err != nil {
+			return 0, nil, err
+		}
+
 		if len(gameTopicAuthorsToRecompute) > 0 {
 			if err := recomputeGamePostCountsForUsers(txApp, gameTopicAuthorsToRecompute); err != nil {
 				return 0, nil, err
@@ -1493,6 +1508,12 @@ func moveTopicHandler(e *core.RequestEvent) error {
 		topic.Set("category_id", form.CategoryID)
 		if err := txApp.Save(topic); err != nil {
 			return 0, nil, internalError("failed to move topic", err)
+		}
+
+		// SEARCH INDEX (same transaction): the topic's posts follow it
+		// into the new category's filing — and out of the old one's scope.
+		if err := ftsRecategorizeTopic(txApp, id, form.CategoryID); err != nil {
+			return 0, nil, err
 		}
 
 		if err := recordAuditLog(txApp, "topic_move", e.Auth.Id, map[string]any{
@@ -1623,6 +1644,12 @@ func deleteTopicHandler(e *core.RequestEvent) error {
 			if err != nil {
 				return 0, nil, internalError("failed to collect game topic authors", err)
 			}
+		}
+
+		// SEARCH INDEX (same transaction): every indexed post of the doomed
+		// topic leaves the index with it.
+		if err := ftsRemoveTopic(txApp, topic.Id); err != nil {
+			return 0, nil, err
 		}
 
 		if err := deleteTopicPosts(txApp, topic); err != nil {
