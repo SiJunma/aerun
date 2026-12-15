@@ -689,6 +689,7 @@ export const translations = {
 
     search: {
       title: "Forum Search",
+      subtitle: "Search topics and posts across the forum.",
       criteria: "Enter your search criteria",
       keywords: "Keywords",
       keywords_placeholder: "magic AND fire",
@@ -4256,6 +4257,7 @@ export const translations = {
 
     search: {
       title: "Поиск по форуму",
+      subtitle: "Поиск по темам и сообщениям форума.",
       criteria: "Критерии поиска",
       keywords: "Ключевые слова",
       keywords_placeholder: "магия AND огонь",

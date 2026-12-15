@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SearchX } from 'lucide-react';
+import { Search, SearchX } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
@@ -17,6 +17,7 @@ import SearchForm from '../components/search/SearchForm';
 import SearchHistoryChips from '../components/search/SearchHistoryChips';
 import SearchPostCard from '../components/search/SearchPostCard';
 import SearchResultsHeader from '../components/search/SearchResultsHeader';
+import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import TopicRow from '../components/common/TopicRow';
 import ForumPagination from '../components/common/ForumPagination';
 import ForumEmptyState from '../components/common/ForumEmptyState';
@@ -212,7 +213,17 @@ const SearchPage = () => {
 
   return (
     <main className="search-page">
-      <h1 className="search-page__title">{t('search.title')}</h1>
+      <nav id="topic-breadcrumbs-top" className="search-page__breadcrumbs" aria-label="breadcrumb">
+        <ForumBreadcrumbs items={[{ label: t('search.title'), active: true }]} />
+      </nav>
+
+      <header className="search-page__header">
+        <h1 className="search-page__title">
+          <Search size={28} className="search-page__title-icon" aria-hidden="true" />
+          <span>{t('search.title')}</span>
+        </h1>
+        <p className="search-page__subtitle">{t('search.subtitle')}</p>
+      </header>
 
       <SearchHistoryChips
         history={history}
