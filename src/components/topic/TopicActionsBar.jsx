@@ -1,5 +1,6 @@
 import React from 'react';
-import { Bell, BellOff } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Bell, BellOff, Search } from 'lucide-react';
 import ForumPagination from '../common/ForumPagination';
 
 /**
@@ -14,8 +15,15 @@ export const TopicActionsBar = ({
   isSubscribed = false,
   togglingSub = false,
   onToggleSubscription = null,
+  // Search-in-topic (Sprint 6): the topic id scopes /search to this thread.
+  topicId = '',
   t,
 }) => {
+  const navigate = useNavigate();
+  const handleSearchInTopic = () => {
+    if (!topicId) return;
+    navigate(`/search?topic_id=${encodeURIComponent(topicId)}&as=posts`);
+  };
   if (position === 'top') {
     if (totalPages <= 1) return null;
     return (
@@ -31,6 +39,19 @@ export const TopicActionsBar = ({
   // Bottom position
   return (
     <div className="topic-actions-row">
+      {topicId && (
+        <div className="topic-actions">
+          <button
+            type="button"
+            className="topic-actions-subscription"
+            onClick={handleSearchInTopic}
+            aria-label={t?.('forum.search_in_topic') || 'Search in topic'}
+          >
+            <Search size={14} />
+            {t?.('forum.search_in_topic') || 'Search in topic'}
+          </button>
+        </div>
+      )}
       {showSubscription && onToggleSubscription && (
         <div
           id="topic-actions-bottom"

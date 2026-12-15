@@ -3762,4 +3762,24 @@
 .post-author__meta-row--custom-field .profile-field-value__html video,
 .post-author__meta-row--custom-field .profile-field-value__html audio {
   max-width: 100%;
+
+/* Search deep-link target (Sprint 6): arriving from /search with
+   ?post=<id>&highlight=<query> pulses the target post once, then settles.
+   Colors are theme tokens (--search-target-pulse-border,
+   --search-highlight-bg); the <mark> styling lives in SearchPage.css. */
+.topic-post--search-target {
+  outline: 2px solid var(--search-target-pulse-border);
+  box-shadow: 0 0 12px var(--search-highlight-bg);
+  animation: searchTargetFade 3s ease-out forwards;
+}
+
+@keyframes searchTargetFade {
+  0%, 70% {
+    outline-color: var(--search-target-pulse-border);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+
 }

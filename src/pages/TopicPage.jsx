@@ -378,6 +378,9 @@ export default function TopicPage() {
   const prevUnreadQuotesRef = useRef(null);
 
   const postParam = searchParams.get('post');
+  // Search deep-link (Sprint 6): ?highlight=<query> pulses the target post
+  // and marks the matched words inside it (TopicPostCard).
+  const highlightParam = searchParams.get('highlight') || '';
   const goLastParam = searchParams.get('goLast');
   const hash = location.hash;
   const hasExplicitPage = searchParams.has('page');
@@ -2166,6 +2169,8 @@ export default function TopicPage() {
               onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
+            isSearchTarget={highlightParam !== '' && pinnedFirstPost.id === postParam}
+            highlightQuery={highlightParam}
           />
         )}
 
@@ -2247,6 +2252,8 @@ export default function TopicPage() {
               onWidgetAction={handleWidgetAction}
               onToggleReaction={handleToggleReaction}
               enableReactions={reactionsEnabled}
+              isSearchTarget={highlightParam !== '' && post.id === postParam}
+              highlightQuery={highlightParam}
             />
           );
         })}
@@ -2334,6 +2341,7 @@ export default function TopicPage() {
           (and guests) never see it. */}
       <TopicActionsBar
         position="bottom"
+        topicId={id}
         currentPage={currentPage}
         totalPages={paginationTotalPages}
         onPageChange={onPageChange}

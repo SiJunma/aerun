@@ -27,6 +27,7 @@ import NewRepliesPage from './pages/NewRepliesPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
 import ShopPage from './pages/ShopPage';
+import SearchPage from './pages/SearchPage';
 import MessagesPage from './pages/MessagesPage';
 import SkeletonDebugPage from './pages/SkeletonDebugPage';
 import ThemesPage from './pages/ThemesPage';
@@ -208,6 +209,7 @@ const App = () => {
         <Route path="/" element={<ProtectedRoute allowGuest><Layout><MainPage /></Layout></ProtectedRoute>} />
         <Route path="/category/:id" element={<ProtectedRoute allowGuest><Layout><CategoryPage /></Layout></ProtectedRoute>} />
         <Route path="/topic/:id" element={<ProtectedRoute allowGuest><Layout><TopicPage /></Layout></ProtectedRoute>} />
+        <Route path="/search" element={<ProtectedRoute allowGuest><Layout><SearchPage /></Layout></ProtectedRoute>} />
         <Route path="/members" element={<ProtectedRoute allowGuest><Layout><MembersPage /></Layout></ProtectedRoute>} />
         <Route path="/profile/:uid" element={<ProtectedRoute allowGuest><Layout><ProfilePage /></Layout></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><Layout><NotificationsPage /></Layout></ProtectedRoute>} />

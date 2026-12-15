@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
 import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX } from 'lucide-react';
@@ -69,6 +69,9 @@ export const TopicPostCard = ({
   showToast,
   skeleton = false,
   skeletonLines = 3,
+  // Search deep-link (Sprint 6): arrive with ?post=<id>&highlight=<query>.
+  isSearchTarget = false,
+  highlightQuery = '',
 }) => {
   // Reaction picker state (moved from PostReactionsBar) — must be before early returns
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -79,6 +82,68 @@ export const TopicPostCard = ({
   const [modReasonOpen, setModReasonOpen] = useState(false);
   const [modReason, setModReason] = useState('');
   const addBtnRef = useRef(null);
+  const contentRef = useRef(null);
+
+  // Search deep-link highlight (Sprint 6): wrap query-term occurrences in
+  // the ALREADY-RENDERED BBCode output. Text nodes only, code/pre skipped,
+  // so BBCode markup can never be broken by the marking. Runs once per
+  // target/query; the marks are plain <mark class="search-highlight"> and
+  // the theme tokens style them.
+  useEffect(() => {
+    if (!isSearchTarget || !highlightQuery || !contentRef.current) return undefined;
+    const root = contentRef.current;
+    const terms = highlightQuery
+      .split(/\s+/)
+      .map((w) => w.replace(/["*]/g, '').trim())
+      .filter((w) => w.length >= 2);
+    if (terms.length === 0) return undefined;
+    const lowerTerms = terms.map((w) => w.toLowerCase());
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (!parent) return NodeFilter.FILTER_REJECT;
+        if (parent.closest('code, pre, mark')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    const targets = [];
+    let node = walker.nextNode();
+    while (node) {
+      targets.push(node);
+      node = walker.nextNode();
+    }
+    targets.forEach((textNode) => {
+      const text = textNode.nodeValue;
+      const lower = text.toLowerCase();
+      let fragment = null;
+      let cursor = 0;
+      let matchedAny = false;
+      // Left-to-right scan, longest terms first at each position.
+      const sorted = [...lowerTerms].sort((a, b) => b.length - a.length);
+      let i = 0;
+      while (i < text.length) {
+        const hit = sorted.find((term) => lower.startsWith(term, i));
+        if (!hit) {
+          i += 1;
+          continue;
+        }
+        if (!fragment) fragment = document.createDocumentFragment();
+        fragment.appendChild(document.createTextNode(text.slice(cursor, i)));
+        const mark = document.createElement('mark');
+        mark.className = 'search-highlight';
+        mark.textContent = text.slice(i, i + hit.length);
+        fragment.appendChild(mark);
+        i += hit.length;
+        cursor = i;
+        matchedAny = true;
+      }
+      if (matchedAny && fragment) {
+        fragment.appendChild(document.createTextNode(text.slice(cursor)));
+        textNode.parentNode.replaceChild(fragment, textNode);
+      }
+    });
+    return undefined;
+  }, [isSearchTarget, highlightQuery, post?.content]);
   const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
   const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
 
@@ -293,7 +358,7 @@ export const TopicPostCard = ({
       id={`post-${post.id}`}
       data-post-id={post.id}
       data-user-role={authorRole}
-      className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''}`}
+      className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''} ${isSearchTarget ? 'topic-post--search-target' : ''}`}
     >
       {/* Premoderation (§4): the author's pending/rejected badge and the
           moderator's in-topic approval panel. Only audiences who may see
@@ -592,7 +657,7 @@ export const TopicPostCard = ({
           {isEditing && editingChildren ? (
             <div className="post-editor">{editingChildren}</div>
           ) : (
-            <div className="post-content">
+            <div className="post-content" ref={contentRef}>
               <BBCode rolls={post.rolls} authorId={authorId} authorRole={post.author?.role} disableDice={Boolean(topic?.forbid_dice)}>
                 {post.content}
               </BBCode>

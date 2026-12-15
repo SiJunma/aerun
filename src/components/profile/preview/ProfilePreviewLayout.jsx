@@ -216,6 +216,7 @@ const ProfilePreviewLayout = ({
                 {activePreviewTab === 'posts' && (
                   <ProfilePostsTab
                     characters={characters}
+                    authorName={viewedProfile?.nickname || ''}
                     userPosts={postsState.userPosts}
                     totalUserPosts={postsState.totalUserPosts}
                     currentPagePosts={postsState.currentPagePosts}
