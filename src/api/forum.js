@@ -678,7 +678,10 @@ export const saveTopicDraft = async (topicId, content, characterId = '', rolls =
       // spoiler). Only sent when set — the server refuses them from
       // non-staff and rejects the game exclusion outside a game topic.
       ...(postSettings?.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
-      ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {})
+      ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {}),
+      // Economy widget spec (§5): stored on the draft, activated
+      // atomically at publication. Sent only when the composer built one.
+      ...(postSettings?.economy_widget ? { economy_widget: postSettings.economy_widget } : {})
     },
   });
   return res?.draft || null;

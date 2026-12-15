@@ -156,6 +156,20 @@ const (
 	// role deliberately; the chief admin holds it via AllPermissions()
 	// like every other key.
 	PermEditAssignedDesigns Permission = "edit_assigned_designs"
+
+	// Economy keys (CONCEPT_ECONOMY.md §2): the config right
+	// (`manage_economy`: currency, shop, rules, awards), the grant right
+	// (`economy_grant`: manual grants/debits and request approvals — for
+	// game masters without config access) and the log right
+	// (`view_economy_logs`: the ledger journal and CSV export). Split by
+	// action on purpose, exactly like the reputation keys: a GM who may
+	// hand out coins must not be able to rewrite the shop. Held by
+	// administrators and the chief admin by default (adminDefaultPermissions
+	// derives from AllPermissions); granted to no other system role — the
+	// owner hands `economy_grant` to a custom GM role deliberately.
+	PermManageEconomy   Permission = "manage_economy"
+	PermEconomyGrant    Permission = "economy_grant"
+	PermViewEconomyLogs Permission = "view_economy_logs"
 )
 
 // allPermissions is the sorted registry of every known permission key.
@@ -180,6 +194,7 @@ var allPermissions = func() []Permission {
 		PermDeleteSelfReputation,
 		PermDeleteSelfTopic,
 		PermDeleteUsers,
+		PermEconomyGrant,
 		PermEditAssignedDesigns,
 		PermEditOthersAvatars,
 		PermEditOthersMask,
@@ -200,6 +215,7 @@ var allPermissions = func() []Permission {
 		PermEditSelfTopic,
 		PermManageCategories,
 		PermManageDesigns,
+		PermManageEconomy,
 		PermManageForum,
 		PermManageIPBans,
 		PermManageProfileFields,
@@ -216,6 +232,7 @@ var allPermissions = func() []Permission {
 		PermUseReactions,
 		PermUseReputation,
 		PermViewAuditLog,
+		PermViewEconomyLogs,
 		PermViewForum,
 		PermViewMasterDice,
 		PermViewRawIP,

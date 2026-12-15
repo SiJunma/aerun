@@ -313,8 +313,9 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	for i, r := range records {
 		items[i] = postPayload(r)
 	}
-	decoratePostAuthors(e.App, items, readerFromAccess(AccessFrom(e), e.Auth != nil))
+	decoratePostAuthors(e.App, items, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	decoratePostReactions(e.App, items, viewerIDFromEvent(e))
+	attachPostWidgets(e.App, items, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 	// Same per-reader redaction the topic feed applies — a master throw must not
 	// be readable through a profile just because it sits behind a different URL.
 	redactPostRolls(items, AccessFrom(e))

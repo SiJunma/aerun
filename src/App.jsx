@@ -26,6 +26,7 @@ import ActiveTopicsPage from './pages/ActiveTopicsPage';
 import NewRepliesPage from './pages/NewRepliesPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
+import ShopPage from './pages/ShopPage';
 import MessagesPage from './pages/MessagesPage';
 import SkeletonDebugPage from './pages/SkeletonDebugPage';
 import ThemesPage from './pages/ThemesPage';
@@ -221,6 +222,10 @@ const App = () => {
             is part of the forum, not the sandbox shell. */}
         <Route path="/themes" element={<ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}><Layout><ThemesPage /></Layout></ProtectedRoute>} />
         <Route path="/drafts" element={<ProtectedRoute><Layout><DraftsPage /></Layout></ProtectedRoute>} />
+        {/* Economy shop (§6): readable by anyone while the shop
+            sub-toggle is on; purchases require an account (the server
+            refuses guests — §11). */}
+        <Route path="/shop" element={<ProtectedRoute allowGuest><Layout><ShopPage /></Layout></ProtectedRoute>} />
 
         {/* Posting-required Routes (spectators blocked) */}
         <Route path="/category/:categoryId/new-topic" element={<ProtectedRoute requirePosting allowGuest><Layout><TopicFormPage /></Layout></ProtectedRoute>} />

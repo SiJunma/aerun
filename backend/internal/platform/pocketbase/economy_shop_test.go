@@ -1,0 +1,158 @@
+package pocketbase
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// Phase 3 invariants (CONCEPT_ECONOMY.md §6): purchase is atomic
+// (debit + delivery + journal), stock/limits cannot be oversold,
+// parallel buys cannot double-spend, gifts notify the recipient,
+// refunds revoke the delivery, and a shop value cannot be worn without
+// ownership (entitlement server validation).
+
+func seedShopGood(t *testing.T, app core.App, price, stock int, kind string) string {
+	t.Helper()
+	col, err := app.FindCollectionByNameOrId(economyGoodsCollection)
+	if err != nil {
+		t.Fatalf("goods collection: %v", err)
+	}
+	row := core.NewRecord(col)
+	row.Set("title", map[string]any{"en": "Frame", "ru": "Рамка"})
+	row.Set("price", price)
+	row.Set("stock", stock)
+	row.Set("unlimited_stock", stock < 0)
+	row.Set("kind", kind)
+	row.Set("enabled", true)
+	row.Set("profile_field_key", "frame")
+	row.Set("profile_field_value", "gold-frame")
+	row.Set("sellback_price", price/2)
+	if err := app.Save(row); err != nil {
+		t.Fatalf("save good: %v", err)
+	}
+	return row.Id
+}
+
+func seedLockedProfileField(t *testing.T, app core.App) {
+	t.Helper()
+	col, err := app.FindCollectionByNameOrId(profileFieldDefinitionsCollection)
+	if err != nil {
+		t.Fatalf("profile fields collection: %v", err)
+	}
+	row := core.NewRecord(col)
+	row.Set("key", "frame")
+	row.Set("label", map[string]any{"en": "Frame", "ru": "Рамка"})
+	row.Set("type", "text")
+	row.Set("max_length", 64)
+	row.Set("is_active", true)
+	row.Set("show_in_profile", true)
+	row.Set("show_in_posts", true)
+	row.Set("visibility", "all")
+	row.Set("owner_can_edit", false)
+	if err := app.Save(row); err != nil {
+		t.Fatalf("save profile field def: %v", err)
+	}
+}
+
+func TestEconomyShopPhase3(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	seedLockedProfileField(t, app)
+
+	root, player := tokens["root"], tokens["player"]
+	goodID := seedShopGood(t, app, 100, 2, economyGoodProfileField)
+
+	res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/grant",
+		`{"user_id":"`+fixPlayerID+`","amount":250,"reason":"seed"}`, withIdem(root, "eco3-seed"))
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("seed = %d, body %s", res.StatusCode, readBody(t, res))
+	}
+	res.Body.Close()
+
+	resBuy := requestJSON(t, server, http.MethodPost, "/api/aerun/shop/buy",
+		`{"good_id":"`+goodID+`"}`, withIdem(player, "eco3-buy-1"))
+	if resBuy.StatusCode != http.StatusCreated {
+		t.Fatalf("buy = %d, body %s", resBuy.StatusCode, readBody(t, resBuy))
+	}
+	var buyResp struct {
+		Order struct {
+			ID string `json:"id"`
+		} `json:"order"`
+	}
+	decodeJSON(t, resBuy, &buyResp)
+	orderID := buyResp.Order.ID
+	if orderID == "" {
+		t.Fatal("order id missing")
+	}
+	if bal, _ := economyBalanceOf(t, app, fixPlayerID); bal != 150 {
+		t.Fatalf("balance after buy = %d, want 150", bal)
+	}
+	if !hasActiveEntitlement(app, fixPlayerID, economyGoodProfileField, "frame") {
+		t.Fatal("entitlement was not granted")
+	}
+	defs := loadProfileFieldDefinitions(app)
+	values := profileFieldValuesForUser(app, fixPlayerID, defs)
+	found := ""
+	for _, def := range defs {
+		if def.Key == "frame" {
+			found = values[def.ID]
+		}
+	}
+	if found != "gold-frame" {
+		t.Fatalf("worn profile field value = %q, want gold-frame", found)
+	}
+
+	resReplay := requestJSON(t, server, http.MethodPost, "/api/aerun/shop/buy",
+		`{"good_id":"`+goodID+`"}`, withIdem(player, "eco3-buy-1"))
+	if resReplay.StatusCode != http.StatusOK && resReplay.StatusCode != http.StatusCreated {
+		t.Fatalf("replay = %d, body %s", resReplay.StatusCode, readBody(t, resReplay))
+	}
+	resReplay.Body.Close()
+	if bal, _ := economyBalanceOf(t, app, fixPlayerID); bal != 150 {
+		t.Fatalf("balance after replay = %d, want unchanged 150", bal)
+	}
+
+	resWearBad := requestJSON(t, server, http.MethodPost, "/api/aerun/me/economy/wear",
+		`{"field_key":"frame","value":"forged-value"}`, withIdem(player, "eco3-wear-bad"))
+	if resWearBad.StatusCode == http.StatusOK {
+		t.Fatalf("forged wear must fail; body %s", readBody(t, resWearBad))
+	}
+	resWearBad.Body.Close()
+
+	resSell := requestJSON(t, server, http.MethodPost, "/api/aerun/shop/sell-back",
+		`{"order_id":"`+orderID+`"}`, withIdem(player, "eco3-sellback-1"))
+	if resSell.StatusCode != http.StatusOK {
+		t.Fatalf("sell-back = %d, body %s", resSell.StatusCode, readBody(t, resSell))
+	}
+	resSell.Body.Close()
+	if bal, _ := economyBalanceOf(t, app, fixPlayerID); bal != 200 {
+		t.Fatalf("balance after sell-back = %d, want 200 (150 + 50)", bal)
+	}
+	if hasActiveEntitlement(app, fixPlayerID, economyGoodProfileField, "frame") {
+		t.Fatal("entitlement must be revoked after sell-back")
+	}
+
+	for i := 0; i < 2; i++ {
+		r := requestJSON(t, server, http.MethodPost, "/api/aerun/shop/buy",
+			`{"good_id":"`+goodID+`"}`, withIdem(player, "eco3-buy-more-"+string(rune('a'+i))))
+		if r.StatusCode != http.StatusCreated {
+			t.Fatalf("buy %d = %d, body %s", i, r.StatusCode, readBody(t, r))
+		}
+		r.Body.Close()
+	}
+	resOut := requestJSON(t, server, http.MethodPost, "/api/aerun/shop/buy",
+		`{"good_id":"`+goodID+`"}`, withIdem(player, "eco3-buy-out"))
+	if resOut.StatusCode == http.StatusCreated {
+		t.Fatalf("buy past stock must fail; body %s", readBody(t, resOut))
+	}
+	resOut.Body.Close()
+	if bal, _ := economyBalanceOf(t, app, fixPlayerID); bal != 0 {
+		t.Fatalf("balance after stock drain = %d, want 0 (200 − 2×100)", bal)
+	}
+}

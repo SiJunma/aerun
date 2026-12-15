@@ -83,6 +83,9 @@ import {
 } from '../api/unsent-replies';
 
 import ErrorCard from '../components/common/ErrorCard';
+import EconomyGrantModal from '../components/modals/EconomyGrantModal';
+import EconomyAwardModal from '../components/modals/EconomyAwardModal';
+import { respondToWidget, cancelWidget, donateToWidget, pullRaffleTicket } from '../api/economy';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
 
@@ -281,6 +284,11 @@ export default function TopicPage() {
         ...(draft.author_custom_fields && Object.keys(draft.author_custom_fields).length > 0
           ? { custom_fields: draft.author_custom_fields }
           : {}),
+        // Economy parity (§13 п.9): the draft card shows the author's
+        // wallet exactly like a published post — the server sends the
+        // keys on the draft payload only when the posts surface is on.
+        ...(draft.economy_balance !== undefined ? { economy_balance: draft.economy_balance } : {}),
+        ...(draft.economy_earned_total !== undefined ? { economy_earned_total: draft.economy_earned_total } : {}),
       },
     };
   };
@@ -433,6 +441,37 @@ export default function TopicPage() {
 
   // 7. Reply form, Draft, and Mask state
   const [replyContent, setReplyContent] = useState('');
+  // Economy manual grant from the post menu (§15.8 п.5): the post whose
+  // author is being granted to, or null when the modal is closed.
+  const [economyGrantPost, setEconomyGrantPost] = useState(null);
+  const [economyAwardPost, setEconomyAwardPost] = useState(null);
+
+  // Economy widget actions (§5): respond/donate/pull/cancel all end in a
+  // server truth re-read of the affected post, so the card never shows a
+  // client-side guess about money.
+  const handleWidgetAction = useCallback(async (widget, action) => {
+    try {
+      if (action === 'cancel') {
+        await cancelWidget({ widgetId: widget.id });
+      } else if (action === 'donate') {
+        const amount = Number(window.prompt(t('economy.donate_custom')));
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        await donateToWidget({ widgetId: widget.id, amount });
+      } else if (action === 'pull') {
+        const res = await pullRaffleTicket({ widgetId: widget.id });
+        if (res?.ticket) {
+          showToast(`${t('economy.raffle_mine')}: ${res.ticket.prize_kind}${res.ticket.prize_amount > 0 ? ` · ${res.ticket.prize_amount}` : ''}`, 'success');
+        }
+      } else {
+        await respondToWidget({ widgetId: widget.id, action });
+      }
+      scheduleForumStateRefresh?.();
+      loadPosts?.();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The guest nickname persists in localStorage so it is pre-filled on the
   // next visit (legacy monolith parity).
   const [guestNickname, setGuestNickname] = useState(() => {
@@ -769,7 +808,11 @@ export default function TopicPage() {
       // side, RollDraftDice) — rolling here would freeze a value the author
       // can still change.
       const postSettings = replyRef.current?.collectPostSettings?.();
-      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId, undefined, postSettings);
+      const widgetSpec = replyRef.current?.collectWidgetSpec?.();
+      const saved = await saveTopicDraft(id, replyContent.trim(), selectedCharacterId, undefined, {
+        ...postSettings,
+        ...(widgetSpec ? { economy_widget: widgetSpec } : {}),
+      });
       if (isMountedRef.current) {
         setMyDraft(decorateDraft(saved, selectedCharacterId));
         setReplyContent('');
@@ -2118,6 +2161,9 @@ export default function TopicPage() {
             getRoleBadge={getRoleBadge}
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
+              onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onGrantAward={(p) => setEconomyAwardPost(p)}
+              onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
           />
@@ -2196,6 +2242,9 @@ export default function TopicPage() {
               getRoleBadge={getRoleBadge}
               onOpenDm={handleOpenDm}
               onOpenRepVote={handleOpenRepVote}
+              onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onGrantAward={(p) => setEconomyAwardPost(p)}
+              onWidgetAction={handleWidgetAction}
               onToggleReaction={handleToggleReaction}
               enableReactions={reactionsEnabled}
             />
@@ -2271,6 +2320,9 @@ export default function TopicPage() {
             getRoleBadge={getRoleBadge}
             onOpenDm={handleOpenDm}
             onOpenRepVote={handleOpenRepVote}
+              onGrantEconomy={(p) => setEconomyGrantPost(p)}
+              onGrantAward={(p) => setEconomyAwardPost(p)}
+              onWidgetAction={handleWidgetAction}
             onToggleReaction={handleToggleReaction}
             enableReactions={reactionsEnabled}
           />
@@ -2389,6 +2441,20 @@ export default function TopicPage() {
         enableReactions={reactionsEnabled}
         lang={lang}
         t={t}
+      />
+
+      <EconomyGrantModal
+        show={Boolean(economyGrantPost)}
+        onHide={() => setEconomyGrantPost(null)}
+        postId={economyGrantPost?.id || ''}
+        userLabel={economyGrantPost?.author?.display_name || ''}
+        onDone={() => scheduleForumStateRefresh?.()}
+      />
+      <EconomyAwardModal
+        show={Boolean(economyAwardPost)}
+        onHide={() => setEconomyAwardPost(null)}
+        postId={economyAwardPost?.id || ''}
+        onDone={() => scheduleForumStateRefresh?.()}
       />
     </main>
   );

@@ -60,6 +60,19 @@ func draftPayload(app core.App, r *core.Record, reader profileFieldReader) map[s
 	if fields := authorCustomFieldsForReader(app, r.GetString("author_id"), reader); len(fields) > 0 {
 		payload["author_custom_fields"] = fields
 	}
+	// Draft–post parity (§13 п.9): the draft card shows the currency
+	// exactly like a published post when the posts surface is on. The
+	// draft is private to its author, so the reader IS the owner and
+	// the owner arm of visibility always lets it through; the value is
+	// the ACCOUNT wallet (§1), never a mask's.
+	if settings := loadEconomySettings(app); settings.Enabled && settings.ShowInPosts {
+		if author := r.GetString("author_id"); author != "" {
+			if rec, err := app.FindRecordById(usersCollectionName, author); err == nil && rec != nil && !isUserDeleted(rec) {
+				payload["economy_balance"] = rec.GetInt("economy_balance")
+				payload["economy_earned_total"] = rec.GetInt("economy_earned_total")
+			}
+		}
+	}
 	return payload
 }
 
@@ -133,6 +146,10 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		// createPostForm for why a stale flag must never be planted.
 		HideCharCountChip    bool `json:"hide_char_count_chip"`
 		ExcludeFromGameCount bool `json:"exclude_from_game_count"`
+		// EconomyWidget is the widget SPEC the draft intends to activate
+		// at publication (§5): stored verbatim now, activated atomically
+		// in publishDraftHandler. Absent = no widget.
+		EconomyWidget *widgetSpec `json:"economy_widget"`
 	}
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("invalid JSON body")
@@ -234,11 +251,26 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 		post.Set("hide_char_count_chip", form.HideCharCountChip)
 		post.Set("exclude_from_game_count", form.ExcludeFromGameCount)
 
+		// Economy widget specification (§5): stored, not activated. The
+		// spec is validated NOW so a malformed widget fails the draft
+		// save with a named field, not the publish later.
+		if form.EconomyWidget != nil {
+			if err := validateWidgetSpec(form.EconomyWidget); err != nil {
+				return 0, nil, err
+			}
+			specJSON, _ := json.Marshal(form.EconomyWidget)
+			post.Set("economy_widget_spec", specJSON)
+		} else if existing != nil {
+			// A draft edit that drops the widget clears the spec:
+			// absent means "no widget on this draft".
+			post.Set("economy_widget_spec", nil)
+		}
+
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to save draft", err)
 		}
 		return http.StatusOK, map[string]any{
-			"draft":      draftPayload(txApp, post, readerFromAccess(AccessFrom(e), e.Auth != nil)),
+			"draft":      draftPayload(txApp, post, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e))),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -266,7 +298,7 @@ func getDraftHandler(e *core.RequestEvent) error {
 	)
 	var payload any
 	if post != nil {
-		payload = draftPayload(e.App, post, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		payload = draftPayload(e.App, post, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"draft":      payload,
@@ -460,6 +492,17 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		}
 
 		post.Set("is_draft", false)
+		// Economy widget activation (§5): the draft's stored spec becomes
+		// a live widget IN THIS transaction — an offer places its hold
+		// here, so a failed publish leaves no money reserved ("публикация
+		// упала — транзакций нет"). The spec column is cleared after a
+		// successful activation so a re-publish can never double-spend it.
+		if spec, derr := decodeWidgetSpec(post.Get("economy_widget_spec")); derr == nil && spec != nil {
+			if _, err := activateWidgetSpec(txApp, loadEconomySettings(txApp), post, spec, e.Auth.Id); err != nil {
+				return 0, nil, err
+			}
+			post.Set("economy_widget_spec", nil)
+		}
 		// THE THROW FREEZES HERE. A draft stores its dice tags RAW
 		// ([dice=N type=T]) for as long as it is editable — the throw happens
 		// at publication, server-side, exactly once. Promoting the row
@@ -536,6 +579,9 @@ func publishDraftHandler(e *core.RequestEvent) error {
 				return 0, nil, err
 			}
 		}
+		// Economy automation (§8): a published draft IS a post — same
+		// metrics + outbox events as a direct reply.
+		enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
 
 		// The nudge for the topic itself, in the same transaction as the
 		// publication — the same call createPostHandler makes. Without it a
@@ -550,8 +596,9 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		// re-render the fresh post with the account name and the mask appeared to
 		// vanish the moment the draft was published.
 		postOut := postPayload(post)
-		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
+		attachPostWidgets(txApp, []map[string]any{postOut}, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 		// Publishing turns a private row into forum content, so this is the first
 		// moment the answer needs the same per-reader redaction the list route
 		// applies — the stored throws are promoted verbatim, master dice included.

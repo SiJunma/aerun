@@ -7,6 +7,8 @@ import ProfileSkeleton from '../ProfileSkeleton';
 import ProfileUserCard from './ProfileUserCard';
 import ProfileStatsCard from './ProfileStatsCard';
 import ProfileCustomFieldsCard from './ProfileCustomFieldsCard';
+import ProfileEquippedCard from './ProfileEquippedCard';
+import ProfileAwardsCard from './ProfileAwardsCard';
 import ProfileAboutTab from './tabs/ProfileAboutTab';
 import ProfileCharactersTab from './tabs/ProfileCharactersTab';
 import ProfileReputationTab from './tabs/ProfileReputationTab';
@@ -149,6 +151,15 @@ const ProfilePreviewLayout = ({
                 (brief amendment to CONCEPT §5). The card renders nothing
                 when the server sent no visible filled fields. */}
             <ProfileCustomFieldsCard viewedProfile={viewedProfile} />
+
+            {/* Equipped inventory (§7): the profile always shows the
+                equipped set; the show-in-posts opt-in gates post cards
+                only. Renders nothing when nothing is worn. */}
+            <ProfileEquippedCard viewedProfile={viewedProfile} />
+
+            {/* Awards badge grid (§9): secret awards are filtered
+                server-side; renders nothing until awards exist. */}
+            <ProfileAwardsCard viewedProfile={viewedProfile} />
 
             {loading || !viewedProfile ? (
               <ProfileSkeleton section="about" />

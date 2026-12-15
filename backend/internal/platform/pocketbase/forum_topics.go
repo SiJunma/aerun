@@ -491,6 +491,9 @@ func createTopicHandler(e *core.RequestEvent) error {
 			if err := adjustUserTopicCount(txApp, e.Auth.Id, 1); err != nil {
 				return 0, nil, err
 			}
+			// Economy automation (§8): metrics + outbox events (post +
+			// topic), applied async by the worker.
+			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
 		}
 
 		// The author display fields are resolved BEFORE the transaction commits,
@@ -502,8 +505,9 @@ func createTopicHandler(e *core.RequestEvent) error {
 		postOut := postPayload(post)
 		decorateTopicAuthors(txApp, []map[string]any{topicOut})
 		decorateTopicViewerFields(txApp, acc, topicOut, topic, viewerIDFromEvent(e))
-		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil))
+		decoratePostAuthors(txApp, []map[string]any{postOut}, readerFromAccess(AccessFrom(e), e.Auth != nil, viewerIDFromEvent(e)))
 		decoratePostReactions(txApp, []map[string]any{postOut}, viewerIDFromEvent(e))
+		attachPostWidgets(txApp, []map[string]any{postOut}, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
 		redactPostHides(txApp, []map[string]any{postOut}, AccessFrom(e), viewerIDFromEvent(e))
 
@@ -1548,6 +1552,11 @@ func deleteTopicPosts(txApp core.App, topic *core.Record) error {
 		// topic is not consent to delete it.
 		if post.GetBool("is_draft") {
 			continue
+		}
+		// Economy (§5): pending widgets on the doomed post cancel with
+		// their holds returned, in this same transaction.
+		if err := cancelWidgetsForPost(txApp, post.Id); err != nil {
+			return err
 		}
 		if err := txApp.Delete(post); err != nil {
 			return internalError("failed to delete a post of a deleted topic", err)

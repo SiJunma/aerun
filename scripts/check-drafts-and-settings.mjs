@@ -113,9 +113,11 @@ check(
 // picked mask is the second-to-last thing sent, not which local variable holds
 // the text.
 check(
-  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, postSettings\);[\s\S]{0,400}setMyDraft\(decorateDraft\(saved/.test(code.topicPage),
+  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, \{[\s\S]{0,300}\}\);[\s\S]{0,400}setMyDraft\(decorateDraft\(saved/.test(code.topicPage),
   'handleSaveDraft must call setMyDraft after saving — the card renders from this state, so a ' +
-    'silent write leaves the page claiming the draft does not exist until a manual reload'
+    'silent write leaves the page claiming the draft does not exist until a manual reload. ' +
+    'The settings argument is an object literal since the economy widget spec rides along ' +
+    '({ ...postSettings, economy_widget }) — the gate asserts the shape, not the variable name.'
 );
 check(
   /await saveTopicDraft\(\s*id,\s*editContent\.trim\(\),\s*editCharacterId,?[\s\S]{0,120}?\);[\s\S]{0,400}setMyDraft\(decorateDraft\(saved/.test(code.topicPage),
@@ -169,7 +171,7 @@ check(
     'let the others drift)'
 );
 check(
-  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, postSettings\)/.test(code.topicPage),
+  /await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, \{/.test(code.topicPage),
   'handleSaveDraft must send the picked mask — the composer already knows it and the server needs ' +
     'it to stamp the draft row'
 );
@@ -186,7 +188,7 @@ check(
 // them exactly once, inside the publish command (forum.RollDraftDice).
 // Rolling at save-time froze a value the author was still allowed to change.
 check(
-  /const saved = await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, postSettings\)/.test(code.topicPage),
+  /const saved = await saveTopicDraft\(id, replyContent\.trim\(\), selectedCharacterId, undefined, \{/.test(code.topicPage),
   'handleSaveDraft must store the RAW body (no client-side throw) — the ' +
     'dice roll happens at publication, server-side'
 );

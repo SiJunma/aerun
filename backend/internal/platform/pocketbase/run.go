@@ -84,6 +84,18 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerIdempotencyPruneCron(se.App); err != nil {
 			return err
 		}
+		// Economy widget expiry sweep (phase 2): pending offers/requests
+		// past their deadline release their holds on this tick; the lazy
+		// expiry on any widget touch covers the gap between ticks.
+		if err := registerEconomyWidgetExpiryCron(se.App); err != nil {
+			return err
+		}
+		// Economy automation outbox worker (phase 5): applies accrual
+		// rules to source events asynchronously; failures stay on the
+		// event row and never fail a post (§8).
+		if err := registerEconomyAutomationCron(se.App); err != nil {
+			return err
+		}
 		// Visits and retention crons (§7.2 of PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
 		if err := registerVisitsDailyAggregationCron(se.App); err != nil {
 			return err
@@ -871,6 +883,26 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/ip-bans", adminCreateIPBanHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
 	group.POST("/admin/ip-bans/{id}/unban", adminUnbanIPHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
 	group.GET("/admin/ip-bans", adminListIPBansHandler).BindFunc(RequirePermission(auth.PermManageIPBans))
+
+	// Economy module (CONCEPT_ECONOMY.md phases 1–6). Every mutation
+	// carries enforceIdempotency like every other command; the phase-1
+	// routes below are registered here and later phases append theirs in
+	// the same block. Config reads/writes are gated on manage_economy;
+	// grants on economy_grant; the journal on view_economy_logs. The
+	// admin economy section stays visible with the master toggle off —
+	// these routes never consult the toggle, the handlers inside do (§2).
+	group.GET("/me/economy", getMyEconomyHandler)
+	group.GET("/me/economy/history", myEconomyHistoryHandler)
+	group.GET("/admin/economy/settings", getEconomySettingsHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.PATCH("/admin/economy/settings", updateEconomySettingsHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/grant", adminManualGrantHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.POST("/posts/{id}/economy/grant", postManualGrantHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.POST("/admin/economy/ledger/{id}/reverse", adminReverseLedgerHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.GET("/admin/economy/ledger", adminLedgerHandler).BindFunc(RequirePermission(auth.PermViewEconomyLogs))
+	group.GET("/admin/economy/ledger.csv", adminLedgerCSVHandler).BindFunc(RequirePermission(auth.PermViewEconomyLogs))
+	group.GET("/admin/economy/bulk-welcome/preview", bulkWelcomePreviewHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
+	group.POST("/admin/economy/bulk-welcome", bulkWelcomeGrantHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	registerEconomyPhaseRoutes(group)
 }
 
 // seedSmilesOnBootstrap seeds the three legacy smile packs into the

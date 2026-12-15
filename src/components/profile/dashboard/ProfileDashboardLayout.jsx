@@ -12,6 +12,8 @@ import ProfileNotificationsCard from './tabs/ProfileNotificationsCard';
 import ProfileSecurityCard from './tabs/ProfileSecurityCard';
 import ProfileModerationCard from './tabs/ProfileModerationCard';
 import ProfileReputationTab from '../preview/tabs/ProfileReputationTab';
+import ProfileEconomyCard from './tabs/ProfileEconomyCard';
+import ProfileInventoryCard from './tabs/ProfileInventoryCard';
 
 /**
  * ProfileDashboardLayout — full-width two-column edit/moderation dashboard
@@ -162,6 +164,13 @@ const ProfileDashboardLayout = ({
                 onDeleteRepLog={reputationState.handleDeleteRepLog}
                 moderationMode
               />
+            )}
+
+            {activeTab === 'economy' && isOwn && (
+              <>
+                <ProfileEconomyCard />
+                <ProfileInventoryCard />
+              </>
             )}
 
             {activeTab === 'moderation' && !isOwn && (

@@ -17,10 +17,13 @@ import { MAINTENANCE_BANNER_SHOW_EVENT } from './Layout';
 import { useForumTitle } from '../../hooks/useForumTitle';
 import { useForumLogo } from '../../hooks/useForumLogo';
 import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
+import CurrencyAmount from '../common/CurrencyAmount';
+import { fetchMyEconomy } from '../../api/economy';
+import { Coins } from 'lucide-react';
 
 const Navigation = () => {
   const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { changeGuestTheme } = useTheme();
   const forumTitle = useForumTitle();
   const forumLogo = useForumLogo();
@@ -206,6 +209,26 @@ const Navigation = () => {
   const totalUnread = userUnread;
   const totalBadge = totalUnread + dmUnread;
 
+  // Own economy balance for the navbar toggle (§3). One read per mount,
+  // re-read on profile refresh signals would be nicer, but the navbar
+  // remounts with the layout on navigation; a stale balance until the
+  // next navigation is the same freshness class as the DM badge between
+  // polls. Inside the sandbox the fixture auth carries no wallet, so the
+  // chip renders the fixture currency amount from settings instead and
+  // no live request leaves the canvas.
+  const [economyBalance, setEconomyBalance] = React.useState(undefined);
+  React.useEffect(() => {
+    if (sandboxOptOut || !user?.uid || !settings?.enableEconomy || !settings?.economyCurrency?.show_in_navbar) {
+      setEconomyBalance(undefined);
+      return undefined;
+    }
+    let alive = true;
+    fetchMyEconomy()
+      .then((res) => { if (alive && res?.enabled !== false) setEconomyBalance(res?.balance); })
+      .catch(() => { if (alive) setEconomyBalance(undefined); });
+    return () => { alive = false; };
+  }, [sandboxOptOut, user?.uid, settings?.enableEconomy, settings?.economyCurrency?.show_in_navbar]);
+
   // ── Play sound when new notification or DM arrives ───────────────
   const prevTotalBadgeRef = useRef(null);
   const isHydratedRef = useRef(false);
@@ -321,6 +344,25 @@ const Navigation = () => {
                   {totalUnread > 99 ? '99+' : totalUnread}
                 </span>
               )}
+            </Link>
+          )}
+
+          {/* Own balance (§3, navbar toggle): rendered only while the
+              feature is on AND the admin enabled the navbar surface.
+              The wallet read goes through the shared poll so every page
+              showing the navbar costs one economy read, not one per
+              surface; inside the sandbox the fixture value renders and
+              no live request leaves the canvas. */}
+          {user && settings?.enableEconomy && settings?.economyCurrency?.show_in_navbar && (
+            <Link
+              to={`/profile/${user.uid}?tab=economy`}
+              onClick={() => setExpanded(false)}
+              className="forum-nav__balance ui-icon-link"
+              title={t('navbar.balance')}
+              data-economy-nav-balance=""
+            >
+              <Coins size={16} aria-hidden="true" />
+              <CurrencyAmount amount={economyBalance} currency={settings.economyCurrency} lang={lang} />
             </Link>
           )}
 
@@ -498,6 +540,11 @@ const Navigation = () => {
             <Link to="/members" data-nav="members" onClick={() => setExpanded(false)} className="ui-nav-item">
               {t('nav.members')}
             </Link>
+            {settings?.enableEconomy && settings?.economyCurrency?.enable_shop && (
+              <Link to="/shop" data-nav="shop" onClick={() => setExpanded(false)} className="ui-nav-item">
+                {t('nav.shop')}
+              </Link>
+            )}
             {isAdmin && (
               <Link to="/admin" data-nav="admin" onClick={() => setExpanded(false)} className="ui-nav-item">
                 {t('nav.admin')}

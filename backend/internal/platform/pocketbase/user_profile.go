@@ -27,6 +27,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
+	"github.com/SiJunma/aerun/backend/internal/economy"
 )
 
 // getUserProfileHandler serves GET /api/aerun/users/{id}.
@@ -157,6 +158,30 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 	// The key is always present (possibly empty) so the client card can
 	// stay a pure render of the payload.
 	payload["custom_fields"] = visibleProfileDTOForUser(e, record)
+
+	// Economy tile (§3): the wallet projection rides the profile like
+	// the other counters — but ONLY when this reader may see it. A hidden
+	// balance omits the keys entirely (§11); the currency descriptor
+	// rides along so the tile renders names/icons without a second read.
+	if eco := loadEconomySettings(e.App); eco.Enabled {
+		callerID := ""
+		if e.Auth != nil {
+			callerID = e.Auth.Id
+		}
+		reader := economyReaderOf(AccessFrom(e), callerID, record.Id)
+		if economy.CanViewBalance(eco.BalanceVisibility, reader) {
+			payload["economy_balance"] = record.GetInt("economy_balance")
+			payload["economy_earned_total"] = record.GetInt("economy_earned_total")
+		}
+		payload["economy_currency"] = currencyPayload(eco)
+		// Equipped inventory (phase 4): the profile always shows the
+		// equipped set — the show-in-posts opt-in gates POSTS only (§7).
+		if eco.EnableInventory && !isUserDeleted(record) {
+			if worn := equippedItemsOf(e.App, record.Id); len(worn) > 0 {
+				payload["equipped_items"] = worn
+			}
+		}
+	}
 	return e.JSON(http.StatusOK, payload)
 }
 
@@ -368,12 +393,23 @@ func listUsersHandler(e *core.RequestEvent) error {
 		return internalError("failed to count accounts", err)
 	}
 
+	// Economy in the members board (§3): only when the surface toggle is
+	// on AND this reader may see balances — the key is omitted per row
+	// otherwise, never zeroed (§11).
+	ecoSettings := loadEconomySettings(e.App)
+	showEconomy := ecoSettings.Enabled && ecoSettings.ShowInMembers
+	callerID := ""
+	if e.Auth != nil {
+		callerID = e.Auth.Id
+	}
+	acc := AccessFrom(e)
+
 	items := make([]map[string]any, 0, len(records))
 	for _, record := range records {
 		if isUserDeleted(record) {
 			continue
 		}
-		items = append(items, map[string]any{
+		item := map[string]any{
 			"id":              record.Id,
 			"nickname":        record.GetString("nickname"),
 			"avatar_url":      record.GetString("avatar_url"),
@@ -387,7 +423,14 @@ func listUsersHandler(e *core.RequestEvent) error {
 			"reputation":      record.GetInt("reputation"),
 			"created":         record.GetDateTime("created"),
 			"last_seen":       lastSeenOrCreated(record),
-		})
+		}
+		if showEconomy {
+			reader := economyReaderOf(acc, callerID, record.Id)
+			if economy.CanViewBalance(ecoSettings.BalanceVisibility, reader) {
+				item["economy_balance"] = record.GetInt("economy_balance")
+			}
+		}
+		items = append(items, item)
 	}
 
 	totalItems := int(total)

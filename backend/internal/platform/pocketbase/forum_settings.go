@@ -69,6 +69,12 @@ type forumSettings struct {
 	EnableDice          bool
 	EnableReactions     bool
 	EnableGameTopics    bool
+	// EnableEconomy is the economy master toggle (migration 1799300000).
+	// The currency CONFIG lives in economy_settings; this one bit owns
+	// "feature on/off" and is written through the generic admin settings
+	// write (Настройки → Возможности, §2). Default false: the feature is
+	// never on by upgrade.
+	EnableEconomy bool
 	// ShowEditedNote is the global gate for the "(edited …)" mark on posts:
 	// when it is off, the mark is hidden everywhere, even in topics whose
 	// own show_edited_note allows it.
@@ -301,6 +307,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableDice = record.GetBool("enable_dice")
 	settings.EnableReactions = record.GetBool("enable_reactions")
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
+	settings.EnableEconomy = record.GetBool("enable_economy")
 	settings.ShowEditedNote = record.GetBool("show_edited_note")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")

@@ -1,0 +1,65 @@
+// Economy phase-6 contract (CONCEPT_ECONOMY.md §9): award definitions
+// and categories, repeatable counters vs one-time grants, secret awards
+// filtered server-side, manual grant/revoke with mandatory reason
+// (profile + post menu), automatic grants through the rule engine and
+// the shop. Behavioural half:
+// backend/internal/platform/pocketbase/economy_awards_test.go.
+
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => readFileSync(join(root, rel), 'utf8');
+
+const failures = [];
+const must = (cond, message) => { if (!cond) failures.push(message); };
+
+const awards = read('backend/internal/platform/pocketbase/economy_awards.go');
+const shop = read('backend/internal/platform/pocketbase/economy_shop.go');
+const rules = read('backend/internal/platform/pocketbase/economy_rules.go');
+const eco = read('backend/internal/platform/pocketbase/economy.go');
+
+// Grant engine replaces the phase-3 stub.
+must(awards.includes('func grantAward'), 'grantAward implementation is missing');
+must(awards.includes('func revokeAward'), 'revokeAward implementation is missing');
+must(!awards.includes('not available yet'), 'award stub must be gone');
+must(shop.includes('revokeAwardFromUser'), 'shop refund must revoke award deliveries');
+must(rules.includes('grantAwardToUser'), 'rule engine must grant award rewards');
+
+// Semantics: one-time no-op, repeatable level counter, secret filter.
+must(awards.includes('"repeatable"'), 'repeatable flag handling is missing');
+must(awards.includes('latest.Set("level"'), 'repeatable grants must bump the level counter');
+must(awards.includes('GetBool("secret")'), 'secret visibility filter is missing');
+must(awards.includes('revoked'), 'revocation must mark, never delete');
+
+// Manual paths require a reason and notify.
+must(awards.includes('func postAwardGrantHandler'), 'post-menu award handler is missing');
+must(awards.includes('func adminGrantAwardHandler'), 'admin grant handler is missing');
+must(awards.includes('func adminRevokeAwardHandler'), 'admin revoke handler is missing');
+must(awards.includes('economy_award'), 'award notification type is missing');
+
+// Routes + gates.
+for (const route of [
+  '"/economy/awards"',
+  '"/users/{id}/economy/awards"',
+  '"/posts/{id}/economy/grant-award"',
+  '"/admin/economy/awards"',
+  '"/admin/economy/awards/grant"',
+  '"/admin/economy/awards/revoke"',
+  '"/admin/economy/award-categories"',
+]) {
+  must(eco.includes(route), `economy.go is missing the award route ${route}`);
+}
+must(eco.includes('PermManageEconomy'), 'award config routes must be gated on manage_economy');
+must(eco.includes('PermEconomyGrant'), 'award grant routes must be gated on economy_grant');
+
+// Deliberately NOT built in v1 (§13 п.8): levels/progress/pinned.
+must(!awards.includes('"pinned"'), 'pinned awards are future work, not phase 6');
+
+if (failures.length > 0) {
+  console.error(`economy awards contract (${failures.length}):\n`);
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log('OK  economy awards contract: defs, repeatables, secrets, manual+auto grants, revoke');

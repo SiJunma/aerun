@@ -204,6 +204,19 @@ func registerHandler(e *core.RequestEvent) error {
 		return e.BadRequestError("registration failed", err)
 	}
 
+	// Economy starting balance (§3): minted right after the account's
+	// birth in its own transaction, keyed `welcome:<user_id>` so a
+	// replayed hook or the lazy first wallet read can never mint it
+	// twice. Best-effort like the staff notice below: the account
+	// already exists, and the lazy path in getMyEconomyHandler covers a
+	// failure here.
+	if ecoSettings := loadEconomySettings(e.App); ecoSettings.Enabled && ecoSettings.StartingBalance > 0 {
+		_ = e.App.RunInTransaction(func(txApp core.App) error {
+			_, err := welcomeGrant(txApp, ecoSettings, record.Id)
+			return err
+		})
+	}
+
 	// Tell the staff a newcomer arrived — the Firebase onUserCreated parity
 	// (functions/index.js). Best-effort: the account already exists, so a
 	// failed notice is logged and the 201 still goes out.

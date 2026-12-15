@@ -272,6 +272,81 @@ export const ADMIN_NAV_GROUPS = [
       },
     ],
   },
+  {
+    // Economy (CONCEPT_ECONOMY.md §2): a second-level section with the
+    // third level inside it. Visible while the master toggle is OFF too —
+    // the section is how the module gets configured before enabling.
+    // Each child carries its own right: config under manage_economy,
+    // the journal under view_economy_logs, and shop/items/rules/awards
+    // sections land with their phases.
+    id: 'economyGroup',
+    title: 'admin.economy.nav_group',
+    icon: 'Coins',
+    children: [
+      {
+        id: 'economy',
+        path: 'economy',
+        title: 'admin.tabs.economy',
+        icon: 'Coins',
+        anyOf: [
+          PERMISSIONS.MANAGE_ECONOMY,
+          PERMISSIONS.ECONOMY_GRANT,
+          PERMISSIONS.VIEW_ECONOMY_LOGS,
+        ],
+        children: [
+          {
+            id: 'economy-currency',
+            sub: 'currency',
+            title: 'admin.economy.subtab_currency',
+            icon: 'Coins',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'economy-shop',
+            sub: 'shop',
+            title: 'admin.economy.subtab_shop',
+            icon: 'ShoppingBag',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'economy-items',
+            sub: 'items',
+            title: 'admin.economy.subtab_items',
+            icon: 'Package',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'economy-rules',
+            sub: 'rules',
+            title: 'admin.economy.subtab_rules',
+            icon: 'Zap',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'economy-awards',
+            sub: 'awards',
+            title: 'admin.economy.subtab_awards',
+            icon: 'Award',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'economy-requests',
+            sub: 'requests',
+            title: 'admin.economy.subtab_requests',
+            icon: 'Inbox',
+            anyOf: [PERMISSIONS.ECONOMY_GRANT, PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'economy-ledger',
+            sub: 'ledger',
+            title: 'admin.economy.subtab_ledger',
+            icon: 'ScrollText',
+            anyOf: [PERMISSIONS.VIEW_ECONOMY_LOGS],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 /**

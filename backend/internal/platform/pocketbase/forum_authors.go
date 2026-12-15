@@ -53,6 +53,21 @@ type authorDisplay struct {
 	// never per author (§5 of the concept). A nil map means "no fields
 	// resolved for this reader".
 	CustomFields map[string]map[string]any
+	// EconomyBalance / EconomyVisible carry the account wallet for the
+	// post card (CONCEPT_ECONOMY.md §3): the balance of the ACCOUNT,
+	// never the mask (§1), filled by attachAuthorEconomy only when the
+	// posts surface is on AND this reader may see it — a hidden balance
+	// leaves Visible=false and the key never reaches the DTO (§11).
+	// EarnedTotal is the "заработано всего" next to it (§15.8 п.1).
+	EconomyBalance int
+	EconomyEarned  int
+	EconomyVisible bool
+	// EquippedItems carries the account's equipped inventory instances
+	// (phase 4) for post cards — filled by attachAuthorEquipment ONLY
+	// when the owner opted into showing them in posts. A nil slice means
+	// "nothing to show" (the DTO omits the key). Profile pages always
+	// include the equipped set regardless of this opt-in.
+	EquippedItems []map[string]any
 }
 
 // loadAuthorDisplays resolves the display projection for every id in userIDs.
@@ -98,14 +113,16 @@ func loadAuthorDisplays(app core.App, userIDs []string) map[string]authorDisplay
 			role = "Deleted"
 		}
 		out[rec.Id] = authorDisplay{
-			Nickname:   rec.GetString("nickname"),
-			AvatarURL:  rec.GetString("avatar_url"),
-			StatusLine: rec.GetString("status_line"),
-			Role:       role,
-			Reputation: rec.GetInt("reputation"),
-			PostsCount: rec.GetInt("posts_count"),
-			Signature:  signatureFromSettings(rec.Get("settings")),
-			IsDeleted:  deleted,
+			Nickname:       rec.GetString("nickname"),
+			AvatarURL:      rec.GetString("avatar_url"),
+			StatusLine:     rec.GetString("status_line"),
+			Role:           role,
+			Reputation:     rec.GetInt("reputation"),
+			PostsCount:     rec.GetInt("posts_count"),
+			Signature:      signatureFromSettings(rec.Get("settings")),
+			IsDeleted:      deleted,
+			EconomyBalance: rec.GetInt("economy_balance"),
+			EconomyEarned:  rec.GetInt("economy_earned_total"),
 		}
 	}
 	return out
@@ -461,6 +478,21 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 	if !display.IsDeleted && len(display.CustomFields) > 0 {
 		dto["custom_fields"] = display.CustomFields
 	}
+	// Economy (§3): the account wallet next to reputation. Written ONLY
+	// when the batch resolved it visible for this reader — a hidden
+	// balance omits the key entirely, so no surface can mistake "hidden"
+	// for "zero". The mask swap below does not touch it: the wallet
+	// belongs to the account the post is attributed to (§1).
+	if !display.IsDeleted && display.EconomyVisible {
+		dto["economy_balance"] = display.EconomyBalance
+		dto["economy_earned_total"] = display.EconomyEarned
+	}
+	// Equipped inventory (phase 4): rides the same DTO, but only when the
+	// owner opted into showing equipped items in posts (§7). The mask
+	// swap below does not touch it — equipment belongs to the account.
+	if !display.IsDeleted && len(display.EquippedItems) > 0 {
+		dto["equipped_items"] = display.EquippedItems
+	}
 
 	// THE MASK IS BAKED, SO IT STILL RENDERS.
 	//
@@ -497,6 +529,8 @@ func decoratePostAuthors(app core.App, payloads []map[string]any, reader profile
 	}
 	displays := loadAuthorDisplays(app, collectAuthorIDs(payloads, "author_id"))
 	attachAuthorCustomFields(app, displays, reader)
+	attachAuthorEconomy(app, displays, reader)
+	attachAuthorEquipment(app, displays)
 	masks := loadCharacterDisplays(app, collectCharacterIDs(payloads, ""))
 	for _, payload := range payloads {
 		decoratePostAuthor(app, payload, displays, masks)
