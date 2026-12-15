@@ -9,17 +9,21 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { toMillis, unreadFloor } from '../../utils/dates';
 import Skeleton from './Skeleton';
 
-const TopicRow = ({ 
-  topic, 
-  user, 
-  lang, 
-  isManaging = false, 
-  isSelected = false, 
+const TopicRow = ({
+  topic,
+  user,
+  lang,
+  isManaging = false,
+  isSelected = false,
   onSelect = () => {},
   showCategory = false,
   categoryName = '',
   showCategoryInColumn = false,
   skeleton = false,
+  // Search results pass the server-highlighted title (single safe
+  // <mark class="search-highlight"> tag, escaped server-side). Absent
+  // everywhere else, where the plain title renders as before.
+  highlightedTitle = '',
 }) => {
   const { t } = useI18n();
   const { readMap, profile } = useAuth();
@@ -132,7 +136,11 @@ const TopicRow = ({
           )}
           <h6 className="topic-title">
             <Link to={`/topic/${topic.id}`} title={t('stats.to_first_post')}>
-              {topic.title}
+              {highlightedTitle ? (
+                <span dangerouslySetInnerHTML={{ __html: highlightedTitle }} />
+              ) : (
+                topic.title
+              )}
             </Link>
           </h6>
           <TopicMiniPagination topic={topic} />
