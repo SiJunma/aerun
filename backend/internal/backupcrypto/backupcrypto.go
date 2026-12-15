@@ -56,6 +56,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"golang.org/x/crypto/pbkdf2"
 )
@@ -131,11 +132,31 @@ const keyIDSalt = "aerun-backup-key-id-v2"
 // test passphrase guesses faster than attacking the archive itself
 // (the pre-fix sha256 fingerprint did exactly that). Empty passphrase
 // has no fingerprint and yields nil.
+// keyIDCache memoizes the last computed fingerprint: the admin panel
+// asks for it on every destination-list load, and a 600k-iteration KDF
+// per page load made the cloud tab visibly hang (and invited saves
+// against a half-loaded form). Keyed by a hash of the passphrase, one
+// entry only -- rotation replaces it.
+var keyIDCache struct {
+	sync.Mutex
+	passHash [sha256.Size]byte
+	id       []byte
+}
+
 func KeyID(passphrase string) []byte {
 	if passphrase == "" {
 		return nil
 	}
-	return pbkdf2.Key([]byte(passphrase), []byte(keyIDSalt), int(DefaultIterations), keyIDLen, sha256.New)
+	passHash := sha256.Sum256([]byte(passphrase))
+	keyIDCache.Lock()
+	defer keyIDCache.Unlock()
+	if keyIDCache.id != nil && keyIDCache.passHash == passHash {
+		return append([]byte(nil), keyIDCache.id...)
+	}
+	id := pbkdf2.Key([]byte(passphrase), []byte(keyIDSalt), int(DefaultIterations), keyIDLen, sha256.New)
+	keyIDCache.passHash = passHash
+	keyIDCache.id = append([]byte(nil), id...)
+	return id
 }
 
 // KeyIDHex is KeyID rendered for object names and logs (KeyIDHexLen

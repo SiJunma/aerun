@@ -788,22 +788,10 @@ func (s3Uploader) test(ctx context.Context, d cloudDestination, _ *oauthToken) e
 	if err := validateCloudEndpoint(d.Endpoint); err != nil {
 		return err
 	}
-	u, err := s3EndpointURL(d)
-	if err != nil {
-		return err
-	}
-	bucketURL := u.Scheme + "://" + d.Bucket + "." + u.Host + "/"
-	resp, body, err := s3Do(ctx, d, http.MethodHead, bucketURL, nil, emptyPayloadHashValue)
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode == http.StatusForbidden {
-		return errors.New("cloud: bucket exists but the credentials cannot access it (HTTP 403)")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("cloud: S3 test failed (HTTP %d): %s", resp.StatusCode, cloudErrorSnippet(body))
-	}
-	// A HEAD that succeeds can still hide a read-only key. Prove the
+	// No HEAD-bucket precheck: object-scoped tokens (the recommended
+	// R2 setup) cannot HEAD the bucket and answer 403 while object
+	// writes work fine -- the probe below is the real test.
+	// Prove the
 	// write path the backups actually need: PUT a probe object under
 	// the destination prefix, then remove it. (The encryption
 	// passphrase is NOT part of this test — it is only exercised by a
@@ -834,10 +822,14 @@ func (s3Uploader) test(ctx context.Context, d cloudDestination, _ *oauthToken) e
 	if putResp.StatusCode < 200 || putResp.StatusCode >= 300 {
 		return fmt.Errorf("cloud: S3 write probe failed (HTTP %d): %s", putResp.StatusCode, cloudErrorSnippet(putBody))
 	}
-	if _, _, err := s3Do(ctx, d, http.MethodDelete, probeURL, nil, emptyPayloadHashValue); err != nil {
-		// The probe object may linger in the prefix; it is not an
-		// archive name, so retention ignores it. Surface nothing.
-		_ = err
+	delResp, delBody, err := s3Do(ctx, d, http.MethodDelete, probeURL, nil, emptyPayloadHashValue)
+	if err != nil {
+		return fmt.Errorf("cloud: S3 write probe delete: %w", err)
+	}
+	if delResp.StatusCode < 200 || delResp.StatusCode >= 300 {
+		// Retention deletes through this same path; a key that can
+		// write but not delete must fail the test, not surprise later.
+		return fmt.Errorf("cloud: S3 write probe delete failed (HTTP %d): %s", delResp.StatusCode, cloudErrorSnippet(delBody))
 	}
 	return nil
 }
