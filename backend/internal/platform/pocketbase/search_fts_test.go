@@ -163,6 +163,54 @@ func TestSearchFTSBackfillAndCyrillic(t *testing.T) {
 	}
 }
 
+// TestSearchAuthorOnlyBrowse: with only the author filter filled (no
+// keywords), the search must list that author's approved posts instead of
+// failing. This is the profile «Сообщения автора» path and the MyBB-style
+// form's author-only mode.
+func TestSearchAuthorOnlyBrowse(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+
+	topicID := seedSearchTopic(t, app, catID, "Author browse topic")
+	postID := seedSearchPost(t, app, topicID, fixPlayerID, "публичный текст поста автора", moderationApproved, false)
+	post, err := app.FindRecordById(postsCollectionName, postID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topic, err := app.FindRecordById(topicsCollectionName, topicID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ftsIndexPost(app, post, topic); err != nil {
+		t.Fatalf("index post: %v", err)
+	}
+
+	player, err := app.FindRecordById(usersCollectionName, fixPlayerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nickname := player.GetString("nickname")
+	if nickname == "" {
+		t.Fatal("fixture player must have a nickname")
+	}
+
+	st, payload := searchGET(t, server.URL, searchQuery("author", nickname), tokens["spectator"])
+	if st != http.StatusOK {
+		t.Fatalf("author-only search: %d %v", st, payload)
+	}
+	if got := searchTotal(t, payload); got != 1 {
+		t.Fatalf("author-only search must return the author's post: total=%d payload=%v", got, payload)
+	}
+	items := searchItems(t, payload)
+	if len(items) != 1 || items[0]["id"] != postID {
+		t.Fatalf("author-only search must return the seeded post: %v", items)
+	}
+}
+
 // TestSearchSyncMutations: create → edit → move → delete keep the index in
 // step, through the real HTTP command layer.
 func TestSearchSyncMutations(t *testing.T) {

@@ -345,8 +345,17 @@ func searchHandler(e *core.RequestEvent) error {
 	}
 	params["cand_limit"] = maxSearchCandidates
 
+	// FTS5 exposes the auxiliary `rank` column only for MATCH scans; an
+	// author-only browse has no MATCH clause, so selecting f.rank there
+	// fails the whole query (500). Without keywords every candidate ranks
+	// equally, so the constant 0 keeps the scan shape identical.
+	rankExpr := "0 AS rank"
+	if matchExpr != "" {
+		rankExpr = "f.rank AS rank"
+	}
+
 	query := "SELECT f.post_id AS post_id, f.topic_id AS topic_id, f.category_id AS category_id, " +
-		"f.title AS title, f.author_name AS author_name, f.rank AS rank, p.created AS created " +
+		"f.title AS title, f.author_name AS author_name, " + rankExpr + ", p.created AS created " +
 		"FROM " + searchFtsTable + " f JOIN posts p ON p.id = f.post_id " +
 		"WHERE " + strings.Join(where, " AND ") + " " + orderBy + " LIMIT {:cand_limit}"
 
