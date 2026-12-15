@@ -266,7 +266,14 @@ export const useTopicPosts = ({
 
         setAuthorStats(prev => {
           const next = { ...prev };
-          data.forEach(p => {
+          // The pinned first post rides a SEPARATE projection of the same
+          // response (pinned_post), not items. Hydrating only from items
+          // left its author permanently missing on pages past the first:
+          // the role badge stuck on its skeleton and the sidebar profile
+          // link never rendered, even though the DTO already carried the
+          // role/counters. Hydrate it too.
+          const hydrateFrom = pinnedPost ? [...data, pinnedPost] : data;
+          hydrateFrom.forEach(p => {
             if (p.author?.user_id) {
               const serverPostCount = p.author?.posts_count ?? 0;
               const cachedPostCount = next[p.author?.user_id]?.post_count ?? 0;

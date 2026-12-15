@@ -20,6 +20,7 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
@@ -30,6 +31,17 @@ import (
 // The timestamp is an explicit parameter rather than "now" because the whole
 // contract is a comparison against it, and a test that cannot place a post in the
 // past cannot distinguish "read before the reply" from "read after it".
+//
+// It seeds a real approved opening post, not just the topic projection:
+// since premoderation, a topic is publicly visible iff its opening post
+// is approved (publiclyVisibleTopicsExpr), and a topic row with no post
+// at all is a husk every public surface — the unread predicate, the
+// forum index, hiddenTopicGate — treats as hidden. Seeding only the
+// projection made every read-state test measure that husk instead of a
+// topic, which is how the count came back 0 for reasons unrelated to
+// the behaviour under test. The opener's `created` is stamped with
+// SetRaw because `created` is an AutodateField(onCreate): a plain Set
+// is overwritten on save.
 func seedTopicIn(t testing.TB, app *tests.TestApp, slug, categoryID, authorID string, lastPostAt time.Time) *core.Record {
 	t.Helper()
 	col, err := app.FindCollectionByNameOrId(topicsCollectionName)
@@ -47,6 +59,25 @@ func seedTopicIn(t testing.TB, app *tests.TestApp, slug, categoryID, authorID st
 	rec.Set("last_post_created", lastPostAt)
 	if err := app.Save(rec); err != nil {
 		t.Fatalf("failed to create topic %s: %v", slug, err)
+	}
+
+	postCol, err := app.FindCollectionByNameOrId(postsCollectionName)
+	if err != nil {
+		t.Fatalf("posts collection missing: %v", err)
+	}
+	post := core.NewRecord(postCol)
+	post.Set("topic_id", rec.Id)
+	post.Set("author_id", authorID)
+	post.Set("content", "opening post")
+	post.Set("is_draft", false)
+	post.Set("moderation_state", moderationApproved)
+	post.SetRaw("created", types.NowDateTime().Add(lastPostAt.Sub(time.Now())))
+	if err := app.Save(post); err != nil {
+		t.Fatalf("failed to create opening post for topic %s: %v", slug, err)
+	}
+	rec.Set("last_post_id", post.Id)
+	if err := app.Save(rec); err != nil {
+		t.Fatalf("failed to stamp last post on topic %s: %v", slug, err)
 	}
 	return rec
 }

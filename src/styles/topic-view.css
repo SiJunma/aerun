@@ -551,7 +551,17 @@
   border-radius: .375rem;
   color: #fff;
   display: flex;
+  align-items: center;
   gap: 5px;
+  /* The chip rides the DRAFT surface for pending/rejected too — its icon
+     must sit on the text's line box, not on the badge's: shrink-proof
+     and baseline-centred so the glyph tracks the cap height. */
+  line-height: 1;
+}
+
+.post-draft-badge svg {
+  flex-shrink: 0;
+  display: block;
 }
 
 .post-signature {
@@ -841,6 +851,24 @@ button.ui-btn.footer-link {
   margin-bottom: var(--topic-reply-mask-row-margin-bottom);
 }
 
+/* Guest nickname row: nickname field left, Help button right on the same
+   line (the pre-Sprint-A layout). flex-end aligns the button with the
+   input, below its label — the label sits above the field, not beside it. */
+.topic-reply__guest-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--topic-reply-mask-row-gap);
+}
+
+.topic-reply__guest-field {
+  /* The nickname box keeps a fixed comfortable width instead of filling
+     the row; min-width: 0 lets it shrink beside Help on narrow screens. */
+  flex: 0 1 var(--topic-reply-guest-nickname-max-width);
+  max-width: 100%;
+  min-width: 0;
+}
+
 .topic-reply__mask-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -852,7 +880,33 @@ button.ui-btn.footer-link {
   margin-top: var(--topic-reply-actions-margin-top);
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--topic-reply-actions-gap);
+}
+
+/* Premoderation notice next to the submit button: the server's
+   `requires_approval` for this reader is true, so the reply will be born
+   pending. It sits left of the actions in the same row. The --exempt
+   variant is the staff twin (`moderated` true, `requires_approval`
+   false): same seat, primary-tinted so the immunity rider reads as a
+   privilege note rather than a warning. */
+.topic-reply__premoderation-note {
+  margin-right: auto;
+  color: var(--secondary-color);
+  font-size: var(--topic-reply-label-size);
+  line-height: 1.4;
+  text-align: left;
+}
+
+.topic-reply__premoderation-note--exempt {
+  color: var(--primary-color);
+}
+
+@media (max-width: 767.98px) {
+  .topic-reply__premoderation-note {
+    flex-basis: 100%;
+  }
 }
 
 .topic-reply__submit {
@@ -1033,6 +1087,12 @@ button.ui-btn.footer-link {
   background-color: var(--topic-reply-card-bg);
   border: 1px solid transparent;
   color: var(--text-color);
+  /* Help always hugs the right edge of its row — even when the mask
+     picker beside it is absent (guests, masks off, inline post editor).
+     The margin sits on the button itself: TooltipTrigger's host is
+     display:contents and creates no box to push. */
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .ui-btn.topic-reply__help-btn:hover:not(:disabled),
@@ -1855,55 +1915,50 @@ button.ui-btn.footer-link {
 
 .pinned-first-post-strip__label {
   font-size: 0.75rem;
-
-/* ===== Premoderation (§4): author badges + moderator panel =====
-   .ui-* only, theme tokens only, no Bootstrap, ≥14px text. The strip sits
-   above the card body like .pinned-first-post-strip; the panel carries the
-   approve/reject actions. Colours come from the theme variables so all
-   three themes (dark / neutral / light surfaces) read them without a
-   per-theme rule — the same posture as the rest of this file. */
-.post-moderation-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.25rem 1rem;
-  border-bottom: 1px solid var(--border-color);
-  border-radius: var(--card-radius) var(--card-radius) 0 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--secondary-color);
-  background-color: var(--card-bg);
 }
 
-.post-moderation-strip--pending {
-  color: var(--primary-color);
-  background-color: rgba(var(--primary-rgb), 0.08);
+/* ===== Premoderation (§4): state chip + footer actions =====
+   Styled like the DRAFT surface (.topic-post.is-draft +
+   .post-header.is-draft): the card carries the same 3px dashed frame
+   (state-tinted instead of neutral), and the strip is the draft header —
+   footer surface, dashed rule underneath. Theme tokens only, ≥14px text,
+   so all three themes read it without a per-theme rule. */
+/* The frame is the draft's own (neutral dashed, .is-draft twin) — the
+   state reads from the chip in the header, not from a tinted frame. */
+.topic-post.is-pending,
+.topic-post.is-rejected {
+  border: 3px dashed var(--topic-post-card-border);
+  background-color: var(--topic-post-card-bg);
 }
 
-.post-moderation-strip--rejected {
+/* Footer link-button delta: Reject pairs with Delete (danger tint) —
+   the base .footer-link paint above carries the geometry; Publish is
+   the shared .footer-link--publication template verbatim. */
+
+.footer-link--reject {
   color: var(--danger-text);
-  background-color: rgba(var(--danger-rgb, 220, 53, 69), 0.08);
 }
 
-.post-moderation-strip__label {
-  font-size: 14px;
+.footer-link--reject:hover:not(:disabled),
+.footer-link--reject:focus:not(:disabled) {
+  color: var(--danger-text);
+  opacity: 0.85;
 }
 
-.post-moderation-strip__reason {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-color);
+button.ui-btn.footer-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-.post-moderation-panel {
+/* Reject-reason row: under the footer, dashed-ruled like the footer
+   itself. */
+.post-moderation-reason-form {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--border-color);
-  background-color: var(--card-bg);
+  border-top: 1px dashed var(--topic-post-footer-border);
   font-size: 14px;
 }
 
@@ -1916,6 +1971,11 @@ button.ui-btn.footer-link {
   font-size: 14px;
 }
 
+@media (max-width: 767.98px) {
+  .post-moderation-reason-form {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
 }
 
 .topic-reply__input {

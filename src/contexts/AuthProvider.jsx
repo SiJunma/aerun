@@ -685,6 +685,40 @@ export const AuthProvider = ({ children }) => {
     return initRtdbGuestPresence(getOrCreateGuestId());
   }, [user?.uid, restored, getOrCreateGuestId, gateMode]);
 
+  // Guest principal bootstrap: the server pins a stable guest identity to
+  // this browser through an HttpOnly capability cookie
+  // (POST /api/aerun/guest/principal, sets aerun_guest_cap). Guest posts
+  // and topics are stamped with that principal at creation, and every
+  // premoderation read path matches the author's OWN unapproved rows
+  // through it — without the cookie the stamp is empty and a guest
+  // author's pending post vanishes on the first server re-read (the
+  // optimistic card flashes, then the feed drops it). The endpoint is a
+  // no-op when a valid cookie already exists (never re-issued), so this
+  // fires once per mount and is safe to repeat. Guests only, and only
+  // when the forum is open: behind the wall the server refuses the call,
+  // and asking would just be noise. Best-effort — a failure must never
+  // block the forum; the post simply stays invisible to its author
+  // until approval, exactly as it did before this bootstrap existed.
+  useEffect(() => {
+    if (!restored) return;
+    if (gateMode !== false) return;
+    if (user?.uid) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await sendApi('/api/aerun/guest/principal', {
+          method: 'POST',
+          body: {},
+        });
+      } catch {
+        if (!cancelled) {
+          console.warn('[AuthProvider] guest principal bootstrap failed — guest pending posts will not stay visible in-session');
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.uid, restored, gateMode]);
+
   // Logging in ends the guest session: the guest_presence row goes, so a visitor
   // who registers or signs in is never counted as a guest (the heartbeat
   // switches to the member path).

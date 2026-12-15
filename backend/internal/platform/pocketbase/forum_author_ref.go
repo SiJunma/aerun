@@ -194,7 +194,12 @@ func refileTopicOpener(txApp core.App, topic *core.Record) error {
 // disagree again.
 func setLastPostProjection(topic, post *core.Record) {
 	topic.Set("last_post_id", post.Id)
-	topic.Set("last_post_created", post.GetDateTime("created"))
+	// The publication moment, not the authorship moment: a post
+	// approved out of the premoderation queue is the topic's last
+	// word at its APPROVAL time (postPublishedAtOf — the feed axis).
+	// For a born-approved post this is exactly `created`, so every
+	// ordinary topic is untouched.
+	topic.Set("last_post_created", postPublishedAtOf(post))
 	ref := authorRefFromRecord(post)
 	switch ref.Kind {
 	case authorKindAccount:
@@ -247,7 +252,11 @@ func rebuildTopicProjection(txApp core.App, topic *core.Record) error {
 	if err := txApp.RecordQuery(postsCollectionName).
 		AndWhere(dbx.HashExp{"topic_id": topic.Id}).
 		AndWhere(countablePostsExpr()).
-		OrderBy("created DESC", "id DESC").
+		// Publication axis, newest first: the last word of the topic is
+		// its last PUBLISHED post (postPublishedSortExprDesc), the same
+		// order the feed renders — a queued post approved last is the
+		// tail even if it was written first.
+		OrderBy(postPublishedExpr+" DESC", "id DESC").
 		Limit(1).
 		All(&latestPosts); err != nil {
 		return fmt.Errorf("find the new last post: %w", err)

@@ -9,6 +9,16 @@
 // must do the same. A new read path that queries posts/topics without one
 // of those predicates fails here.
 //
+// The ONE sanctioned exception to "approved only": the author's own
+// unapproved rows. Accounts match author_id; a GUEST author matches the
+// verified guest principal resolved into AccessContext.GuestPrincipalID
+// (HttpOnly capability cookie, forum_topics/forum_posts stamp
+// guest_principal_id at creation). That arm exists so a guest does not
+// watch their own queued reply flash on the optimistic card and vanish
+// on the next read. It is pinned below: every predicate must carry the
+// guest arm keyed on the context field (never a client header), and
+// postPayload must never emit guest_principal_id.
+//
 // Verified by a deliberate violation probe (see the phase-3 report): a
 // planted raw `is_draft = false` feed query must fail this gate.
 //
@@ -56,6 +66,37 @@ if (!core) {
   if (iEarliest !== -1 && iSave !== -1 && iEarliest > iSave) failures.push('post_premoderation.go: approvePostTx must check isEarliestPost BEFORE saving the approved post');
   if (approveBody.includes('isTopicOpeningPost(')) failures.push('post_premoderation.go: approvePostTx must not use the approved-only isTopicOpeningPost');
   if (!approveBody.includes('touchTopicSortAfterApproval')) failures.push('post_premoderation.go: approvePostTx must stamp the approval sort date (§3)');
+  // The guest-author arm (§4 follow-up): every author-keyed predicate must
+  // ALSO match the verified guest principal, keyed on the access-context
+  // field — never on a request header or a payload value. This is what
+  // keeps a guest's own pending post visible to them in-session.
+  for (const fn of ['postVisibleTo', 'readerPostsExpr', 'topicVisibleToReader']) {
+    const at = text.indexOf(`func ${fn}(`);
+    const body = at === -1 ? '' : text.slice(at, text.indexOf('\nfunc ', at + 1) === -1 ? undefined : text.indexOf('\nfunc ', at + 1));
+    if (!body.includes('GuestPrincipalID')) failures.push(`post_premoderation.go: ${fn} must carry the guest-principal author arm (acc.GuestPrincipalID)`);
+    if (!body.includes('guest_principal_id')) failures.push(`post_premoderation.go: ${fn} must match on the guest_principal_id column`);
+  }
+  // The SQL twin in the topic list must carry the same arm, or a guest's
+  // own hidden topic falls out of the list query before the post-facto
+  // filter ever sees it.
+  const topicsPath = byName('forum_topics.go');
+  if (topicsPath) {
+    const topics = read(topicsPath);
+    if (!topics.includes('acc.GuestPrincipalID') || !topics.includes('guest_principal_id = {:guest}')) {
+      failures.push('forum_topics.go: listTopicsHandler author arm must include the guest_principal_id arm');
+    }
+  }
+  // The principal id is a capability-adjacent identifier: it must never
+  // leave the server in a post payload.
+  const postsPath = byName('forum_posts.go');
+  if (postsPath) {
+    const posts = read(postsPath);
+    const payloadAt = posts.indexOf('func postPayload(');
+    const payloadBody = payloadAt === -1 ? '' : posts.slice(payloadAt, posts.indexOf('\nfunc ', payloadAt + 1));
+    if (payloadBody.includes('guest_principal_id')) {
+      failures.push('forum_posts.go: postPayload must never emit guest_principal_id');
+    }
+  }
 }
 
 // ── 2. Every post-reading handler routes through a predicate ─────────────
@@ -177,6 +218,48 @@ for (const f of files) {
     if (f.endsWith('drafts.go')) return;
     failures.push(`${relative(root, f)}:${i + 1}: bare draft-only post predicate without the approved clause (premoderation leak?)`);
   });
+}
+
+// ── 5. Publication axis: moderation time only counts once approved ──────
+// A queued post publishes at its APPROVAL moment, so the feed order,
+// the last-post projection and every page computation sort/count on
+// the publication instant (postPublishedExpr). Two failure shapes are
+// pinned: (a) a bare COALESCE(moderated_at, created) — moderated_at is
+// the REJECTION moment on a rejected row, so that form would order a
+// rejected-then-resubmitted post by its rejection, not its approval;
+// (b) a feed ORDER BY that went back to plain created, resurrecting
+// authorship order for queue-approved posts.
+{
+  const coreText = read(core);
+  if (coreText.includes('COALESCE(moderated_at, created)')) {
+    failures.push('post_premoderation.go: publication axis must be postPublishedExpr (CASE on approved), never bare COALESCE(moderated_at, created) — a rejected row\'s moderated_at is its rejection moment');
+  }
+  for (const fn of ['postPublishedAtOf', 'nextModeratedAt']) {
+    if (!coreText.includes(`func ${fn}(`)) failures.push(`post_premoderation.go: publication helper ${fn} must exist`);
+  }
+  const postsPath = byName('forum_posts.go');
+  if (postsPath) {
+    const posts = read(postsPath);
+    if (!posts.includes('OrderBy(postPublishedExpr+" ASC", "id ASC")')) {
+      failures.push('forum_posts.go: feed must order by the publication axis (postPublishedExpr ASC), never by authorship created');
+    }
+    if (!posts.includes('"published_at": postPublishedAtOf(record).String()')) {
+      failures.push('forum_posts.go: postPayload must carry published_at (the displayed post time rides the publication axis)');
+    }
+    if (!posts.includes('postPublishedAtOf(post).String()')) {
+      failures.push('forum_posts.go: ?post= locate math must count on the publication axis (postPublishedAtOf)');
+    }
+  }
+  const authorRefPath = byName('forum_author_ref.go');
+  if (authorRefPath) {
+    const authorRef = read(authorRefPath);
+    if (!authorRef.includes('topic.Set("last_post_created", postPublishedAtOf(post))')) {
+      failures.push('forum_author_ref.go: last_post_created must store the publication moment (postPublishedAtOf), not authorship created');
+    }
+    if (!authorRef.includes('OrderBy(postPublishedExpr+" DESC", "id DESC")')) {
+      failures.push('forum_author_ref.go: rebuildTopicProjection must pick the last PUBLISHED post (postPublishedExpr DESC)');
+    }
+  }
 }
 
 if (failures.length) {

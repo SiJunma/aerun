@@ -208,6 +208,22 @@ export const TopicReplyComposer = React.forwardRef(({
     </div>
   ) : null;
 
+  // Help (hotkeys) button — one instance, placed at the right end of
+  // whichever row sits above the editor: the guest nickname row for
+  // guests, the mask row for logged-in users.
+  const helpButton = (
+    <TooltipTrigger content={t('forum.hotkeys')}><Button
+ type="button"
+ variant="ghost"
+ size="sm"
+ className="ui-btn--hotkeys topic-reply__help-btn"
+ onClick={() => replyEditorRef.current?.openHotkeysModal()}
+ aria-label={t('forum.hotkeys')}
+ leftIcon={<Keyboard size={18} />}>
+      {t('forum.help') || 'Help'}
+    </Button></TooltipTrigger>
+  );
+
   // When collapsed, render only the pill, not the form
   if (isCollapsed) {
     return (
@@ -227,22 +243,30 @@ export const TopicReplyComposer = React.forwardRef(({
           </div>
           <div className="topic-reply__body">
           <form onSubmit={handleReply}>
+            {/* Guest nickname + Help share one line (nickname left, Help
+                right) — the pre-Sprint-A layout. The mask picker keeps its
+                own row below; Help used to live there, which left it alone
+                on the left edge for guests (no masks to pin it right). */}
             {!user && (
-              <div className="topic-reply__field">
-                <label className="topic-reply__label" htmlFor="guest-nickname">
-                  {t?.('forum.guest_nickname_label') || 'Nickname'}
-                </label>
-                <input
-                  type="text"
-                  id="guest-nickname"
-                  className="topic-reply__input"
-                  value={guestNickname}
-                  onChange={(e) => setGuestNickname(e.target.value)}
-                  maxLength={30}
-                  required
-                />
+              <div className="topic-reply__field topic-reply__guest-row">
+                <div className="topic-reply__guest-field">
+                  <label className="topic-reply__label" htmlFor="guest-nickname">
+                    {t?.('forum.guest_nickname_label') || 'Nickname'}
+                  </label>
+                  <input
+                    type="text"
+                    id="guest-nickname"
+                    className="topic-reply__input"
+                    value={guestNickname}
+                    onChange={(e) => setGuestNickname(e.target.value)}
+                    maxLength={30}
+                    required
+                  />
+                </div>
+                {helpButton}
               </div>
             )}
+            {(canUseMasks || user) && (
             <div className="topic-reply__field topic-reply__mask-row">
               {canUseMasks && !masksForbiddenByTopic && (
                 <MaskPicker
@@ -261,17 +285,9 @@ export const TopicReplyComposer = React.forwardRef(({
                   {t?.('forum.masks_forbidden_in_topic')}
                 </span>
               )}
-              <TooltipTrigger content={t('forum.hotkeys')}><Button
- type="button"
- variant="ghost"
- size="sm"
- className="ui-btn--hotkeys topic-reply__help-btn"
- onClick={() => replyEditorRef.current?.openHotkeysModal()}
- aria-label={t('forum.hotkeys')}
- leftIcon={<Keyboard size={18} />}>
-                {t('forum.help') || 'Help'}
-              </Button></TooltipTrigger>
+              {user && helpButton}
             </div>
+            )}
 
             <div className="topic-reply__field">
               <RichEditor
@@ -324,6 +340,23 @@ export const TopicReplyComposer = React.forwardRef(({
             )}
 
             <div className="topic-reply__actions">
+              {/* Premoderation (§4): the server computes two facts per
+                  reader — `moderated` (the topic queues ordinary authors)
+                  and `requires_approval` (THIS author would be queued).
+                  Staff are exempt, so for them requires_approval is false
+                  while moderated stays true: they still get the note,
+                  with the immunity rider, so a moderated topic never
+                  looks like an ordinary one from the staff side either. */}
+              {topic?.requires_approval && (
+                <span className="topic-reply__premoderation-note" role="note">
+                  {t?.('forum.premoderation.composer_note')}
+                </span>
+              )}
+              {!topic?.requires_approval && topic?.moderated && (
+                <span className="topic-reply__premoderation-note topic-reply__premoderation-note--exempt" role="note">
+                  {t?.('forum.premoderation.composer_note_exempt')}
+                </span>
+              )}
               {user && !hasDraft && (
                 <Button
                   type="button"

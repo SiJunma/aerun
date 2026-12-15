@@ -83,6 +83,12 @@ func postPayload(record *core.Record) map[string]any {
 		"topic_id": record.GetString("topic_id"),
 		"created":  record.GetDateTime("created").String(),
 		"updated":  record.GetDateTime("updated").String(),
+		// The publication moment: created for a post born approved,
+		// moderated_at for one approved out of the queue. `created`
+		// stays the authorship moment (the opener question keys off
+		// it), so the feed order and the displayed post time ride
+		// this field, never a rewritten `created`.
+		"published_at": postPublishedAtOf(record).String(),
 	}
 	// Nested AuthorRef DTO (ADR contract) is the single source of truth for
 	// the post author. New readers must use payload["author"].
@@ -503,7 +509,11 @@ func listPostsHandler(e *core.RequestEvent) error {
 	query := e.App.RecordQuery(postsCollectionName).
 		AndWhere(dbx.HashExp{"topic_id": topicID}).
 		AndWhere(readerPostsExpr(acc, viewerIDFromEvent(e))).
-		OrderBy("created ASC", "id ASC").
+		// PREMODERATION: feed order is PUBLICATION order —
+		// the publication axis (postPublishedExpr), so
+		// a post approved out of the queue lands where the moderator put
+		// it, not where its author wrote it.
+		OrderBy(postPublishedExpr+" ASC", "id ASC").
 		Limit(int64(limit)).
 		Offset(int64((page - 1) * limit))
 
@@ -640,13 +650,18 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 			}
 		}
 
-		// Count how many published posts precede or equal this post in the canonical order (created ASC, id ASC).
-		targetCreated := post.GetString("created")
+		// Count how many published posts precede or equal this post in the canonical publication order.
+		// The publication instant, not the authorship one: a queued post
+		// approved last sits at the tail of the feed, so its deep link
+		// must resolve to the last page. Counting on `created` here
+		// would disagree with the ORDER BY in listPostsHandler by
+		// exactly the queue shuffle the publication order expresses.
+		targetCreated := postPublishedAtOf(post).String()
 		draftVisible := readerPostsExpr(AccessFrom(e), viewerIDFromEvent(e))
 		countBefore, err := e.App.CountRecords(postsCollectionName,
 			dbx.HashExp{"topic_id": topicID},
 			draftVisible,
-			dbx.NewExp("(created < {:cut}) OR (created = {:cut} AND id <= {:pid})",
+			dbx.NewExp("("+postPublishedExpr+" < {:cut}) OR ("+postPublishedExpr+" = {:cut} AND id <= {:pid})",
 				dbx.Params{"cut": targetCreated, "pid": post.Id}))
 		if err != nil || countBefore < 1 {
 			countBefore = 1
@@ -727,7 +742,7 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 	countBefore, err := e.App.CountRecords(postsCollectionName,
 		dbx.HashExp{"topic_id": topicID},
 		draftVisible,
-		dbx.NewExp("(created < {:cut}) OR (created = {:cut} AND ({:pid} = '' OR id <= {:pid}))",
+		dbx.NewExp("("+postPublishedExpr+" < {:cut}) OR ("+postPublishedExpr+" = {:cut} AND ({:pid} = '' OR id <= {:pid}))",
 			dbx.Params{"cut": cutoffCreated, "pid": cutoffPostID}))
 	if err != nil {
 		return listPageResolution{page: resolved, readCutoff: cutoffEcho}
@@ -785,7 +800,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerU
 	err := app.RecordQuery(postsCollectionName).
 		AndWhere(dbx.NewExp("topic_id = {:topic}", dbx.Params{"topic": topicID})).
 		AndWhere(readerPostsExpr(acc, viewerUserID)).
-		OrderBy("created ASC", "id ASC").
+		OrderBy(postPublishedExpr+" ASC", "id ASC").
 		Limit(1).
 		All(&records)
 	if err != nil || len(records) == 0 {

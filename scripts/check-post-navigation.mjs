@@ -169,7 +169,7 @@ const headerStripEnd = postCardSource.indexOf('post-number-indicator') !== -1
   : postCardSource.indexOf('post-number', headerStripStart);
 assert.ok(headerStripStart !== -1 && headerStripEnd !== -1, 'Post card header strip bounds must be found');
 const headerStrip = postCardSource.slice(headerStripStart, headerStripEnd);
-assert.match(headerStrip, /Timestamp date=\{post\.created_at\}/, 'Post timestamp renders normally');
+assert.match(headerStrip, /Timestamp date=\{post\.published_at \|\| post\.moderated_at \|\| post\.created_at\}/, 'Post timestamp renders the publication moment (published_at), falling back to authorship created_at');
 assert.doesNotMatch(headerStrip, /spinner-border/, 'No spinner in the post header strip');
 assert.doesNotMatch(headerStrip, /role="status"/, 'No loading indicator in the post header strip');
 console.log('PASS: optimistic post renders like a regular post, no sending indicator');

@@ -7,7 +7,10 @@ package pocketbase
 // restores today's behaviour exactly.
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -89,6 +92,72 @@ func notificationsFor(t *testing.T, app *tests.TestApp, recipientID, notifType s
 
 func bodyContains(payload any, needle string) bool {
 	return strings.Contains(fmt.Sprint(payload), needle)
+}
+
+// doJSONWithCookie is doJSON with an explicit Cookie header — the guest
+// principal capability cookie (HttpOnly) cannot travel through doJSON's
+// Authorization-only shape, and the premoderation guest-author arm reads
+// exactly that cookie.
+func doJSONWithCookie(t *testing.T, serverURL, method, path, cookie, idemKey, body string) (int, map[string]any) {
+	t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = bytes.NewReader([]byte(body))
+	}
+	req, err := http.NewRequest(method, serverURL+path, reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if idemKey != "" {
+		req.Header.Set("Idempotency-Key", idemKey)
+	}
+	if cookie != "" {
+		req.Header.Set("Cookie", guestPrincipalCookieName+"="+cookie)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]any{}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &payload)
+	}
+	return res.StatusCode, payload
+}
+
+// mintGuestPrincipalCookie creates a fresh guest principal through the real
+// endpoint and returns its capability cookie value.
+func mintGuestPrincipalCookie(t *testing.T, serverURL, keySuffix string) string {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, serverURL+"/api/aerun/guest/principal", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "idem-guest-principal-"+keySuffix)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusOK {
+		t.Fatalf("mint guest principal: status=%d", res.StatusCode)
+	}
+	for _, c := range res.Cookies() {
+		if c.Name == guestPrincipalCookieName {
+			return c.Value
+		}
+	}
+	t.Fatal("mint guest principal: no capability cookie set")
+	return ""
 }
 
 // firstPostIDOf extracts the opening post id from a createTopic response:
@@ -265,6 +334,32 @@ func TestPremoderationRejectResubmitAndStaffExempt(t *testing.T) {
 	_, ownBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID, tokens["player"], "", "")
 	if !bodyContains(ownBody, "Cat PM Topic") {
 		t.Fatal("author lost their own hidden topic")
+	}
+
+	// Per-reader premoderation facts (§4): `moderated` is the topic-level
+	// fact (queues ordinary authors), `requires_approval` applies the
+	// staff exemption. The reply form keys its two notes off exactly
+	// these: moderated+requires → "will be queued"; moderated only →
+	// staff immunity note; neither → nothing.
+	topicOf := func(body map[string]any) map[string]any {
+		if topic, ok := body["topic"].(map[string]any); ok {
+			return topic
+		}
+		return body
+	}
+	if tp := topicOf(ownBody); tp["moderated"] != true || tp["requires_approval"] != true {
+		t.Fatalf("player topic facts: moderated=%v requires_approval=%v, want true/true", tp["moderated"], tp["requires_approval"])
+	}
+	_, modGetBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+staffTopic, tokens["moderator"], "", "")
+	if tp := topicOf(modGetBody); tp["moderated"] != true || tp["requires_approval"] != false {
+		t.Fatalf("moderator topic facts: moderated=%v requires_approval=%v, want true/false (exempt)", tp["moderated"], tp["requires_approval"])
+	}
+	_, unmodBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+staffTopic, tokens["player"], "", "")
+	// staffTopic lives in the same approval category, so moderated is true
+	// for the player too — read the unmoderated shape from the master-off
+	// test instead; here just pin that the fields EXIST for every reader.
+	if tp := topicOf(unmodBody); tp["moderated"] == nil || tp["requires_approval"] == nil {
+		t.Fatalf("topic facts must be present for every reader: moderated=%v requires_approval=%v", tp["moderated"], tp["requires_approval"])
 	}
 
 	// Reject with a reason: row stays, author notified with the reason,
@@ -597,4 +692,246 @@ func TestPremoderationSortByApprovalDate(t *testing.T) {
 		t.Fatalf("just-approved topic must sort above the older public one: queued idx=%d public idx=%d", q, p)
 	}
 	_ = publicID
+}
+
+// TestPremoderationGuestAuthorSeesOwnPendingPost: a guest author is
+// recognised by the verified guest principal stamped on their post at
+// creation. Their own pending reply must stay visible to THEM in the feed
+// and by deep link (the optimistic card must not vanish on the next
+// re-read), while another guest — no cookie, a different principal, or a
+// tampered one — sees nothing, exactly like an anonymous reader. The
+// guest's own hidden topic (pending opener) likewise stays in THEIR
+// topic list with pending_approval, and nowhere else.
+func TestPremoderationGuestAuthorSeesOwnPendingPost(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	// A guest-zone category: guests may view/create/reply there
+	// (seedGuestCategory), and category-level approval queues their posts.
+	catID := seedGuestCategory(t, app)
+	enablePremoderation(t, app)
+	setCategoryApproval(t, app, catID, true)
+
+	// Approved topic the guest replies into: root is exempt from
+	// premoderation (opener born approved) and named in the guest zone's
+	// allowed_roles. A player's opener here would be born pending and
+	// the whole topic hidden — a guest could not reply into it at all.
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["root"], "pm5-staff-topic", fmt.Sprintf(`{"category_id":%q,"title":"Staff Room","content":"staff opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("staff topic: %d %v", st, payload)
+	}
+	topicID := payload["topic_id"].(string)
+
+	ownCookie := mintGuestPrincipalCookie(t, server.URL, "pm5-own")
+	otherCookie := mintGuestPrincipalCookie(t, server.URL, "pm5-other")
+
+	st, payload = doJSONWithCookie(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts", ownCookie, "pm5-guest-reply", `{"content":"my queued guest reply","guest_nickname":"GuestOne"}`)
+	if st != http.StatusCreated {
+		t.Fatalf("guest reply: %d %v", st, payload)
+	}
+	postID := payload["post_id"].(string)
+	if got := mustPostState(t, app, postID); got != moderationPending {
+		t.Fatalf("guest reply state = %q, want pending", got)
+	}
+	postRec, err := app.FindRecordById(postsCollectionName, postID)
+	if err != nil || postRec == nil {
+		t.Fatalf("guest reply row missing: %v", err)
+	}
+	if postRec.GetString("guest_principal_id") == "" {
+		t.Fatal("guest reply must carry guest_principal_id (the author arm keys on it)")
+	}
+
+	path := "/api/aerun/topics/" + topicID + "/posts"
+	_, ownFeed := doJSONWithCookie(t, server.URL, http.MethodGet, path, ownCookie, "", "")
+	if !bodyContains(ownFeed, "my queued guest reply") {
+		t.Fatal("guest author lost their own pending reply in the feed")
+	}
+	_, otherFeed := doJSONWithCookie(t, server.URL, http.MethodGet, path, otherCookie, "", "")
+	if bodyContains(otherFeed, "my queued guest reply") {
+		t.Fatal("another guest saw the pending guest reply")
+	}
+	_, anonFeed := doJSONWithCookie(t, server.URL, http.MethodGet, path, "", "", "")
+	if bodyContains(anonFeed, "my queued guest reply") {
+		t.Fatal("anonymous guest saw the pending guest reply")
+	}
+	tampered := ownCookie[:len(ownCookie)-2] + "xx"
+	_, tamperedFeed := doJSONWithCookie(t, server.URL, http.MethodGet, path, tampered, "", "")
+	if bodyContains(tamperedFeed, "my queued guest reply") {
+		t.Fatal("tampered cookie saw the pending guest reply")
+	}
+
+	st, _ = doJSONWithCookie(t, server.URL, http.MethodGet, "/api/aerun/posts/"+postID, ownCookie, "", "")
+	if st != http.StatusOK {
+		t.Fatalf("guest author deep-link = %d, want 200", st)
+	}
+	st, _ = doJSONWithCookie(t, server.URL, http.MethodGet, "/api/aerun/posts/"+postID, otherCookie, "", "")
+	if st != http.StatusNotFound {
+		t.Fatalf("other guest deep-link = %d, want 404", st)
+	}
+
+	// The guest's own hidden topic: pending opener, visible only to them
+	// (with pending_approval) in the category list.
+	st, payload = doJSONWithCookie(t, server.URL, http.MethodPost, "/api/aerun/topics", ownCookie, "pm5-guest-topic", fmt.Sprintf(`{"category_id":%q,"title":"Guest Queued Topic","content":"queued guest opener","guest_nickname":"GuestOne"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("guest topic: %d %v", st, payload)
+	}
+	guestTopicID := payload["topic_id"].(string)
+	if got := mustPostState(t, app, firstPostIDOf(t, payload)); got != moderationPending {
+		t.Fatalf("guest opener state = %q, want pending", got)
+	}
+
+	listPath := "/api/aerun/topics?category_id=" + catID
+	_, ownList := doJSONWithCookie(t, server.URL, http.MethodGet, listPath, ownCookie, "", "")
+	if !bodyContains(ownList, "Guest Queued Topic") {
+		t.Fatal("guest author lost their hidden topic from the list")
+	}
+	_, otherList := doJSONWithCookie(t, server.URL, http.MethodGet, listPath, otherCookie, "", "")
+	if bodyContains(otherList, "Guest Queued Topic") {
+		t.Fatal("another guest saw the hidden guest topic in the list")
+	}
+	_, ownTopic := doJSONWithCookie(t, server.URL, http.MethodGet, "/api/aerun/topics/"+guestTopicID, ownCookie, "", "")
+	if !bodyContains(ownTopic, "Guest Queued Topic") {
+		t.Fatal("guest author lost their hidden topic by direct link")
+	}
+	st, _ = doJSONWithCookie(t, server.URL, http.MethodGet, "/api/aerun/topics/"+guestTopicID, otherCookie, "", "")
+	if st != http.StatusOK {
+		t.Fatalf("other guest topic read = %d, want deleted-shape 200", st)
+	}
+	_ = otherCookie
+}
+
+// TestPremoderationPublicationOrderIsApprovalOrder: a queued post's
+// publication time is the moment the moderator publishes it, and the
+// feed order follows that choice — not the authorship order. Two
+// pending replies are approved in REVERSE authorship order; the feed
+// must show them in approval order, the topic's last_post must be the
+// last PUBLISHED one (its approval moment stamped into
+// last_post_created), and a batch approval later in the same test
+// must publish in submitted order. A rejected→resubmitted→approved
+// post proves the axis keys on the approval, not on the older
+// rejection stamp sitting in moderated_at.
+func TestPremoderationPublicationOrderIsApprovalOrder(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+	enablePremoderation(t, app)
+	setCategoryApproval(t, app, catID, true)
+
+	// Staff opener: born approved, the topic is public from the start.
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["moderator"], "pm6-topic", fmt.Sprintf(`{"category_id":%q,"title":"Pub Order Topic","content":"staff opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("staff topic: %d %v", st, payload)
+	}
+	topicID := payload["topic_id"].(string)
+	openerID := firstPostIDOf(t, payload)
+
+	// Two queued replies, authored A then B.
+	postReply := func(key, content string) string {
+		st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts", tokens["player"], key, fmt.Sprintf(`{"content":%q}`, content))
+		if st != http.StatusCreated {
+			t.Fatalf("reply %s: %d %v", key, st, payload)
+		}
+		return payload["post_id"].(string)
+	}
+	idA := postReply("pm6-a", "reply A written first")
+	idB := postReply("pm6-b", "reply B written second")
+	idC := postReply("pm6-c", "reply C will be rejected then resubmitted")
+
+	// Reject C (moderated_at now holds the rejection moment), author
+	// edits it back into the queue, then approve B BEFORE A.
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+idC+"/reject", tokens["moderator"], "pm6-reject-c", `{"reason":"fix it"}`)
+	if st != http.StatusOK {
+		t.Fatalf("reject C: %d", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/posts/"+idC, tokens["player"], "pm6-resubmit-c", `{"content":"reply C fixed"}`)
+	if st != http.StatusOK {
+		t.Fatalf("resubmit C: %d", st)
+	}
+
+	approve := func(key, id string) {
+		st, body := doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+id+"/approve", tokens["moderator"], key, `{}`)
+		if st != http.StatusOK {
+			t.Fatalf("approve %s: %d %v", id, st, body)
+		}
+	}
+	approve("pm6-approve-b", idB)
+	approve("pm6-approve-a", idA)
+
+	feedIDs := func() []string {
+		_, body := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID+"/posts", tokens["spectator"], "", "")
+		items, _ := body["items"].([]any)
+		ids := make([]string, 0, len(items))
+		for _, raw := range items {
+			if m, ok := raw.(map[string]any); ok {
+				if id, _ := m["id"].(string); id != "" {
+					ids = append(ids, id)
+				}
+			}
+		}
+		return ids
+	}
+	posOf := func(ids []string, id string) int {
+		for i, x := range ids {
+			if x == id {
+				return i
+			}
+		}
+		return -1
+	}
+
+	ids := feedIDs()
+	if posOf(ids, openerID) != 0 {
+		t.Fatalf("opener must stay first: %v", ids)
+	}
+	if posOf(ids, idB) == -1 || posOf(ids, idA) == -1 || posOf(ids, idB) > posOf(ids, idA) {
+		t.Fatalf("feed must follow APPROVAL order (B before A), got %v (opener %s A %s B %s)", ids, openerID, idA, idB)
+	}
+	// C is still pending: invisible to the spectator.
+	if posOf(ids, idC) != -1 {
+		t.Fatalf("pending C leaked into the public feed: %v", ids)
+	}
+
+	// last_post is the last PUBLISHED post (A, approved second) and its
+	// stamp is the approval moment, not A's authorship `created`.
+	if _, last := mustTopicProjection(t, app, topicID); last != idA {
+		t.Fatalf("last_post_id = %s, want %s (last published)", last, idA)
+	}
+	topicRec, _ := app.FindRecordById(topicsCollectionName, topicID)
+	postARec, _ := app.FindRecordById(postsCollectionName, idA)
+	if !topicRec.GetDateTime("last_post_created").Equal(postARec.GetDateTime("moderated_at")) {
+		t.Fatalf("last_post_created = %v, want A's approval %v (not its created %v)",
+			topicRec.GetDateTime("last_post_created"), postARec.GetDateTime("moderated_at"), postARec.GetDateTime("created"))
+	}
+
+	// Approve C last: despite carrying the OLDEST authorship time of
+	// the three and a rejection stamp in between, it lands at the tail.
+	approve("pm6-approve-c", idC)
+	ids = feedIDs()
+	if posOf(ids, idC) != len(ids)-1 {
+		t.Fatalf("C approved last must sit at the feed tail, got %v", ids)
+	}
+	if _, last := mustTopicProjection(t, app, topicID); last != idC {
+		t.Fatalf("last_post_id = %s, want %s after its approval", last, idC)
+	}
+
+	// Batch approval publishes in SUBMITTED order: D then E submitted
+	// as [E, D] must land E before D even inside one transaction.
+	idD := postReply("pm6-d", "reply D")
+	idE := postReply("pm6-e", "reply E")
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/batch-approve", tokens["moderator"], "pm6-batch", fmt.Sprintf(`{"post_ids":[%q,%q]}`, idE, idD))
+	if st != http.StatusOK {
+		t.Fatalf("batch approve: %d", st)
+	}
+	ids = feedIDs()
+	if posOf(ids, idE) == -1 || posOf(ids, idD) == -1 || posOf(ids, idE) > posOf(ids, idD) {
+		t.Fatalf("batch must publish in submitted order (E before D), got %v", ids)
+	}
+	if _, last := mustTopicProjection(t, app, topicID); last != idD {
+		t.Fatalf("last_post_id = %s, want %s (batch tail)", last, idD)
+	}
 }

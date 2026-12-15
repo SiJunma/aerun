@@ -24,6 +24,7 @@ markdowns/Assets/
 build/
 dist/
 audit-h1/
+backups/
 
 # Environment variables
 .env

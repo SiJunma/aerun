@@ -79,6 +79,19 @@ export const useTopicPostAuth = ({
     }
     const authorData = post.author?.user_id === currentUser?.uid ? profile : authorStats[post.author?.user_id];
     if (authorData === undefined) {
+      // No hydrated stats row yet (e.g. the pinned first post on later
+      // pages before its author was hydrated) — but the server DTO already
+      // carries the resolved role, so badge from it instead of sticking
+      // on the skeleton forever. Deleted flags ride the DTO too.
+      if (post.author?.role) {
+        return (
+          <ForumRoleBadge
+            roleId={post.author.role}
+            isDeleted={post.author?.deleted === true}
+            className={extraClass}
+          />
+        );
+      }
       return <div className={`skeleton skeleton-badge ${extraClass}`}></div>;
     }
     return (

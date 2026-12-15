@@ -139,7 +139,19 @@ func makeGuestPrincipalSecret() (string, error) {
 // whether that is an error. A cookie whose hash does not match is treated as
 // absent (never as an error), so a tampered cookie simply degrades to guest
 // without a principal.
+//
+// The optional touch flag controls the best-effort last_used_at write.
+// Verification is a READ and must stay one: several write handlers call
+// guestPrincipalIDFromRequest from INSIDE runCommand's transaction
+// (forumCommandMu held, SQLite write lock taken), where an unrelated
+// e.App.Save on the same connection deadlocks against the open
+// transaction. Only the AccessResolver middleware — which runs before
+// any handler/transaction — may touch.
 func guestPrincipalFromRequest(e *core.RequestEvent) (*core.Record, error) {
+	return guestPrincipalFromRequestTouch(e, false)
+}
+
+func guestPrincipalFromRequestTouch(e *core.RequestEvent, touch bool) (*core.Record, error) {
 	cookie, err := e.Request.Cookie(guestPrincipalCookieName)
 	if err != nil {
 		if errors.Is(err, http.ErrNoCookie) {
@@ -174,9 +186,13 @@ func guestPrincipalFromRequest(e *core.RequestEvent) (*core.Record, error) {
 
 	// Touch last_used_at so retention (if ever introduced) can distinguish
 	// active principals from abandoned ones. Best-effort: a failed save must
-	// not fail the request.
-	if err := e.App.Save(rec); err != nil {
-		e.App.Logger().Warn("guest principal last_used_at touch failed", "guest_id", guestID, "error", err)
+	// not fail the request. Skipped on the read-only verify path (see the
+	// function doc): a write here from inside a command transaction would
+	// deadlock against that transaction's own lock.
+	if touch {
+		if err := e.App.Save(rec); err != nil {
+			e.App.Logger().Warn("guest principal last_used_at touch failed", "guest_id", guestID, "error", err)
+		}
 	}
 
 	return rec, nil
@@ -184,6 +200,7 @@ func guestPrincipalFromRequest(e *core.RequestEvent) (*core.Record, error) {
 
 // guestPrincipalIDFromRequest returns the verified guest principal id from
 // the HttpOnly cookie, or "" when none is present or the cookie is invalid.
+// Read-only: never writes (see guestPrincipalFromRequestTouch).
 func guestPrincipalIDFromRequest(e *core.RequestEvent) string {
 	rec, err := guestPrincipalFromRequest(e)
 	if err != nil || rec == nil {

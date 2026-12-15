@@ -286,10 +286,15 @@ func decorateTopicViewerFields(app core.App, acc AccessContext, payload map[stri
 	payload["viewer_can_post"] = canPostInTopic(acc, topic, viewerID)
 	// Effective premoderation for THIS reader (§1/§4): `requires_approval`
 	// is what a new post by this viewer would face (master toggle on,
-	// category/topic trigger, staff exempt); `pending_approval` marks a
-	// topic hidden from public lists because its opener is unapproved —
-	// the indicator the lists and the topic header render.
+	// category/topic trigger, staff exempt); `moderated` is the same fact
+	// WITHOUT the exemption — the topic is premoderated for ordinary
+	// authors, which is what the reply form tells staff ("you are exempt,
+	// your reply publishes immediately") while `requires_approval` stays
+	// false for them. `pending_approval` marks a topic hidden from public
+	// lists because its opener is unapproved — the indicator the lists
+	// and the topic header render.
 	payload["requires_approval"] = requiresApproval(app, topic) && !premodexempt(acc)
+	payload["moderated"] = requiresApproval(app, topic)
 	payload["pending_approval"] = !topicPubliclyVisible(app, topic)
 	// The author and staff always see their hidden topic (§3) — `viewer_can_view`
 	// lets the client distinguish "hidden from me" from "hidden, pending".
@@ -723,13 +728,25 @@ func listTopicsHandler(e *core.RequestEvent) error {
 	viewerID := viewerIDFromEvent(e)
 	if !canModerateContent(acc) {
 		// Public reader: page over the visible set only. The author's own
-		// hidden topics stay visible (with pending_approval) — the OR arm
-		// is exactly topicVisibleToReader's author branch in SQL.
+		// hidden topics stay visible (with pending_approval) — the OR arms
+		// are exactly topicVisibleToReader's author branches in SQL: an
+		// account matches author_id, a guest matches the verified
+		// principal stamped at creation (topics.guest_principal_id).
 		visExpr := publiclyVisibleTopicsExprOn(topicsCollectionName)
+		authorArms := []string{}
+		params := dbx.Params{}
 		if viewerID != "" {
-			authorExpr := "(" + visExpr + " OR author_id = {:viewer})"
-			query = query.AndWhere(dbx.NewExp(authorExpr, dbx.Params{"viewer": viewerID}))
-			where = append(where, dbx.NewExp(authorExpr, dbx.Params{"viewer": viewerID}))
+			params["viewer"] = viewerID
+			authorArms = append(authorArms, "author_id = {:viewer}")
+		}
+		if acc.GuestPrincipalID != "" {
+			params["guest"] = acc.GuestPrincipalID
+			authorArms = append(authorArms, "guest_principal_id = {:guest}")
+		}
+		if len(authorArms) > 0 {
+			authorExpr := "(" + visExpr + " OR " + strings.Join(authorArms, " OR ") + ")"
+			query = query.AndWhere(dbx.NewExp(authorExpr, params))
+			where = append(where, dbx.NewExp(authorExpr, params))
 		} else {
 			query = query.AndWhere(dbx.NewExp(visExpr))
 			where = append(where, dbx.NewExp(visExpr))

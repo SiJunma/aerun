@@ -100,7 +100,12 @@ func markTopicReadHandler(e *core.RequestEvent) error {
 		if post.GetString("topic_id") != topicID {
 			return forbiddenError("post does not belong to this topic")
 		}
-		postCreated := post.GetDateTime("created")
+		// The read cursor lives on the publication axis (the same one
+		// last_post_created projects and the feed sorts by): a queued
+		// post approved last is the tail, and pinning the cursor to its
+		// authorship time would leave the tail forever "unread" — or
+		// refuse the write as exceeding the topic's last post time.
+		postCreated := postPublishedAtOf(post)
 		topicLastPostCreated := topic.GetDateTime("last_post_created")
 		if !topicLastPostCreated.IsZero() && postCreated.After(topicLastPostCreated) {
 			return validationError("post creation time cannot exceed topic last post time")

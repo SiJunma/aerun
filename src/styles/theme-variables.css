@@ -641,6 +641,7 @@ body {
    --topic-reply-label-weight: 600;
    --topic-reply-mask-row-gap: 0.5rem;
    --topic-reply-mask-row-margin-bottom: 0.5rem;
+   --topic-reply-guest-nickname-max-width: 320px;
    --topic-reply-mask-toggle-min-width: 250px;
    --topic-reply-mask-toggle-max-width: 250px;
    --topic-reply-mask-text-max-width: 200px;

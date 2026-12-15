@@ -15,6 +15,7 @@ import { makeStorageKey } from '../utils/storageScope';
 import { resolveField } from '../utils/text';
 import MaskPicker from '../components/topic/MaskPicker';
 import Button from '../components/common/Button';
+import ConfirmModal from '../components/common/ConfirmModal';
 
 const LIMITS = {
   title: 100,
@@ -54,6 +55,10 @@ const TopicFormPage = () => {
   // server, and shown only when the feature exists so the form stays clean
   // while it is off.
   const [requirePostApproval, setRequirePostApproval] = useState(false);
+  // Premoderation (§4): when the server borns the opening post pending,
+  // the form holds the navigation open behind this notice instead of
+  // silently landing on a topic nobody else can see yet.
+  const [pendingTopicId, setPendingTopicId] = useState(null);
   const [guestNickname, setGuestNickname] = useState(() => {
     try {
       return localStorage.getItem(makeStorageKey('guest_nickname', 'guest')) || '';
@@ -211,6 +216,13 @@ const TopicFormPage = () => {
         ? makeStorageKey(DRAFT_KEY, categoryId)
         : `${DRAFT_KEY}_guest`);
       await markTopicRead(newTopicId);
+      // Premoderation: a pending opener hides the whole topic from public
+      // lists — say so before the hop, and let the author open it
+      // deliberately (they can see it: author arm of the visibility rule).
+      if (newTopic?.post?.moderation_state === 'pending') {
+        setPendingTopicId(newTopicId);
+        return;
+      }
       navigate(`/topic/${newTopicId}`);
 
     } catch (err) {
@@ -416,6 +428,19 @@ const TopicFormPage = () => {
           </div>
         </form>
       </section>
+      <ConfirmModal
+        show={Boolean(pendingTopicId)}
+        onHide={() => setPendingTopicId(null)}
+        onConfirm={() => {
+          const targetId = pendingTopicId;
+          setPendingTopicId(null);
+          if (targetId) navigate(`/topic/${targetId}`);
+        }}
+        title={t('forum.premoderation.submitted_title')}
+        message={t('forum.premoderation.submitted_message')}
+        confirmText={t('forum.go_to_post') || 'Go to topic'}
+        cancelText={t?.('common.got_it') || 'Got it'}
+      />
     </div>
   );
 };

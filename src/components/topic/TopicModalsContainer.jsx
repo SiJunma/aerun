@@ -65,6 +65,12 @@ export const TopicModalsContainer = ({
   selectedPostForVoters,
   enableReactions = true,
 
+  // Premoderation: the author's own post was born pending (the composer
+  // noted it beforehand via topic.requires_approval). A pure notice —
+  // the post is already on screen for its author.
+  showPremoderationSubmittedModal = false,
+  onClosePremoderationSubmitted,
+
   lang,
   t
 }) => {
@@ -280,6 +286,19 @@ export const TopicModalsContainer = ({
           </div>
         )}
       </ForumModal>
+
+      {/* Premoderation submitted notice (§4): the reply was accepted and
+          born pending. No confirm action — hideConfirm makes it a pure
+          warning with a single close button, since there is nothing to
+          confirm and the server would refuse a second submission. */}
+      <ConfirmModal
+        show={showPremoderationSubmittedModal}
+        onHide={onClosePremoderationSubmitted}
+        title={t('forum.premoderation.submitted_title')}
+        message={t('forum.premoderation.submitted_message')}
+        hideConfirm
+        cancelText={t?.('common.got_it') || 'Got it'}
+      />
 
       {/* Post Voters Modal */}
       <PostVotersModal

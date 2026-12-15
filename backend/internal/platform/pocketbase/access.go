@@ -32,6 +32,17 @@ type AccessContext struct {
 	// at once, and the write rules treat them differently — see
 	// requireVerified.
 	Verified bool
+	// GuestPrincipalID is the verified guest-principal id from the HttpOnly
+	// capability cookie (see guest_principal.go), resolved ONCE by
+	// AccessResolver.resolve for unauthenticated requests and empty
+	// otherwise. It is the guest's author identity for READ purposes:
+	// premoderation visibility (post_premoderation.go) matches a guest's
+	// own pending/rejected rows against posts.guest_principal_id through
+	// it, exactly as an account post matches author_id. It is NEVER
+	// emitted in a payload and never read from a client header — the
+	// cookie is the only source, so a tampered/absent cookie simply
+	// degrades to an anonymous guest who sees no unapproved rows.
+	GuestPrincipalID string
 }
 
 // CanPostGlobally reports whether this account may post outside a category
@@ -127,7 +138,19 @@ func accessForUser(app core.App, record *core.Record) AccessContext {
 func (r *AccessResolver) resolve(e *core.RequestEvent) AccessContext {
 	record := e.Auth
 	if record == nil {
-		return guestAccess()
+		// Unauthenticated: attach the verified guest principal (if any) so
+		// every downstream reader can recognise this browser's own
+		// unapproved posts/topics. Resolved ONCE here, in middleware —
+		// before any handler transaction opens — and this is the ONE
+		// verify path allowed to touch last_used_at: every later read of
+		// the cookie (handlers stamping guest_principal_id at creation)
+		// is read-only, because a Save from inside runCommand's
+		// transaction deadlocks against its own SQLite lock.
+		acc := guestAccess()
+		if rec, err := guestPrincipalFromRequestTouch(e, true); err == nil && rec != nil {
+			acc.GuestPrincipalID = rec.GetString("guest_id")
+		}
+		return acc
 	}
 	if record.Collection().Name != usersCollectionName {
 		// Superusers and other auth collections are not forum identities;

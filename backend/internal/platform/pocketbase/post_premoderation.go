@@ -76,9 +76,14 @@ func canModerateContent(acc AccessContext) bool {
 
 // postVisibleTo reports whether `viewerID` may see this post row: approved
 // posts are public within their category; a pending/rejected post is
-// visible to its author (account posts by author_id; guest posts have no
-// account identity to match, so only staff see them) and to
-// moderate_content holders.
+// visible to its author and to moderate_content holders. Authorship is
+// matched two ways: an account post by author_id == viewerID, a guest post
+// by guest_principal_id == the verified guest principal resolved into the
+// access context (acc.GuestPrincipalID, from the HttpOnly capability
+// cookie — the forum knows this browser wrote the post, so the author
+// keeps seeing it while it waits, instead of the post flashing on the
+// optimistic card and vanishing on the next read). An empty principal
+// never matches: a guest without a verified cookie is anonymous here.
 func postVisibleTo(record *core.Record, viewerID string, acc AccessContext) bool {
 	if record == nil {
 		return false
@@ -89,7 +94,10 @@ func postVisibleTo(record *core.Record, viewerID string, acc AccessContext) bool
 	if canModerateContent(acc) {
 		return true
 	}
-	return viewerID != "" && record.GetString("author_id") == viewerID
+	if viewerID != "" && record.GetString("author_id") == viewerID {
+		return true
+	}
+	return acc.GuestPrincipalID != "" && record.GetString("guest_principal_id") == acc.GuestPrincipalID
 }
 
 // approvedPostsExpr is the public-feed predicate: non-draft AND approved.
@@ -112,17 +120,31 @@ func countablePostsExpr() dbx.Expression {
 // readerPostsExpr returns the predicate for ONE reader's view of a topic's
 // posts: staff (moderate_content) read everything non-draft; an author
 // reads their own pending/rejected rows too; everyone else reads approved
-// only. The author arm is keyed on author_id, so a guest author's pending
-// post is visible to nobody but staff — a guest has no account to badge.
+// only. The author arm is keyed on author_id for accounts and on
+// guest_principal_id for a guest whose verified principal rode in on the
+// access context (see postVisibleTo) — so a guest author keeps seeing
+// their own queued post in the feed instead of watching it vanish after
+// the optimistic card. An empty principal adds no arm: an anonymous
+// guest reads approved only.
 func readerPostsExpr(acc AccessContext, viewerID string) dbx.Expression {
 	if canModerateContent(acc) {
 		return dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", dbx.Params{"no": false})
 	}
+	params := dbx.Params{"no": false, "approved": moderationApproved}
+	approvedArm := "(moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = '')"
+	authorArms := []string{}
 	if viewerID != "" {
-		return dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND ((moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = '') OR author_id = {:viewer}))",
-			dbx.Params{"no": false, "approved": moderationApproved, "viewer": viewerID})
+		params["viewer"] = viewerID
+		authorArms = append(authorArms, "author_id = {:viewer}")
 	}
-	return approvedPostsExpr()
+	if acc.GuestPrincipalID != "" {
+		params["guest"] = acc.GuestPrincipalID
+		authorArms = append(authorArms, "guest_principal_id = {:guest}")
+	}
+	if len(authorArms) == 0 {
+		return approvedPostsExpr()
+	}
+	return dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND ("+approvedArm+" OR "+strings.Join(authorArms, " OR ")+"))", params)
 }
 
 // requiresApproval reports whether a new post in this topic must be approved
@@ -189,9 +211,13 @@ func topicPubliclyVisible(app core.App, topic *core.Record) bool {
 }
 
 // topicVisibleToReader extends topicPubliclyVisible with the two audiences
-// who always see the topic: its author (by author_id) and staff. Used by the
-// topic lists so a hidden topic still shows — with a pending indicator — to
-// the people allowed to act on it (§3).
+// who always see the topic: its author and staff. Authorship matches
+// author_id for accounts and guest_principal_id (the verified principal
+// in the access context) for a guest-authored topic — the same two arms
+// as postVisibleTo, so a guest keeps their own hidden topic (with its
+// pending indicator) in the lists and can open it by direct link. Used by
+// the topic lists so a hidden topic still shows — with a pending
+// indicator — to the people allowed to act on it (§3).
 func topicVisibleToReader(app core.App, acc AccessContext, viewerID string, topic *core.Record) bool {
 	if topicPubliclyVisible(app, topic) {
 		return true
@@ -199,7 +225,10 @@ func topicVisibleToReader(app core.App, acc AccessContext, viewerID string, topi
 	if canModerateContent(acc) {
 		return true
 	}
-	return viewerID != "" && topic.GetString("author_id") == viewerID
+	if viewerID != "" && topic.GetString("author_id") == viewerID {
+		return true
+	}
+	return acc.GuestPrincipalID != "" && topic.GetString("guest_principal_id") == acc.GuestPrincipalID
 }
 
 // hiddenTopicGate is the write/read gate for a topic whose opener is not yet
@@ -213,6 +242,74 @@ func topicVisibleToReader(app core.App, acc AccessContext, viewerID string, topi
 // caller answers with its own "not there" shape when this returns false.
 func hiddenTopicGate(app core.App, acc AccessContext, viewerID string, topic *core.Record) bool {
 	return topic != nil && topicVisibleToReader(app, acc, viewerID, topic)
+}
+
+// postPublishedSortExpr is the SQL sort key for ONE reader's post feed:
+// the moment the post became PUBLIC. A post approved out of the queue
+// publishes at its approval moment (moderated_at — the moment a
+// moderator chose; moderators may publish queued posts in ANY order,
+// and that order IS the feed order), every other post at its created.
+// The CASE keys on moderation_state because moderated_at alone is not
+// the publication moment on every row: a REJECTED post carries the
+// rejection moment there, and reading it as publication would move a
+// rejected-then-resubmitted post to where its rejection happened
+// instead of where its approval later lands it. Never-moderated rows
+// (moderated_at NULL) fall back to created, so ordinary topics sort
+// exactly as before. The tie-break stays id ASC — the total order the
+// pagination math relies on (and the reason batch approval stamps a
+// strictly increasing moderated_at — see nextModeratedAt).
+// postPublishedExpr is the publication-instant SQL fragment both
+// sort expressions and the locate/cursor counts share, so the feed
+// order and every page computation over it cannot drift apart.
+// It is wrapped in parentheses because dbx's OrderBy quotes a bare
+// column name (`QuoteColumnName`): a parenthesised fragment is
+// recognised as raw SQL and passed through, a bare CASE is backticked
+// into a nonexistent column named after the whole expression.
+const postPublishedExpr = "(CASE WHEN moderation_state = 'approved' AND moderated_at IS NOT NULL THEN moderated_at ELSE created END)"
+
+// The DESC twin for the "last published post" lookups
+// (rebuildApprovedLastPost, rebuildTopicProjection) is passed at the
+// call sites as OrderBy(postPublishedExpr+" DESC", "id DESC"):
+// dbx's OrderBy quotes each argument as a column name unless it
+// contains "(", so the axis and the id tie-breaker must travel as
+// SEPARATE arguments — one combined "expr DESC, id DESC" string
+// would be backticked wholesale into a nonexistent column.
+
+// postPublishedAtOf is the Go twin of postPublishedSortExpr: the
+// publication moment of one row. setLastPostProjection stores it into
+// topics.last_post_created, so every topic-list surface (recency sort
+// via sortCreatedOf, category last-post rows, unread comparisons)
+// reads the same axis the feed sorts by — a post approved out of the
+// queue is the topic's last word at its APPROVAL time, never at the
+// moment its author wrote it.
+func postPublishedAtOf(record *core.Record) types.DateTime {
+	if record == nil {
+		return types.DateTime{}
+	}
+	if moderationStateOf(record) == moderationApproved {
+		if at := record.GetDateTime("moderated_at"); !at.IsZero() {
+			return at
+		}
+	}
+	return record.GetDateTime("created")
+}
+
+// nextModeratedAt stamps one moderation decision strictly after the
+// previous one in the same transaction. approvePostTx consumes one
+// types.NowDateTime() per call, and a batch approval of several posts
+// inside ONE transaction can land inside the same millisecond — with
+// the id tie-breaker taking over, the feed would then order the batch
+// by post id (i.e. roughly by authorship), not by the order the
+// moderator submitted them in. The approval moment is the moderator's
+// chosen publication order, so each subsequent stamp steps one
+// millisecond past the last: the feed order is the submission order,
+// and no two rows share a publication instant they picked apart.
+func nextModeratedAt(last types.DateTime) types.DateTime {
+	now := types.NowDateTime()
+	if now.After(last) {
+		return now
+	}
+	return last.Add(1)
 }
 
 // sortCreatedOf is the recency key a topic sorts by in the lists (§3: «тема
@@ -327,7 +424,10 @@ func rebuildApprovedLastPost(txApp core.App, topic *core.Record) error {
 		AndWhere(dbx.HashExp{"topic_id": topic.Id}).
 		AndWhere(dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:a} OR moderation_state IS NULL OR moderation_state = '')",
 			dbx.Params{"no": false, "a": moderationApproved})).
-		OrderBy("created DESC", "id DESC").
+		// The last word of a topic is its last PUBLISHED post, not the
+		// last one written: a reply approved out of the queue after a
+		// newer-written one is still the topic tail (the feed order).
+		OrderBy(postPublishedExpr+" DESC", "id DESC").
 		Limit(1).
 		All(&latestPosts); err != nil {
 		return internalError("find the new last approved post", err)
@@ -390,6 +490,14 @@ func redactPostModeration(payloads []map[string]any, acc AccessContext, viewerID
 			continue
 		}
 		state, _ := p["moderation_state"].(string)
+		// The reason survives only for the account author (author_id
+		// match) and moderate_content holders (early return above).
+		// A guest author's own rejected post is VISIBLE to them through
+		// the feed predicates (guest_principal_id arm), but its reason
+		// is still stripped: payloads never carry guest_principal_id, so
+		// own-ness cannot be proven from the DTO alone, and a rejection
+		// notice to a guest has no account to land on anyway (§1).
+		// Fail closed: strip unless authorship is proven.
 		authorID := ""
 		if author, ok := p["author"].(map[string]any); ok && author != nil {
 			authorID, _ = author["user_id"].(string)
@@ -485,7 +593,14 @@ func retryStrandedWidgetSpecs(app core.App) {
 //
 // Already-approved posts are a convergent no-op (false, no error): a
 // double-clicked approve must neither double counters nor re-notify.
-func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool, error) {
+//
+// prevStamp is the previous approval's moderated_at inside the SAME
+// transaction (batch approval threads it through): the stamp taken
+// here is strictly later (nextModeratedAt), so a batch publishes in
+// exactly the order submitted instead of falling back to the id
+// tie-breaker when several approvals share a millisecond. The zero
+// value (single approve) just means "no predecessor".
+func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevStamp types.DateTime) (bool, error) {
 	if post == nil || post.GetBool("is_draft") {
 		return false, nil
 	}
@@ -521,7 +636,7 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 		return false, internalError("failed to check opening post", oErr)
 	}
 
-	now := types.NowDateTime()
+	now := nextModeratedAt(prevStamp)
 	post.Set("moderation_state", moderationApproved)
 	post.Set("moderated_by", moderatorID)
 	post.Set("moderated_at", now)
@@ -680,7 +795,7 @@ func approvePostHandler(e *core.RequestEvent) error {
 		if err != nil || post == nil || post.GetBool("is_draft") {
 			return 0, nil, notFoundError("post not found")
 		}
-		ok, err := approvePostTx(txApp, post, e.Auth.Id)
+		ok, err := approvePostTx(txApp, post, e.Auth.Id, types.DateTime{})
 		if err != nil {
 			return 0, nil, err
 		}
@@ -759,6 +874,10 @@ func batchApprovePostsHandler(e *core.RequestEvent) error {
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		approved := 0
 		seen := map[string]bool{}
+		// The submission order IS the publication order: each approval
+		// stamps strictly after the previous one (nextModeratedAt), so
+		// the feed lands exactly as the moderator submitted the batch.
+		var prevStamp types.DateTime
 		for _, pid := range form.PostIDs {
 			pid = strings.TrimSpace(pid)
 			if pid == "" || seen[pid] {
@@ -769,12 +888,13 @@ func batchApprovePostsHandler(e *core.RequestEvent) error {
 			if err != nil || post == nil || post.GetBool("is_draft") {
 				return 0, nil, notFoundError("post not found: " + pid)
 			}
-			ok, err := approvePostTx(txApp, post, e.Auth.Id)
+			ok, err := approvePostTx(txApp, post, e.Auth.Id, prevStamp)
 			if err != nil {
 				return 0, nil, err
 			}
 			if ok {
 				approved++
+				prevStamp = post.GetDateTime("moderated_at")
 			}
 		}
 		return http.StatusOK, map[string]any{

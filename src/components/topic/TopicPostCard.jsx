@@ -281,11 +281,19 @@ export const TopicPostCard = ({
   // Quoting keys off the same gate as voting/reacting below.
   const canQuote = !isUnapproved;
 
+  // One negative queue decision, not two: for a moderator facing an
+  // unapproved post, Reject IS the removal — it carries the reason and
+  // leaves the author a resubmit path, which a hard Delete would
+  // silently destroy. So the generic Delete is suppressed for staff
+  // on other people's unapproved posts (their own pending post keeps
+  // the author's Delete, drafts keep theirs — a draft has no queue
+  // decision to make). Ordinary approved posts are untouched.
   const canDelete = (!topicLocked || canModerateLocked)
     && (post.is_draft
       || (authorId === user?.uid ? canDeleteSelf : canDeleteOthers))
     && !(isFirstPost && !canDeleteTopic)
-    && !blockedByTopicDeleteBan;
+    && !blockedByTopicDeleteBan
+    && !(isUnapproved && canModeratePost && !isOwnPost);
 
   const canEdit = canEditPost?.(post) && (!topicLocked || canModerateLocked);
 
@@ -360,79 +368,13 @@ export const TopicPostCard = ({
       id={`post-${post.id}`}
       data-post-id={post.id}
       data-user-role={authorRole}
-      className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''} ${isSearchTarget ? 'topic-post--search-target' : ''}`}
+      className={`topic-post ${isPinnedFirstPost ? 'is-pinned-first' : ''} ${isDraft ? 'is-draft' : ''} ${isPendingApproval ? 'is-pending' : ''} ${isRejected ? 'is-rejected' : ''} ${isSearchTarget ? 'topic-post--search-target' : ''}`}
     >
-      {/* Premoderation (§4): the author's pending/rejected badge and the
-          moderator's in-topic approval panel. Only audiences who may see
-          an unapproved post ever receive one, so this never renders for
-          an uninvolved reader. */}
-      {isPendingApproval && (
-        <div className="post-moderation-strip post-moderation-strip--pending">
-          <Clock size={13} />
-          <span className="post-moderation-strip__label">
-            {canModeratePost
-              ? t('forum.premoderation.pending_staff')
-              : t('forum.premoderation.pending_author')}
-          </span>
-        </div>
-      )}
-      {isRejected && (
-        <div className="post-moderation-strip post-moderation-strip--rejected">
-          <ShieldX size={13} />
-          <span className="post-moderation-strip__label">
-            {t('forum.premoderation.rejected_author')}
-          </span>
-          {post.moderation_reason && (
-            <span className="post-moderation-strip__reason">{post.moderation_reason}</span>
-          )}
-        </div>
-      )}
-      {isUnapproved && canModeratePost && (
-        <div className="post-moderation-panel">
-          <button
-            type="button"
-            className="ui-btn ui-btn--primary ui-btn--sm"
-            disabled={modBusy}
-            onClick={handleApprove}
-          >
-            <ShieldCheck size={14} />
-            <span>{t('forum.premoderation.approve')}</span>
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn--danger ui-btn--sm"
-            disabled={modBusy}
-            onClick={() => setModReasonOpen((v) => !v)}
-          >
-            <ShieldX size={14} />
-            <span>{t('forum.premoderation.reject')}</span>
-          </button>
-          {modReasonOpen && (
-            <div className="post-moderation-panel__reason">
-              <label className="ui-label" htmlFor={`mod-reason-${post.id}`}>
-                {t('forum.premoderation.reason_label')}
-              </label>
-              <input
-                id={`mod-reason-${post.id}`}
-                className="ui-input"
-                type="text"
-                value={modReason}
-                maxLength={512}
-                onChange={(e) => setModReason(e.target.value)}
-                placeholder={t('forum.premoderation.reason_placeholder')}
-              />
-              <button
-                type="button"
-                className="ui-btn ui-btn--danger ui-btn--sm"
-                disabled={modBusy}
-                onClick={handleReject}
-              >
-                {t('forum.premoderation.reject_confirm')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      {/* Premoderation (§4) rides the DRAFT template: the state chip
+          takes the draft chip's seat in the post header (below), and the
+          staff Approve/Reject actions are footer link-buttons next to
+          Delete/Edit — no strip or panel above the card. The dashed
+          frame (.is-pending/.is-rejected) stays on the article. */}
 
       {/* Pinned marker strip */}
       {isPinnedFirstPost && (
@@ -514,12 +456,8 @@ export const TopicPostCard = ({
                       <dd><CurrencyAmount amount={post.author.economy_balance} currency={settings?.economyCurrency} lang={lang} /></dd>
                     </div>
                   )}
-                  {post.author?.economy_earned_total !== undefined && (
-                    <div className="post-author__meta-row post-author__meta-row--economy" data-economy-earned="">
-                      <dt className="post-author__meta-label">{t('economy.earned_label')}:</dt>
-                      <dd><CurrencyAmount amount={post.author.economy_earned_total} currency={settings?.economyCurrency} lang={lang} /></dd>
-                    </div>
-                  )}
+                  {/* Earned-total is a PROFILE-page stat (§15.8 п.1), not a
+                      post-card row: the sidebar keeps the balance only. */}
 
                   {/* Custom profile fields (§6): after reputation, in
                       sort order (the DTO object preserves the server's
@@ -586,10 +524,14 @@ export const TopicPostCard = ({
             {/* 6. Role/Mask */}
             <div className="post-author__role">{getRoleBadge?.(post)}</div>
 
-            {/* Desktop profile links */}
+            {/* Desktop profile links. The link itself needs only the
+                account id (already in the DTO) — gating it on authorStats
+                made the sidebar contact block vanish whenever the stats
+                hydration had not (or could not) run for this author, e.g.
+                the pinned first post on later pages. The PM link keeps
+                its canDm gate, which checks the hydrated record. */}
             {(() => {
-              const authorDataForLinks = post.author?.user_id === user?.uid ? profile : authorStats[post.author?.user_id];
-              if (!authorDataForLinks) return null;
+              if (!post.author?.user_id) return null;
 
               return (
                 <div className="post-author__contact">
@@ -613,12 +555,21 @@ export const TopicPostCard = ({
 
         {/* Content Area */}
         <div className="post-body">
-          {/* Header Strip: Time, # / draft */}
-          <header className={`post-header ${isDraft ? 'is-draft' : ''}`}>
-            {!isDraft && (
+          {/* Header Strip: Time, # / draft-or-moderation chip. Premoderation
+              (§4) rides the draft template exactly: the state chip takes
+              the DRAFT chip's seat (left of the timestamp), paint (the
+              same grey pill) and the italic note on the right where the
+              post number sits. A draft and an unapproved post never
+              coincide (a draft is unpublished by definition), so the
+              seats never collide. */}
+          <header className={`post-header ${isDraft || isUnapproved ? 'is-draft' : ''}`}>
+            {/* Unpublished posts (draft, pending, rejected) carry NO
+                timestamp — the draft template hides it, and a queued
+                post has not been published yet either. */}
+            {!isDraft && !isUnapproved && (
               <small className="post-meta">
                 {post._isOptimistic ? (
-                  <Timestamp date={post.created_at} className="post-date" />
+                  <Timestamp date={post.published_at || post.moderated_at || post.created_at} className="post-date" />
                 ) : (
                   <a
                     href={`/topic/${topicId}?post=${post.id}`}
@@ -633,7 +584,7 @@ export const TopicPostCard = ({
                       });
                     }}
                   >
-                    <Timestamp date={post.created_at} className="post-date" />
+                    <Timestamp date={post.published_at || post.moderated_at || post.created_at} className="post-date" />
                   </a>
                 )}
                 {post.edited_at && !post._isOptimistic && settings?.showEditedNote !== false && topic?.show_edited_note !== false && !post.hide_edited_note && (
@@ -647,9 +598,27 @@ export const TopicPostCard = ({
               <>
                 <span className="post-draft-badge">
                   <FilePen size={11} />
-                  DRAFT
+                  {t('forum.draft_label')}
                 </span>
                 <span className="post-draft-note">{t('forum.only_you')}</span>
+              </>
+            ) : isPendingApproval ? (
+              <>
+                <span className="post-draft-badge">
+                  <Clock size={11} />
+                  {canModeratePost
+                    ? t('forum.premoderation.pending_staff')
+                    : t('forum.premoderation.pending_author')}
+                </span>
+                <span className="post-draft-note">{post.moderation_reason || t('forum.premoderation.pending_note')}</span>
+              </>
+            ) : isRejected ? (
+              <>
+                <span className="post-draft-badge">
+                  <ShieldX size={11} />
+                  {t('forum.premoderation.rejected_author')}
+                </span>
+                <span className="post-draft-note">{post.moderation_reason || t('forum.premoderation.rejected_note')}</span>
               </>
             ) : postNumber !== undefined ? (
               <div className="post-number">#{postNumber}</div>
@@ -898,6 +867,38 @@ export const TopicPostCard = ({
                   </button>
                 )}
 
+                {/* Premoderation (§4): staff Publish/Reject ride the footer
+                    at its right end — Publish is the draft Publish
+                    template verbatim (Send icon, far right), Reject
+                    sits beside it as a danger link-button. Reject is
+                    offered only on a PENDING post: an already-rejected
+                    one is decided, and the server answers the second
+                    rejection as a no-op — the poster's remaining verb
+                    is Publish (undo the rejection) or leave it. */}
+                {isUnapproved && canModeratePost && (
+                  <>
+                    {isPendingApproval && (
+                    <button
+                      type="button"
+                      className="ui-btn footer-link footer-link--reject footer-link--icon"
+                      disabled={modBusy}
+                      onClick={() => setModReasonOpen((v) => !v)}
+                    >
+                      <ShieldX size={16} />
+                      <span className="footer-link__label">{t('forum.premoderation.reject')}</span>
+                    </button>
+                    )}
+                    <button
+                      type="button"
+                      className="ui-btn footer-link footer-link--publication footer-link--icon"
+                      disabled={modBusy}
+                      onClick={handleApprove}
+                    >
+                      <Send size={16} />
+                      <span className="footer-link__label">{t('forum.publish_action')}</span>
+                    </button>
+                  </>
+                )}
                 {isDraft ? (
                   <button
                     type="button"
@@ -930,6 +931,34 @@ export const TopicPostCard = ({
                 ) : null}
               </div>
             </footer>
+          )}
+
+          {/* Reject reason form (§4): opened from the footer Reject
+              link-button; a dashed-ruled row under the footer, same
+              chrome as the footer itself. */}
+          {isPendingApproval && canModeratePost && modReasonOpen && (
+            <div className="post-moderation-panel__reason post-moderation-reason-form">
+              <label className="ui-label" htmlFor={`mod-reason-${post.id}`}>
+                {t('forum.premoderation.reason_label')}
+              </label>
+              <input
+                id={`mod-reason-${post.id}`}
+                className="ui-input"
+                type="text"
+                value={modReason}
+                maxLength={512}
+                onChange={(e) => setModReason(e.target.value)}
+                placeholder={t('forum.premoderation.reason_placeholder')}
+              />
+              <button
+                type="button"
+                className="ui-btn ui-btn--danger ui-btn--sm"
+                disabled={modBusy}
+                onClick={handleReject}
+              >
+                {t('forum.premoderation.reject_confirm')}
+              </button>
+            </div>
           )}
         </div>
       </div>

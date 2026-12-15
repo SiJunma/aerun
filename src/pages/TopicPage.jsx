@@ -1076,10 +1076,14 @@ export default function TopicPage() {
             });
           });
 
-          // Cross-page publish only: toast with link to navigate to target page.
-          // Same-page publish shows no toast — the post is already on this page.
-          if (targetPage !== currentPage) {
-            // Cross-page publish: toast with link to navigate to target page.
+          // Premoderation: a draft published into a moderated topic is
+          // born pending too — same notice as the reply path, in place of
+          // the cross-page toast.
+          if (pubResult?.moderation_state === 'pending') {
+            setModalState((prev) => ({ ...prev, showPremoderationSubmittedModal: true }));
+          } else if (targetPage !== currentPage) {
+            // Cross-page publish only: toast with link to navigate to target page.
+            // Same-page publish shows no toast — the post is already on this page.
             showToast(
               <span className="action-toast-content">
                 {t('forum.post_published')}{' '}
@@ -1314,9 +1318,18 @@ export default function TopicPage() {
             });
             markTopicRead?.(id, (currentPage - 1) * ITEMS_PER_PAGE + posts.length, newPostId, true);
 
-            // Cross-page publish only: toast with link to navigate to target page.
-            // Same-page publish shows no toast — the post is already on this page.
-            if (targetPage !== currentPage) {
+            // Premoderation: the server born this reply pending
+            // (topic.requires_approval was already noted in the composer).
+            // The modal replaces the cross-page toast below — the author
+            // needs to know the post is queued, not published. The post
+            // itself stays on screen for its author (feed re-reads include
+            // the author's own pending rows by author_id / guest
+            // principal), so the notice points at it.
+            if (post?.moderation_state === 'pending') {
+              setModalState((prev) => ({ ...prev, showPremoderationSubmittedModal: true }));
+            } else if (targetPage !== currentPage) {
+              // Cross-page publish only: toast with link to navigate to target page.
+              // Same-page publish shows no toast — the post is already on this page.
               // Cross-page publish: toast with link to navigate to target page.
               showToast(
                 <span className="action-toast-content">
@@ -2446,6 +2459,8 @@ export default function TopicPage() {
         showPostVotersModal={modalState.showPostVotersModal}
         onCancelPostVoters={() => setModalState((prev) => ({ ...prev, showPostVotersModal: false }))}
         selectedPostForVoters={modalState.selectedPostForVoters}
+        showPremoderationSubmittedModal={modalState.showPremoderationSubmittedModal}
+        onClosePremoderationSubmitted={() => setModalState((prev) => ({ ...prev, showPremoderationSubmittedModal: false }))}
         enableReactions={reactionsEnabled}
         lang={lang}
         t={t}

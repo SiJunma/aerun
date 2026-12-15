@@ -80,12 +80,15 @@ export const useTopicJumpScroll = ({
       const cutoff = readCutoffRef?.current;
       let target = null;
       if (cutoff && cutoff.topicId === topicId) {
-        // Find the FIRST unread post by created_at_ms (oldest → newest).
+        // Find the FIRST unread post by PUBLICATION time (oldest → newest):
+        // the server cutoff is stamped on the publication axis, and a
+        // queued post approved last is unread at its approval moment,
+        // not at the moment its author wrote it.
         // posts.find() alone returns the first match in array order, which
         // may not be chronological if the page renders newest-first.
         const unreadPosts = posts
-          .filter((p) => !p._isOptimistic && p.id && p.created_at_ms > cutoff.value)
-          .sort((a, b) => a.created_at_ms - b.created_at_ms);
+          .filter((p) => !p._isOptimistic && p.id && (p.published_at_ms ?? p.created_at_ms) > cutoff.value)
+          .sort((a, b) => (a.published_at_ms ?? a.created_at_ms) - (b.published_at_ms ?? b.created_at_ms));
         target = unreadPosts[0] || null;
       }
       if (!target) {

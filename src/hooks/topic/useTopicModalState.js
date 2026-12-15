@@ -61,6 +61,7 @@ export const useTopicModalState = ({
     savingRepComment: false,
     showPostVotersModal: false,
     selectedPostForVoters: null,
+    showPremoderationSubmittedModal: false,
     editingPostId: null,
     editContent: '',
     editCharacterId: '',

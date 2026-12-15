@@ -101,7 +101,16 @@ export async function sendApi(path, options = {}) {
   try {
     const res = await fetch(url, {
       ...options,
-      headers
+      headers,
+      // No credentials:'include' here: PocketBase does not answer
+      // credentialed CORS (no Access-Control-Allow-Credentials), so an
+      // include-mode fetch fails EVERY request with a CORS error and
+      // the forum loads empty. The guest-principal cookie
+      // (aerun_guest_cap) round-trips on same-origin fetches by default
+      // (dev goes through the Vite /api proxy, prod is same-origin) —
+      // that is the shape the bootstrap relies on. A direct
+      // cross-origin VITE_POCKETBASE_URL would need server-side CORS
+      // for credentials, which is a backend decision, not a fetch flag.
     });
 
     const requestId = res.headers.get('X-Request-ID');
