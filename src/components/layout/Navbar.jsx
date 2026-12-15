@@ -8,6 +8,7 @@ import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
 import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House, ShieldCheck } from 'lucide-react';
 import { fetchModerationQueue } from '../../api/forum';
+import { subscribeToForumMutations } from '../../api/cross-tab';
 import { subscribeToDmUnread } from '../../api/dms';
 import { subscribeToDefaultDesigns, subscribeToDesigns } from '../../api/designs';
 import { builtinThemeLabel, visibleBuiltinThemeKeys } from '../../utils/defaultDesignPicker';
@@ -39,9 +40,10 @@ const Navigation = () => {
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState('login');
   // Waiting-premoderation count for staff (§3): the same server number the
-  // admin tab badge shows, re-read on mount and on every navigation
-  // (approval happens in topic view and in the admin tab; the 60s poll
-  // covers the rest), so an in-topic decision shows without a reload.
+  // admin tab badge shows, re-read on mount, on every navigation, on any
+  // forum mutation broadcast (approve/reject/batch — own tab and sibling
+  // tabs alike) and on the 60s poll, so a decision made anywhere shows
+  // without a reload and the navbar can never lag the sidebar badge.
   const [pushPremoderationCount, setPremoderationCount] = React.useState(0);
   const canModerate = !!(user && hasPermission(PERMISSIONS.MODERATE_CONTENT));
   React.useEffect(() => {
@@ -56,9 +58,13 @@ const Navigation = () => {
         .catch(() => {});
     };
     load();
+    const unsub = subscribeToForumMutations((msg) => {
+      if (msg.kind === 'premoderation-changed' || msg.kind === 'post-approved') load();
+    });
     const timer = setInterval(load, 60000);
     return () => {
       alive = false;
+      unsub();
       clearInterval(timer);
     };
   }, [canModerate, sandboxOptOut, user?.uid, location.pathname, location.search]);

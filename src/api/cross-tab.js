@@ -52,6 +52,17 @@ const getChannel = () => {
  */
 export const broadcastForumMutation = (message) => {
   if (!message || typeof message !== 'object' || !message.kind) return;
+  // Same-tab listeners first (window CustomEvent): BroadcastChannel never
+  // echoes to the sender, so without this the broadcasting tab's own
+  // chrome (e.g. the navbar premoderation counter) would only learn of
+  // its own write on the next poll/navigation — while the sibling tabs
+  // already re-read instantly. The payload is still only a nudge.
+  try {
+    window.dispatchEvent(new CustomEvent('aerun-forum-mutation', { detail: message }));
+  } catch {
+    // SSR/no-window environments: the BroadcastChannel path below is
+    // unaffected either way.
+  }
   const ch = getChannel();
   if (!ch) return;
   try {
@@ -66,12 +77,15 @@ export const broadcastForumMutation = (message) => {
 /**
  * Listen for sibling tabs' mutations. Returns an unsubscribe.
  * The callback receives the message object; malformed messages are dropped.
+ *
+ * Same-tab broadcasts (see broadcastForumMutation) arrive through the
+ * window event as well, so a subscriber hears its own tab's writes too —
+ * subscribers that only care about siblings must tolerate that (a
+ * re-read is idempotent, which is all these callbacks do).
  */
 export const subscribeToForumMutations = (callback) => {
   const ch = getChannel();
-  if (!ch) return () => {};
-  const handler = (event) => {
-    const msg = event?.data;
+  const deliver = (msg) => {
     if (!msg || typeof msg !== 'object' || !msg.kind) return;
     try {
       callback(msg);
@@ -79,6 +93,12 @@ export const subscribeToForumMutations = (callback) => {
       console.warn('[cross-tab] subscriber threw', err);
     }
   };
-  ch.addEventListener('message', handler);
-  return () => ch.removeEventListener('message', handler);
+  const handler = (event) => deliver(event?.data);
+  if (ch) ch.addEventListener('message', handler);
+  const localHandler = (event) => deliver(event?.detail);
+  window.addEventListener('aerun-forum-mutation', localHandler);
+  return () => {
+    if (ch) ch.removeEventListener('message', handler);
+    window.removeEventListener('aerun-forum-mutation', localHandler);
+  };
 };
