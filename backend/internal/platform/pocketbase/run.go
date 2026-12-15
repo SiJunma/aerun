@@ -96,6 +96,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerEconomyAutomationCron(se.App); err != nil {
 			return err
 		}
+		// ECONOMY×PREMODERATION SEAM RETRY (new-features остаточный шов 1):
+		// approved posts whose carried widget spec failed to activate at
+		// approval time still hold the spec on the row — sweep them now so
+		// the recovery converges even when nobody re-approves by hand.
+		retryStrandedWidgetSpecs(se.App)
 		// Visits and retention crons (§7.2 of PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
 		if err := registerVisitsDailyAggregationCron(se.App); err != nil {
 			return err

@@ -702,6 +702,33 @@ func listTopicsHandler(e *core.RequestEvent) error {
 	where = append(where, dbx.In("category_id", inArgs...))
 	query = query.AndWhere(dbx.In("category_id", inArgs...))
 
+	// PREMODERATION (§1/§3) pagination seam (new-features остаточный шов 2):
+	// for a PUBLIC reader the hidden-topic filter now lives in the query, so
+	// LIMIT/OFFSET/cursor and `total` page over the VISIBLE set — a page can
+	// no longer come back short because hidden topics occupied its slots.
+	// publiclyVisibleTopicsExpr is the SQL twin of publiclyVisibleTopicIDs
+	// (its contract: the topics table is aliased `t`; PocketBase's
+	// RecordQuery over `topics` selects FROM topics with no alias, hence
+	// the table name in the head of the expression). Readers who may see
+	// hidden topics (moderate_content holders, the topic author) keep the
+	// post-facto branch below, where the "short page" never applies: every
+	// row of their page is meant to be shown, pending or not.
+	viewerID := viewerIDFromEvent(e)
+	if !canModerateContent(acc) {
+		// Public reader: page over the visible set only. The author's own
+		// hidden topics stay visible (with pending_approval) — the OR arm
+		// is exactly topicVisibleToReader's author branch in SQL.
+		visExpr := publiclyVisibleTopicsExprOn(topicsCollectionName)
+		if viewerID != "" {
+			authorExpr := "(" + visExpr + " OR author_id = {:viewer})"
+			query = query.AndWhere(dbx.NewExp(authorExpr, dbx.Params{"viewer": viewerID}))
+			where = append(where, dbx.NewExp(authorExpr, dbx.Params{"viewer": viewerID}))
+		} else {
+			query = query.AndWhere(dbx.NewExp(visExpr))
+			where = append(where, dbx.NewExp(visExpr))
+		}
+	}
+
 	// The unread filter resolves the caller's unread topic ids first and pins the
 	// main query to them.
 	//
@@ -867,7 +894,6 @@ func listTopicsHandler(e *core.RequestEvent) error {
 		visibleIDs = append(visibleIDs, r.Id)
 	}
 	publicVisible := publiclyVisibleTopicIDs(e.App, visibleIDs)
-	viewerID := viewerIDFromEvent(e)
 	for _, r := range records {
 		if !publicVisible[r.Id] && !topicVisibleToReader(e.App, acc, viewerID, r) {
 			continue

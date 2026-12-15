@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"strings"
 	"time"
@@ -916,12 +917,11 @@ func raffleSlotFor(spec *widgetSpec, taken map[int]bool) (int, rafflePrizeSpec, 
 	if len(free) == 0 {
 		return -1, rafflePrizeSpec{}, conflictError("the raffle pool is exhausted")
 	}
-	var buf [8]byte
-	if _, err := rand.Read(buf[:]); err != nil {
+	pickIdx, err := rand.Int(rand.Reader, big.NewInt(int64(len(free))))
+	if err != nil {
 		return -1, rafflePrizeSpec{}, internalError("entropy unavailable", err)
 	}
-	n := int(uint64(buf[0])<<56 | uint64(buf[1])<<48 | uint64(buf[2])<<40 | uint64(buf[3])<<32 | uint64(buf[4])<<24 | uint64(buf[5])<<16 | uint64(buf[6])<<8 | uint64(buf[7]))
-	pick := free[n%len(free)]
+	pick := free[pickIdx.Int64()]
 	slot = 0
 	for _, prize := range spec.Pool {
 		if pick < slot+prize.Count {

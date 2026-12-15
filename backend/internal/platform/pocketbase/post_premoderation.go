@@ -415,6 +415,67 @@ func truncateReason(reason string) string {
 	return reason
 }
 
+// activateCarriedWidgetSpec activates the draft-carried widget spec of an
+// approved post exactly once, inside the caller's transaction. It is the
+// recovery half of the economy×premoderation seam: activation failure at
+// approval time leaves the spec on the row (the approval itself is never
+// rolled back), and a repeated approve call — or the startup sweep —
+// finishes the job here. The once-only guards are threefold: the spec
+// column is cleared on success, an already-created PENDING widget for the
+// same post+kind is left alone (the first attempt committed the widget row
+// but died before clearing the column), and activateWidgetSpec's hold is
+// only placed with the widget row, so a second call never doubles it.
+// Best-effort by contract: an error leaves the spec in place for the next
+// retry instead of failing the approval.
+func activateCarriedWidgetSpec(txApp core.App, post *core.Record, creatorID string) {
+	if post == nil || creatorID == "" {
+		return
+	}
+	spec, derr := decodeWidgetSpec(post.Get("economy_widget_spec"))
+	if derr != nil || spec == nil {
+		return
+	}
+	existing, _ := txApp.FindAllRecords(economyWidgetsCollection, dbx.HashExp{"post_id": post.Id, "kind": spec.Kind, "status": economyLedgerStatusPending})
+	for _, row := range existing {
+		if row != nil && row.GetString("creator_id") == creatorID {
+			post.Set("economy_widget_spec", nil)
+			_ = txApp.Save(post)
+			return
+		}
+	}
+	if _, err := activateWidgetSpec(txApp, loadEconomySettings(txApp), post, spec, creatorID); err == nil {
+		post.Set("economy_widget_spec", nil)
+		_ = txApp.Save(post)
+	}
+}
+
+// retryStrandedWidgetSpecs sweeps approved posts that still carry a widget
+// spec — the artefacts of an activation that failed at approval time.
+// Called at startup (run.go) so a failure that nobody retries by hand still
+// converges. Every candidate re-checks through activateCarriedWidgetSpec,
+// so the sweep is idempotent by construction and never doubles a hold.
+func retryStrandedWidgetSpecs(app core.App) {
+	posts, err := app.FindAllRecords(postsCollectionName, dbx.NewExp("economy_widget_spec IS NOT NULL AND (is_draft = false OR is_draft IS NULL)"))
+	if err != nil {
+		return
+	}
+	_ = app.RunInTransaction(func(txApp core.App) error {
+		for _, post := range posts {
+			// Re-load inside the transaction: a concurrent approval may
+			// already have cleared the spec, and the loaded copy above is stale.
+			fresh, err := txApp.FindRecordById(postsCollectionName, post.Id)
+			if err != nil || fresh == nil || fresh.GetBool("is_draft") {
+				continue
+			}
+			if !isPostApproved(fresh) {
+				continue
+			}
+			activateCarriedWidgetSpec(txApp, fresh, fresh.GetString("author_id"))
+		}
+		return nil
+	})
+}
+
 // approvePostTx moves one pending post to approved inside the caller's
 // transaction: state + moderated_by/at, the author's post counter (and the
 // game counter for a non-opening game reply), the topic's posts_count and
@@ -429,6 +490,13 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 		return false, nil
 	}
 	if moderationStateOf(post) == moderationApproved {
+		// SEAM RETRY (new-features остаточный шов 1): if widget activation
+		// failed during the original approval, the carried spec is still on
+		// the row and approval itself was never rolled back. A repeated
+		// approve call must therefore be able to finish the activation
+		// idempotently instead of stranding the spec forever. The cleared
+		// column plus the already-active widget check keep this once-only.
+		activateCarriedWidgetSpec(txApp, post, post.GetString("author_id"))
 		return false, nil
 	}
 
@@ -501,16 +569,10 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 	notifyPostApproved(txApp, post, topic, moderatorID)
 
 	// ECONOMY×PREMODERATION SEAM: a widget spec carried by a draft that
-	// was born pending activates only now that the post is public. The
-	// cleared spec column is the once-only guard. Activation failure
-	// must not strand the (now public) post in a rolled-back approval:
-	// the spec stays on the row for a later retry instead.
-	if spec, derr := decodeWidgetSpec(post.Get("economy_widget_spec")); derr == nil && spec != nil {
-		if _, err := activateWidgetSpec(txApp, loadEconomySettings(txApp), post, spec, authorID); err == nil {
-			post.Set("economy_widget_spec", nil)
-			_ = txApp.Save(post)
-		}
-	}
+	// was born pending activates only now that the post is public (see
+	// activateCarriedWidgetSpec; failure leaves the spec on the row for a
+	// later retry and never rolls the approval back).
+	activateCarriedWidgetSpec(txApp, post, authorID)
 
 	if err := recordAuditLog(txApp, "post_approved", moderatorID, map[string]any{
 		"post_id":    post.Id,
@@ -870,9 +932,16 @@ func moderationQueueCount(app core.App) int {
 // where the feed is SQL, not Go. The topics table alias must be `t` at
 // every call site (or no alias, when `topics` is the table name).
 func publiclyVisibleTopicsExpr() string {
-	return "EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id" +
+	return publiclyVisibleTopicsExprOn("t")
+}
+
+// publiclyVisibleTopicsExprOn is publiclyVisibleTopicsExpr qualified by the
+// topics table name/alias the calling query actually uses (`t` in raw SQL,
+// the bare table name under PocketBase's RecordQuery/CountRecords).
+func publiclyVisibleTopicsExprOn(topicsTable string) string {
+	return "EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = " + topicsTable + ".id" +
 		" AND (p.is_draft = false OR p.is_draft IS NULL)" +
 		" AND (p.moderation_state = 'approved' OR p.moderation_state IS NULL OR p.moderation_state = '')" +
-		" AND p.id = (SELECT id FROM posts p2 WHERE p2.topic_id = t.id" +
+		" AND p.id = (SELECT id FROM posts p2 WHERE p2.topic_id = " + topicsTable + ".id" +
 		" AND (p2.is_draft = false OR p2.is_draft IS NULL) ORDER BY p2.created ASC, p2.id ASC LIMIT 1))"
 }

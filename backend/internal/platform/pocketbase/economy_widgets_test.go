@@ -1,9 +1,16 @@
 package pocketbase
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/pocketbase/dbx"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
 // Phase 2 invariants (CONCEPT_ECONOMY.md §5): a reserved offer cannot be
@@ -203,6 +210,95 @@ func TestEconomyRaffleAndPostDelete(t *testing.T) {
 		t.Fatalf("pull past the pool end must fail; body %s", readBody(t, r4))
 	}
 	r4.Body.Close()
+
+	// Parallel pulls under load (brief hardening): 12 distinct users pull
+	// the SAME raffle concurrently from a 12-prize pool. Every pull must
+	// succeed with a distinct slot; issued + remaining must equal the pool
+	// exactly, and no pull may 500 (the runCommand serialisation plus the
+	// UNIQUE(widget, slot) index are what keep the draw atomic).
+	{
+		parPool := 12
+		specP := fmt.Sprintf(`{"kind":"raffle","caption":"parallel","pool":[{"kind":"currency","amount":10,"count":%d}],"pulls_per_user":1,"ticket_price":0}`, parPool)
+		resPar := requestJSON(t, server, http.MethodPost, "/api/aerun/posts/"+postResp.PostID+"/economy-widgets", specP, withIdem(root, "eco2r-create-par"))
+		if resPar.StatusCode != http.StatusCreated {
+			t.Fatalf("create parallel raffle = %d, body %s", resPar.StatusCode, readBody(t, resPar))
+		}
+		var parResp struct {
+			Widget struct {
+				ID string `json:"id"`
+			} `json:"widget"`
+		}
+		decodeJSON(t, resPar, &parResp)
+		parID := parResp.Widget.ID
+		if parID == "" {
+			t.Fatal("parallel raffle id missing")
+		}
+
+		actors := make([]string, 0, parPool+2)
+		actors = append(actors, player, spectator, root, tokens["moderator"])
+		for i := 0; i < parPool-4; i++ {
+			uid := fmt.Sprintf("userpar%08d", i)
+			tok := createTestUser(t, app, uid, fmt.Sprintf("par%d@example.com", i), fmt.Sprintf("Par%02d", i), auth.RolePlayer, auth.StatusActive)
+			actors = append(actors, tok)
+		}
+
+		type parResult struct {
+			code   int
+			ticket string
+			slot   int
+		}
+		results := make([]parResult, len(actors))
+		var wg sync.WaitGroup
+		for i, tok := range actors {
+			wg.Add(1)
+			go func(i int, tok string) {
+				defer wg.Done()
+				r := requestJSON(t, server, http.MethodPost, "/api/aerun/economy-widgets/"+parID+"/pull", ``, withIdem(tok, fmt.Sprintf("eco2r-par-pull-%d", i)))
+				defer r.Body.Close()
+				var out struct {
+					Ticket struct {
+						ID   string `json:"id"`
+						Slot int    `json:"slot"`
+					} `json:"ticket"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&out)
+				results[i] = parResult{code: r.StatusCode, ticket: out.Ticket.ID, slot: out.Ticket.Slot}
+			}(i, tok)
+		}
+		wg.Wait()
+
+		slots := map[int]bool{}
+		for i, res := range results {
+			if res.code != http.StatusCreated && res.code != http.StatusOK {
+				t.Fatalf("parallel pull %d = code %d, want 2xx (no 500 under load)", i, res.code)
+			}
+			if res.ticket == "" {
+				t.Fatalf("parallel pull %d returned an empty ticket", i)
+			}
+			if slots[res.slot] {
+				t.Fatalf("slot %d drawn twice under parallel pulls", res.slot)
+			}
+			slots[res.slot] = true
+		}
+		if len(slots) != parPool {
+			t.Fatalf("issued %d distinct slots, want %d (issued + remaining == pool)", len(slots), parPool)
+		}
+		var cnt struct {
+			Cnt int `db:"cnt"`
+		}
+		if err := app.DB().NewQuery("SELECT COUNT(*) AS cnt FROM " + economyTicketsCollection + " WHERE widget_id = {:w}").Bind(dbx.Params{"w": parID}).One(&cnt); err != nil {
+			t.Fatalf("count parallel tickets: %v", err)
+		}
+		if cnt.Cnt != parPool {
+			t.Fatalf("ticket rows = %d, want %d", cnt.Cnt, parPool)
+		}
+		// issued + remaining == pool, computed from the ticket rows the
+		// server actually committed (the unique index is the backstop).
+		remaining := parPool - cnt.Cnt
+		if issued := len(slots); issued+remaining != parPool {
+			t.Fatalf("issued(%d) + remaining(%d) != pool(%d)", issued, remaining, parPool)
+		}
+	}
 
 	// Non-admin readers never see the pool in the post payload.
 	listRes := requestJSON(t, server, http.MethodGet, "/api/aerun/topics/"+topicID+"/posts", "", authHeaders(player))
