@@ -1,11 +1,14 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
+import { Button } from '../common/Button';
 
 /**
  * Recent-search chips (max five, from searchHistory). A chip shows the
  * query words or the author filter, whichever the entry carries; clicking
- * it re-runs that search immediately.
+ * it re-runs that search immediately. The clear action is the shared
+ * forum Button (ghost variant); the chips themselves are pills, for which
+ * the project has no shared primitive.
  */
 const SearchHistoryChips = ({ history, onSelect, onRemove, onClear }) => {
   const { t } = useI18n();
@@ -42,9 +45,9 @@ const SearchHistoryChips = ({ history, onSelect, onRemove, onClear }) => {
           </span>
         ))}
       </div>
-      <button type="button" className="search-history__clear" onClick={onClear}>
+      <Button type="button" variant="ghost" size="sm" onClick={onClear}>
         {t('search.clear_history')}
-      </button>
+      </Button>
     </div>
   );
 };
