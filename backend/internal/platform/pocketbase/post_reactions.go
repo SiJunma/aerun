@@ -428,6 +428,12 @@ func getPostReactionsHandler(e *core.RequestEvent) error {
 		return forbiddenError("you do not have permission to view reactions for this post")
 	}
 
+	// PREMODERATION (§1/§6): the reactions of an approved post inside a
+	// STILL-HIDDEN topic are invisible too — same 404 as the post itself.
+	if !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+		return notFoundError("post not found")
+	}
+
 	query := e.App.RecordQuery(postReactionsCollectionName).
 		AndWhere(dbx.HashExp{"post_id": postID})
 	if filterKey := strings.TrimSpace(e.Request.URL.Query().Get("key")); filterKey != "" {
@@ -583,6 +589,13 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 		allowed, topic, err := canViewTopic(txApp, acc, topicID)
 		if err != nil || !allowed || topic == nil {
 			return 0, nil, forbiddenError("you do not have permission to react in this category")
+		}
+
+		// PREMODERATION (§1/§6): reacting inside a STILL-HIDDEN topic is
+		// refused even on its approved reply — postVisibleTo/isPostApproved
+		// above see the post, not the hidden topic around it.
+		if !hiddenTopicGate(txApp, acc, e.Auth.Id, topic) {
+			return 0, nil, notFoundError("post not found")
 		}
 
 		existing, findErr := txApp.FindFirstRecordByFilter(

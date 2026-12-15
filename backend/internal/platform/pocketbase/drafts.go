@@ -148,6 +148,14 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 			return 0, nil, notFoundError("topic not found")
 		}
 
+		// PREMODERATION (§1/§6): a draft into a hidden topic is a write into
+		// that topic — same gate as createPostHandler, same "not found"
+		// answer. (Publishing is gated separately below; a draft saved
+		// before the topic hid must not become publishable either.)
+		if !hiddenTopicGate(txApp, AccessFrom(e), e.Auth.Id, topic) {
+			return 0, nil, notFoundError("topic not found")
+		}
+
 		// The unverified-write-rights architecture (plan PLAN_UNVERIFIED_WRITE_RIGHTS_2026-10-21):
 		// categoryWriteAllowed decides whether this account may write in this
 		// category — guest-zone override lets pending/unverified through, and
@@ -421,6 +429,15 @@ func publishDraftHandler(e *core.RequestEvent) error {
 			return 0, nil, conflictError("draft is orphaned: its topic no longer exists")
 		}
 		acc := AccessFrom(e)
+
+		// PREMODERATION (§1/§6): publishing into a hidden topic is the same
+		// write as a fresh reply — author/staff only, "not found" otherwise.
+		// Without this, a draft saved before the topic hid (or by the hidden
+		// topic's author, then handed to a second account through some other
+		// path) would publish straight into the queue's blind spot.
+		if !hiddenTopicGate(txApp, acc, e.Auth.Id, topic) {
+			return 0, nil, notFoundError("topic not found")
+		}
 		// The unverified-write-rights architecture (plan PLAN_UNVERIFIED_WRITE_RIGHTS_2026-10-21):
 		// publishing a draft is a write into the topic's category, so the same
 		// categoryWriteAllowed gate applies. A draft saved in a guest zone may not

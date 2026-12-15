@@ -14,6 +14,8 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/tests"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
 func setPremoderationSetting(t *testing.T, app *tests.TestApp, on bool) {
@@ -396,4 +398,203 @@ func TestPremoderationMasterToggleOffAndQueue(t *testing.T) {
 	if st != http.StatusForbidden {
 		t.Fatalf("player queue = %d, want 403", st)
 	}
+
+}
+
+// TestPremoderationHiddenTopicWritesAndReads (phase-3 audit): a hidden topic
+// (opener pending) is closed to everyone but its author and staff on EVERY
+// surface, not only the topic feed — stats deep-link, post creation, draft
+// upsert, subscribe, read-state, and the approved-reply deep links (post,
+// profile, vote, reaction). Approving the REPLY first must not count the
+// topic, make it public, or stamp the sort date; approving the opener then
+// does all three exactly once.
+func TestPremoderationHiddenTopicWritesAndReads(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+	enablePremoderation(t, app)
+	setCategoryApproval(t, app, catID, true)
+
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm3-topic", fmt.Sprintf(`{"category_id":%q,"title":"Hidden Topic","content":"queued opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create topic: %d %v", st, payload)
+	}
+	topicID := payload["topic_id"].(string)
+	openerID := firstPostIDOf(t, payload)
+	if got := mustPostState(t, app, openerID); got != moderationPending {
+		t.Fatalf("opener state = %q, want pending", got)
+	}
+	_, baseTopics := mustUserCounters(t, app, fixPlayerID)
+
+	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts", tokens["player"], "pm3-reply", `{"content":"queued reply body"}`)
+	if st != http.StatusCreated {
+		t.Fatalf("author reply in hidden topic: %d %v", st, payload)
+	}
+	replyID := payload["post_id"].(string)
+	if got := mustPostState(t, app, replyID); got != moderationPending {
+		t.Fatalf("reply state = %q, want pending", got)
+	}
+
+	// A stranger who knows the id gets "not found" everywhere: stats (title
+	// leak), post create, draft upsert, subscribe, read-state. Batch
+	// read-state skips the hidden id instead of aborting.
+	st, body := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID+"/stats", tokens["spectator"], "", "")
+	if st != http.StatusOK || bodyContains(body, "Hidden Topic") {
+		t.Fatalf("spectator stats leaked the hidden topic: %d %v", st, body)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts", tokens["spectator"], "pm3-spec-post", `{"content":"intruder reply"}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("spectator reply in hidden topic = %d, want 404", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPut, "/api/aerun/topics/"+topicID+"/draft", tokens["spectator"], "pm3-spec-draft", `{"content":"intruder draft"}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("spectator draft in hidden topic = %d, want 404", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/subscribe", tokens["spectator"], "pm3-spec-sub", `{}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("spectator subscribe to hidden topic = %d, want 404", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/read", tokens["spectator"], "", `{}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("spectator read-state on hidden topic = %d, want 404", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/me/topics/read-all", tokens["spectator"], "", fmt.Sprintf(`{"topic_ids":[%q]}`, topicID))
+	if st != http.StatusOK {
+		t.Fatalf("mark-all with hidden id = %d, want 200 (skip)", st)
+	}
+	// Approve the REPLY first: approved, but the topic stays hidden — no
+	// topic counter, no sort stamp, and the approved reply itself answers
+	// 404 to a stranger (deep link, profile, vote, reaction).
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+replyID+"/approve", tokens["moderator"], "pm3-approve-reply", `{}`)
+	if st != http.StatusOK {
+		t.Fatalf("approve reply first: %d", st)
+	}
+	if got := mustPostState(t, app, replyID); got != moderationApproved {
+		t.Fatalf("reply state after approval = %q, want approved", got)
+	}
+	if _, topics := mustUserCounters(t, app, fixPlayerID); topics != baseTopics {
+		t.Fatalf("topics_count moved when a reply was approved ahead of the opener: %d -> %d", baseTopics, topics)
+	}
+	topicRec, _ := app.FindRecordById(topicsCollectionName, topicID)
+	if !topicRec.GetDateTime("approved_at").IsZero() {
+		t.Fatalf("approved_at stamped before the opener was approved: %v", topicRec.GetDateTime("approved_at"))
+	}
+	st, _ = doJSON(t, server.URL, http.MethodGet, "/api/aerun/posts/"+replyID, tokens["spectator"], "", "")
+	if st != http.StatusNotFound {
+		t.Fatalf("spectator deep-link to approved reply in hidden topic = %d, want 404", st)
+	}
+	_, profBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/users/"+fixPlayerID+"/posts", tokens["spectator"], "", "")
+	if bodyContains(profBody, "queued reply body") || bodyContains(profBody, "Hidden Topic") {
+		t.Fatal("spectator saw the approved reply (or its topic title) on the profile")
+	}
+	// Vote: a second player (the spectator role lacks use_reputation, so the
+	// route would 403 before the handler — a permission outcome, not a
+	// visibility one). With the permission in hand the hidden gate answers.
+	otherToken := createTestUser(t, app, "userother000001", "other@example.com", "OtherOne", auth.RolePlayer, auth.StatusActive)
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+replyID+"/vote", otherToken, "pm3-vote", `{"value":1}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("other-player vote on hidden-topic reply = %d, want 404", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+replyID+"/reactions", tokens["spectator"], "pm3-react", `{"reaction_key":"like"}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("spectator reaction on hidden-topic reply = %d, want 404", st)
+	}
+
+	// Approve the opener: the topic becomes public exactly once and the sort
+	// date is stamped (§3).
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+openerID+"/approve", tokens["moderator"], "pm3-approve-opener", `{}`)
+	if st != http.StatusOK {
+		t.Fatalf("approve opener: %d", st)
+	}
+	if _, topics := mustUserCounters(t, app, fixPlayerID); topics != baseTopics+1 {
+		t.Fatalf("topics_count after opener approval = %d, want %d (exactly once)", topics, baseTopics+1)
+	}
+	topicRec, _ = app.FindRecordById(topicsCollectionName, topicID)
+	if topicRec.GetDateTime("approved_at").IsZero() {
+		t.Fatal("approved_at not stamped on opener approval")
+	}
+	_, listBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics?category_id="+catID, tokens["spectator"], "", "")
+	if !bodyContains(listBody, "Hidden Topic") {
+		t.Fatal("topic still hidden after opener approval")
+	}
+	st, _ = doJSON(t, server.URL, http.MethodGet, "/api/aerun/posts/"+replyID, tokens["spectator"], "", "")
+	if st != http.StatusOK {
+		t.Fatalf("spectator deep-link after opener approval = %d, want 200", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/subscribe", tokens["player"], "pm3-author-sub", `{}`)
+	if st != http.StatusOK {
+		t.Fatalf("author subscribe: %d", st)
+	}
+	_, subsBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/me/subscriptions", tokens["player"], "", "")
+	if !bodyContains(subsBody, "Hidden Topic") {
+		t.Fatal("author lost their topic from subscriptions after approval")
+	}
+
+}
+
+// TestPremoderationSortByApprovalDate (§3): a topic approved out of the
+// queue sorts by its APPROVAL date in the recency list, not by when its
+// opener was written. A staff topic created just before the approval (with
+// a later last_post_created than the pending opener's created) must rank
+// BELOW the just-approved one.
+func TestPremoderationSortByApprovalDate(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+	enablePremoderation(t, app)
+	setCategoryApproval(t, app, catID, true)
+
+	// Pending topic written first.
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm4-pending", fmt.Sprintf(`{"category_id":%q,"title":"Queued Old Topic","content":"old opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create pending topic: %d %v", st, payload)
+	}
+	queuedID := payload["topic_id"].(string)
+	queuedOpener := firstPostIDOf(t, payload)
+
+	// A public staff topic written a moment later: its last_post_created is
+	// strictly after the pending opener's created.
+	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["moderator"], "pm4-public", fmt.Sprintf(`{"category_id":%q,"title":"Public Newer Topic","content":"newer opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create public topic: %d %v", st, payload)
+	}
+	publicID := payload["topic_id"].(string)
+
+	// Approve the queued opener LAST: by creation order it still carries the
+	// older timestamp, by approval date it must win the recency order.
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+queuedOpener+"/approve", tokens["moderator"], "pm4-approve", `{}`)
+	if st != http.StatusOK {
+		t.Fatalf("approve queued opener: %d", st)
+	}
+
+	st, listBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics?category_id="+catID, tokens["spectator"], "", "")
+	if st != http.StatusOK {
+		t.Fatalf("list topics: %d", st)
+	}
+	items, ok := listBody["items"].([]any)
+	if !ok {
+		t.Fatalf("list payload has no items: %v", listBody)
+	}
+	posOf := func(id string) int {
+		for i, raw := range items {
+			if m, ok := raw.(map[string]any); ok && m["id"] == id {
+				return i
+			}
+		}
+		return -1
+	}
+	q, p := posOf(queuedID), posOf(publicID)
+	if q == -1 || p == -1 {
+		t.Fatalf("topics missing from list: queued=%d public=%d body=%v", q, p, listBody)
+	}
+	if q > p {
+		t.Fatalf("just-approved topic must sort above the older public one: queued idx=%d public idx=%d", q, p)
+	}
+	_ = publicID
 }

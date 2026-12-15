@@ -41,25 +41,48 @@ if (!core) {
   failures.push('post_premoderation.go missing — the premoderation core must exist');
 } else {
   const text = read(core);
-  for (const fn of ['readerPostsExpr', 'countablePostsExpr', 'topicPubliclyVisible', 'publiclyVisibleTopicsExpr', 'postVisibleTo', 'requiresApproval']) {
+  for (const fn of ['readerPostsExpr', 'countablePostsExpr', 'topicPubliclyVisible', 'publiclyVisibleTopicsExpr', 'postVisibleTo', 'requiresApproval', 'hiddenTopicGate', 'sortCreatedOf']) {
     if (!text.includes(`func ${fn}(`)) failures.push(`post_premoderation.go: predicate ${fn} must exist`);
   }
+  // The approval path must settle the opener question BEFORE the post turns
+  // approved, and with the raw-order helper — isTopicOpeningPost counts
+  // approved rows, so asked afterwards it crowns the reply being approved
+  // and the topic counter moves twice (reply, then the real opener).
+  const approveAt = text.indexOf('func approvePostTx(');
+  const approveBody = approveAt === -1 ? '' : text.slice(approveAt, text.indexOf('\nfunc ', approveAt + 1) === -1 ? undefined : text.indexOf('\nfunc ', approveAt + 1));
+  const iEarliest = approveBody.indexOf('isEarliestPost(');
+  const iSave = approveBody.indexOf('txApp.Save(post)');
+  if (iEarliest === -1) failures.push('post_premoderation.go: approvePostTx must decide the opener via isEarliestPost');
+  if (iEarliest !== -1 && iSave !== -1 && iEarliest > iSave) failures.push('post_premoderation.go: approvePostTx must check isEarliestPost BEFORE saving the approved post');
+  if (approveBody.includes('isTopicOpeningPost(')) failures.push('post_premoderation.go: approvePostTx must not use the approved-only isTopicOpeningPost');
+  if (!approveBody.includes('touchTopicSortAfterApproval')) failures.push('post_premoderation.go: approvePostTx must stamp the approval sort date (§3)');
 }
 
 // ── 2. Every post-reading handler routes through a predicate ─────────────
 const READ_PATHS = [
-  ['forum_posts.go', /listPostsHandler/, ['readerPostsExpr']],
-  ['forum_posts.go', /getPostHandler/, ['postVisibleTo']],
+  ['forum_posts.go', /listPostsHandler/, ['readerPostsExpr', 'hiddenTopicGate']],
+  ['forum_posts.go', /getPostHandler/, ['postVisibleTo', 'hiddenTopicGate']],
+  ['forum_posts.go', /createPostHandler/, ['hiddenTopicGate']],
+  ['forum_posts.go', /editPostHandler/, ['hiddenTopicGate']],
+  ['forum_posts.go', /deletePostHandler/, ['hiddenTopicGate']],
   ['forum_posts.go', /loadTopicFirstPost/, ['readerPostsExpr']],
   ['forum_posts.go', /resolveListPage/, ['readerPostsExpr', 'postVisibleTo']],
-  ['user_posts.go', /listUserPostsHandler/, ['moderation_state', 'pendingExpr']],
-  ['forum_topics.go', /listTopicsHandler/, ['publiclyVisibleTopicIDs', 'topicVisibleToReader']],
+  ['user_posts.go', /listUserPostsHandler/, ['moderation_state', 'pendingExpr', 'publiclyVisibleTopicsExpr']],
+  ['forum_topics.go', /listTopicsHandler/, ['publiclyVisibleTopicIDs', 'topicVisibleToReader', 'sortCreatedOf']],
   ['forum_topics.go', /getTopicHandler/, ['topicVisibleToReader']],
+  ['forum_topics.go', /getTopicStatsHandler/, ['hiddenTopicGate']],
   ['topic_context.go', /getTopicContextHandler/, ['topicVisibleToReader']],
-  ['post_reactions.go', /getPostReactionsHandler/, ['postVisibleTo']],
-  ['post_reactions.go', /togglePostReactionHandler/, ['postVisibleTo', 'isPostApproved']],
-  ['reputation.go', /votePostHandler/, ['postVisibleTo', 'isPostApproved']],
-  ['reputation.go', /getPostVotersHandler/, ['postVisibleTo']],
+  ['post_reactions.go', /getPostReactionsHandler/, ['postVisibleTo', 'hiddenTopicGate']],
+  ['post_reactions.go', /togglePostReactionHandler/, ['postVisibleTo', 'isPostApproved', 'hiddenTopicGate']],
+  ['reputation.go', /votePostHandler/, ['postVisibleTo', 'isPostApproved', 'hiddenTopicGate']],
+  ['reputation.go', /getPostVotersHandler/, ['postVisibleTo', 'hiddenTopicGate']],
+  ['reputation.go', /getUserReputationLogsHandler/, ['hiddenTopicGate']],
+  ['drafts.go', /upsertDraftHandler/, ['hiddenTopicGate']],
+  ['drafts.go', /publishDraftHandler/, ['hiddenTopicGate']],
+  ['subscriptions.go', /subscribeTopicHandler/, ['hiddenTopicGate']],
+  ['subscriptions.go', /loadVisibleTopics/, ['hiddenTopicGate']],
+  ['notifications.go', /markTopicReadHandler/, ['hiddenTopicGate']],
+  ['notifications.go', /markAllTopicsReadHandler/, ['hiddenTopicGate']],
 ];
 
 for (const [file, handlerRe, need] of READ_PATHS) {
@@ -104,6 +127,27 @@ for (const file of COUNTER_FILES) {
   }
 }
 
+// ── 3b. The topic list sorts by the approval-aware key, both ways ─────────
+// §3: a topic approved out of the queue sorts by its approval date. The
+// ORDER BY and the keyset cursor predicate must use the same axis
+// (MAX(last_post_created, approved_at)), and the cursor must be built from
+// sortCreatedOf — one side on the old axis silently drops or repeats rows at
+// page boundaries.
+{
+  const path = byName('forum_topics.go');
+  if (path) {
+    const text = read(path);
+    const i = text.indexOf('func listTopicsHandler(');
+    const body = i === -1 ? '' : text.slice(i, text.indexOf('\nfunc ', i + 1));
+    if (!body.includes('MAX(last_post_created, approved_at)')) {
+      failures.push('forum_topics.go: listTopicsHandler must sort by MAX(last_post_created, approved_at) (§3)');
+    }
+    if (!body.includes('sortCreatedOf(lastRec)')) {
+      failures.push('forum_topics.go: listTopicsHandler cursor must carry sortCreatedOf(lastRec) (§3)');
+    }
+  }
+}
+
 // ── 4. No raw draft-only feed query remains outside the limit counter ────
 // `is_draft = false` alone (without moderation_state) is the pre-premoderation
 // feed predicate. The ONE legitimate remainder is countPublishedPosts (the
@@ -120,6 +164,11 @@ for (const f of files) {
     if (APPROVED_FORM.test(next)) return;
     const prev = (lines[i - 1] || '') + (lines[i - 2] || '') + (lines[i - 3] || '') + (lines[i - 4] || '') + (lines[i - 5] || '');
     if (/countPublishedPosts|PREMODERATION NOTE|LIMIT input|LIMIT/.test(lines.slice(Math.max(0, i - 14), i).join('\n'))) return;
+    // isEarliestPost (forum_settings.go) is the raw-order helper approvePostTx
+    // settles the opener question with BEFORE flipping a post to approved: it
+    // must see pending rows, so a bare draft predicate is its whole point.
+    // It serves no read path and returns only an id comparison.
+    if (/isEarliestPost/.test(lines.slice(Math.max(0, i - 10), i).join('\n'))) return;
     // Admin purge/count paths enumerate ROWS to delete, not rows to serve:
     // a pending post is deleted with its topic exactly like an approved
     // one, and the counters it never moved are handled at the call site.

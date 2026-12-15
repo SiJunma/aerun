@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
@@ -30,13 +30,15 @@ const Navigation = () => {
   const { activeDesign, resolvedDesign } = useDesign();
   const sandboxOptOut = useSandboxOptOut();
   const navigate = useNavigate();
+  const location = useLocation();
   const [dmUnread, setDmUnread] = React.useState(0);
   const [expanded, setExpanded] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState('login');
   // Waiting-premoderation count for staff (§3): the same server number the
-  // admin tab badge shows, read once per mount for moderate_content
-  // holders. The admin tab keeps it current after its own actions.
+  // admin tab badge shows, re-read on mount and on every navigation
+  // (approval happens in topic view and in the admin tab; the 60s poll
+  // covers the rest), so an in-topic decision shows without a reload.
   const [pushPremoderationCount, setPremoderationCount] = React.useState(0);
   const canModerate = !!(user && hasPermission(PERMISSIONS.MODERATE_CONTENT));
   React.useEffect(() => {
@@ -56,7 +58,7 @@ const Navigation = () => {
       alive = false;
       clearInterval(timer);
     };
-  }, [canModerate, sandboxOptOut, user?.uid]);
+  }, [canModerate, sandboxOptOut, user?.uid, location.pathname, location.search]);
 
   // Local dropdown state (replaces the Bootstrap NavDropdown): three
   // independent menus — the signed-in user menu and the two guest theme

@@ -503,6 +503,14 @@ func unlimitedCharsPerPost(record *core.Record) bool {
 //
 // Drafts are excluded by the same predicate the feed uses: a draft is not in
 // the feed, so it can neither be nor displace the opening post.
+//
+// PREMODERATION adds a second question with the same ordering over a wider
+// set: "is this the earliest NON-DRAFT row, whatever its state?" —
+// isEarliestPost below. The two are NOT interchangeable. This helper counts
+// approved rows only, which is what the edit/delete paths need (the first
+// VISIBLE post is the topic). Approval needs the raw order: asked after a
+// post turns approved, this helper would call that very post the opener —
+// see approvePostTx.
 func isTopicOpeningPost(app core.App, topicID, postID string) (bool, error) {
 	var opening struct {
 		ID string `db:"id"`
@@ -516,6 +524,34 @@ func isTopicOpeningPost(app core.App, topicID, postID string) (bool, error) {
 	if err != nil {
 		// No published post at all: the caller is looking at a draft, which is
 		// not a first post by definition.
+		return false, nil
+	}
+	return opening.ID == postID, nil
+}
+
+// isEarliestPost reports whether postID is the earliest non-draft row of the
+// topic in the feed's (created ASC, id ASC) order, whatever its moderation
+// state. approvePostTx settles the opener question with THIS helper and
+// BEFORE flipping the post to approved: the question "did approving this
+// post make the topic public?" is about the raw order of rows, and the
+// approved-only form (isTopicOpeningPost) asked afterwards would answer
+// itself — a reply approved ahead of a still-pending opener would be crowned
+// the opener and the topic counter would move for it, then move again when
+// the real opener is approved.
+//
+// Drafts stay excluded for the same reason as everywhere: a draft is not in
+// the feed and can neither be nor displace the opening post.
+func isEarliestPost(app core.App, topicID, postID string) (bool, error) {
+	var opening struct {
+		ID string `db:"id"`
+	}
+	err := app.DB().NewQuery(
+		"SELECT id FROM " + postsCollectionName +
+			" WHERE topic_id = {:topic} AND (is_draft = false OR is_draft IS NULL)" +
+			" ORDER BY created ASC, id ASC LIMIT 1",
+	).Bind(dbx.Params{"topic": topicID}).One(&opening)
+	if err != nil {
+		// No non-draft post at all: nothing is the opener.
 		return false, nil
 	}
 	return opening.ID == postID, nil

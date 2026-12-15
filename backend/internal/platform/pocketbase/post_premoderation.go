@@ -202,6 +202,60 @@ func topicVisibleToReader(app core.App, acc AccessContext, viewerID string, topi
 	return viewerID != "" && topic.GetString("author_id") == viewerID
 }
 
+// hiddenTopicGate is the write/read gate for a topic whose opener is not yet
+// approved (§1): only its author and moderate_content holders may act on it.
+// Every handler that touches a topic by id — create-post, draft upsert and
+// publish, subscribe, read-state, post reads and the reactions/voters reads
+// below — must consult it, because knowing a hidden topic's id is not a
+// capability (§6: an approved REPLY inside a still-hidden topic is just as
+// invisible as the pending opener — the topic itself stays hidden until the
+// opener itself is approved, so post-level checks are not enough). The
+// caller answers with its own "not there" shape when this returns false.
+func hiddenTopicGate(app core.App, acc AccessContext, viewerID string, topic *core.Record) bool {
+	return topic != nil && topicVisibleToReader(app, acc, viewerID, topic)
+}
+
+// sortCreatedOf is the recency key a topic sorts by in the lists (§3: «тема
+// появляется в публичных списках с датой одобрения как датой публикации для
+// сортировки»). A topic that was born public sorts by its last approved post;
+// a topic born hidden (opener pending at creation) sorts by the approval
+// moment instead — `last_post_created` alone would bury a long-queued topic
+// at its original `created` position the day a moderator finally approves it.
+//
+// The comparison is done in Go over the two stored timestamps, never as a
+// string max: PocketBase DateTime strings compare lexicographically only
+// within one format, and the approval timestamp here is a fresh
+// NowDateTime while the stored ones ride the column's format.
+func sortCreatedOf(topic *core.Record) types.DateTime {
+	if topic == nil {
+		return types.DateTime{}
+	}
+	last := topic.GetDateTime("last_post_created")
+	approvedAt := topic.GetDateTime("approved_at")
+	if approvedAt.After(last) {
+		return approvedAt
+	}
+	return last
+}
+
+// touchTopicSortAfterApproval stamps the approval moment onto a topic that
+// becomes public through this approval, so the lists sort it by when it was
+// approved, not by when its opener was written (§3). Only the transition
+// stamps: a topic born public already carries approved_at = created (see
+// createTopicHandler), and a RE-approval after a moderator edit must not
+// move a live topic to the top of the list — approval keys off the opener
+// becoming the visible first post, and that transition happens exactly once
+// per topic (a pending opener can be approved only once; approval clears the
+// pending state permanently).
+func touchTopicSortAfterApproval(topic *core.Record, now types.DateTime) {
+	if topic == nil {
+		return
+	}
+	if topic.GetDateTime("approved_at").IsZero() {
+		topic.Set("approved_at", now)
+	}
+}
+
 // publiclyVisibleTopicIDs resolves, for a whole page of topics in ONE
 // statement, which of them have an approved opening post. A topic maps to
 // true iff its earliest non-draft post is approved; no posts at all is
@@ -383,6 +437,22 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 		return false, internalError("parent topic not found", err)
 	}
 
+	authorID := post.GetString("author_id")
+
+	// The opener question is settled BEFORE this post becomes approved, by
+	// the raw feed order over non-draft rows (isEarliestPost), never by
+	// isTopicOpeningPost: that helper counts APPROVED rows only (its
+	// post-approval form exists for edit/delete), so asked after the save
+	// below it would crown THIS post "the opener" whenever the real opener
+	// is still pending — and the topic counter would move for a reply, then
+	// move AGAIN when the opener itself is approved. The double-count is
+	// structural, not a race: every reader of an approved reply inside a
+	// still-hidden topic would see the topic counter already charged.
+	isOpening, oErr := isEarliestPost(txApp, topic.Id, post.Id)
+	if oErr != nil {
+		return false, internalError("failed to check opening post", oErr)
+	}
+
 	now := types.NowDateTime()
 	post.Set("moderation_state", moderationApproved)
 	post.Set("moderated_by", moderatorID)
@@ -390,12 +460,6 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 	post.Set("moderation_reason", "")
 	if err := txApp.Save(post); err != nil {
 		return false, internalError("failed to approve post", err)
-	}
-
-	authorID := post.GetString("author_id")
-	isOpening, oErr := isTopicOpeningPost(txApp, topic.Id, post.Id)
-	if oErr != nil {
-		return false, internalError("failed to check opening post", oErr)
 	}
 	if authorID != "" {
 		if err := adjustUserPostCount(txApp, authorID, 1); err != nil {
@@ -410,6 +474,12 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool,
 
 	if err := rebuildApprovedLastPost(txApp, topic); err != nil {
 		return false, err
+	}
+	// §3: a topic whose opener is approved here enters the public lists with
+	// the approval date as its publication date for sorting — stamp it onto
+	// the row in the same transaction, before the save below.
+	if isOpening {
+		touchTopicSortAfterApproval(topic, now)
 	}
 	if err := txApp.Save(topic); err != nil {
 		return false, internalError("failed to update topic projection on approval", err)

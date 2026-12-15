@@ -212,6 +212,14 @@ func createPostHandler(e *core.RequestEvent) error {
 		}
 
 		// A category-level override can GRANT `post_reply` to a role that lacks
+
+		// PREMODERATION (§1/§6): a hidden topic (opener unapproved) accepts
+		// writes only from its author and moderate_content holders — knowing
+		// its id is not a capability. Answers "topic not found", the same
+		// shape as a missing topic, so the probe learns nothing.
+		if !hiddenTopicGate(txApp, acc, viewerIDFromEvent(e), topic) {
+			return 0, nil, notFoundError("topic not found")
+		}
 		// it globally; an explicit role list that excludes the caller denies it.
 		allowed, err := categoryWriteAllowed(txApp, acc, topic.GetString("category_id"), auth.PermPostReply)
 		if err != nil {
@@ -430,6 +438,14 @@ func listPostsHandler(e *core.RequestEvent) error {
 	topicID := e.Request.PathValue("id")
 	acc := AccessFrom(e)
 	allowed, topic, err := canViewTopic(e.App, acc, topicID)
+	// PREMODERATION (§1/§6): a hidden topic answers the deleted shape here
+	// too, BEFORE any visit is recorded — readerPostsExpr alone would still
+	// serve an APPROVED reply sitting inside a still-hidden topic, and the
+	// visit would leak the caller's presence. The check rides the same
+	// condition as the category one so the three cases stay byte-identical.
+	if err == nil && allowed && topic != nil && !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+		allowed = false
+	}
 	if err != nil || !allowed || topic == nil {
 		// Deleted / missing topic answers 200 with a deleted flag instead of
 		// a cascade of 404s: the client gets one successful response.
@@ -800,8 +816,15 @@ func getPostHandler(e *core.RequestEvent) error {
 	if !postVisibleTo(record, viewerIDFromEvent(e), AccessFrom(e)) {
 		return notFoundError("post not found")
 	}
-	allowed, _, err := canViewTopic(e.App, AccessFrom(e), record.GetString("topic_id"))
+	allowed, topic, err := canViewTopic(e.App, AccessFrom(e), record.GetString("topic_id"))
 	if err != nil || !allowed {
+		return notFoundError("post not found")
+	}
+	// PREMODERATION (§1/§6): an approved post inside a STILL-HIDDEN topic is
+	// invisible too — the post-level check above only sees the post's own
+	// state, and the topic stays hidden until its OPENER is approved. A
+	// deep link must not become the way around it.
+	if !hiddenTopicGate(e.App, AccessFrom(e), viewerIDFromEvent(e), topic) {
 		return notFoundError("post not found")
 	}
 	payload := postPayload(record)
@@ -881,6 +904,14 @@ func editPostHandler(e *core.RequestEvent) error {
 		topic, err := txApp.FindRecordById(topicsCollectionName, post.GetString("topic_id"))
 		// As above: a deleted topic is a missing row, so the flag test is gone.
 		if err != nil || topic == nil {
+			return 0, nil, notFoundError("parent topic not found")
+		}
+
+		// PREMODERATION (§1/§6): editing a post of a hidden topic is the
+		// author's/staff's business only — a stranger who knows the post id
+		// (e.g. an approved reply inside a still-hidden topic) must not be
+		// able to rewrite it through this route.
+		if !hiddenTopicGate(txApp, acc, viewerIDFromEvent(e), topic) {
 			return 0, nil, notFoundError("parent topic not found")
 		}
 
@@ -1120,9 +1151,15 @@ func deletePostHandler(e *core.RequestEvent) error {
 		if !byModeration && !byAuthorship {
 			return 0, nil, forbiddenError("you cannot delete this post")
 		}
-
 		topic, err := txApp.FindRecordById(topicsCollectionName, post.GetString("topic_id"))
 		if err != nil || topic == nil {
+			return 0, nil, notFoundError("parent topic not found")
+		}
+
+		// PREMODERATION (§1/§6): the same gate as the edit — deleting a post
+		// of a hidden topic by a stranger who merely knows its id would let
+		// the APPROVED reply vanish from the queue's topic entirely.
+		if !hiddenTopicGate(txApp, acc, viewerIDFromEvent(e), topic) {
 			return 0, nil, notFoundError("parent topic not found")
 		}
 

@@ -299,12 +299,25 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	} else {
 		pendingExpr = dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:moderationApproved} OR moderation_state IS NULL OR moderation_state = ''))", params)
 	}
+	// PREMODERATION (§1/§6): the topic side of the scope is PUBLICLY VISIBLE
+	// only — an approved post inside a still-hidden topic (opener pending)
+	// must not surface here either, or the profile becomes the deep-link
+	// around the gate. The author/staff arm keeps their rows: their own
+	// pending posts ride pendingExpr above, and for them the topic scope
+	// keeps every topic in a readable category.
 	scope := []dbx.Expression{
 		dbx.HashExp{"author_id": authorID},
 		pendingExpr,
-		dbx.NewExp(
-			"topic_id IN (SELECT id FROM " + topicsCollectionName + " WHERE category_id IN (" + strings.Join(placeholders, ", ") + "))",
-		),
+	}
+	inside := "category_id IN (" + strings.Join(placeholders, ", ") + ")"
+	if !canModerateContent(AccessFrom(e)) && viewerIDFromEvent(e) != authorID {
+		// NOTE the table alias: publiclyVisibleTopicsExpr references `t`,
+		// so the subquery's topics table is aliased `t` here — the plain
+		// collection name would leave `t.id` unresolvable (the 500 above).
+		topicScope := "topic_id IN (SELECT id FROM " + topicsCollectionName + " t WHERE " + inside + " AND " + publiclyVisibleTopicsExpr() + ")"
+		scope = append(scope, dbx.NewExp(topicScope, params))
+	} else {
+		scope = append(scope, dbx.NewExp("topic_id IN (SELECT id FROM "+topicsCollectionName+" WHERE "+inside+")", params))
 	}
 	if filterExpr := filter.expr(); filterExpr != nil {
 		scope = append(scope, filterExpr)

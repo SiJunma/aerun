@@ -11,6 +11,7 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/forum"
@@ -512,6 +513,11 @@ func createTopicHandler(e *core.RequestEvent) error {
 			// the id, timestamp, kind, account id, guest name and mask agree.
 			setLastPostProjection(topic, post)
 			topic.Set("posts_count", 1)
+			// A topic born public became public at its own creation: stamp the
+			// approval moment (= now) so sortCreatedOf treats it exactly like a
+			// long-approved topic. A topic born pending stays NULL until
+			// approvePostTx stamps the real approval moment (§3).
+			touchTopicSortAfterApproval(topic, types.NowDateTime())
 
 			// The opening post is a post like any other, so it notifies like any
 			// other: subscribers of a brand-new topic (only the author, who is
@@ -737,9 +743,13 @@ func listTopicsHandler(e *core.RequestEvent) error {
 			lastPostCreated := parts[1]
 			lastID := parts[2]
 
-			// Keyset predicate for (pinned DESC, last_post_created DESC, id DESC)
+			// Keyset predicate for (pinned DESC, sort_created DESC, id DESC) —
+			// the sort axis is MAX(last_post_created, approved_at), the same
+			// expression as the ORDER BY above (§3). Legacy cursors carry a
+			// plain last_post_created value for this slot: still a valid
+			// boundary on the same axis, so mixed cursors degrade gracefully.
 			query = query.AndWhere(dbx.NewExp(
-				"(pinned < {:pinned}) OR (pinned = {:pinned} AND last_post_created < {:created}) OR (pinned = {:pinned} AND last_post_created = {:created} AND id < {:id})",
+				"(pinned < {:pinned}) OR (pinned = {:pinned} AND MAX(last_post_created, approved_at) < {:created}) OR (pinned = {:pinned} AND MAX(last_post_created, approved_at) = {:created} AND id < {:id})",
 				dbx.Params{
 					"pinned":  pinned,
 					"created": lastPostCreated,
@@ -750,9 +760,9 @@ func listTopicsHandler(e *core.RequestEvent) error {
 			lastPostCreated := parts[0]
 			lastID := parts[1]
 
-			// Keyset predicate for (last_post_created DESC, id DESC)
+			// Keyset predicate for (sort_created DESC, id DESC)
 			query = query.AndWhere(dbx.NewExp(
-				"(last_post_created < {:created}) OR (last_post_created = {:created} AND id < {:id})",
+				"(MAX(last_post_created, approved_at) < {:created}) OR (MAX(last_post_created, approved_at) = {:created} AND id < {:id})",
 				dbx.Params{
 					"created": lastPostCreated,
 					"id":      lastID,
@@ -780,12 +790,18 @@ func listTopicsHandler(e *core.RequestEvent) error {
 	// one: a member scanning "latest activity" expects pure recency, with the pin
 	// acting only as a row icon. Ordering those lists by pin would strand an old
 	// pinned announcement above every recent reply.
+	// PREMODERATION (§3): recency is sortCreatedOf — MAX(last_post_created,
+	// approved_at) — so a topic approved out of the queue sorts by its
+	// APPROVAL date, not by when its opener was written. For topics born
+	// public approved_at sits at creation (≤ last_post_created), so the
+	// ordering is unchanged; the column is indexed by the same expression
+	// the cursor predicate below carries.
 	if pinPriority {
-		query = query.OrderBy("pinned DESC", "last_post_created DESC", "id DESC")
+		query = query.OrderBy("pinned DESC", "MAX(last_post_created, approved_at) DESC", "id DESC")
 	} else if sortByReplies {
 		query = query.OrderBy("posts_count DESC", "id DESC")
 	} else {
-		query = query.OrderBy("last_post_created DESC", "id DESC")
+		query = query.OrderBy("MAX(last_post_created, approved_at) DESC", "id DESC")
 	}
 	query = query.Limit(int64(limit + 1))
 
@@ -810,7 +826,10 @@ func listTopicsHandler(e *core.RequestEvent) error {
 	if len(records) > limit {
 		lastRec := records[limit-1]
 		records = records[:limit]
-		lastPostCreated := lastRec.GetDateTime("last_post_created").String()
+		// The cursor carries the SORT value (sortCreatedOf), the same axis the
+		// ORDER BY and the predicate above use — a plain last_post_created
+		// here would resume mid-list for a just-approved topic.
+		lastPostCreated := sortCreatedOf(lastRec).String()
 		if pinPriority {
 			// pinned_first request: encode the pin so the cursor can resume after
 			// the pinned-first block (pinned|last_post_created|id).
@@ -872,8 +891,14 @@ func listTopicsHandler(e *core.RequestEvent) error {
 			for _, id := range ids {
 				unreadSet[id] = true
 			}
-			for i, r := range records {
-				items[i]["unread"] = unreadSet[r.Id]
+			// Keyed by topic_id, NOT by the records index: the premoderation
+			// filter above drops hidden topics from `items`, so positional
+			// indexing paired the flag with the WRONG row (and could panic
+			// past the end of the shorter slice).
+			for _, item := range items {
+				if tid, ok := item["id"].(string); ok && tid != "" {
+					item["unread"] = unreadSet[tid]
+				}
 			}
 		}
 	}
@@ -952,7 +977,19 @@ func getTopicStatsHandler(e *core.RequestEvent) error {
 		return e.JSON(http.StatusOK, map[string]any{
 			"deleted":    true,
 			"restricted": true,
+
 			"message":    "topic is in a restricted category",
+			"topic_id":   id,
+			"request_id": requestIDFrom(e),
+		})
+	}
+
+	// PREMODERATION (§1/§6): a hidden topic answers the deleted shape here
+	// too — this freshness read carries title/description/author, so without
+	// the gate it was a direct link around getTopicHandler's check.
+	if !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+		return e.JSON(http.StatusOK, map[string]any{
+			"deleted":    true,
 			"topic_id":   id,
 			"request_id": requestIDFrom(e),
 		})

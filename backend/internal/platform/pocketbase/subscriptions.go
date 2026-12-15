@@ -39,6 +39,16 @@ func subscribeTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, forbiddenError("you do not have permission to view this category")
 		}
 
+		// PREMODERATION (§1/§6): subscribing to a hidden topic is a write
+		// into it — the author's and staff's only, answered as "not found".
+		// Without this a stranger who knows the id could subscribe and then
+		// be notified by every approved reply while the opener is still
+		// pending, and the subscription itself confirms a hidden topic
+		// exists.
+		if !hiddenTopicGate(txApp, acc, e.Auth.Id, topic) {
+			return 0, nil, notFoundError("topic not found")
+		}
+
 		// Check if subscription already exists
 		existing, err := txApp.FindFirstRecordByFilter(
 			topicSubscriptionsCollectionName,
@@ -259,7 +269,7 @@ func listUserSubscriptionsHandler(e *core.RequestEvent) error {
 	for _, row := range rows {
 		topicIDs = append(topicIDs, row.TopicID)
 	}
-	topics := loadVisibleTopics(e.App, acc, topicIDs)
+	topics := loadVisibleTopics(e.App, acc, e.Auth.Id, topicIDs)
 
 	items := make([]map[string]any, len(rows))
 	for i, row := range rows {
@@ -316,7 +326,7 @@ func subscriptionTopicIDs(records []*core.Record) []string {
 // A missing topic (deleted) and an unreadable one (permission revoked) are both
 // absent from the map. They are the same thing to the caller: there is nothing
 // there to render.
-func loadVisibleTopics(app core.App, acc AccessContext, topicIDs []string) map[string]map[string]any {
+func loadVisibleTopics(app core.App, acc AccessContext, viewerID string, topicIDs []string) map[string]map[string]any {
 	out := make(map[string]map[string]any, len(topicIDs))
 	if len(topicIDs) == 0 {
 		return out
@@ -345,20 +355,21 @@ func loadVisibleTopics(app core.App, acc AccessContext, topicIDs []string) map[s
 		if err != nil || !allowed {
 			continue
 		}
-		// PREMODERATION: a hidden topic (unapproved opener) is absent from
-		// this reader's subscriptions too — the same rule the topic lists
-		// apply, author/staff excepted (§2/§3). Subscriptions are the
-		// caller's own list (listUserSubscriptionsHandler loads them for
-		// e.Auth.Id), so the author arm is that caller's id; loadVisibleTopics
-		// has no viewer id parameter today, so the staff arm is the only
-		// audience this helper can fully resolve. The handler's own
-		// subscription rows are keyed by the caller, and a hidden topic the
-		// caller authored is re-attached below via topicVisibleToReader in
-		// listUserSubscriptionsHandler when the map entry is missing.
-		if !topicPubliclyVisible(app, rec) && !canModerateContent(acc) {
+		// PREMODERATION (§2/§3): a hidden topic (unapproved opener) is absent
+		// from this reader's subscriptions too — the same rule the topic
+		// lists apply, resolved through hiddenTopicGate with the caller's id,
+		// so the author and moderate_content holders DO keep their hidden
+		// topic here (the author's own row is the one place the §3
+		// "автор видит свою скрытую тему в своих темах" promise reaches).
+		// The pending indicator rides along, as in the topic lists.
+		if !hiddenTopicGate(app, acc, viewerID, rec) {
 			continue
 		}
-		payloads = append(payloads, topicPayload(rec))
+		payload := topicPayload(rec)
+		if !topicPubliclyVisible(app, rec) {
+			payload["pending_approval"] = true
+		}
+		payloads = append(payloads, payload)
 		visible = append(visible, rec)
 	}
 	// One decoration pass for the whole page rather than one per topic.

@@ -764,7 +764,10 @@ export const TopicPostCard = ({
                     <Quote size={16} />
                     <span className="footer-link__label">{t('forum.quote_action')}</span>
                   </button>
-                ) : (
+                ) : canQuote ? (
+                  // Premoderation (§2): the copy-for-quote fallback must not
+                  // undo the quote gate above — copying an unapproved post's
+                  // BBCode is still quoting it.
                   <CopyQuoteButton
                     post={post}
                     topicId={topicId}
@@ -772,7 +775,7 @@ export const TopicPostCard = ({
                     showToast={showToast}
                     t={t}
                   />
-                )}
+                ) : null}
               </div>
             </footer>
           )}
