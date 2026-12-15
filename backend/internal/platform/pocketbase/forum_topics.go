@@ -11,6 +11,7 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/forum"
@@ -44,6 +45,10 @@ type createTopicForm struct {
 	// Dropped by every version before 1780000000: the create form held it and
 	// sent it, but no column received it, so created topics lost it on reload.
 	Description string `json:"description"`
+	// RequirePostApproval is the "posts need approval" option in the topic
+	// form (premoderation §1): the author asks for the queue on replies.
+	// Stored on the topic; it can never switch OFF a category requirement.
+	RequirePostApproval bool `json:"require_post_approval"`
 }
 
 type optionalInt struct {
@@ -85,6 +90,11 @@ type updateTopicForm struct {
 	ForbidMaskPosts    *bool     `json:"forbid_mask_posts"`
 	ForbidDice         *bool     `json:"forbid_dice"`
 	// Extended special settings
+	// RequirePostApproval switches the topic's own premoderation trigger
+	// (POINTER: absent = untouched). Gated in updateTopicHandler like the
+	// other display settings — author/staff — and refused when it would
+	// turn OFF a category requirement (the category is stronger, §1).
+	RequirePostApproval   *bool       `json:"require_post_approval"`
 	AllowedPostersEnabled *bool       `json:"allowed_posters_enabled"`
 	AllowedPosters        *[]string   `json:"allowed_posters"`
 	AllowedRoles          *[]string   `json:"allowed_roles"`
@@ -152,6 +162,10 @@ func topicPayload(record *core.Record) map[string]any {
 	payload["forbid_mask_posts"] = record.GetBool("forbid_mask_posts")
 	payload["forbid_dice"] = record.GetBool("forbid_dice")
 	payload["allowed_posters_enabled"] = record.GetBool("allowed_posters_enabled")
+	// Premoderation trigger (§1): the topic's OWN flag. The effective
+	// requirement (category OR topic, master toggle on) is computed
+	// per-reader by decorateTopicViewerFields as `requires_approval`.
+	payload["require_post_approval"] = record.GetBool("require_post_approval")
 	payload["is_game_topic"] = record.GetBool("is_game_topic")
 	payload["reply_min_chars"] = record.GetInt("reply_min_chars")
 	payload["reply_max_chars"] = record.GetInt("reply_max_chars")
@@ -270,6 +284,16 @@ func decorateTopicViewerFields(app core.App, acc AccessContext, payload map[stri
 	canSpecial := canEditTopicSpecialSettings(app, acc, topic, viewerID)
 	payload["can_edit_special_settings"] = canSpecial
 	payload["viewer_can_post"] = canPostInTopic(acc, topic, viewerID)
+	// Effective premoderation for THIS reader (§1/§4): `requires_approval`
+	// is what a new post by this viewer would face (master toggle on,
+	// category/topic trigger, staff exempt); `pending_approval` marks a
+	// topic hidden from public lists because its opener is unapproved —
+	// the indicator the lists and the topic header render.
+	payload["requires_approval"] = requiresApproval(app, topic) && !premodexempt(acc)
+	payload["pending_approval"] = !topicPubliclyVisible(app, topic)
+	// The author and staff always see their hidden topic (§3) — `viewer_can_view`
+	// lets the client distinguish "hidden from me" from "hidden, pending".
+	payload["viewer_can_view_pending"] = topicVisibleToReader(app, acc, viewerID, topic)
 	if canSpecial {
 		uids := effectiveAllowedPosters(topic)
 		payload["allowed_posters"] = uids
@@ -395,6 +419,10 @@ func createTopicHandler(e *core.RequestEvent) error {
 			topic.Set("allowed_posters", []string{})
 		}
 		topic.Set("allowed_roles", []string{})
+		// The topic's own premoderation trigger (§1). Stored verbatim even
+		// with the master toggle off — toggles stay editable while the
+		// feature is off so they can be configured before switching it on.
+		topic.Set("require_post_approval", form.RequirePostApproval)
 		isGameTopic := loadForumSettings(txApp).EnableGameTopics && category.GetBool("default_game_topic")
 		topic.Set("is_game_topic", isGameTopic)
 		topic.Set("reply_min_chars", 0)
@@ -455,6 +483,21 @@ func createTopicHandler(e *core.RequestEvent) error {
 		}
 		post.Set("content", serverContent)
 
+		// PREMODERATION (§1): in a premoderated category the opening post is
+		// born pending and the topic stays hidden from public lists until
+		// approval (posts_count 0, no last_post, no counters, no
+		// notifications — approvePostTx owes all of it). A topic asking for
+		// approval in an ordinary category is visible immediately; only its
+		// REPLIES queue.
+		pending := requiresApprovalForCategory(txApp, category, form.RequirePostApproval) && !premodexempt(acc)
+		if pending {
+			post.Set("moderation_state", moderationPending)
+		} else {
+			post.Set("moderation_state", moderationApproved)
+		}
+		// A pending topic does not count as a topic yet (§2).
+		topic.Set("posts_count", 0)
+
 		if err := txApp.Save(post); err != nil {
 			return 0, nil, internalError("failed to create initial post", err)
 		}
@@ -465,34 +508,47 @@ func createTopicHandler(e *core.RequestEvent) error {
 		setTopicOpener(topic, post)
 		topic.Set("first_post_pinned", form.PinFirstPost)
 
-		// 3. Update topic's last_post projection through the single writer, so
-		// the id, timestamp, kind, account id, guest name and mask agree.
-		setLastPostProjection(topic, post)
+		if !pending {
+			// 3. Update topic's last_post projection through the single writer, so
+			// the id, timestamp, kind, account id, guest name and mask agree.
+			setLastPostProjection(topic, post)
+			topic.Set("posts_count", 1)
+			// A topic born public became public at its own creation: stamp the
+			// approval moment (= now) so sortCreatedOf treats it exactly like a
+			// long-approved topic. A topic born pending stays NULL until
+			// approvePostTx stamps the real approval moment (§3).
+			touchTopicSortAfterApproval(topic, types.NowDateTime())
+
+			// The opening post is a post like any other, so it notifies like any
+			// other: subscribers of a brand-new topic (only the author, who is
+			// skipped), quoted authors, mentions.
+			var actorID string
+			if e.Auth != nil {
+				actorID = e.Auth.Id
+			}
+			dispatchPostNotifications(txApp, actorID, post, topic.GetString("title"))
+
+			// 4. The author gains one topic AND its opening post. Both counters move
+			// here, in the same transaction as the rows that justify them.
+			if e.Auth != nil {
+				if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
+					return 0, nil, err
+				}
+				if err := adjustUserTopicCount(txApp, e.Auth.Id, 1); err != nil {
+					return 0, nil, err
+				}
+			}
+		}
 
 		if err := txApp.Save(topic); err != nil {
 			return 0, nil, internalError("failed to update topic projection", err)
 		}
 
-		// The opening post is a post like any other, so it notifies like any
-		// other: subscribers of a brand-new topic (only the author, who is
-		// skipped), quoted authors, mentions.
-		var actorID string
-		if e.Auth != nil {
-			actorID = e.Auth.Id
-		}
-		dispatchPostNotifications(txApp, actorID, post, topic.GetString("title"))
-
-		// 4. The author gains one topic AND its opening post. Both counters move
-		// here, in the same transaction as the rows that justify them.
-		if e.Auth != nil {
-			if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
-				return 0, nil, err
-			}
-			if err := adjustUserTopicCount(txApp, e.Auth.Id, 1); err != nil {
-				return 0, nil, err
-			}
-			// Economy automation (§8): metrics + outbox events (post +
-			// topic), applied async by the worker.
+		// Economy automation (§8): metrics + outbox events (post +
+		// topic), applied async by the worker. INSIDE the !pending guard
+		// (economy×premoderation seam): a topic born pending enqueues
+		// nothing — approvePostTx owes the side effects on approval.
+		if !pending && e.Auth != nil {
 			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
 		}
 
@@ -510,6 +566,7 @@ func createTopicHandler(e *core.RequestEvent) error {
 		attachPostWidgets(txApp, []map[string]any{postOut}, viewerIDFromEvent(e), isEconomyAdmin(AccessFrom(e)))
 		redactPostRolls([]map[string]any{postOut}, AccessFrom(e))
 		redactPostHides(txApp, []map[string]any{postOut}, AccessFrom(e), viewerIDFromEvent(e))
+		redactPostModeration([]map[string]any{postOut}, acc, viewerIDFromEvent(e))
 
 		resp := map[string]any{
 			"topic":      topicOut,
@@ -695,9 +752,13 @@ func listTopicsHandler(e *core.RequestEvent) error {
 			lastPostCreated := parts[1]
 			lastID := parts[2]
 
-			// Keyset predicate for (pinned DESC, last_post_created DESC, id DESC)
+			// Keyset predicate for (pinned DESC, sort_created DESC, id DESC) —
+			// the sort axis is MAX(last_post_created, approved_at), the same
+			// expression as the ORDER BY above (§3). Legacy cursors carry a
+			// plain last_post_created value for this slot: still a valid
+			// boundary on the same axis, so mixed cursors degrade gracefully.
 			query = query.AndWhere(dbx.NewExp(
-				"(pinned < {:pinned}) OR (pinned = {:pinned} AND last_post_created < {:created}) OR (pinned = {:pinned} AND last_post_created = {:created} AND id < {:id})",
+				"(pinned < {:pinned}) OR (pinned = {:pinned} AND MAX(last_post_created, approved_at) < {:created}) OR (pinned = {:pinned} AND MAX(last_post_created, approved_at) = {:created} AND id < {:id})",
 				dbx.Params{
 					"pinned":  pinned,
 					"created": lastPostCreated,
@@ -708,9 +769,9 @@ func listTopicsHandler(e *core.RequestEvent) error {
 			lastPostCreated := parts[0]
 			lastID := parts[1]
 
-			// Keyset predicate for (last_post_created DESC, id DESC)
+			// Keyset predicate for (sort_created DESC, id DESC)
 			query = query.AndWhere(dbx.NewExp(
-				"(last_post_created < {:created}) OR (last_post_created = {:created} AND id < {:id})",
+				"(MAX(last_post_created, approved_at) < {:created}) OR (MAX(last_post_created, approved_at) = {:created} AND id < {:id})",
 				dbx.Params{
 					"created": lastPostCreated,
 					"id":      lastID,
@@ -738,12 +799,18 @@ func listTopicsHandler(e *core.RequestEvent) error {
 	// one: a member scanning "latest activity" expects pure recency, with the pin
 	// acting only as a row icon. Ordering those lists by pin would strand an old
 	// pinned announcement above every recent reply.
+	// PREMODERATION (§3): recency is sortCreatedOf — MAX(last_post_created,
+	// approved_at) — so a topic approved out of the queue sorts by its
+	// APPROVAL date, not by when its opener was written. For topics born
+	// public approved_at sits at creation (≤ last_post_created), so the
+	// ordering is unchanged; the column is indexed by the same expression
+	// the cursor predicate below carries.
 	if pinPriority {
-		query = query.OrderBy("pinned DESC", "last_post_created DESC", "id DESC")
+		query = query.OrderBy("pinned DESC", "MAX(last_post_created, approved_at) DESC", "id DESC")
 	} else if sortByReplies {
 		query = query.OrderBy("posts_count DESC", "id DESC")
 	} else {
-		query = query.OrderBy("last_post_created DESC", "id DESC")
+		query = query.OrderBy("MAX(last_post_created, approved_at) DESC", "id DESC")
 	}
 	query = query.Limit(int64(limit + 1))
 
@@ -768,7 +835,10 @@ func listTopicsHandler(e *core.RequestEvent) error {
 	if len(records) > limit {
 		lastRec := records[limit-1]
 		records = records[:limit]
-		lastPostCreated := lastRec.GetDateTime("last_post_created").String()
+		// The cursor carries the SORT value (sortCreatedOf), the same axis the
+		// ORDER BY and the predicate above use — a plain last_post_created
+		// here would resume mid-list for a just-approved topic.
+		lastPostCreated := sortCreatedOf(lastRec).String()
 		if pinPriority {
 			// pinned_first request: encode the pin so the cursor can resume after
 			// the pinned-first block (pinned|last_post_created|id).
@@ -788,9 +858,25 @@ func listTopicsHandler(e *core.RequestEvent) error {
 		}
 	}
 
-	items := make([]map[string]any, len(records))
-	for i, r := range records {
-		items[i] = topicPayload(r)
+	// PREMODERATION (§1/§3): a hidden topic (unapproved opener) is dropped
+	// from public lists. The author and moderate_content holders keep it —
+	// with `pending_approval` set — so they can act on it from the list.
+	items := make([]map[string]any, 0, len(records))
+	visibleIDs := make([]string, 0, len(records))
+	for _, r := range records {
+		visibleIDs = append(visibleIDs, r.Id)
+	}
+	publicVisible := publiclyVisibleTopicIDs(e.App, visibleIDs)
+	viewerID := viewerIDFromEvent(e)
+	for _, r := range records {
+		if !publicVisible[r.Id] && !topicVisibleToReader(e.App, acc, viewerID, r) {
+			continue
+		}
+		payload := topicPayload(r)
+		if !publicVisible[r.Id] {
+			payload["pending_approval"] = true
+		}
+		items = append(items, payload)
 	}
 	decorateTopicAuthors(e.App, items)
 
@@ -814,8 +900,14 @@ func listTopicsHandler(e *core.RequestEvent) error {
 			for _, id := range ids {
 				unreadSet[id] = true
 			}
-			for i, r := range records {
-				items[i]["unread"] = unreadSet[r.Id]
+			// Keyed by topic_id, NOT by the records index: the premoderation
+			// filter above drops hidden topics from `items`, so positional
+			// indexing paired the flag with the WRONG row (and could panic
+			// past the end of the shorter slice).
+			for _, item := range items {
+				if tid, ok := item["id"].(string); ok && tid != "" {
+					item["unread"] = unreadSet[tid]
+				}
 			}
 		}
 	}
@@ -894,7 +986,19 @@ func getTopicStatsHandler(e *core.RequestEvent) error {
 		return e.JSON(http.StatusOK, map[string]any{
 			"deleted":    true,
 			"restricted": true,
+
 			"message":    "topic is in a restricted category",
+			"topic_id":   id,
+			"request_id": requestIDFrom(e),
+		})
+	}
+
+	// PREMODERATION (§1/§6): a hidden topic answers the deleted shape here
+	// too — this freshness read carries title/description/author, so without
+	// the gate it was a direct link around getTopicHandler's check.
+	if !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+		return e.JSON(http.StatusOK, map[string]any{
+			"deleted":    true,
 			"topic_id":   id,
 			"request_id": requestIDFrom(e),
 		})
@@ -992,6 +1096,15 @@ func getTopicHandler(e *core.RequestEvent) error {
 		})
 	}
 
+	// PREMODERATION (§1): a hidden topic answers the deleted shape to
+	// anyone but its author and staff — direct links must not leak it.
+	if !topicVisibleToReader(e.App, acc, viewerIDFromEvent(e), topic) {
+		return e.JSON(http.StatusOK, map[string]any{
+			"deleted":    true,
+			"topic_id":   id,
+			"request_id": requestIDFrom(e),
+		})
+	}
 	payload := topicPayload(topic)
 	decorateTopicAuthors(e.App, []map[string]any{payload})
 	decorateTopicViewerFields(e.App, acc, payload, topic, viewerIDFromEvent(e))
@@ -1166,6 +1279,22 @@ func updateTopicHandler(e *core.RequestEvent) error {
 			}
 			topic.Set("forbid_dice", *form.ForbidDice)
 		}
+		// PREMODERATION (§1): the topic's own approval trigger, in the same
+		// display group as the settings above (author/staff). Stored
+		// verbatim — it can never switch OFF a category requirement, and
+		// turning it off inside a premoderated category is refused rather
+		// than silently ignored.
+		if form.RequirePostApproval != nil {
+			if !canEdit {
+				return 0, nil, forbiddenError("you cannot change this topic's approval setting")
+			}
+			if !*form.RequirePostApproval {
+				if cat, cerr := txApp.FindRecordById(categoriesCollectionName, topic.GetString("category_id")); cerr == nil && cat != nil && cat.GetBool("require_post_approval") {
+					return 0, nil, validationError("this category requires post approval; the topic cannot turn it off")
+				}
+			}
+			topic.Set("require_post_approval", *form.RequirePostApproval)
+		}
 
 		// Special settings: staff always, or topic author when category allows `show_special_settings`.
 		hasSpecialUpdate := form.AllowedPostersEnabled != nil ||
@@ -1275,6 +1404,16 @@ func updateTopicHandler(e *core.RequestEvent) error {
 			if err := recomputeGamePostCountsForUsers(txApp, gameTopicAuthorsToRecompute); err != nil {
 				return 0, nil, err
 			}
+		}
+
+		// PREMODERATION RECOUNT (§2): a topic edit that re-files nothing
+		// still must not leave an unapproved post in posts_count/last_post.
+		// The approved-only rebuild keeps the public projection exact.
+		if err := rebuildApprovedLastPost(txApp, topic); err != nil {
+			return 0, nil, internalError("failed to rebuild topic approval projection", err)
+		}
+		if err := txApp.Save(topic); err != nil {
+			return 0, nil, internalError("failed to save rebuilt topic", err)
 		}
 
 		topicOut := topicPayload(topic)
@@ -1503,7 +1642,11 @@ func deleteTopicPosts(txApp core.App, topic *core.Record) error {
 	var perAuthor []authorCount
 	if err := txApp.DB().NewQuery(
 		"SELECT author_id, COUNT(*) AS cnt FROM " + postsCollectionName +
+			// Approved only: a pending/rejected post never incremented the
+			// counter (approval owes it), so deleting the topic must not
+			// decrement for a post that never counted (§2).
 			" WHERE topic_id = {:topic} AND (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')" +
 			" GROUP BY author_id",
 	).Bind(dbx.Params{"topic": topic.Id}).All(&perAuthor); err != nil {
 		return internalError("failed to count a deleted topic's posts", err)

@@ -1,0 +1,878 @@
+package pocketbase
+
+// Post premoderation (PLAN_Post_Premoderation.md).
+//
+// A post in a premoderated topic/category is stored with
+// moderation_state = "pending": it exists, but until a holder of
+// moderate_content approves it, it is visible only to its author and to
+// staff, moves no counter, does not advance last_post, and notifies nobody.
+// Rejection stores "rejected" plus the (optional) reason; the author keeps
+// seeing their own post with the reason and an edit returns it to "pending".
+//
+// The master toggle (forum_settings.enable_post_premoderation, off by
+// default) gates only the TRIGGER: with it off, new posts are never born
+// pending. Rows already pending stay exactly as they are — the filter does
+// not consult the toggle, because "the feature is off" must never publish a
+// post nobody reviewed (§0: «данные не трогаются»).
+//
+// INVARIANTS (§6): every read path in this package filters through
+// readerPostsExpr / countablePostsExpr / topicPubliclyVisible, and every
+// counter derivation counts approved rows only. scripts/
+// check-premoderation-visibility.mjs pins that contract statically.
+//
+// ECONOMY SEAM (§2): no economy code exists on this branch yet. When the
+// economy lands, its post-creation accrual MUST be gated on isPostApproved
+// (or called from approvePostTx, where the post becomes approved) alongside
+// the counter moves below — both move at the same points.
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
+)
+
+const (
+	moderationApproved = "approved"
+	moderationPending  = "pending"
+	moderationRejected = "rejected"
+
+	maxModerationReasonLen = 512
+	maxBatchApproveIDs     = 200
+)
+
+// moderationStateOf reads a post's stored state. "" (a row written before
+// migration 1799300000, or by an older binary) is approved — the column
+// default the migration states, read back here so an un-migrated row can
+// never vanish from the feed.
+func moderationStateOf(record *core.Record) string {
+	if record == nil {
+		return moderationApproved
+	}
+	switch record.GetString("moderation_state") {
+	case moderationPending, moderationRejected:
+		return record.GetString("moderation_state")
+	default:
+		return moderationApproved
+	}
+}
+
+func isPostApproved(record *core.Record) bool {
+	return moderationStateOf(record) == moderationApproved
+}
+
+// canModerateContent is the premoderation audience and the approve/reject
+// gate: holders of the existing moderate_content key (§3 — no new
+// permission). isTopicStaff reads the same key among others; the plan names
+// moderate_content holders specifically, so this helper is the narrower one.
+func canModerateContent(acc AccessContext) bool {
+	return auth.Has(acc.Permissions, auth.PermModerateContent)
+}
+
+// postVisibleTo reports whether `viewerID` may see this post row: approved
+// posts are public within their category; a pending/rejected post is
+// visible to its author (account posts by author_id; guest posts have no
+// account identity to match, so only staff see them) and to
+// moderate_content holders.
+func postVisibleTo(record *core.Record, viewerID string, acc AccessContext) bool {
+	if record == nil {
+		return false
+	}
+	if isPostApproved(record) {
+		return true
+	}
+	if canModerateContent(acc) {
+		return true
+	}
+	return viewerID != "" && record.GetString("author_id") == viewerID
+}
+
+// approvedPostsExpr is the public-feed predicate: non-draft AND approved.
+// The moderation half is NULL-tolerant for the same reason the draft half
+// is: rows predating the column carry NULL, and NULL means approved.
+func approvedPostsExpr() dbx.Expression {
+	return dbx.NewExp("(moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = '')",
+		dbx.Params{"approved": moderationApproved})
+}
+
+// countablePostsExpr is the counter predicate: the same rows the public feed
+// shows (non-draft, approved). Drafts were already excluded; premoderation
+// extends the definition, so counters, last_post and stats all derive from
+// one predicate.
+func countablePostsExpr() dbx.Expression {
+	return dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = ''))",
+		dbx.Params{"no": false, "approved": moderationApproved})
+}
+
+// readerPostsExpr returns the predicate for ONE reader's view of a topic's
+// posts: staff (moderate_content) read everything non-draft; an author
+// reads their own pending/rejected rows too; everyone else reads approved
+// only. The author arm is keyed on author_id, so a guest author's pending
+// post is visible to nobody but staff — a guest has no account to badge.
+func readerPostsExpr(acc AccessContext, viewerID string) dbx.Expression {
+	if canModerateContent(acc) {
+		return dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", dbx.Params{"no": false})
+	}
+	if viewerID != "" {
+		return dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND ((moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = '') OR author_id = {:viewer}))",
+			dbx.Params{"no": false, "approved": moderationApproved, "viewer": viewerID})
+	}
+	return approvedPostsExpr()
+}
+
+// requiresApproval reports whether a new post in this topic must be approved
+// first: the master toggle is on AND (the topic requires it OR its category
+// does). The category is stronger — a topic inside a premoderated category
+// cannot switch itself off (enforced at topic update).
+func requiresApproval(app core.App, topic *core.Record) bool {
+	if topic == nil || !loadForumSettings(app).EnablePostPremoderation {
+		return false
+	}
+	if topic.GetBool("require_post_approval") {
+		return true
+	}
+	catID := topic.GetString("category_id")
+	if catID == "" {
+		return false
+	}
+	cat, err := app.FindRecordById(categoriesCollectionName, catID)
+	return err == nil && cat != nil && cat.GetBool("require_post_approval")
+}
+
+// requiresApprovalForCategory is requiresApproval at topic-creation time,
+// before the topic row exists: master toggle AND (category OR the form's
+// own require_post_approval choice).
+func requiresApprovalForCategory(app core.App, category *core.Record, topicFlag bool) bool {
+	if category == nil || !loadForumSettings(app).EnablePostPremoderation {
+		return false
+	}
+	return topicFlag || category.GetBool("require_post_approval")
+}
+
+// premodexempt reports whether the caller is exempt from premoderation:
+// holders of moderate_content are never queued (§1). This is the ONLY
+// exemption — premoderation keys off the permission, never off a user flag.
+func premodexempt(acc AccessContext) bool {
+	return canModerateContent(acc)
+}
+
+// topicPubliclyVisible reports whether a topic may appear in public lists
+// (topic feeds, index last-post, forum stats, unread sets). A topic whose
+// opening post is not yet approved is hidden from everyone but its author
+// and staff; once the first post is approved the topic is public — later
+// pending replies do not re-hide it (§1/§3).
+//
+// "Opening post" is the earliest non-draft post by (created, id) — the same
+// total order the feed uses everywhere (isTopicOpeningPost). A topic with no
+// non-draft post at all (every post moved away) is a husk and stays hidden.
+func topicPubliclyVisible(app core.App, topic *core.Record) bool {
+	if topic == nil {
+		return false
+	}
+	var opening struct {
+		State string `db:"moderation_state"`
+	}
+	err := app.DB().NewQuery(
+		"SELECT moderation_state FROM " + postsCollectionName +
+			" WHERE topic_id = {:topic} AND (is_draft = false OR is_draft IS NULL)" +
+			" ORDER BY created ASC, id ASC LIMIT 1",
+	).Bind(dbx.Params{"topic": topic.Id}).One(&opening)
+	if err != nil {
+		return false
+	}
+	return opening.State == "" || opening.State == moderationApproved
+}
+
+// topicVisibleToReader extends topicPubliclyVisible with the two audiences
+// who always see the topic: its author (by author_id) and staff. Used by the
+// topic lists so a hidden topic still shows — with a pending indicator — to
+// the people allowed to act on it (§3).
+func topicVisibleToReader(app core.App, acc AccessContext, viewerID string, topic *core.Record) bool {
+	if topicPubliclyVisible(app, topic) {
+		return true
+	}
+	if canModerateContent(acc) {
+		return true
+	}
+	return viewerID != "" && topic.GetString("author_id") == viewerID
+}
+
+// hiddenTopicGate is the write/read gate for a topic whose opener is not yet
+// approved (§1): only its author and moderate_content holders may act on it.
+// Every handler that touches a topic by id — create-post, draft upsert and
+// publish, subscribe, read-state, post reads and the reactions/voters reads
+// below — must consult it, because knowing a hidden topic's id is not a
+// capability (§6: an approved REPLY inside a still-hidden topic is just as
+// invisible as the pending opener — the topic itself stays hidden until the
+// opener itself is approved, so post-level checks are not enough). The
+// caller answers with its own "not there" shape when this returns false.
+func hiddenTopicGate(app core.App, acc AccessContext, viewerID string, topic *core.Record) bool {
+	return topic != nil && topicVisibleToReader(app, acc, viewerID, topic)
+}
+
+// sortCreatedOf is the recency key a topic sorts by in the lists (§3: «тема
+// появляется в публичных списках с датой одобрения как датой публикации для
+// сортировки»). A topic that was born public sorts by its last approved post;
+// a topic born hidden (opener pending at creation) sorts by the approval
+// moment instead — `last_post_created` alone would bury a long-queued topic
+// at its original `created` position the day a moderator finally approves it.
+//
+// The comparison is done in Go over the two stored timestamps, never as a
+// string max: PocketBase DateTime strings compare lexicographically only
+// within one format, and the approval timestamp here is a fresh
+// NowDateTime while the stored ones ride the column's format.
+func sortCreatedOf(topic *core.Record) types.DateTime {
+	if topic == nil {
+		return types.DateTime{}
+	}
+	last := topic.GetDateTime("last_post_created")
+	approvedAt := topic.GetDateTime("approved_at")
+	if approvedAt.After(last) {
+		return approvedAt
+	}
+	return last
+}
+
+// touchTopicSortAfterApproval stamps the approval moment onto a topic that
+// becomes public through this approval, so the lists sort it by when it was
+// approved, not by when its opener was written (§3). Only the transition
+// stamps: a topic born public already carries approved_at = created (see
+// createTopicHandler), and a RE-approval after a moderator edit must not
+// move a live topic to the top of the list — approval keys off the opener
+// becoming the visible first post, and that transition happens exactly once
+// per topic (a pending opener can be approved only once; approval clears the
+// pending state permanently).
+func touchTopicSortAfterApproval(topic *core.Record, now types.DateTime) {
+	if topic == nil {
+		return
+	}
+	if topic.GetDateTime("approved_at").IsZero() {
+		topic.Set("approved_at", now)
+	}
+}
+
+// publiclyVisibleTopicIDs resolves, for a whole page of topics in ONE
+// statement, which of them have an approved opening post. A topic maps to
+// true iff its earliest non-draft post is approved; no posts at all is
+// false (a husk stays out of public lists).
+func publiclyVisibleTopicIDs(app core.App, topicIDs []string) map[string]bool {
+	out := make(map[string]bool, len(topicIDs))
+	if len(topicIDs) == 0 {
+		return out
+	}
+	placeholders := make([]string, 0, len(topicIDs))
+	params := dbx.Params{}
+	for i, id := range topicIDs {
+		key := "topic" + itoaPM(i)
+		placeholders = append(placeholders, "{:"+key+"}")
+		params[key] = id
+	}
+	type row struct {
+		TopicID string `db:"topic_id"`
+	}
+	var rows []row
+	query := "SELECT id AS topic_id FROM " + topicsCollectionName + " t WHERE t.id IN (" +
+		strings.Join(placeholders, ",") + ") AND EXISTS (" +
+		"SELECT 1 FROM " + postsCollectionName + " p WHERE p.topic_id = t.id" +
+		" AND (p.is_draft = false OR p.is_draft IS NULL)" +
+		" AND (p.moderation_state = 'approved' OR p.moderation_state IS NULL OR p.moderation_state = '')" +
+		" AND p.id = (SELECT id FROM " + postsCollectionName + " p2 WHERE p2.topic_id = t.id" +
+		" AND (p2.is_draft = false OR p2.is_draft IS NULL) ORDER BY p2.created ASC, p2.id ASC LIMIT 1)" +
+		")"
+	if err := app.DB().NewQuery(query).Bind(params).All(&rows); err != nil {
+		return out
+	}
+	for _, r := range rows {
+		out[r.TopicID] = true
+	}
+	return out
+}
+
+func itoaPM(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	digits := ""
+	for i > 0 {
+		digits = string(rune('0'+i%10)) + digits
+		i /= 10
+	}
+	return digits
+}
+
+// rebuildApprovedLastPost recomputes posts_count + last_post from approved
+// rows only (delete/move rebuild counts the same approved predicate — both
+// funnel through countablePostsExpr so they cannot disagree).
+func rebuildApprovedLastPost(txApp core.App, topic *core.Record) error {
+	type countResult struct {
+		Cnt int `db:"cnt"`
+	}
+	var cRes countResult
+	if err := txApp.DB().NewQuery(
+		"SELECT COUNT(*) AS cnt FROM " + postsCollectionName +
+			" WHERE topic_id = {:topic_id} AND (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')",
+	).Bind(dbx.Params{"topic_id": topic.Id}).One(&cRes); err != nil {
+		return internalError("count approved topic posts", err)
+	}
+	topic.Set("posts_count", cRes.Cnt)
+
+	var latestPosts []*core.Record
+	if err := txApp.RecordQuery(postsCollectionName).
+		AndWhere(dbx.HashExp{"topic_id": topic.Id}).
+		AndWhere(dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:a} OR moderation_state IS NULL OR moderation_state = '')",
+			dbx.Params{"no": false, "a": moderationApproved})).
+		OrderBy("created DESC", "id DESC").
+		Limit(1).
+		All(&latestPosts); err != nil {
+		return internalError("find the new last approved post", err)
+	}
+	if len(latestPosts) > 0 {
+		setLastPostProjection(topic, latestPosts[0])
+	} else {
+		clearLastPostProjection(topic)
+	}
+	return nil
+}
+
+// notifyPostApproved tells the author their post passed. Guest authors have
+// no account to notify; staff-authored pending posts cannot exist (staff
+// are exempt), so the recipient is always a real account here.
+func notifyPostApproved(txApp core.App, post, topic *core.Record, moderatorID string) {
+	authorID := post.GetString("author_id")
+	if authorID == "" || authorID == moderatorID {
+		return
+	}
+	payload := map[string]any{
+		"topic_id":    topic.Id,
+		"topic_title": topic.GetString("title"),
+		"post_id":     post.Id,
+	}
+	_, _ = createNotification(txApp, authorID, moderatorID, "post_approved",
+		"Your post was approved in: "+topic.GetString("title"), payload)
+}
+
+// notifyPostRejected tells the author their post was rejected, with the
+// reason in the payload, so the author can fix and resubmit (§1/§3).
+func notifyPostRejected(txApp core.App, post, topic *core.Record, moderatorID, reason string) {
+	authorID := post.GetString("author_id")
+	if authorID == "" || authorID == moderatorID {
+		return
+	}
+	payload := map[string]any{
+		"topic_id":          topic.Id,
+		"topic_title":       topic.GetString("title"),
+		"post_id":           post.Id,
+		"moderation_reason": reason,
+		"moderator_id":      moderatorID,
+	}
+	_, _ = createNotification(txApp, authorID, moderatorID, "post_rejected",
+		"Your post was rejected in: "+topic.GetString("title"), payload)
+}
+
+// redactPostModeration strips the rejection reason (and moderator identity
+// on non-approved posts) from payloads served to readers who are neither
+// the post's author nor moderate_content holders. The reason is mail from
+// the moderator to the author (§1: «причина отклонения, видна автору») — a
+// third reader must never learn it, and on an APPROVED post the moderator
+// identity is public record already.
+func redactPostModeration(payloads []map[string]any, acc AccessContext, viewerID string) {
+	if canModerateContent(acc) {
+		return
+	}
+	for _, p := range payloads {
+		if p == nil {
+			continue
+		}
+		state, _ := p["moderation_state"].(string)
+		authorID := ""
+		if author, ok := p["author"].(map[string]any); ok && author != nil {
+			authorID, _ = author["user_id"].(string)
+		}
+		isAuthor := viewerID != "" && authorID == viewerID
+		if isAuthor {
+			continue
+		}
+		delete(p, "moderation_reason")
+		if state != moderationApproved {
+			delete(p, "moderated_by")
+			delete(p, "moderated_at")
+		}
+	}
+}
+
+func truncateReason(reason string) string {
+	reason = strings.TrimSpace(reason)
+	r := []rune(reason)
+	if len(r) > maxModerationReasonLen {
+		reason = string(r[:maxModerationReasonLen])
+	}
+	return reason
+}
+
+// approvePostTx moves one pending post to approved inside the caller's
+// transaction: state + moderated_by/at, the author's post counter (and the
+// game counter for a non-opening game reply), the topic's posts_count and
+// last_post projection, the subscriber/quote/mention notifications, and the
+// author notice. Approving the opening post also makes the hidden topic
+// public and counts it for its author.
+//
+// Already-approved posts are a convergent no-op (false, no error): a
+// double-clicked approve must neither double counters nor re-notify.
+func approvePostTx(txApp core.App, post *core.Record, moderatorID string) (bool, error) {
+	if post == nil || post.GetBool("is_draft") {
+		return false, nil
+	}
+	if moderationStateOf(post) == moderationApproved {
+		return false, nil
+	}
+
+	topic, err := txApp.FindRecordById(topicsCollectionName, post.GetString("topic_id"))
+	if err != nil || topic == nil {
+		return false, internalError("parent topic not found", err)
+	}
+
+	authorID := post.GetString("author_id")
+
+	// The opener question is settled BEFORE this post becomes approved, by
+	// the raw feed order over non-draft rows (isEarliestPost), never by
+	// isTopicOpeningPost: that helper counts APPROVED rows only (its
+	// post-approval form exists for edit/delete), so asked after the save
+	// below it would crown THIS post "the opener" whenever the real opener
+	// is still pending — and the topic counter would move for a reply, then
+	// move AGAIN when the opener itself is approved. The double-count is
+	// structural, not a race: every reader of an approved reply inside a
+	// still-hidden topic would see the topic counter already charged.
+	isOpening, oErr := isEarliestPost(txApp, topic.Id, post.Id)
+	if oErr != nil {
+		return false, internalError("failed to check opening post", oErr)
+	}
+
+	now := types.NowDateTime()
+	post.Set("moderation_state", moderationApproved)
+	post.Set("moderated_by", moderatorID)
+	post.Set("moderated_at", now)
+	post.Set("moderation_reason", "")
+	if err := txApp.Save(post); err != nil {
+		return false, internalError("failed to approve post", err)
+	}
+	if authorID != "" {
+		if err := adjustUserPostCount(txApp, authorID, 1); err != nil {
+			return false, err
+		}
+		if topic.GetBool("is_game_topic") && !isOpening && !post.GetBool("exclude_from_game_count") {
+			if err := adjustUserGamePostCount(txApp, authorID, 1); err != nil {
+				return false, err
+			}
+		}
+	}
+
+	if err := rebuildApprovedLastPost(txApp, topic); err != nil {
+		return false, err
+	}
+	// §3: a topic whose opener is approved here enters the public lists with
+	// the approval date as its publication date for sorting — stamp it onto
+	// the row in the same transaction, before the save below.
+	if isOpening {
+		touchTopicSortAfterApproval(topic, now)
+	}
+	if err := txApp.Save(topic); err != nil {
+		return false, internalError("failed to update topic projection on approval", err)
+	}
+	if isOpening {
+		if err := adjustUserTopicCount(txApp, topic.GetString("author_id"), 1); err != nil {
+			return false, err
+		}
+	}
+
+	// ECONOMY SEAM (§8): approval is the publication moment for a
+	// premoderated post. Enqueue metrics/outbox exactly once — the
+	// creation paths skip pending posts, and this function returns
+	// before any side effect on a repeated approval.
+	enqueuePostCreatedSideEffects(txApp, post, topic, authorID)
+
+	// Notifications fire on approval, not on creation (§2).
+	dispatchPostNotifications(txApp, authorID, post, topic.GetString("title"))
+	notifyPostApproved(txApp, post, topic, moderatorID)
+
+	// ECONOMY×PREMODERATION SEAM: a widget spec carried by a draft that
+	// was born pending activates only now that the post is public. The
+	// cleared spec column is the once-only guard. Activation failure
+	// must not strand the (now public) post in a rolled-back approval:
+	// the spec stays on the row for a later retry instead.
+	if spec, derr := decodeWidgetSpec(post.Get("economy_widget_spec")); derr == nil && spec != nil {
+		if _, err := activateWidgetSpec(txApp, loadEconomySettings(txApp), post, spec, authorID); err == nil {
+			post.Set("economy_widget_spec", nil)
+			_ = txApp.Save(post)
+		}
+	}
+
+	if err := recordAuditLog(txApp, "post_approved", moderatorID, map[string]any{
+		"post_id":    post.Id,
+		"topic_id":   topic.Id,
+		"author_id":  authorID,
+		"is_opening": isOpening,
+	}); err != nil {
+		return false, err
+	}
+
+	publishTopicSignal(txApp, topic)
+	return true, nil
+}
+
+// rejectPostTx moves a pending post to rejected: state, moderated_by/at, the
+// optional reason, the author notice and the audit row. Nothing is deleted
+// and no counter moves (a pending post had counted nothing). Rejecting an
+// approved post is refused: rejection is a queue decision, and removing an
+// approved post is the delete command's job (§3).
+func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string) (bool, error) {
+	if post == nil || post.GetBool("is_draft") {
+		return false, nil
+	}
+	if moderationStateOf(post) == moderationApproved {
+		return false, conflictError("only a pending post can be rejected")
+	}
+	if moderationStateOf(post) == moderationRejected {
+		return false, nil
+	}
+
+	topic, err := txApp.FindRecordById(topicsCollectionName, post.GetString("topic_id"))
+	if err != nil || topic == nil {
+		return false, internalError("parent topic not found", err)
+	}
+	reason = truncateReason(reason)
+	post.Set("moderation_state", moderationRejected)
+	post.Set("moderated_by", moderatorID)
+	post.Set("moderated_at", types.NowDateTime())
+	post.Set("moderation_reason", reason)
+	if err := txApp.Save(post); err != nil {
+		return false, internalError("failed to reject post", err)
+	}
+
+	// ECONOMY×PREMODERATION SEAM: rejection settles the post like a
+	// delete does (§5) — every pending widget cancels with its hold
+	// returned, and a not-yet-activated draft spec is dropped so no
+	// offer hold can ever be placed for a rejected post.
+	if err := cancelWidgetsForPost(txApp, post.Id); err != nil {
+		return false, err
+	}
+	if spec, _ := decodeWidgetSpec(post.Get("economy_widget_spec")); spec != nil {
+		post.Set("economy_widget_spec", nil)
+		_ = txApp.Save(post)
+	}
+
+	notifyPostRejected(txApp, post, topic, moderatorID, reason)
+
+	if err := recordAuditLog(txApp, "post_rejected", moderatorID, map[string]any{
+		"post_id":   post.Id,
+		"topic_id":  topic.Id,
+		"author_id": post.GetString("author_id"),
+		"reason":    reason,
+	}); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// ---- HTTP: approve / reject / batch-approve --------------------------------
+
+type rejectPostForm struct {
+	Reason string `json:"reason"`
+}
+
+type batchApproveForm struct {
+	PostIDs []string `json:"post_ids"`
+}
+
+// approvePostHandler serves POST /api/aerun/posts/{id}/approve.
+func approvePostHandler(e *core.RequestEvent) error {
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	postID := e.Request.PathValue("id")
+
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		post, err := txApp.FindRecordById(postsCollectionName, postID)
+		if err != nil || post == nil || post.GetBool("is_draft") {
+			return 0, nil, notFoundError("post not found")
+		}
+		ok, err := approvePostTx(txApp, post, e.Auth.Id)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, map[string]any{
+			"post":       postPayload(post),
+			"approved":   ok,
+			"post_id":    post.Id,
+			"topic_id":   post.GetString("topic_id"),
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// rejectPostHandler serves POST /api/aerun/posts/{id}/reject.
+func rejectPostHandler(e *core.RequestEvent) error {
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	postID := e.Request.PathValue("id")
+	raw, err := readBodyLimited(e, 16*1024)
+	if err != nil {
+		return err
+	}
+	var form rejectPostForm
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &form); err != nil {
+			return validationError("invalid JSON body")
+		}
+	}
+
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		post, err := txApp.FindRecordById(postsCollectionName, postID)
+		if err != nil || post == nil || post.GetBool("is_draft") {
+			return 0, nil, notFoundError("post not found")
+		}
+		ok, err := rejectPostTx(txApp, post, e.Auth.Id, form.Reason)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, map[string]any{
+			"post":       postPayload(post),
+			"rejected":   ok,
+			"post_id":    post.Id,
+			"topic_id":   post.GetString("topic_id"),
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// batchApprovePostsHandler serves POST /api/aerun/posts/batch-approve — the
+// queue's multi-approve (§3). One transaction for the whole batch: a single
+// failure rolls the batch back, matching the single-approve semantics.
+func batchApprovePostsHandler(e *core.RequestEvent) error {
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	raw, err := readBodyLimited(e, 64*1024)
+	if err != nil {
+		return err
+	}
+	var form batchApproveForm
+	if err := json.Unmarshal(raw, &form); err != nil {
+		return validationError("invalid JSON body")
+	}
+	if len(form.PostIDs) == 0 {
+		return validationError("at least one post_id is required")
+	}
+	if len(form.PostIDs) > maxBatchApproveIDs {
+		return validationError("too many post_ids in one batch")
+	}
+
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		approved := 0
+		seen := map[string]bool{}
+		for _, pid := range form.PostIDs {
+			pid = strings.TrimSpace(pid)
+			if pid == "" || seen[pid] {
+				continue
+			}
+			seen[pid] = true
+			post, err := txApp.FindRecordById(postsCollectionName, pid)
+			if err != nil || post == nil || post.GetBool("is_draft") {
+				return 0, nil, notFoundError("post not found: " + pid)
+			}
+			ok, err := approvePostTx(txApp, post, e.Auth.Id)
+			if err != nil {
+				return 0, nil, err
+			}
+			if ok {
+				approved++
+			}
+		}
+		return http.StatusOK, map[string]any{
+			"approved":   approved,
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// ---- HTTP: the premoderation queue ----------------------------------------
+
+// listModerationQueueHandler serves GET /api/aerun/admin/premoderation:
+// every pending post grouped by category (oldest first inside a group),
+// plus the hidden topics whose opening post has not been approved yet.
+// The count is distinct waiting items (see moderationQueueCount): a pending
+// opener is ONE waiting thing even though it appears in both lists.
+func listModerationQueueHandler(e *core.RequestEvent) error {
+	acc := AccessFrom(e)
+	if !canModerateContent(acc) {
+		return forbiddenError("you cannot moderate content")
+	}
+	empty := map[string]any{
+		"groups":         []map[string]any{},
+		"pending_topics": []map[string]any{},
+		"count":          0,
+		"request_id":     requestIDFrom(e),
+	}
+	if !loadForumSettings(e.App).EnablePostPremoderation {
+		empty["enabled"] = false
+		return e.JSON(http.StatusOK, empty)
+	}
+
+	var pending []*core.Record
+	err := e.App.RecordQuery(postsCollectionName).
+		AndWhere(dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL) AND moderation_state = {:pendingState}",
+			dbx.Params{"no": false, "pendingState": moderationPending})).
+		OrderBy("created ASC", "id ASC").
+		All(&pending)
+	if err != nil {
+		if isMissingColumnErr(err) {
+			empty["enabled"] = true
+			return e.JSON(http.StatusOK, empty)
+		}
+		return internalError("failed to list the moderation queue", err)
+	}
+
+	topicCategory := map[string]string{}
+	topicTitle := map[string]string{}
+	topicIDs := make([]string, 0, len(pending))
+	seenTopic := map[string]bool{}
+	for _, p := range pending {
+		if tid := p.GetString("topic_id"); tid != "" && !seenTopic[tid] {
+			seenTopic[tid] = true
+			topicIDs = append(topicIDs, tid)
+		}
+	}
+	if len(topicIDs) > 0 {
+		inArgs := make([]any, len(topicIDs))
+		for i, id := range topicIDs {
+			inArgs[i] = id
+		}
+		var topics []*core.Record
+		if err := e.App.RecordQuery(topicsCollectionName).
+			AndWhere(dbx.In("id", inArgs...)).All(&topics); err == nil {
+			for _, t := range topics {
+				topicCategory[t.Id] = t.GetString("category_id")
+				topicTitle[t.Id] = t.GetString("title")
+			}
+		}
+	}
+	catNames := map[string]string{}
+	if cats, err := e.App.FindAllRecords(categoriesCollectionName, nil); err == nil {
+		for _, c := range cats {
+			catNames[c.Id] = c.GetString("name")
+		}
+	}
+
+	groupsByCat := map[string][]map[string]any{}
+	var catOrder []string
+	for _, p := range pending {
+		payload := postPayload(p)
+		payload["topic_title"] = topicTitle[p.GetString("topic_id")]
+		catID := topicCategory[p.GetString("topic_id")]
+		if _, ok := groupsByCat[catID]; !ok {
+			catOrder = append(catOrder, catID)
+		}
+		groupsByCat[catID] = append(groupsByCat[catID], payload)
+	}
+	groups := make([]map[string]any, 0, len(catOrder))
+	for _, catID := range catOrder {
+		groups = append(groups, map[string]any{
+			"category_id":   catID,
+			"category_name": catNames[catID],
+			"items":         groupsByCat[catID],
+		})
+	}
+
+	pendingTopics, err := pendingOpeningTopics(e.App)
+	if err != nil {
+		return internalError("failed to list pending topics", err)
+	}
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"enabled":        true,
+		"groups":         groups,
+		"pending_topics": pendingTopics,
+		"count":          moderationQueueCount(e.App),
+		"request_id":     requestIDFrom(e),
+	})
+}
+
+// pendingOpeningTopics lists topics whose earliest non-draft post is not
+// approved (the hidden topics of §1).
+func pendingOpeningTopics(app core.App) ([]map[string]any, error) {
+	type row struct {
+		ID         string `db:"id"`
+		CategoryID string `db:"category_id"`
+		Title      string `db:"title"`
+		AuthorID   string `db:"author_id"`
+		Created    string `db:"created"`
+	}
+	var rows []row
+	query := "SELECT t.id AS id, t.category_id AS category_id, t.title AS title, t.author_id AS author_id, t.created AS created" +
+		" FROM " + topicsCollectionName + " t" +
+		" WHERE EXISTS (SELECT 1 FROM " + postsCollectionName + " p WHERE p.topic_id = t.id" +
+		" AND (p.is_draft = false OR p.is_draft IS NULL)" +
+		" AND p.id = (SELECT id FROM " + postsCollectionName + " p2 WHERE p2.topic_id = t.id" +
+		" AND (p2.is_draft = false OR p2.is_draft IS NULL) ORDER BY p2.created ASC, p2.id ASC LIMIT 1)" +
+		" AND NOT (p.moderation_state = 'approved' OR p.moderation_state IS NULL OR p.moderation_state = ''))" +
+		" ORDER BY t.created ASC, t.id ASC"
+	if err := app.DB().NewQuery(query).All(&rows); err != nil {
+		if isMissingColumnErr(err) {
+			return []map[string]any{}, nil
+		}
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, map[string]any{
+			"id":          r.ID,
+			"category_id": r.CategoryID,
+			"title":       r.Title,
+			"author_id":   r.AuthorID,
+			"created":     r.Created,
+		})
+	}
+	return out, nil
+}
+
+// moderationQueueCount answers the badge number: distinct waiting items —
+// every pending post, plus hidden topics whose opener is REJECTED (those
+// posts are not in the pending set, but the topic is still waiting). A
+// pending opener is counted once (as a post), never twice as post+topic.
+func moderationQueueCount(app core.App) int {
+	var posts int64
+	_ = app.DB().NewQuery("SELECT COUNT(*) FROM " + postsCollectionName +
+		" WHERE (is_draft = false OR is_draft IS NULL) AND moderation_state = 'pending'").Row(&posts)
+	var rejectedOpeners int64
+	_ = app.DB().NewQuery("SELECT COUNT(*) FROM " + topicsCollectionName + " t WHERE EXISTS (" +
+		"SELECT 1 FROM " + postsCollectionName + " p WHERE p.topic_id = t.id" +
+		" AND (p.is_draft = false OR p.is_draft IS NULL) AND p.moderation_state = 'rejected'" +
+		" AND p.id = (SELECT id FROM " + postsCollectionName + " p2 WHERE p2.topic_id = t.id" +
+		" AND (p2.is_draft = false OR p2.is_draft IS NULL) ORDER BY p2.created ASC, p2.id ASC LIMIT 1))").Row(&rejectedOpeners)
+	return int(posts + rejectedOpeners)
+}
+
+// publiclyVisibleTopicsExpr is the SQL twin of publiclyVisibleTopicIDs: a
+// topic row qualifies iff its earliest non-draft post is approved. For
+// derived-count queries (category projections, forum stats, unread sets)
+// where the feed is SQL, not Go. The topics table alias must be `t` at
+// every call site (or no alias, when `topics` is the table name).
+func publiclyVisibleTopicsExpr() string {
+	return "EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = t.id" +
+		" AND (p.is_draft = false OR p.is_draft IS NULL)" +
+		" AND (p.moderation_state = 'approved' OR p.moderation_state IS NULL OR p.moderation_state = '')" +
+		" AND p.id = (SELECT id FROM posts p2 WHERE p2.topic_id = t.id" +
+		" AND (p2.is_draft = false OR p2.is_draft IS NULL) ORDER BY p2.created ASC, p2.id ASC LIMIT 1))"
+}

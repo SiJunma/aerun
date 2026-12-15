@@ -51,7 +51,7 @@ func runVisitsDailyAggregation(app core.App) {
 		Row(&newRegs)
 
 	_ = app.DB().Select("COUNT(*)").From("posts").
-		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL)", dbx.Params{"start": start, "end": end})).
+		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL) AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')", dbx.Params{"start": start, "end": end})).
 		Row(&postsCount)
 
 	type RankedItem struct {

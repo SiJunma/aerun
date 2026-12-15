@@ -45,6 +45,9 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   );
   const [forbidMaskPosts, setForbidMaskPosts] = useState(!!topic?.forbid_mask_posts);
   const [forbidDice, setForbidDice] = useState(!!topic?.forbid_dice);
+  // The topic's own premoderation trigger (§1): display-group setting,
+  // collected with the display fields so the author/staff Save carries it.
+  const [requirePostApproval, setRequirePostApproval] = useState(!!topic?.require_post_approval);
 
   // Special section state
   const topicAuthorId = topic?.author?.user_id || topic?.author_id || '';
@@ -123,6 +126,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     setShowProfileFields(Array.isArray(topic?.show_profile_fields) ? topic.show_profile_fields : []);
     setForbidMaskPosts(!!topic?.forbid_mask_posts);
     setForbidDice(!!topic?.forbid_dice);
+    setRequirePostApproval(!!topic?.require_post_approval);
     setAllowedPostersEnabled(!!topic?.allowed_posters_enabled);
     setAllowedPostersUsers(buildInitialAllowedUsers());
     setAllowedRoles(Array.isArray(topic?.allowed_roles) ? topic.allowed_roles : []);
@@ -159,6 +163,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     show_profile_fields: showProfileFields,
     forbid_mask_posts: Boolean(forbidMaskPosts),
     forbid_dice: Boolean(forbidDice),
+    ...(settings?.enablePostPremoderation ? { require_post_approval: Boolean(requirePostApproval) } : {}),
   });
 
   const collectSpecial = () => {
@@ -281,6 +286,21 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             <span>{t('forum.topic_setting_forbid_dice')}</span>
           </label>
           </div>
+
+          {settings?.enablePostPremoderation && (
+            <div className="ui-setting">
+            <label className="ui-switch" htmlFor="topic-setting-require-approval">
+              <input
+                type="checkbox"
+                id="topic-setting-require-approval"
+                className="ui-switch__input"
+                checked={requirePostApproval}
+                onChange={(e) => setRequirePostApproval(e.target.checked)}
+              />
+              <span>{t('forum.topic_setting_require_approval')}</span>
+            </label>
+            </div>
+          )}
 
           <div className="ui-setting">
             <span className="ui-form__label">{t('forum.topic_setting_profile_fields')}</span>

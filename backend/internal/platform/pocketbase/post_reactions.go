@@ -416,11 +416,22 @@ func getPostReactionsHandler(e *core.RequestEvent) error {
 	if err != nil || post == nil || post.GetBool("is_draft") {
 		return notFoundError("post not found")
 	}
+	// PREMODERATION (§2): reactions on a post the caller cannot see answer
+	// the same 404 as a missing post.
+	if !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
+		return notFoundError("post not found")
+	}
 
 	acc := AccessFrom(e)
 	allowed, topic, err := canViewTopic(e.App, acc, post.GetString("topic_id"))
 	if err != nil || !allowed || topic == nil {
 		return forbiddenError("you do not have permission to view reactions for this post")
+	}
+
+	// PREMODERATION (§1/§6): the reactions of an approved post inside a
+	// STILL-HIDDEN topic are invisible too — same 404 as the post itself.
+	if !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+		return notFoundError("post not found")
 	}
 
 	query := e.App.RecordQuery(postReactionsCollectionName).
@@ -561,6 +572,14 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 		if err != nil || post == nil || post.GetBool("is_draft") {
 			return 0, nil, notFoundError("post not found")
 		}
+		// PREMODERATION (§2): you cannot react to a post you cannot see,
+		// and reactions only land on approved posts.
+		if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+			return 0, nil, notFoundError("post not found")
+		}
+		if !isPostApproved(post) {
+			return 0, nil, conflictError("post is awaiting approval")
+		}
 
 		if post.GetString("author_id") == e.Auth.Id {
 			return 0, nil, forbiddenError("cannot react to your own post")
@@ -570,6 +589,13 @@ func togglePostReactionHandler(e *core.RequestEvent) error {
 		allowed, topic, err := canViewTopic(txApp, acc, topicID)
 		if err != nil || !allowed || topic == nil {
 			return 0, nil, forbiddenError("you do not have permission to react in this category")
+		}
+
+		// PREMODERATION (§1/§6): reacting inside a STILL-HIDDEN topic is
+		// refused even on its approved reply — postVisibleTo/isPostApproved
+		// above see the post, not the hidden topic around it.
+		if !hiddenTopicGate(txApp, acc, e.Auth.Id, topic) {
+			return 0, nil, notFoundError("post not found")
 		}
 
 		existing, findErr := txApp.FindFirstRecordByFilter(

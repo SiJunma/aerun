@@ -281,12 +281,43 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 		placeholders = append(placeholders, "{:"+key+"}")
 		params[key] = id
 	}
+	// PREMODERATION (§2): a pending/rejected post is the author's private
+	// queue state — on someone else's profile it must not exist. On the
+	// owner's OWN profile (and for moderate_content holders) the reader arm
+	// keeps their rows, with the state riding on the payload. All arms bind
+	// through the SAME params map (it already carries "no" and the category
+	// placeholders), so no placeholder is ever left unbound: dbx merges the
+	// params of every expression in the chain, and a placeholder with no
+	// binding fails the query before SQLite ever sees it.
+	params["moderationApproved"] = moderationApproved
+	params["viewer"] = authorID
+	var pendingExpr dbx.Expression
+	if canModerateContent(AccessFrom(e)) {
+		pendingExpr = dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", params)
+	} else if viewerIDFromEvent(e) == authorID && authorID != "" {
+		pendingExpr = dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND ((moderation_state = {:moderationApproved} OR moderation_state IS NULL OR moderation_state = '') OR author_id = {:viewer}))", params)
+	} else {
+		pendingExpr = dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:moderationApproved} OR moderation_state IS NULL OR moderation_state = ''))", params)
+	}
+	// PREMODERATION (§1/§6): the topic side of the scope is PUBLICLY VISIBLE
+	// only — an approved post inside a still-hidden topic (opener pending)
+	// must not surface here either, or the profile becomes the deep-link
+	// around the gate. The author/staff arm keeps their rows: their own
+	// pending posts ride pendingExpr above, and for them the topic scope
+	// keeps every topic in a readable category.
 	scope := []dbx.Expression{
 		dbx.HashExp{"author_id": authorID},
-		dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", params),
-		dbx.NewExp(
-			"topic_id IN (SELECT id FROM " + topicsCollectionName + " WHERE category_id IN (" + strings.Join(placeholders, ", ") + "))",
-		),
+		pendingExpr,
+	}
+	inside := "category_id IN (" + strings.Join(placeholders, ", ") + ")"
+	if !canModerateContent(AccessFrom(e)) && viewerIDFromEvent(e) != authorID {
+		// NOTE the table alias: publiclyVisibleTopicsExpr references `t`,
+		// so the subquery's topics table is aliased `t` here — the plain
+		// collection name would leave `t.id` unresolvable (the 500 above).
+		topicScope := "topic_id IN (SELECT id FROM " + topicsCollectionName + " t WHERE " + inside + " AND " + publiclyVisibleTopicsExpr() + ")"
+		scope = append(scope, dbx.NewExp(topicScope, params))
+	} else {
+		scope = append(scope, dbx.NewExp("topic_id IN (SELECT id FROM "+topicsCollectionName+" WHERE "+inside+")", params))
 	}
 	if filterExpr := filter.expr(); filterExpr != nil {
 		scope = append(scope, filterExpr)
@@ -320,6 +351,7 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	// be readable through a profile just because it sits behind a different URL.
 	redactPostRolls(items, AccessFrom(e))
 	redactPostHides(e.App, items, AccessFrom(e), viewerIDFromEvent(e))
+	redactPostModeration(items, AccessFrom(e), viewerIDFromEvent(e))
 
 	// THE TOPIC TITLE, which the card links to.
 	//

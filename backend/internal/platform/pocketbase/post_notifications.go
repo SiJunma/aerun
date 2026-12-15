@@ -113,6 +113,15 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 
 	// ── 2. Quotes ───────────────────────────────────────────────────────────
 	for _, quotedPostID := range quotePostIDs(content) {
+		// PREMODERATION (§2): quoting an unapproved post must not notify its
+		// author about content nobody may see yet. The author quoting their
+		// own pending post is already skipped by deliver (lower down); a
+		// third party who somehow knows the id gets no notification until
+		// approval re-dispatches (dispatchPostNotifications runs there too
+		// with the post approved — and this same guard then passes).
+		if quoted, err := txApp.FindRecordById(postsCollectionName, quotedPostID); err != nil || quoted == nil || !isPostApproved(quoted) {
+			continue
+		}
 		deliver(postAuthor(txApp, quotedPostID), "post_quoted")
 	}
 
@@ -149,6 +158,11 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 // `[hide=@uid1,@uid2]` tag during post editing (only once per user per post).
 func dispatchNewHideNotificationsForEdit(txApp core.App, actorID string, post *core.Record, topicTitle, oldContent string) {
 	if post == nil {
+		return
+	}
+	// PREMODERATION (§2): an edit of an unapproved post must not notify
+	// hide-addressees — approval re-dispatches with the post approved.
+	if !isPostApproved(post) {
 		return
 	}
 	newUIDs := forum.ExtractHideAddresseeUIDs(post.GetString("content"))

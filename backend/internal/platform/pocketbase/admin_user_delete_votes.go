@@ -28,7 +28,9 @@ func purgeSinglePostForUserDeletion(txApp core.App, post *core.Record, adminPerf
 			return err
 		}
 	}
-	if authorID != "" {
+	// PREMODERATION (§2): a pending/rejected post never incremented the
+	// counter (approval owes it), so purging one decrements nothing.
+	if authorID != "" && isPostApproved(post) {
 		if err := adjustUserPostCount(txApp, authorID, -1); err != nil {
 			return err
 		}

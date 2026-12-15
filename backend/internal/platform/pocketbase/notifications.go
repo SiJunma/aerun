@@ -71,6 +71,13 @@ func markTopicReadHandler(e *core.RequestEvent) error {
 		return forbiddenError("you do not have permission to view this category")
 	}
 
+	// PREMODERATION (§1/§6): a read-state write for a hidden topic would be
+	// a write into a topic the caller may not see — and the 403/404 split
+	// below would confirm a hidden topic exists. Author/staff only.
+	if !hiddenTopicGate(e.App, acc, e.Auth.Id, topic) {
+		return notFoundError("topic not found")
+	}
+
 	var body struct {
 		// last_visible_post_id is the id of the post the client last rendered.
 		// The server validates it belongs to this topic and pins the read
@@ -260,10 +267,18 @@ func markAllTopicsReadHandler(e *core.RequestEvent) error {
 	}
 
 	marked := 0
+	// The ids echo back ONLY what was actually marked (§ below): a hidden
+	// topic the caller cannot see is skipped, never an error — aborting the
+	// whole batch on one invisible id would leave every other topic lit,
+	// and a 404/403 would confirm the hidden topic exists (§6).
+	markedIDs := make([]string, 0, len(topicIDs))
 	for _, topicID := range topicIDs {
 		topic, err := e.App.FindRecordById(topicsCollectionName, topicID)
 		if err != nil || topic == nil {
 			return notFoundError("topic not found")
+		}
+		if !hiddenTopicGate(e.App, acc, e.Auth.Id, topic) {
+			continue
 		}
 		allowed, err := canViewCategory(e.App, acc, topic.GetString("category_id"))
 		if err != nil {
@@ -279,6 +294,7 @@ func markAllTopicsReadHandler(e *core.RequestEvent) error {
 			return internalError("failed to save read state", err)
 		}
 		marked++
+		markedIDs = append(markedIDs, topicID)
 	}
 
 	// `ids` is the FULL set the server actually marked, echoed back. With
@@ -291,7 +307,7 @@ func markAllTopicsReadHandler(e *core.RequestEvent) error {
 	// one place.
 	return e.JSON(http.StatusOK, map[string]any{
 		"marked":     marked,
-		"ids":        topicIDs,
+		"ids":        markedIDs,
 		"request_id": requestIDFrom(e),
 	})
 }
@@ -899,8 +915,11 @@ func unreadTopicsPredicate(e *core.RequestEvent) (string, dbx.Params, error) {
 		params[key] = id
 	}
 
+	// PREMODERATION: a hidden topic has no last post (last_post_created is
+	// empty) and so cannot be unread; the predicate keeps it out regardless.
 	where := `
 		t.category_id IN (` + strings.Join(placeholders, ", ") + `)
+		AND ` + publiclyVisibleTopicsExpr() + `
 		AND COALESCE(t.last_post_author_id, '') != {:user}
 		AND (
 			datetime(t.last_post_created) > datetime(COALESCE(r.last_read_created, r.last_read_at, {:registered}, t.last_post_created))

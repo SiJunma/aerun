@@ -164,10 +164,13 @@ func setTopicOpener(topic, post *core.Record) {
 // deletion), but its opener projection must not keep naming an author whose
 // post is gone.
 func refileTopicOpener(txApp core.App, topic *core.Record) error {
+	// Approved only: the opener a member sees is their first APPROVED post.
+	// A pending opener must not name the topic's author column in public
+	// lists while the topic itself stays hidden (premoderation §1/§2).
 	var earliest []*core.Record
 	if err := txApp.RecordQuery(postsCollectionName).
 		AndWhere(dbx.HashExp{"topic_id": topic.Id}).
-		AndWhere(dbx.NewExp("is_draft = false OR is_draft IS NULL")).
+		AndWhere(countablePostsExpr()).
 		OrderBy("created ASC", "id ASC").
 		Limit(1).
 		All(&earliest); err != nil {
@@ -233,7 +236,8 @@ func rebuildTopicProjection(txApp core.App, topic *core.Record) error {
 	var cRes countResult
 	if err := txApp.DB().NewQuery(
 		"SELECT COUNT(*) AS cnt FROM " + postsCollectionName +
-			" WHERE topic_id = {:topic_id} AND (is_draft = false OR is_draft IS NULL)",
+			" WHERE topic_id = {:topic_id} AND (is_draft = false OR is_draft IS NULL)" +
+			" AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')",
 	).Bind(dbx.Params{"topic_id": topic.Id}).One(&cRes); err != nil {
 		return fmt.Errorf("count topic posts: %w", err)
 	}
@@ -242,7 +246,7 @@ func rebuildTopicProjection(txApp core.App, topic *core.Record) error {
 	var latestPosts []*core.Record
 	if err := txApp.RecordQuery(postsCollectionName).
 		AndWhere(dbx.HashExp{"topic_id": topic.Id}).
-		AndWhere(dbx.NewExp("is_draft = false OR is_draft IS NULL")).
+		AndWhere(countablePostsExpr()).
 		OrderBy("created DESC", "id DESC").
 		Limit(1).
 		All(&latestPosts); err != nil {

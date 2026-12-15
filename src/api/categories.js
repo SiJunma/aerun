@@ -175,6 +175,7 @@ const toCategory = (d) => ({
   group_id: d.group_id || '',
   order: d.sort_order ?? 0,
   default_game_topic: !!d.default_game_topic,
+  require_post_approval: !!d.require_post_approval,
   show_special_settings: !!d.show_special_settings,
   permissions: {
     [VIEW_FORUM]: toViewOverride(d.allowed_roles),
@@ -455,6 +456,9 @@ const toCategoryPayload = (catData) => {
   }
   if (catData?.show_special_settings !== undefined) {
     body.show_special_settings = !!catData.show_special_settings;
+  }
+  if (catData?.require_post_approval !== undefined) {
+    body.require_post_approval = !!catData.require_post_approval;
   }
 
   const override = catData?.permissions?.[VIEW_FORUM];

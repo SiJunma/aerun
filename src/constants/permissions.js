@@ -42,6 +42,10 @@ export const PERMISSIONS = {
   VIEW_AUDIT_LOG: 'view_audit_log',
 
   // Content Moderation
+  // The premoderation umbrella key (PLAN_Post_Premoderation.md §3): holders
+  // see pending posts, approve/reject them, and never queue themselves.
+  // The server gates the routes on it; the client mirrors it for badges.
+  MODERATE_CONTENT: 'moderate_content',
   MOVE_TOPICS: 'move_topics',
   CLOSE_TOPICS: 'close_topics',
   PIN_TOPICS: 'pin_topics',
@@ -162,6 +166,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.MANAGE_CATEGORIES]: { en: 'Manage Categories', ru: 'Управление категориями' },
   [PERMISSIONS.DELETE_USERS]: { en: 'Delete Users', ru: 'Удаление пользователей' },
   [PERMISSIONS.VIEW_AUDIT_LOG]: { en: 'View Audit Log', ru: 'Просмотр журнала' },
+  [PERMISSIONS.MODERATE_CONTENT]: { en: 'Moderate Content (Premoderation)', ru: 'Модерация контента (премодерация)' },
   [PERMISSIONS.MOVE_TOPICS]: { en: 'Move Topics', ru: 'Перемещение тем' },
   [PERMISSIONS.CLOSE_TOPICS]: { en: 'Close/Open Topics', ru: 'Закрытие/Открытие тем' },
   [PERMISSIONS.PIN_TOPICS]: { en: 'Pin Topics', ru: 'Закрепление тем' },

@@ -161,6 +161,21 @@ func votePostHandler(e *core.RequestEvent) error {
 		if err != nil || !allowed || topic == nil {
 			return 0, nil, forbiddenError("you do not have permission to vote in this category")
 		}
+		// PREMODERATION (§2): you cannot vote on a post you cannot see,
+		// and even a reader who CAN see it (author/staff) cannot move
+		// reputation before approval — votes land when it is approved.
+		// PREMODERATION (§1/§6): an approved post inside a STILL-HIDDEN topic
+		// takes no votes either — isPostApproved below sees the post, not the
+		// topic, and the topic is invisible until its opener is approved.
+		if !hiddenTopicGate(txApp, acc, viewerIDFromEvent(e), topic) {
+			return 0, nil, notFoundError("post not found")
+		}
+		if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+			return 0, nil, notFoundError("post not found")
+		}
+		if !isPostApproved(post) {
+			return 0, nil, conflictError("post is awaiting approval")
+		}
 
 		// Target is the post's author for account content, or the visitor's stable
 		// guest principal for guest content. A guest post has no account to pay
@@ -766,7 +781,14 @@ func getPostVotersHandler(e *core.RequestEvent) error {
 	}
 
 	acc := AccessFrom(e)
+	// PREMODERATION (§2): the voter list of an invisible post is invisible.
+	if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+		return notFoundError("post not found")
+	}
 	allowed, topic, err := canViewTopic(e.App, acc, post.GetString("topic_id"))
+	if err == nil && allowed && topic != nil && !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+		return notFoundError("post not found")
+	}
 	if err != nil || !allowed || topic == nil {
 		return forbiddenError("You do not have permission to view voters for this post.")
 	}
@@ -1030,6 +1052,12 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 			// Enforce hidden-category protection:
 			// A hidden-category post/topic must NEVER leak through profile endpoints!
 			allowed, topic, _ := canViewTopic(e.App, acc, topicID)
+			// PREMODERATION (§1/§6): a still-hidden topic's title is
+			// hidden-category information too — the same suppressed shape
+			// below, so neither the vote's post nor its topic is named here.
+			if allowed && topic != nil && !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
+				allowed = false
+			}
 			if !allowed || topic == nil {
 				item["is_allowed"] = false
 				item["post_id"] = nil
@@ -1050,7 +1078,8 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 				if post, perr := e.App.FindRecordById(postsCollectionName, postID); perr == nil && post != nil {
 					if n, cerr := e.App.CountRecords(postsCollectionName,
 						dbx.HashExp{"topic_id": topicID},
-						dbx.NewExp("is_draft = false OR is_draft IS NULL"),
+						// The public numbering: approved posts only (§2).
+						countablePostsExpr(),
 						dbx.NewExp("(created < {:created}) OR (created = {:created} AND id <= {:id})",
 							dbx.Params{
 								"created": post.GetDateTime("created").String(),
