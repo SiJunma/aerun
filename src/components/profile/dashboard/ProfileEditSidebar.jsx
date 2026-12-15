@@ -144,21 +144,26 @@ const ProfileEditSidebar = ({
                   const itemTitle = t(item.title);
 
                   return (
-                    <TooltipTrigger content={isCollapsedMode ? itemTitle : undefined}><button
- key={item.id}
- type="button"
- className={`ui-nav-item ${isActive ? 'ui-nav-item--active is-active' : ''}`}
- data-tab={item.path}
- onClick={() => handleItemClick(item.path)}
- aria-current={isActive ? 'page' : undefined}
- aria-label={isCollapsedMode ? itemTitle : undefined}>
-                      <span className="ui-nav-item__icon">
-                        <NavIcon name={item.icon} size={18} />
-                      </span>
-                      {!isCollapsedMode && (
-                        <span className="ui-truncate ui-nav-item__label">{itemTitle}</span>
-                      )}
-                    </button></TooltipTrigger>
+                    <TooltipTrigger
+                      key={item.id}
+                      content={isCollapsedMode ? itemTitle : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={`ui-nav-item ${isActive ? 'ui-nav-item--active is-active' : ''}`}
+                        data-tab={item.path}
+                        onClick={() => handleItemClick(item.path)}
+                        aria-current={isActive ? 'page' : undefined}
+                        aria-label={isCollapsedMode ? itemTitle : undefined}
+                      >
+                        <span className="ui-nav-item__icon">
+                          <NavIcon name={item.icon} size={18} />
+                        </span>
+                        {!isCollapsedMode && (
+                          <span className="ui-truncate ui-nav-item__label">{itemTitle}</span>
+                        )}
+                      </button>
+                    </TooltipTrigger>
                   );
                 })}
               </div>
