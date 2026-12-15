@@ -7,7 +7,9 @@ export const PERMISSIONS = {
   MANAGE_FORUM: 'manage_forum',
   MANAGE_DESIGNS: 'manage_designs',
   // Hired-designer right (Theme Sandbox S9): edit only the custom card(s)
-  // assigned to the account. Granted to no system role by default.
+  // assigned to the account. In the Player CEILING (MAX_ROLE_PERMISSIONS)
+  // so a custom role can be "ordinary player + this one right" with no
+  // admin access at all; not in the system Player's own default set.
   EDIT_ASSIGNED_DESIGNS: 'edit_assigned_designs',
   MANAGE_REACTIONS: 'manage_reactions',
   APPROVE_USERS: 'approve_users',
@@ -339,50 +341,13 @@ export const DEFAULT_ROLES = [
     name: 'Administrator',
     color: 'danger',
     is_system: true,
-    permissions: [
-      PERMISSIONS.ADMIN_ACCESS,
-      PERMISSIONS.MANAGE_FORUM,
-      PERMISSIONS.MANAGE_DESIGNS,
-      PERMISSIONS.MANAGE_REACTIONS,
-      PERMISSIONS.APPROVE_USERS,
-      PERMISSIONS.BAN_USERS,
-      PERMISSIONS.CHANGE_ROLES,
-      PERMISSIONS.EDIT_OTHERS_NICKNAMES,
-      PERMISSIONS.EDIT_OTHERS_AVATARS,
-      PERMISSIONS.EDIT_OTHERS_STATUSES,
-      PERMISSIONS.EDIT_OTHERS_SIGNATURES,
-      PERMISSIONS.EDIT_SELF_NICKNAME,
-      PERMISSIONS.EDIT_SELF_AVATAR,
-      PERMISSIONS.EDIT_SELF_STATUS,
-      PERMISSIONS.EDIT_SELF_SIGNATURE,
-      PERMISSIONS.MANAGE_ROLES,
-      PERMISSIONS.MANAGE_CATEGORIES,
-      PERMISSIONS.DELETE_USERS,
-      PERMISSIONS.VIEW_AUDIT_LOG,
-      PERMISSIONS.MANAGE_PROFILE_FIELDS,
-      PERMISSIONS.MOVE_TOPICS,
-      PERMISSIONS.CLOSE_TOPICS,
-      PERMISSIONS.PIN_TOPICS,
-      PERMISSIONS.VIEW_FORUM,
-      PERMISSIONS.POST_REPLY,
-      PERMISSIONS.CREATE_TOPIC,
-      PERMISSIONS.USE_REPUTATION,
-      PERMISSIONS.USE_REACTIONS,
-      PERMISSIONS.EDIT_SELF_REPUTATION,
-      PERMISSIONS.DELETE_SELF_REPUTATION,
-      PERMISSIONS.EDIT_OTHERS_REPUTATION,
-      PERMISSIONS.DELETE_OTHERS_REPUTATION,
-      PERMISSIONS.USE_MASKS,
-      PERMISSIONS.CREATE_SELF_MASK,
-      PERMISSIONS.DELETE_SELF_MASK,
-      PERMISSIONS.CREATE_OTHERS_MASK,
-      PERMISSIONS.EDIT_OTHERS_MASK,
-      PERMISSIONS.DELETE_OTHERS_MASK,
-      PERMISSIONS.USE_DICE,
-      PERMISSIONS.VIEW_MASTER_DICE,
-      PERMISSIONS.USE_DIRECT_MESSAGES,
-      PERMISSIONS.BYPASS_HIDE_TAGS
-    ]
+    // The Administrator holds EVERY permission by default — the same
+    // set the chief admin gets from getChiefAdminPermissions(), and the
+    // same set the server seeds (adminDefaultPermissions in
+    // internal/auth/role.go returns AllPermissions()). Root-only powers
+    // stay root-only at the route level on the server, not by
+    // withholding keys here.
+    permissions: Object.values(PERMISSIONS)
   },
   {
     id: 'moderator',
@@ -556,7 +521,14 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.EDIT_SELF_SIGNATURE,
     // @All broadcast mention — ceiling for player upward (Part 9 owner ruling).
     // Not in the player's DEFAULT set; must be granted explicitly in the role editor.
-    PERMISSIONS.MENTION_ALL
+    PERMISSIONS.MENTION_ALL,
+    // Hired-designer right at player level (owner ruling): a custom role
+    // based on Player may carry ONLY this extra right — edit the design
+    // card(s) an administrator assigned to the account — with no admin
+    // access at all. The server's canMutateCustomDesign compares the
+    // assignment, so the key alone opens nothing else. It is in this
+    // CEILING only, never in the system Player's default set.
+    PERMISSIONS.EDIT_ASSIGNED_DESIGNS
   ],
   moderator: [
     PERMISSIONS.ADMIN_ACCESS,

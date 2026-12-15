@@ -70,22 +70,18 @@ type RoleSpec struct {
 	Permissions []Permission
 }
 
+// adminDefaultPermissions is the Administrator role's default set:
+// EVERY known permission, including view_raw_ip and
+// edit_assigned_designs.
+//
+// The owner ruled that an ordinary administrator holds the whole
+// matrix by default; root-only powers (backups, raw-IP inspection)
+// stay root-only at the ROUTE level (requireRoot in run.go), not by
+// withholding the keys from this role. Withholding them here made
+// the role editor show a half-built Administrator — every checkbox
+// but the two exceptions ticked — which read as a bug, not a policy.
 func adminDefaultPermissions() []Permission {
-	all := AllPermissions()
-	perms := make([]Permission, 0, len(all)-1)
-	for _, p := range all {
-		// PermViewRawIP is reserved strictly for Chief Admin (Root) — the
-		// one key an ordinary administrator does not hold by default.
-		//
-		// PermEditAssignedDesigns is likewise reserved: the designer right
-		// is handed out per custom role by the owner (Theme Sandbox S9),
-		// never inherited by the administrator role. Root keeps it via
-		// AllPermissions().
-		if p != PermViewRawIP && p != PermEditAssignedDesigns {
-			perms = append(perms, p)
-		}
-	}
-	return perms
+	return AllPermissions()
 }
 
 var roleSpecs = []RoleSpec{

@@ -150,11 +150,12 @@ const (
 
 	// PermEditAssignedDesigns is the hired-designer right (Theme Sandbox
 	// S9, plan §2.4): edit ONLY the custom design card(s) an administrator
-	// assigned to the account (`designs.assigned_user_id`). It is granted
-	// to NO system role by default — not even administrators (see
-	// adminDefaultPermissions) — because the owner creates the designer
-	// role deliberately; the chief admin holds it via AllPermissions()
-	// like every other key.
+	// assigned to the account (`designs.assigned_user_id`). Administrators
+	// and the chief admin hold it by default (adminDefaultPermissions is
+	// the full matrix); the system Player does NOT — the owner hands it
+	// to a custom player-based role deliberately, and the key alone (with
+	// the server-side assignment comparison in canMutateCustomDesign)
+	// opens the assigned card and nothing else.
 	PermEditAssignedDesigns Permission = "edit_assigned_designs"
 
 	// Economy keys (CONCEPT_ECONOMY.md §2): the config right

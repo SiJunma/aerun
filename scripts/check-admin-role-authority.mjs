@@ -224,6 +224,39 @@ check(
     'above the role\'s ceiling — an invisible permission can never be taken away'
 );
 
+// ── Default matrix: Admin holds everything; the designer right lives at
+// player level ────────────────────────────────────────────────────────────────
+//
+// The Administrator's default set is the WHOLE matrix (owner ruling):
+// DEFAULT_ROLES.admin must not be a hand-kept subset that silently drops
+// keys added later (view_raw_ip, edit_assigned_designs, the economy keys,
+// moderate_content… were all missing from the literal list while the
+// ceiling already allowed them — the editor showed a half-built Admin).
+//
+// The hired-designer right (edit_assigned_designs) must be grantable from
+// the PLAYER ceiling — a custom role "ordinary player + edit my assigned
+// card" with no admin access — and must NOT be in the system Player's own
+// default set, or every ordinary player would inherit it.
+const adminDefaultMatch = perms.match(/id: 'admin',[\s\S]*?permissions: (Object\.values\(PERMISSIONS\))|permissions: \[([\s\S]*?)\]/);
+check(
+  Boolean(adminDefaultMatch) && Boolean(adminDefaultMatch[1]),
+  'src/constants/permissions.js: DEFAULT_ROLES.admin must derive from Object.values(PERMISSIONS) — ' +
+    'a hand-kept subset drops newly added keys and renders a half-built Administrator in the editor'
+);
+const playerBlock = perms.match(/player: \[([\s\S]*?)\],\s+moderator:/);
+check(
+  Boolean(playerBlock) && playerBlock[1].includes('PERMISSIONS.EDIT_ASSIGNED_DESIGNS'),
+  'src/constants/permissions.js: MAX_ROLE_PERMISSIONS.player must offer EDIT_ASSIGNED_DESIGNS — ' +
+    'the hired-designer right lives at player level so a custom role can be "player + edit assigned ' +
+    'designs only", with no admin access'
+);
+const playerDefault = permsRaw.match(/id: 'player',[\s\S]*?permissions: \[([\s\S]*?)\]/);
+check(
+  Boolean(playerDefault) && !playerDefault[1].includes('EDIT_ASSIGNED_DESIGNS'),
+  'src/constants/permissions.js: the system Player default set must NOT include EDIT_ASSIGNED_DESIGNS — ' +
+    'the right is granted per custom role, never inherited by every ordinary player'
+);
+
 // ── A3: the confirmation names its subject ───────────────────────────────────
 check(
   /confirm_delete_message_named/.test(page) && /\{ nickname \}/.test(page),

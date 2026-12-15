@@ -70,27 +70,25 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 	}
 
 	gotAdmin := DefaultPermissions(RoleAdmin)
-	// Two keys are reserved to the chief admin by default: view_raw_ip and
-	// edit_assigned_designs (the hired-designer right is handed out per
-	// custom role, never inherited by the administrator role — S9).
-	// manage_profile_fields is NOT reserved — administrators hold it by
-	// default (owner ruling, superseding CONCEPT §11.4's root-only default).
-	if len(gotAdmin) != len(all)-2 {
-		t.Fatalf("%s must hold every permission except view_raw_ip and edit_assigned_designs, got %d of %d", RoleAdmin, len(gotAdmin), len(all)-2)
-	}
-	if Has(gotAdmin, PermViewRawIP) {
-		t.Fatalf("%s must NOT hold %q by default", RoleAdmin, PermViewRawIP)
-	}
-	if Has(gotAdmin, PermEditAssignedDesigns) {
-		t.Fatalf("%s must NOT hold %q by default", RoleAdmin, PermEditAssignedDesigns)
-	}
-	if !Has(gotAdmin, PermManageProfileFields) {
-		t.Fatalf("%s must hold %q by default", RoleAdmin, PermManageProfileFields)
+	// The Administrator holds EVERY permission by default — including
+	// view_raw_ip and edit_assigned_designs, which used to be withheld
+	// (reserved to the chief admin / handed out per custom role). The
+	// owner ruled that an ordinary administrator holds the whole matrix;
+	// root-only route powers (backups) stay gated by requireRoot, not by
+	// withholding keys from this role.
+	if len(gotAdmin) != len(all) {
+		t.Fatalf("%s must hold every permission, got %d of %d", RoleAdmin, len(gotAdmin), len(all))
 	}
 	for _, perm := range all {
-		if perm != PermViewRawIP && perm != PermEditAssignedDesigns && !Has(gotAdmin, perm) {
+		if !Has(gotAdmin, perm) {
 			t.Fatalf("%s is missing %q", RoleAdmin, perm)
 		}
+	}
+	// The hired-designer right is NOT in the system Player's default set:
+	// it lives at player LEVEL (grantable to a custom player-based role),
+	// never inherited by every ordinary player.
+	if Has(DefaultPermissions(RolePlayer), PermEditAssignedDesigns) {
+		t.Fatalf("%s must NOT hold %q by default", RolePlayer, PermEditAssignedDesigns)
 	}
 
 	// player: general + features + self-edit, no moderation or staff keys.

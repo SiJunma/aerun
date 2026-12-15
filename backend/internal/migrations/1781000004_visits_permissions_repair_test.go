@@ -92,7 +92,10 @@ func TestVisitsPermissionRepairRestoresDictionaryAndSystemRoles(t *testing.T) {
 		}
 	}
 
-	// 3. Admin matches compiled spec: has view_visits_dashboard & manage_ip_bans, NOT view_raw_ip.
+	// 3. Admin matches compiled spec: has view_visits_dashboard, manage_ip_bans
+	// AND view_raw_ip (the Administrator holds the whole matrix by default —
+	// the earlier reservation of view_raw_ip to root was lifted by
+	// adminDefaultPermissions; root-only routes stay gated by requireRoot).
 	wantAdmin := auth.PermissionValues(compiledRolePermissions()[string(auth.RoleAdmin)])
 	gotAdmin := roleRow(t, app, string(auth.RoleAdmin))
 	if !slices.Equal(gotAdmin, wantAdmin) {
@@ -104,8 +107,8 @@ func TestVisitsPermissionRepairRestoresDictionaryAndSystemRoles(t *testing.T) {
 	if !slices.Contains(gotAdmin, string(auth.PermManageIPBans)) {
 		t.Errorf("admin missing %q after repair", auth.PermManageIPBans)
 	}
-	if slices.Contains(gotAdmin, string(auth.PermViewRawIP)) {
-		t.Errorf("admin must NOT receive %q", auth.PermViewRawIP)
+	if !slices.Contains(gotAdmin, string(auth.PermViewRawIP)) {
+		t.Errorf("admin missing %q after repair", auth.PermViewRawIP)
 	}
 
 	// 4. Custom role must never be touched (reload from DB).
