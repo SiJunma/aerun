@@ -45,9 +45,14 @@ export const CustomSelect = ({
   }, [options]);
 
   const getDisplayLabel = (val) => {
-    if (val == null || val === '') return placeholder || '';
+    if (val == null) return placeholder || '';
+    // An explicit empty-string option (e.g. «All categories») is a real
+    // value: show its label in the closed toggle instead of collapsing
+    // to the placeholder, which left the control blank and shorter.
     const opt = flatOptions.find((o) => o.value === val);
-    return opt?.label || '';
+    if (opt) return opt.label;
+    if (val === '') return placeholder || '';
+    return '';
   };
 
   useEffect(() => {
