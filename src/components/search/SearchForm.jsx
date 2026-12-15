@@ -6,7 +6,7 @@ import { Button } from '../common/Button';
 import { CustomSelect } from '../common/CustomSelect';
 
 /**
- * Advanced search form (MyBB-style, three sections). Controlled component:
+ * Advanced search form (three sections). Controlled component:
  * the page owns the params; this form only edits them and reports submit.
  * Categories arrive from the page (visibility-filtered server-side).
  *
@@ -95,7 +95,6 @@ const SearchForm = ({
               onChange={(e) => set('q', e.target.value)}
               placeholder={t('search.keywords_placeholder')}
             />
-            <span className="ui-form__hint">{t('search.keywords_hint')}</span>
           </div>
           <div className="ui-form__group">
             <label className="ui-form__label" htmlFor="search-author">
