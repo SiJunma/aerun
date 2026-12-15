@@ -122,7 +122,7 @@ export const SkeletonDebugPage = () => {
               key={theme.value}
               type="button"
               onClick={() => setViewTheme(theme.value)}
-              className={`sk-debug-theme-btn${viewTheme === theme.value ? ' is-active' : ''}`}
+              className={`ui-btn sk-debug-theme-btn${viewTheme === theme.value ? ' is-active' : ''}`}
               aria-pressed={viewTheme === theme.value}
             >
               {theme.label}

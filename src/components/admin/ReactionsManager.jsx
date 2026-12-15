@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
+import { CustomSelect } from '../common/CustomSelect';
 import {
   Download,
   GripVertical,
@@ -1838,18 +1839,16 @@ export default function ReactionsManager({ canManageSmiles = false }) {
             <label className="ui-form__label" htmlFor="rx-edit-group">
               {t('admin.reactions.group_label')}
             </label>
-            <select
+            <CustomSelect
               id="rx-edit-group"
-              className="ui-form__select"
               value={editItemModal.groupId}
-              onChange={(e) => setEditItemModal((prev) => ({ ...prev, groupId: e.target.value }))}
-            >
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {localizedLabel(g.name, lang) || g.slug}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => setEditItemModal((prev) => ({ ...prev, groupId: next }))}
+              ariaLabel={t('admin.reactions.group_label')}
+              options={groups.map((g) => ({
+                value: g.id,
+                label: localizedLabel(g.name, lang) || g.slug,
+              }))}
+            />
           </div>
 
           {editItemModal.kind === 'unicode' ? (

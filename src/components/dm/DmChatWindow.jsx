@@ -70,7 +70,7 @@ const DmChatWindow = (props) => {
           ) : (
             <button
               type="button"
-              className="dm-chat-header__back"
+              className="ui-btn dm-chat-header__back"
               aria-label={t('dm.inbox')}
               onClick={onBack}
             >
@@ -176,7 +176,7 @@ const DmChatWindow = (props) => {
                   : t('dm.scroll_to_bottom')}><button
  type="button"
  onClick={onScrollToUnreadOrBottom}
- className="dm-scroll-bottom">
+ className="ui-btn dm-scroll-bottom">
                 <ChevronDown size={22} />
                 {unreadBelowCount > 0 && (
                   <span className="ui-badge ui-badge--inline dm-scroll-bottom__badge">

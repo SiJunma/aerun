@@ -28,7 +28,7 @@ const SearchHistoryChips = ({ history, onSelect, onRemove, onClear }) => {
           <span key={`${entry.q}-${entry.author}-${entry.category_id}-${entry.topic_id}-${entry.as}-${index}`} className="search-chip">
             <button
               type="button"
-              className="search-chip__main"
+              className="ui-btn search-chip__main"
               onClick={() => onSelect(entry)}
               aria-label={labelOf(entry)}
             >
@@ -36,7 +36,7 @@ const SearchHistoryChips = ({ history, onSelect, onRemove, onClear }) => {
             </button>
             <button
               type="button"
-              className="search-chip__remove"
+              className="ui-btn search-chip__remove"
               aria-label={t('search.remove_chip')}
               onClick={() => onRemove(index)}
             >

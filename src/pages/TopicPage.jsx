@@ -1085,7 +1085,7 @@ export default function TopicPage() {
                 {t('forum.post_published')}{' '}
                 <button
                   type="button"
-                  className="action-toast-link"
+                  className="ui-btn action-toast-link"
                   onClick={() => goToCreatedPostOnPage({ tempId, postId: newPostId, targetPage })}
                 >
                   {t('forum.go_to_post')}
@@ -1323,7 +1323,7 @@ export default function TopicPage() {
                   {t('forum.post_published')}{' '}
                   <button
                     type="button"
-                    className="action-toast-link"
+                    className="ui-btn action-toast-link"
                     onClick={() => goToCreatedPostOnPage({ tempId: tempIdRef, postId: newPostId, targetPage })}
                   >
                     {t('forum.go_to_post')}

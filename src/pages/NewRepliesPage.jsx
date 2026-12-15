@@ -185,7 +185,7 @@ const NewRepliesPage = () => {
         {activeTab === TABS.NEW && user && (
           <div id="forum-actions-top" className="category-header-actions">
             <button
-              className="forum-view-action-btn forum-view-action-btn--secondary"
+              className="ui-btn ui-btn--outlined forum-view-action-btn"
               // markAllRead sends {all: true} and lets the SERVER resolve the full
               // unread set from the same predicate that drives the badge counter —
               // the client-supplied id list is not trusted (a polled page can only

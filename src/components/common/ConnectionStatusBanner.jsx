@@ -109,7 +109,7 @@ const ConnectionStatusBanner = ({ forcedDisconnected = false }) => {
         <div className="connection-status-banner__actions">
           <button
             type="button"
-            className="connection-status-banner__reload"
+            className="ui-btn connection-status-banner__reload"
             onClick={() => window.location.reload()}
           >
             <RefreshCw size={12} aria-hidden="true" />
@@ -118,7 +118,7 @@ const ConnectionStatusBanner = ({ forcedDisconnected = false }) => {
           <TooltipTrigger content={t('connection.dismiss')}><button
  type="button"
  onClick={() => setDismissed(true)}
- className="connection-status-banner__dismiss"
+ className="ui-btn connection-status-banner__dismiss"
  aria-label={t('connection.dismiss')}>
             <X size={18} aria-hidden="true" />
           </button></TooltipTrigger>

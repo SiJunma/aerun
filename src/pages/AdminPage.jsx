@@ -2294,15 +2294,17 @@ const AdminPage = () => {
               {settings.enableReputation && (
                 <div className="ui-setting__field">
                   <label className="ui-form__label" htmlFor="reputation-style-select">{t('admin.settings.reputation_style')}</label>
-                  <select
+                  <CustomSelect
                     id="reputation-style-select"
-                    className="ui-form__select admin-settings__rep-select"
+                    className="admin-settings__rep-select"
                     value={settings.reputationStyle || 'both'}
-                  onChange={(e) => setSettings({ ...settings, reputationStyle: e.target.value })}
-                >
-                  <option value="both">{t('admin.settings.rep_style_both')}</option>
-                  <option value="positive_only">{t('admin.settings.rep_style_positive')}</option>
-                </select>
+                    onChange={(next) => setSettings({ ...settings, reputationStyle: next })}
+                    ariaLabel={t('admin.settings.reputation_style')}
+                    options={[
+                      { value: 'both', label: t('admin.settings.rep_style_both') },
+                      { value: 'positive_only', label: t('admin.settings.rep_style_positive') },
+                    ]}
+                  />
               </div>
               )}
             </div>
@@ -3305,27 +3307,27 @@ const AdminPage = () => {
                   />
                 </div>
               </div>
-              <select
+              <CustomSelect
                 id="admin-audit-action-filter"
-                aria-label={t('admin.audit.table_action')}
-                className="ui-form__select admin-audit__filter"
+                ariaLabel={t('admin.audit.table_action')}
+                className="admin-audit__filter"
                 value={auditActionFilter}
-                onChange={e => {
-                  setAuditActionFilter(e.target.value);
+                onChange={(next) => {
+                  setAuditActionFilter(next);
                   setAuditPage(1);
                 }}
-              >
-                <option value="all">{t('common.all_actions')}</option>
-                {AUDIT_ACTION_REGISTRY.map(group => (
-                  <optgroup key={group.groupKey} label={t(`admin.audit.${group.groupKey}`)}>
-                    {group.actions.map(action => (
-                      <option key={action} value={action}>
-                        {auditActionLabel(action)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+                options={[
+                  { value: 'all', label: t('common.all_actions') },
+                  ...AUDIT_ACTION_REGISTRY.map(group => ({
+                    group: true,
+                    label: t(`admin.audit.${group.groupKey}`),
+                    options: group.actions.map(action => ({
+                      value: action,
+                      label: auditActionLabel(action),
+                    })),
+                  })),
+                ]}
+              />
             </div>
 
             {debouncedAuditSearch && auditTotal >= 2000 && (
@@ -3780,20 +3782,19 @@ const AdminPage = () => {
             <div className="admin-form-grid__half">
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="cat-group-select">{t('admin.categories.modal_group_select')}</label>
-                <select
+                <CustomSelect
                   id="cat-group-select"
-                  className={`ui-form__select${showCatGroupError ? ' ui-form__control--invalid' : ''}`}
+                  className={showCatGroupError ? 'ui-form__control--invalid' : ''}
                   ref={catGroupRef}
                   value={catForm.group_id}
-                  onChange={(e) => setCatForm({ ...catForm, group_id: e.target.value })}
-                >
-                  <option value="" disabled>{t('admin.categories.modal_group_select')}...</option>
-                  {groups.map(g => (
-                    <option key={g.id} value={g.id}>
-                      {g.title?.[currentLang] || g.title?.en}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => setCatForm({ ...catForm, group_id: next })}
+                  ariaLabel={t('admin.categories.modal_group_select')}
+                  placeholder={`${t('admin.categories.modal_group_select')}...`}
+                  options={groups.map(g => ({
+                    value: g.id,
+                    label: g.title?.[currentLang] || g.title?.en,
+                  }))}
+                />
                 {/* The server refuses a category without a group, and the forum
                     index would never render it — so this is a real requirement,
                     stated on the field rather than only in a toast after a

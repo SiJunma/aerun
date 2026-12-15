@@ -57,22 +57,16 @@
   width: 100%;
 }
 
-.visits-danger-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
+/* Ban action rides .ui-btn.ui-btn--danger; this delta keeps the visits
+   surface's translucent red fill and solid-red hover. Scoped under
+   .visits-dashboard so the shared-ui gate's standalone-.ui-* ban holds. */
+.visits-dashboard .ui-btn.visits-danger-btn {
   background: rgba(239, 68, 68, 0.12);
   color: #ef4444;
   border: 1px solid rgba(239, 68, 68, 0.4);
-  border-radius: var(--border-radius, 6px);
-  padding: 0.5rem 1rem;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
-.visits-danger-btn:hover:not(:disabled) {
+.visits-dashboard .ui-btn.visits-danger-btn:hover:not(:disabled) {
   background: #ef4444;
   color: #fff;
 }
@@ -429,6 +423,24 @@
 }
 
 .visits-ip-badge:hover {
+  background: var(--primary-color);
+  color: #fff;
+  border-color: var(--primary-color);
+}
+
+/* Button form of the IP badge rides the shared .ui-btn base; the span
+   form above keeps the plain badge paint untouched. */
+.visits-dashboard .ui-btn.visits-ip-badge {
+  font-family: monospace;
+  font-size: 14px;
+  padding: 0.25rem 0.5rem;
+  background: var(--hover-bg, rgba(255, 255, 255, 0.08));
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  color: var(--primary-color);
+}
+
+.visits-dashboard .ui-btn.visits-ip-badge:hover {
   background: var(--primary-color);
   color: #fff;
   border-color: var(--primary-color);

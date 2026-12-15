@@ -12,6 +12,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 import SmilesPicker from './SmilesPicker';
 import { sendApi } from '../../api/pocketbase';
 import Button from './Button';
+import { CustomSelect } from './CustomSelect';
 import UserMultiSelect from './UserMultiSelect';
 
 const RichEditor = forwardRef(({
@@ -1314,35 +1315,29 @@ const RichEditor = forwardRef(({
 
         <div className="editor-modal-field">
           <label className="editor-modal-label" htmlFor="diceSides">{t('editor.dice_select_label')}</label>
-          <select
+          <CustomSelect
             id="diceSides"
-            className="editor-select"
-            value={diceData.sides}
-            onChange={e => setDiceData({ ...diceData, sides: parseInt(e.target.value) })}
-          >
-            <option value="4">d4</option>
-            <option value="6">d6</option>
-            <option value="8">d8</option>
-            <option value="10">d10</option>
-            <option value="12">d12</option>
-            <option value="20">d20</option>
-            <option value="100">d100</option>
-          </select>
+            value={String(diceData.sides)}
+            onChange={(next) => setDiceData({ ...diceData, sides: Number(next) })}
+            ariaLabel={t('editor.dice_select_label')}
+            options={[4, 6, 8, 10, 12, 20, 100].map((n) => ({ value: String(n), label: `d${n}` }))}
+          />
           <small className="editor-modal-hint">{t('editor.dice_type_hint')}</small>
         </div>
 
         {!hideDiceType && (
           <div className="editor-modal-field">
             <label className="editor-modal-label" htmlFor="diceType">{t('editor.dice_type_label')}</label>
-            <select
+            <CustomSelect
               id="diceType"
-              className="editor-select"
               value={diceData.type}
-              onChange={e => setDiceData({ ...diceData, type: e.target.value })}
-            >
-              <option value="normal">{t('editor.dice_normal')}</option>
-              <option value="master">{t('editor.dice_master')}</option>
-            </select>
+              onChange={(next) => setDiceData({ ...diceData, type: next })}
+              ariaLabel={t('editor.dice_type_label')}
+              options={[
+                { value: 'normal', label: t('editor.dice_normal') },
+                { value: 'master', label: t('editor.dice_master') },
+              ]}
+            />
           </div>
         )}
       </ForumModal>
@@ -1447,32 +1442,30 @@ const RichEditor = forwardRef(({
       >
         <div className="editor-modal-field">
           <label className="editor-modal-label" htmlFor="columnsCount">{t('editor.columns_count_label')}</label>
-          <select
+          <CustomSelect
             id="columnsCount"
-            className="editor-select"
-            value={columnsData.count}
-            onChange={(e) => setColumnsData({ ...columnsData, count: parseInt(e.target.value) })}
-          >
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-          </select>
+            value={String(columnsData.count)}
+            onChange={(next) => setColumnsData({ ...columnsData, count: Number(next) })}
+            ariaLabel={t('editor.columns_count_label')}
+            options={[2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
+          />
         </div>
 
         <div className="editor-modal-field">
           <label className="editor-modal-label" htmlFor="columnsStack">{t('editor.columns_stack_label')}</label>
-          <select
+          <CustomSelect
             id="columnsStack"
-            className="editor-select"
             value={columnsData.stack}
-            onChange={(e) => setColumnsData({ ...columnsData, stack: e.target.value })}
-          >
-            <option value="0">{t('editor.columns_never')}</option>
-            <option value="576">{t('editor.columns_mobile')}</option>
-            <option value="768">{t('editor.columns_tablet')}</option>
-            <option value="992">{t('editor.columns_desktop')}</option>
-            <option value="9999">{t('editor.columns_always')}</option>
-          </select>
+            onChange={(next) => setColumnsData({ ...columnsData, stack: next })}
+            ariaLabel={t('editor.columns_stack_label')}
+            options={[
+              { value: '0', label: t('editor.columns_never') },
+              { value: '576', label: t('editor.columns_mobile') },
+              { value: '768', label: t('editor.columns_tablet') },
+              { value: '992', label: t('editor.columns_desktop') },
+              { value: '9999', label: t('editor.columns_always') },
+            ]}
+          />
           <small className="editor-modal-hint">{t('editor.columns_hint')}</small>
         </div>
       </ForumModal>
@@ -1495,57 +1488,38 @@ const RichEditor = forwardRef(({
       >
         <div className="editor-modal-field">
           <label className="editor-modal-label" htmlFor="tableRows">{t('editor.table_rows_label')}</label>
-          <select
+          <CustomSelect
             id="tableRows"
-            className="editor-select"
-            value={tableData.rows}
-            onChange={(e) => setTableData({ ...tableData, rows: parseInt(e.target.value) })}
-          >
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="7">7</option>
-            <option value="8">8</option>
-            <option value="9">9</option>
-            <option value="10">10</option>
-          </select>
+            value={String(tableData.rows)}
+            onChange={(next) => setTableData({ ...tableData, rows: Number(next) })}
+            ariaLabel={t('editor.table_rows_label')}
+            options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), label: String(n) }))}
+          />
         </div>
 
         <div className="editor-modal-field">
           <label className="editor-modal-label" htmlFor="tableCols">{t('editor.table_cols_label')}</label>
-          <select
+          <CustomSelect
             id="tableCols"
-            className="editor-select"
-            value={tableData.cols}
-            onChange={(e) => setTableData({ ...tableData, cols: parseInt(e.target.value) })}
-          >
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="7">7</option>
-            <option value="8">8</option>
-            <option value="9">9</option>
-            <option value="10">10</option>
-          </select>
+            value={String(tableData.cols)}
+            onChange={(next) => setTableData({ ...tableData, cols: Number(next) })}
+            ariaLabel={t('editor.table_cols_label')}
+            options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ value: String(n), label: String(n) }))}
+          />
         </div>
 
         <div className="editor-modal-field">
           <label className="editor-modal-label" htmlFor="tableLayout">{t('editor.table_layout_label')}</label>
-          <select
+          <CustomSelect
             id="tableLayout"
-            className="editor-select"
             value={tableData.layout}
-            onChange={(e) => setTableData({ ...tableData, layout: e.target.value })}
-          >
-            <option value="auto">{t('editor.table_layout_auto')}</option>
-            <option value="fixed">{t('editor.table_layout_fixed')}</option>
-          </select>
+            onChange={(next) => setTableData({ ...tableData, layout: next })}
+            ariaLabel={t('editor.table_layout_label')}
+            options={[
+              { value: 'auto', label: t('editor.table_layout_auto') },
+              { value: 'fixed', label: t('editor.table_layout_fixed') },
+            ]}
+          />
         </div>
 
         <div className="editor-modal-field">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldAlert, CheckCircle2 } from 'lucide-react';
 import ForumModal from '../common/ForumModal';
+import { CustomSelect } from '../common/CustomSelect';
 import { useI18n } from '../../contexts/I18nProvider';
 import { TRANSFER_PHRASE } from '../../api/admin';
 
@@ -155,20 +156,19 @@ const TransferRootModal = ({
           <label className="ui-form__label" htmlFor="transfer-root-successor">
             {t('transfer_root.title')}
           </label>
-          <select
-                  id="transfer-root-successor"
-            className={`ui-form__select${submitted && !successorId ? ' ui-form__control--invalid' : ''}`}
+          <CustomSelect
+            id="transfer-root-successor"
+            className={submitted && !successorId ? 'ui-form__control--invalid' : ''}
             value={successorId}
-            onChange={(e) => setSuccessorId(e.target.value)}
+            onChange={(next) => setSuccessorId(next)}
+            ariaLabel={t('transfer_root.title')}
             disabled={busy}
-          >
-            <option value="">{t('transfer_root.select_placeholder')}</option>
-            {(options).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nickname}
-                </option>
-              ))}
-          </select>
+            placeholder={t('transfer_root.select_placeholder')}
+            options={options.map((c) => ({
+              value: c.id,
+              label: c.nickname,
+            }))}
+          />
           {submitted && !successorId && (
             <div className="ui-form__error">
               {t('transfer_root.select_required')}

@@ -104,7 +104,7 @@ const ForgotPasswordForm = ({ onSuccess, onBackToLogin }) => {
 
       {onBackToLogin && (
         <div className="forgot-password__back">
-          <button type="button" className="ui-btn--link forgot-password__back-link" onClick={onBackToLogin}>
+          <button type="button" className="ui-btn ui-btn--link forgot-password__back-link" onClick={onBackToLogin}>
             &larr; {t('common.back_to_main')}
           </button>
         </div>

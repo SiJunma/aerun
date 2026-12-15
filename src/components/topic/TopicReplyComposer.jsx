@@ -265,7 +265,7 @@ export const TopicReplyComposer = React.forwardRef(({
  type="button"
  variant="ghost"
  size="sm"
- className="topic-btn--hotkeys topic-reply__help-btn"
+ className="ui-btn--hotkeys topic-reply__help-btn"
  onClick={() => replyEditorRef.current?.openHotkeysModal()}
  aria-label={t('forum.hotkeys')}
  leftIcon={<Keyboard size={18} />}>

@@ -28,6 +28,7 @@ import DesignCardEditor, { DEFAULT_FORM } from '../designs/DesignCardEditor';
 import { TooltipTrigger } from '../common/Tooltip';
 import RawHtml from '../common/RawHtml';
 import ForumSpinner from '../common/ForumSpinner';
+import { CustomSelect } from '../common/CustomSelect';
 import { useSearchParams } from 'react-router-dom';
 import './DesignsTab.css';
 
@@ -741,25 +742,28 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           <label className="ui-form__label" htmlFor="defaults-default-design">
             {t('admin.settings.default_design')}
           </label>
-          <select
+          <CustomSelect
             id="defaults-default-design"
-            className="ui-form__select"
             value={settings?.defaultDesignId || 'dark'}
-            onChange={(e) => handleDefaultDesignChange(e.target.value)}
-          >
-            <optgroup label={t('admin.settings.default_design_builtin')}>
-              <option value="dark">{builtinThemeLabel('dark')}</option>
-              <option value="light">{builtinThemeLabel('light')}</option>
-              <option value="neutral">{builtinThemeLabel('neutral')}</option>
-            </optgroup>
-            {designs.filter((d) => d.isActive).length > 0 && (
-              <optgroup label={t('admin.settings.default_design_custom')}>
-                {designs.filter((d) => d.isActive).map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+            onChange={(next) => handleDefaultDesignChange(next)}
+            ariaLabel={t('admin.settings.default_design')}
+            options={[
+              {
+                group: true,
+                label: t('admin.settings.default_design_builtin'),
+                options: [
+                  { value: 'dark', label: builtinThemeLabel('dark') },
+                  { value: 'light', label: builtinThemeLabel('light') },
+                  { value: 'neutral', label: builtinThemeLabel('neutral') },
+                ],
+              },
+              ...(designs.filter((d) => d.isActive).length > 0 ? [{
+                group: true,
+                label: t('admin.settings.default_design_custom'),
+                options: designs.filter((d) => d.isActive).map((d) => ({ value: d.id, label: d.name })),
+              }] : []),
+            ]}
+          />
           <div className="ui-form__hint">{t('admin.settings.default_design_help')}</div>
         </div>
 
@@ -1262,32 +1266,32 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             <label className="ui-form__label" htmlFor="design-replacement">
               {t('admin.designs.select_replacement')}
             </label>
-            <select
+            <CustomSelect
               id="design-replacement"
-              className="ui-form__select"
               value={deactivateModal.replacementId}
-              onChange={(e) =>
-                setDeactivateModal({ ...deactivateModal, replacementId: e.target.value })
+              onChange={(next) =>
+                setDeactivateModal({ ...deactivateModal, replacementId: next })
               }
-            >
-              <optgroup label={t('admin.settings.default_design_builtin') || 'Built-in Themes'}>
-                <option value="dark">{builtinThemeLabel('dark') || 'Dark'}</option>
-                <option value="light">{builtinThemeLabel('light') || 'Light'}</option>
-                <option value="neutral">{builtinThemeLabel('neutral') || 'Neutral'}</option>
-              </optgroup>
-              {designs.filter((d) => d.isActive && d.id !== deactivateModal.designIdToDeactivate)
-                .length > 0 && (
-                <optgroup label={t('admin.settings.default_design_custom') || 'Custom Designs'}>
-                  {designs
+              ariaLabel={t('admin.designs.select_replacement')}
+              options={[
+                {
+                  group: true,
+                  label: t('admin.settings.default_design_builtin') || 'Built-in Themes',
+                  options: [
+                    { value: 'dark', label: builtinThemeLabel('dark') || 'Dark' },
+                    { value: 'light', label: builtinThemeLabel('light') || 'Light' },
+                    { value: 'neutral', label: builtinThemeLabel('neutral') || 'Neutral' },
+                  ],
+                },
+                ...(designs.filter((d) => d.isActive && d.id !== deactivateModal.designIdToDeactivate).length > 0 ? [{
+                  group: true,
+                  label: t('admin.settings.default_design_custom') || 'Custom Designs',
+                  options: designs
                     .filter((d) => d.isActive && d.id !== deactivateModal.designIdToDeactivate)
-                    .map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                </optgroup>
-              )}
-            </select>
+                    .map((d) => ({ value: d.id, label: d.name })),
+                }] : []),
+              ]}
+            />
           </div>
         </div>
       </ForumModal>

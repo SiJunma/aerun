@@ -14,6 +14,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { subscribeToForumMutations } from '../api/cross-tab';
 import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
 import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
+import { TooltipTrigger } from '../components/common/Tooltip';
 
 const MainPage = () => {
   const { t, lang } = useI18n();
@@ -167,13 +168,14 @@ const MainPage = () => {
         <div className="forum-last-post last-post-strip" data-label={t('forum.last_post')}>
           {cat.last_post_topic_id ? (
             <div className="last-post-content">
-              <Link
-                to={`/topic/${cat.last_post_topic_id}`}
-                className="last-topic-link"
-                title={t('stats.to_first_post')}
-              >
-                {cat.last_post_topic_title || '—'}
-              </Link>
+              <TooltipTrigger content={t('stats.to_first_post')}>
+                <Link
+                  to={`/topic/${cat.last_post_topic_id}`}
+                  className="last-topic-link"
+                >
+                  {cat.last_post_topic_title || '—'}
+                </Link>
+              </TooltipTrigger>
               <LastPostInfo
                 topicId={cat.last_post_topic_id}
                 lastPostAt={cat.last_post_at}

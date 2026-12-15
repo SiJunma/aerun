@@ -344,7 +344,7 @@ export default function VisitsTab() {
           {canManageBans && (
             <button
               type="button"
-              className="visits-danger-btn"
+              className="ui-btn ui-btn--danger visits-danger-btn"
               onClick={() => handleOpenBanModal('', 0)}
             >
               <ShieldBan size={16} />

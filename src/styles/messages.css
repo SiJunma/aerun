@@ -268,22 +268,20 @@
  * tone was the "badly visible" affordance. The button is set off from
  * the text by a full-height divider on its left, so it never reads as
  * part of the preview line. */
-.dm-trash-btn {
+/* Conversation-row delete rides the shared .ui-btn base; the delta is the
+   full-height stretch tab with its left divider. */
+.ui-btn.dm-trash-btn {
   flex-shrink: 0;
   align-self: stretch;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   padding: 0.5rem 0.75rem;
   color: var(--dm-trash-color);
   background: none;
   border: none;
   border-left: 1px solid var(--border-color);
-  cursor: pointer;
 }
 
-.dm-trash-btn:hover,
-.dm-trash-btn:focus-visible {
+.ui-btn.dm-trash-btn:hover,
+.ui-btn.dm-trash-btn:focus-visible {
   color: var(--dm-trash-hover-color);
 }
 @media (max-width: 567.98px) {
@@ -298,7 +296,7 @@
 
   /* Deleting a conversation on a phone happens from the chat header
      only — the row keeps its space for the name and the date. */
-  .dm-trash-btn {
+  .ui-btn.dm-trash-btn {
     display: none !important;
   }
 }
@@ -317,6 +315,8 @@
   border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 
+/* Back affordance rides the shared .ui-btn base; the white-on-nav
+   delta is shared by the Link and button forms. */
 .dm-chat-header__back {
   display: inline-flex;
   align-items: center;
@@ -325,7 +325,6 @@
   color: #ffffff;
   background: none;
   border: none;
-  cursor: pointer;
   text-decoration: none;
 }
 
@@ -519,18 +518,19 @@
   font-size: 0.8rem;
 }
 
-.dm-bubble-action {
+/* Inline bubble actions ride the shared .ui-btn base; only the
+   text-link paint inside the own-message bubble is surface delta. */
+.ui-btn.dm-bubble-action {
   background: none;
   border: none;
   padding: 0;
   font-size: inherit;
   font-weight: 500;
-  cursor: pointer;
   color: var(--dm-bubble-me-action);
 }
 
-.dm-bubble-action:hover,
-.dm-bubble-action:focus-visible {
+.ui-btn.dm-bubble-action:hover,
+.ui-btn.dm-bubble-action:focus-visible {
   color: var(--dm-bubble-me-action-hover);
   text-decoration: underline;
 }
@@ -556,32 +556,31 @@
   margin-top: 0.5rem;
 }
 
-/* Floating scroll-to-bottom / unread button. */
-.dm-scroll-bottom {
+/* Floating scroll-to-bottom / unread button: shared .ui-btn base plus the
+   circular FAB geometry and springy transform transitions. */
+.ui-btn.dm-scroll-bottom {
   position: absolute;
   bottom: 18px;
   right: 24px;
   width: 42px;
   height: 42px;
+  min-width: 42px;
+  min-height: 42px;
   border-radius: 50%;
   background: var(--primary-color);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 30;
-  cursor: pointer;
   transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
 }
 
-.dm-scroll-bottom:hover {
+.ui-btn.dm-scroll-bottom:hover {
   transform: translateY(-2px) scale(1.08);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
-.dm-scroll-bottom:active {
+.ui-btn.dm-scroll-bottom:active {
   transform: translateY(0) scale(0.95);
 }
 
@@ -778,7 +777,7 @@
     height: 12px !important;
   }
 
-  .dm-scroll-bottom {
+  .ui-btn.dm-scroll-bottom {
     bottom: 12px !important;
     right: 16px !important;
     width: 38px !important;

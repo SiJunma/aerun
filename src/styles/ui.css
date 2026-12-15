@@ -441,6 +441,98 @@
   color: var(--primary-color);
 }
 
+/* Filled with the secondary colour (the former .topic-btn--filled paint):
+   quieter than --primary, still a solid fill. */
+.ui-btn--filled {
+  background-color: var(--secondary-color);
+  border-color: var(--secondary-color);
+  color: var(--topic-reply-header-text);
+}
+
+.ui-btn--filled:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+/* Hotkeys button — hidden on mobile (keyboard shortcuts not applicable).
+   Carried by the shared Button help actions in the reply composers. */
+.ui-btn--hotkeys {
+  display: inline-flex;
+}
+
+@media (max-width: 767.98px) {
+  .ui-btn--hotkeys {
+    display: none;
+  }
+}
+
+/* Focus ring (the former .topic-btn:focus paint): primary-tinted halo. */
+.ui-btn:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
+}
+
+/* Loading state (the former .topic-btn--loading): the label goes transparent
+   under an absolutely-centred spinner so the button keeps its width. */
+.ui-btn--loading {
+  position: relative;
+  opacity: 0.5;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.ui-btn__spinner {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ui-btn-spin 0.6s linear infinite;
+}
+
+.ui-btn--primary .ui-btn__spinner {
+  color: var(--topic-btn-primary-text, var(--bg-color));
+}
+
+.ui-btn--filled .ui-btn__spinner,
+.ui-btn--danger .ui-btn__spinner {
+  color: var(--topic-reply-header-text);
+}
+
+.ui-btn__loading-text {
+  position: absolute;
+  white-space: nowrap;
+}
+
+@keyframes ui-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Icon positioning inside the shared Button (gap on .ui-btn already spaces
+   the label; these keep the former explicit margins for icon-only rows). */
+.ui-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ui-btn__icon--left {
+  margin-right: 0.25rem;
+}
+
+.ui-btn__icon--right {
+  margin-left: 0.25rem;
+}
+
+.ui-btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 /* ── Form ────────────────────────────────────────────────────────────────── */
 
 .ui-form {

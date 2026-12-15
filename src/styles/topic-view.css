@@ -627,6 +627,16 @@
   cursor: pointer;
 }
 
+/* Button form of the post-footer links: the shared .ui-btn base carries
+   chrome/focus; this delta restores the borderless footer-link paint. */
+button.ui-btn.footer-link {
+  background: none;
+  border: 0;
+  color: var(--secondary-color);
+  font-weight: 600;
+  padding: 0;
+}
+
 .footer-link--icon .lucide {
   display: none;
 }
@@ -664,36 +674,30 @@
   padding-right: var(--topic-actions-row-padding-x);
 }
 
-.topic-actions-subscription {
-  display: inline-flex;
-  align-items: center;
+/* Topic follow/search actions ride the shared .ui-btn base; this delta
+   keeps the topic-meta gap and footer-link size. The historic
+   0.375rem radius is the base --btn-radius on this surface. */
+.ui-btn.topic-actions-subscription {
   gap: var(--topic-meta-gap);
-  padding: 0.5rem 1rem;
-  /* Restored from Алина's 01eb36d "css fixes": 0.375rem, no !important.
-     My fabbb8a push had reverted this file to the 30bfd75 version. */
-  border-radius: 0.375rem;
   border: 1px solid var(--primary-color);
   background-color: transparent;
   color: var(--primary-color);
   font-size: var(--topic-post-footer-link-size);
   line-height: 1.2;
-  cursor: pointer;
-  transition: all .2s ease;
   font-weight: 500;
 }
 
-.topic-actions-subscription:disabled {
+.ui-btn.topic-actions-subscription:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 
-.topic-actions-subscription:hover:not(:disabled),
-.topic-actions-subscription:focus {
+.ui-btn.topic-actions-subscription:hover:not(:disabled),
+.ui-btn.topic-actions-subscription:focus {
   background-color: var(--forum-view-btn-ghost-hover-bg);
   color: var(--forum-view-btn-ghost-hover-text);
 }
 
-#topic-actions-bottom .topic-actions-subscription.is-subscribed {
+#topic-actions-bottom .ui-btn.topic-actions-subscription.is-subscribed {
   background-color: var(--primary-color);
   color: var(--forum-view-btn-ghost-hover-text);
 }
@@ -772,11 +776,11 @@
 
 /* Responsive: on very narrow screens, hide button labels */
 @media (max-width: 480px) {
-  .topic-reply__header-controls .topic-btn__label {
+  .topic-reply__header-controls .ui-btn__label {
     display: none;
   }
 
-  .topic-reply__header-controls .topic-btn {
+  .topic-reply__header-controls .ui-btn {
     padding-left: 0.5rem;
     padding-right: 0.5rem;
   }
@@ -1022,135 +1026,27 @@
   max-width: 100%;
 }
 
-.topic-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.75rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--topic-post-footer-border);
-  background: transparent;
-  color: var(--text-color);
-  font-size: 0.875rem;
-  line-height: 1.2;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.topic-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.topic-btn--primary {
-  background-color: var(--primary-color);
-  border-color: var(--primary-color);
-  color: var(--topic-btn-primary-text);
-}
-
-.topic-btn--primary:hover:not(:disabled),
-.topic-btn--primary:focus {
-  color: var(--topic-btn-primary-text);
-  opacity: 0.9;
-}
-
-.topic-btn--secondary {
-  background-color: var(--topic-reply-card-bg);
-  border-color: var(--secondary-color);
-  color: var(--secondary-color);
-}
-
-.topic-btn--secondary:hover:not(:disabled),
-.topic-btn--secondary:focus {
-  color: var(--text-color);
-  border-color: var(--text-color);
-}
-
-.topic-btn--accent {
-  background-color: var(--topic-reply-card-bg);
-  border-color: var(--primary-color);
-  color: var(--primary-color);
-}
-
-.topic-btn--accent:hover:not(:disabled),
-.topic-btn--accent:focus {
-  background-color: var(--primary-color);
-  color: var(--topic-reply-header-text);
-}
-
-.topic-btn--link {
-  background: transparent;
-  border-color: transparent;
-  color: var(--link-color);
-  padding: 0;
-  text-decoration: underline;
-}
-
-.topic-btn--link:hover:not(:disabled),
-.topic-btn--link:focus {
-  color: var(--link-hover-color);
-  text-decoration: underline;
-}
-
-.topic-btn-sm {
-  padding: 0.25rem 0.5rem;
-  font-size: 0.875rem;
-}
-
-.topic-btn__icon {
-  margin-right: 0.5rem;
-}
-
-/* Hotkeys button — hidden on mobile (keyboard shortcuts not applicable) */
-.topic-btn--hotkeys {
-  display: inline-flex;
-}
-
-@media (max-width: 767.98px) {
-  .topic-btn--hotkeys {
-    display: none;
-  }
-}
-
 /* Help button in the mask row: a borderless chip like the toolbar buttons.
-   The extra .topic-btn scope beats .topic-btn--ghost (same specificity,
-   later in this file): without it the ghost hover paints the "Help" text
-   white and the button disappears on hover. */
-.topic-btn.topic-reply__help-btn {
+   The extra .ui-btn scope beats .ui-btn--ghost (same specificity,
+   later rules win): without it the ghost hover would repaint the Help chip. */
+.ui-btn.topic-reply__help-btn {
   background-color: var(--topic-reply-card-bg);
   border: 1px solid transparent;
   color: var(--text-color);
 }
 
-.topic-btn.topic-reply__help-btn:hover:not(:disabled),
-.topic-btn.topic-reply__help-btn:focus:not(:disabled) {
+.ui-btn.topic-reply__help-btn:hover:not(:disabled),
+.ui-btn.topic-reply__help-btn:focus:not(:disabled) {
   background-color: rgba(var(--primary-rgb), 0.1);
   border-color: transparent;
   color: var(--text-color);
   text-decoration: none;
 }
 
-.topic-btn.topic-reply__help-btn svg {
+.ui-btn.topic-reply__help-btn svg {
   color: var(--text-color);
 }
 
-/* Icon-only button (square, for toolbar) */
-.topic-btn--icon-only {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  gap: 0;
-}
-
-.topic-btn--icon-only .topic-btn__icon {
-  margin-right: 0;
-}
-
-.topic-btn--icon-only svg {
-  width: 16px;
-  height: 16px;
-}
 
 .topic-badge {
   display: inline-flex;
@@ -1265,7 +1161,7 @@
 }
 
 /* Toolbar buttons — borderless chips on the panel background.
-   Scoped under .editor-toolbar so these rules beat .topic-btn--ghost
+   Scoped under .editor-toolbar so these rules beat .ui-btn--ghost
    (same specificity, later in this file): the toolbar buttons are ghost
    Buttons, and without the extra scope the ghost background/border
    (transparent) and the ghost hover (white icon) win. */
@@ -1319,7 +1215,7 @@
 
 /* Mobile more-tools button.
    Same scoping as .editor-toolbar-btn: this is a ghost Button, and without
-   the .editor-toolbar scope the later .topic-btn--ghost rules win. */
+   the .editor-toolbar scope the later .ui-btn--ghost rules win. */
 .editor-toolbar .editor-more-tools-btn {
   display: inline-flex;
   align-items: center;
@@ -2687,174 +2583,7 @@
   max-width: 400px;
 }
 
-/* ===== Button component ===== */
-.topic-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: 0.375rem;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-color);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.15s ease-in-out;
-  white-space: nowrap;
-}
-
-.topic-btn:disabled,
-.topic-btn--loading {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.topic-btn:focus {
-  outline: none;
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-rgb), 0.25);
-}
-
-/* Variants */
-.topic-btn--primary {
-  background-color: var(--primary-color);
-  border-color: var(--primary-color);
-  color: var(--topic-btn-primary-text);
-}
-
-.topic-btn--primary:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.topic-btn--secondary {
-  background-color: var(--topic-reply-card-bg);
-  border-color: var(--secondary-color);
-  color: var(--secondary-color);
-}
-
-.topic-btn--secondary:hover:not(:disabled) {
-  color: var(--text-color);
-  border-color: var(--text-color);
-}
-
-.topic-btn--filled {
-  background-color: var(--secondary-color);
-  border-color: var(--secondary-color);
-  color: var(--topic-reply-header-text);
-}
-
-.topic-btn--filled:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.topic-btn--ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--link-color);
-  padding: 0;
-}
-
-.topic-btn--ghost:hover:not(:disabled) {
-  /* --link-hover-color is a NAV variable (#ffffff): white text disappears
-     on every light surface a ghost button sits on (Vote Info modal Edit,
-     and any future ghost text button). --text-color reads in all themes. */
-  color: var(--text-color);
-  text-decoration: underline;
-}
-
-.topic-btn--danger {
-  background-color: var(--danger-bg);
-  border-color: var(--danger-border);
-  color: var(--danger-text);
-}
-
-.topic-btn--danger:hover:not(:disabled) {
-  background-color: var(--danger-border);
-  color: var(--danger-text);
-}
-
-/* Sizes */
-.topic-btn-sm {
-  padding: 0.25rem 0.5rem;
-  font-size: 0.875rem;
-}
-
-.topic-btn-lg {
-  padding: 0.75rem 1.5rem;
-  font-size: 1rem;
-}
-
-/* Full width */
-.topic-btn--block {
-  width: 100%;
-}
-
-/* Icon only (square) */
-.topic-btn--icon-only {
-  padding: 0.5rem;
-  border-radius: 0.375rem;
-}
-
-.topic-btn-sm.topic-btn--icon-only {
-  padding: 0.25rem;
-}
-
-/* Icon positioning */
-.topic-btn__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.topic-btn__icon--left {
-  margin-right: 0.25rem;
-}
-
-.topic-btn__icon--right {
-  margin-left: 0.25rem;
-}
-
-/* Loading state */
-.topic-btn--loading {
-  position: relative;
-  color: transparent !important;
-  pointer-events: none;
-}
-
-.topic-btn__spinner {
-  position: absolute;
-  width: 1em;
-  height: 1em;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: topic-btn-spin 0.6s linear infinite;
-}
-
-.topic-btn--primary .topic-btn__spinner {
-  color: var(--topic-btn-primary-text);
-}
-
-.topic-btn--filled .topic-btn__spinner,
-.topic-btn--danger .topic-btn__spinner {
-  color: var(--topic-reply-header-text);
-}
-
-.topic-btn__loading-text {
-  position: absolute;
-  white-space: nowrap;
-}
-
-@keyframes topic-btn-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
+/* Button component lives in src/styles/ui.css (.ui-btn*). */
 /* Form actions layout */
 .topic-post-editor__actions {
   display: flex;
@@ -2925,24 +2654,24 @@
   font-weight: 600;
 }
 
-.smiles-edit-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+/* Edit-mode toggle rides the shared .ui-btn base; only the 30px square
+   geometry and active paint are picker delta. */
+.ui-btn.smiles-edit-toggle-btn {
   width: 30px;
   height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
   border-radius: 6px;
   border: 1px solid var(--border-color);
   background: transparent;
   color: var(--secondary-color);
-  cursor: pointer;
   flex-shrink: 0;
   margin-bottom: 0.25rem;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.smiles-edit-toggle-btn:hover,
-.smiles-edit-toggle-btn.is-active {
+.ui-btn.smiles-edit-toggle-btn:hover,
+.ui-btn.smiles-edit-toggle-btn.is-active {
   color: var(--primary-color);
   border-color: var(--primary-color);
   background-color: rgba(var(--primary-rgb), 0.12);
@@ -2969,34 +2698,28 @@
   gap: 0.45rem;
 }
 
-.smiles-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
+/* Smiles admin actions ride the shared .ui-btn base; this is only the
+   compact picker delta (32px row height, card surface). */
+.ui-btn.smiles-action-btn {
   min-width: 32px;
   height: 32px;
   padding: 0 0.5rem;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
   background-color: var(--card-bg);
   color: var(--text-color);
-  cursor: pointer;
   flex-shrink: 0;
 }
 
-.smiles-action-btn:disabled {
+.ui-btn.smiles-action-btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 
-.smiles-action-btn--primary {
+.ui-btn.smiles-action-btn--primary {
   background-color: var(--primary-color);
   border-color: var(--primary-color);
   color: var(--bg-color);
 }
 
-.smiles-action-btn--danger:hover:not(:disabled) {
+.ui-btn.smiles-action-btn--danger:hover:not(:disabled) {
   background-color: var(--danger-bg);
   border-color: var(--danger-border);
   color: var(--danger-text);
@@ -3061,16 +2784,14 @@
   color: var(--danger-text);
 }
 
-.smiles-picker-retry-btn {
-  display: inline-flex;
-  align-items: center;
+/* Error-state retry rides the shared .ui-btn--sm base; only the card
+   surface and picker size are delta. */
+.ui-btn.smiles-picker-retry-btn {
   gap: 0.35rem;
   padding: 0.35rem 0.75rem;
-  border-radius: 6px;
   border: 1px solid var(--border-color);
   background-color: var(--card-bg);
   color: var(--text-color);
-  cursor: pointer;
   font-size: 0.85rem;
 }
 
@@ -3321,9 +3042,9 @@
   display: inline-flex;
 }
 
-.reaction-pill {
-  display: inline-flex;
-  align-items: center;
+/* Reaction pills ride the shared .ui-btn base; only the pill geometry,
+   reaction tokens and press/reacted states are surface delta. */
+.ui-btn.reaction-pill {
   gap: 0.3rem;
   padding: 2px 8px;
   min-height: 28px;
@@ -3334,28 +3055,23 @@
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.25;
-  cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   user-select: none;
 }
 
-.reaction-pill:hover {
+.ui-btn.reaction-pill:hover {
   background-color: var(--reaction-pill-hover-bg);
 }
 
-.reaction-pill:active {
+.ui-btn.reaction-pill:active {
   transform: scale(0.96);
 }
 
-.reaction-pill.is-reacted {
+.ui-btn.reaction-pill.is-reacted {
   background-color: var(--reaction-pill-reacted-bg);
   border-color: var(--reaction-pill-reacted-border);
   color: var(--reaction-pill-reacted-text);
   font-weight: 500;
-}
-
-.reaction-pill.is-readonly {
-  cursor: pointer;
 }
 
 .reaction-pill__emoji {
@@ -3689,10 +3405,10 @@
   color: var(--secondary-color);
 }
 
-.post-char-chip {
+/* Character-count chip is a tooltip-bearing button on the shared base;
+   only the pill geometry and help cursor are surface delta. */
+.ui-btn.post-char-chip {
   position: relative;
-  display: inline-flex;
-  align-items: center;
   gap: 0.25rem;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
@@ -3702,7 +3418,6 @@
   font-size: 14px;
   line-height: 1.2;
   cursor: help;
-  font-family: inherit;
 }
 
 .post-char-chip__icon {

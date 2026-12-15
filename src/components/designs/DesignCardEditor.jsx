@@ -32,6 +32,7 @@ import CodeEditorField from '../admin/CodeEditorField';
 import UserMultiSelect from '../common/UserMultiSelect';
 import { TooltipTrigger } from '../common/Tooltip';
 import ForumSpinner from '../common/ForumSpinner';
+import { CustomSelect } from '../common/CustomSelect';
 import ConfirmModal from '../common/ConfirmModal';
 import '../admin/DesignsTab.css';
 
@@ -767,16 +768,17 @@ return (
         <label className="ui-form__label" htmlFor="design-base-theme">
           {t('admin.designs.modal_base_theme')}
         </label>
-        <select
+        <CustomSelect
           id="design-base-theme"
-          className="ui-form__select"
           value={form.baseTheme}
-          onChange={(e) => setForm({ ...form, baseTheme: e.target.value })}
-        >
-          <option value="dark">{builtinThemeLabel('dark')}</option>
-          <option value="light">{builtinThemeLabel('light')}</option>
-          <option value="neutral">{builtinThemeLabel('neutral')}</option>
-        </select>
+          onChange={(next) => setForm({ ...form, baseTheme: next })}
+          ariaLabel={t('admin.designs.modal_base_theme')}
+          options={[
+            { value: 'dark', label: builtinThemeLabel('dark') },
+            { value: 'light', label: builtinThemeLabel('light') },
+            { value: 'neutral', label: builtinThemeLabel('neutral') },
+          ]}
+        />
         <div className="ui-form__hint">
           {t('admin.designs.modal_base_theme_help')}
         </div>

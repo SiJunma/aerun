@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { forwardRef, useRef, useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 /**
@@ -15,8 +15,9 @@ import { ChevronDown } from 'lucide-react';
  *   - id: HTML id for the button
  *   - ariaLabel: aria-label for accessibility
  *   - ariaLabelledBy: aria-labelledby for accessibility
+ *   - ref: forwarded to the toggle button (focus/scroll reveal contracts)
  */
-export const CustomSelect = ({
+export const CustomSelect = forwardRef(function CustomSelect({
   value,
   onChange,
   options = [],
@@ -26,10 +27,11 @@ export const CustomSelect = ({
   id,
   ariaLabel,
   ariaLabelledBy,
-}) => {
+}, forwardedRef) {
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef(null);
-  const buttonRef = useRef(null);
+  const localButtonRef = useRef(null);
+  const buttonRef = forwardedRef || localButtonRef;
 
   const flatOptions = React.useMemo(() => {
     const result = [];
@@ -74,6 +76,8 @@ export const CustomSelect = ({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
+    // buttonRef is a stable ref object; the listener only needs mount-time focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSelect = (val) => {
@@ -88,6 +92,7 @@ export const CustomSelect = ({
       <button
         type="button"
         ref={buttonRef}
+        data-custom-select-toggle=""
         id={id}
         aria-labelledby={ariaLabelledBy}
         aria-label={ariaLabel}
@@ -131,6 +136,6 @@ export const CustomSelect = ({
       )}
     </div>
   );
-};
+});
 
 export default CustomSelect;

@@ -109,14 +109,14 @@ const DmMessageBubble = ({
               <div className="dm-message__actions">
                 <button
                   type="button"
-                  className="dm-bubble-action"
+                  className="ui-btn dm-bubble-action"
                   onClick={() => onStartEdit(msg)}
                 >
                   {t('dm.edit')}
                 </button>
                 <button
                   type="button"
-                  className="dm-bubble-action"
+                  className="ui-btn dm-bubble-action"
                   onClick={() => onDelete(msg)}
                 >
                   {t('common.delete')}

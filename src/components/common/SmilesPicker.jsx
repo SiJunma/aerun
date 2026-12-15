@@ -344,7 +344,7 @@ const SmilesPicker = ({ onSelect }) => {
           <span>{t('smiles.error_load')}</span>
           <button
             type="button"
-            className="smiles-picker-retry-btn"
+            className="ui-btn ui-btn--sm smiles-picker-retry-btn"
             onClick={() => refreshDefaultSmiles?.()}
           >
             <RotateCw size={14} aria-hidden="true" />
@@ -379,7 +379,7 @@ const SmilesPicker = ({ onSelect }) => {
         {activeTab?.isCustom && (
           <TooltipTrigger content={effectiveEditMode ? t('smiles.edit_mode_exit') : t('smiles.edit_mode_enter')}><button
  type="button"
- className={`smiles-edit-toggle-btn${effectiveEditMode ? ' is-active' : ''}`}
+ className={`ui-btn smiles-edit-toggle-btn${effectiveEditMode ? ' is-active' : ''}`}
  onClick={() => {
  setIsEditMode((prev) => !prev);
  setFormError('');
@@ -411,7 +411,7 @@ const SmilesPicker = ({ onSelect }) => {
             <div className="smiles-group-tools">
               <button
                 type="submit"
-                className="smiles-action-btn"
+                className="ui-btn smiles-action-btn"
                 disabled={submitting || !renameValue.trim() || renameValue.trim() === activeTab.name}
                 aria-label={t('smiles.rename_group_save')}
               >
@@ -420,7 +420,7 @@ const SmilesPicker = ({ onSelect }) => {
               </button>
               <TooltipTrigger content={t('smiles.delete_group_btn')}><button
  type="button"
- className="smiles-action-btn smiles-action-btn--danger"
+ className="ui-btn ui-btn--danger smiles-action-btn smiles-action-btn--danger"
  onClick={handleDeleteGroup}
  disabled={submitting}
  aria-label={t('smiles.delete_group_btn')}>
@@ -447,7 +447,7 @@ const SmilesPicker = ({ onSelect }) => {
             </div>
             <button
               type="submit"
-              className="smiles-action-btn"
+              className="ui-btn smiles-action-btn"
               disabled={!newGroupInput.trim()}
               aria-label={t('smiles.new_group_btn')}
             >
@@ -495,7 +495,7 @@ const SmilesPicker = ({ onSelect }) => {
             </div>
             <button
               type="submit"
-              className="smiles-action-btn smiles-action-btn--primary"
+              className="ui-btn ui-btn--primary smiles-action-btn"
               disabled={submitting || !newUrl.trim()}
               aria-label={t('smiles.add_btn')}
             >
@@ -546,7 +546,7 @@ const SmilesPicker = ({ onSelect }) => {
             </div>
             <button
               type="submit"
-              className="smiles-action-btn smiles-action-btn--primary"
+              className="ui-btn ui-btn--primary smiles-action-btn"
               disabled={submitting || !bulkUrls.trim()}
               aria-label={t('smiles.bulk_import_btn')}
             >

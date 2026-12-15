@@ -40,7 +40,7 @@ export default function CopyQuoteButton({
   return (
     <TooltipTrigger content={t?.('forum.copy_quote_action') || 'Copy for quote'}><button
  type="button"
- className="footer-link footer-link--quote footer-link--icon"
+ className="ui-btn footer-link footer-link--quote footer-link--icon"
  onClick={handleCopyQuote}
  aria-label={t?.('forum.copy_quote_action') || 'Copy for quote'}>
       <Copy size={16} aria-hidden="true" />

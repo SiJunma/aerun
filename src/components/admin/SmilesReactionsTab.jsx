@@ -5,6 +5,7 @@ import { useReactions } from '../../contexts/ReactionsProvider';
 import { createReactionItem, fetchAdminReactions } from '../../api/reactions';
 import { resolveSmileUrl } from '../../api/smiles';
 import ForumModal from '../common/ForumModal';
+import { CustomSelect } from '../common/CustomSelect';
 import SmilesTab from './SmilesTab';
 import ReactionsManager from './ReactionsManager';
 import './ReactionsManager.css';
@@ -112,19 +113,17 @@ export default function SmilesReactionsTab({
             <label className="ui-form__label" htmlFor="quick-rx-group">
               {t('admin.reactions.group_label')}
             </label>
-            <select
+            <CustomSelect
               id="quick-rx-group"
-              className="ui-form__select"
               value={quickAdd.groupId}
-              onChange={(e) => setQuickAdd((prev) => ({ ...prev, groupId: e.target.value }))}
-              required
-            >
-              {quickAdd.groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name?.[lang] || g.name?.en || g.name?.ru || g.slug}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => setQuickAdd((prev) => ({ ...prev, groupId: next }))}
+              ariaLabel={t('admin.reactions.group_label')}
+              disabled={quickAdd.groups.length === 0}
+              options={quickAdd.groups.map((g) => ({
+                value: g.id,
+                label: g.name?.[lang] || g.name?.en || g.name?.ru || g.slug,
+              }))}
+            />
           </div>
 
           <div className="reactions-admin-two-col">

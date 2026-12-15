@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useForumTitle } from '../../hooks/useForumTitle';
+import { TooltipTrigger } from './Tooltip';
 
 /**
  * Reusable Breadcrumbs component for Aerun Forum.
@@ -20,7 +21,9 @@ const ForumBreadcrumbs = ({ items = [], className = '' }) => {
   return (
     <ol className={`forum-breadcrumbs ${className}`.trim()}>
       <li className="breadcrumb-item breadcrumb-item--forum">
-        <Link to="/" title={forumTitle}>{forumTitle}</Link>
+        <TooltipTrigger content={forumTitle}>
+          <Link to="/">{forumTitle}</Link>
+        </TooltipTrigger>
       </li>
       {items.map((item, index) => (
         <li

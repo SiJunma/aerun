@@ -125,7 +125,7 @@ const Layout = ({ children }) => {
               </span>
               <TooltipTrigger content={t('common.dismiss')}><button
  type="button"
- className="forum-status-banner__dismiss"
+ className="ui-btn forum-status-banner__dismiss"
  onClick={dismissMaintenanceBanner}
  aria-label={t('common.dismiss')}>
                 <X size={16} aria-hidden="true" />

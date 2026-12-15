@@ -2038,18 +2038,18 @@
   gap: 0.25rem;
 }
 
-.sk-debug-theme-btn {
+/* Skeleton-debug theme picker rides the shared .ui-btn base; only the
+   compact padding/radius and active fill are surface delta. */
+.sk-debug-page .ui-btn.sk-debug-theme-btn {
   padding: 0.15rem 0.6rem;
   font-size: 0.875rem;
-  font-family: inherit;
   border: 1px solid var(--border-color);
   background: transparent;
   color: var(--text-color);
   border-radius: 0.25rem;
-  cursor: pointer;
 }
 
-.sk-debug-theme-btn.is-active {
+.sk-debug-page .ui-btn.sk-debug-theme-btn.is-active {
   background: var(--primary-color);
   color: #ffffff;
 }

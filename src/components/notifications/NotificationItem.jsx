@@ -190,7 +190,7 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
         )}
         <TooltipTrigger content={t('notifications.delete', 'Удалить')}><button
    type="button"
-   className="notification-item__delete-btn"
+   className="ui-btn notification-item__delete-btn"
    onClick={(e) => onDelete(e, n.id)}
    aria-label={t('notifications.delete', 'Удалить')}>
           <X size={18} />

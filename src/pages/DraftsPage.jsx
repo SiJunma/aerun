@@ -181,7 +181,7 @@ const renderDraftCard = (draft, isOrphan) => {
           <>
             <button
               type="button"
-              className="drafts-row__action"
+              className="ui-btn drafts-row__action"
               onClick={() => handleCopyText(draft)}
             >
               <span className="drafts-row__action-icon" aria-hidden="true"><Copy size={14} /></span>
@@ -189,7 +189,7 @@ const renderDraftCard = (draft, isOrphan) => {
             </button>
             <button
               type="button"
-              className="drafts-row__action"
+              className="ui-btn drafts-row__action"
               onClick={() => setDeleting(draft)}
               disabled={busy}
             >
@@ -201,7 +201,7 @@ const renderDraftCard = (draft, isOrphan) => {
           <>
             <button
               type="button"
-              className="drafts-row__action"
+              className="ui-btn drafts-row__action"
               onClick={() => navigate(`/topic/${draft.topic_id}?draft=1&goLast=1`)}
               disabled={busy}
             >
@@ -210,7 +210,7 @@ const renderDraftCard = (draft, isOrphan) => {
             </button>
             <button
               type="button"
-              className="drafts-row__action drafts-row__action--publish"
+              className="ui-btn drafts-row__action drafts-row__action--publish"
               onClick={() => handlePublish(draft)}
               disabled={busy}
             >
@@ -219,7 +219,7 @@ const renderDraftCard = (draft, isOrphan) => {
             </button>
             <button
               type="button"
-              className="drafts-row__action"
+              className="ui-btn drafts-row__action"
               onClick={() => setDeleting(draft)}
               disabled={busy}
             >

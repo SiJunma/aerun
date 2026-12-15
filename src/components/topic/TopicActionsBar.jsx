@@ -43,7 +43,7 @@ export const TopicActionsBar = ({
         <div className="topic-actions">
           <button
             type="button"
-            className="topic-actions-subscription"
+            className="ui-btn topic-actions-subscription"
             onClick={handleSearchInTopic}
             aria-label={t?.('forum.search_in_topic') || 'Search in topic'}
           >
@@ -59,7 +59,7 @@ export const TopicActionsBar = ({
         >
           <button
             type="button"
-            className={`topic-actions-subscription ${isSubscribed ? 'is-subscribed' : ''}`}
+            className={`ui-btn topic-actions-subscription ${isSubscribed ? 'is-subscribed' : ''}`}
             onClick={onToggleSubscription}
             disabled={togglingSub}
           >

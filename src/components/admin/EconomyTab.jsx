@@ -31,6 +31,7 @@ import {
   adminRevokeAward,
 } from '../../api/economy';
 import ForumPagination from '../common/ForumPagination';
+import { CustomSelect } from '../common/CustomSelect';
 import { pbUrl, pb } from '../../api/pocketbase';
 
 /**
@@ -549,11 +550,17 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               {switchRow('eco-show-navbar', 'admin.economy_settings.show_in_navbar', null, form.show_in_navbar, bool('show_in_navbar'))}
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="eco-visibility">{t('admin.economy_settings.balance_visibility')}</label>
-                <select id="eco-visibility" className="ui-form__select" value={form.balance_visibility} onChange={(e) => setForm({ ...form, balance_visibility: e.target.value })}>
-                  <option value="all">{t('admin.economy_settings.visibility_all')}</option>
-                  <option value="members">{t('admin.economy_settings.visibility_members')}</option>
-                  <option value="owner_staff">{t('admin.economy_settings.visibility_owner_staff')}</option>
-                </select>
+                <CustomSelect
+                  id="eco-visibility"
+                  value={form.balance_visibility}
+                  onChange={(next) => setForm({ ...form, balance_visibility: next })}
+                  ariaLabel={t('admin.economy_settings.balance_visibility')}
+                  options={[
+                    { value: 'all', label: t('admin.economy_settings.visibility_all') },
+                    { value: 'members', label: t('admin.economy_settings.visibility_members') },
+                    { value: 'owner_staff', label: t('admin.economy_settings.visibility_owner_staff') },
+                  ]}
+                />
               </div>
               {textRow('eco-starting', 'admin.economy_settings.starting_balance', 'starting_balance', 'number')}
               {textRow('eco-max-transfer', 'admin.economy_settings.max_transfer_amount', 'max_transfer_amount', 'number')}
@@ -766,15 +773,21 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="good-kind">Kind</label>
-                <select id="good-kind" className="ui-form__select" value={f.kind || 'profile_field'} onChange={set('kind')}>
-                  <option value="profile_field">profile_field</option>
-                  <option value="item">item</option>
-                  <option value="award">award</option>
-                  <option value="nickname_color">nickname_color</option>
-                  <option value="mask_slot">mask_slot</option>
-                  <option value="nickname_token">nickname_token</option>
-                  <option value="status_style">status_style</option>
-                </select>
+                <CustomSelect
+                  id="good-kind"
+                  value={f.kind || 'profile_field'}
+                  onChange={(next) => set('kind')(next)}
+                  ariaLabel="Kind"
+                  options={[
+                    { value: 'profile_field', label: 'profile_field' },
+                    { value: 'item', label: 'item' },
+                    { value: 'award', label: 'award' },
+                    { value: 'nickname_color', label: 'nickname_color' },
+                    { value: 'mask_slot', label: 'mask_slot' },
+                    { value: 'nickname_token', label: 'nickname_token' },
+                    { value: 'status_style', label: 'status_style' },
+                  ]}
+                />
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="good-price">{t('economy.price_label')}</label>
@@ -884,12 +897,16 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="item-rarity">{t('economy.inventory_rarity')}</label>
-                <select id="item-rarity" className="ui-form__select" value={f.rarityTier || ''} onChange={set('rarityTier')}>
-                  <option value="">—</option>
-                  {rarityTiers.map((tier) => (
-                    <option key={tier.id} value={tier.key}>{tier.key}</option>
-                  ))}
-                </select>
+                <CustomSelect
+                  id="item-rarity"
+                  value={f.rarityTier || ''}
+                  onChange={(next) => set('rarityTier')(next)}
+                  ariaLabel={t('economy.inventory_rarity')}
+                  options={[
+                    { value: '', label: '—' },
+                    ...rarityTiers.map((tier) => ({ value: tier.key, label: tier.key })),
+                  ]}
+                />
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="item-icon">Icon</label>
@@ -921,12 +938,17 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="grant-item-def">{t('economy.item_title')}</label>
-                <select id="grant-item-def" className="ui-form__select" value={grantItemForm.itemDefId} onChange={(e) => setGrantItemForm({ ...grantItemForm, itemDefId: e.target.value })}>
-                  <option value="">—</option>
-                  {itemDefs.map((d) => (
-                    <option key={d.id} value={d.id}>{d.name?.en || d.name?.ru || d.id}</option>
-                  ))}
-                </select>
+                <CustomSelect
+                  id="grant-item-def"
+                  value={grantItemForm.itemDefId}
+                  onChange={(next) => setGrantItemForm({ ...grantItemForm, itemDefId: next })}
+                  ariaLabel={t('economy.item_title')}
+                  disabled={itemDefs.length === 0}
+                  options={[
+                    { value: '', label: '—' },
+                    ...itemDefs.map((d) => ({ value: d.id, label: d.name?.en || d.name?.ru || d.id })),
+                  ]}
+                />
               </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantItemForm.userId.trim() || !grantItemForm.itemDefId}>
@@ -1000,9 +1022,13 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="rule-trigger">{t('economy.rules_trigger')}</label>
-                <select id="rule-trigger" className="ui-form__select" value={f.trigger || 'post_created'} onChange={set('trigger')}>
-                  {triggers.map((tr) => (<option key={tr} value={tr}>{tr}</option>))}
-                </select>
+                <CustomSelect
+                  id="rule-trigger"
+                  value={f.trigger || 'post_created'}
+                  onChange={(next) => set('trigger')(next)}
+                  ariaLabel={t('economy.rules_trigger')}
+                  options={triggers.map((tr) => ({ value: tr, label: tr }))}
+                />
               </div>
               {numField('rule-min-signs', 'economy.rules_min_signs', 'minSigns')}
               {numField('rule-reward', 'economy.rules_reward', 'reward')}
@@ -1094,12 +1120,17 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="award-grant-def">{t('economy.awards_title')}</label>
-                <select id="award-grant-def" className="ui-form__select" value={g.awardDefId} onChange={(e) => setAwardGrantForm({ ...g, awardDefId: e.target.value })}>
-                  <option value="">—</option>
-                  {awardDefs.map((d) => (
-                    <option key={d.id} value={d.id}>{d.title?.en || d.title?.ru || d.id}</option>
-                  ))}
-                </select>
+                <CustomSelect
+                  id="award-grant-def"
+                  value={g.awardDefId}
+                  onChange={(next) => setAwardGrantForm({ ...g, awardDefId: next })}
+                  ariaLabel={t('economy.awards_title')}
+                  disabled={awardDefs.length === 0}
+                  options={[
+                    { value: '', label: '—' },
+                    ...awardDefs.map((d) => ({ value: d.id, label: d.title?.en || d.title?.ru || d.id })),
+                  ]}
+                />
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="award-grant-reason">{t('economy.grant_reason')}</label>

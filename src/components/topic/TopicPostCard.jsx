@@ -726,7 +726,7 @@ export const TopicPostCard = ({
                 {canReact && (
                   <TooltipTrigger content={t('reactions.add')}><button
  type="button"
- className="rep-eye-btn"
+ className="ui-btn rep-eye-btn"
  ref={addBtnRef}
  aria-label={t('reactions.add')}
  aria-expanded={pickerOpen}
@@ -778,7 +778,7 @@ export const TopicPostCard = ({
                 {(postRepVotesCount > 0 || postRepValue !== 0 || postReactionsTotal > 0) && (
                   <TooltipTrigger content={t('forum.view_voters')}><button
  type="button"
- className="rep-eye-btn"
+ className="ui-btn rep-eye-btn"
  onClick={() => onShowVoters?.(post, postNumber)}>
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -835,7 +835,7 @@ export const TopicPostCard = ({
                 {topic?.show_char_count_chips && !isDraft && !isFirstPost && !post.hide_char_count_chip && (
                   <TooltipTrigger content={t('forum.char_count_tooltip')}><button
  type="button"
- className="post-char-chip"
+ className="ui-btn post-char-chip"
  aria-label={t('forum.char_count_tooltip')}
  onClick={() => setShowCharTip((prev) => !prev)}
  onBlur={() => setShowCharTip(false)}>
@@ -852,7 +852,7 @@ export const TopicPostCard = ({
                 {canDelete && onDeletePost && (
                   <button
                     type="button"
-                    className="footer-link footer-link--delete footer-link--icon"
+                    className="ui-btn footer-link footer-link--delete footer-link--icon"
                     onClick={() => onDeletePost?.(post)}
                   >
                     <Trash2 size={16} />
@@ -862,7 +862,7 @@ export const TopicPostCard = ({
                 {canEdit && (
                   <button
                     type="button"
-                    className="footer-link footer-link--edit footer-link--icon"
+                    className="ui-btn footer-link footer-link--edit footer-link--icon"
                     onClick={() => onStartEdit?.(post, postNumber === 1)}
                   >
                     <Edit size={16} />
@@ -876,7 +876,7 @@ export const TopicPostCard = ({
                 {!isDraft && post.author?.user_id && settings?.enableEconomy && hasPermission?.(PERMISSIONS.ECONOMY_GRANT) && onGrantEconomy && (
                   <button
                     type="button"
-                    className="footer-link footer-link--economy footer-link--icon"
+                    className="ui-btn footer-link footer-link--economy footer-link--icon"
                     onClick={() => onGrantEconomy?.(post)}
                     data-economy-grant=""
                   >
@@ -889,7 +889,7 @@ export const TopicPostCard = ({
                 {!isDraft && post.author?.user_id && settings?.enableEconomy && settings?.economyCurrency?.enable_awards !== false && hasPermission?.(PERMISSIONS.ECONOMY_GRANT) && onGrantAward && (
                   <button
                     type="button"
-                    className="footer-link footer-link--economy-award footer-link--icon"
+                    className="ui-btn footer-link footer-link--economy-award footer-link--icon"
                     onClick={() => onGrantAward?.(post)}
                     data-economy-award=""
                   >
@@ -901,7 +901,7 @@ export const TopicPostCard = ({
                 {isDraft ? (
                   <button
                     type="button"
-                    className="footer-link footer-link--publication footer-link--icon"
+                    className="ui-btn footer-link footer-link--publication footer-link--icon"
                     onClick={() => onPublishDraft?.(post.id)}
                   >
                     <Send size={16} />
@@ -910,7 +910,7 @@ export const TopicPostCard = ({
                 ) : (canReply && canQuote) && onQuote ? (
                   <button
                     type="button"
-                    className="footer-link footer-link--quote footer-link--icon"
+                    className="ui-btn footer-link footer-link--quote footer-link--icon"
                     onClick={() => onQuote?.(post)}
                   >
                     <Quote size={16} />

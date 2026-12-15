@@ -258,7 +258,7 @@ const AvatarUploader = ({ value, onChange = () => {}, onUpload, onStage, onStage
           {stagedPreview && typeof onClearStaged === 'function' && (
             <button
               type="button"
-              className="avatar-uploader__clear"
+              className="ui-btn avatar-uploader__clear"
               onClick={onClearStaged}
             >
               {t('profile.avatar_staged_cancel')}

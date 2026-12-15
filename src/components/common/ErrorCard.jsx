@@ -129,7 +129,7 @@ const ErrorCard = ({
               <button
                 type="button"
                 onClick={handleCopy}
-                className={`error-card__copy-btn ${copied ? 'is-copied' : ''}`.trim()}
+                className={`ui-btn error-card__copy-btn ${copied ? 'is-copied' : ''}`.trim()}
               >
                 {copied ? (
                   <>

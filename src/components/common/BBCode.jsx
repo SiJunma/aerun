@@ -475,7 +475,7 @@ const CodeBlock = ({ rawText, t, showToast }) => {
       <TooltipTrigger content={copied ? t('bbcode.code_copied', 'Код скопирован') : t('bbcode.code_copy', 'Копировать код')}><button
  type="button"
  onClick={handleCopy}
- className="bbcode-copy-btn"
+ className="ui-btn bbcode-copy-btn"
  aria-label={t('bbcode.code_copy', 'Копировать код')}>
         {copied ? (
           <span className="bbcode-copy-check">✓</span>

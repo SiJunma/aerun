@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForumModal from '../common/ForumModal';
+import { CustomSelect } from '../common/CustomSelect';
 import { useToast } from '../../contexts/ToastProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { fetchAwardDefs, grantPostAward } from '../../api/economy';
@@ -52,19 +53,17 @@ const EconomyAwardModal = ({ show, onHide, postId = '', onDone }) => {
       <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="economy-award-def">{t('economy.awards_title')}</label>
-          <select
+          <CustomSelect
             id="economy-award-def"
-            className="ui-form__select"
             value={awardDefId}
-            onChange={(e) => setAwardDefId(e.target.value)}
-            required
-          >
-            {defs.map((d) => (
-              <option key={d.id} value={d.id}>
-                {resolveField(d.title, lang) || d.id}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setAwardDefId(next)}
+            ariaLabel={t('economy.awards_title')}
+            disabled={defs.length === 0}
+            options={defs.map((d) => ({
+              value: d.id,
+              label: resolveField(d.title, lang) || d.id,
+            }))}
+          />
         </div>
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="economy-award-reason">{t('economy.grant_reason')}</label>

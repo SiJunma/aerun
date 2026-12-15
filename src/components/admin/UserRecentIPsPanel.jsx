@@ -66,7 +66,7 @@ export default function UserRecentIPsPanel({ userId, onSelectIP, showTitle = tru
                   <td>
                     <button
                       type="button"
-                      className="visits-ip-badge"
+                      className="ui-btn visits-ip-badge"
                       onClick={() => onSelectIP && onSelectIP(row.ip, row.ip_hash)}
                     >
                       {row.ip || '—'}

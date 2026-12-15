@@ -488,6 +488,191 @@ if (/\[data-theme='dark'\] \.ui-switch__input/.test(uiCss) || /\[data-theme='dar
   fail('src/styles/ui.css: dark-only switch/permission-chip paint is back — the --switch-off-*/--perm-chip-* tokens carry it');
 }
 
+// ── 10. Button/select/title unification gate (whole src/) ───────────────────
+//
+// Every <button> must carry the shared .ui-btn base — a contextual class is
+// only a delta on top of it. The specialised primitives below are the
+// documented exceptions: each one is a composite control whose own class
+// IS the primitive (a menu item, a tab, a picker row, a close glyph), so
+// forcing the .ui-btn chrome onto it would break its geometry/role. New
+// exceptions must be added here with a reason — never silently.
+//
+//  * <select>: native selects are banned outright. CustomSelect is the
+//    sanctioned dropdown (grouped options supported); the only remaining
+//    mentions are doc comments, which the scanner skips by stripping
+//    comments before scanning.
+//  * title=: native `title` is banned on tags that render a DOM element
+//    (lowercase DOM tags + Link/a, which forward title to the anchor: the
+//    OS bubble ignores theming/max-width). TooltipTrigger is the
+//    sanctioned hint. The iframe/abbr exceptions mirror
+//    scripts/check-tooltip.mjs and stay the only ones. Component props
+//    named `title` (modal/empty-state headings passed to ForumModal,
+//    ConfirmModal, ErrorCard, …) are not attributes and are not scanned —
+//    check-tooltip.mjs documents the same line.
+
+const BUTTON_PRIMITIVE_EXCEPTIONS = new Map([
+  // token -> reason (the token itself is the primitive; .ui-btn would
+  // repaint the composite control's geometry/role)
+  ['editor-overflow-item', 'RichEditor overflow-menu row: full-width menu item inside the editor popover'],
+  ['editor-picker__toggle', 'RichEditor size/colour picker trigger: 34px icon toggle of a custom picker'],
+  ['editor-picker__item', 'RichEditor picker menu row'],
+  ['editor-overflow-toggle', 'RichEditor more-tools overflow trigger'],
+  ['editor-more-tools-btn', 'RichEditor mobile more-tools trigger (34px toolbar chip)'],
+  ['ui-dropdown__item', 'shared dropdown menu item (ui.css primitive)'],
+  ['ui-dropdown__toggle', 'shared dropdown trigger (ui.css primitive; may compose with .ui-btn elsewhere)'],
+  ['ui-tabs__tab', 'shared tabs primitive (ui.css)'],
+  ['ui-sidebar__group-header', 'admin/profile sidebar group header (ui.css primitive)'],
+  ['ui-sidebar__toggle-btn', 'sidebar collapse toggle (ui.css primitive)'],
+  ['ui-nav-item', 'navbar nav link/button primitive (ui.css)'],
+  ['ui-offcanvas__close-btn', 'offcanvas close glyph (ui.css primitive)'],
+  ['ui-modal__close-btn', 'modal close glyph (shared-surfaces primitive, pinned hit-box)'],
+  ['ui-toast__close', 'toast close glyph (shared-surfaces primitive)'],
+  ['custom-select__toggle', 'CustomSelect own toggle is the select primitive'],
+  ['custom-select__item', 'CustomSelect menu row'],
+  ['page-link', 'forum pagination page control (forum-pagination.css primitive)'],
+  ['topic-manage-menu__item', 'topic manage-menu row'],
+  ['topic-mask-picker__item', 'MaskPicker menu row'],
+  ['topic-mask-picker__toggle', 'MaskPicker toggle (field-shaped custom select)'],
+  ['reaction-picker__tab', 'reaction picker category tab'],
+  ['reaction-picker__item', 'reaction picker emoji cell'],
+  ['reaction-picker__close', 'reaction picker close glyph'],
+  ['reaction-picker__search-clear', 'reaction picker search clear glyph'],
+  ['post-voters-tab', 'voters modal tab'],
+  ['profile-segments__tab', 'profile preview segment tab'],
+  ['smiles-tab-btn', 'smiles picker tab (role=tab)'],
+  ['smile-item', 'smiles picker emoji cell'],
+  ['smile-delete-btn', 'smiles picker delete badge overlapping the cell'],
+  ['smiles-admin-group-select', 'admin smiles group row-button (two-line row trigger)'],
+  ['reactions-admin-preset-btn', 'reactions admin emoji preset cell'],
+  ['reactions-admin-smile-pick-btn', 'reactions admin smile-pick card'],
+  ['ui-user-multi__option', 'user-multi-select dropdown option row'],
+  ['ui-user-multi__chip-remove', 'user-multi-select chip remove glyph'],
+  ['ui-spoiler-card__header', 'spoiler card disclosure header'],
+  ['forum-maintenance-badge--button', 'maintenance badge rendered as a button: badge paint must stay exact'],
+  ['rep-vote-toggle__btn', 'joined +/- vote toggle halves (one segmented control)'],
+  ['post-reactions-chip', 'voters-modal reaction chip row'],
+  ['rep-eye-btn', 'post-card icon affordances (already migrated to .ui-btn delta)'],
+]);
+
+const BUTTON_FILE_EXCEPTIONS = new Map([
+  // file -> reason: the <button> there is rendered BY the shared primitive
+  // itself, so its className is computed by that primitive, not authored.
+  ['src/components/common/Button.jsx', 'the shared Button component itself: className is built from .ui-btn variants'],
+  ['src/components/common/CustomSelect.jsx', 'CustomSelect renders its own toggle/items (see token exceptions)'],
+]);
+
+// Tags whose native title is semantics, not a hover hint (mirrors
+// scripts/check-tooltip.mjs).
+const TITLE_ALLOW_TAGS = new Set(['iframe', 'abbr']);
+
+// Brace/quote-aware opening-tag scanner (same shape as check-tooltip.mjs):
+// attribute values routinely contain `=>` and strings with `>`.
+const scanOpeningTags = (src) => {
+  const tags = [];
+  const tagStart = /<([A-Za-z][\w.]*)/g;
+  let m;
+  while ((m = tagStart.exec(src)) !== null) {
+    const tag = m[1];
+    let j = m.index + m[0].length;
+    let depth = 0;
+    let quote = null;
+    while (j < src.length) {
+      const c = src[j];
+      if (quote) {
+        if (c === quote) quote = null;
+      } else if (c === '"' || c === "'") {
+        quote = c;
+      } else if (c === '{') {
+        depth += 1;
+      } else if (c === '}') {
+        depth -= 1;
+      } else if (c === '>' && depth === 0) {
+        break;
+      }
+      j += 1;
+    }
+    tags.push({ tag, text: src.slice(m.index, j + 1), line: src.slice(0, m.index).split('\n').length, index: m.index });
+    tagStart.lastIndex = j + 1;
+  }
+  return tags;
+};
+
+// Static class tokens of a tag's className, plus whether a .ui-btn token
+// appears anywhere in the raw attribute text (covers template literals and
+// ternary branches the static-token extraction cannot see whole). A bare
+// identifier className={someVar} is resolved against its declaration in
+// the same file, so `const cls = ['ui-btn', ...].join(' ')` counts.
+const buttonClassInfo = (text, fileSource) => {
+  const tokens = [];
+  const re = /className=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\}|\{'([^']*)'\}|\{"([^"]*)"\}|\{([\s\S]*?)\})/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const raw = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? '';
+    const expr = m[6] || '';
+    for (const token of raw.replace(/\$\{[^}]*\}/g, ' ').split(/\s+/).filter(Boolean)) tokens.push(token);
+    for (const lit of expr.matchAll(/['"`]([^'"`]+)['"`]/g)) {
+      for (const token of lit[1].split(/\s+/).filter(Boolean)) tokens.push(token);
+    }
+  }
+  let hasUiBtn = /(?:^|[\s`"'])ui-btn(?=$|[\s`"'])/.test(text) || tokens.includes('ui-btn');
+  if (!hasUiBtn) {
+    const idMatch = /className=\{\s*([A-Za-z_$][\w$]*)\s*\}/.exec(text);
+    if (idMatch) {
+      const decl = new RegExp(`(?:const|let|var)\\s+${idMatch[1]}\\b[\\s\\S]{0,600}?(?:=|join\\()`);
+      const slice = fileSource.slice(Math.max(0, fileSource.indexOf(idMatch[1]) - 200), fileSource.indexOf(idMatch[1]) + 1200);
+      if (/(?:^|[\s`"'])ui-btn(?=$|[\s`"'])/.test(slice) || decl.test(fileSource)) {
+        hasUiBtn = true;
+      }
+    }
+  }
+  return { tokens, hasUiBtn };
+};
+
+for (const absFile of walkSrc(path.join(ROOT, 'src'), /\.(jsx|js)$/)) {
+  const rel = path.relative(ROOT, absFile).replace(/\\/g, '/');
+  const source = readFileSync(absFile, 'utf8');
+  // Comments are stripped ONLY for the <select> scan: doc mentions of
+  // <select> must not count, but a naive /* … */ strip eats attribute
+  // values like accept="image/*" up to a distant */ and glues a foreign
+  // title= onto the tag (false positive seen in DesignsTab). The tag scan
+  // itself runs on the raw source; a tag found entirely inside a comment
+  // is ignored by checking its span against the comment spans.
+  const commentSpans = [];
+  for (const m of source.matchAll(/\/\*[\s\S]*?\*\//g)) commentSpans.push([m.index, m.index + m[0].length]);
+  for (const m of source.matchAll(/(^|[^:])\/\/.*$/gm)) commentSpans.push([m.index, m.index + m[0].length]);
+  const inComment = (idx) => commentSpans.some(([a, b]) => idx >= a && idx < b);
+  for (const { tag, text, line, index } of scanOpeningTags(source)) {
+    if (inComment(index)) continue;
+    if (tag === 'select') {
+      fail(`${rel}:${line}: native <select> — use the shared CustomSelect component`);
+    }
+    const rendersDomTitle = /^[a-z]/.test(tag) || tag === 'Link';
+    if (rendersDomTitle && !TITLE_ALLOW_TAGS.has(tag)) {
+      const cleaned = text.replace(/typeof\s+title\b/g, 'typeof __TITLE_EXPR__');
+      if (/(?<![\w-])title\s*=/.test(cleaned)) {
+        fail(`${rel}:${line}: native title= on <${tag}> — use TooltipTrigger (custom tooltip)`);
+      }
+    }
+    if (tag !== 'button') continue;
+    if (BUTTON_FILE_EXCEPTIONS.has(rel)) continue;
+    const { tokens, hasUiBtn } = buttonClassInfo(text, source);
+    if (hasUiBtn) continue;
+    if (tokens.some((token) => BUTTON_PRIMITIVE_EXCEPTIONS.has(token))) continue;
+    fail(`${rel}:${line}: <button> without .ui-btn base (classes: ${tokens.join(' ') || '(none)'}) — add .ui-btn (+ variant) or document a primitive exception in check-shared-ui-components.mjs §10`);
+  }
+}
+
+// Stale-exception guard: a token exception that no longer matches any
+// button is dead paint in the allowlist — prune it so the list stays true.
+const gateSource = walkSrc(path.join(ROOT, 'src'), /\.(jsx|js)$/)
+  .map((f) => readFileSync(f, 'utf8'))
+  .join('\n');
+for (const token of BUTTON_PRIMITIVE_EXCEPTIONS.keys()) {
+  if (!gateSource.includes(token)) {
+    fail(`check-shared-ui-components §10: stale button exception "${token}" matches nothing in src/ — remove it`);
+  }
+}
+
 if (failures.length > 0) {
   console.error(`check-shared-ui-components: ${failures.length} problem(s):\n${failures.map((f) => `  - ${f}`).join('\n')}`);
   process.exit(1);

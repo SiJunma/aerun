@@ -5,6 +5,7 @@ import { useToast } from '../../contexts/ToastProvider';
 import { fetchAdminSecrets, updateAdminSecrets, downloadGeoIPDatabase } from '../../api/admin';
 import ErrorCard from '../common/ErrorCard';
 import ForumSpinner from '../common/ForumSpinner';
+import { CustomSelect } from '../common/CustomSelect';
 import SpoilerCard from '../common/SpoilerCard';
 
 export default function AdminSecretsSettings() {
@@ -316,16 +317,17 @@ export default function AdminSecretsSettings() {
                 <div className="admin-settings__smtp-grid--narrow">
                   <div className="ui-form__group">
                     <label className="ui-form__label" htmlFor="secrets-smtp-auth-method">{t('admin.settings.smtp_auth_method', 'Auth Method')}</label>
-                    <select
-                  id="secrets-smtp-auth-method"
-                      className="ui-form__select"
+                    <CustomSelect
+                      id="secrets-smtp-auth-method"
                       disabled={mailDisabledByEnv}
                       value={smtpAuthMethod}
-                      onChange={(e) => setSmtpAuthMethod(e.target.value)}
-                    >
-                      <option value="PLAIN">PLAIN</option>
-                      <option value="LOGIN">LOGIN</option>
-                    </select>
+                      onChange={(next) => setSmtpAuthMethod(next)}
+                      ariaLabel={t('admin.settings.smtp_auth_method', 'Auth Method')}
+                      options={[
+                        { value: 'PLAIN', label: 'PLAIN' },
+                        { value: 'LOGIN', label: 'LOGIN' },
+                      ]}
+                    />
                   </div>
                 </div>
                 <div className="admin-settings__smtp-grid--narrow">

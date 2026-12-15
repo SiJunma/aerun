@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ForumModal from '../common/ForumModal';
+import { CustomSelect } from '../common/CustomSelect';
 import { subscribeToCategoryGroups } from '../../api/categories';
 import { fetchSecuredTopics } from '../../api/forum';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -211,7 +212,7 @@ const MovePostsModal = ({
           {posts.length > 0 && (
             <button
               type="button"
-              className="ui-btn--link move-posts__toggle-page"
+              className="ui-btn ui-btn--link move-posts__toggle-page"
               onClick={toggleAllOnPage}
             >
               {allPageSelected
@@ -286,53 +287,49 @@ const MovePostsModal = ({
         </div>
 
         {/* Forum select */}
-        <select
+        <CustomSelect
           id="move-posts-forum-select"
           value={targetCategoryId}
-          onChange={e => handleCategoryChange(e.target.value)}
-          className="ui-form__select move-modal__select"
-          aria-label={t('forum.move_posts_select_forum')}
-        >
-          <option value="">{t('forum.move_posts_select_forum')}</option>
-          {groupsWithCats.map(group => (
-            <optgroup key={group.id} label={resolveField(group.title, lang)}>
-              {categories
+          onChange={(next) => handleCategoryChange(next)}
+          className="move-modal__select"
+          ariaLabel={t('forum.move_posts_select_forum')}
+          placeholder={t('forum.move_posts_select_forum')}
+          options={[
+            ...groupsWithCats.map(group => ({
+              group: true,
+              label: resolveField(group.title, lang),
+              options: categories
                 .filter(cat => cat.group_id === group.id)
                 .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-                .map(cat => (
-                  <option key={cat.id} value={cat.id}>
-                    {resolveField(cat.title, lang)}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-          {uncategorizedCats.length > 0 && (
-            <optgroup label={t('forum.move_posts_uncategorized')}>
-              {uncategorizedCats.map(cat => (
-                <option key={cat.id} value={cat.id}>
-                  {resolveField(cat.title, lang)}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+                .map(cat => ({
+                  value: cat.id,
+                  label: resolveField(cat.title, lang),
+                })),
+            })),
+            ...(uncategorizedCats.length > 0 ? [{
+              group: true,
+              label: t('forum.move_posts_uncategorized'),
+              options: uncategorizedCats.map(cat => ({
+                value: cat.id,
+                label: resolveField(cat.title, lang),
+              })),
+            }] : []),
+          ]}
+        />
 
         {/* Topic select */}
-        <select
+        <CustomSelect
           id="move-posts-topic-select"
           value={targetTopicId}
-          onChange={e => setTargetTopicId(e.target.value)}
-          className="ui-form__select"
+          onChange={(next) => setTargetTopicId(next)}
           disabled={!targetCategoryId || loadingTopics || topics.length === 0}
-          aria-label={t('forum.move_posts_select_topic')}
-        >
-          <option value="">{topicPlaceholder}</option>
-          {topics.map(topic => (
-            <option key={topic.id} value={topic.id}>
-              {topic.title}
-            </option>
-          ))}
-        </select>
+          ariaLabel={t('forum.move_posts_select_topic')}
+          placeholder={topicPlaceholder}
+          options={topics.map(topic => ({
+            value: topic.id,
+            label: topic.title,
+          }))}
+        />
       </div>
     </ForumModal>
   );

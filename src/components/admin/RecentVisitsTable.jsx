@@ -113,7 +113,7 @@ export default function RecentVisitsTable({
                     <td>
                       <TooltipTrigger content={t('admin.visits.table.ip_click_hint', 'Click to view IP dossier')}><button
  type="button"
- className="visits-ip-badge"
+ className="ui-btn visits-ip-badge"
  onClick={() => onSelectIP && onSelectIP(v.ip, v.ip_hash)}>
                         {v.ip || '—'}
                       </button></TooltipTrigger>

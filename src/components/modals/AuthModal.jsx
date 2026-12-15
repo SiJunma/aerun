@@ -75,7 +75,7 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
                   {' '}
                   <button
                     type="button"
-                    className="ui-btn--link auth-modal__switch-link"
+                    className="ui-btn ui-btn--link auth-modal__switch-link"
                     onClick={() => setMode('register')}
                   >
                     {t('auth.register_link')}
@@ -93,7 +93,7 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
                 {' '}
                 <button
                   type="button"
-                  className="ui-btn--link auth-modal__switch-link"
+                  className="ui-btn ui-btn--link auth-modal__switch-link"
                   onClick={() => setMode('login')}
                 >
                   {t('auth.login_link')}

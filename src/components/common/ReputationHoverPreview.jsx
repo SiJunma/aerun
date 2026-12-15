@@ -6,6 +6,7 @@ import { fetchPostVoters } from '../../api/reputation';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { usePortalTarget } from '../../contexts/PortalTargetContext';
+import { TooltipTrigger } from './Tooltip';
 
 /**
  * ReputationHoverPreview
@@ -179,14 +180,15 @@ const ReputationHoverPreview = ({ postId, targetUid, children, disabled = false 
                         {v.voter_nickname || v.voter_id}
                       </Link>
                       {targetUid && user && (
-                        <Link
-                          to={`/profile/${targetUid}?tab=reputation&log=${v.voter_id}_post_${postId}`}
-                          className="rep-preview-detail-link"
-                          title={t('reputation.view_comment')}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <MessageSquare size={12} aria-hidden="true" />
-                        </Link>
+                        <TooltipTrigger content={t('reputation.view_comment')}>
+                          <Link
+                            to={`/profile/${targetUid}?tab=reputation&log=${v.voter_id}_post_${postId}`}
+                            className="rep-preview-detail-link"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MessageSquare size={12} aria-hidden="true" />
+                          </Link>
+                        </TooltipTrigger>
                       )}
                     </div>
                   ) : (

@@ -217,7 +217,7 @@ const CategoryPage = () => {
                   {isStaff && (
                     <button
                       type="button"
-                      className="forum-view-action-btn forum-view-action-btn--secondary"
+                      className="ui-btn ui-btn--outlined forum-view-action-btn"
                       onClick={() => {
                         setIsManaging(!isManaging);
                         setSelectedTopicIds([]);
@@ -230,7 +230,7 @@ const CategoryPage = () => {
                   {hasPermission(PERMISSIONS.CREATE_TOPIC, { category }) && (
                     <Link
                       to={`/category/${id}/new-topic`}
-                      className="forum-view-action-btn forum-view-action-btn--primary"
+                      className="ui-btn ui-btn--primary forum-view-action-btn"
                     >
                       {t('forum.create_topic')}
                     </Link>
@@ -271,7 +271,7 @@ const CategoryPage = () => {
               <div className="forum-view-empty-actions">
                 <Link
                   to={`/category/${id}/new-topic`}
-                  className="forum-view-action-btn forum-view-action-btn--primary"
+                  className="ui-btn ui-btn--primary forum-view-action-btn"
                 >
                   {t('forum.create_topic')}
                 </Link>
@@ -344,22 +344,22 @@ const CategoryPage = () => {
             {t('forum.selected_count', { count: selectedTopicIds.length })}
           </div>
           <div className="management-toolbar-divider"></div>
-          <button type="button" className="forum-view-action-btn forum-view-action-btn--secondary" onClick={() => handleBatchPin(true)} disabled={selectedTopicIds.length === 0}>
+          <button type="button" className="ui-btn ui-btn--outlined forum-view-action-btn" onClick={() => handleBatchPin(true)} disabled={selectedTopicIds.length === 0}>
             <Pin size={16} /> <span className="forum-view-action-label">{t('forum.pin')}</span>
           </button>
-          <button type="button" className="forum-view-action-btn forum-view-action-btn--secondary" onClick={() => handleBatchPin(false)} disabled={selectedTopicIds.length === 0}>
+          <button type="button" className="ui-btn ui-btn--outlined forum-view-action-btn" onClick={() => handleBatchPin(false)} disabled={selectedTopicIds.length === 0}>
             <PinOff size={16} /> <span className="forum-view-action-label">{t('forum.unpin')}</span>
           </button>
-          <button type="button" className="forum-view-action-btn forum-view-action-btn--secondary" onClick={() => handleBatchLock(true)} disabled={selectedTopicIds.length === 0}>
+          <button type="button" className="ui-btn ui-btn--outlined forum-view-action-btn" onClick={() => handleBatchLock(true)} disabled={selectedTopicIds.length === 0}>
             <Lock size={16} /> <span className="forum-view-action-label">{t('forum.lock')}</span>
           </button>
-          <button type="button" className="forum-view-action-btn forum-view-action-btn--secondary" onClick={() => handleBatchLock(false)} disabled={selectedTopicIds.length === 0}>
+          <button type="button" className="ui-btn ui-btn--outlined forum-view-action-btn" onClick={() => handleBatchLock(false)} disabled={selectedTopicIds.length === 0}>
             <Unlock size={16} /> <span className="forum-view-action-label">{t('forum.unlock')}</span>
           </button>
-          <button type="button" className="forum-view-action-btn forum-view-action-btn--secondary" onClick={() => setShowMoveModal(true)} disabled={selectedTopicIds.length === 0}>
+          <button type="button" className="ui-btn ui-btn--outlined forum-view-action-btn" onClick={() => setShowMoveModal(true)} disabled={selectedTopicIds.length === 0}>
             <Move size={16} /> <span className="forum-view-action-label">{t('forum.move')}</span>
           </button>
-          <button type="button" className="forum-view-action-btn forum-view-action-btn--danger" onClick={() => setShowDeleteModal(true)} disabled={selectedTopicIds.length === 0}>
+          <button type="button" className="ui-btn ui-btn--danger-solid forum-view-action-btn" onClick={() => setShowDeleteModal(true)} disabled={selectedTopicIds.length === 0}>
             <Trash2 size={16} /> <span className="forum-view-action-label">{t('forum.delete')}</span>
           </button>
           {/* The instruction itself. It replaces the toolbar's role as the only

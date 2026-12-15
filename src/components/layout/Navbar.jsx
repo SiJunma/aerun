@@ -302,7 +302,7 @@ const Navigation = () => {
               aria-controls="basic-navbar-nav"
               aria-expanded={expanded}
               aria-label="Toggle navigation"
-              className="forum-nav__toggler"
+              className="ui-btn forum-nav__toggler"
               onClick={() => setExpanded(!expanded)}
             >
               <Menu size={24} className="forum-nav__toggler-icon" />
@@ -321,24 +321,25 @@ const Navigation = () => {
               #forum-title wrapper stays — it is part of the theme DOM
               contract (SPEC_forum-index-theme-dom.md) and still carries
               the mobile toggler. */}
-          <Link
-            to="/"
-            onClick={() => setExpanded(false)}
-            className="forum-home-link"
-            title={t('nav.home')}
-            aria-label={t('nav.home')}
-          >
-            {forumLogo && !logoFailed ? (
-              <img
-                src={forumLogo}
-                alt={forumTitle}
-                className="forum-home-logo"
-                onError={() => setLogoFailed(true)}
-              />
-            ) : (
-              <House size={22} className="forum-home-icon" aria-hidden="true" />
-            )}
-          </Link>
+          <TooltipTrigger content={t('nav.home')}>
+            <Link
+              to="/"
+              onClick={() => setExpanded(false)}
+              className="forum-home-link"
+              aria-label={t('nav.home')}
+            >
+              {forumLogo && !logoFailed ? (
+                <img
+                  src={forumLogo}
+                  alt={forumTitle}
+                  className="forum-home-logo"
+                  onError={() => setLogoFailed(true)}
+                />
+              ) : (
+                <House size={22} className="forum-home-icon" aria-hidden="true" />
+              )}
+            </Link>
+          </TooltipTrigger>
         </div>
 
         {/* Persistent actions (Right side on mobile & desktop) */}
@@ -360,37 +361,40 @@ const Navigation = () => {
               count badge. The admin tab carries the same number; this is
               the navbar half of the same badge. */}
           {canModerate && settings?.enablePostPremoderation && (
-            <Link
-              to="/admin?tab=premoderation"
-              onClick={() => setExpanded(false)}
-              className="ui-icon-link"
-              title={t('admin.tabs.premoderation')}
-              aria-label={`${t('admin.tabs.premoderation')}${pushPremoderationCount > 0 ? ` (${pushPremoderationCount})` : ''}`}
-            >
-              <ShieldCheck size={20} />
-              {pushPremoderationCount > 0 && (
-                <span className="ui-badge">
-                  {pushPremoderationCount > 99 ? '99+' : pushPremoderationCount}
-                </span>
-              )}
-            </Link>
+            <TooltipTrigger content={t('admin.tabs.premoderation')}>
+              <Link
+                to="/admin?tab=premoderation"
+                onClick={() => setExpanded(false)}
+                className="ui-icon-link"
+                aria-label={`${t('admin.tabs.premoderation')}${pushPremoderationCount > 0 ? ` (${pushPremoderationCount})` : ''}`}
+              >
+                <ShieldCheck size={20} />
+                {pushPremoderationCount > 0 && (
+                  <span className="ui-badge">
+                    {pushPremoderationCount > 99 ? '99+' : pushPremoderationCount}
+                  </span>
+                )}
+              </Link>
+            </TooltipTrigger>
           )}
 
           {/* Notifications bell */}
           {user && profile?.status !== 'banned' && profile?.status !== 'pending' && profile?.role !== 'spectator' && (
-            <Link
-              to="/notifications"
-              onClick={() => setExpanded(false)}
-              className="ui-icon-link"
-              title={t('navbar.notifications')}
-            >
-              <Bell size={20} />
-              {totalUnread > 0 && (
-                <span className="ui-badge">
-                  {totalUnread > 99 ? '99+' : totalUnread}
-                </span>
-              )}
-            </Link>
+            <TooltipTrigger content={t('navbar.notifications')}>
+              <Link
+                to="/notifications"
+                onClick={() => setExpanded(false)}
+                className="ui-icon-link"
+                aria-label={t('navbar.notifications')}
+              >
+                <Bell size={20} />
+                {totalUnread > 0 && (
+                  <span className="ui-badge">
+                    {totalUnread > 99 ? '99+' : totalUnread}
+                  </span>
+                )}
+              </Link>
+            </TooltipTrigger>
           )}
 
           {/* Own balance (§3, navbar toggle): rendered only while the
@@ -400,34 +404,38 @@ const Navigation = () => {
               surface; inside the sandbox the fixture value renders and
               no live request leaves the canvas. */}
           {user && settings?.enableEconomy && settings?.economyCurrency?.show_in_navbar && (
-            <Link
-              to={`/profile/${user.uid}?tab=economy`}
-              onClick={() => setExpanded(false)}
-              className="forum-nav__balance ui-icon-link"
-              title={t('navbar.balance')}
-              data-economy-nav-balance=""
-            >
-              <Coins size={16} aria-hidden="true" />
-              <CurrencyAmount amount={economyBalance} currency={settings.economyCurrency} lang={lang} />
-            </Link>
+            <TooltipTrigger content={t('navbar.balance')}>
+              <Link
+                to={`/profile/${user.uid}?tab=economy`}
+                onClick={() => setExpanded(false)}
+                className="forum-nav__balance ui-icon-link"
+                aria-label={t('navbar.balance')}
+                data-economy-nav-balance=""
+              >
+                <Coins size={16} aria-hidden="true" />
+                <CurrencyAmount amount={economyBalance} currency={settings.economyCurrency} lang={lang} />
+              </Link>
+            </TooltipTrigger>
           )}
 
           {/* DM inbox button */}
           {hasPermission(PERMISSIONS.USE_DIRECT_MESSAGES) && (
-            <Link
-              to="/messages"
-              onClick={() => setExpanded(false)}
-              className="ui-icon-link"
-              title={t('navbar.messages')}
-            >
-              <MessageCircle size={20} />
-              {dmUnread > 0 && (
-                <span
-                  className="ui-badge ui-badge--dot"
-                  aria-label={t('dm.aria_unread')}
-                />
-              )}
-            </Link>
+            <TooltipTrigger content={t('navbar.messages')}>
+              <Link
+                to="/messages"
+                onClick={() => setExpanded(false)}
+                className="ui-icon-link"
+                aria-label={t('navbar.messages')}
+              >
+                <MessageCircle size={20} />
+                {dmUnread > 0 && (
+                  <span
+                    className="ui-badge ui-badge--dot"
+                    aria-label={t('dm.aria_unread')}
+                  />
+                )}
+              </Link>
+            </TooltipTrigger>
           )}
 
           {user ? (
@@ -546,7 +554,7 @@ const Navigation = () => {
                     setShowAuthModal(true);
                     setExpanded(false);
                   }}
-                  className="forum-nav__guest-login"
+                  className="ui-btn forum-nav__guest-login"
                 >
                   {t('nav.login')}
                 </button>

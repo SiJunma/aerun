@@ -502,26 +502,25 @@
 }
 
 /* Delete button: pinned to the card's top-right corner, never moves
- * when the header wraps. */
-.notification-item__delete-btn {
+ * when the header wraps. Rides the shared .ui-btn base; only the pinned
+ * circular geometry and danger hover are surface delta. */
+.ui-btn.notification-item__delete-btn {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
   padding: 0;
   background: none;
   border: none;
   border-radius: 50%;
   color: var(--secondary-color);
-  cursor: pointer;
   z-index: 1;
 }
 
-.notification-item__delete-btn:hover {
+.ui-btn.notification-item__delete-btn:hover {
   color: var(--notif-danger);
   background-color: rgba(var(--primary-rgb), 0.08);
 }
@@ -540,7 +539,7 @@
     padding-right: 4.75rem;
   }
 
-  .notification-item__delete-btn {
+  .ui-btn.notification-item__delete-btn {
     top: 0.625rem;
     right: 0.625rem;
   }

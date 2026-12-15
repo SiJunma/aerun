@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ForumModal from '../common/ForumModal';
+import { CustomSelect } from '../common/CustomSelect';
 import { useI18n } from '../../contexts/I18nProvider';
 import { createIPBan } from '../../api/analytics';
 
@@ -122,13 +123,18 @@ export default function BanIPModal({
 
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="banip-duration">{t('admin.visits.ban_modal.duration_label', 'Ban Duration')}</label>
-          <select
-                  id="banip-duration" className="ui-form__control ui-form__select" value={duration} onChange={(e) => setDuration(e.target.value)}>
-            <option value="permanent">{t('admin.visits.ban_modal.permanent', 'Permanent')}</option>
-            <option value="24h">{t('admin.visits.ban_modal.one_day', '24 Hours')}</option>
-            <option value="7d">{t('admin.visits.ban_modal.seven_days', '7 Days')}</option>
-            <option value="30d">{t('admin.visits.ban_modal.thirty_days', '30 Days')}</option>
-          </select>
+          <CustomSelect
+            id="banip-duration"
+            value={duration}
+            onChange={(next) => setDuration(next)}
+            ariaLabel={t('admin.visits.ban_modal.duration_label', 'Ban Duration')}
+            options={[
+              { value: 'permanent', label: t('admin.visits.ban_modal.permanent', 'Permanent') },
+              { value: '24h', label: t('admin.visits.ban_modal.one_day', '24 Hours') },
+              { value: '7d', label: t('admin.visits.ban_modal.seven_days', '7 Days') },
+              { value: '30d', label: t('admin.visits.ban_modal.thirty_days', '30 Days') },
+            ]}
+          />
         </div>
       </form>
     </ForumModal>

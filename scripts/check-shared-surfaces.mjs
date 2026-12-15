@@ -127,7 +127,7 @@ for (const name of ['--modal-content-bg', '--modal-backdrop-bg', '--move-post-ho
 // The paint lives in those ui-btn variants — shared-surfaces.css must not
 // grow a footer repaint block again, and no footer button may carry a
 // straggler variant (link/ghost/secondary/outline-danger/outline-warning/
-// ghost-danger). The editor footers use the topic-btn family via
+// ghost-danger). The editor footers use the ui-btn family via
 // <Button variant=…> and are not ui-btn markup, so they are out of scope.
 check(!/\.ui-modal__footer\s+\.ui-btn/.test(stripComments(css)),
   'shared-surfaces: modal footer repaint block is back — footer buttons carry the standard ui-btn variant classes instead');

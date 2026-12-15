@@ -130,7 +130,7 @@ export const PostInlineEditor = ({
  type="button"
  variant="ghost"
  size="sm"
- className="topic-btn--hotkeys topic-reply__help-btn"
+ className="ui-btn--hotkeys topic-reply__help-btn"
  onClick={() => editorRef.current?.openHotkeysModal()}
  aria-label={t('forum.hotkeys')}
  leftIcon={<Keyboard size={16} />}>

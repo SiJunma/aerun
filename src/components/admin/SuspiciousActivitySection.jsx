@@ -49,7 +49,7 @@ export default function SuspiciousActivitySection({ anomalies, onSelectIP }) {
                     <td>
                       <button
                         type="button"
-                        className="visits-ip-badge"
+                        className="ui-btn visits-ip-badge"
                         onClick={() => onSelectIP && onSelectIP(item.ip, item.ip_hash)}
                       >
                         {item.ip}
@@ -102,7 +102,7 @@ export default function SuspiciousActivitySection({ anomalies, onSelectIP }) {
                     <td>
                       <button
                         type="button"
-                        className="visits-ip-badge"
+                        className="ui-btn visits-ip-badge"
                         onClick={() => onSelectIP && onSelectIP(item.ip, item.ip_hash)}
                       >
                         {item.ip}
@@ -188,7 +188,7 @@ export default function SuspiciousActivitySection({ anomalies, onSelectIP }) {
                     <td>
                       <button
                         type="button"
-                        className="visits-ip-badge"
+                        className="ui-btn visits-ip-badge"
                         onClick={() => onSelectIP && onSelectIP(item.ip, item.ip_hash)}
                       >
                         {item.ip}

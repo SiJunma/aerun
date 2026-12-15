@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import ForumModal from '../common/ForumModal';
+import { CustomSelect } from '../common/CustomSelect';
 import { subscribeToCategoryGroups } from '../../api/categories';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -67,35 +68,34 @@ const MoveTopicsModal = ({ show, onHide, onConfirm, topicCount, excludeCategoryI
       <div className="move-modal__text">
         {t('move_topics.description', { topicCount })}
       </div>
-      <select
+      <CustomSelect
         id="move-topics-forum-select"
-        aria-label={t('move_topics.select_forum')}
+        ariaLabel={t('move_topics.select_forum')}
         value={targetId}
-        onChange={(e) => setTargetId(e.target.value)}
-        className="ui-form__select move-modal__select"
-      >
-        <option value="">{t('move_topics.select_forum')}</option>
-        {groupsWithCats.map(group => (
-          <optgroup key={group.id} label={resolveField(group.title, lang)}>
-            {categories
+        onChange={(next) => setTargetId(next)}
+        className="move-modal__select"
+        placeholder={t('move_topics.select_forum')}
+        options={[
+          ...groupsWithCats.map(group => ({
+            group: true,
+            label: resolveField(group.title, lang),
+            options: categories
               .filter(cat => cat.group_id === group.id)
-              .map(cat => (
-                <option key={cat.id} value={cat.id}>
-                  {resolveField(cat.title, lang)}
-                </option>
-              ))}
-          </optgroup>
-        ))}
-        {uncategorizedCats.length > 0 && (
-          <optgroup label={t('move_topics.uncategorized')}>
-            {uncategorizedCats.map(cat => (
-              <option key={cat.id} value={cat.id}>
-                {resolveField(cat.title, lang)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </select>
+              .map(cat => ({
+                value: cat.id,
+                label: resolveField(cat.title, lang),
+              })),
+          })),
+          ...(uncategorizedCats.length > 0 ? [{
+            group: true,
+            label: t('move_topics.uncategorized'),
+            options: uncategorizedCats.map(cat => ({
+              value: cat.id,
+              label: resolveField(cat.title, lang),
+            })),
+          }] : []),
+        ]}
+      />
     </ForumModal>
   );
 };

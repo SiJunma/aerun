@@ -90,6 +90,7 @@ const PostReactionsBar = ({
         const tooltipText = formatReactorsTooltip(rx, lang, t);
         const imgUrl = resolveReactionUrl(rx.image_url);
         const pillClasses = [
+          'ui-btn',
           'reaction-pill',
           rx.reacted_by_me ? 'is-reacted' : '',
           !canReact ? 'is-readonly' : '',

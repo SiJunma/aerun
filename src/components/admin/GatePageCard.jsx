@@ -1,6 +1,7 @@
 import React from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import SpoilerCard from '../common/SpoilerCard';
+import { CustomSelect } from '../common/CustomSelect';
 import CodeEditorField from './CodeEditorField';
 
 // GatePageCard — one gate page's editor card (Sprint 4 step 4), plus the
@@ -87,30 +88,32 @@ export default function GatePageCard({
         <label className="ui-form__label" htmlFor={`gate-${page}-layout`}>
           {t('gate_pages_settings.layout')}
         </label>
-        <select
+        <CustomSelect
           id={`gate-${page}-layout`}
-          className="ui-form__control"
           value={draft.layout}
-          onChange={(event) => onFieldChange(page, 'layout', event.target.value)}
-        >
-          <option value="">{t('gate_pages_settings.layout_auto')}</option>
-          <option value="split">{t('gate_pages_settings.layout_split')}</option>
-          <option value="centered">{t('gate_pages_settings.layout_centered')}</option>
-        </select>
+          onChange={(next) => onFieldChange(page, 'layout', next)}
+          ariaLabel={t('gate_pages_settings.layout')}
+          options={[
+            { value: '', label: t('gate_pages_settings.layout_auto') },
+            { value: 'split', label: t('gate_pages_settings.layout_split') },
+            { value: 'centered', label: t('gate_pages_settings.layout_centered') },
+          ]}
+        />
       </div>
       <div className="ui-form__group">
         <label className="ui-form__label" htmlFor={`gate-${page}-image-position`}>
           {t('gate_pages_settings.image_position')}
         </label>
-        <select
+        <CustomSelect
           id={`gate-${page}-image-position`}
-          className="ui-form__control"
           value={draft.imagePosition}
-          onChange={(event) => onFieldChange(page, 'imagePosition', event.target.value)}
-        >
-          <option value="right">{t('gate_pages_settings.image_right')}</option>
-          <option value="left">{t('gate_pages_settings.image_left')}</option>
-        </select>
+          onChange={(next) => onFieldChange(page, 'imagePosition', next)}
+          ariaLabel={t('gate_pages_settings.image_position')}
+          options={[
+            { value: 'right', label: t('gate_pages_settings.image_right') },
+            { value: 'left', label: t('gate_pages_settings.image_left') },
+          ]}
+        />
       </div>
 
       {page === 'register' && (

@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { toMillis, unreadFloor } from '../../utils/dates';
 import Skeleton from './Skeleton';
+import { TooltipTrigger } from './Tooltip';
 
 const TopicRow = ({
   topic,
@@ -135,13 +136,15 @@ const TopicRow = ({
             <span className="topic-icon topic-pending-approval" aria-label={t('forum.premoderation.pending_topic')}><Clock size={14} /></span>
           )}
           <h6 className="topic-title">
-            <Link to={`/topic/${topic.id}`} title={t('stats.to_first_post')}>
-              {highlightedTitle ? (
-                <span dangerouslySetInnerHTML={{ __html: highlightedTitle }} />
-              ) : (
-                topic.title
-              )}
-            </Link>
+            <TooltipTrigger content={t('stats.to_first_post')}>
+              <Link to={`/topic/${topic.id}`}>
+                {highlightedTitle ? (
+                  <span dangerouslySetInnerHTML={{ __html: highlightedTitle }} />
+                ) : (
+                  topic.title
+                )}
+              </Link>
+            </TooltipTrigger>
           </h6>
           <TopicMiniPagination topic={topic} />
         </div>

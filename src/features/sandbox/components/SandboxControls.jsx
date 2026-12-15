@@ -1,5 +1,6 @@
 import React from 'react';
 import { useI18n } from '../../../contexts/I18nProvider';
+import { CustomSelect } from '../../../components/common/CustomSelect';
 
 const SandboxControls = ({ controls = [], values = {}, onChange }) => {
   const { t } = useI18n();
@@ -29,18 +30,16 @@ const SandboxControls = ({ controls = [], values = {}, onChange }) => {
           return (
             <label key={ctrl.key} htmlFor={inputId} className="asb-controls__item">
               <span>{t(ctrl.labelKey)}</span>
-              <select
+              <CustomSelect
                 id={inputId}
-                className="ui-form__select"
                 value={val}
-                onChange={(e) => onChange(ctrl.key, e.target.value)}
-              >
-                {(ctrl.options || []).map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.labelKey ? t(opt.labelKey) : opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => onChange(ctrl.key, next)}
+                ariaLabel={t(ctrl.labelKey)}
+                options={(ctrl.options || []).map((opt) => ({
+                  value: opt.value,
+                  label: opt.labelKey ? t(opt.labelKey) : opt.label,
+                }))}
+              />
             </label>
           );
         }

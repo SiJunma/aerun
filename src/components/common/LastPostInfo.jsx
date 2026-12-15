@@ -22,26 +22,26 @@ const LastPostInfo = ({
   // When everything is read, the server falls through to the last page.
   const targetUrl = `/topic/${topicId}?goLast=1`;
 
+  const hint = hasUnread
+    ? t('last_post.to_first_unread')
+    : t('last_post.to_last');
+
   return (
-    <Link
-      to={targetUrl}
-      className={`last-post-link-meta ${className}`}
-      title={hasUnread
-        ? t('last_post.to_first_unread')
-        : t('last_post.to_last')
-      }
-    >
-      {hasUnread && (
-        <TooltipTrigger content={t('last_post.new_posts')}><span
- className="unread-dot last-post-unread-dot"
- /></TooltipTrigger>
-      )}
-      <AuthorMeta
-        date={lastPostAt}
-        author={author}
-        className="last-post-meta"
-      />
-    </Link>
+    <TooltipTrigger content={hint}>
+      <Link
+        to={targetUrl}
+        className={`last-post-link-meta ${className}`}
+      >
+        {hasUnread && (
+          <span className="unread-dot last-post-unread-dot" />
+        )}
+        <AuthorMeta
+          date={lastPostAt}
+          author={author}
+          className="last-post-meta"
+        />
+      </Link>
+    </TooltipTrigger>
   );
 };
 

@@ -55,22 +55,22 @@ export const Button = ({
 }) => {
   const { t } = useI18n();
 
-  const baseClasses = 'topic-btn';
+  const baseClasses = 'ui-btn';
   const variantClasses = {
-    primary: 'topic-btn--primary',
-    secondary: 'topic-btn--secondary',
-    ghost: 'topic-btn--ghost',
-    filled: 'topic-btn--filled',
-    danger: 'topic-btn--danger',
+    primary: 'ui-btn--primary',
+    secondary: 'ui-btn--secondary',
+    ghost: 'ui-btn--ghost',
+    filled: 'ui-btn--filled',
+    danger: 'ui-btn--danger',
   };
   const sizeClasses = {
     default: '',
-    sm: 'topic-btn-sm',
-    lg: 'topic-btn-lg',
+    sm: 'ui-btn--sm',
+    lg: 'ui-btn--lg',
   };
-  const widthClass = fullWidth ? 'topic-btn--block' : '';
-  const iconOnlyClass = iconOnly ? 'topic-btn--icon-only' : '';
-  const loadingClass = loading ? 'topic-btn--loading' : '';
+  const widthClass = fullWidth ? 'ui-btn--block' : '';
+  const iconOnlyClass = iconOnly ? 'ui-btn--icon' : '';
+  const loadingClass = loading ? 'ui-btn--loading' : '';
 
   const classNames = [
     baseClasses,
@@ -85,15 +85,15 @@ export const Button = ({
   // If loading, show spinner and keep button width stable
   const content = loading ? (
     <>
-      <span className="topic-btn__spinner" aria-hidden="true" />
-      <span className="topic-btn__loading-text">{t?.('common.loading') || 'Loading...'}</span>
+      <span className="ui-btn__spinner" aria-hidden="true" />
+      <span className="ui-btn__loading-text">{t?.('common.loading') || 'Loading...'}</span>
     </>
   ) : (
     <>
-      {iconOnly && leftIcon && <span className="topic-btn__icon">{leftIcon}</span>}
-      {!iconOnly && leftIcon && <span className="topic-btn__icon topic-btn__icon--left">{leftIcon}</span>}
-      <span className="topic-btn__label">{children}</span>
-      {!iconOnly && rightIcon && <span className="topic-btn__icon topic-btn__icon--right">{rightIcon}</span>}
+      {iconOnly && leftIcon && <span className="ui-btn__icon">{leftIcon}</span>}
+      {!iconOnly && leftIcon && <span className="ui-btn__icon ui-btn__icon--left">{leftIcon}</span>}
+      <span className="ui-btn__label">{children}</span>
+      {!iconOnly && rightIcon && <span className="ui-btn__icon ui-btn__icon--right">{rightIcon}</span>}
     </>
   );
 

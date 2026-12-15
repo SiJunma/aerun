@@ -115,57 +115,49 @@
   margin-top: 1rem;
 }
 
-.forum-view-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+/* Forum-view action chrome is the shared .ui-btn base plus this surface
+   delta only: size/weight and the forum-view token paints. The variant
+   classes themselves (.ui-btn--primary/--outlined/--danger-solid) carry
+   the colours; hover states below restore the forum-view hover paints
+   that were unique to this family. */
+.ui-btn.forum-view-action-btn {
   padding: 0.3rem 0.9rem;
-  border-radius: 0.375rem;
   font-size: 0.95rem;
   font-weight: 500;
   text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
-.forum-view-action-btn:disabled {
+.ui-btn.forum-view-action-btn:disabled {
   opacity: 0.75;
-  cursor: not-allowed;
 }
 
-.forum-view-action-btn--primary {
-  background-color: var(--forum-view-btn-primary-bg);
-  color: var(--forum-view-btn-primary-text);
-  border: 1px solid var(--forum-view-btn-primary-border);
-}
-
-.forum-view-action-btn--primary:hover:not(:disabled),
-.forum-view-action-btn--primary:focus {
+.ui-btn.forum-view-action-btn--primary:hover:not(:disabled),
+.ui-btn.forum-view-action-btn--primary:focus {
   color: var(--forum-view-btn-ghost-hover-text);
   background-color: var(--forum-view-btn-ghost-hover-bg);
 }
 
-.forum-view-action-btn--secondary {
+.ui-btn.forum-view-action-btn--outlined {
   background-color: var(--forum-view-btn-ghost-bg);
   color: var(--forum-view-btn-ghost-text);
-  border: 1px solid var(--forum-view-btn-ghost-border);
+  border-color: var(--forum-view-btn-ghost-border);
 }
 
-.forum-view-action-btn--secondary:hover:not(:disabled),
-.forum-view-action-btn--secondary:focus {
+.ui-btn.forum-view-action-btn--outlined:hover:not(:disabled),
+.ui-btn.forum-view-action-btn--outlined:focus {
   color: var(--forum-view-btn-ghost-hover-text);
   background-color: var(--forum-view-btn-ghost-hover-bg);
   border-color: var(--forum-view-btn-ghost-border);
 }
 
-.forum-view-action-btn--danger {
+.ui-btn.forum-view-action-btn--danger-solid {
   background-color: var(--forum-view-btn-danger-bg);
   color: var(--forum-view-btn-danger-text);
-  border: 1px solid var(--forum-view-btn-danger-bg);
+  border-color: var(--forum-view-btn-danger-bg);
 }
 
-.forum-view-action-btn--danger:hover:not(:disabled),
-.forum-view-action-btn--danger:focus {
+.ui-btn.forum-view-action-btn--danger-solid:hover:not(:disabled),
+.ui-btn.forum-view-action-btn--danger-solid:focus {
   background-color: var(--forum-view-btn-danger-hover-bg);
   border-color: var(--forum-view-btn-danger-hover-bg);
 }
@@ -355,7 +347,7 @@
   animation: toolbarSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.management-toolbar .forum-view-action-btn {
+.management-toolbar .ui-btn.forum-view-action-btn {
   white-space: nowrap;
 }
 

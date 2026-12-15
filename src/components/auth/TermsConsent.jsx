@@ -59,7 +59,7 @@ const TermsConsent = ({ termsHtml = '', termsUrl = '', onConsentChange, checked:
           ) : (
             <button
               type="button"
-              className="terms-consent__link terms-consent__link--button"
+              className="ui-btn terms-consent__link terms-consent__link--button"
               onClick={() => setExpanded((value) => !value)}
               aria-expanded={expanded}
             >

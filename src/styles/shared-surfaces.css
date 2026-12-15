@@ -1153,10 +1153,10 @@
   margin-left: auto;
 }
 
-/* Bootstrap .btn-light sm look; font raised to the 14px floor. */
-.connection-status-banner__reload {
-  display: inline-flex;
-  align-items: center;
+/* Bootstrap .btn-light sm look on the shared .ui-btn base; font raised
+   to the 14px floor. The banner surface loads after ui.css, so this
+   scoped delta wins over the base without touching other buttons. */
+.ui-btn.connection-status-banner__reload {
   gap: 0.25rem;
   padding: 0.25rem 0.5rem;
   font-size: 0.875rem;
@@ -1165,30 +1165,26 @@
   color: #212529;
   background-color: #f8f9fa;
   border: 1px solid #f8f9fa;
-  border-radius: var(--btn-radius, 6px);
-  cursor: pointer;
 }
 
-.connection-status-banner__reload:hover {
+.ui-btn.connection-status-banner__reload:hover {
   background-color: #d3d4d5;
   border-color: #c6c7c8;
 }
 
-.connection-status-banner__dismiss {
-  display: inline-flex;
-  align-items: center;
+/* Icon-only dismiss on the shared .ui-btn base; the banner delta is the
+   transparent chrome, banner text colour and hover wash. */
+.ui-btn.connection-status-banner__dismiss {
   padding: 0.25rem;
   border: 0;
   background: none;
   color: var(--connection-banner-text);
   opacity: 0.9;
   border-radius: 4px;
-  cursor: pointer;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
 }
 
-.connection-status-banner__dismiss:hover,
-.connection-status-banner__dismiss:focus-visible {
+.ui-btn.connection-status-banner__dismiss:hover,
+.ui-btn.connection-status-banner__dismiss:focus-visible {
   opacity: 1;
   background-color: var(--connection-banner-dismiss-hover-bg);
 }
@@ -1485,20 +1481,19 @@
   font-weight: 700;
 }
 
-.error-card__copy-btn {
-  display: inline-flex;
-  align-items: center;
+/* Copy affordance inside ErrorCard details: shared .ui-btn base + text
+   delta (the copied state keeps the success paint). */
+.ui-btn.error-card__copy-btn {
   gap: 0.25rem;
   padding: 0;
   font-size: 0.875rem;
   color: var(--text-color);
   background: none;
   border: 0;
-  cursor: pointer;
   text-decoration: none;
 }
 
-.error-card__copy-btn.is-copied {
+.ui-btn.error-card__copy-btn.is-copied {
   color: var(--success-text, #0f5132);
 }
 
@@ -1678,13 +1673,13 @@
   color: var(--secondary-color);
 }
 
-.avatar-uploader__clear {
+/* Text-danger clear action: shared .ui-btn base + link-like delta. */
+.ui-btn.avatar-uploader__clear {
   padding: 0;
   font-size: 0.875rem;
   color: var(--btn-danger, #dc3545);
   background: none;
   border: 0;
-  cursor: pointer;
 }
 
 .avatar-uploader__url {

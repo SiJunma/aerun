@@ -28,6 +28,7 @@ import {
   resolveSmileUrl,
 } from '../../api/smiles';
 import ConfirmModal from '../common/ConfirmModal';
+import { CustomSelect } from '../common/CustomSelect';
 import ForumModal from '../common/ForumModal';
 import './SmilesTab.css';
 
@@ -1169,19 +1170,17 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
             <label className="ui-form__label" htmlFor="smile-item-group-edit">
               {t('admin.smiles.group_label')}
             </label>
-            <select
+            <CustomSelect
               id="smile-item-group-edit"
-              className="ui-form__select"
               value={itemModal.groupId}
-              onChange={(e) => setItemModal((prev) => ({ ...prev, groupId: e.target.value }))}
-              required
-            >
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} · {g.slug}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => setItemModal((prev) => ({ ...prev, groupId: next }))}
+              ariaLabel={t('admin.smiles.group_label')}
+              disabled={groups.length === 0}
+              options={groups.map((g) => ({
+                value: g.id,
+                label: `${g.name} · ${g.slug}`,
+              }))}
+            />
           </div>
           <div className="smiles-admin-modal-actions">
             <button

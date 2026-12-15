@@ -59,18 +59,18 @@
 /* Ghost buttons inside dark header — override colors for dark surface */
 /* Default ghost uses --link-color/--text-color (dark on light), 
    but header is dark (--nav-bg). Use white text + border from inline tokens. */
-.topic-reply__header-controls .topic-btn--ghost {
+.topic-reply__header-controls .ui-btn--ghost {
   color: var(--topic-reply-inline-bar-text);
   border-color: var(--topic-reply-inline-btn-border);
 }
 
-.topic-reply__header-controls .topic-btn--ghost:hover:not(:disabled) {
+.topic-reply__header-controls .ui-btn--ghost:hover:not(:disabled) {
   color: var(--topic-reply-inline-bar-text);
   background-color: var(--topic-reply-inline-btn-hover-bg);
   text-decoration: none;
 }
 
-.topic-reply__header-controls .topic-btn--ghost:focus-visible {
+.topic-reply__header-controls .ui-btn--ghost:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
@@ -122,21 +122,20 @@
   font-weight: 400;
 }
 
-.action-toast-link {
+/* Inline toast action link: shared .ui-btn base + link delta. */
+.ui-btn.action-toast-link {
   background: none;
   border: none;
   padding: 0;
-  font: inherit;
   color: var(--link-color);
   text-decoration: underline;
-  cursor: pointer;
 }
 
-.action-toast-link:hover {
+.ui-btn.action-toast-link:hover {
   text-decoration: underline;
 }
 
-.action-toast-link:focus-visible {
+.ui-btn.action-toast-link:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }

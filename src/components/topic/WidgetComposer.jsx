@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Coins } from 'lucide-react';
+import { CustomSelect } from '../common/CustomSelect';
 
 /**
  * WidgetComposer — the "insert economy widget" control (§5: вставка —
@@ -51,12 +52,18 @@ const WidgetComposer = ({ t, onSpec, disabled = false }) => {
     <form className="ui-form economy-widget__form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="ui-form__group">
         <label className="ui-form__label" htmlFor="widget-kind">{t('economy.widget_type_offer')}</label>
-        <select id="widget-kind" className="ui-form__select" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="offer">{t('economy.widget_type_offer')}</option>
-          <option value="request">{t('economy.widget_type_request')}</option>
-          <option value="donation">{t('economy.widget_type_donation')}</option>
-          <option value="accrual">{t('economy.widget_type_accrual')}</option>
-        </select>
+        <CustomSelect
+          id="widget-kind"
+          value={kind}
+          onChange={(next) => setKind(next)}
+          ariaLabel={t('economy.widget_type_offer')}
+          options={[
+            { value: 'offer', label: t('economy.widget_type_offer') },
+            { value: 'request', label: t('economy.widget_type_request') },
+            { value: 'donation', label: t('economy.widget_type_donation') },
+            { value: 'accrual', label: t('economy.widget_type_accrual') },
+          ]}
+        />
       </div>
       {(kind === 'offer' || kind === 'request' || kind === 'accrual') && (
         <div className="ui-form__group">

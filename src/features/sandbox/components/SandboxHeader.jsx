@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { FlaskConical, Monitor, Tablet, Smartphone, Maximize2, ArrowLeft, Shield, Braces, RefreshCw, PanelLeftClose, PanelLeftOpen, Focus, X, Palette } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
+import { CustomSelect } from '../../../components/common/CustomSelect';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { resolveDesignBaseTheme } from '../../../api/designs';
 import {
@@ -187,16 +188,17 @@ const SandboxHeader = ({
               </button>
               <label className="asb-header__field" htmlFor="asb-viewport-zoom">
                 <span className="asb-header__field-label">{t('sandbox.viewport_zoom')}</span>
-                <select
+                <CustomSelect
                   id="asb-viewport-zoom"
-                  className="ui-form__select asb-header__zoom-select"
+                  className="asb-header__zoom-select"
                   value={String(zoom ?? 1)}
-                  onChange={(e) => onZoomChange?.(Number(e.target.value))}
-                >
-                  {VIEWPORT_ZOOMS.map((value) => (
-                    <option key={value} value={String(value)}>{Math.round(value * 100)}%</option>
-                  ))}
-                </select>
+                  onChange={(next) => onZoomChange?.(Number(next))}
+                  ariaLabel={t('sandbox.viewport_zoom')}
+                  options={VIEWPORT_ZOOMS.map((value) => ({
+                    value: String(value),
+                    label: `${Math.round(value * 100)}%`,
+                  }))}
+                />
               </label>
               <button
                 type="button"
@@ -221,35 +223,33 @@ const SandboxHeader = ({
             <div className="asb-header__group" role="group" aria-label={t('sandbox.env_group')}>
               <label className="asb-header__field" htmlFor="asb-mock-role">
                 <span className="asb-header__field-label">{t('sandbox.role_label')}</span>
-                <select
+                <CustomSelect
                   id="asb-mock-role"
-                  className="ui-form__select asb-header__select"
+                  className="asb-header__select"
                   value={mockRole}
-                  onChange={(e) => onSelectMockRole(e.target.value)}
-                >
-                  {SANDBOX_ROLES.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {t(item.labelKey)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => onSelectMockRole(next)}
+                  ariaLabel={t('sandbox.role_label')}
+                  options={SANDBOX_ROLES.map((item) => ({
+                    value: item.id,
+                    label: t(item.labelKey),
+                  }))}
+                />
               </label>
 
               <label className="asb-header__field" htmlFor="asb-mock-status">
                 <span className="asb-header__field-label">{t('sandbox.status_label')}</span>
-                <select
+                <CustomSelect
                   id="asb-mock-status"
-                  className="ui-form__select asb-header__select"
+                  className="asb-header__select"
                   value={isGuest ? 'active' : mockStatus}
                   disabled={isGuest}
-                  onChange={(e) => onSelectMockStatus(e.target.value)}
-                >
-                  {SANDBOX_STATUSES.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {t(item.labelKey)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => onSelectMockStatus(next)}
+                  ariaLabel={t('sandbox.status_label')}
+                  options={SANDBOX_STATUSES.map((item) => ({
+                    value: item.id,
+                    label: t(item.labelKey),
+                  }))}
+                />
               </label>
 
               <div className="asb-header__lang-switch" role="group" aria-label={t('sandbox.lang_label')}>

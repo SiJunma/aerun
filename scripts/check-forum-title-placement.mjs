@@ -99,8 +99,8 @@ if (/nav\.home/.test(crumbs)) {
 if (!/useForumTitle\(\)/.test(crumbs)) {
   failures.push('ForumBreadcrumbs does not read the forum name through useForumTitle()');
 }
-if (!/<Link to="\/"[^>]*title=\{forumTitle\}>\{forumTitle\}<\/Link>/.test(crumbs)) {
-  failures.push('ForumBreadcrumbs\' first crumb is not <Link to="/" title={forumTitle}>{forumTitle}</Link> — the name must link home, with the full name in the tooltip for the ellipsised case');
+if (!/<TooltipTrigger content=\{forumTitle\}>[\s\S]*?<Link to="\/">\{forumTitle\}<\/Link>[\s\S]*?<\/TooltipTrigger>/.test(crumbs)) {
+  failures.push('ForumBreadcrumbs\' first crumb is not <TooltipTrigger content={forumTitle}><Link to="/">{forumTitle}</Link></TooltipTrigger> — the name must link home, with the full name in the custom tooltip for the ellipsised case (native title is banned by the tooltip gate)');
 }
 
 // ── 3. One reader, used by both surfaces ────────────────────────────────────

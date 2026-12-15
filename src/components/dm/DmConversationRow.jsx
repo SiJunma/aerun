@@ -110,7 +110,7 @@ const DmConversationRow = ({ conversation: conv, myUid, onOpen, onPromptDelete }
         </div>
         <TooltipTrigger content={t('dm.remove_for_me')}><button
   type="button"
-  className="dm-trash-btn"
+  className="ui-btn dm-trash-btn"
   onClick={(e) => onPromptDelete(conv.id, e)}
   aria-label={t('dm.remove_for_me')}>
           <Trash2 size={16} />
