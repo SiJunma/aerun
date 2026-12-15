@@ -497,6 +497,27 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     setBulkNames(newNames);
   };
 
+  // Drop one picked file before it is staged (mirror of
+  // SmilesTab.handleRemovePendingFile): files, previews and names are
+  // parallel arrays keyed by index / filename, so all three must
+  // shrink together or the surviving cards point at the wrong
+  // previews. The preview URL is revoked here — the unmount cleanup
+  // only revokes whatever is still in state.
+  const handleRemoveBulkFile = (idx) => {
+    const fileName = bulkFiles[idx]?.name;
+    const previewUrl = bulkPreviews[idx];
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setBulkFiles((prev) => prev.filter((_, i) => i !== idx));
+    setBulkPreviews((prev) => prev.filter((_, i) => i !== idx));
+    if (fileName) {
+      setBulkNames((prev) => {
+        const next = { ...prev };
+        delete next[fileName];
+        return next;
+      });
+    }
+  };
+
   const handleBulkUploadSubmit = (e) => {
     e.preventDefault();
     if (!selectedGroup || !bulkFiles.length) return;
@@ -1215,41 +1236,59 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                   </button>
 
                   {bulkPreviews.length > 0 && (
-                    <div className="smiles-admin-upload-previews">
-                      {bulkPreviews.map((previewUrl, idx) => (
-                        <div key={idx} className="smiles-admin-upload-preview-wrapper">
-                          <img src={previewUrl} alt="preview" />
-                          <div className="ui-form__group smiles-admin-upload-code">
-                            <label className="ui-form__label" htmlFor={`admin-reaction-name-${idx}`}>
-                              {t('admin.reactions.upload_name_label')} {idx + 1}
-                            </label>
-                            <input
-                              id={`admin-reaction-name-${idx}`}
-                              type="text"
-                              className="ui-form__control"
-                              value={bulkNames[bulkFiles[idx]?.name] || ''}
-                              onChange={(e) => {
-                                const fileName = bulkFiles[idx]?.name;
-                                if (fileName) {
-                                  setBulkNames((prev) => ({ ...prev, [fileName]: e.target.value }));
-                                }
-                              }}
-                              placeholder={t('admin.reactions.upload_name_placeholder')}
+                    <div className="smiles-admin-upload-selected">
+                      <h5 className="ui-subtitle smiles-admin-upload-selected-title">
+                        {t('admin.reactions.selected_title', { count: bulkFiles.length })}
+                      </h5>
+                      <div className="smiles-admin-upload-previews">
+                        {bulkPreviews.map((previewUrl, idx) => (
+                          <div key={idx} className="smiles-admin-upload-preview-wrapper">
+                            <TooltipTrigger content={t('admin.reactions.remove_file')}><button
+                              type="button"
+                              className="ui-btn ui-btn--danger ui-btn--icon smiles-admin-upload-remove"
+                              onClick={() => handleRemoveBulkFile(idx)}
                               disabled={busy}
-                            />
+                              aria-label={t('admin.reactions.remove_file')}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button></TooltipTrigger>
+                            <img src={previewUrl} alt="preview" />
+                            <div className="ui-form__group smiles-admin-upload-code">
+                              <label className="ui-form__label" htmlFor={`admin-reaction-name-${idx}`}>
+                                {t('admin.reactions.upload_name_label')} {idx + 1}
+                              </label>
+                              <input
+                                id={`admin-reaction-name-${idx}`}
+                                type="text"
+                                className="ui-form__control"
+                                value={bulkNames[bulkFiles[idx]?.name] || ''}
+                                onChange={(e) => {
+                                  const fileName = bulkFiles[idx]?.name;
+                                  if (fileName) {
+                                    setBulkNames((prev) => ({ ...prev, [fileName]: e.target.value }));
+                                  }
+                                }}
+                                placeholder={t('admin.reactions.upload_name_placeholder')}
+                                disabled={busy}
+                              />
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   )}
 
-                  <button
-                    type="submit"
-                    className="ui-btn ui-btn--primary"
-                    disabled={!bulkFiles.length || busy}
-                  >
-                    <span>{t('admin.reactions.upload_submit_btn')}</span>
-                  </button>
+                  {bulkFiles.length > 0 && (
+                    <div className="smiles-admin-upload-actions">
+                      <button
+                        type="submit"
+                        className="ui-btn ui-btn--primary"
+                        disabled={busy}
+                      >
+                        <span>{t('admin.reactions.upload_submit_btn')}</span>
+                      </button>
+                    </div>
+                  )}
                 </form>
               </div>
             </section>

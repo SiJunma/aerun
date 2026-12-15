@@ -419,6 +419,26 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
     setPendingCodes(newCodes);
   };
 
+  // Drop one picked file before it is staged: files, previews and
+  // codes are parallel arrays keyed by index / filename, so all three
+  // must shrink together or the surviving cards point at the wrong
+  // previews. The preview URL is revoked here — the unmount cleanup
+  // only revokes whatever is still in state.
+  const handleRemovePendingFile = (idx) => {
+    const fileName = pendingFiles[idx]?.name;
+    const previewUrl = pendingPreviews[idx];
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPendingFiles((prev) => prev.filter((_, i) => i !== idx));
+    setPendingPreviews((prev) => prev.filter((_, i) => i !== idx));
+    if (fileName) {
+      setPendingCodes((prev) => {
+        const next = { ...prev };
+        delete next[fileName];
+        return next;
+      });
+    }
+  };
+
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
     if (!selectedGroup || !pendingFiles.length || uploading) return;
@@ -803,26 +823,41 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
 
   return (
     <div className="ui-stack smiles-admin-tab">
-      <div className="ui-actions smiles-admin-header">
+      <div className="smiles-admin-tab-header">
         <div className="ui-stack ui-stack--xs">
           <h3 className="ui-title">{t('admin.smiles.title')}</h3>
           <span className="ui-muted">{t('admin.smiles.desc')}</span>
         </div>
-        <button
-          type="button"
-          className="ui-btn ui-btn--primary"
-          onClick={handleOpenCreateGroup}
-          disabled={busy}
-        >
-          <Plus size={16} aria-hidden="true" />
-          <span>{t('admin.smiles.create_group_btn')}</span>
-        </button>
-        <UnsavedChangesActions
-          count={pendingChanges}
-          onSave={handleSaveAll}
-          onDiscard={handleDiscardAll}
-          saving={busy}
-        />
+        <div className="ui-actions smiles-admin-tab-header-actions">
+          <div className="ui-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              onClick={handleOpenCreateGroup}
+              disabled={busy}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>{t('admin.smiles.create_group_btn')}</span>
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              onClick={openPackModal}
+              disabled={busy}
+            >
+              <PackagePlus size={15} aria-hidden="true" />
+              <span>{t('admin.smiles.import_pack_btn')}</span>
+            </button>
+          </div>
+          <div className="smiles-admin-tab-header-save">
+            <UnsavedChangesActions
+              count={pendingChanges}
+              onSave={handleSaveAll}
+              onDiscard={handleDiscardAll}
+              saving={busy}
+            />
+          </div>
+        </div>
       </div>
 
       {error && <div className="ui-notice ui-notice--danger">{error}</div>}
@@ -924,17 +959,6 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                     <h4 className="ui-subtitle">
                       {t('admin.smiles.upload_title')} — {selectedGroup.name}
                     </h4>
-                    <div className="ui-actions">
-                      <button
-                        type="button"
-                        className="ui-btn ui-btn--secondary ui-btn--sm"
-                        onClick={openPackModal}
-                        disabled={busy}
-                      >
-                        <PackagePlus size={15} aria-hidden="true" />
-                        <span>{t('admin.smiles.import_pack_btn')}</span>
-                      </button>
-                    </div>
                   </div>
                 </div>
                 <div className="ui-card__body">
@@ -959,41 +983,59 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                     </button>
 
                     {pendingPreviews.length > 0 && (
-                      <div className="smiles-admin-upload-previews">
-                        {pendingPreviews.map((previewUrl, idx) => (
-                          <div key={idx} className="smiles-admin-upload-preview-wrapper">
-                            <img src={previewUrl} alt="preview" />
-                            <div className="ui-form__group smiles-admin-upload-code">
-                              <label className="ui-form__label" htmlFor={`admin-smile-code-${idx}`}>
-                                {t('admin.smiles.code_label')} {idx + 1}
-                              </label>
-                              <input
-                                id={`admin-smile-code-${idx}`}
-                                type="text"
-                                className="ui-form__control"
-                                value={pendingCodes[pendingFiles[idx]?.name] || ''}
-                                onChange={(e) => {
-                                  const fileName = pendingFiles[idx]?.name;
-                                  if (fileName) {
-                                    setPendingCodes((prev) => ({ ...prev, [fileName]: e.target.value }));
-                                  }
-                                }}
-                                placeholder={t('admin.smiles.code_placeholder')}
+                      <div className="smiles-admin-upload-selected">
+                        <h5 className="ui-subtitle smiles-admin-upload-selected-title">
+                          {t('admin.smiles.selected_title', { count: pendingFiles.length })}
+                        </h5>
+                        <div className="smiles-admin-upload-previews">
+                          {pendingPreviews.map((previewUrl, idx) => (
+                            <div key={idx} className="smiles-admin-upload-preview-wrapper">
+                              <TooltipTrigger content={t('admin.smiles.remove_file')}><button
+                                type="button"
+                                className="ui-btn ui-btn--danger ui-btn--icon smiles-admin-upload-remove"
+                                onClick={() => handleRemovePendingFile(idx)}
                                 disabled={uploading}
-                              />
+                                aria-label={t('admin.smiles.remove_file')}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                              </button></TooltipTrigger>
+                              <img src={previewUrl} alt="preview" />
+                              <div className="ui-form__group smiles-admin-upload-code">
+                                <label className="ui-form__label" htmlFor={`admin-smile-code-${idx}`}>
+                                  {t('admin.smiles.code_label')} {idx + 1}
+                                </label>
+                                <input
+                                  id={`admin-smile-code-${idx}`}
+                                  type="text"
+                                  className="ui-form__control"
+                                  value={pendingCodes[pendingFiles[idx]?.name] || ''}
+                                  onChange={(e) => {
+                                    const fileName = pendingFiles[idx]?.name;
+                                    if (fileName) {
+                                      setPendingCodes((prev) => ({ ...prev, [fileName]: e.target.value }));
+                                    }
+                                  }}
+                                  placeholder={t('admin.smiles.code_placeholder')}
+                                  disabled={uploading}
+                                />
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
                     )}
 
-                    <button
-                      type="submit"
-                      className="ui-btn ui-btn--primary"
-                      disabled={!pendingFiles.length || uploading}
-                    >
-                      <span>{uploading ? t('admin.smiles.uploading') : t('admin.smiles.upload_submit_btn')}</span>
-                    </button>
+                    {pendingFiles.length > 0 && (
+                      <div className="smiles-admin-upload-actions">
+                        <button
+                          type="submit"
+                          className="ui-btn ui-btn--primary"
+                          disabled={uploading}
+                        >
+                          <span>{uploading ? t('admin.smiles.uploading') : t('admin.smiles.upload_submit_btn')}</span>
+                        </button>
+                      </div>
+                    )}
                   </form>
                 </div>
               </section>

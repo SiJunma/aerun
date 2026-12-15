@@ -12,6 +12,28 @@
   gap: 0.75rem;
 }
 
+/* Tab header: the title/description block spans the full row on its
+   own line; below it, the create/import group sits left and
+   Cancel/Save right, on one shared button row. */
+.smiles-admin-tab-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.smiles-admin-tab-header-save {
+  flex-shrink: 0;
+}
+
+/* The button row: groups at opposite ends. ui-actions wraps by
+   default; here the right group must stay on the same row. */
+.smiles-admin-tab-header-actions {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
 .smiles-admin-layout {
   display: grid;
   grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
@@ -22,6 +44,40 @@
 @media (max-width: 900px) {
   .smiles-admin-layout {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Mobile header only: on tablet widths the side-by-side button row
+   above still fits fine, so the full-width stacking waits for the
+   small breakpoint — title/desc full-width, then create/import
+   full-width, then the save group full-width below. */
+@media (max-width: 576px) {
+  .smiles-admin-tab-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .smiles-admin-tab-header-actions > .ui-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .smiles-admin-tab-header-actions > .ui-actions > button {
+    width: 100%;
+  }
+
+  .smiles-admin-tab-header-save {
+    width: 100%;
+  }
+
+  .smiles-admin-tab-header-save .ui-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .smiles-admin-tab-header-save .ui-btn {
+    flex: 1 1 0;
   }
 }
 
@@ -90,8 +146,39 @@
 .smiles-admin-upload-box {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 0.85rem;
+}
+
+/* Layout: pick button on its own row, then the selected-files
+   section (title + preview grid), then the submit row. The section
+   and the actions row both take a full-width line (flex-basis: 100%)
+   so the picked files no longer stretch one card — and the tall
+   empty card under it — across whatever row space is left. */
+.smiles-admin-upload-box .smiles-admin-upload-selected,
+.smiles-admin-upload-box .smiles-admin-upload-actions {
+  flex-basis: 100%;
+}
+
+.smiles-admin-upload-box .smiles-admin-upload-selected {
+  order: 1;
+}
+
+.smiles-admin-upload-box .smiles-admin-upload-actions {
+  order: 2;
+}
+
+.smiles-admin-upload-box > button {
+  order: 0;
+}
+
+.smiles-admin-upload-selected-title {
+  margin: 0 0 0.5rem;
+}
+
+.smiles-admin-upload-actions {
+  display: flex;
+  justify-content: flex-start;
 }
 
 .smiles-admin-upload-preview {
@@ -116,6 +203,13 @@
 .smiles-admin-upload-code {
   flex: 1 1 200px;
   min-width: 0;
+}
+
+/* Inside a preview card the stack is vertical, so the shared
+   200px flex-basis would become a 200px-tall block under the code
+   input (the card stretched tall with empty space). Size to content. */
+.smiles-admin-upload-preview-wrapper .smiles-admin-upload-code {
+  flex: 0 1 auto;
 }
 
 .smiles-admin-grid {
@@ -242,12 +336,17 @@
 /* Bulk upload previews */
 .smiles-admin-upload-previews {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  /* Fixed-size columns, not 1fr tracks: with auto-fill + 1fr a single
+     picked file stretched its card to the full row width (and the
+     square preview with it). auto-fit collapses the empty tracks,
+     so one file renders at the same card size as in a full row. */
+  grid-template-columns: repeat(auto-fit, minmax(140px, 180px));
   gap: 0.75rem;
   margin-top: 0.75rem;
 }
 
 .smiles-admin-upload-preview-wrapper {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -257,9 +356,20 @@
   background-color: var(--bg-color);
 }
 
+/* Remove this picked file before staging. Absolute in the card
+   corner so it never reflows the thumb/code stack below it. */
+.smiles-admin-upload-remove {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 1;
+}
+
 .smiles-admin-upload-preview-wrapper img {
   width: 100%;
-  aspect-ratio: 1;
+  /* Fixed height, not a 1:1 box off the card width: the preview is a
+     thumbnail of the small card, whatever the source aspect is. */
+  height: 72px;
   object-fit: contain;
   border-radius: 6px;
   background-color: var(--card-bg);
