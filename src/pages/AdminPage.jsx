@@ -3505,7 +3505,16 @@ const AdminPage = () => {
           {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
           {activeTab === 'profile-fields' && hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS) && <ProfileFieldsTab />}
           {activeTab === 'premoderation' && hasPermission(PERMISSIONS.MODERATE_CONTENT) && (
-            <PremoderationTab t={t} showToast={showToast} onCountChange={setPremoderationCount} />
+            <PremoderationTab
+              t={t}
+              showToast={showToast}
+              onCountChange={setPremoderationCount}
+              user={user}
+              profile={profile}
+              settings={settings}
+              hasPermission={hasPermission}
+              PERMISSIONS={PERMISSIONS}
+            />
           )}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
           {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (

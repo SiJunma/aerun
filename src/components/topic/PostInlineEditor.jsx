@@ -40,6 +40,10 @@ export const PostInlineEditor = ({
   isSaving = false,
   showToast,
   t,
+  // The Help/hotkeys button beside the mask picker. Topic pages keep it;
+  // compact surfaces (the premoderation queue editor) hide it — the
+  // keyboard shortcuts still work, only the door to the modal goes.
+  showHelpButton = true,
 }) => {
   const editorRef = useRef(null);
   const spoilersRef = useRef(null);
@@ -126,7 +130,8 @@ export const PostInlineEditor = ({
             </span>
           )}
 
-          <TooltipTrigger content={t('forum.hotkeys')}><Button
+          {showHelpButton && (
+            <TooltipTrigger content={t('forum.hotkeys')}><Button
  type="button"
  variant="ghost"
  size="sm"
@@ -134,8 +139,9 @@ export const PostInlineEditor = ({
  onClick={() => editorRef.current?.openHotkeysModal()}
  aria-label={t('forum.hotkeys')}
  leftIcon={<Keyboard size={16} />}>
-            {t('forum.help') || 'Help'}
-          </Button></TooltipTrigger>
+              {t('forum.help') || 'Help'}
+            </Button></TooltipTrigger>
+          )}
         </div>
 
         <RichEditor

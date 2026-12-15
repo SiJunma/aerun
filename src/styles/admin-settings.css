@@ -1156,6 +1156,16 @@
   flex-shrink: 0;
 }
 
+/* Sidebar counter (the premoderation badge): it renders inline inside
+   the nav-item label, right after the section title, so without a gap
+   the digits fuse with the title text ("Premoderation6"). The label is
+   the only place an inline badge flows in text — scope the air to the
+   sidebar nav item, never to the badge primitive itself. */
+.ui-nav-item .ui-badge.admin-badge {
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+
 /* ── Button deltas (was Bootstrap utility classes on RB buttons) ──────────── */
 
 .ui-btn.admin-btn--wide {

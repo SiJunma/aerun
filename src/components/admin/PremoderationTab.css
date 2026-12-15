@@ -1,7 +1,9 @@
 /* Premoderation queue tab (PLAN_Post_Premoderation.md §3/§4).
    .ui-* structure comes from the shared surfaces; only the queue's own
    layout lives here, on theme tokens. No Bootstrap, no inline styles,
-   no text below 14px. */
+   no text below 14px. The row footer reuses the topic post footer
+   (.post-footer/.footer-link in topic-view.css) verbatim, so this file
+   only carries the delta that puts it inside the queue card. */
 .admin-premoderation-tab {
   display: flex;
   flex-direction: column;
@@ -39,22 +41,143 @@
 }
 
 .admin-premoderation__group {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
 }
 
+/* Section bar: a filled strip of its own, clearly separated from the
+   topic bars and post cards below it. The block-bg wash plus the
+   primary-coloured title mark it as the top level of the grouping. */
 .admin-premoderation__group-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  background-color: var(--block-bg);
 }
 
 .admin-premoderation__group-title {
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+/* The one native checkbox with its visible label (group / topic / all):
+   the same row pattern as .admin-check in admin-settings.css, scoped
+   to this tab so the queue never inherits the forms' spacing. */
+.admin-premoderation__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 14px;
   color: var(--text-color);
+}
+
+.admin-premoderation__check .ui-form__check {
+  flex-shrink: 0;
+}
+
+/* Header checkboxes pin to the right edge of their bar; the page-level
+   "select all" keeps the same push in the card header toolbar. */
+.admin-premoderation__check--end,
+.admin-section__controls .admin-premoderation__check {
+  margin-left: auto;
+}
+
+/* Topic card: a spoiler card (.ui-card.ui-spoiler-card from ui.css)
+   whose body holds the topic's post cards — the posts read as inside
+   the topic frame, not after it. First topic of a section starts open,
+   the rest collapsed (rendered state, see PremoderationTab.jsx). */
+.admin-premoderation__topic-card {
+  margin-bottom: 1rem;
+  margin-left: 1rem;
+  border-left: 3px solid var(--primary-color);
+}
+
+.admin-premoderation__topic-card:last-child {
+  margin-bottom: 0;
+}
+
+.admin-premoderation__topic-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding-right: 0.75rem;
+  border-radius: var(--card-radius);
+}
+
+/* The spoiler header button (.ui-spoiler-card__header) shrunk to the
+   topic bar's own height. It keeps the full row width (the checkbox
+   sits after it, pushed right by its own auto margin), so the whole
+   title row toggles — but the row's right padding compensates for the
+   header's 1.5rem, and the fill stays transparent. */
+.admin-premoderation__topic-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+  border-radius: var(--card-radius);
+}
+
+.admin-premoderation__topic-toggle:hover {
+  background-color: var(--block-bg);
+}
+
+/* Open card: the header's bottom corners square off where the body
+   begins (the ui.css .is-open rule), and a content-sized bottom
+   margin keeps the checkbox label off the body's top edge. */
+.admin-premoderation__topic-card.is-open .admin-premoderation__topic-toggle {
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+
+.admin-premoderation__topic-card.is-open .admin-premoderation__topic-head {
+  border-bottom: 1px solid var(--border-color);
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+
+.admin-premoderation__topic-title-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+/* The chevron pins to the first line of a wrapping title instead of
+   floating mid-block; the badge baseline-aligns with that first line. */
+.admin-premoderation__topic-chevron {
+  flex-shrink: 0;
+  margin-top: 0.1em;
+}
+
+.admin-premoderation__topic-count {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.admin-premoderation__topic-body {
+  padding: 0.75rem;
+}
+
+/* Collapsed: the ui.css spoiler rule hides .ui-spoiler-card__body;
+   this body carries the queue's own class instead, so it owns the
+   same hide here. */
+.admin-premoderation__topic-card:not(.is-open) .admin-premoderation__topic-body {
+  display: none;
+}
+
+.admin-premoderation__topic-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary-color);
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .admin-premoderation__items {
@@ -63,46 +186,160 @@
   gap: 0.5rem;
 }
 
+/* Post tile inside the topic card: a filled plate instead of another
+   bordered card — the border of the topic frame stays the only outline,
+   the posts separate from it by the fill alone. Positioned so the
+   mobile rule below can lift the checkbox onto the corner. */
 .admin-premoderation__item {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--border-color);
+  border: 0;
   border-radius: 0.5rem;
-  background-color: var(--card-bg);
+  background-color: var(--block-bg);
+}
+
+.admin-premoderation__item-check {
+  margin-top: 0.15em;
+}
+
+/* Mobile: the checkbox leaves the flex row and sits on the tile's
+   top-left corner, so the content column gets the full tile width.
+   The head row keeps its clearance (see the chip rule there) — the
+   author line starts after the corner and the title may wrap under
+   the chip, never under the box. */
+@media (max-width: 768px) {
+  .admin-premoderation__item-check {
+    position: absolute;
+    top: 0.65rem;
+    left: 0.65rem;
+    margin-top: 0;
+    z-index: 2;
+  }
+
+  .admin-premoderation__item {
+    padding-left: 0.75rem;
+  }
+
+  .admin-premoderation__head {
+    padding-left: 1.9rem;
+  }
+
+  /* Topic header on narrow screens: the title wraps to as many lines
+     as it needs (its flex basis drops to the row's full width so the
+     badge and the title never squeeze each other, and the chevron
+     stays on the first line), and the select-topic checkbox moves
+     under the title to its own line instead of fighting the title
+     for the row's right edge. */
+  .admin-premoderation__topic-toggle {
+    flex-basis: 100%;
+  }
+
+  .admin-premoderation__topic-title {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .admin-premoderation__topic-head .admin-premoderation__check--end {
+    margin-left: 0;
+    padding: 0 0.75rem 0.5rem;
+  }
 }
 
 .admin-premoderation__main {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .admin-premoderation__head {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
   font-size: 14px;
 }
 
-.admin-premoderation__topic {
+/* Author line: the nickname owns its line and wraps anywhere, so a
+   long name never drags the timestamp and chip off the row. */
+.admin-premoderation__author-line {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.admin-premoderation__head-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.admin-premoderation__timestamp {
+  overflow-wrap: anywhere;
+}
+
+/* Character-count chip beside the timestamp (the topic card's
+   .post-char-chip paint, static here: no popover button in the queue). */
+.admin-premoderation__char-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background-color: var(--card-bg);
+  color: var(--secondary-color);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.admin-premoderation__meta-label {
   font-weight: 600;
-  color: var(--primary-color);
-  text-decoration: none;
+  color: var(--secondary-color);
 }
 
 .admin-premoderation__meta {
   color: var(--secondary-color);
 }
 
+/* BBCode-rendered body: the .post-content class ties the queue card to
+   the topic post typography (topic-view.css), but its 1.5rem side
+   padding belonged to the wide post card — here it pushed the text
+   right of the author line. Zeroed: the card's own padding is the
+   only inset. */
 .admin-premoderation__content {
   margin-top: 0.375rem;
+  margin-bottom: 0;
+  padding: 0;
   font-size: 14px;
   line-height: 1.5;
   color: var(--text-color);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.admin-premoderation__content-wrap {
+  position: relative;
+}
+
+/* The news-card fold: a long post clips at the fourth line boundary
+   (measured inline, so the cut lands on a line edge at any width) and
+   its tail dissolves into the tile fill. The gradient spans the last
+   line and a half of the visible block, fading to the tile's own
+   --block-bg, so it reads as the card surface in every theme. */
+.admin-premoderation__content.is-folded {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent 98%);
+}
+
+.admin-premoderation__content-toggle {
+  margin-top: 0.25rem;
+  font-weight: 600;
 }
 
 .admin-premoderation__reason {
@@ -114,13 +351,22 @@
   font-size: 14px;
 }
 
-.admin-premoderation__actions {
-  display: flex;
-  gap: 0.5rem;
-  flex-shrink: 0;
+.admin-premoderation__reason-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  width: auto;
 }
 
+/* The topic post footer verbatim (geometry, dashed rule, hover and the
+   mobile icon-only mode all live in topic-view.css); the delta here is
+   only the card-relative air: a top gap from the content and the
+   negative side margins that stretch the dashed rule edge to edge
+   under the card text, like the real post card. */
 .admin-premoderation__footer {
-  margin-top: 0.75rem;
-  font-size: 14px;
+  margin-top: 0.5rem;
+  margin-left: -1rem;
+  margin-right: -1rem;
+  margin-bottom: -0.75rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
 }
