@@ -45,6 +45,16 @@ body {
    --role-spectator: #4b5563;
    --role-banned: #111827;
    --block-bg: rgba(30, 41, 59, 0.03);
+   /* ── Search tokens ──────────────────────────────────────────── */
+   --search-highlight-bg: rgba(245, 158, 11, 0.25);
+   --search-highlight-color: inherit;
+   --search-chip-bg: var(--card-bg);
+   --search-chip-text: var(--text-color);
+   --search-chip-border: var(--border-color);
+   --search-chip-hover-bg: rgba(var(--primary-rgb), 0.08);
+   --search-topic-banner-bg: rgba(var(--primary-rgb), 0.06);
+   --search-topic-banner-border: rgba(var(--primary-rgb), 0.2);
+   --search-target-pulse-border: var(--link-color);
    /* Accent badge (unread counter etc.) — also the role badge's
       light/warning fallback (--badge-bg-rgb consumed by .role-badge in
       src/styles/ui.css). */
@@ -788,6 +798,16 @@ body {
    --role-spectator: #94a3b8;
    --role-banned: #f8fafc;
    --block-bg: rgba(255, 255, 255, 0.04);
+   /* ── Search tokens (dark) ─────────────────────────────────── */
+   --search-highlight-bg: rgba(245, 158, 11, 0.35);
+   --search-highlight-color: #fbbf24;
+   --search-chip-bg: rgba(255, 255, 255, 0.05);
+   --search-chip-text: var(--text-color);
+   --search-chip-border: rgba(255, 255, 255, 0.12);
+   --search-chip-hover-bg: rgba(255, 255, 255, 0.1);
+   --search-topic-banner-bg: rgba(var(--primary-rgb), 0.15);
+   --search-topic-banner-border: rgba(var(--primary-rgb), 0.35);
+   --search-target-pulse-border: var(--link-color);
    --badge-bg: #38bdf8;
    --badge-text: #0f172a;
    --topic-post-card-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
@@ -1018,6 +1038,16 @@ body {
    --role-spectator: #4b5563;
    --role-banned: #111827;
    --block-bg: rgba(30, 41, 59, 0.03);
+   /* ── Search tokens (light restates the body defaults) ─────── */
+   --search-highlight-bg: rgba(245, 158, 11, 0.25);
+   --search-highlight-color: inherit;
+   --search-chip-bg: var(--card-bg);
+   --search-chip-text: var(--text-color);
+   --search-chip-border: var(--border-color);
+   --search-chip-hover-bg: rgba(var(--primary-rgb), 0.08);
+   --search-topic-banner-bg: rgba(var(--primary-rgb), 0.06);
+   --search-topic-banner-border: rgba(var(--primary-rgb), 0.2);
+   --search-target-pulse-border: var(--link-color);
    --badge-bg: #0284c7;
    --badge-text: #ffffff;
    --badge-bg-rgb: 75, 85, 99;
@@ -1079,6 +1109,16 @@ body {
    --role-spectator: #4b5563;
    --role-banned: #1a150f;
    --block-bg: rgba(67, 52, 34, 0.03);
+   /* ── Search tokens (neutral) ──────────────────────────────── */
+   --search-highlight-bg: rgba(217, 119, 6, 0.22);
+   --search-highlight-color: inherit;
+   --search-chip-bg: var(--card-bg);
+   --search-chip-text: var(--text-color);
+   --search-chip-border: var(--border-color);
+   --search-chip-hover-bg: rgba(0, 0, 0, 0.05);
+   --search-topic-banner-bg: rgba(0, 0, 0, 0.04);
+   --search-topic-banner-border: var(--border-color);
+   --search-target-pulse-border: var(--secondary-color);
    --badge-bg: #b45309;
    --badge-text: #ffffff;
    --author-meta-color: #8c7a6b;
