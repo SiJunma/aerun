@@ -265,8 +265,20 @@ export const TopicPostCard = ({
     && Boolean(topic?.forbid_delete_posts)
     && !(isTopicAuthor && isOwnPost)
     && !isTopicStaff;
-  // Premoderation (§2): quoting — like voting and reacting — is unavailable
-  // on an unapproved post; the quote button below keys off canReply.
+
+  // Premoderation (§2/§4): the state rides on every post the reader may see.
+  // A pending post is badged for its author and actioned by staff; a
+  // rejected post shows the author the reason. Neither may be quoted,
+  // voted on or reacted to until approval — the server refuses (409), and
+  // the card hides those affordances up front. Declared before every
+  // consumer below: reading it earlier is a TDZ ReferenceError.
+  const moderationState = post.moderation_state || 'approved';
+  const isPendingApproval = moderationState === 'pending';
+  const isRejected = moderationState === 'rejected';
+  const isUnapproved = isPendingApproval || isRejected;
+  const canModeratePost = !!(user && hasPermission?.(PERMISSIONS.MODERATE_CONTENT));
+
+  // Quoting keys off the same gate as voting/reacting below.
   const canQuote = !isUnapproved;
 
   const canDelete = (!topicLocked || canModerateLocked)
@@ -277,18 +289,8 @@ export const TopicPostCard = ({
 
   const canEdit = canEditPost?.(post) && (!topicLocked || canModerateLocked);
 
-  // Reputation voting is gated on authentication and the USE_REPUTATION permission.
-  // Premoderation (§2/§4): the state rides on every post the reader may
-  // see. A pending post is badged for its author and actioned by staff;
-  // a rejected post shows the author the reason. Neither may be voted on
-  // or reacted to until approval — the server refuses (409), and the card
-  // hides those affordances up front.
-  const moderationState = post.moderation_state || 'approved';
-  const isPendingApproval = moderationState === 'pending';
-  const isRejected = moderationState === 'rejected';
-  const isUnapproved = isPendingApproval || isRejected;
-  const canModeratePost = !!(user && hasPermission?.(PERMISSIONS.MODERATE_CONTENT));
-
+  // Reputation voting is gated on authentication and the USE_REPUTATION
+  // permission (and, above, on approval state).
   const handleApprove = async () => {
     if (modBusy) return;
     setModBusy(true);
