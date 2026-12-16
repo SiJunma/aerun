@@ -705,6 +705,22 @@ export function reconcileDesignCacheFlags(cached, summary) {
   return changed ? reconciled : null;
 }
 
+// A cached copy written before the server enriched the assignment
+// (assigned_users) carries assignedUserIds with no display entries, and
+// the editor chips fall back to showing the raw uid. Such a copy is
+// stale by shape, not by age: the server always answers assigned_users
+// in the same order and length as assigned_user_ids (a missing account
+// keeps a placeholder entry), so any mismatch means refetch once and
+// overwrite — the next open is a plain cache hit again.
+function cachedAssignmentStale(cached) {
+  const ids = cached?.assignedUserIds;
+  if (!Array.isArray(ids) || ids.length === 0) return false;
+  const users = cached.assignedUsers;
+  return !Array.isArray(users)
+    || users.length !== ids.length
+    || users.some((u, i) => u?.id !== ids[i]);
+}
+
 // Load the FULL record for the edit modal: cached copy first, one
 // single-record GET on a miss, and the fetched record cached for the next
 // open in the same session. A caller that holds the fresh list summary
@@ -713,7 +729,7 @@ export function reconcileDesignCacheFlags(cached, summary) {
 // back) instead of being handed out stale. Returns { design, fromCache }.
 export async function loadDesignForEdit(kind, identifier, options = {}) {
   const cached = readDesignCache(kind, identifier, options);
-  if (cached) {
+  if (cached && !(kind !== 'default' && cachedAssignmentStale(cached))) {
     const reconciled = reconcileDesignCacheFlags(cached, options.summary);
     if (reconciled) {
       writeDesignCache(kind, identifier, reconciled, options);

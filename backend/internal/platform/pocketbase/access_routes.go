@@ -118,6 +118,7 @@ func profilePayload(e *core.RequestEvent, acc AccessContext) map[string]any {
 		payload["avatar_url"] = ""
 		payload["hero_url"] = ""
 		payload["settings"] = map[string]any{}
+		payload["has_assigned_designs"] = false
 		return payload
 	}
 
@@ -136,6 +137,9 @@ func profilePayload(e *core.RequestEvent, acc AccessContext) map[string]any {
 	payload["avatar_url"] = record.GetString("avatar_url")
 	payload["hero_url"] = record.GetString("hero_url")
 	payload["settings"] = settings
+	// Whether any design card is assigned to this account: the navbar
+	// shows the designer-hub link only then (see hasAssignedDesigns).
+	payload["has_assigned_designs"] = hasAssignedDesigns(e.App, record.Id)
 	// The account's own ban explanation rides ONLY its own /me, and only
 	// while the account is actually banned: the login interstitial (modal
 	// without the wall, /banned page behind it) names the reason and the

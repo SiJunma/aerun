@@ -177,6 +177,29 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	if second["id"] != "userplayer00001" || second["nickname"] != "PlayerOne" {
 		t.Fatalf("assigned_users[1] must carry the second assignee: %s", rootBody)
 	}
+	// The navbar's designer-hub link rides /me: true exactly for an
+	// account with an assigned card, false for root (none assigned to
+	// them) and for a guest.
+	for _, tc := range []struct {
+		name  string
+		token string
+		want  bool
+	}{
+		{"designer", designerToken, true},
+		{"second assignee", tokens["player"], true},
+		{"root", tokens["root"], false},
+		{"guest", "", false},
+	} {
+		_, meBody := getAerunAuthed(t, server.URL+"/api/aerun/me", tc.token)
+		var me map[string]any
+		if err := json.Unmarshal(meBody, &me); err != nil {
+			t.Fatal(err)
+		}
+		if me["has_assigned_designs"] != tc.want {
+			t.Fatalf("%s /me has_assigned_designs = %v, want %v: %s", tc.name, me["has_assigned_designs"], tc.want, meBody)
+		}
+	}
+
 	_, theirsBody := getAerunAuthed(t, server.URL+"/api/aerun/designs/"+theirsID, designerToken)
 	var theirs map[string]any
 	if err := json.Unmarshal(theirsBody, &theirs); err != nil {

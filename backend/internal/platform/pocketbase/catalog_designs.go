@@ -99,6 +99,28 @@ func isAssignedTo(r *core.Record, actorID string) bool {
 	return false
 }
 
+// hasAssignedDesigns reports whether any card lists the account. It
+// rides the caller's own /me payload so the navbar can offer the
+// designer hub (/themes) exactly to the accounts that have cards
+// there — the hub route alone is undiscoverable, and showing the
+// link to everyone would send ordinary members to an empty page.
+// The designs table is a handful of cards; a scan is the honest cost.
+func hasAssignedDesigns(app core.App, actorID string) bool {
+	if actorID == "" {
+		return false
+	}
+	records, err := app.FindAllRecords(designsCollectionName)
+	if err != nil {
+		return false
+	}
+	for _, r := range records {
+		if isAssignedTo(r, actorID) {
+			return true
+		}
+	}
+	return false
+}
+
 // designRecordPayloadForActor is the actor-aware twin of designRecordPayload
 // (Theme Sandbox S9, plan §2.4): an assigned account learns "this card is
 // mine" from `assigned_to_me`, never from a public payload carrying

@@ -24,7 +24,7 @@ import { fetchMyEconomy } from '../../api/economy';
 import { Coins } from 'lucide-react';
 
 const Navigation = () => {
-  const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
+  const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, hasAssignedDesigns, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
   const { t, lang } = useI18n();
   const { changeGuestTheme } = useTheme();
   const forumTitle = useForumTitle();
@@ -606,6 +606,11 @@ const Navigation = () => {
             {settings?.enableEconomy && settings?.economyCurrency?.enable_shop && (
               <Link to="/shop" data-nav="shop" onClick={() => setExpanded(false)} className="ui-nav-item">
                 {t('nav.shop')}
+              </Link>
+            )}
+            {user && hasAssignedDesigns && (
+              <Link to="/themes" data-nav="themes" onClick={() => setExpanded(false)} className="ui-nav-item">
+                {t('themes.title')}
               </Link>
             )}
             {isAdmin && (

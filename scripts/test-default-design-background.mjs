@@ -68,6 +68,10 @@ const singleRecords = {
     custom_footer_html: '<footer>F</footer>',
     forum_title: 'My Forum',
     favicon_url: '/api/files/designs/custom-1/icon.png',
+    assigned_user_ids: ['userdesigner001'],
+    assigned_users: [
+      { id: 'userdesigner001', nickname: 'DesignerOne', avatar_url: 'https://example.com/designer.png' },
+    ],
     overwrite_css: true,
     overwrite_header: true,
     overwrite_footer: false,
@@ -577,6 +581,32 @@ describe('edit-modal session cache (loadDesignForEdit)', () => {
     // reads the reconciled flags instead of resurrecting the stale ones.
     const bare = await loadDesignForEdit('custom', 'custom-1', { storage });
     assert.equal(bare.design.isActive, true, 'the write-back makes the reconcile stick');
+  });
+
+  // REGRESSION (stand, 2026-12-16): the card payload gained assigned_users
+  // (nickname/avatar per assignee), but a session cache written before that
+  // still held assignedUserIds with no display entries — the editor chips
+  // kept showing the raw uid after pull + backend/Vite restart, because
+  // sessionStorage survives both. A shape-stale copy must refetch once.
+  it('refetches a cached copy whose assignment has no display entries', async () => {
+    const storage = makeFakeStorage();
+    writeDesignCache('custom', 'custom-1', {
+      ...toDesign(singleRecords['/api/aerun/designs/custom-1']),
+      assignedUsers: [],
+    }, { storage });
+
+    sendApiCalls.length = 0;
+    const reopened = await loadDesignForEdit('custom', 'custom-1', { storage });
+    assert.equal(reopened.fromCache, false, 'the pre-assigned_users cache copy must not be handed out');
+    assert.deepEqual(sendApiCalls, ['/api/aerun/designs/custom-1']);
+    assert.equal(reopened.design.assignedUsers[0].nickname, 'DesignerOne');
+
+    // The refetched copy overwrote the cache: the next open is a hit.
+    sendApiCalls.length = 0;
+    const again = await loadDesignForEdit('custom', 'custom-1', { storage });
+    assert.equal(again.fromCache, true);
+    assert.equal(again.design.assignedUsers[0].nickname, 'DesignerOne');
+    assert.deepEqual(sendApiCalls, [], 'the healed cache must not refetch');
   });
 
   it('reconcileDesignCacheFlags returns null when the flags already agree', () => {

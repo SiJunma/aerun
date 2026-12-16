@@ -201,6 +201,10 @@ export const AuthProvider = ({ children }) => {
   // another session arrives here within the poll's interval, which the
   // profile alone cannot do.
   const [meRole, setMeRole] = useState('');
+  // Whether any design card is assigned to this account, from the same
+  // /me projection: the navbar offers the designer hub (/themes) only
+  // then — the route alone is undiscoverable for a hired designer.
+  const [hasAssignedDesigns, setHasAssignedDesigns] = useState(false);
   const [dmUnread, setDmUnread] = useState({ total: 0, conversations: {}, topics: 0 });
   const [activeDmConvId, setActiveDmConvId] = useState(null);
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
@@ -522,6 +526,7 @@ export const AuthProvider = ({ children }) => {
           if (me) {
             applyEffectivePermissions(rec.id, me.permissions || []);
             setMeRole(me.role || '');
+            setHasAssignedDesigns(me.has_assigned_designs === true);
           }
         } else {
           admitted = isAdmittedClient({ gate: boot });
@@ -603,6 +608,7 @@ export const AuthProvider = ({ children }) => {
       // projection as the signed-in user's own answer.
       applyEffectivePermissions(user?.uid || null, me.permissions || []);
       setMeRole(me.role || '');
+      setHasAssignedDesigns(me.has_assigned_designs === true);
     });
     return unsubscribe;
   }, [user?.uid, restored, gateMode, applyEffectivePermissions]);
@@ -1017,6 +1023,7 @@ export const AuthProvider = ({ children }) => {
     if (me) {
       applyEffectivePermissions(rec.id, me.permissions || []);
       setMeRole(me.role || '');
+      setHasAssignedDesigns(me.has_assigned_designs === true);
     }
     const boot = gateRef.current;
     const maintenanceOn = boot?.maintenanceMode ?? settingsRef.current?.maintenanceMode;
@@ -2187,6 +2194,7 @@ export const AuthProvider = ({ children }) => {
     user,
     profile,
     meRole,
+    hasAssignedDesigns,
     setProfile,
     authError,
     isRootAdmin,
@@ -2241,7 +2249,7 @@ export const AuthProvider = ({ children }) => {
     PERMISSIONS,
     DEFAULT_ROLES
   }), [
-    user, profile, meRole, authError, isRootAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
+    user, profile, meRole, hasAssignedDesigns, authError, isRootAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, loginWithProvider, loginWithTelegram, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,

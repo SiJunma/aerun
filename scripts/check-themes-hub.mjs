@@ -30,6 +30,7 @@ const themesPage = read('../src/pages/ThemesPage.jsx');
 const themesList = read('../src/components/themes/ThemesList.jsx');
 const themeCard = read('../src/components/themes/ThemeCard.jsx');
 const editor = read('../src/components/designs/DesignCardEditor.jsx');
+const navbar = read('../src/components/layout/Navbar.jsx');
 const sandboxHeader = read('../src/features/sandbox/components/SandboxHeader.jsx');
 const dictionary = read('../src/i18n/dictionary.js');
 
@@ -119,6 +120,16 @@ check(
   'empty assignment renders ForumEmptyState',
 );
 
+// 4b. Discoverability: the hub is linked from the navbar exactly for
+// accounts with an assigned card (the /me has_assigned_designs flag) —
+// a route nobody links to is a route the hired designer never finds.
+check(
+  authProvider.includes('has_assigned_designs')
+    && navbar.includes('hasAssignedDesigns')
+    && navbar.includes('to="/themes"'),
+  'navbar links /themes for accounts with assigned designs',
+);
+
 // 5. Sandbox return link for designers.
 check(
   sandboxHeader.includes('canGoThemes')
@@ -130,15 +141,15 @@ check(
 // 6. Dictionary keys in both languages.
 for (const key of [
   'back_to_themes:',
-  'title: "My themes"',
-  'empty_title: "No themes assigned yet"',
+  'title: "Designs"',
+  'empty_title: "No designs assigned yet"',
 ]) {
   check(dictionary.includes(key), `dictionary (en) has ${key}`);
 }
 for (const key of [
   'back_to_themes:',
-  'title: "Мои темы"',
-  'empty_title: "Темы ещё не назначены"',
+  'title: "Дизайны"',
+  'empty_title: "Дизайны ещё не назначены"',
 ]) {
   check(dictionary.includes(key), `dictionary (ru) has ${key}`);
 }
