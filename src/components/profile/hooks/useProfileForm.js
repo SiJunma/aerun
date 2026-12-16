@@ -195,9 +195,9 @@ export const useProfileForm = ({
   const [customFieldValues, setCustomFieldValues] = useState({});
   // Whether the projection for the CURRENT uid has settled (success or
   // failure). The Additional Fields nav item is data-gated on top of the
-  // permission tree: shown only once settled AND non-empty, so an account
-  // with nothing editable never gets an empty tab — and the item does not
-  // flicker out before the answer arrives.
+  // permission tree: rendered only once settled AND non-empty, so an account
+  // with nothing editable never gets the item at all (no render-then-remove
+  // flash while the projection is in flight) and never an empty tab.
   const [customFieldsLoaded, setCustomFieldsLoaded] = useState(false);
   const customFieldSeedRef = useRef({});
   const customFieldUidRef = useRef(null);
@@ -869,8 +869,8 @@ export const useProfileForm = ({
     saveSettingsTab,
     // Custom profile fields (§3.3/§5): the Additional Fields tab's editable
     // set, its values, dirty flag, per-field updater and standalone save.
-    // `customFieldsLoaded` settles with the projection; ProfilePage hides
-    // the tab while it is unset (no flicker) or once settled empty.
+    // `customFieldsLoaded` settles with the projection; ProfilePage renders
+    // the tab only once it is set AND the set is non-empty.
     customFieldDefs,
     customFieldValues,
     updateCustomFieldValue,

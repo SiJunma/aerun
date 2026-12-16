@@ -35,9 +35,10 @@ const ProfileAdditionalFieldsCard = ({ isOwn, formState }) => {
   };
 
   // Nothing editable for this actor (no definitions, none visible, none
-  // owner-editable): the tab item is hidden by ProfilePage once the
-  // projection settles, and until then this card renders nothing rather
-  // than an empty form whose Save can only answer "no changes".
+  // owner-editable): ProfilePage never renders the tab item until the
+  // projection settles non-empty, and this guard covers the bookmarked /
+  // in-flight window so no empty form (whose Save can only answer "no
+  // changes") ever paints.
   if (!Array.isArray(customFieldDefs) || customFieldDefs.length === 0) return null;
 
   return (

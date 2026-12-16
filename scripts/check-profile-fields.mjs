@@ -169,10 +169,10 @@ if (!postCard.includes('post-author__meta-row--custom-field')) {
   fail('TopicPostCard.jsx: custom rows must ride the post-author__meta-row base');
 }
 
-// The edit card renders nothing without an editable set: the tab item is
-// hidden by ProfilePage once the projection settles empty, and this guard
-// covers the in-flight/bookmarked window so no empty form (whose Save can
-// only answer "no changes") ever paints.
+// The edit card renders nothing without an editable set: ProfilePage never
+// renders the tab item until the projection settles non-empty, and this
+// guard covers the in-flight/bookmarked window so no empty form (whose
+// Save can only answer "no changes") ever paints.
 if (!/customFieldDefs\.length === 0\) return null/.test(additionalFieldsCard)) {
   fail('ProfileAdditionalFieldsCard.jsx: must render nothing when there is nothing editable');
 }

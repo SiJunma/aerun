@@ -97,15 +97,22 @@ if (!/customFieldDefs\.length === 0\) return null/.test(additionalFieldsCardSour
 }
 
 // Additional Fields is DATA-gated on top of the permission tree: the static
-// config above says who MAY open it; ProfilePage hides the item once the
-// projection settles empty, so an account with nothing editable never gets
-// an empty tab with a Save that can only answer "no changes".
+// config above says who MAY open it; ProfilePage renders the item ONLY once
+// the projection has settled non-empty, so an account with nothing editable
+// never gets the item at all (no render-then-remove flash while the
+// projection is in flight) and never an empty tab with a Save that can only
+// answer "no changes". The inverse gate (`!customFieldsLoaded || ...`) is
+// exactly the flash the owner reported: the item painted on open and
+// vanished a tick later whenever no fields were defined.
 const profilePageSource = read('../src/pages/ProfilePage.jsx');
 if (!profilePageSource.includes("item.path !== 'additional-fields'")) {
-  fail("ProfilePage must drop the additional-fields item once the projection settles empty");
+  fail("ProfilePage must drop the additional-fields item unless the projection settled non-empty");
 }
-if (!profilePageSource.includes('customFieldsLoaded')) {
-  fail('ProfilePage must gate the additional-fields item on the settled projection (customFieldsLoaded), not on a not-yet-loaded empty set');
+if (!profilePageSource.includes('formState.customFieldsLoaded && formState.customFieldDefs.length > 0')) {
+  fail('ProfilePage must render the additional-fields item only once settled non-empty (customFieldsLoaded && customFieldDefs.length > 0), never while the projection is still in flight');
+}
+if (profilePageSource.includes('!formState.customFieldsLoaded ||')) {
+  fail('ProfilePage must not show the additional-fields item while the projection is in flight (render-then-remove flash)');
 }
 
 // Ordinary viewer with no staff perms cannot enter staff edit mode

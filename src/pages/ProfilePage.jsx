@@ -99,13 +99,16 @@ const ProfilePage = () => {
   const navGroups = useMemo(() => {
     const tree = filterProfileNav(isOwn ? OWNER_PROFILE_NAV_GROUPS : STAFF_PROFILE_NAV_GROUPS, hasPermission, navCtx);
     // Additional Fields is a DATA-gated tab on top of the permission tree:
-    // once the projection has settled empty (the account has nothing this
-    // actor may edit — no fields defined, none visible, none editable),
-    // the item disappears instead of opening an empty form whose Save can
-    // only answer "no changes". While the projection is still in flight
-    // the item stays (no flicker); the card itself renders nothing empty
-    // in that window either (ProfileAdditionalFieldsCard).
-    const showAdditionalFields = !formState.customFieldsLoaded || formState.customFieldDefs.length > 0;
+    // the item renders ONLY once the projection has settled non-empty (the
+    // account has editable fields for this actor). Until then it is absent
+    // from the tree entirely — not rendered-then-removed — so a forum with
+    // no field definitions (the common case) never flashes the item while
+    // the projection is in flight. The price is the mirror flicker: the
+    // item appears shortly after open on the rare account that does have
+    // editable fields. A bookmarked ?tab=additional-fields resolves via
+    // resolveDashboardTab in the meantime (preview), and the card itself
+    // renders nothing empty either (ProfileAdditionalFieldsCard).
+    const showAdditionalFields = formState.customFieldsLoaded && formState.customFieldDefs.length > 0;
     if (showAdditionalFields) return tree;
     return tree
       .map((group) => ({
