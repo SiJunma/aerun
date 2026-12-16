@@ -265,7 +265,10 @@ func hiddenTopicGate(app core.App, acc AccessContext, viewerID string, topic *co
 // rejection moment there, and reading it as publication would move a
 // rejected-then-resubmitted post to where its rejection happened
 // instead of where its approval later lands it. Never-moderated rows
-// (moderated_at NULL) fall back to created, so ordinary topics sort
+// carry moderated_at as an EMPTY STRING, not NULL (PocketBase stores a
+// zero DateTime that way), so the CASE excludes ” too — without that
+// every approved post sorted by ” and the id tie-break alone decided
+// the feed order. Such rows fall back to created, so ordinary topics sort
 // exactly as before. The tie-break stays id ASC — the total order the
 // pagination math relies on (and the reason batch approval stamps a
 // strictly increasing moderated_at — see nextModeratedAt).
@@ -276,7 +279,7 @@ func hiddenTopicGate(app core.App, acc AccessContext, viewerID string, topic *co
 // column name (`QuoteColumnName`): a parenthesised fragment is
 // recognised as raw SQL and passed through, a bare CASE is backticked
 // into a nonexistent column named after the whole expression.
-const postPublishedExpr = "(CASE WHEN moderation_state = 'approved' AND moderated_at IS NOT NULL THEN moderated_at ELSE created END)"
+const postPublishedExpr = "(CASE WHEN moderation_state = 'approved' AND moderated_at IS NOT NULL AND moderated_at != '' THEN moderated_at ELSE created END)"
 
 // The DESC twin for the "last published post" lookups
 // (rebuildApprovedLastPost, rebuildTopicProjection) is passed at the

@@ -38,6 +38,23 @@ func enablePremoderation(t *testing.T, app *tests.TestApp) {
 	setPremoderationSetting(t, app, true)
 }
 
+// setCategorySpecialSettings opens the category's special-settings
+// spoiler to topic authors. require_post_approval is a SPECIAL
+// setting (owner ruling): premoderation is run by the administration,
+// so the author toggles it only where the category allows special
+// settings, and staff always can.
+func setCategorySpecialSettings(t *testing.T, app *tests.TestApp, catID string) {
+	t.Helper()
+	rec, err := app.FindRecordById(categoriesCollectionName, catID)
+	if err != nil || rec == nil {
+		t.Fatalf("category missing: %v", err)
+	}
+	rec.Set("show_special_settings", true)
+	if err := app.Save(rec); err != nil {
+		t.Fatalf("set category special settings: %v", err)
+	}
+}
+
 func setCategoryApproval(t *testing.T, app *tests.TestApp, catID string, on bool) {
 	t.Helper()
 	rec, err := app.FindRecordById(categoriesCollectionName, catID)
@@ -190,6 +207,7 @@ func TestPremoderationReplyVisibilityCountersNotifications(t *testing.T) {
 	defer server.Close()
 	catID := getGeneralCategoryID(t, app)
 	enablePremoderation(t, app)
+	setCategorySpecialSettings(t, app, catID)
 
 	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm-reply-topic", fmt.Sprintf(`{"category_id":%q,"title":"PM Topic","content":"opening"}`, catID))
 	if st != http.StatusCreated {
@@ -297,6 +315,7 @@ func TestPremoderationRejectResubmitAndStaffExempt(t *testing.T) {
 	defer server.Close()
 	catID := getGeneralCategoryID(t, app)
 	enablePremoderation(t, app)
+	setCategorySpecialSettings(t, app, catID)
 	setCategoryApproval(t, app, catID, true)
 
 	// Staff are exempt: the moderator's post in this category is approved.
@@ -461,6 +480,7 @@ func TestPremoderationTopicEditApprovalGuard(t *testing.T) {
 	defer server.Close()
 	catID := getGeneralCategoryID(t, app)
 	enablePremoderation(t, app)
+	setCategorySpecialSettings(t, app, catID)
 	setCategoryApproval(t, app, catID, true)
 
 	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm-edit-guard-topic", fmt.Sprintf(`{"category_id":%q,"title":"Guard Topic","content":"guard opener"}`, catID))

@@ -59,6 +59,7 @@ func TestEconomyPremoderationSeamStrandedSpecRetry(t *testing.T) {
 	enableEconomy(t, app, 0)
 	enablePremoderation(t, app)
 	catID := getGeneralCategoryID(t, app)
+	setCategorySpecialSettings(t, app, catID)
 
 	player, moderator, root := tokens["player"], tokens["moderator"], tokens["root"]
 	seamGrant(t, server.URL, root, fixPlayerID, 300, "seamr-seed")
@@ -171,6 +172,7 @@ func TestEconomyPremoderationSeamStartupSweep(t *testing.T) {
 	enableEconomy(t, app, 0)
 	enablePremoderation(t, app)
 	catID := getGeneralCategoryID(t, app)
+	setCategorySpecialSettings(t, app, catID)
 
 	player, moderator, root := tokens["player"], tokens["moderator"], tokens["root"]
 	seamGrant(t, server.URL, root, fixPlayerID, 300, "seams-seed")
@@ -245,6 +247,7 @@ func TestEconomyPremoderationSeamAccrual(t *testing.T) {
 	enableEconomy(t, app, 0)
 	enablePremoderation(t, app)
 	catID := getGeneralCategoryID(t, app)
+	setCategorySpecialSettings(t, app, catID)
 	setCategoryApproval(t, app, catID, true)
 	seedRule(t, app, "post_created",
 		map[string]any{"min_signs": 10},
@@ -371,6 +374,7 @@ func TestEconomyPremoderationSeamWidgetLifecycle(t *testing.T) {
 	enableEconomy(t, app, 0)
 	enablePremoderation(t, app)
 	catID := getGeneralCategoryID(t, app)
+	setCategorySpecialSettings(t, app, catID)
 
 	player, moderator, root, spectator := tokens["player"], tokens["moderator"], tokens["root"], tokens["spectator"]
 	seamGrant(t, server.URL, root, fixPlayerID, 300, "seam-seed")
@@ -510,6 +514,7 @@ func TestTopicListPaginationSkipsHiddenTopics(t *testing.T) {
 	tokens := seedIdentityFixtures(t, app)
 	enablePremoderation(t, app)
 	catID := getGeneralCategoryID(t, app)
+	setCategorySpecialSettings(t, app, catID)
 	setCategoryApproval(t, app, catID, true)
 
 	player, spectator, moderator := tokens["player"], tokens["spectator"], tokens["moderator"]

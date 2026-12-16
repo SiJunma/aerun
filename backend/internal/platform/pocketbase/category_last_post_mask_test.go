@@ -45,7 +45,29 @@ func seedLastPostTopic(t testing.TB, app *tests.TestApp, catID, authorID, charac
 	if err := app.Save(rec); err != nil {
 		t.Fatalf("failed to seed topic %s: %v", title, err)
 	}
+	// The category index only projects publicly visible topics, and
+	// visibility is decided by the opening post being approved
+	// (publiclyVisibleTopicsExpr) — a topic row alone is a hidden topic.
+	seedApprovedOpener(t, app, rec.Id, authorID)
 	return rec
+}
+
+// seedApprovedOpener writes the approved opening post that makes a
+// seeded topic publicly visible.
+func seedApprovedOpener(t testing.TB, app *tests.TestApp, topicID, authorID string) {
+	t.Helper()
+	col, err := app.FindCollectionByNameOrId(postsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := core.NewRecord(col)
+	post.Set("topic_id", topicID)
+	post.Set("author_id", authorID)
+	post.Set("content", "opening")
+	post.Set("moderation_state", moderationApproved)
+	if err := app.Save(post); err != nil {
+		t.Fatalf("failed to seed opener for topic %s: %v", topicID, err)
+	}
 }
 
 func TestCategoryIndexNamesTheMaskOfTheLastPost(t *testing.T) {
@@ -125,6 +147,7 @@ func TestCategoryIndexLastPostRefGuest(t *testing.T) {
 	if err := app.Save(topic); err != nil {
 		t.Fatalf("failed to seed topic: %v", err)
 	}
+	seedApprovedOpener(t, app, topic.Id, "")
 
 	projections, err := categoryForumProjections(app)
 	if err != nil {

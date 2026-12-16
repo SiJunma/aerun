@@ -394,7 +394,13 @@ func createPostHandler(e *core.RequestEvent) error {
 			// broken rule can never fail the reply. Inside the !pending
 			// guard (economy×premoderation seam): pending posts enqueue
 			// nothing; approval enqueues exactly once.
-			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
+			// Guests have no account: e.Auth is nil and the economy
+			// side effects key on an empty author id, like notifications.
+			var economyActorID string
+			if e.Auth != nil {
+				economyActorID = e.Auth.Id
+			}
+			enqueuePostCreatedSideEffects(txApp, post, topic, economyActorID)
 
 			// Notifications are a CONSEQUENCE of the post, written in the same
 			// transaction: topic subscribers, quoted authors and mentions. A
