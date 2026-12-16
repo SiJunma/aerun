@@ -20,7 +20,7 @@ const (
 	categoriesCollectionName = "categories"
 	topicsCollectionName     = "topics"
 	postsCollectionName      = "posts"
-	maxTopicBodyBytes        = 128 * 1024
+	maxTopicBodyBytes        = 256 * 1024 // 65536-rune content, Cyrillic-safe; see maxPostContentBodyBytes
 )
 
 type createTopicForm struct {

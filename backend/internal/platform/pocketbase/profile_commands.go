@@ -52,7 +52,10 @@ import (
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
-const profileBodyBytes = 32 * 1024
+// profileBodyBytes caps a profile save body. The bio column allows 65536
+// characters; a Cyrillic bio alone is up to 128 KiB of UTF-8, so the body
+// cap must clear that plus the remaining fields and JSON overhead.
+const profileBodyBytes = 256 * 1024
 
 // profileForm carries the writable profile columns. Every field is a POINTER so
 // "absent" and "cleared to empty" are distinguishable: sending only `bio` must

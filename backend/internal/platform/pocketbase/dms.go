@@ -20,7 +20,7 @@ const (
 	dmConversationsCollectionName = "dm_conversations"
 	dmMembersCollectionName       = "dm_members"
 	dmMessagesCollectionName      = "dm_messages"
-	maxDMBodyBytes                = 128 * 1024
+	maxDMBodyBytes                = 256 * 1024 // 65536-rune content, Cyrillic-safe; see maxPostContentBodyBytes
 )
 
 // THE TWO FOLDERS of the direct-message list (owner's model, 2026-10-19).

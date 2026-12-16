@@ -14,6 +14,12 @@ import (
 
 const designsCollectionName = "designs"
 
+// designBodyBytes caps a design create/update request body: css and js may
+// each be 512 KiB (the column cap) and header_html/custom_footer_html
+// 256 KiB each, so the body ceiling must exceed their sum plus JSON
+// overhead. It matches the idempotency middleware cap.
+const designBodyBytes = 2 * 1024 * 1024
+
 // overwriteFieldNames is the one toggle per value that can fall back to
 // surface 1 (PLAN_DESIGNS_TAB_SURFACES.md §3.4), shared by custom and
 // default design cards. There is deliberately no toggle for the background:
@@ -272,7 +278,7 @@ func createDesignHandler(e *core.RequestEvent) error {
 		return err
 	}
 
-	raw, err := readBodyLimited(e, 512*1024)
+	raw, err := readBodyLimited(e, designBodyBytes)
 	if err != nil {
 		return err
 	}
@@ -372,7 +378,7 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		return validationError("design id is required")
 	}
 
-	raw, err := readBodyLimited(e, 512*1024)
+	raw, err := readBodyLimited(e, designBodyBytes)
 	if err != nil {
 		return err
 	}
