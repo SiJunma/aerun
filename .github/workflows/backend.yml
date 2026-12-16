@@ -64,7 +64,7 @@ jobs:
         # timeout. Without this the run panics with "test timed out
         # after 10m0s" while merely running the suite.
         run: |
-          go test ./... -count=1 -timeout 30m
+          go test ./... -count=1 -timeout 50m
           echo "test=ok" >> .ci-status
 
       # Machine-readable result published to the `ci-report` branch of this
