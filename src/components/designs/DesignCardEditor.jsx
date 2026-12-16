@@ -21,6 +21,7 @@ import {
   loadDesignForEdit,
 } from '../../api/designs';
 import { getGlobalSettings } from '../../api/admin';
+import { sendApi } from '../../api/pocketbase';
 import { validateCode } from '../admin/codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
@@ -353,6 +354,7 @@ useEffect(() => {
         return;
       }
       setForm(formFromCard(design));
+      // Fetch user details for assigned users      const assignedIds = design.assignedUserIds || [];      if (assignedIds.length > 0) {        Promise.all(          assignedIds.map((id) =>            sendApi(`/api/aerun/users/${id}`).catch(() => null)          )        ).then((users) => {          const validUsers = users.filter((u) => u && u.nickname);          if (validUsers.length > 0) {            setForm((prev) => ({              ...prev,              assignedUsers: validUsers.map((u) => ({                id: u.id,                nickname: u.nickname,                avatar_url: u.avatar_url || "",              })),            }));          }        });      }
     })
     .catch((err) => {
       console.error(err);
@@ -1064,9 +1066,6 @@ return (
     <section className="designs-detail-section" aria-label={t('admin.designs.assigned_designer')}>
       <h5 className="designs-detail-section__title">{t('admin.designs.assigned_designer')}</h5>
       <div className="ui-form__group">
-        <label className="ui-form__label" htmlFor="design-assigned-user">
-          {t('admin.designs.assigned_designer')}
-        </label>
         <UserMultiSelect
           inputId="design-assigned-user"
           placeholder={t('admin.designs.assigned_designer_placeholder')}

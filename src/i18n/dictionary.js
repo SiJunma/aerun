@@ -1523,16 +1523,16 @@ export const translations = {
         push: "Web Push",
         designs: "Appearance",
         designs_defaults: "Defaults",
-        designs_custom: "Custom",
-        designs_builtin: "Built-in",
+        designs_custom: "Custom Designs",
+        designs_builtin: "Built-in Designs",
         designs_assets: "Assets",
         // Hyphenated aliases: AdminPage builds the title/breadcrumb key
         // dynamically as `admin.tabs.${activeTab}`, and the tab ids are
         // hyphenated (designs-defaults etc.). The nav configs use the
         // underscore keys above, so both spellings must exist.
         "designs-defaults": "Defaults",
-        "designs-custom": "Custom",
-        "designs-builtin": "Built-in",
+        "designs-custom": "Custom Designs",
+        "designs-builtin": "Built-in Designs",
         "designs-assets": "Assets",
         users: "Users",
         roles: "Roles",
@@ -5121,16 +5121,16 @@ export const translations = {
         push: "Web Push",
         designs: "Оформление",
         designs_defaults: "По умолчанию",
-        designs_custom: "Свои",
-        designs_builtin: "Встроенные",
+        designs_custom: "Свои дизайны",
+        designs_builtin: "Встроенные дизайны",
         designs_assets: "Ассеты",
         // Hyphenated aliases: AdminPage builds the title/breadcrumb key
         // dynamically as `admin.tabs.${activeTab}`, and the tab ids are
         // hyphenated (designs-defaults etc.). The nav configs use the
         // underscore keys above, so both spellings must exist.
         "designs-defaults": "По умолчанию",
-        "designs-custom": "Свои",
-        "designs-builtin": "Встроенные",
+        "designs-custom": "Свои дизайны",
+        "designs-builtin": "Встроенные дизайны",
         "designs-assets": "Ассеты",
         users: "Пользователи",
         roles: "Роли",

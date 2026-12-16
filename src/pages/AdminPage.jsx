@@ -3944,7 +3944,7 @@ const AdminPage = () => {
                         </div>
                         <div className="admin-perm-overrides__roles">
                           {displayRoles.map(role => (
-                            <label className="admin-check" htmlFor={`cat-perm-${permKey}-${role.id}`}>
+                            <label key={role.id} className="admin-check" htmlFor={`cat-perm-${permKey}-${role.id}`}>
                               <input
                                 type="checkbox"
                                 id={`cat-perm-${permKey}-${role.id}`}
