@@ -31,6 +31,7 @@ const themesList = read('../src/components/themes/ThemesList.jsx');
 const themeCard = read('../src/components/themes/ThemeCard.jsx');
 const editor = read('../src/components/designs/DesignCardEditor.jsx');
 const navbar = read('../src/components/layout/Navbar.jsx');
+const authResources = read('../src/api/auth-resources.js');
 const sandboxHeader = read('../src/features/sandbox/components/SandboxHeader.jsx');
 const dictionary = read('../src/i18n/dictionary.js');
 
@@ -128,6 +129,13 @@ check(
     && navbar.includes('hasAssignedDesigns')
     && navbar.includes('to="/themes"'),
   'navbar links /themes for accounts with assigned designs',
+);
+// On an open forum the navbar flag arrives ONLY through the /me poll
+// projection in auth-resources; if the projection drops the field, the
+// link silently never appears (the 2026-12-16 stand report).
+check(
+  authResources.includes('has_assigned_designs: me?.has_assigned_designs === true'),
+  '/me poll projection carries has_assigned_designs to the navbar',
 );
 
 // 5. Sandbox return link for designers.
