@@ -16,6 +16,7 @@ import { resolveField } from '../../utils/text';
 import ProfileFieldValue from '../common/ProfileFieldValue';
 import CurrencyAmount from '../common/CurrencyAmount';
 import EconomyWidget from './EconomyWidget';
+import ForumModal from '../common/ForumModal';
 
 /**
  * TopicPostCard: semantic DOM per SPEC_forum-topic-view-theme-dom.md.
@@ -945,32 +946,58 @@ export const TopicPostCard = ({
             </footer>
           )}
 
-          {/* Reject reason form (§4): opened from the footer Reject
-              link-button; a dashed-ruled row under the footer, same
-              chrome as the footer itself. */}
-          {isPendingApproval && canModeratePost && modReasonOpen && (
-            <div className="post-moderation-panel__reason post-moderation-reason-form">
-              <label className="ui-label" htmlFor={`mod-reason-${post.id}`}>
-                {t('forum.premoderation.reason_label')}
-              </label>
-              <input
-                id={`mod-reason-${post.id}`}
-                className="ui-input"
-                type="text"
-                value={modReason}
-                maxLength={512}
-                onChange={(e) => setModReason(e.target.value)}
-                placeholder={t('forum.premoderation.reason_placeholder')}
-              />
-              <button
-                type="button"
-                className="ui-btn ui-btn--danger ui-btn--sm"
-                disabled={modBusy}
-                onClick={handleReject}
+          {/* Reject reason (§4): opened from the footer Reject link-button
+              as a modal (owner: the form must not appear inside the post) —
+              standard ForumModal chrome, ui-form field, footer standard
+              (Cancel = outline-secondary, destructive = danger-solid). */}
+          {isPendingApproval && canModeratePost && (
+            <ForumModal
+              show={modReasonOpen}
+              onHide={() => { if (!modBusy) { setModReasonOpen(false); setModReason(''); } }}
+              title={t('forum.premoderation.reject')}
+              size="md"
+              footer={(
+                <>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--outline-secondary"
+                    disabled={modBusy}
+                    onClick={() => { setModReasonOpen(false); setModReason(''); }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--danger-solid"
+                    disabled={modBusy}
+                    onClick={handleReject}
+                  >
+                    {t('forum.premoderation.reject_confirm')}
+                  </button>
+                </>
+              )}
+            >
+              <form
+                className="ui-form"
+                onSubmit={(e) => { e.preventDefault(); handleReject(); }}
               >
-                {t('forum.premoderation.reject_confirm')}
-              </button>
-            </div>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor={`mod-reason-${post.id}`}>
+                    {t('forum.premoderation.reason_label')}
+                  </label>
+                  <input
+                    id={`mod-reason-${post.id}`}
+                    className="ui-form__control"
+                    type="text"
+                    value={modReason}
+                    maxLength={512}
+                    onChange={(e) => setModReason(e.target.value)}
+                    placeholder={t('forum.premoderation.reason_placeholder')}
+                    autoFocus
+                  />
+                </div>
+              </form>
+            </ForumModal>
           )}
         </div>
       </div>

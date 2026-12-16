@@ -677,11 +677,27 @@ button.ui-btn.footer-link {
   opacity: 1;
 }
 
+/* Search-in-topic (left) and Subscribe (right) share ONE row; the
+   pagination below keeps its own centered line. The old
+   #topic-actions-bottom margin-bottom belonged to the stacked layout. */
 .topic-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--topic-actions-row-gap);
   margin-top: var(--topic-actions-row-margin-top);
   margin-bottom: var(--topic-actions-row-margin-bottom);
   padding-left: var(--topic-actions-row-padding-x);
   padding-right: var(--topic-actions-row-padding-x);
+}
+
+.topic-actions-row #topic-actions-bottom {
+  margin-bottom: 0;
+}
+
+.topic-actions-row #topic-pagination-bottom {
+  flex: 1 1 100%;
 }
 
 /* Topic follow/search actions ride the shared .ui-btn base; this delta
@@ -1948,34 +1964,6 @@ button.ui-btn.footer-link {
 button.ui-btn.footer-link:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-/* Reject-reason row: under the footer, dashed-ruled like the footer
-   itself. */
-.post-moderation-reason-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-top: 1px dashed var(--topic-post-footer-border);
-  font-size: 14px;
-}
-
-.post-moderation-panel__reason {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  width: 100%;
-  font-size: 14px;
-}
-
-@media (max-width: 767.98px) {
-  .post-moderation-reason-form {
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
 }
 
 .topic-reply__input {

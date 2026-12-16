@@ -330,7 +330,8 @@ export default function BackupsTab({ subTab = null }) {
 
   const lastRunFailed = settings?.last_run_status === 'failed' && !!settings?.last_run_error;
 
-  // Third-level tab (phase 6): ?tab=backups&sub=cloud renders the
+  // Cloud is its own second-level section now (?tab=backups-cloud):
+  // AdminPage hands it over as subTab='cloud' and this renders the
   // offsite destinations instead of the local catalog.
   if (subTab === 'cloud') {
     return <BackupCloudTab />;

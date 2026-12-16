@@ -122,7 +122,7 @@ const BackupCloudOAuthPage = () => {
           <p className="confirm-result__text">
             {t('admin.backups.cloud_oauth_success_text')}
           </p>
-          <Link to="/admin?tab=backups&sub=cloud" className="ui-btn ui-btn--primary ui-btn--block">
+          <Link to="/admin?tab=backups-cloud" className="ui-btn ui-btn--primary ui-btn--block">
             <CloudUpload size={18} aria-hidden="true" />
             <span>{t('admin.backups.cloud_oauth_back_to_admin')}</span>
             <ArrowRight size={18} aria-hidden="true" />
@@ -142,7 +142,7 @@ const BackupCloudOAuthPage = () => {
             {error}
           </div>
           <div className="confirm-actions">
-            <Link to="/admin?tab=backups&sub=cloud" className="ui-btn ui-btn--primary ui-btn--block">
+            <Link to="/admin?tab=backups-cloud" className="ui-btn ui-btn--primary ui-btn--block">
               <span>{t('admin.backups.cloud_oauth_back_to_admin')}</span>
             </Link>
             <Link to="/" className="ui-btn ui-btn--outline-secondary ui-btn--block">

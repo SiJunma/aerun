@@ -80,8 +80,10 @@ assert.match(providerButtons, /<TooltipTrigger key=\{provider\.id\} content=\{la
   'provider list keys must be on the returned TooltipTrigger, not the nested button');
 
 // ── Admin: providers tab exists, google card has exactly one home ──────────
-assert.match(nav, /sub: 'providers'/, 'navigation must offer the providers sub-tab');
-assert.match(adminPage, /activeSubTab === 'providers'/, 'AdminPage must render the providers tab');
+// Two levels only (owner, 2026-12-15): the providers page is its own
+// second-level section now, not a third-level sub-tab of Settings.
+assert.match(nav, /path: 'settings-providers'/, 'navigation must offer the providers section');
+assert.match(adminPage, /activeTab === 'settings-providers'/, 'AdminPage must render the providers section');
 assert.ok(!/google-oauth|Google OAuth2 Sign-In|google_client_id/.test(secretsSettings),
   'the secrets tab must no longer carry a Google OAuth card');
 assert.match(providersSettings, /entry\.fields\.map/, 'provider cards must render fields from the server catalog');

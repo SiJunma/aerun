@@ -13,6 +13,7 @@ import BBCode from '../common/BBCode';
 import { TooltipTrigger } from '../common/Tooltip';
 import { PostInlineEditor } from '../topic/PostInlineEditor';
 import ForumPagination from '../common/ForumPagination';
+import ForumModal from '../common/ForumModal';
 import './PremoderationTab.css';
 
 // Visible lines of a long post before the "show full content" fold. The
@@ -497,35 +498,56 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
           ) : (
             <CollapsiblePostContent post={post} authorId={authorId} t={t} />
           )}
-          {rejectFor === post.id && !isEditing && (
-            <form
-              className="admin-premoderation__reason"
-              onSubmit={(e) => { e.preventDefault(); runReject(post.id); }}
+          {/* Reject reason lives in a modal (owner: the form must not appear
+              inside the post/queue row) — standard ForumModal chrome. */}
+          {!isEditing && (
+            <ForumModal
+              show={rejectFor === post.id}
+              onHide={() => { if (!busy) { setRejectFor(null); setReason(''); } }}
+              title={t('admin.premoderation.reject')}
+              size="md"
+              footer={(
+                <>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--outline-secondary"
+                    disabled={busy}
+                    onClick={() => { setRejectFor(null); setReason(''); }}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--danger-solid"
+                    disabled={busy}
+                    onClick={() => runReject(post.id)}
+                  >
+                    {t('admin.premoderation.reject_confirm')}
+                  </button>
+                </>
+              )}
             >
-              <label className="ui-form__label" htmlFor={`pm-reason-${post.id}`}>
-                {t('admin.premoderation.reason_label')}
-              </label>
-              <input
-                id={`pm-reason-${post.id}`}
-                className="ui-form__control admin-premoderation__reason-input"
-                type="text"
-                value={reason}
-                maxLength={512}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder={t('admin.premoderation.reason_placeholder')}
-              />
-              <button type="submit" className="ui-btn ui-btn--danger ui-btn--sm" disabled={busy}>
-                {t('admin.premoderation.reject_confirm')}
-              </button>
-              <button
-                type="button"
-                className="ui-btn ui-btn--outline-secondary ui-btn--sm"
-                disabled={busy}
-                onClick={() => { setRejectFor(null); setReason(''); }}
+              <form
+                className="ui-form"
+                onSubmit={(e) => { e.preventDefault(); runReject(post.id); }}
               >
-                {t('common.cancel')}
-              </button>
-            </form>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor={`pm-reason-${post.id}`}>
+                    {t('admin.premoderation.reason_label')}
+                  </label>
+                  <input
+                    id={`pm-reason-${post.id}`}
+                    className="ui-form__control"
+                    type="text"
+                    value={reason}
+                    maxLength={512}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder={t('admin.premoderation.reason_placeholder')}
+                    autoFocus
+                  />
+                </div>
+              </form>
+            </ForumModal>
           )}
           {!isEditing && (
             <footer className="post-footer admin-premoderation__footer">
@@ -544,7 +566,7 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
                   type="button"
                   className="ui-btn footer-link footer-link--reject footer-link--icon"
                   disabled={busy}
-                  onClick={() => { setRejectFor(rejectFor === post.id ? null : post.id); setReason(''); }}
+                  onClick={() => { setRejectFor(post.id); setReason(''); }}
                 >
                   <ShieldX size={16} />
                   <span className="footer-link__label">{t('forum.premoderation.reject')}</span>

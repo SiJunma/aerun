@@ -51,6 +51,7 @@ import {
   filterNavByPermissions,
   findGroupForTab,
   collectVisibleTabPaths,
+  findLegacySubTabPath,
 } from '../src/config/adminNavigation.js';
 import { PERMISSIONS } from '../src/constants/permissions.js';
 import { translations } from '../src/i18n/dictionary.js';
@@ -63,7 +64,7 @@ const adminPageSource = read('../src/pages/AdminPage.jsx');
 const failures = [];
 const fail = (message) => failures.push(message);
 
-const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'economy'];
+const TABS = ['settings-features', 'settings-security', 'settings-secrets', 'settings-email', 'settings-gate-pages', 'settings-providers', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles-reactions', 'smiles-stickers', 'visits', 'backups-local', 'backups-cloud', 'audit', 'economy-currency', 'economy-shop', 'economy-items', 'economy-rules', 'economy-awards', 'economy-requests', 'economy-ledger'];
 const allPaths = collectVisibleTabPaths(ADMIN_NAV_GROUPS);
 
 // -- 1. Every permission named by the tree really exists ---------------------
@@ -83,30 +84,43 @@ for (const group of ADMIN_NAV_GROUPS) {
         );
       }
     }
-    // A third-level tab is filtered by its own rights, so its permissions
-    // need the same existence check as a section's.
-    for (const child of item.children || []) {
-      for (const permission of child.anyOf || []) {
-        if (!knownPermissions.has(permission)) {
-          fail(
-            `the "${child.id}" sub-tab names the permission "${permission}", which does not exist ` +
-            'in src/constants/permissions.js - nobody could ever open it'
-          );
-        }
-      }
-    }
   }
 }
 
-// A `?sub=` value must mean one child per section: two children sharing a
-// sub would make the URL ambiguous.
+// Two levels only (owner, 2026-12-15): no section may carry children — the
+// flattened sub-pages are ordinary sections of their parent group, and a
+// third level sneaking back in would be dead in the sidebar (which renders
+// groups and sections only). A legacySub must also resolve under exactly
+// one parent prefix, or the `?tab=<parent>&sub=<sub>` redirect is ambiguous.
 for (const group of ADMIN_NAV_GROUPS) {
   for (const item of group.children) {
-    const subs = (item.children || []).map((child) => child.sub);
-    if (new Set(subs).size !== subs.length) {
-      fail(`the "${item.id}" section names the same ?sub= value twice`);
+    if (item.children && item.children.length > 0) {
+      fail(`the "${item.id}" section carries third-level children - the admin navigation is two levels only`);
     }
   }
+}
+const legacySubs = ADMIN_NAV_GROUPS.flatMap((g) => g.children).filter((i) => i.legacySub);
+for (const item of legacySubs) {
+  // Every `-` boundary is a candidate parent: usually the legacySub is the
+  // path's suffix (`economy-ledger` → parent `economy`), but the stickers
+  // page was `?tab=smiles&sub=smiles` → `smiles-stickers`, where the parent
+  // and the sub share the word and the sub is NOT the suffix.
+  const candidates = [];
+  for (let i = item.path.indexOf('-'); i !== -1; i = item.path.indexOf('-', i + 1)) {
+    candidates.push(item.path.slice(0, i));
+  }
+  if (!candidates.some((parent) => findLegacySubTabPath(ADMIN_NAV_GROUPS, parent, item.legacySub) === item.path)) {
+    fail(`the "${item.id}" section's legacySub "${item.legacySub}" does not resolve from its parent prefix`);
+  }
+}
+if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'economy', 'ledger') !== 'economy-ledger') {
+  fail('a legacy ?tab=economy&sub=ledger must resolve to economy-ledger');
+}
+if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'settings', 'providers') !== 'settings-providers') {
+  fail('a legacy ?tab=settings&sub=providers must resolve to settings-providers');
+}
+if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'economy', 'nope') !== null) {
+  fail('an unknown legacy sub must not resolve to a section');
 }
 
 // -- 2. The filter hides forbidden sections AND the groups left empty --------
@@ -136,34 +150,27 @@ if (collectVisibleTabPaths(onlyCategories).join() !== 'categories') {
   fail('a viewer who may only manage categories must see exactly the categories section');
 }
 
-// A third-level tab is filtered by its own rights, independently of its
-// section: a viewer who may manage reactions but not the forum sees the
-// smiles section with only the Reactions child, and vice versa.
-const onlyReactions = filterNavByPermissions(
-  ADMIN_NAV_GROUPS,
-  (permission) => permission === PERMISSIONS.MANAGE_REACTIONS
+// The flattened sections keep their own rights, independently: a viewer
+// who may manage reactions but not the forum sees only the Reactions
+// section, and vice versa. (They used to be children of one 'smiles'
+// section; now each is a section of its own.)
+const onlyReactionsPaths = collectVisibleTabPaths(
+  filterNavByPermissions(ADMIN_NAV_GROUPS, (permission) => permission === PERMISSIONS.MANAGE_REACTIONS)
 );
-const smilesOnlyReactions = onlyReactions
-  .flatMap((g) => g.children)
-  .find((item) => item.path === 'smiles');
-if (!smilesOnlyReactions || smilesOnlyReactions.children?.map((c) => c.sub).join() !== 'reactions') {
-  fail('a viewer who may only manage reactions must see the smiles section with only the Reactions sub-tab');
+if (!onlyReactionsPaths.includes('smiles-reactions') || onlyReactionsPaths.includes('smiles-stickers')) {
+  fail('a viewer who may only manage reactions must see smiles-reactions and not smiles-stickers');
 }
 const onlyForum = filterNavByPermissions(
   ADMIN_NAV_GROUPS,
   (permission) => permission === PERMISSIONS.MANAGE_FORUM
 );
-const smilesOnlyForum = onlyForum
-  .flatMap((g) => g.children)
-  .find((item) => item.path === 'smiles');
-if (!smilesOnlyForum || smilesOnlyForum.children?.map((c) => c.sub).join() !== 'smiles') {
-  fail('a viewer who may only manage the forum must see the smiles section with only the Stickers sub-tab');
+const onlyForumPaths = collectVisibleTabPaths(onlyForum);
+if (!onlyForumPaths.includes('smiles-stickers') || onlyForumPaths.includes('smiles-reactions')) {
+  fail('a viewer who may only manage the forum must see smiles-stickers and not smiles-reactions');
 }
-const settingsOnlyForum = onlyForum
-  .flatMap((g) => g.children)
-  .find((item) => item.path === 'settings');
-if (!settingsOnlyForum || settingsOnlyForum.children?.length !== 6) {
-  fail('a viewer who may manage the forum must see all six Settings sub-tabs');
+const settingsOnlyForum = onlyForumPaths.filter((p) => p.startsWith('settings-'));
+if (settingsOnlyForum.length !== 6) {
+  fail('a viewer who may manage the forum must see all six Settings sections');
 }
 
 // -- 3. The users section keeps its three rights, one at a time --------------
@@ -210,7 +217,14 @@ for (const path of allPaths) {
   if (!TABS.includes(path)) {
     fail(`the navigation tree offers "${path}", which the page does not render`);
   }
-  if (!adminPageSource.includes(`activeTab === '${path}'`)) {
+  // Some sections render through a prefix branch (`activeTab.startsWith(
+  // 'settings-')` / `'economy-'`) instead of their own literal branch —
+  // those sections share the page component and differ only by the value
+  // handed to it, so the prefix branch is their render proof.
+  const prefix = path.includes('-') ? path.slice(0, path.lastIndexOf('-') + 1) : '';
+  const renderedByPrefix = prefix && TABS.filter((p) => p.startsWith(prefix)).length > 1
+    && adminPageSource.includes(`activeTab.startsWith('${prefix}')`);
+  if (!renderedByPrefix && !adminPageSource.includes(`activeTab === '${path}'`)) {
     fail(`the page does not render the section "${path}" the navigation offers`);
   }
 }
@@ -267,9 +281,6 @@ if (!fallbackMatch) {
 const labelPaths = [
   ...ADMIN_NAV_GROUPS.map((group) => group.title),
   ...ADMIN_NAV_GROUPS.flatMap((group) => group.children.map((item) => item.title)),
-  ...ADMIN_NAV_GROUPS.flatMap((group) =>
-    group.children.flatMap((item) => (item.children || []).map((child) => child.title))
-  ),
 ];
 for (const key of labelPaths) {
   for (const language of ['en', 'ru']) {
@@ -308,9 +319,6 @@ for (const [snippet, what] of [
   ['ui-nav-item--active', 'nav item active modifier must be present'],
   ['ui-nav-item__icon', 'nav item icon container class must be present'],
   ['ui-nav-item__label', 'nav item label class must be present'],
-  ['ui-subnav', 'third-level nav container class must be present'],
-  ['ui-subnav__item', 'third-level nav item class must be present'],
-  ['data-subtab={child.sub}', 'a third-level tab must be marked with its data-subtab'],
   ['ui-offcanvas', 'mobile offcanvas class must be present'],
 ]) {
   if (!sidebarSource.includes(snippet)) {
@@ -331,6 +339,21 @@ for (const [snippet, what] of [
   }
 }
 
+// Every icon named by the config must resolve in the sidebar ICON_MAP —
+// NavIcon renders nothing for an unknown name, so a missing entry is a
+// silently icon-less nav row (the economy group shipped exactly that).
+const iconMapBlock = sidebarSource.match(/const ICON_MAP = \{([\s\S]*?)\};/)?.[1] ?? '';
+const mappedIcons = new Set([...iconMapBlock.matchAll(/^\s*(\w+),/gm)].map((m) => m[1]));
+const walkIcons = (nodes) => {
+  for (const node of nodes) {
+    if (node.icon && !mappedIcons.has(node.icon)) {
+      fail(`icon "${node.icon}" (nav "${node.id}") is named by the config but missing from AdminSidebar ICON_MAP`);
+    }
+    if (node.children) walkIcons(node.children);
+  }
+};
+walkIcons(ADMIN_NAV_GROUPS);
+
 // Prohibit forbidden bootstrap utilities in AdminSidebar.jsx
 for (const utility of ['d-none', 'd-lg-flex', 'd-lg-none', 'fw-bold', 'fs-5', 'p-0']) {
   if (sidebarSource.includes(utility)) {
@@ -350,10 +373,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-const subTabCount = ADMIN_NAV_GROUPS.flatMap((g) => g.children).flatMap(
-  (item) => item.children || []
-).length;
 console.log(
-  `admin navigation OK - ${ADMIN_NAV_GROUPS.length} groups, ${TABS.length} sections, ${subTabCount} sub-tabs, ` +
+  `admin navigation OK - ${ADMIN_NAV_GROUPS.length} groups, ${TABS.length} sections (two levels), ` +
   'permissions, i18n and the themeable contract verified'
 );

@@ -342,21 +342,6 @@
   font-weight: 600;
 }
 
-.admin-premoderation__reason {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  font-size: 14px;
-}
-
-.admin-premoderation__reason-input {
-  flex: 1 1 220px;
-  min-width: 0;
-  width: auto;
-}
-
 /* The topic post footer verbatim (geometry, dashed rule, hover and the
    mobile icon-only mode all live in topic-view.css); the delta here is
    only the card-relative air: a top gap from the content and the

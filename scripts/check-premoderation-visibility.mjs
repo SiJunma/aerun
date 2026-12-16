@@ -334,6 +334,41 @@ for (const f of files) {
   }
 }
 
+// ── 7. Reject reason lives in a modal, and the queued-post editor is wired ──
+// Owner (2026-12-15): clicking Reject must open a modal, never an inline
+// form inside the post/queue row; and editing a queued (pending) post must
+// cancel/save like every other post editor. Both regressed once already:
+// the queued-post PostInlineEditor rendered without onCancel/onSave (the
+// Cancel button was dead), and the reason form sat inside the card.
+{
+  const cardPath = join(root, 'src', 'components', 'topic', 'TopicPostCard.jsx');
+  const card = readFileSync(cardPath, 'utf8');
+  if (!card.includes('<ForumModal')) {
+    failures.push('TopicPostCard.jsx: the reject-reason form must open as a ForumModal (owner: no inline form inside the post)');
+  }
+  if (card.includes('post-moderation-reason-form') || card.includes('post-moderation-panel__reason')) {
+    failures.push('TopicPostCard.jsx: the inline post-moderation reason form is back — rejection reason belongs in the modal');
+  }
+  const queuePath = join(root, 'src', 'components', 'admin', 'PremoderationTab.jsx');
+  const queue = readFileSync(queuePath, 'utf8');
+  if (!queue.includes('<ForumModal')) {
+    failures.push('PremoderationTab.jsx: the reject-reason form must open as a ForumModal (owner: no inline form inside the queue row)');
+  }
+  if (queue.includes('admin-premoderation__reason')) {
+    failures.push('PremoderationTab.jsx: the inline admin-premoderation reason form is back — rejection reason belongs in the modal');
+  }
+  const topicPage = readFileSync(join(root, 'src', 'pages', 'TopicPage.jsx'), 'utf8');
+  const queuedAt = topicPage.indexOf('queuedPosts || []');
+  const editorAt = queuedAt === -1 ? -1 : topicPage.indexOf('<PostInlineEditor', queuedAt);
+  const queuedBlock = editorAt === -1 ? '' : topicPage.slice(editorAt, topicPage.indexOf('/>', editorAt));
+  if (!queuedBlock.includes('onCancel={handleCancelEdit}')) {
+    failures.push('TopicPage.jsx: the queued-post editor must pass onCancel={handleCancelEdit} — without it the queued-post Cancel button is dead');
+  }
+  if (!queuedBlock.includes('onSave={(settings) => handleSaveEdit(post.id, settings)}')) {
+    failures.push('TopicPage.jsx: the queued-post editor must pass onSave={() => handleSaveEdit(post.id, …)} — without it queued edits never save');
+  }
+}
+
 if (failures.length) {
   console.error('Premoderation visibility gate FAILED:');
   for (const f of failures) console.error('  - ' + f);

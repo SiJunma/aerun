@@ -2329,6 +2329,9 @@ export default function TopicPage() {
                       minChars={effectiveMinChars}
                       hasPermission={hasPermission}
                       PERMISSIONS={PERMISSIONS}
+                      onSave={(settings) => handleSaveEdit(post.id, settings)}
+                      onCancel={handleCancelEdit}
+                      isSaving={modalState.savingEdit}
                       lang={lang}
                       t={t}
                       showToast={showToast}

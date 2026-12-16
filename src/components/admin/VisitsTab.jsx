@@ -563,7 +563,7 @@ export default function VisitsTab() {
                   <p>{t('admin.visits.geoip.not_connected', 'GeoIP database is not connected')}</p>
                   <p>{t('admin.visits.geoip.hint', 'Register at MaxMind, generate a license key in Manage License Keys, paste it into the admin settings, and update the GeoLite2-City database.')}</p>
                   <div className="visits-geoip-links">
-                    <Link to="/admin?tab=settings">{t('admin.visits.geoip.open_admin_settings', 'Open admin settings')}</Link>
+                    <Link to="/admin?tab=settings-secrets">{t('admin.visits.geoip.open_admin_settings', 'Open admin settings')}</Link>
                     <a href="https://www.maxmind.com/en/geolite2/signup" target="_blank" rel="noreferrer">{t('admin.visits.geoip.maxmind_signup', 'MaxMind GeoLite2 signup')}</a>
                   </div>
                 </div>

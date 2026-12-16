@@ -600,17 +600,10 @@
 .admin-grid--roles:not([data-view='list']) .admin-roles__perms {
   padding-top: 0;
   padding-bottom: 0;
-  /* The container's own 0.5rem flex gap stacked on the sibling margin-top
-     below into a full 1rem between groups — one rhythm only. */
-  gap: 0;
-}
-
-.admin-grid--roles:not([data-view='list']) .admin-roles__perm-group {
-  margin-bottom: 0;
-}
-
-.admin-grid--roles:not([data-view='list']) .admin-roles__perm-group + .admin-roles__perm-group {
-  margin-top: 0.5rem;
+  /* Row-gap (0.5rem) separates name → chips; the name's margin-top adds
+     on top of it above the heading, so a heading sits closer to its own
+     chips below than to the group above (owner). */
+  row-gap: 0.5rem;
 }
 
 .admin-grid__cell--date {
@@ -852,15 +845,7 @@
 [data-view='list'] .admin-roles__perms {
   padding-top: 0;
   padding-bottom: 0;
-  gap: 0;
-}
-
-[data-view='list'] .admin-roles__perm-group {
-  margin-bottom: 0;
-}
-
-[data-view='list'] .admin-roles__perm-group + .admin-roles__perm-group {
-  margin-top: 0.5rem;
+  row-gap: 0.5rem;
 }
 
 /* Groups list: order rides the header row, EN/RU titles (labelled) below. */
@@ -1027,16 +1012,20 @@
      views — the group markup is shared, and in the list the label was
      never the column it is in the table. The fixed width/margin belong
      to the side-by-side row, so they are released here. */
-  .admin-roles__perm-group {
-    flex-direction: column;
-    align-items: flex-start;
+  /* One column: each name heads its own row, the chips take the full
+     width under it (grid rows stack in DOM order). The two-class form
+     out-specifies the base `.admin-roles__perms` rule below this media
+     block — at equal specificity the later base rule would win by file
+     order and keep the `max-content` first column, which on a phone
+     pushes the chips past the card edge instead of letting them wrap
+     under the name (owner, screenshot). */
+  .admin-grid--roles .admin-roles__perms {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .admin-roles__perm-group-name {
-    width: auto;
-    margin-right: 0;
-    margin-bottom: 0.35rem;
-  }
+  /* No bottom spacing on mobile either: the name heads its chips block
+     directly (margin-top above it owns the separation from the previous
+     group). */
 }
 
 /* ── Mobile frame: reclaim the side padding (owner) ──────────────────────── */
@@ -1484,34 +1473,57 @@
 }
 
 .admin-roles__perms {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  display: grid;
+  /* `minmax(min-content, max-content)`: the column still sizes to the
+     widest name, but it may SHRINK below that (down to the longest word)
+     when the container is narrow, so a long name wraps inside its column
+     instead of forcing the grid — and the chips beside it — past the
+     card edge on a phone. */
+  grid-template-columns: minmax(min-content, max-content) minmax(0, 1fr);
+  column-gap: 0.5rem;
+  /* Row-gap separates EVERY grid row (name → chips, chips → next name);
+     the name's margin-top adds to the gap above the heading only. Net
+     effect (owner): a heading sits closer to the list it introduces
+     below it than to the previous group above it. */
+  row-gap: 0.5rem;
+  align-items: baseline;
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
 }
 
+/* One grid column for every group name in the block, sized by the widest
+   name (owner): the UPPERCASE names at 12px must not be squeezed by a fixed
+   track that truncates or collides with the chips — "АДМИНИСТРАТИВНЫЕ
+   ПРАВА:" ran straight over "Доступ к админке". `max-content` tracks the
+   longest rendered name, so chips align in one straight column and the
+   column takes exactly the width the content needs. Both views (table and
+   list) share this container, so one rule serves both. */
 .admin-roles__perm-group {
-  display: flex;
-  align-items: baseline;
-  margin-bottom: 0.25rem;
+  display: contents;
+  margin-bottom: 0;
 }
 
 .admin-roles__perm-group-name {
   color: var(--secondary-color);
   font-weight: 700;
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   opacity: 0.8;
-  width: 120px;
-  flex-shrink: 0;
-  margin-right: 0.5rem;
+  /* Space ABOVE the heading, between it and the previous group's chips
+     (owner): a heading belongs to the list under it, so it sits closer to
+     its own chips than to what precedes it. No bottom spacing — the
+     grid's row-gap is 0 and the chips follow immediately. */
+  margin-top: 0.5rem;
 }
 
 .admin-roles__perm-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+  /* Grid items refuse to shrink below their content by default: a flex
+     row of long chips would then blow the cell — and the card — wide
+     instead of wrapping. */
+  min-width: 0;
 }
 
 /* ── Categories ───────────────────────────────────────────────────────────── */

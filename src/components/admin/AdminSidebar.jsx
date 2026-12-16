@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import {
   Users,
@@ -26,6 +26,13 @@ import {
   DatabaseBackup,
   CloudUpload,
   ShieldCheck,
+  Coins,
+  ShoppingBag,
+  Package,
+  Zap,
+  Award,
+  Inbox,
+  ScrollText,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -45,9 +52,6 @@ import {
  * - `.ui-sidebar__nav`, `.ui-sidebar__group`, `.ui-sidebar__group-header`
  * - `.ui-sidebar__group-chevron`, `.ui-sidebar__group-items`
  * - `.ui-nav-item`, `.ui-nav-item--active`, `.ui-nav-item__icon`, `.ui-nav-item__label`
- * - `.ui-subnav`, `.ui-subnav__item` — third-level tabs under the open section
- *   (universal: the same classes can carry a profile sub-navigation later),
- *   `data-subtab`, `.is-active`, `.is-collapsed`
  * - `.ui-offcanvas`, `.ui-offcanvas__header`, `.ui-offcanvas__title`, `.ui-offcanvas__body`
  * - `data-group`, `data-tab`, `.is-active`, `.is-collapsed`
  */
@@ -78,6 +82,13 @@ const ICON_MAP = {
   DatabaseBackup,
   CloudUpload,
   ShieldCheck,
+  Coins,
+  ShoppingBag,
+  Package,
+  Zap,
+  Award,
+  Inbox,
+  ScrollText,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */
@@ -91,8 +102,6 @@ const AdminSidebar = ({
   groups,
   activeTab,
   onSelectTab,
-  activeSubTab,
-  onSelectSubTab,
   onSelect,
   collapsed = false,
   onToggleCollapse,
@@ -135,15 +144,10 @@ const AdminSidebar = ({
   }, []);
 
   const handleItemClick = useCallback(
-    (tabId, hasSubTabs = false) => {
+    (tabId) => {
       if (onSelectTab) onSelectTab(tabId);
       if (onSelect) onSelect(tabId);
-      // A section WITH third-level tabs stays open (owner): tapping the
-      // section only activates it so its subnav renders underneath —
-      // closing the drawer here would slam it shut before the subtab
-      // could be picked. Picking the subtab (handleSubItemClick) is
-      // what closes the drawer. Sections without subtabs close at once.
-      if (!hasSubTabs && onCloseMobile) onCloseMobile();
+      if (onCloseMobile) onCloseMobile();
     },
     [onSelectTab, onSelect, onCloseMobile]
   );
@@ -164,14 +168,6 @@ const AdminSidebar = ({
       document.removeEventListener('keydown', onKey);
     };
   }, [mobileOpen, onCloseMobile]);
-
-  const handleSubItemClick = useCallback(
-    (sub) => {
-      if (onSelectSubTab) onSelectSubTab(sub);
-      if (onCloseMobile) onCloseMobile();
-    },
-    [onSelectSubTab, onCloseMobile]
-  );
 
   const renderNavList = (isCollapsedMode = false) => (
     <nav className="ui-sidebar__nav" aria-label={t('admin.nav.menuLabel')}>
@@ -211,11 +207,6 @@ const AdminSidebar = ({
                 {group.children.map((item) => {
                   const isActive = activeTab === item.path || activeTab === item.id;
                   const itemTitle = t(item.title);
-                  const subTabs = item.children || [];
-                  // Third-level tabs live under the open section only: the
-                  // sidebar stays compact, and the parent keeps its own
-                  // active state while one of its children is current.
-                  const showSubNav = !isCollapsedMode && isActive && subTabs.length > 0;
 
                   const buttonNode = (
                     <button
@@ -224,9 +215,8 @@ const AdminSidebar = ({
                         isActive ? 'ui-nav-item--active is-active' : ''
                       }`}
                       data-tab={item.path}
-                      onClick={() => handleItemClick(item.path, subTabs.length > 0)}
+                      onClick={() => handleItemClick(item.path)}
                       aria-current={isActive ? 'page' : undefined}
-                      aria-expanded={subTabs.length > 0 ? showSubNav : undefined}
                     >
                       <span className="ui-nav-item__icon">
                         <NavIcon name={item.icon} size={18} />
@@ -244,32 +234,6 @@ const AdminSidebar = ({
                     </button>
                   );
 
-                  const subNavNode = showSubNav ? (
-                    <div className="ui-subnav" aria-label={itemTitle}>
-                      {subTabs.map((child) => {
-                        const isSubActive = activeSubTab === child.sub;
-                        return (
-                          <button
-                            key={child.id}
-                            type="button"
-                            className={`ui-nav-item ui-subnav__item ${
-                              isSubActive ? 'ui-nav-item--active is-active' : ''
-                            }`}
-                            data-tab={item.path}
-                            data-subtab={child.sub}
-                            onClick={() => handleSubItemClick(child.sub)}
-                            aria-current={isSubActive ? 'page' : undefined}
-                          >
-                            <span className="ui-nav-item__icon">
-                              <NavIcon name={child.icon} size={16} />
-                            </span>
-                            <span className="ui-truncate ui-nav-item__label">{t(child.title)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null;
-
                   if (isCollapsedMode) {
                     return (
                       <TooltipTrigger key={item.id} content={itemTitle} placement="top">
@@ -278,12 +242,7 @@ const AdminSidebar = ({
                     );
                   }
 
-                  return (
-                    <Fragment key={item.id}>
-                      {buttonNode}
-                      {subNavNode}
-                    </Fragment>
-                  );
+                  return <React.Fragment key={item.id}>{buttonNode}</React.Fragment>;
                 })}
               </div>
             )}
