@@ -37,11 +37,15 @@ import (
 // Only successful commands store a record; failed commands roll back with
 // no side effects, so a client may safely retry them with the same key.
 const (
-	idempotencyHeader      = "Idempotency-Key"
-	idempotencyReplayHdr   = "Idempotency-Replayed"
-	idempotencyClaimKey    = "aerunIdemClaim"
-	idempotencyCollection  = "idempotency_keys"
-	idempotencyMaxBodyByte = 512 * 1024
+	idempotencyHeader     = "Idempotency-Key"
+	idempotencyReplayHdr  = "Idempotency-Replayed"
+	idempotencyClaimKey   = "aerunIdemClaim"
+	idempotencyCollection = "idempotency_keys"
+	// 2 MiB: must cover the largest legitimate command body — a design
+	// save carrying css+js (512 KiB each) plus header/footer HTML
+	// (256 KiB each). Per-route limits still apply on top; this cap only
+	// bounds what the middleware buffers for hashing.
+	idempotencyMaxBodyByte = 2 * 1024 * 1024
 )
 
 // idempotencyKeyPattern mirrors the request-id pattern: header-safe ASCII,

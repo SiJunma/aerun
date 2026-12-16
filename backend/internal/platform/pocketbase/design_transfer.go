@@ -21,7 +21,7 @@ package pocketbase
 // backgrounds only ever travel as bundled files.
 //
 // Like the single-image uploads, the import is deliberately NOT bound to
-// enforceIdempotency: that middleware caps buffered bodies at 512 KB and a
+// enforceIdempotency: that middleware caps buffered bodies at 2 MiB and a
 // ZIP of backgrounds can never fit. The create is not a converging replace,
 // so a double submit makes two inactive copies — visible and deletable,
 // never destructive.

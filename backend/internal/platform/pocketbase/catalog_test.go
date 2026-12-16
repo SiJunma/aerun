@@ -220,3 +220,66 @@ func TestCatalogAndBootstrapEndpointsAccess(t *testing.T) {
 		}
 	})
 }
+
+// TestDesignSaveLargeCSS is the regression test for the 2026-12 design-save
+// failure: designs.css/js had Max 0, which PocketBase treats as a hidden
+// 5000-character cap, so any real custom CSS was rejected with a 500
+// (validation_max_text_constraint). Create and update must both accept
+// css/js far beyond 5000 characters, and the idempotency envelope echoing
+// the full payload must fit too.
+func TestDesignSaveLargeCSS(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	largeCSS := "/*" + strings.Repeat("x", 60000) + "*/"
+	payload, err := json.Marshal(map[string]any{
+		"name": "Large CSS",
+		"css":  largeCSS,
+		"js":   "//" + strings.Repeat("y", 60000),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body := postAerunWithHeaders(t, ts.URL+"/api/aerun/designs", string(payload), map[string]string{
+		"Authorization":   tokens["root"],
+		"Idempotency-Key": "test-idem-design-large-css-create",
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("create design with %d-char css: expected 201, got %d: %s", len(largeCSS), status, body)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	designID, _ := created["id"].(string)
+	if designID == "" {
+		t.Fatalf("created design has no id: %s", body)
+	}
+	if got, _ := created["css"].(string); len(got) != len(largeCSS) {
+		t.Fatalf("created css length = %d, want %d", len(got), len(largeCSS))
+	}
+
+	updatedCSS := "/*" + strings.Repeat("z", 70000) + "*/"
+	patch, err := json.Marshal(map[string]any{"css": updatedCSS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body = patchAerunWithHeaders(t, ts.URL+"/api/aerun/designs/"+designID, string(patch), map[string]string{
+		"Authorization":   tokens["root"],
+		"Idempotency-Key": "test-idem-design-large-css-update",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("update design with %d-char css: expected 200, got %d: %s", len(updatedCSS), status, body)
+	}
+	var updated map[string]any
+	if err := json.Unmarshal(body, &updated); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := updated["css"].(string); len(got) != len(updatedCSS) {
+		t.Fatalf("updated css length = %d, want %d", len(got), len(updatedCSS))
+	}
+}

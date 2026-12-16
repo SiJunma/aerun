@@ -156,7 +156,7 @@ func updateDefaultDesignHandler(e *core.RequestEvent) error {
 		return validationError("default design key is required")
 	}
 
-	raw, err := readBodyLimited(e, 512*1024)
+	raw, err := readBodyLimited(e, designBodyBytes)
 	if err != nil {
 		return err
 	}

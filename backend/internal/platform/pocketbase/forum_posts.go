@@ -16,7 +16,10 @@ import (
 	"github.com/SiJunma/aerun/backend/internal/forum"
 )
 
-const maxPostContentBodyBytes = 128 * 1024
+// maxPostContentBodyBytes caps post/draft bodies. Content may be 65536
+// runes (forum.MaxPostContentLen); 65536 Cyrillic runes are 128 KiB of
+// UTF-8 before JSON overhead, so the transport cap sits at 256 KiB.
+const maxPostContentBodyBytes = 256 * 1024
 
 type createPostForm struct {
 	Content string `json:"content"`
