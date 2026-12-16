@@ -166,11 +166,12 @@ const ProfileDashboardLayout = ({
               />
             )}
 
-            {activeTab === 'economy' && isOwn && (
-              <>
-                <ProfileEconomyCard />
-                <ProfileInventoryCard />
-              </>
+            {activeTab === 'balance' && isOwn && (
+              <ProfileEconomyCard />
+            )}
+
+            {activeTab === 'inventory' && isOwn && (
+              <ProfileInventoryCard />
             )}
 
             {activeTab === 'moderation' && !isOwn && (

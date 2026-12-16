@@ -116,12 +116,11 @@
 }
 
 /* Forum-view action chrome is the shared .ui-btn base plus this surface
-   delta only: size/weight and the forum-view token paints. The variant
+   delta only: weight and the forum-view token paints. The variant
    classes themselves (.ui-btn--primary/--outlined/--danger-solid) carry
    the colours; hover states below restore the forum-view hover paints
    that were unique to this family. */
 .ui-btn.forum-view-action-btn {
-  padding: 0.3rem 0.9rem;
   font-size: 0.95rem;
   font-weight: 500;
   text-decoration: none;
@@ -348,6 +347,9 @@
 }
 
 .management-toolbar .ui-btn.forum-view-action-btn {
+  /* Compact batch actions: the header buttons take the base .ui-btn
+     padding, the toolbar keeps the smaller surface padding. */
+  padding: 0.3rem 0.9rem;
   white-space: nowrap;
 }
 

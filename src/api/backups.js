@@ -107,16 +107,19 @@ export const updateBackupSettings = async (settings) => {
 };
 
 // requestRestore queues a restore task (phase 4). The server runs
-// the full pre-flight and refuses newer/foreign/broken archives; a
+// the full pre-flight and refuses newer/broken archives; a
 // no-manifest archive answers 409 with
 // restore_needs_no_manifest_confirm until the caller re-asks with
-// confirmNoManifest. The actual swap is performed by the external
+// confirmNoManifest, and a foreign archive (another install's
+// manifest -- a prod backup carried onto a local instance) answers
+// 409 with restore_needs_foreign_confirm until the caller re-asks
+// with confirmForeign. The actual swap is performed by the external
 // helper while the service is stopped.
-export const requestRestore = async (name, { confirmNoManifest = false } = {}) => {
+export const requestRestore = async (name, { confirmNoManifest = false, confirmForeign = false } = {}) => {
   try {
     return await sendApi(`/api/aerun/admin/backups/${encodeURIComponent(name)}/restore`, {
       method: 'POST',
-      body: { confirm_no_manifest: confirmNoManifest },
+      body: { confirm_no_manifest: confirmNoManifest, confirm_foreign: confirmForeign },
     });
   } catch (err) {
     showWriteLockToastIfNeeded(err);

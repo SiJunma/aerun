@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -156,6 +157,83 @@ func TestBackupRestoreQueuePreflight(t *testing.T) {
 	status, body, _ = categoryCall(t, http.MethodPost, ts.URL+"/api/aerun/admin/backups/"+bareName+"/restore", `{"confirm_no_manifest":true}`, tokens["root"], "idem-restore-bare-2")
 	if status != http.StatusOK {
 		t.Fatalf("bare restore with confirm: want 200, got %d (%s)", status, body)
+	}
+	// Consume the queued task before the foreign case below.
+	if err := os.Remove(filepath.Join(catalog, ".restore-task.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Foreign backup (another install's manifest -- a prod backup
+	// carried onto a local instance): first attempt demands the
+	// explicit foreign confirm, the confirmed attempt queues and
+	// records the flag on the task. The archive's content hash must
+	// match its manifest, like the real repacked upload.
+	foreignName := "pb_data-backup-20261210-030000.tgz"
+	foreignPath := filepath.Join(catalog, foreignName)
+	{
+		dir := t.TempDir()
+		pb := filepath.Join(dir, "pb_data")
+		if err := os.MkdirAll(pb, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pb, "data.db"), []byte("foreign-db"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		hash, _, err := contentHashDir(pb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		man := &backupManifest{
+			ForumID:       "inst-other-install",
+			CreatedAt:     time.Now().UTC().Format(time.RFC3339),
+			CreatedBy:     backupSourceUploaded,
+			SHA256:        hash,
+			MigrationHead: currentMigrationHead(),
+		}
+		stage := filepath.Join(dir, "stage")
+		if err := os.MkdirAll(stage, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(pb, filepath.Join(stage, "pb_data")); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, "foreign.tgz")
+		for pass := 0; pass < 4; pass++ {
+			if err := writeBackupArchive(stage, man, p); err != nil {
+				t.Fatal(err)
+			}
+			info, _ := os.Stat(p)
+			if man.SizeBytes == info.Size() {
+				break
+			}
+			man.SizeBytes = info.Size()
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(foreignPath, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, body, _ = categoryCall(t, http.MethodPost, ts.URL+"/api/aerun/admin/backups/"+foreignName+"/restore", `{}`, tokens["root"], "idem-restore-foreign-1")
+	if status != http.StatusConflict {
+		t.Fatalf("foreign restore without confirm: want 409, got %d (%s)", status, body)
+	}
+	if !strings.Contains(string(body), "restore_needs_foreign_confirm") {
+		t.Fatalf("foreign restore without confirm: want restore_needs_foreign_confirm marker, got %s", body)
+	}
+	status, body, _ = categoryCall(t, http.MethodPost, ts.URL+"/api/aerun/admin/backups/"+foreignName+"/restore", `{"confirm_foreign":true}`, tokens["root"], "idem-restore-foreign-2")
+	if status != http.StatusOK {
+		t.Fatalf("foreign restore with confirm: want 200, got %d (%s)", status, body)
+	}
+	taskRaw, err = os.ReadFile(filepath.Join(catalog, ".restore-task.json"))
+	if err != nil {
+		t.Fatalf("foreign task file must exist: %v", err)
+	}
+	task = restoreTask{}
+	if err := json.Unmarshal(taskRaw, &task); err != nil || task.Name != foreignName || !task.ConfirmForeign {
+		t.Fatalf("foreign task mismatch: %+v err=%v", task, err)
 	}
 }
 

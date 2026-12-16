@@ -400,6 +400,44 @@ export const createTopic = async (topicData, firstPostData) => {
       // else's character by editing this request.
       character_id: topicData.character_id || '',
       pin_first_post: !!topicData.pin_first_post,
+      // The topic's own premoderation trigger is a SPECIAL-group setting
+      // (it lives in the Special spoiler, collected only on a real flip
+      // or by a special-right holder in the plain fallback). Like every
+      // extended key below it travels ONLY when present — an absent key
+      // is "not sent" and the server gate never sees it.
+      ...(topicData.require_post_approval !== undefined
+        ? { require_post_approval: Boolean(topicData.require_post_approval) } : {}),
+      // Extended settings picked in the create form's spoilers (the same
+      // panel the first-post editor uses). ABSENT means "not sent": the
+      // server applies the create-time defaults and — critically — the
+      // permission gates key on presence, so a caller who may not set
+      // display/special settings must not send the keys at all. The form
+      // collects null display/special for exactly that case; guests send
+      // nothing here.
+      ...(topicData.show_char_count_chips !== undefined
+        ? { show_char_count_chips: Boolean(topicData.show_char_count_chips) } : {}),
+      ...(topicData.show_edited_note !== undefined
+        ? { show_edited_note: Boolean(topicData.show_edited_note) } : {}),
+      ...(topicData.show_profile_fields !== undefined
+        ? { show_profile_fields: topicData.show_profile_fields } : {}),
+      ...(topicData.forbid_mask_posts !== undefined
+        ? { forbid_mask_posts: Boolean(topicData.forbid_mask_posts) } : {}),
+      ...(topicData.forbid_dice !== undefined
+        ? { forbid_dice: Boolean(topicData.forbid_dice) } : {}),
+      ...(topicData.allowed_posters_enabled !== undefined
+        ? { allowed_posters_enabled: Boolean(topicData.allowed_posters_enabled) } : {}),
+      ...(topicData.allowed_posters !== undefined
+        ? { allowed_posters: topicData.allowed_posters } : {}),
+      ...(topicData.allowed_roles !== undefined
+        ? { allowed_roles: topicData.allowed_roles } : {}),
+      ...(topicData.is_game_topic !== undefined
+        ? { is_game_topic: Boolean(topicData.is_game_topic) } : {}),
+      ...(topicData.reply_min_chars !== undefined
+        ? { reply_min_chars: topicData.reply_min_chars } : {}),
+      ...(topicData.reply_max_chars !== undefined
+        ? { reply_max_chars: topicData.reply_max_chars } : {}),
+      ...(topicData.forbid_delete_posts !== undefined
+        ? { forbid_delete_posts: Boolean(topicData.forbid_delete_posts) } : {}),
       // A guest posts without an account, so their chosen display name travels
       // here for the server to store on the topic and opening post. Empty for
       // authenticated users.

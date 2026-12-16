@@ -328,3 +328,163 @@ func TestTopicExtendedSettings_AllowedRoles(t *testing.T) {
 	}
 	resUnknown.Body.Close()
 }
+
+func TestTopicCreateWithExtendedSettings(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	catID := getGeneralCategoryID(t, app)
+
+	fs, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || fs == nil {
+		t.Fatalf("forum_settings missing: %v", err)
+	}
+	fs.Set("enable_game_topics", true)
+	if err := app.Save(fs); err != nil {
+		t.Fatalf("save forum_settings: %v", err)
+	}
+
+	category, err := app.FindRecordById(categoriesCollectionName, catID)
+	if err != nil || category == nil {
+		t.Fatalf("category missing: %v", err)
+	}
+
+	// 1. Staff actor: display + special settings are honoured at birth,
+	// and a dice tag stays literal because forbid_dice was set.
+	resStaff := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Born settings","content":"opening [dice=20] text","show_char_count_chips":true,"show_edited_note":false,"show_profile_fields":["discord"," discord "],"forbid_mask_posts":true,"forbid_dice":true,"allowed_posters_enabled":true,"allowed_posters":[%q],"allowed_roles":["player"],"is_game_topic":true,"reply_min_chars":5,"reply_max_chars":50,"forbid_delete_posts":true}`, catID, fixModeratorID),
+		map[string]string{"Authorization": tokens["moderator"], "Idempotency-Key": "idem-create-settings-staff"})
+	if resStaff.StatusCode != http.StatusCreated {
+		t.Fatalf("staff create with settings = %d, body %s", resStaff.StatusCode, readBody(t, resStaff))
+	}
+	var staffCreated struct {
+		Topic     map[string]any `json:"topic"`
+		FirstPost map[string]any `json:"first_post"`
+	}
+	decodeJSON(t, resStaff, &staffCreated)
+	if staffCreated.Topic["show_char_count_chips"] != true || staffCreated.Topic["show_edited_note"] != false {
+		t.Fatalf("display settings not stored at birth: %#v", staffCreated.Topic)
+	}
+	if staffCreated.Topic["forbid_mask_posts"] != true || staffCreated.Topic["forbid_dice"] != true {
+		t.Fatalf("forbid settings not stored at birth: %#v", staffCreated.Topic)
+	}
+	if staffCreated.Topic["allowed_posters_enabled"] != true || staffCreated.Topic["is_game_topic"] != true || staffCreated.Topic["forbid_delete_posts"] != true {
+		t.Fatalf("special settings not stored at birth: %#v", staffCreated.Topic)
+	}
+	if staffCreated.Topic["reply_min_chars"] != float64(5) || staffCreated.Topic["reply_max_chars"] != float64(50) {
+		t.Fatalf("reply bounds not stored at birth: %#v", staffCreated.Topic)
+	}
+	profileFields, _ := staffCreated.Topic["show_profile_fields"].([]any)
+	if len(profileFields) != 1 || profileFields[0] != "discord" {
+		t.Fatalf("show_profile_fields = %#v, want [discord]", staffCreated.Topic["show_profile_fields"])
+	}
+	if staffCreated.FirstPost["content"] != "opening [dice=20] text" {
+		t.Fatalf("forbid_dice at birth rolled the opening post: %v", staffCreated.FirstPost["content"])
+	}
+	if _, hasRolls := staffCreated.FirstPost["rolls"]; hasRolls {
+		t.Fatalf("forbid_dice at birth stored rolls: %#v", staffCreated.FirstPost["rolls"])
+	}
+	resStaff.Body.Close()
+
+	// 2. Ordinary author: display settings are honoured (edit_self_topic),
+	// but special settings are refused while the category hides them.
+	resDisplay := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Display at birth","content":"opening text","show_char_count_chips":true}`, catID),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-create-settings-display"})
+	if resDisplay.StatusCode != http.StatusCreated {
+		t.Fatalf("author display create = %d, body %s", resDisplay.StatusCode, readBody(t, resDisplay))
+	}
+	var displayCreated struct {
+		Topic map[string]any `json:"topic"`
+	}
+	decodeJSON(t, resDisplay, &displayCreated)
+	if displayCreated.Topic["show_char_count_chips"] != true {
+		t.Fatalf("display setting not stored at birth: %#v", displayCreated.Topic)
+	}
+	resDisplay.Body.Close()
+
+	resSpecialDenied := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Special denied at birth","content":"opening text","forbid_delete_posts":true}`, catID),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-create-settings-denied"})
+	if resSpecialDenied.StatusCode != http.StatusForbidden {
+		t.Fatalf("author special create when hidden = %d, want 403, body %s", resSpecialDenied.StatusCode, readBody(t, resSpecialDenied))
+	}
+	resSpecialDenied.Body.Close()
+
+	// require_post_approval is a SPECIAL setting: while the category
+	// hides special settings, a present key — even explicit false — is
+	// refused at creation, and an author PATCH flipping it is refused
+	// too. (Absent key = default false, no right needed: step 4.)
+	resApprovalDenied := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Approval denied at birth","content":"opening text","require_post_approval":true}`, catID),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-create-approval-denied"})
+	if resApprovalDenied.StatusCode != http.StatusForbidden {
+		t.Fatalf("author approval create when special hidden = %d, want 403, body %s", resApprovalDenied.StatusCode, readBody(t, resApprovalDenied))
+	}
+	resApprovalDenied.Body.Close()
+
+	displayTopicID, _ := displayCreated.Topic["id"].(string)
+	if displayTopicID == "" {
+		t.Fatalf("display create returned no topic id: %#v", displayCreated.Topic)
+	}
+	resPatchApprovalDenied := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+displayTopicID,
+		`{"require_post_approval":true}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-patch-approval-denied"})
+	if resPatchApprovalDenied.StatusCode != http.StatusForbidden {
+		t.Fatalf("author approval PATCH when special hidden = %d, want 403, body %s", resPatchApprovalDenied.StatusCode, readBody(t, resPatchApprovalDenied))
+	}
+	resPatchApprovalDenied.Body.Close()
+
+	// 3. Category allows special settings: the author may set them.
+	category.Set("show_special_settings", true)
+	if err := app.Save(category); err != nil {
+		t.Fatalf("save category: %v", err)
+	}
+	resAuthorSpecial := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Special at birth","content":"opening text","forbid_delete_posts":true,"require_post_approval":true}`, catID),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-create-settings-author"})
+	if resAuthorSpecial.StatusCode != http.StatusCreated {
+		t.Fatalf("author special create when allowed = %d, body %s", resAuthorSpecial.StatusCode, readBody(t, resAuthorSpecial))
+	}
+	var authorCreated struct {
+		Topic map[string]any `json:"topic"`
+	}
+	decodeJSON(t, resAuthorSpecial, &authorCreated)
+	if authorCreated.Topic["forbid_delete_posts"] != true {
+		t.Fatalf("special setting not stored at birth: %#v", authorCreated.Topic)
+	}
+	if authorCreated.Topic["require_post_approval"] != true {
+		t.Fatalf("approval trigger not stored at birth: %#v", authorCreated.Topic)
+	}
+	resAuthorSpecial.Body.Close()
+
+	// And the PATCH flip is honoured once the category shows special
+	// settings (the display topic from step 2, same author).
+	resPatchApproval := requestJSON(t, server, http.MethodPatch, "/api/aerun/topics/"+displayTopicID,
+		`{"require_post_approval":true}`,
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-patch-approval-allowed"})
+	if resPatchApproval.StatusCode != http.StatusOK {
+		t.Fatalf("author approval PATCH when special shown = %d, body %s", resPatchApproval.StatusCode, readBody(t, resPatchApproval))
+	}
+	var patchedApproval struct {
+		Topic map[string]any `json:"topic"`
+	}
+	decodeJSON(t, resPatchApproval, &patchedApproval)
+	if patchedApproval.Topic["require_post_approval"] != true {
+		t.Fatalf("approval PATCH not stored: %#v", patchedApproval.Topic)
+	}
+	resPatchApproval.Body.Close()
+
+	// 4. No extended keys: the long-standing create defaults are unchanged.
+	resDefault := requestJSON(t, server, http.MethodPost, "/api/aerun/topics",
+		fmt.Sprintf(`{"category_id":%q,"title":"Defaults at birth","content":"opening text"}`, catID),
+		map[string]string{"Authorization": tokens["player"], "Idempotency-Key": "idem-create-settings-defaults"})
+	if resDefault.StatusCode != http.StatusCreated {
+		t.Fatalf("plain create = %d, body %s", resDefault.StatusCode, readBody(t, resDefault))
+	}
+	resDefault.Body.Close()
+}

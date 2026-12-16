@@ -28,6 +28,7 @@ type restoreTask struct {
 	RequestedBy       string `json:"requested_by"`
 	RequestedAt       string `json:"requested_at"`
 	ConfirmNoManifest bool   `json:"confirm_no_manifest"`
+	ConfirmForeign    bool   `json:"confirm_foreign,omitempty"`
 }
 
 // restoreStatus is the helper's outcome report, read by the panel.
@@ -71,7 +72,12 @@ func clearRestoreStatus(app core.App) {
 // It runs the full pre-flight (§4.1): existence, manifest + content
 // hash, compatibility verdict, free space (archive + extracted copy),
 // then writes the task file for the external helper. The actual swap
-// never happens inside this process. Body: {confirm_no_manifest?:bool}
+// never happens inside this process. Body:
+// {confirm_no_manifest?:bool, confirm_foreign?:bool} -- foreign (a
+// manifest from another install, e.g. a prod backup carried onto a
+// local instance) and no-manifest archives queue only after the
+// caller explicitly re-asks with the matching flag, the same shape
+// the no-manifest confirmation already uses.
 func requestRestoreHandler(e *core.RequestEvent) error {
 	name := strings.TrimSpace(e.Request.PathValue("name"))
 	if !backupNamePattern.MatchString(name) {
@@ -79,6 +85,7 @@ func requestRestoreHandler(e *core.RequestEvent) error {
 	}
 	body := struct {
 		ConfirmNoManifest bool `json:"confirm_no_manifest"`
+		ConfirmForeign    bool `json:"confirm_foreign"`
 	}{}
 	_ = e.BindBody(&body)
 
@@ -119,8 +126,19 @@ func requestRestoreHandler(e *core.RequestEvent) error {
 	switch compat {
 	case backupCompatNewer:
 		return validationError("this backup is newer than the running code; restoring it is refused")
-	case backupCompatForeign, backupCompatBroken:
-		return validationError("this backup's manifest is foreign or broken; restoring it is refused")
+	case backupCompatBroken:
+		return validationError("this backup's manifest is broken; restoring it is refused")
+	case backupCompatForeign:
+		// Another install's archive (e.g. a prod backup carried onto
+		// a local instance): restorable, but only after the operator
+		// explicitly confirmed the foreign identity. Checked before
+		// the no-manifest case, which is disjoint by construction.
+		if !body.ConfirmForeign {
+			apiErr := newContractError(http.StatusConflict, errKindConflict,
+				"this backup belongs to another forum instance; confirm explicitly to restore it here", nil)
+			apiErr.Data["restore_needs_foreign_confirm"] = true
+			return apiErr
+		}
 	case backupCompatNoManifest, backupCompatUnverifiable:
 		if !body.ConfirmNoManifest {
 			apiErr := newContractError(http.StatusConflict, errKindConflict,
@@ -154,6 +172,7 @@ func requestRestoreHandler(e *core.RequestEvent) error {
 		RequestedBy:       e.Auth.Id,
 		RequestedAt:       time.Now().UTC().Format(time.RFC3339),
 		ConfirmNoManifest: body.ConfirmNoManifest,
+		ConfirmForeign:    body.ConfirmForeign,
 	}
 	raw, err := json.MarshalIndent(task, "", "  ")
 	if err != nil {
@@ -172,7 +191,7 @@ func requestRestoreHandler(e *core.RequestEvent) error {
 		return internalError("failed to queue the restore", err)
 	}
 	_ = recordAuditLog(e.App, "backup_restore_requested", e.Auth.Id, map[string]any{
-		"name": name, "no_manifest_confirm": body.ConfirmNoManifest,
+		"name": name, "no_manifest_confirm": body.ConfirmNoManifest, "foreign_confirm": body.ConfirmForeign,
 	})
 	entries, _ := listBackupEntries(e.App)
 	return e.JSON(http.StatusOK, map[string]any{

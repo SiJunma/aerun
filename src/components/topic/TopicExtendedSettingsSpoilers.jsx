@@ -30,6 +30,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   hasPermission,
   PERMISSIONS,
   availableProfileFields = [],
+  isCreate = false,
   t,
 }, ref) {
   const { roles } = useAuth();
@@ -45,12 +46,19 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   );
   const [forbidMaskPosts, setForbidMaskPosts] = useState(!!topic?.forbid_mask_posts);
   const [forbidDice, setForbidDice] = useState(!!topic?.forbid_dice);
-  // The topic's own premoderation trigger (§1): display-group setting,
-  // collected with the display fields so the author/staff Save carries it.
+  // The topic's own premoderation trigger (§1): a SPECIAL-group setting,
+  // collected with the special fields so only a special-settings editor
+  // (staff, or an author in a category that shows special settings) can
+  // flip it — the server gates it the same way.
   const [requirePostApproval, setRequirePostApproval] = useState(!!topic?.require_post_approval);
 
   // Special section state
-  const topicAuthorId = topic?.author?.user_id || topic?.author_id || '';
+  // On the new-topic form there is no topic yet: the author-to-be is the
+  // signed-in user, and the permission question is evaluated for the
+  // category they are about to post in (the server applies the same
+  // evaluation against a prospective topic record).
+  const prospectiveAuthorId = user?.uid || '';
+  const topicAuthorId = topic?.author?.user_id || topic?.author_id || (isCreate ? prospectiveAuthorId : '');
   const buildInitialAllowedUsers = () => {
     const fromServer = Array.isArray(topic?.allowed_posters_users)
       ? topic.allowed_posters_users
@@ -146,7 +154,8 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   );
   const canEditSpecial = typeof topic?.can_edit_special_settings === 'boolean'
     ? topic.can_edit_special_settings
-    : (isStaff || (Boolean(user?.uid && topicAuthorId === user.uid) && Boolean(category?.show_special_settings)));
+    : (isStaff || (Boolean(user?.uid && topicAuthorId === user.uid) && Boolean(category?.show_special_settings)
+      && Boolean(hasPermission?.(PERMISSIONS?.EDIT_SELF_TOPIC, { category }))));
 
   const handleToggleProfileField = (fieldKey) => {
     setShowProfileFields((prev) => (
@@ -163,16 +172,6 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     show_profile_fields: showProfileFields,
     forbid_mask_posts: Boolean(forbidMaskPosts),
     forbid_dice: Boolean(forbidDice),
-    // Only a real flip of the topic's own trigger is sent. The stored
-    // value is false inside every category-mandated topic (the category
-    // is stronger), so echoing the state back on every first-post save
-    // read to the server as a deliberate "turn it off" — for admins and
-    // ordinary authors alike. The server now also tolerates the unchanged
-    // value (and exempts moderate_content holders); not sending it is the
-    // honest shape regardless.
-    ...(settings?.enablePostPremoderation && Boolean(requirePostApproval) !== Boolean(topic?.require_post_approval)
-      ? { require_post_approval: Boolean(requirePostApproval) }
-      : {}),
   });
 
   const collectSpecial = () => {
@@ -189,6 +188,17 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     }
 
     const payload = {
+      // Only a real flip of the topic's own premoderation trigger is
+      // sent. The stored value is false inside every category-mandated
+      // topic (the category is stronger), so echoing the state back on
+      // every first-post save read to the server as a deliberate "turn
+      // it off" — for admins and ordinary authors alike. The server now
+      // also tolerates the unchanged value (and exempts
+      // moderate_content holders); not sending it is the honest shape
+      // regardless.
+      ...(settings?.enablePostPremoderation && Boolean(requirePostApproval) !== Boolean(topic?.require_post_approval)
+        ? { require_post_approval: Boolean(requirePostApproval) }
+        : {}),
       allowed_posters_enabled: Boolean(allowedPostersEnabled),
       allowed_posters: allowedPostersUsers.map((u) => u.id),
       // A role deleted after this topic was saved stays in the stored list
@@ -211,9 +221,17 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   // The form's single Save reads both sections through this method.
   // `special` is null when the Special section is not editable for this
   // viewer — the main save then leaves the special fields untouched.
+  // `display` is null on the same condition's mirror: when the viewer
+  // may not edit display settings at all (guests and members without
+  // edit_self_topic on the create form), collectDisplay's values must
+  // never travel — the server refuses any present display key from
+  // them, and the form's defaults are already the server's defaults.
+  const canEditDisplay = isCreate
+    ? Boolean(user?.uid && (isStaff || hasPermission?.(PERMISSIONS?.EDIT_SELF_TOPIC, { category })))
+    : true;
   useImperativeHandle(ref, () => ({
     collectSettings: () => {
-      const display = collectDisplay();
+      const display = canEditDisplay ? collectDisplay() : null;
       if (!canEditSpecial) return { display, special: null };
       const special = collectSpecial();
       if (special.error) return { error: special.error };
@@ -295,21 +313,6 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
             <span>{t('forum.topic_setting_forbid_dice')}</span>
           </label>
           </div>
-
-          {settings?.enablePostPremoderation && (
-            <div className="ui-setting">
-            <label className="ui-switch" htmlFor="topic-setting-require-approval">
-              <input
-                type="checkbox"
-                id="topic-setting-require-approval"
-                className="ui-switch__input"
-                checked={requirePostApproval}
-                onChange={(e) => setRequirePostApproval(e.target.checked)}
-              />
-              <span>{t('forum.topic_setting_require_approval')}</span>
-            </label>
-            </div>
-          )}
 
           <div className="ui-setting">
             <span className="ui-form__label">{t('forum.topic_setting_profile_fields')}</span>
@@ -448,6 +451,21 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
               <span>{t('forum.topic_setting_forbid_delete')}</span>
             </label>
             </div>
+
+            {settings?.enablePostPremoderation && (
+              <div className="ui-setting">
+              <label className="ui-switch" htmlFor="topic-setting-require-approval">
+                <input
+                  type="checkbox"
+                  id="topic-setting-require-approval"
+                  className="ui-switch__input"
+                  checked={requirePostApproval}
+                  onChange={(e) => setRequirePostApproval(e.target.checked)}
+                />
+                <span>{t('forum.topic_setting_require_approval')}</span>
+              </label>
+              </div>
+            )}
           </SpoilerCard>
         </div>
       )}

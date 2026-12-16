@@ -47,8 +47,31 @@ type createTopicForm struct {
 	Description string `json:"description"`
 	// RequirePostApproval is the "posts need approval" option in the topic
 	// form (premoderation §1): the author asks for the queue on replies.
-	// Stored on the topic; it can never switch OFF a category requirement.
-	RequirePostApproval bool `json:"require_post_approval"`
+	// It is a SPECIAL-group setting (the toggle lives in the Special
+	// spoiler), so at creation it is a *bool like the other special keys:
+	// ABSENT means "not sent" (default false, no special right needed),
+	// a present key — even false — requires the special right exactly as
+	// in PATCH. The topic's own flag can never switch OFF a category
+	// requirement (there is no previous value to switch off at birth).
+	RequirePostApproval *bool `json:"require_post_approval"`
+	// Extended settings accepted at creation. Pointers keep an ABSENT key
+	// distinct from an explicit false, exactly like updateTopicForm: the
+	// handler can then tell "the form did not send it" (use the create
+	// default) from "the author deliberately set it", and gate only the
+	// keys that were actually present. IsGameTopic is a pointer for the
+	// same reason (category default vs explicit author choice).
+	ShowCharCountChips    *bool       `json:"show_char_count_chips"`
+	ShowEditedNote        *bool       `json:"show_edited_note"`
+	ShowProfileFields     *[]string   `json:"show_profile_fields"`
+	ForbidMaskPosts       *bool       `json:"forbid_mask_posts"`
+	ForbidDice            *bool       `json:"forbid_dice"`
+	AllowedPostersEnabled *bool       `json:"allowed_posters_enabled"`
+	AllowedPosters        *[]string   `json:"allowed_posters"`
+	AllowedRoles          *[]string   `json:"allowed_roles"`
+	IsGameTopic           *bool       `json:"is_game_topic"`
+	ReplyMinChars         optionalInt `json:"reply_min_chars"`
+	ReplyMaxChars         optionalInt `json:"reply_max_chars"`
+	ForbidDeletePosts     *bool       `json:"forbid_delete_posts"`
 }
 
 type optionalInt struct {
@@ -91,9 +114,10 @@ type updateTopicForm struct {
 	ForbidDice         *bool     `json:"forbid_dice"`
 	// Extended special settings
 	// RequirePostApproval switches the topic's own premoderation trigger
-	// (POINTER: absent = untouched). Gated in updateTopicHandler like the
-	// other display settings — author/staff — and refused when it would
-	// turn OFF a category requirement (the category is stronger, §1).
+	// (POINTER: absent = untouched). It is a SPECIAL-group setting: gated
+	// in updateTopicHandler by canEditTopicSpecialSettings like the other
+	// special keys, and refused when it would turn OFF a category
+	// requirement (the category is stronger, §1).
 	RequirePostApproval   *bool       `json:"require_post_approval"`
 	AllowedPostersEnabled *bool       `json:"allowed_posters_enabled"`
 	AllowedPosters        *[]string   `json:"allowed_posters"`
@@ -379,8 +403,65 @@ func createTopicHandler(e *core.RequestEvent) error {
 		if !allowed {
 			return 0, nil, forbiddenError("you cannot create topics in this category")
 		}
-		if err := ensureForumDiceAllowed(txApp, acc, form.CategoryID, content); err != nil {
-			return 0, nil, err
+		// Extended settings at creation: the SAME gates as PATCH
+		// /topics/{id} (updateTopicHandler), evaluated against the author
+		// the new topic is about to have. The creator is that author by
+		// construction, so a display key is honoured only when the caller
+		// may edit their own topic (edit_self_topic) or is staff
+		// (edit_others_topics / moderate_content); a special key only
+		// when canEditTopicSpecialSettings would pass for the author of
+		// the topic in this category. A key the caller may not set
+		// refuses the whole create — a topic born with different settings
+		// than the author picked is worse than no topic.
+		//
+		// Guests have no account to author the topic, hence no edit right
+		// at all: any extended key from a guest is refused, and the create
+		// falls back to the defaults below.
+		hasDisplaySettings := form.ShowCharCountChips != nil || form.ShowEditedNote != nil ||
+			form.ShowProfileFields != nil || form.ForbidMaskPosts != nil || form.ForbidDice != nil
+		hasSpecialSettings := form.RequirePostApproval != nil ||
+			form.AllowedPostersEnabled != nil || form.AllowedPosters != nil ||
+			form.AllowedRoles != nil || form.IsGameTopic != nil || form.ReplyMinChars.set ||
+			form.ReplyMaxChars.set || form.ForbidDeletePosts != nil
+
+		canEditDisplay := false
+		if e.Auth != nil {
+			canEditDisplay = isTopicStaff(acc) || auth.Has(acc.Permissions, auth.PermEditSelfTopic)
+		}
+		if hasDisplaySettings && !canEditDisplay {
+			return 0, nil, forbiddenError("you cannot change display settings for a new topic")
+		}
+		if hasSpecialSettings {
+			if e.Auth == nil {
+				return 0, nil, forbiddenError("you cannot change special settings for a new topic")
+			}
+			// The prospective-topic twin of canEditTopicSpecialSettings:
+			// viewer == author (the creator) and the category is the one
+			// already loaded above, so no throwaway topic record is
+			// needed (a zero-value core.Record would panic on Set).
+			canSpecial := isTopicStaff(acc) ||
+				auth.Has(acc.Permissions, auth.PermEditSelfTopic) && category.GetBool("show_special_settings")
+			if !canSpecial {
+				return 0, nil, forbiddenError("you cannot change special settings for a new topic")
+			}
+		}
+		if form.IsGameTopic != nil && !loadForumSettings(txApp).EnableGameTopics {
+			return 0, nil, forbiddenError("game topics feature is disabled")
+		}
+		// A topic born with dice forbidden keeps its [dice=N] tags as
+		// literal text — exactly what forbid_dice does to REPLIES today
+		// (BBCode renders the raw tag, test
+		// TestTopicExtendedSettings_PermissionsAndGates §5). So when the
+		// author is setting forbid_dice=true themselves, the dice
+		// permission check must not refuse the create for dice that will
+		// never be rolled, and the opening post must not mint rolls
+		// either (handled below). Without the flag the check runs as
+		// before.
+		forbidDiceAtCreate := form.ForbidDice != nil && *form.ForbidDice
+		if !forbidDiceAtCreate {
+			if err := ensureForumDiceAllowed(txApp, acc, form.CategoryID, content); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		topicsCol, err := txApp.FindCollectionByNameOrId(topicsCollectionName)
@@ -390,6 +471,111 @@ func createTopicHandler(e *core.RequestEvent) error {
 		postsCol, err := txApp.FindCollectionByNameOrId(postsCollectionName)
 		if err != nil {
 			return 0, nil, internalError("posts collection unavailable", err)
+		}
+
+		// Extended settings values, validated BEFORE any row exists (the
+		// whole create is one transaction, so a refusal below rolls back
+		// cleanly — but validating up front keeps the error a 400 rather
+		// than a failed save). Defaults are the create-time defaults the
+		// topic has always been born with; a present key overrides.
+		showCharCountChips := false
+		if form.ShowCharCountChips != nil {
+			showCharCountChips = *form.ShowCharCountChips
+		}
+		showEditedNote := true
+		if form.ShowEditedNote != nil {
+			showEditedNote = *form.ShowEditedNote
+		}
+		showProfileFields := []string{}
+		if form.ShowProfileFields != nil {
+			// Same normalisation as PATCH: trim, dedupe, cap at 50.
+			seen := map[string]bool{}
+			for _, f := range *form.ShowProfileFields {
+				key := strings.TrimSpace(f)
+				if key == "" || seen[key] {
+					continue
+				}
+				seen[key] = true
+				showProfileFields = append(showProfileFields, key)
+				if len(showProfileFields) >= 50 {
+					break
+				}
+			}
+		}
+		forbidMaskPosts := false
+		if form.ForbidMaskPosts != nil {
+			forbidMaskPosts = *form.ForbidMaskPosts
+		}
+		forbidDice := false
+		if form.ForbidDice != nil {
+			forbidDice = *form.ForbidDice
+		}
+
+		allowedPostersEnabled := false
+		if form.AllowedPostersEnabled != nil {
+			allowedPostersEnabled = *form.AllowedPostersEnabled
+		}
+		allowedPosters := []string{}
+		if e.Auth != nil {
+			allowedPosters = []string{e.Auth.Id}
+		}
+		if form.AllowedPosters != nil {
+			// Same rule as PATCH: the author is always in the list.
+			nextList := make([]string, 0, len(*form.AllowedPosters)+1)
+			seen := map[string]bool{}
+			if e.Auth != nil && e.Auth.Id != "" {
+				seen[e.Auth.Id] = true
+				nextList = append(nextList, e.Auth.Id)
+			}
+			for _, rawUID := range *form.AllowedPosters {
+				uid := strings.TrimSpace(rawUID)
+				if uid == "" || seen[uid] {
+					continue
+				}
+				uRec, uErr := txApp.FindRecordById(usersCollectionName, uid)
+				if uErr != nil || uRec == nil || isUserDeleted(uRec) {
+					return 0, nil, validationError(fmt.Sprintf("unknown user in allowed_posters: %s", uid))
+				}
+				seen[uid] = true
+				nextList = append(nextList, uid)
+			}
+			allowedPosters = nextList
+		}
+		allowedRoles := []string{}
+		if form.AllowedRoles != nil {
+			if slices.Contains(*form.AllowedRoles, auth.CategoryInheritMarker) {
+				return 0, nil, validationError("the inherit marker cannot be used as a topic role")
+			}
+			roles, rErr := validateAllowedRoles(txApp, *form.AllowedRoles)
+			if rErr != nil {
+				return 0, nil, rErr
+			}
+			allowedRoles = roles
+		}
+		isGameTopic := loadForumSettings(txApp).EnableGameTopics && category.GetBool("default_game_topic")
+		if form.IsGameTopic != nil {
+			isGameTopic = *form.IsGameTopic
+		}
+		replyMinChars := 0
+		if form.ReplyMinChars.set {
+			replyMinChars = form.ReplyMinChars.value
+		}
+		replyMaxChars := 0
+		if form.ReplyMaxChars.set {
+			replyMaxChars = form.ReplyMaxChars.value
+		}
+		if replyMinChars < 0 || replyMaxChars < 0 {
+			return 0, nil, validationError("character limits cannot be negative")
+		}
+		if replyMinChars > forum.MaxPostContentLen || replyMaxChars > forum.MaxPostContentLen {
+			return 0, nil, validationError(fmt.Sprintf("character limits cannot exceed %d", forum.MaxPostContentLen))
+		}
+		if replyMaxChars > 0 && replyMinChars > replyMaxChars {
+			return 0, nil, validationError("minimum characters cannot exceed maximum characters")
+		}
+		forbidDeletePosts := false
+		if form.ForbidDeletePosts != nil {
+			forbidDeletePosts = *form.ForbidDeletePosts
 		}
 
 		// 1. Create topic record
@@ -412,33 +598,35 @@ func createTopicHandler(e *core.RequestEvent) error {
 		topic.Set("posts_count", 1)
 		topic.Set("locked", false)
 		topic.Set("pinned", false)
-		topic.Set("show_char_count_chips", false)
-		topic.Set("show_edited_note", true)
-		topic.Set("show_profile_fields", []string{})
-		topic.Set("forbid_mask_posts", false)
-		topic.Set("forbid_dice", false)
-		topic.Set("allowed_posters_enabled", false)
-		if e.Auth != nil {
-			topic.Set("allowed_posters", []string{e.Auth.Id})
-		} else {
-			topic.Set("allowed_posters", []string{})
+		topic.Set("show_char_count_chips", showCharCountChips)
+		topic.Set("show_edited_note", showEditedNote)
+		topic.Set("show_profile_fields", showProfileFields)
+		topic.Set("forbid_mask_posts", forbidMaskPosts)
+		topic.Set("forbid_dice", forbidDice)
+		topic.Set("allowed_posters_enabled", allowedPostersEnabled)
+		topic.Set("allowed_posters", allowedPosters)
+		topic.Set("allowed_roles", allowedRoles)
+		// The topic's own premoderation trigger (§1, a SPECIAL setting).
+		// Stored verbatim even with the master toggle off — toggles stay
+		// editable while the feature is off so they can be configured
+		// before switching it on. Absent key = the create default (false).
+		requirePostApproval := false
+		if form.RequirePostApproval != nil {
+			requirePostApproval = *form.RequirePostApproval
 		}
-		topic.Set("allowed_roles", []string{})
-		// The topic's own premoderation trigger (§1). Stored verbatim even
-		// with the master toggle off — toggles stay editable while the
-		// feature is off so they can be configured before switching it on.
-		topic.Set("require_post_approval", form.RequirePostApproval)
-		isGameTopic := loadForumSettings(txApp).EnableGameTopics && category.GetBool("default_game_topic")
+		topic.Set("require_post_approval", requirePostApproval)
 		topic.Set("is_game_topic", isGameTopic)
-		topic.Set("reply_min_chars", 0)
-		topic.Set("reply_max_chars", 0)
-		topic.Set("forbid_delete_posts", false)
+		topic.Set("reply_min_chars", replyMinChars)
+		topic.Set("reply_max_chars", replyMaxChars)
+		topic.Set("forbid_delete_posts", forbidDeletePosts)
 
 		// Resolved before the first Save so a forbidden mask aborts the whole
-		// command rather than leaving a half-written topic behind.
+		// command rather than leaving a half-written topic behind. In-topic
+		// resolver: a topic born with forbid_mask_posts refuses an explicit
+		// mask exactly like a reply in an existing such topic.
 		var characterID string
 		if e.Auth != nil {
-			characterID, err = resolveAuthorCharacter(txApp, e.Auth.Id, form.CharacterID)
+			characterID, err = resolveAuthorCharacterInTopic(txApp, e.Auth.Id, form.CharacterID, forbidMaskPosts)
 			if err != nil {
 				return 0, nil, err
 			}
@@ -478,15 +666,21 @@ func createTopicHandler(e *core.RequestEvent) error {
 		post.Set("author_character_id", characterID)
 		// Same for the throws: SEC-08 — server-generated from the RAW
 		// `[dice=N]` tags in the body, stored with it, in the same
-		// transaction as the post.
-		serverContent, serverRolls, err := forum.MintDice(content)
-		if err != nil {
-			return 0, nil, internalError("dice generation failed", err)
+		// transaction as the post. A topic born with forbid_dice=true
+		// never mints: the tags stay literal, exactly as they do in a
+		// reply to an existing forbid_dice topic.
+		if forbidDice {
+			post.Set("rolls", map[string]any{})
+		} else {
+			serverContent, serverRolls, err := forum.MintDice(content)
+			if err != nil {
+				return 0, nil, internalError("dice generation failed", err)
+			}
+			if err := writeRolls(post, serverContent, serverRolls); err != nil {
+				return 0, nil, validationError(err.Error())
+			}
+			post.Set("content", serverContent)
 		}
-		if err := writeRolls(post, serverContent, serverRolls); err != nil {
-			return 0, nil, validationError(err.Error())
-		}
-		post.Set("content", serverContent)
 
 		// PREMODERATION (§1): in a premoderated category the opening post is
 		// born pending and the topic stays hidden from public lists until
@@ -494,7 +688,7 @@ func createTopicHandler(e *core.RequestEvent) error {
 		// notifications — approvePostTx owes all of it). A topic asking for
 		// approval in an ordinary category is visible immediately; only its
 		// REPLIES queue.
-		pending := requiresApprovalForCategory(txApp, category, form.RequirePostApproval) && !premodexempt(acc)
+		pending := requiresApprovalForCategory(txApp, category, requirePostApproval) && !premodexempt(acc)
 		if pending {
 			post.Set("moderation_state", moderationPending)
 		} else {
@@ -1329,33 +1523,13 @@ func updateTopicHandler(e *core.RequestEvent) error {
 			}
 			topic.Set("forbid_dice", *form.ForbidDice)
 		}
-		// PREMODERATION (§1): the topic's own approval trigger, in the same
-		// display group as the settings above (author/staff). Stored
-		// verbatim for anyone except one case: switching it OFF inside a
-		// category that requires approval. That refusal keys on the
-		// TRANSITION — an unchanged false (the common shape: the category
-		// requirement is stronger than any topic, so the stored topic flag
-		// is false while its posts still queue) is not an attempt to switch
-		// anything off and passes for every editor. Immunity follows
-		// publication (OWNER, 2026-12-15): a moderate_content holder is
-		// exempt from premoderation as an author (premodexempt) and from
-		// this edit guard as an editor — their posts never queue anyway, so
-		// the flag has no effect on their own authorship, and an explicit
-		// off from them is a deliberate staff setting, stored as sent.
-		if form.RequirePostApproval != nil {
-			if !canEdit {
-				return 0, nil, forbiddenError("you cannot change this topic's approval setting")
-			}
-			if !*form.RequirePostApproval && topic.GetBool("require_post_approval") && !premodexempt(acc) {
-				if cat, cerr := txApp.FindRecordById(categoriesCollectionName, topic.GetString("category_id")); cerr == nil && cat != nil && cat.GetBool("require_post_approval") {
-					return 0, nil, validationError("this category requires post approval; the topic cannot turn it off")
-				}
-			}
-			topic.Set("require_post_approval", *form.RequirePostApproval)
-		}
-
 		// Special settings: staff always, or topic author when category allows `show_special_settings`.
-		hasSpecialUpdate := form.AllowedPostersEnabled != nil ||
+		// RequirePostApproval belongs HERE (special), not in the display
+		// group above: the toggle lives in the Special spoiler and is
+		// collected with the special payload, so it is gated by the same
+		// canEditTopicSpecialSettings as every other special key.
+		hasSpecialUpdate := form.RequirePostApproval != nil ||
+			form.AllowedPostersEnabled != nil ||
 			form.AllowedPosters != nil ||
 			form.AllowedRoles != nil ||
 			form.IsGameTopic != nil ||
@@ -1368,6 +1542,28 @@ func updateTopicHandler(e *core.RequestEvent) error {
 			viewerID := viewerIDFromEvent(e)
 			if !canEditTopicSpecialSettings(txApp, acc, topic, viewerID) {
 				return 0, nil, forbiddenError("you cannot change special settings for this topic")
+			}
+			// PREMODERATION (§1): the topic's own approval trigger is a
+			// SPECIAL setting (it lives in the Special spoiler). Stored
+			// verbatim for anyone except one case: switching it OFF
+			// inside a category that requires approval. That refusal keys
+			// on the TRANSITION — an unchanged false (the common shape:
+			// the category requirement is stronger than any topic, so the
+			// stored topic flag is false while its posts still queue) is
+			// not an attempt to switch anything off and passes for every
+			// editor. Immunity follows publication (OWNER, 2026-12-15):
+			// a moderate_content holder is exempt from premoderation as
+			// an author (premodexempt) and from this edit guard as an
+			// editor — their posts never queue anyway, so the flag has
+			// no effect on their own authorship, and an explicit off from
+			// them is a deliberate staff setting, stored as sent.
+			if form.RequirePostApproval != nil {
+				if !*form.RequirePostApproval && topic.GetBool("require_post_approval") && !premodexempt(acc) {
+					if cat, cerr := txApp.FindRecordById(categoriesCollectionName, topic.GetString("category_id")); cerr == nil && cat != nil && cat.GetBool("require_post_approval") {
+						return 0, nil, validationError("this category requires post approval; the topic cannot turn it off")
+					}
+				}
+				topic.Set("require_post_approval", *form.RequirePostApproval)
 			}
 			if form.AllowedPostersEnabled != nil {
 				topic.Set("allowed_posters_enabled", *form.AllowedPostersEnabled)

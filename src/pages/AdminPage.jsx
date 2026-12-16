@@ -29,6 +29,7 @@ import {
   ADMIN_NAV_GROUPS,
   filterNavByPermissions,
   collectVisibleTabPaths,
+  collectVisibleSubTabs,
   findLegacySubTabPath,
   findNavItem,
 } from '../config/adminNavigation';
@@ -257,20 +258,36 @@ const AdminPage = () => {
   const requestedTab = searchParams.get('tab');
   const requestedSub = searchParams.get('sub');
   // Backward compatibility: the old single 'designs' tab now lives as three
-  // pages; a bookmarked ?tab=designs lands on Default Settings. The
-  // two-level navigation (owner, 2026-12-15) also retired the third level:
-  // a bookmarked ?tab=economy&sub=ledger lands on ?tab=economy-ledger.
+  // pages; a bookmarked ?tab=designs lands on Default Settings. Only the
+  // economy group was flattened out of its third level (owner, 2026-12-15):
+  // a bookmarked ?tab=economy&sub=ledger lands on ?tab=economy-ledger,
+  // while settings/smiles/backups keep their `?sub=` tabs untouched.
   const legacySubTab = findLegacySubTabPath(visibleNavGroups, requestedTab, requestedSub);
   const normalizedTab = requestedTab === 'designs'
     ? 'designs-defaults'
     : (legacySubTab || requestedTab);
   const activeTab = visibleTabPaths.includes(normalizedTab)
     ? normalizedTab
-    : (visibleTabPaths[0] ?? 'settings-features');
+    : (visibleTabPaths[0] ?? 'settings');
   const setActiveTab = useCallback((k) => setSearchParams({ tab: k }, { replace: true }), [setSearchParams]);
+  // Third-level tab (`?sub=`): only meaningful for sections that declare
+  // children in the navigation config. An unknown or forbidden value falls
+  // back to the section's first visible child, so a bookmark never lands
+  // on a blank panel; a section without children has no sub-tab at all.
+  const visibleSubTabs = useMemo(
+    () => collectVisibleSubTabs(visibleNavGroups, activeTab),
+    [visibleNavGroups, activeTab]
+  );
+  const activeSubTab = visibleSubTabs.some((child) => child.sub === requestedSub)
+    ? requestedSub
+    : (visibleSubTabs[0]?.sub ?? null);
+  const setActiveSubTab = useCallback(
+    (sub) => setSearchParams({ tab: activeTab, sub }, { replace: true }),
+    [setSearchParams, activeTab]
+  );
   // The section's own label, read from the navigation config: the mobile
-  // toggle bar names the open section, and the flattened paths
-  // (economy-ledger, settings-security, …) have no `admin.tabs.<path>` key.
+  // toggle bar names the open section, and the flattened economy paths
+  // (economy-ledger, …) have no `admin.tabs.<path>` key.
   const activeTabLabel = t(findNavItem(visibleNavGroups, activeTab)?.title);
   // The waiting-premoderation count for the sidebar badge (§3): one read of
   // the queue endpoint (which carries the count) on mount for staff, then
@@ -658,17 +675,10 @@ const AdminPage = () => {
     return index;
   }, [auditLogs, users]);
 
-  // Tab permissions check. Two levels only (owner, 2026-12-15): the
-  // settings / smiles / backups / economy sub-pages are ordinary sections
-  // now, each with its own case here.
+  // Tab permissions check
   const canAccessTab = useCallback((tab) => {
     switch (tab) {
-      case 'settings-features':
-      case 'settings-security':
-      case 'settings-secrets':
-      case 'settings-email':
-      case 'settings-gate-pages':
-      case 'settings-providers': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'settings': return hasPermission(PERMISSIONS.MANAGE_FORUM);
       case 'push': return hasPermission(PERMISSIONS.MANAGE_FORUM);
       case 'designs-defaults':
       case 'designs-custom':
@@ -679,11 +689,9 @@ const AdminPage = () => {
       case 'profile-fields': return hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS);
       case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
       case 'premoderation': return hasPermission(PERMISSIONS.MODERATE_CONTENT);
-      case 'smiles-reactions': return hasPermission(PERMISSIONS.MANAGE_REACTIONS);
-      case 'smiles-stickers': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
-      case 'backups-local':
-      case 'backups-cloud': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
+      case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
       case 'economy-currency':
       case 'economy-shop':
@@ -1040,7 +1048,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings-features', 'settings-security', 'settings-secrets', 'settings-email', 'settings-gate-pages', 'settings-providers', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles-reactions', 'smiles-stickers', 'visits', 'backups-local', 'backups-cloud', 'audit', 'economy-currency', 'economy-shop', 'economy-items', 'economy-rules', 'economy-awards', 'economy-requests', 'economy-ledger'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'economy-currency', 'economy-shop', 'economy-items', 'economy-rules', 'economy-awards', 'economy-requests', 'economy-ledger'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable);
@@ -2573,25 +2581,25 @@ const AdminPage = () => {
   );
 
   const renderSettings = () => {
-    if (activeTab === 'settings-security') return renderSettingsSecurity();
-    if (activeTab === 'settings-secrets') {
+    if (activeSubTab === 'security') return renderSettingsSecurity();
+    if (activeSubTab === 'secrets') {
       return (
         <div className="admin-settings-tab">
           <AdminSecretsSettings />
         </div>
       );
     }
-    if (activeTab === 'settings-email') {
+    if (activeSubTab === 'email') {
       return (
         <div className="admin-settings-tab">
           <EmailTemplatesSettings forumName={settings.forumName || 'Aerun'} />
         </div>
       );
     }
-    if (activeTab === 'settings-gate-pages') {
+    if (activeSubTab === 'gate-pages') {
       return <GatePagesSettings />;
     }
-    if (activeTab === 'settings-providers') {
+    if (activeSubTab === 'providers') {
       return (
         <div className="admin-settings-tab">
           <AdminAuthProvidersSettings />
@@ -3440,6 +3448,8 @@ const AdminPage = () => {
         groups={visibleNavGroups}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        activeSubTab={activeSubTab}
+        onSelectSubTab={setActiveSubTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
@@ -3470,7 +3480,7 @@ const AdminPage = () => {
               everywhere is .ui-btn, one element in one place is
               .admin-tab[data-tab="<tab-id>"] .ui-btn ... */}
           <div className="admin-tab" data-tab={activeTab}>
-            {(activeTab.startsWith('settings-')) && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
+            {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
           {activeTab === 'push' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <PushSettingsTab />}
           {activeTab === 'designs-defaults' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
             <DesignsTab
@@ -3524,15 +3534,15 @@ const AdminPage = () => {
             />
           )}
           {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
-          {(activeTab === 'smiles-reactions' || activeTab === 'smiles-stickers') && (
+          {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (
             <SmilesReactionsTab
               canManageSmiles={hasPermission(PERMISSIONS.MANAGE_FORUM)}
               canManageReactions={hasPermission(PERMISSIONS.MANAGE_REACTIONS)}
-              subTab={activeTab === 'smiles-reactions' ? 'reactions' : 'smiles'}
+              subTab={activeSubTab}
             />
           )}
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
-          {(activeTab === 'backups-local' || activeTab === 'backups-cloud') && isSelfRoot && <BackupsTab subTab={activeTab === 'backups-cloud' ? 'cloud' : 'local'} />}
+          {activeTab === 'backups' && isSelfRoot && <BackupsTab subTab={activeSubTab} />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
           {activeTab.startsWith('economy-') && (
             <EconomyTab subTab={activeTab.slice('economy-'.length)} />

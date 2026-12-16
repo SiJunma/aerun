@@ -12,6 +12,8 @@ import {
   ShieldAlert,
   TrendingUp,
   Settings,
+  Coins,
+  Package,
   ChevronDown,
   Menu,
   X,
@@ -31,6 +33,8 @@ const ICON_MAP = {
   ShieldAlert,
   TrendingUp,
   Settings,
+  Coins,
+  Package,
 };
 
 const NavIcon = ({ name, size = 18, className = '' }) => {

@@ -10,9 +10,9 @@ import SmilesTab from './SmilesTab';
 import ReactionsManager from './ReactionsManager';
 import './ReactionsManager.css';
 
-// The stickers/reactions switch lives in the sidebar as two second-level
-// sections (`?tab=smiles-reactions|smiles-stickers`). The page is controlled
-// from AdminPage; the internal default is only a fallback for standalone use.
+// The stickers/reactions switch lives in the sidebar now, as third-level
+// tabs (`?tab=smiles&sub=reactions|stickers`). The tab is controlled from
+// AdminPage; the internal state is only a fallback for a standalone use.
 export default function SmilesReactionsTab({
   canManageSmiles = true,
   canManageReactions = true,
@@ -22,7 +22,7 @@ export default function SmilesReactionsTab({
   const { showToast } = useToast();
   const { refreshReactionsCatalog } = useReactions() || {};
 
-  // Controlled from AdminPage; without a controller the default is
+  // Controlled from AdminPage (`?sub=`); without a controller the default is
   // reactions when the viewer may manage them, stickers otherwise.
   const subTab = controlledSubTab ?? (canManageReactions ? 'reactions' : 'smiles');
   const [quickAdd, setQuickAdd] = useState({

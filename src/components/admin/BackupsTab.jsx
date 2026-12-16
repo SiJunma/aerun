@@ -147,46 +147,44 @@ export default function BackupsTab({ subTab = null }) {
   const [restoreStatus, setRestoreStatus] = useState(null);
 
   const askRestore = (entry) => {
+    // One queue attempt; a 409 escalates to the second, explicit
+    // confirmation the plan requires (§1.6/§4.1) -- no verified
+    // manifest, or a foreign instance's archive (a prod backup
+    // carried onto a local instance).
+    const queueRestore = async (flags) => {
+      setBusy(true);
+      try {
+        const data = await requestRestore(entry.name, flags);
+        applyPayload(data);
+        if (data.restore_status) setRestoreStatus(data.restore_status);
+        showToast(t('admin.backups.toast_restore_queued'), 'success');
+      } catch (err) {
+        if (err?.data?.restore_needs_no_manifest_confirm === true) {
+          askSecondConfirm(t('admin.backups.restore_no_manifest_message', { name: entry.name }), { confirmNoManifest: true });
+        } else if (err?.data?.restore_needs_foreign_confirm === true) {
+          askSecondConfirm(t('admin.backups.restore_foreign_message', { name: entry.name }), { confirmForeign: true });
+        } else {
+          surfaceError(err, 'admin.backups.toast_restore_failed');
+        }
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    const askSecondConfirm = (message, flags) => {
+      setConfirmState({
+        show: true,
+        title: t('admin.backups.restore_title'),
+        message,
+        onConfirm: () => queueRestore(flags),
+      });
+    };
+
     setConfirmState({
       show: true,
       title: t('admin.backups.restore_title'),
       message: t('admin.backups.restore_message', { name: entry.name }),
-      onConfirm: async () => {
-        setBusy(true);
-        try {
-          const data = await requestRestore(entry.name);
-          applyPayload(data);
-          if (data.restore_status) setRestoreStatus(data.restore_status);
-          showToast(t('admin.backups.toast_restore_queued'), 'success');
-        } catch (err) {
-          if (err?.data?.restore_needs_no_manifest_confirm === true) {
-            // No verified manifest: the second, explicit confirmation
-            // the plan requires (§1.6/§4.1) before queueing.
-            setConfirmState({
-              show: true,
-              title: t('admin.backups.restore_title'),
-              message: t('admin.backups.restore_no_manifest_message', { name: entry.name }),
-              onConfirm: async () => {
-                setBusy(true);
-                try {
-                  const data = await requestRestore(entry.name, { confirmNoManifest: true });
-                  applyPayload(data);
-                  if (data.restore_status) setRestoreStatus(data.restore_status);
-                  showToast(t('admin.backups.toast_restore_queued'), 'success');
-                } catch (err2) {
-                  surfaceError(err2, 'admin.backups.toast_restore_failed');
-                } finally {
-                  setBusy(false);
-                }
-              },
-            });
-            return;
-          }
-          surfaceError(err, 'admin.backups.toast_restore_failed');
-        } finally {
-          setBusy(false);
-        }
-      },
+      onConfirm: () => queueRestore({}),
     });
   };
 
@@ -330,8 +328,7 @@ export default function BackupsTab({ subTab = null }) {
 
   const lastRunFailed = settings?.last_run_status === 'failed' && !!settings?.last_run_error;
 
-  // Cloud is its own second-level section now (?tab=backups-cloud):
-  // AdminPage hands it over as subTab='cloud' and this renders the
+  // Third-level tab (phase 6): ?tab=backups&sub=cloud renders the
   // offsite destinations instead of the local catalog.
   if (subTab === 'cloud') {
     return <BackupCloudTab />;

@@ -51,12 +51,13 @@ const ProfileStatsCard = ({
     { icon: Layers, value: viewedProfile?.topics_count || 0, label: t('profile.topics_count') },
     // Economy tile (§3): only when the server sent the wallet for this
     // reader — a hidden balance omits the key, so the tile is absent
-    // rather than zero. Earned-total rides as the tile sub-line.
+    // rather than zero. No label line (owner): the amount itself names
+    // the currency, and earned-total rides as the tile sub-line.
     ...(settings?.enableEconomy && viewedProfile?.economy_balance !== undefined
       ? [{
           icon: Coins,
           value: viewedProfile.economy_balance,
-          label: t('economy.balance_label'),
+          label: null,
           isEconomy: true,
           sub: viewedProfile.economy_earned_total !== undefined
             ? `${t('economy.earned_label')}: ${Number(viewedProfile.economy_earned_total || 0).toLocaleString()}`
@@ -86,7 +87,7 @@ const ProfileStatsCard = ({
                 ) : (
                   <span className="profile-stats-card__value">{Number(tile.value || 0).toLocaleString()}</span>
                 )}
-                <span className="profile-stats-card__label">{tile.label}</span>
+                {tile.label && <span className="profile-stats-card__label">{tile.label}</span>}
                 {tile.sub && <span className="profile-stats-card__label">{tile.sub}</span>}
               </span>
               {tile.isReputation && canVote && (

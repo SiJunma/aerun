@@ -62,10 +62,18 @@ export const OWNER_PROFILE_NAV_GROUPS = [
         requiresFeature: 'characters',
       },
       {
-        id: 'economy',
-        path: 'economy',
-        title: 'profile.nav.economy',
+        id: 'balance',
+        path: 'balance',
+        title: 'profile.nav.balance',
         icon: 'Coins',
+        hideIfDeleted: true,
+        requiresFeature: 'economy',
+      },
+      {
+        id: 'inventory',
+        path: 'inventory',
+        title: 'profile.nav.inventory',
+        icon: 'Package',
         hideIfDeleted: true,
         requiresFeature: 'economy',
       },
@@ -201,7 +209,11 @@ export const LEGACY_PROFILE_TAB_MAP = {
   security: 'security',
   moderation: 'moderation',
   preview: 'preview',
-  economy: 'economy',
+  // The old combined Economy tab split into Balance + Inventory (owner);
+  // its bookmarks land on the balance, which held the tab's first card.
+  economy: 'balance',
+  balance: 'balance',
+  inventory: 'inventory',
 };
 
 export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];

@@ -71,9 +71,13 @@ const (
 )
 
 // Compatibility verdicts for a backup against the running code
-// (PLAN_Admin_Backups.md §1.6). Only "newer than the code" and
-// "foreign/broken manifest" forbid a restore; an older backup is fine
-// because PocketBase applies the missing migrations forward on start.
+// (PLAN_Admin_Backups.md §1.6). Only "newer than the code" and a
+// broken manifest forbid a restore outright. A FOREIGN manifest (the
+// archive carries another install's instance_id -- exactly the
+// prod-backup-on-a-local-instance case) is restorable, but only
+// behind an explicit second confirmation at the endpoint, the same
+// shape no_manifest uses; an older backup is fine because
+// PocketBase applies the missing migrations forward on start.
 const (
 	backupCompatOK           = "ok"
 	backupCompatOlder        = "older"
@@ -357,12 +361,15 @@ func backupCompatibility(man *backupManifest, codeHead int64, instanceID string)
 	}
 }
 
-// backupRestoreAllowed is the §1.6 verdict: everything but "newer",
-// "foreign" and "broken" may be restored (older applies its migrations
-// forward on start; no-manifest asks for a separate confirmation).
+// backupRestoreAllowed is the §1.6 verdict: everything but "newer"
+// and "broken" may be restored (older applies its migrations
+// forward on start; no-manifest and foreign ask for a separate
+// confirmation at the endpoint -- foreign is the prod-backup-on-a-
+// local-instance case, which must stay reachable, so the button is
+// enabled and the explicit confirm is the only gate).
 func backupRestoreAllowed(compat string) bool {
 	switch compat {
-	case backupCompatNewer, backupCompatForeign, backupCompatBroken:
+	case backupCompatNewer, backupCompatBroken:
 		return false
 	default:
 		return true

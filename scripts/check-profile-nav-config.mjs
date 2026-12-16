@@ -131,6 +131,46 @@ if (modWithoutAdmin.includes('moderation')) {
   fail('moderation tab requires ADMIN_ACCESS alongside CHANGE_ROLES/BAN_USERS/APPROVE_USERS');
 }
 
+// Economy is two owner tabs now — Balance and Inventory — shown only while
+// the module is enabled; the old combined `economy` tab is gone and its
+// bookmarks resolve to the balance (owner, 2026-12-15).
+const economyOn = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: true })
+);
+if (!economyOn.includes('balance') || !economyOn.includes('inventory')) {
+  fail('a viewer with the economy enabled must see the balance and inventory tabs');
+}
+const economyOff = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: false })
+);
+if (economyOff.includes('balance') || economyOff.includes('inventory')) {
+  fail('with the economy off, the balance and inventory tabs must be hidden');
+}
+if (LEGACY_PROFILE_TAB_MAP.economy !== 'balance') {
+  fail('legacy ?tab=economy must map to balance');
+}
+if (resolveDashboardTab('economy', economyOn, { isOwn: true }) !== 'balance') {
+  fail('resolveDashboardTab("economy") must resolve to balance while the economy is on');
+}
+
+// Every icon named by either tree must resolve in the sidebar ICON_MAP —
+// NavIcon renders nothing for an unknown name, so a missing entry is a
+// silently icon-less nav row (the economy row shipped exactly that).
+const iconMapBlock = sidebarSource.match(/const ICON_MAP = \{([\s\S]*?)\};/)?.[1] ?? '';
+const mappedIcons = new Set([...iconMapBlock.matchAll(/^\s*(\w+),/gm)].map((m) => m[1]));
+for (const tree of [OWNER_PROFILE_NAV_GROUPS, STAFF_PROFILE_NAV_GROUPS]) {
+  for (const group of tree) {
+    if (group.icon && !mappedIcons.has(group.icon)) {
+      fail(`icon "${group.icon}" (group "${group.id}") is named by the config but missing from ProfileEditSidebar ICON_MAP`);
+    }
+    for (const item of group.children) {
+      if (item.icon && !mappedIcons.has(item.icon)) {
+        fail(`icon "${item.icon}" (tab "${item.id}") is named by the config but missing from ProfileEditSidebar ICON_MAP`);
+      }
+    }
+  }
+}
+
 // Deleted profile hides account/characters/reputation and requires DELETE_USERS for moderation
 const deletedStaff = collectProfileTabPaths(
   filterProfileNav(STAFF_PROFILE_NAV_GROUPS, (p) => p === PERMISSIONS.DELETE_USERS, {

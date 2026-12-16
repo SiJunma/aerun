@@ -17,6 +17,7 @@ import {
 import ErrorCard from '../common/ErrorCard';
 import ConfirmModal from '../common/ConfirmModal';
 import ForumSpinner from '../common/ForumSpinner';
+import SpoilerCard from '../common/SpoilerCard';
 import { formatBackupDate, formatBackupSize } from '../../utils/backupFormat';
 import './BackupCloudTab.css';
 
@@ -68,6 +69,9 @@ export default function BackupCloudTab() {
   // "Add cloud" provider menu (opened from the header button).
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const addMenuRef = useRef(null);
+  // Restore-from-cloud instruction card: starts collapsed — the long
+  // help text is read on demand, not on every visit to the cloud tab.
+  const [restoreHelpOpen, setRestoreHelpOpen] = useState(false);
 
   useEffect(() => {
     if (!addMenuOpen) return undefined;
@@ -465,14 +469,26 @@ export default function BackupCloudTab() {
           </div>
         </section>
 
-        <section className="ui-card">
-          <div className="ui-card__header">
-            <h3 className="ui-subtitle">{t('admin.backups.cloud_restore_title')}</h3>
-          </div>
-          <div className="ui-card__body ui-form">
-            <div className="ui-form__hint">{t('admin.backups.cloud_restore_help')}</div>
-          </div>
-        </section>
+        <SpoilerCard
+          id="cloud-restore"
+          title={t('admin.backups.cloud_restore_title')}
+          open={restoreHelpOpen}
+          onToggle={() => setRestoreHelpOpen((open) => !open)}
+        >
+          <p className="ui-form__hint backup-cloud-restore-intro">
+            {t('admin.backups.cloud_restore_help')}
+          </p>
+          <ol className="backup-cloud-restore-steps">
+            <li>{t('admin.backups.cloud_restore_step_1')}</li>
+            <li>{t('admin.backups.cloud_restore_step_2')}</li>
+            <li>{t('admin.backups.cloud_restore_step_3')}</li>
+            <li>{t('admin.backups.cloud_restore_step_4')}</li>
+            <li>{t('admin.backups.cloud_restore_step_5')}</li>
+          </ol>
+          <p className="ui-form__hint backup-cloud-restore-note">
+            {t('admin.backups.cloud_restore_note')}
+          </p>
+        </SpoilerCard>
       </>
     );
   }

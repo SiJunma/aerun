@@ -14,6 +14,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { makeStorageKey } from '../utils/storageScope';
 import { resolveField } from '../utils/text';
 import MaskPicker from '../components/topic/MaskPicker';
+import TopicExtendedSettingsSpoilers from '../components/topic/TopicExtendedSettingsSpoilers';
 import Button from '../components/common/Button';
 import ConfirmModal from '../components/common/ConfirmModal';
 
@@ -49,6 +50,12 @@ const TopicFormPage = () => {
     submitInFlightRef.current = createInFlight();
   }
   const [draftLoaded, setDraftLoaded] = useState(false);
+  // The extended-settings spoilers (Display / Special) — the same panel
+  // the opening-post editor mounts. Its values live in the panel itself
+  // and are collected through this ref at submit time via
+  // collectSettings(); the page only keeps the draft-driven initial
+  // values (pinFirstPost / requirePostApproval) that seed it.
+  const spoilersRef = useRef(null);
   const [pinFirstPost, setPinFirstPost] = useState(false);
   // Premoderation (§1): the author's own "replies need approval" choice at
   // topic creation. Stored on the topic; gated on the master toggle by the
@@ -162,6 +169,41 @@ const TopicFormPage = () => {
 
   const canUseMasks = user && hasPermission(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
 
+  // The spoilers' edit rights, mirrored client-side from the SAME rules
+  // the server enforces (canEditTopicSpecialSettings / display gate):
+  // staff always; a member only with edit_self_topic in this category;
+  // the Special section additionally needs the category's
+  // show_special_settings flag. The panel itself re-derives the same
+  // from its props — these flags only decide whether the panel renders
+  // at all (a guest who may not set anything sees no settings, exactly
+  // as before) and seed its initial topic values. Declared BEFORE
+  // handleSubmit: its dependency array reads canEditSpecialAtCreate.
+  const isStaffAuthor = Boolean(
+    profile?.role === 'root' ||
+    profile?.role === 'admin' ||
+    profile?.role === 'moderator' ||
+    hasPermission(PERMISSIONS.EDIT_OTHERS_TOPICS, { category }) ||
+    hasPermission(PERMISSIONS.MODERATE_CONTENT, { category })
+  );
+  const canEditDisplayAtCreate = Boolean(
+    user && (isStaffAuthor || hasPermission(PERMISSIONS.EDIT_SELF_TOPIC, { category }))
+  );
+  const canEditSpecialAtCreate = Boolean(
+    canEditDisplayAtCreate && (isStaffAuthor || Boolean(category?.show_special_settings))
+  );
+  // Prospective-topic seed for the panel: the initial values it collects
+  // from (draft-restored pin/approval included). `id` is the create
+  // sentinel — the panel's reset effect keys on topic.id, and a stable
+  // synthetic id keeps it from resetting on every render.
+  const prospectiveTopic = {
+    id: '__new_topic__',
+    author_id: user?.uid || '',
+    first_post_pinned: pinFirstPost,
+    require_post_approval: requirePostApproval,
+    show_edited_note: true,
+    ...(canEditSpecialAtCreate ? { can_edit_special_settings: true } : {}),
+  };
+
   // The max-chars cap falls back to 15000 when unset and is disabled
   // entirely when <= 0 — maxLength={0} would silently block all keyboard
   // input in the editors. Same shape as TopicPage: the forum setting
@@ -188,6 +230,20 @@ const TopicFormPage = () => {
       return;
     }
 
+    // Extended settings from the spoilers. Collected BEFORE the
+    // in-flight latch so a bounds error (min > max) shows the panel's
+    // own message without burning the submit. `display`/`special` are
+    // null when the caller may not set them (guests, members without
+    // edit_self_topic, categories without show_special_settings) — the
+    // keys then stay ABSENT from the request and the server applies its
+    // create-time defaults, which is exactly the permission contract.
+    const collected = spoilersRef.current?.collectSettings?.();
+    if (collected?.error) {
+      submitInFlightRef.current.end();
+      showToast(t(`forum.${collected.error}`), 'danger');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const selectedChar = characters.find(c => c.id === selectedCharacterId);
@@ -196,9 +252,20 @@ const TopicFormPage = () => {
         title: title.trim(),
         description: description.trim(),
         pin_first_post: pinFirstPost,
-        require_post_approval: Boolean(requirePostApproval),
         character_id: selectedCharacterId || '',
+        guest_nickname: guestNickname || '',
+        ...(collected?.display || {}),
+        ...(collected?.special || {}),
       };
+      // require_post_approval is a SPECIAL-group setting: in the panel
+      // branch it arrives (only on a real flip) via collected.special
+      // above; in the plain-checkbox branch (no display rights) the
+      // checkbox value is sent ONLY when the caller holds the special
+      // right — otherwise the key stays absent and the server applies
+      // the create default, matching its special gate exactly.
+      if (collected === undefined && canEditSpecialAtCreate) {
+        topicData.require_post_approval = Boolean(requirePostApproval);
+      }
       const firstPostData = {
         content,
         author_id: user?.uid || '',
@@ -239,7 +306,7 @@ const TopicFormPage = () => {
       submitInFlightRef.current.end();
       setSubmitting(false);
     }
-  }, [title, description, content, selectedCharacterId, pinFirstPost, requirePostApproval, guestNickname, submitting, user, characters, categoryId, navigate, showToast, t, markTopicRead, scheduleForumStateRefresh]);
+  }, [title, description, content, selectedCharacterId, pinFirstPost, requirePostApproval, guestNickname, submitting, user, characters, categoryId, navigate, showToast, t, markTopicRead, scheduleForumStateRefresh, canEditSpecialAtCreate]);
 
   if (!category) {
     return (
@@ -381,32 +448,60 @@ const TopicFormPage = () => {
             />
           </div>
 
-          <div className="topic-form-field topic-form-field--checkbox">
-            <input
-              type="checkbox"
-              id="pinFirstPost"
-              className="ui-form__check topic-select-input"
-              checked={pinFirstPost}
-              onChange={(e) => setPinFirstPost(e.target.checked)}
+          {canEditDisplayAtCreate ? (
+            // Full extended settings — the same Display/Special spoilers
+            // the opening-post editor mounts after creation. The panel
+            // seeds from prospectiveTopic (draft-restored pin/approval)
+            // and owns the rest; its collectSettings() is read at submit
+            // above. Members who may not edit settings (and guests) see
+            // the plain checkboxes below — the pre-spoiler form, unchanged.
+            <TopicExtendedSettingsSpoilers
+              key={draftLoaded ? 'draft-ready' : 'draft-pending'}
+              ref={spoilersRef}
+              topic={prospectiveTopic}
+              category={category}
+              user={user}
+              profile={profile}
+              settings={settings}
+              hasPermission={hasPermission}
+              PERMISSIONS={PERMISSIONS}
+              isCreate
+              t={t}
             />
-            <label htmlFor="pinFirstPost">
-              {t('forum.pin_first_post')}
-            </label>
-          </div>
+          ) : (
+            <>
+              <div className="topic-form-field topic-form-field--checkbox">
+                <input
+                  type="checkbox"
+                  id="pinFirstPost"
+                  className="ui-form__check topic-select-input"
+                  checked={pinFirstPost}
+                  onChange={(e) => setPinFirstPost(e.target.checked)}
+                />
+                <label htmlFor="pinFirstPost">
+                  {t('forum.pin_first_post')}
+                </label>
+              </div>
 
-          {settings?.enablePostPremoderation && (
-            <div className="topic-form-field topic-form-field--checkbox">
-              <input
-                type="checkbox"
-                id="requirePostApproval"
-                className="ui-form__check topic-select-input"
-                checked={requirePostApproval}
-                onChange={(e) => setRequirePostApproval(e.target.checked)}
-              />
-              <label htmlFor="requirePostApproval">
-                {t('forum.require_post_approval')}
-              </label>
-            </div>
+              {/* Premoderation is a SPECIAL-group setting: the plain
+                  fallback keeps its checkbox only for special-right
+                  holders, mirroring the server gate (guests and members
+                  without the special right simply never send the key). */}
+              {settings?.enablePostPremoderation && canEditSpecialAtCreate && (
+                <div className="topic-form-field topic-form-field--checkbox">
+                  <input
+                    type="checkbox"
+                    id="requirePostApproval"
+                    className="ui-form__check topic-select-input"
+                    checked={requirePostApproval}
+                    onChange={(e) => setRequirePostApproval(e.target.checked)}
+                  />
+                  <label htmlFor="requirePostApproval">
+                    {t('forum.require_post_approval')}
+                  </label>
+                </div>
+              )}
+            </>
           )}
 
           <div className="topic-form-actions">

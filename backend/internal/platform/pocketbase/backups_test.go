@@ -92,14 +92,15 @@ func TestBackupNameAndCompat(t *testing.T) {
 	if got := backupCompatibility(manForeign, 2000, ""); got != backupCompatOK {
 		t.Fatalf("empty local id must not read foreign, got %s", got)
 	}
-	// Restore verdicts.
-	if backupRestoreAllowed(backupCompatNewer) || backupRestoreAllowed(backupCompatForeign) ||
-		backupRestoreAllowed(backupCompatBroken) {
-		t.Fatal("newer/foreign/broken must refuse restore")
+	// Restore verdicts. Foreign is allowed at the LIST level (the
+	// button stays enabled); the explicit confirm_foreign gate lives
+	// at the endpoint and is pinned by TestBackupRestoreQueuePreflight.
+	if backupRestoreAllowed(backupCompatNewer) || backupRestoreAllowed(backupCompatBroken) {
+		t.Fatal("newer/broken must refuse restore")
 	}
 	if !backupRestoreAllowed(backupCompatOlder) || !backupRestoreAllowed(backupCompatOK) ||
-		!backupRestoreAllowed(backupCompatNoManifest) {
-		t.Fatal("older/ok/no-manifest must allow restore")
+		!backupRestoreAllowed(backupCompatNoManifest) || !backupRestoreAllowed(backupCompatForeign) {
+		t.Fatal("older/ok/no-manifest/foreign must allow restore (foreign behind its confirm)")
 	}
 }
 
