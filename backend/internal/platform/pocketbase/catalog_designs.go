@@ -68,37 +68,67 @@ func designRecordPayload(r *core.Record) map[string]any {
 	return payload
 }
 
+// assignedUserIDs reads the card's assigned-user list
+// (`designs.assigned_user_ids`, a JSON list of users record ids). The
+// list IS the designer right: whoever an administrator put on the card
+// may edit it — there is no separate permission to grant.
+func assignedUserIDs(r *core.Record) []string {
+	ids := decodeRoleIDList(r.Get("assigned_user_ids"))
+	out := ids[:0]
+	seen := map[string]bool{}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+func isAssignedTo(r *core.Record, actorID string) bool {
+	if actorID == "" {
+		return false
+	}
+	for _, id := range assignedUserIDs(r) {
+		if id == actorID {
+			return true
+		}
+	}
+	return false
+}
+
 // designRecordPayloadForActor is the actor-aware twin of designRecordPayload
-// (Theme Sandbox S9, plan §2.4): the assigned designer's account learns
-// "this card is mine" from `assigned_to_me`, never from a public payload
-// carrying somebody else's uid. `assigned_user_id` itself rides ONLY a
+// (Theme Sandbox S9, plan §2.4): an assigned account learns "this card is
+// mine" from `assigned_to_me`, never from a public payload carrying
+// somebody else's uid. `assigned_user_ids` itself rides ONLY a
 // manage_designs holder's response (the admin editor needs it to render
 // the current assignment); guests and ordinary members never see it.
 func designRecordPayloadForActor(r *core.Record, actorID string, canManage bool) map[string]any {
 	payload := designRecordPayload(r)
-	assigned := strings.TrimSpace(r.GetString("assigned_user_id"))
 	if actorID != "" {
-		payload["assigned_to_me"] = assigned != "" && assigned == actorID
+		payload["assigned_to_me"] = isAssignedTo(r, actorID)
 	}
 	if canManage {
-		payload["assigned_user_id"] = assigned
+		ids := assignedUserIDs(r)
+		if ids == nil {
+			ids = []string{}
+		}
+		payload["assigned_user_ids"] = ids
 	}
 	return payload
 }
 
 // canMutateCustomDesign reports whether the caller may mutate this custom
-// card: a manage_designs holder always; otherwise the hired designer
-// (edit_assigned_designs) only on the card assigned to their own account.
+// card: a manage_designs holder always; otherwise an account on the
+// card's assigned-user list, and only on that card.
 func canMutateCustomDesign(e *core.RequestEvent, rec *core.Record) bool {
 	acc := AccessFrom(e)
 	if auth.Has(acc.Permissions, auth.PermManageDesigns) {
 		return true
 	}
-	if !auth.Has(acc.Permissions, auth.PermEditAssignedDesigns) {
-		return false
-	}
-	assigned := strings.TrimSpace(rec.GetString("assigned_user_id"))
-	return assigned != "" && e.Auth != nil && assigned == e.Auth.Id
+	return e.Auth != nil && isAssignedTo(rec, e.Auth.Id)
 }
 
 // requireCanMutateCustomDesign is canMutateCustomDesign as a handler gate:
@@ -148,13 +178,12 @@ func designSummaryPayload(r *core.Record) map[string]any {
 // caller learns "this card is mine" from `assigned_to_me` on each
 // summary, exactly like the single GET. The field is ABSENT for
 // anonymous callers, so the public payload is byte-identical to before,
-// and `assigned_user_id` never rides a list response (the hub filters
+// and `assigned_user_ids` never rides a list response (the hub filters
 // on the boolean; it never needs anybody's uid).
 func designSummaryPayloadForActor(r *core.Record, actorID string) map[string]any {
 	payload := designSummaryPayload(r)
 	if actorID != "" {
-		assigned := strings.TrimSpace(r.GetString("assigned_user_id"))
-		payload["assigned_to_me"] = assigned != "" && assigned == actorID
+		payload["assigned_to_me"] = isAssignedTo(r, actorID)
 	}
 	return payload
 }
@@ -404,18 +433,34 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		}
 		acc := AccessFrom(e)
 		canManage := auth.Has(acc.Permissions, auth.PermManageDesigns)
-		// The assignment itself is admin-only (S9): a designer PATCH that
-		// carries assigned_user_id — even on their own card — is refused
-		// outright rather than silently dropped, so the editor's intent
-		// can never be misread as saved.
-		if assignedRaw, ok := form["assigned_user_id"]; ok {
+		// The assignment itself is admin-only (S9): an assigned user's
+		// PATCH that carries assigned_user_ids — even on their own card —
+		// is refused outright rather than silently dropped, so the
+		// editor's intent can never be misread as saved.
+		if assignedRaw, ok := form["assigned_user_ids"]; ok {
 			if !canManage {
 				return 0, nil, router.NewForbiddenError("only manage_designs may change the designer assignment", nil)
 			}
-			if s, ok := assignedRaw.(string); ok {
-				rec.Set("assigned_user_id", strings.TrimSpace(s))
-			} else if assignedRaw == nil {
-				rec.Set("assigned_user_id", "")
+			if assignedRaw == nil {
+				rec.Set("assigned_user_ids", []string{})
+			} else if list, ok := assignedRaw.([]any); ok {
+				ids := make([]string, 0, len(list))
+				seen := map[string]bool{}
+				for _, item := range list {
+					s, ok := item.(string)
+					if !ok {
+						return 0, nil, validationError("assigned_user_ids must be a list of user ids")
+					}
+					s = strings.TrimSpace(s)
+					if s == "" || seen[s] {
+						continue
+					}
+					seen[s] = true
+					ids = append(ids, s)
+				}
+				rec.Set("assigned_user_ids", ids)
+			} else {
+				return 0, nil, validationError("assigned_user_ids must be a list of user ids")
 			}
 		}
 

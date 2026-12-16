@@ -243,18 +243,13 @@ check(
   'src/constants/permissions.js: DEFAULT_ROLES.admin must derive from Object.values(PERMISSIONS) — ' +
     'a hand-kept subset drops newly added keys and renders a half-built Administrator in the editor'
 );
-const playerBlock = perms.match(/player: \[([\s\S]*?)\],\s+moderator:/);
+// The hired-designer right is NOT a permission anymore (owner ruling
+// 2026-12-16): the assignment list on the design card is the whole
+// right, so no role — custom or system — carries a designer key.
 check(
-  Boolean(playerBlock) && playerBlock[1].includes('PERMISSIONS.EDIT_ASSIGNED_DESIGNS'),
-  'src/constants/permissions.js: MAX_ROLE_PERMISSIONS.player must offer EDIT_ASSIGNED_DESIGNS — ' +
-    'the hired-designer right lives at player level so a custom role can be "player + edit assigned ' +
-    'designs only", with no admin access'
-);
-const playerDefault = permsRaw.match(/id: 'player',[\s\S]*?permissions: \[([\s\S]*?)\]/);
-check(
-  Boolean(playerDefault) && !playerDefault[1].includes('EDIT_ASSIGNED_DESIGNS'),
-  'src/constants/permissions.js: the system Player default set must NOT include EDIT_ASSIGNED_DESIGNS — ' +
-    'the right is granted per custom role, never inherited by every ordinary player'
+  !permsRaw.includes('EDIT_ASSIGNED_DESIGNS') && !permsRaw.includes('edit_assigned_designs'),
+  'src/constants/permissions.js: EDIT_ASSIGNED_DESIGNS must not exist — ' +
+    'designer access comes from the card assignment list, not a role permission'
 );
 
 // ── A3: the confirmation names its subject ───────────────────────────────────

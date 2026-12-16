@@ -146,7 +146,7 @@ const App = () => {
             <Route
               path="/sandbox/:designRef"
               element={
-                <ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}>
+                <ProtectedRoute>
                   <SandboxPage />
                 </ProtectedRoute>
               }
@@ -218,11 +218,11 @@ const App = () => {
         <Route path="/active-topics" element={<ProtectedRoute allowGuest><Layout><ActiveTopicsPage /></Layout></ProtectedRoute>} />
         <Route path="/new-replies" element={<ProtectedRoute allowGuest><Layout><NewRepliesPage /></Layout></ProtectedRoute>} />
         <Route path="/subscriptions" element={<ProtectedRoute><Layout><SubscriptionsPage /></Layout></ProtectedRoute>} />
-        {/* Designer hub (S10): hired designers (edit_assigned_designs) and
-            design admins (manage_designs); anyone else is bounced home by
-            ProtectedRoute. Inside Layout like every forum page — the hub
-            is part of the forum, not the sandbox shell. */}
-        <Route path="/themes" element={<ProtectedRoute requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}><Layout><ThemesPage /></Layout></ProtectedRoute>} />
+        {/* Designer hub (S10): any signed-in account; the hub lists only
+            cards the server marked assigned_to_me (manage_designs holders
+            use the admin instead). Inside Layout like every forum page —
+            the hub is part of the forum, not the sandbox shell. */}
+        <Route path="/themes" element={<ProtectedRoute><Layout><ThemesPage /></Layout></ProtectedRoute>} />
         <Route path="/drafts" element={<ProtectedRoute><Layout><DraftsPage /></Layout></ProtectedRoute>} />
         {/* Economy shop (§6): readable by anyone while the shop
             sub-toggle is on; purchases require an account (the server

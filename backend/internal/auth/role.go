@@ -71,8 +71,7 @@ type RoleSpec struct {
 }
 
 // adminDefaultPermissions is the Administrator role's default set:
-// EVERY known permission, including view_raw_ip and
-// edit_assigned_designs.
+// EVERY known permission, including view_raw_ip.
 //
 // The owner ruled that an ordinary administrator holds the whole
 // matrix by default; root-only powers (backups, raw-IP inspection)

@@ -10,7 +10,7 @@ import ThemesList from '../components/themes/ThemesList';
 
 // Designer hub (Theme Sandbox S10/H2): the hired designer's home
 // outside the admin. Route-gated by ProtectedRoute to
-// edit_assigned_designs OR manage_designs (App.jsx). The list comes
+// any signed-in account (App.jsx). The list comes
 // from the authorised designs fetch filtered on the server's
 // assigned_to_me flag — never from the actor-blind shared cache, and
 // never a client-side filter over other people's data. Edit opens

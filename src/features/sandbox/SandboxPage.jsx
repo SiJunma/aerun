@@ -21,15 +21,14 @@ import {
 } from './constants';
 import './styles/sandbox.css';
 
-// S9: manage_designs opens any card; a hired designer (edit_assigned_designs)
-// opens ONLY the card the server marked assigned_to_me in their authorised
-// fetch — the gate route admits both rights, this predicate does the rest.
+// S9: manage_designs opens any card; an assigned account opens ONLY a
+// card the server marked assigned_to_me in their authorised fetch —
+// the route admits any signed-in account, this predicate does the rest.
 const canAccessSandboxCard = (card, { hasPermission, PERMISSIONS }) => {
   if (!card) return false;
   if (hasPermission(PERMISSIONS.MANAGE_DESIGNS)) return true;
   return Boolean(
-    hasPermission(PERMISSIONS.EDIT_ASSIGNED_DESIGNS)
-    && card.assignedToMe === true
+    card.assignedToMe === true
     && !card.isDefaultDesign,
   );
 };

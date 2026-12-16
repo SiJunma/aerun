@@ -11,24 +11,23 @@ import (
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
-// Tests for the hired-designer surface (Theme Sandbox S9, plan §2.4):
-// `edit_assigned_designs` + `designs.assigned_user_id`. A designer edits
-// and uploads to ONLY the card assigned to their account; the assignment
-// itself, creation, deletion, import/export, default designs and forum
-// assets stay manage_designs-only. The public card payload never reveals
-// the assigned uid; an authorised caller learns "mine" from
+// Tests for the assigned-designer surface (Theme Sandbox S9, plan §2.4):
+// `designs.assigned_user_ids` is the whole right — no permission gates
+// it (owner ruling 2026-12-16). An assigned account edits and uploads
+// to ONLY the cards listing it; the assignment itself, creation,
+// deletion, import/export, default designs and forum assets stay
+// manage_designs-only. The public card payload never reveals the
+// assigned uids; an authorised caller learns "mine" from
 // `assigned_to_me`.
 
-const designerRoleID = "designer"
 const designerUserID = "fixdesigner0001"
 
-// seedDesignerAccount registers the designer role (edit_assigned_designs
-// only — exactly the custom role the owner is expected to build) and an
-// active account holding it, and returns its auth token.
+// seedDesignerAccount registers an ordinary active player account —
+// assignment on a card, not a role, is what makes it a designer — and
+// returns its auth token.
 func seedDesignerAccount(t testing.TB, app *tests.TestApp) string {
 	t.Helper()
-	mustCreateRole(t, app, designerRoleID, []auth.Permission{auth.PermEditAssignedDesigns})
-	return createTestUser(t, app, designerUserID, "designer@example.com", "DesignerOne", auth.Role(designerRoleID), auth.StatusActive)
+	return createTestUser(t, app, designerUserID, "designer@example.com", "DesignerOne", auth.RolePlayer, auth.StatusActive)
 }
 
 // assignDesignTo writes the assignment directly (the admin PATCH path is
@@ -39,7 +38,7 @@ func assignDesignTo(t testing.TB, app *tests.TestApp, designID, userID string) {
 	if err != nil || rec == nil {
 		t.Fatalf("design %s not found: %v", designID, err)
 	}
-	rec.Set("assigned_user_id", userID)
+	rec.Set("assigned_user_ids", []string{userID})
 	if err := app.Save(rec); err != nil {
 		t.Fatalf("assign design %s to %s: %v", designID, userID, err)
 	}
@@ -85,15 +84,24 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 		{"player on assigned card", tokens["player"], mineID, `{"css":".a{}"}`, http.StatusForbidden},
 		{"designer on own card with flags", designerToken, mineID, `{"css":".a{}","overwrite_css":true,"is_active":true,"show_in_list":true}`, http.StatusOK},
 		{"designer on someone else's card", designerToken, theirsID, `{"css":".a{}"}`, http.StatusForbidden},
-		{"designer changes assignment on own card", designerToken, mineID, `{"assigned_user_id":"userplayer00001"}`, http.StatusForbidden},
+		{"designer changes assignment on own card", designerToken, mineID, `{"assigned_user_ids":["userplayer00001"]}`, http.StatusForbidden},
 		{"root on own card", tokens["root"], mineID, `{"css":".b{}"}`, http.StatusOK},
-		{"root assigns theirs to designer", tokens["root"], theirsID, `{"assigned_user_id":"fixdesigner0001"}`, http.StatusOK},
+		{"root assigns theirs to designer", tokens["root"], theirsID, `{"assigned_user_ids":["fixdesigner0001"]}`, http.StatusOK},
 	}
 	for i, tc := range cases {
 		got := patchStatus(t, server.URL+"/api/aerun/designs/"+tc.id, tc.token, tc.body, idemKey("s9-gates", i))
 		if got != tc.wantStatus {
 			t.Fatalf("%s: PATCH = %d, want %d", tc.name, got, tc.wantStatus)
 		}
+	}
+
+	// The list holds several accounts: once root lists the plain player
+	// alongside the designer, the player may edit the same card too.
+	if got := patchStatus(t, server.URL+"/api/aerun/designs/"+mineID, tokens["root"], `{"assigned_user_ids":["fixdesigner0001","userplayer00001"]}`, "test-idem-s9-multi-assign"); got != http.StatusOK {
+		t.Fatalf("root multi-assign = %d, want 200", got)
+	}
+	if got := patchStatus(t, server.URL+"/api/aerun/designs/"+mineID, tokens["player"], `{"css":".a{}"}`, "test-idem-s9-second-assignee"); got != http.StatusOK {
+		t.Fatalf("second assignee PATCH = %d, want 200", got)
 	}
 
 	// The designer's own-card PATCH persisted; the caller learns "mine"
@@ -112,8 +120,8 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	if mine["assigned_to_me"] != true {
 		t.Fatalf("designer must see assigned_to_me=true on own card: %s", body)
 	}
-	if _, leaked := mine["assigned_user_id"]; leaked {
-		t.Fatalf("designer payload must not carry assigned_user_id: %s", body)
+	if _, leaked := mine["assigned_user_ids"]; leaked {
+		t.Fatalf("designer payload must not carry assigned_user_ids: %s", body)
 	}
 
 	// --- Public payload never reveals the assigned uid -----------------------
@@ -122,8 +130,8 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	if err := json.Unmarshal(pubBody, &pub); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := pub["assigned_user_id"]; ok {
-		t.Fatalf("public payload leaked assigned_user_id: %s", pubBody)
+	if _, ok := pub["assigned_user_ids"]; ok {
+		t.Fatalf("public payload leaked assigned_user_ids: %s", pubBody)
 	}
 	if _, ok := pub["assigned_to_me"]; ok {
 		t.Fatalf("public payload leaked assigned_to_me: %s", pubBody)
@@ -138,8 +146,9 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	if err := json.Unmarshal(rootBody, &rootCard); err != nil {
 		t.Fatal(err)
 	}
-	if rootCard["assigned_user_id"] != designerUserID {
-		t.Fatalf("manage holder must see assigned_user_id: %s", rootBody)
+	assignedIDs, _ := rootCard["assigned_user_ids"].([]any)
+	if len(assignedIDs) != 2 || assignedIDs[0] != designerUserID {
+		t.Fatalf("manage holder must see assigned_user_ids: %s", rootBody)
 	}
 	_, theirsBody := getAerunAuthed(t, server.URL+"/api/aerun/designs/"+theirsID, designerToken)
 	var theirs map[string]any
@@ -217,10 +226,10 @@ func TestDesignListAssignedToMe(t *testing.T) {
 	assignDesignTo(t, app, mineID, designerUserID)
 
 	type listItem struct {
-		ID            string `json:"id"`
-		Name          string `json:"name"`
-		AssignedToMe  *bool  `json:"assigned_to_me"`
-		AssignedUser  *string `json:"assigned_user_id"`
+		ID            string   `json:"id"`
+		Name          string   `json:"name"`
+		AssignedToMe  *bool    `json:"assigned_to_me"`
+		AssignedUsers []string `json:"assigned_user_ids"`
 	}
 	parseList := func(body []byte) map[string]listItem {
 		var payload struct {
@@ -246,8 +255,8 @@ func TestDesignListAssignedToMe(t *testing.T) {
 	if mine.AssignedToMe == nil || !*mine.AssignedToMe {
 		t.Fatalf("designer must see assigned_to_me=true on own card: %+v", mine)
 	}
-	if mine.AssignedUser != nil {
-		t.Fatalf("list must never carry assigned_user_id: %s", designerBody)
+	if mine.AssignedUsers != nil {
+		t.Fatalf("list must never carry assigned_user_ids: %s", designerBody)
 	}
 	theirs, ok := designerList[theirsID]
 	if !ok {
@@ -282,8 +291,8 @@ func TestDesignListAssignedToMe(t *testing.T) {
 	// single GET); assigned_to_me is computed for them too.
 	_, rootBody := getAerunAuthed(t, server.URL+"/api/aerun/designs", tokens["root"])
 	rootList := parseList(rootBody)
-	if item, ok := rootList[mineID]; !ok || item.AssignedUser != nil {
-		t.Fatalf("manage holder's list must not carry assigned_user_id: %+v", item)
+	if item, ok := rootList[mineID]; !ok || item.AssignedUsers != nil {
+		t.Fatalf("manage holder's list must not carry assigned_user_ids: %+v", item)
 	}
 	if item, ok := rootList[mineID]; !ok || item.AssignedToMe == nil || *item.AssignedToMe {
 		t.Fatalf("root is not the assignee; assigned_to_me must be false: %+v", item)

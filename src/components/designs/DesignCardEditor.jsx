@@ -41,7 +41,7 @@ import '../admin/DesignsTab.css';
 // Parameterised by MODE, never forked:
 //   - 'admin'    (manage_designs): every field incl. the designer
 //                assignment picker; may create and edit default cards.
-//   - 'designer' (edit_assigned_designs): the caller's own custom card
+//   - 'designer' (assigned on the card): the caller's own custom card
 //                only — no assignment picker, no forum-default
 //                actions, no create/default targets.
 // Server gates (S9) stay the authority; the mode only keeps the client
@@ -97,9 +97,9 @@ export const DEFAULT_FORM = {
   bgMobileUrl: '',
   placeholderNoAvatarUrl: '',
   placeholderGuestUrl: '',
-  // Designer assignment (S9): account id + the picker chip object.
-  assignedUserId: '',
-  assignedUser: null,
+  // Designer assignment (S9): account ids + the picker chip objects.
+  assignedUserIds: [],
+  assignedUsers: [],
 };
 const BG_FIELD_BY_KIND = {
   default: 'bgDefaultUrl',
@@ -397,10 +397,10 @@ const formFromCard = (card) => ({
   bgMobileUrl: card.bgMobileUrl || '',
   placeholderNoAvatarUrl: card.placeholderNoAvatarUrl || '',
   placeholderGuestUrl: card.placeholderGuestUrl || '',
-  assignedUserId: card.assignedUserId || '',
-  assignedUser: card.assignedUserId
-    ? { id: card.assignedUserId, nickname: card.assignedUserId, avatar_url: '' }
-    : null,
+  assignedUserIds: card.assignedUserIds || [],
+  assignedUsers: (card.assignedUserIds || []).map((id) => (
+    { id, nickname: id, avatar_url: '' }
+  )),
 });
 
 const isDefaultTarget = editingTarget?.kind === 'default';
@@ -575,13 +575,13 @@ const handleSave = async () => {
         showInList: editingIsActive ? Boolean(form.showInList) : false,
       };
       // Designer mode (S10): the assignment itself is admin-only on the
-      // server (S9) — a PATCH carrying assigned_user_id is refused
+      // server (S9) — a PATCH carrying assigned_user_ids is refused
       // outright, so the field must not ride the save at all. The
       // editor never renders the picker in this mode; dropping the
       // key here keeps the client from offering what the server
       // forbids even if the form state somehow carries it.
       if (isDesignerMode) {
-        delete savePayload.assignedUserId;
+        delete savePayload.assignedUserIds;
       }
       await updateDesign(editingTarget.id, savePayload);
     } else {
@@ -1070,13 +1070,12 @@ return (
         <UserMultiSelect
           inputId="design-assigned-user"
           placeholder={t('admin.designs.assigned_designer_placeholder')}
-          selectedUsers={form.assignedUser ? [form.assignedUser] : []}
+          selectedUsers={form.assignedUsers}
           onChange={(users) => {
-            const next = users[users.length - 1] || null;
             setForm((prev) => ({
               ...prev,
-              assignedUser: next,
-              assignedUserId: next?.id || '',
+              assignedUsers: users,
+              assignedUserIds: users.map((u) => u.id),
             }));
           }}
           t={t}

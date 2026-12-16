@@ -68,11 +68,13 @@ export function toDesign(raw) {
     showInList: raw.show_in_list !== undefined ? Boolean(raw.show_in_list) : (raw.showInList !== undefined ? Boolean(raw.showInList) : true),
     headerHtml: raw.header_html ?? raw.headerHtml ?? '',
     customFooterHtml: raw.custom_footer_html ?? raw.customFooterHtml ?? '',
-    // Designer assignment (S9): `assigned_user_id` rides only a
-    // manage_designs holder's authorised response; the assigned designer
+    // Designer assignment (S9): `assigned_user_ids` rides only a
+    // manage_designs holder's authorised response; an assigned account
     // learns "mine" from `assigned_to_me` — the public payload never
     // carries another account's uid.
-    assignedUserId: readString(raw, 'assigned_user_id', 'assignedUserId'),
+    assignedUserIds: Array.isArray(raw.assigned_user_ids)
+      ? raw.assigned_user_ids.filter((id) => typeof id === 'string' && id)
+      : (Array.isArray(raw.assignedUserIds) ? raw.assignedUserIds : []),
     assignedToMe: Boolean(raw.assigned_to_me ?? raw.assignedToMe),
     bgDefaultUrl: readString(raw, 'bg_default_url', 'bgDefaultUrl'),
     bgTabletUrl: readString(raw, 'bg_tablet_url', 'bgTabletUrl'),
@@ -122,8 +124,8 @@ export function toDesignPayload(data) {
   if (data.placeholderNoAvatarUrl !== undefined) payload.placeholder_no_avatar_url = data.placeholderNoAvatarUrl;
   else if (data.placeholder_no_avatar_url !== undefined) payload.placeholder_no_avatar_url = data.placeholder_no_avatar_url;
   if (data.placeholderGuestUrl !== undefined) payload.placeholder_guest_url = data.placeholderGuestUrl;
-  if (data.assignedUserId !== undefined) payload.assigned_user_id = data.assignedUserId;
-  else if (data.assigned_user_id !== undefined) payload.assigned_user_id = data.assigned_user_id;
+  if (data.assignedUserIds !== undefined) payload.assigned_user_ids = data.assignedUserIds;
+  else if (data.assigned_user_ids !== undefined) payload.assigned_user_ids = data.assigned_user_ids;
   else if (data.placeholder_guest_url !== undefined) payload.placeholder_guest_url = data.placeholder_guest_url;
   for (const field of OVERWRITE_FIELDS) {
     const snake = OVERWRITE_SNAKE[field];
@@ -151,7 +153,7 @@ function toDefaultDesignPayload(data) {
   delete payload.is_active;
   // Default cards are never assigned (S9); drop the field so a stray form
   // value can never travel to the default endpoints.
-  delete payload.assigned_user_id;
+  delete payload.assigned_user_ids;
   return payload;
 }
 

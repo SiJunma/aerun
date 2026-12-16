@@ -71,8 +71,8 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 
 	gotAdmin := DefaultPermissions(RoleAdmin)
 	// The Administrator holds EVERY permission by default — including
-	// view_raw_ip and edit_assigned_designs, which used to be withheld
-	// (reserved to the chief admin / handed out per custom role). The
+	// view_raw_ip, which used to be withheld (reserved to the chief
+	// admin). The
 	// owner ruled that an ordinary administrator holds the whole matrix;
 	// root-only route powers (backups) stay gated by requireRoot, not by
 	// withholding keys from this role.
@@ -84,13 +84,6 @@ func TestDefaultPermissionMatrixMirrorsLegacyRoles(t *testing.T) {
 			t.Fatalf("%s is missing %q", RoleAdmin, perm)
 		}
 	}
-	// The hired-designer right is NOT in the system Player's default set:
-	// it lives at player LEVEL (grantable to a custom player-based role),
-	// never inherited by every ordinary player.
-	if Has(DefaultPermissions(RolePlayer), PermEditAssignedDesigns) {
-		t.Fatalf("%s must NOT hold %q by default", RolePlayer, PermEditAssignedDesigns)
-	}
-
 	// player: general + features + self-edit, no moderation or staff keys.
 	player := DefaultPermissions(RolePlayer)
 	for _, perm := range []Permission{

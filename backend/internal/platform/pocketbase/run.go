@@ -606,9 +606,9 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/designs", createDesignHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 	// Custom-card mutations are gated INSIDE the handlers by
 	// requireCanMutateCustomDesign (Theme Sandbox S9): manage_designs
-	// always, edit_assigned_designs only on the card assigned to the
-	// caller. The route-level RequirePermission would refuse the designer
-	// before the handler could compare the assignment.
+	// always, an assigned account only on a card listing it. The
+	// route-level RequirePermission would refuse an assigned user
+	// before the handler could compare the assignment list.
 	group.PATCH("/designs/{id}", updateDesignHandler).BindFunc(enforceIdempotency)
 	group.PUT("/designs/{id}/favicon", uploadDesignFaviconHandler)
 	group.PUT("/designs/{id}/spinner", uploadDesignSpinnerHandler)

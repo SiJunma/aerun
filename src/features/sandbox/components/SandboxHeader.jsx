@@ -59,10 +59,10 @@ const SandboxHeader = ({
   const { hasPermission, PERMISSIONS } = useAuth();
 
   const canGoAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS) || hasPermission(PERMISSIONS.MANAGE_DESIGNS);
-  // S10: the hired designer returns to the hub (/themes), deferred since
-  // S0. Shown only to edit_assigned_designs holders who are not going to
-  // the admin (a manage_designs holder sees the admin link as before).
-  const canGoThemes = !canGoAdmin && hasPermission(PERMISSIONS.EDIT_ASSIGNED_DESIGNS);
+  // S10: an assigned account returns to the hub (/themes), deferred
+  // since S0. Shown only on a card assigned to the caller who is not
+  // going to the admin (a manage_designs holder sees the admin link).
+  const canGoThemes = !canGoAdmin && card?.assignedToMe === true;
   const adminHref = card
     ? `/admin?tab=${card.isDefaultDesign ? 'designs-builtin' : 'designs-custom'}&design=${encodeURIComponent(card.isDefaultDesign ? (card.key || card.id) : card.id)}`
     : '/admin?tab=designs';

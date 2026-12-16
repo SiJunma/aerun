@@ -2,11 +2,12 @@
 //
 // Pins the hub's contract so it cannot silently rot back into a
 // client-filtered clone of the admin:
-//   1. /themes route is permission-gated to manage_designs OR
-//      edit_assigned_designs, inside the forum Layout.
+//   1. /themes route admits any signed-in account (the assignment list
+//      on each card is the right, no permission gates it), inside the
+//      forum Layout.
 //   2. The hub list comes from the authorised fetch (fetchMyDesigns),
 //      filtered on the server's assigned_to_me — never the shared
-//      actor-blind getDesigns cache, never assigned_user_id.
+//      actor-blind getDesigns cache, never assigned_user_ids.
 //   3. Edit opens the ONE shared DesignCardEditor in designer mode
 //      (manage holders get admin mode) — no forked editor markup.
 //   4. The editor's designer mode hides the assignment picker and the
@@ -43,9 +44,9 @@ const check = (label, ok) => {
 // 1. Route + gate.
 check(
   app.includes('path="/themes"')
-    && app.includes("requirePermission={[PERMISSIONS.MANAGE_DESIGNS, PERMISSIONS.EDIT_ASSIGNED_DESIGNS]}")
-    && /<Route path="\/themes"[^>]*><ProtectedRoute[^>]*><Layout><ThemesPage \/>/.test(app),
-  '/themes is gated to manage/or assigned designers inside Layout',
+    && !app.includes('EDIT_ASSIGNED_DESIGNS')
+    && /<Route path="\/themes"[^>]*><ProtectedRoute><Layout><ThemesPage \/>/.test(app),
+  '/themes admits signed-in accounts inside Layout, no designer permission',
 );
 // Cold deep-link race (found on the stand, H2): before the /me
 // projection answers, a custom role's rights are invisible to the
@@ -64,7 +65,7 @@ check(
   'fetchMyDesigns filters on the server assigned_to_me flag',
 );
 check(
-  !themesPage.includes('getDesigns(') && !themesPage.includes('assignedUserId'),
+  !themesPage.includes('getDesigns(') && !themesPage.includes('assignedUserIds'),
   'ThemesPage never reads the shared cache or a raw assigned uid',
 );
 check(
@@ -89,13 +90,13 @@ check(
     && editor.includes('canApplyDetailDesign && !isDesignerMode'),
   'editor hides assignment + forum-default actions in designer mode',
 );
-// The S9 server refuses a designer PATCH carrying assigned_user_id
+// The S9 server refuses a designer PATCH carrying assigned_user_ids
 // outright, so the save must drop the field in designer mode — found
 // on the stand when the hub save silently failed with the picker
 // hidden but the stale form value still riding the payload.
 check(
-  editor.includes('delete savePayload.assignedUserId'),
-  'editor drops assignedUserId from the save payload in designer mode',
+  editor.includes('delete savePayload.assignedUserIds'),
+  'editor drops assignedUserIds from the save payload in designer mode',
 );
 for (const action of ['onPreview', 'onSandbox', 'onEdit']) {
   check(themeCard.includes(action), `ThemeCard wires ${action}`);

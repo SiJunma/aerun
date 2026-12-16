@@ -170,7 +170,7 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
     // falls back to the public role registry — which carries NO
     // permissions for custom roles (deliberately: /roles publishes
     // badge fields only). Judging then bounced a legitimate holder
-    // (e.g. a hired designer with only edit_assigned_designs) home
+    // (e.g. a custom-role holder) home
     // before the answer arrived; rendering null here instead holds
     // the route under the provider preloader until it does. An
     // ANSWERED empty projection still denies below — only the
