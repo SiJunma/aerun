@@ -274,8 +274,12 @@ export const TopicPostCard = ({
   // consumer below: reading it earlier is a TDZ ReferenceError.
   const moderationState = post.moderation_state || 'approved';
   const isPendingApproval = moderationState === 'pending';
-  const isRejected = moderationState === 'rejected';
+  const isRejected = moderationState === 'rejected' && !post.is_draft;
   const isUnapproved = isPendingApproval || isRejected;
+  // A rejected post returned to its author arrives as their draft in this
+  // topic (is_draft=true server-side); the draft payload carries the
+  // rejection receipt, so the card shows Draft + the reason it came back.
+  const isReturnedDraft = !!post.is_draft && moderationState === 'rejected';
   const canModeratePost = !!(user && hasPermission?.(PERMISSIONS.MODERATE_CONTENT));
 
   // Quoting keys off the same gate as voting/reacting below.
@@ -594,7 +598,15 @@ export const TopicPostCard = ({
                 )}
               </small>
             )}
-            {isDraft ? (
+            {isReturnedDraft ? (
+              <>
+                <span className="post-draft-badge">
+                  <ShieldX size={11} />
+                  {t('forum.premoderation.rejected_author')}
+                </span>
+                <span className="post-draft-note">{post.moderation_reason || t('forum.only_you')}</span>
+              </>
+            ) : isDraft ? (
               <>
                 <span className="post-draft-badge">
                   <FilePen size={11} />

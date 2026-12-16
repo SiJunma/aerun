@@ -1331,14 +1331,22 @@ func updateTopicHandler(e *core.RequestEvent) error {
 		}
 		// PREMODERATION (§1): the topic's own approval trigger, in the same
 		// display group as the settings above (author/staff). Stored
-		// verbatim — it can never switch OFF a category requirement, and
-		// turning it off inside a premoderated category is refused rather
-		// than silently ignored.
+		// verbatim for anyone except one case: switching it OFF inside a
+		// category that requires approval. That refusal keys on the
+		// TRANSITION — an unchanged false (the common shape: the category
+		// requirement is stronger than any topic, so the stored topic flag
+		// is false while its posts still queue) is not an attempt to switch
+		// anything off and passes for every editor. Immunity follows
+		// publication (OWNER, 2026-12-15): a moderate_content holder is
+		// exempt from premoderation as an author (premodexempt) and from
+		// this edit guard as an editor — their posts never queue anyway, so
+		// the flag has no effect on their own authorship, and an explicit
+		// off from them is a deliberate staff setting, stored as sent.
 		if form.RequirePostApproval != nil {
 			if !canEdit {
 				return 0, nil, forbiddenError("you cannot change this topic's approval setting")
 			}
-			if !*form.RequirePostApproval {
+			if !*form.RequirePostApproval && topic.GetBool("require_post_approval") && !premodexempt(acc) {
 				if cat, cerr := txApp.FindRecordById(categoriesCollectionName, topic.GetString("category_id")); cerr == nil && cat != nil && cat.GetBool("require_post_approval") {
 					return 0, nil, validationError("this category requires post approval; the topic cannot turn it off")
 				}

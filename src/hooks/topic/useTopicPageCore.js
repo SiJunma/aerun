@@ -89,6 +89,8 @@ export const useTopicPageCore = ({
   const {
     posts,
     setPosts,
+    queuedPosts,
+    setQueuedPosts,
     pinnedFirstPost,
     setPinnedFirstPost,
     authorStats,
@@ -162,6 +164,8 @@ export const useTopicPageCore = ({
     // Posts
     posts,
     setPosts,
+    queuedPosts,
+    setQueuedPosts,
     pinnedFirstPost,
     setPinnedFirstPost,
     authorStats,

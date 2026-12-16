@@ -501,6 +501,7 @@ export const fetchSecuredPosts = async (topicId, page = 1, pageSize = 20, lastVi
       targetFound: null,
       movedToTopicId: null,
       pinnedPost: null,
+      queuedPosts: [],
     };
   }
   const items = (res?.items || []).map(normalizePost);
@@ -515,7 +516,11 @@ export const fetchSecuredPosts = async (topicId, page = 1, pageSize = 20, lastVi
     targetPostId: res?.target_post_id || null,
     targetFound: res?.target_found ?? null,
     movedToTopicId: res?.moved_to_topic_id || null,
-    pinnedPost: res?.pinned_post ? normalizePost(res.pinned_post) : null
+    pinnedPost: res?.pinned_post ? normalizePost(res.pinned_post) : null,
+    // The reader's waiting (unapproved) posts, on the last published page
+    // only: rendered after the feed, before the draft, WITHOUT a post
+    // number. Absent on the wire = nothing waiting for this reader.
+    queuedPosts: (res?.queued_posts || []).map(normalizePost)
   };
 };
 
@@ -674,8 +679,20 @@ export const batchApprovePosts = async (postIds, idempotencyKey) => {
   return { approved: res?.approved ?? 0 };
 };
 
-export const fetchModerationQueue = async () => {
-  const res = await sendApi(`/api/aerun/admin/premoderation`);
+// The premoderation queue, one server page at a time (by post, oldest
+// first): `page`/`limit` go in, the page's groups plus the envelope
+// (total/page/per_page/total_pages) come back. `countOnly` is the badge
+// read — the navbar and admin sidebar poll it for the waiting number and
+// must not pay for the queue's post texts to render none of them.
+export const fetchModerationQueue = async ({ page = 1, limit, countOnly = false } = {}) => {
+  const query = new URLSearchParams();
+  if (countOnly) {
+    query.set('count_only', '1');
+  } else {
+    query.set('page', String(page));
+    if (limit) query.set('limit', String(limit));
+  }
+  const res = await sendApi(`/api/aerun/admin/premoderation?${query.toString()}`);
   return {
     enabled: res?.enabled === true,
     groups: (res?.groups || []).map((g) => ({
@@ -684,7 +701,11 @@ export const fetchModerationQueue = async () => {
       items: (g.items || []).map(normalizePost)
     })),
     pendingTopics: res?.pending_topics || [],
-    count: res?.count ?? 0
+    count: res?.count ?? 0,
+    total: res?.total ?? 0,
+    page: res?.page ?? page,
+    perPage: res?.per_page ?? 0,
+    totalPages: res?.total_pages ?? 0
   };
 };
 

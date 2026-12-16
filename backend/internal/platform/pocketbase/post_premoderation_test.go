@@ -283,9 +283,12 @@ func TestPremoderationReplyVisibilityCountersNotifications(t *testing.T) {
 	}
 }
 
-// TestPremoderationRejectResubmitAndStaffExempt: rejection keeps the row
-// with the reason visible to the author; an author edit returns it to the
-// queue with the reason cleared; staff posts are never queued.
+// TestPremoderationRejectResubmitAndStaffExempt: rejection returns the
+// post to its author as a draft — it stops being a post of the topic
+// (hidden, uncounted, out of the queue) while its receipt (reason,
+// moderator) rides on the draft row; publishing the draft re-enters the
+// ordinary pending path with the receipt cleared. Staff posts are never
+// queued.
 func TestPremoderationRejectResubmitAndStaffExempt(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -362,38 +365,69 @@ func TestPremoderationRejectResubmitAndStaffExempt(t *testing.T) {
 		t.Fatalf("topic facts must be present for every reader: moderated=%v requires_approval=%v", tp["moderated"], tp["requires_approval"])
 	}
 
-	// Reject with a reason: row stays, author notified with the reason,
-	// author sees the reason on the post payload.
+	// Reject with a reason: the post stops being a post of the topic. The
+	// author is notified with the reason, and the row comes back as the
+	// author's draft in this topic carrying the receipt.
 	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+openerID+"/reject", tokens["moderator"], "pm-reject-1", `{"reason":"be kinder"}`)
 	if st != http.StatusOK {
 		t.Fatalf("reject: %d %v", st, payload)
 	}
-	if got := mustPostState(t, app, openerID); got != moderationRejected {
-		t.Fatalf("state after reject = %q", got)
+	rec, _ := app.FindRecordById(postsCollectionName, openerID)
+	if rec == nil || !rec.GetBool("is_draft") {
+		t.Fatalf("rejected post is not the author's draft row: %v", rec)
+	}
+	if got := moderationStateOf(rec); got != moderationApproved {
+		t.Fatalf("returned draft state = %q, want cleared (approved)", got)
+	}
+	if rec.GetString("moderation_reason") != "be kinder" {
+		t.Fatalf("rejection reason not kept on the draft row: %q", rec.GetString("moderation_reason"))
+	}
+	if rec.GetString("moderated_by") == "" {
+		t.Fatal("rejection receipt lost moderated_by")
 	}
 	if n := notificationsFor(t, app, fixPlayerID, "post_rejected"); n != 1 {
 		t.Fatalf("author rejection notice = %d, want 1", n)
 	}
+	// Not a post anymore: the author's feed shows no queued post (the draft
+	// slot is separate), the badge count drops it, and a stranger sees
+	// nothing.
 	_, authorPosts := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID+"/posts", tokens["player"], "", "")
-	if !bodyContains(authorPosts, "be kinder") {
-		t.Fatal("author does not see the rejection reason on their post")
+	if _, present := authorPosts["queued_posts"]; present {
+		t.Fatalf("rejected post still rides the in-topic queue: %v", authorPosts["queued_posts"])
+	}
+	_, queue := doJSON(t, server.URL, http.MethodGet, "/api/aerun/admin/premoderation?count_only=1", tokens["moderator"], "", "")
+	if queue["count"] != float64(0) {
+		t.Fatalf("queue count after reject = %v, want 0 (rejected is not waiting)", queue["count"])
 	}
 	_, otherPosts := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID+"/posts", tokens["spectator"], "", "")
 	if bodyContains(otherPosts, "queued opener") {
 		t.Fatal("spectator saw the rejected opener")
 	}
-
-	// Author edit → back to pending, reason cleared.
+	// The draft slot holds it, receipt included.
+	_, draftBody := doJSON(t, server.URL, http.MethodGet, "/api/aerun/topics/"+topicID+"/draft", tokens["player"], "", "")
+	if !bodyContains(draftBody, "be kinder") || !bodyContains(draftBody, "queued opener") {
+		t.Fatalf("author's draft slot does not hold the returned post with its reason: %v", draftBody)
+	}
+	// The post-edit path no longer touches a draft.
 	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/posts/"+openerID, tokens["player"], "pm-resubmit", `{"content":"kinder opener"}`)
+	if st != http.StatusNotFound {
+		t.Fatalf("post-edit on returned draft = %d, want 404 (drafts go through draft commands)", st)
+	}
+	// Publish the draft back: born pending again (category requires it),
+	// receipt cleared.
+	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/drafts/"+openerID+"/publish", tokens["player"], "pm-publish-returned", `{}`)
 	if st != http.StatusOK {
-		t.Fatalf("resubmit edit: %d", st)
+		t.Fatalf("publish returned draft: %d %v", st, payload)
 	}
 	if got := mustPostState(t, app, openerID); got != moderationPending {
-		t.Fatalf("state after resubmit = %q, want pending", got)
+		t.Fatalf("state after publish = %q, want pending", got)
 	}
-	rec, _ := app.FindRecordById(postsCollectionName, openerID)
-	if rec.GetString("moderation_reason") != "" {
-		t.Fatalf("reason not cleared on resubmit: %q", rec.GetString("moderation_reason"))
+	rec, _ = app.FindRecordById(postsCollectionName, openerID)
+	if rec.GetBool("is_draft") {
+		t.Fatal("published draft is still a draft")
+	}
+	if rec.GetString("moderation_reason") != "" || rec.GetString("moderated_by") != "" {
+		t.Fatalf("rejection receipt survived publish: reason=%q by=%q", rec.GetString("moderation_reason"), rec.GetString("moderated_by"))
 	}
 
 	// Approve the opener: topic becomes public with count 1.
@@ -409,6 +443,75 @@ func TestPremoderationRejectResubmitAndStaffExempt(t *testing.T) {
 		t.Fatal("topic still hidden after opener approval")
 	}
 	_ = staffTopic
+}
+
+// TestPremoderationTopicEditApprovalGuard (owner, 2026-12-15): editing the
+// opening post saves the topic's own require_post_approval flag along with
+// the post. Inside a category that requires approval the STORED topic flag
+// is false (the category is stronger), so echoing false back must not read
+// as "turn it off" — for anyone. A real true→false flip by an ordinary
+// author is still refused; a moderate_content holder is exempt from the
+// guard exactly as they are exempt from the queue (premodexempt), so an
+// explicit off from staff is stored as sent.
+func TestPremoderationTopicEditApprovalGuard(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+	enablePremoderation(t, app)
+	setCategoryApproval(t, app, catID, true)
+
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm-edit-guard-topic", fmt.Sprintf(`{"category_id":%q,"title":"Guard Topic","content":"guard opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create topic: %d %v", st, payload)
+	}
+	topicID := payload["topic_id"].(string)
+	openerID := firstPostIDOf(t, payload)
+	// The stored topic flag is false although the category queues its posts.
+	if topicRec, _ := app.FindRecordById(topicsCollectionName, topicID); topicRec.GetBool("require_post_approval") {
+		t.Fatal("topic flag must start false inside a category-mandated topic")
+	}
+
+	// (a) The reported case: the author edits the opening post; the editor
+	// save carries require_post_approval=false (unchanged). Must pass.
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/topics/"+topicID, tokens["player"], "pm-edit-guard-unchanged", `{"require_post_approval":false}`)
+	if st != http.StatusOK {
+		t.Fatalf("unchanged false by author = %d, want 200", st)
+	}
+
+	// Turn the topic's own flag ON (allowed: stricter than the category).
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/topics/"+topicID, tokens["player"], "pm-edit-guard-on", `{"require_post_approval":true}`)
+	if st != http.StatusOK {
+		t.Fatalf("turn on by author = %d, want 200", st)
+	}
+
+	// (b) A real true→false flip by the ordinary author is still refused.
+	st, payload = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/topics/"+topicID, tokens["player"], "pm-edit-guard-off", `{"require_post_approval":false}`)
+	if st != http.StatusBadRequest {
+		t.Fatalf("explicit off by author = %d %v, want 400", st, payload)
+	}
+	if topicRec, _ := app.FindRecordById(topicsCollectionName, topicID); !topicRec.GetBool("require_post_approval") {
+		t.Fatal("refused flip still stored false")
+	}
+
+	// (c) Staff immunity: the same explicit off from a moderate_content
+	// holder is stored as sent.
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/topics/"+topicID, tokens["moderator"], "pm-edit-guard-staff-off", `{"require_post_approval":false}`)
+	if st != http.StatusOK {
+		t.Fatalf("explicit off by staff = %d, want 200 (exempt)", st)
+	}
+	if topicRec, _ := app.FindRecordById(topicsCollectionName, topicID); topicRec.GetBool("require_post_approval") {
+		t.Fatal("staff explicit off was not stored")
+	}
+
+	// The opening post itself still edits through the post path, untouched
+	// by the topic-level guard (the reported save also edits the post).
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/posts/"+openerID, tokens["player"], "pm-edit-guard-post", `{"content":"guard opener, edited"}`)
+	if st != http.StatusOK {
+		t.Fatalf("edit opening post: %d", st)
+	}
 }
 
 // TestPremoderationMasterToggleOffAndQueue: with the master toggle off the
@@ -494,6 +597,235 @@ func TestPremoderationMasterToggleOffAndQueue(t *testing.T) {
 		t.Fatalf("player queue = %d, want 403", st)
 	}
 
+}
+
+// TestModerationQueuePagination (owner): the queue pages BY POST on the
+// server — one LIMIT/OFFSET slice per request — so a deep queue never ships
+// whole. With two pending posts and limit=1: page 1 carries the oldest with
+// total=2/total_pages=2, page 2 the newer one, a past-the-end page clamps
+// to the last, and count_only answers the badge number with no groups.
+func TestModerationQueuePagination(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+
+	setCategoryApproval(t, app, catID, true)
+	enablePremoderation(t, app)
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm-page-topic", fmt.Sprintf(`{"category_id":%q,"title":"Page Topic","content":"first queued"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create topic: %d %v", st, payload)
+	}
+	topicID := payload["topic_id"].(string)
+	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts", tokens["player"], "pm-page-reply", `{"content":"second queued"}`)
+	if st != http.StatusCreated {
+		t.Fatalf("reply: %d %v", st, payload)
+	}
+
+	queuePage := func(url string) map[string]any {
+		t.Helper()
+		st, q := doJSON(t, server.URL, http.MethodGet, url, tokens["moderator"], "", "")
+		if st != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200 (%v)", url, st, q)
+		}
+		return q
+	}
+	groupItems := func(q map[string]any) []any {
+		t.Helper()
+		groups, _ := q["groups"].([]any)
+		if len(groups) != 1 {
+			t.Fatalf("groups = %v, want one group", q["groups"])
+		}
+		items, _ := groups[0].(map[string]any)["items"].([]any)
+		return items
+	}
+
+	// Page 1 of 2 at limit=1: the oldest post only, envelope rides along.
+	q := queuePage("/api/aerun/admin/premoderation?page=1&limit=1")
+	if q["total"] != float64(2) || q["total_pages"] != float64(2) || q["page"] != float64(1) || q["per_page"] != float64(1) {
+		t.Fatalf("page 1 envelope = total %v total_pages %v page %v per_page %v, want 2/2/1/1", q["total"], q["total_pages"], q["page"], q["per_page"])
+	}
+	if items := groupItems(q); len(items) != 1 || !bodyContains(q, "first queued") || bodyContains(q, "second queued") {
+		t.Fatalf("page 1 items = %v, want only the first post", items)
+	}
+
+	// Page 2: the newer post.
+	q = queuePage("/api/aerun/admin/premoderation?page=2&limit=1")
+	if items := groupItems(q); len(items) != 1 || !bodyContains(q, "second queued") {
+		t.Fatalf("page 2 items = %v, want only the second post", items)
+	}
+
+	// Past the end clamps to the last page instead of an empty list.
+	q = queuePage("/api/aerun/admin/premoderation?page=9&limit=1")
+	if q["page"] != float64(2) {
+		t.Fatalf("page 9 served page %v, want clamped 2", q["page"])
+	}
+	if items := groupItems(q); len(items) != 1 || !bodyContains(q, "second queued") {
+		t.Fatalf("clamped page items = %v, want the second post", items)
+	}
+
+	// count_only: the badge number, no post texts shipped.
+	q = queuePage("/api/aerun/admin/premoderation?count_only=1")
+	if q["count"] != float64(2) {
+		t.Fatalf("count_only count = %v, want 2", q["count"])
+	}
+	if bodyContains(q, "first queued") {
+		t.Fatalf("count_only shipped queue post texts: %v", q)
+	}
+	if groups, _ := q["groups"].([]any); len(groups) != 0 {
+		t.Fatalf("count_only groups = %v, want empty", q["groups"])
+	}
+
+	// The default (no params) still serves the whole small queue.
+	q = queuePage("/api/aerun/admin/premoderation")
+	if q["total_pages"] != float64(1) {
+		t.Fatalf("default total_pages = %v, want 1", q["total_pages"])
+	}
+	if items := groupItems(q); len(items) != 2 {
+		t.Fatalf("default items = %v, want both posts", items)
+	}
+}
+
+// TestPremoderationFeedQueueAndEditedStamp (owner, 2026-12-15): in the topic
+// feed the waiting posts are a SEPARATE out-of-band queue — never numbered,
+// never inside `items`, never shifting the page window — riding the last
+// published page as `queued_posts` after the thread and before the draft.
+// And an edit made while a post waits must not survive approval as an
+// "(edited …)" stamp from before the post was published.
+func TestPremoderationFeedQueueAndEditedStamp(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+
+	setCategoryApproval(t, app, catID, true)
+	enablePremoderation(t, app)
+
+	// Visible topic: opener approved by staff (so the topic is public and
+	// the feed has one published post), then a queued reply by the player.
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "pm-feed-topic", fmt.Sprintf(`{"category_id":%q,"title":"Feed Topic","content":"published opener"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create topic: %d %v", st, payload)
+	}
+	topicID := payload["topic_id"].(string)
+	openerID := firstPostIDOf(t, payload)
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+openerID+"/approve", tokens["moderator"], "pm-feed-approve-opener", `{}`)
+	if st != http.StatusOK {
+		t.Fatalf("approve opener: %d", st)
+	}
+	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics/"+topicID+"/posts", tokens["player"], "pm-feed-reply", `{"content":"waiting in the queue"}`)
+	if st != http.StatusCreated {
+		t.Fatalf("queued reply: %d %v", st, payload)
+	}
+	queuedID := payload["post_id"].(string)
+	if got := mustPostState(t, app, queuedID); got != moderationPending {
+		t.Fatalf("reply state = %q, want pending", got)
+	}
+	otherToken := createTestUser(t, app, "userother000002", "other2@example.com", "OtherTwo", auth.RolePlayer, auth.StatusActive)
+
+	feed := func(url, token string) map[string]any {
+		t.Helper()
+		st, body := doJSON(t, server.URL, http.MethodGet, url, token, "", "")
+		if st != http.StatusOK {
+			t.Fatalf("GET %s = %d (%v)", url, st, body)
+		}
+		return body
+	}
+
+	// Player (author): items = the opener only; the queue rides separately,
+	// and only on the last (here: sole) published page.
+	body := feed("/api/aerun/topics/"+topicID+"/posts?limit=20", tokens["player"])
+	items, _ := body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("feed items = %d, want 1 published opener", len(items))
+	}
+	queued, _ := body["queued_posts"].([]any)
+	if len(queued) != 1 || queued[0].(map[string]any)["id"] != queuedID {
+		t.Fatalf("queued_posts = %v, want the waiting reply", body["queued_posts"])
+	}
+	if body["posts_count"] != float64(1) {
+		t.Fatalf("posts_count = %v, want 1 (the queue never counts)", body["posts_count"])
+	}
+
+	// Moderator: same feed, and the same queue (staff see every waiting row).
+	body = feed("/api/aerun/topics/"+topicID+"/posts?limit=20", tokens["moderator"])
+	if items, _ := body["items"].([]any); len(items) != 1 {
+		t.Fatalf("staff feed items = %v, want the opener only", body["items"])
+	}
+	if queued, _ := body["queued_posts"].([]any); len(queued) != 1 {
+		t.Fatalf("staff queued_posts = %v, want the waiting reply", body["queued_posts"])
+	}
+
+	// An unrelated member sees neither the queue nor a trace of it.
+	body = feed("/api/aerun/topics/"+topicID+"/posts?limit=20", otherToken)
+	if _, present := body["queued_posts"]; present {
+		t.Fatalf("other member got queued_posts: %v", body["queued_posts"])
+	}
+	if bodyContains(body, "waiting in the queue") {
+		t.Fatalf("other member's feed leaked the queued post: %v", body["items"])
+	}
+
+	// Pagination: limit=1 → one published page; the queue rides page 1 (the
+	// last page) and invents no page of its own.
+	body = feed("/api/aerun/topics/"+topicID+"/posts?page=1&limit=1", tokens["player"])
+	if items, _ := body["items"].([]any); len(items) != 1 {
+		t.Fatalf("limit=1 page 1 items = %v, want the opener", body["items"])
+	}
+	if queued, _ := body["queued_posts"].([]any); len(queued) != 1 {
+		t.Fatalf("limit=1 page 1 queued_posts = %v, want the waiting reply", body["queued_posts"])
+	}
+	body = feed("/api/aerun/topics/"+topicID+"/posts?page=last&limit=1", tokens["player"])
+	if body["page"] != float64(1) {
+		t.Fatalf("page=last resolved to %v, want 1 (queue invents no page)", body["page"])
+	}
+
+	// The author edits the waiting post (still queued), then staff approve:
+	// the pre-publication edit stamp must NOT ride into the published header.
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/posts/"+queuedID, tokens["player"], "pm-feed-edit-queued", `{"content":"waiting, edited while queued"}`)
+	if st != http.StatusOK {
+		t.Fatalf("edit queued post: %d", st)
+	}
+	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+queuedID+"/approve", tokens["moderator"], "pm-feed-approve-queued", `{}`)
+	if st != http.StatusOK {
+		t.Fatalf("approve queued post: %d", st)
+	}
+	rec, err := app.FindRecordById(postsCollectionName, queuedID)
+	if err != nil || rec == nil {
+		t.Fatalf("approved post missing: %v", err)
+	}
+	if edited := rec.GetDateTime("edited"); !edited.IsZero() {
+		t.Fatalf("pre-publication edited stamp survived approval: %v", edited)
+	}
+
+	// It is published now: in items, out of the queue, count moved.
+	body = feed("/api/aerun/topics/"+topicID+"/posts?limit=20", tokens["player"])
+	if items, _ := body["items"].([]any); len(items) != 2 {
+		t.Fatalf("after approval items = %v, want 2 published", body["items"])
+	}
+	if _, present := body["queued_posts"]; present {
+		t.Fatalf("queue still rides after approval: %v", body["queued_posts"])
+	}
+	if body["posts_count"] != float64(2) {
+		t.Fatalf("posts_count after approval = %v, want 2", body["posts_count"])
+	}
+
+	// A moderator edits the now-published post: the stamp returns, and it is
+	// a post-publication moment.
+	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/posts/"+queuedID, tokens["moderator"], "pm-feed-edit-published", `{"content":"published, then fixed by staff"}`)
+	if st != http.StatusOK {
+		t.Fatalf("edit published post: %d", st)
+	}
+	rec, err = app.FindRecordById(postsCollectionName, queuedID)
+	if err != nil || rec == nil {
+		t.Fatalf("published post missing: %v", err)
+	}
+	if edited := rec.GetDateTime("edited"); edited.IsZero() {
+		t.Fatalf("post-approval edit did not stamp edited")
+	}
 }
 
 // TestPremoderationHiddenTopicWritesAndReads (phase-3 audit): a hidden topic
@@ -809,9 +1141,9 @@ func TestPremoderationGuestAuthorSeesOwnPendingPost(t *testing.T) {
 // must show them in approval order, the topic's last_post must be the
 // last PUBLISHED one (its approval moment stamped into
 // last_post_created), and a batch approval later in the same test
-// must publish in submitted order. A rejected→resubmitted→approved
-// post proves the axis keys on the approval, not on the older
-// rejection stamp sitting in moderated_at.
+// must publish in submitted order. A rejected→returned-as-draft→
+// republished→approved post proves the axis keys on the (new) approval,
+// not on the older rejection stamp that sat in moderated_at.
 func TestPremoderationPublicationOrderIsApprovalOrder(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -842,15 +1174,19 @@ func TestPremoderationPublicationOrderIsApprovalOrder(t *testing.T) {
 	idB := postReply("pm6-b", "reply B written second")
 	idC := postReply("pm6-c", "reply C will be rejected then resubmitted")
 
-	// Reject C (moderated_at now holds the rejection moment), author
-	// edits it back into the queue, then approve B BEFORE A.
+	// Reject C: it comes back to the author as a draft (no longer a post
+	// of the topic), the author republishes the fixed draft, and only then
+	// does staff approve B BEFORE A.
 	st, _ = doJSON(t, server.URL, http.MethodPost, "/api/aerun/posts/"+idC+"/reject", tokens["moderator"], "pm6-reject-c", `{"reason":"fix it"}`)
 	if st != http.StatusOK {
 		t.Fatalf("reject C: %d", st)
 	}
-	st, _ = doJSON(t, server.URL, http.MethodPatch, "/api/aerun/posts/"+idC, tokens["player"], "pm6-resubmit-c", `{"content":"reply C fixed"}`)
+	st, payload = doJSON(t, server.URL, http.MethodPost, "/api/aerun/drafts/"+idC+"/publish", tokens["player"], "pm6-resubmit-c", `{}`)
 	if st != http.StatusOK {
-		t.Fatalf("resubmit C: %d", st)
+		t.Fatalf("republish C draft: %d %v", st, payload)
+	}
+	if got := mustPostState(t, app, idC); got != moderationPending {
+		t.Fatalf("C after republish = %q, want pending", got)
 	}
 
 	approve := func(key, id string) {

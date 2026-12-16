@@ -152,6 +152,7 @@ export default function TopicPage() {
     prevTopicStatsRef,
     posts,
     setPosts,
+    queuedPosts,
     pinnedFirstPost,
     setPinnedFirstPost,
     authorStats,
@@ -2270,6 +2271,89 @@ export default function TopicPage() {
             />
           );
         })}
+
+        {/* The waiting queue: the reader's unapproved posts, delivered by
+            the server on the last published page only. Rendered AFTER the
+            whole published feed and BEFORE the own draft, with no post
+            number — they are not part of the numbering (the card already
+            suppresses the # badge for pending/rejected). */}
+        {!isPageLoading &&
+          isOnLastPage &&
+          (queuedPosts || []).map((post) => {
+            const isThisEditing = modalState.editingPostId === post.id;
+            return (
+              <TopicPostCard
+                key={post._stableKey || post.id}
+                post={post}
+                postNumber={undefined}
+                topicId={id}
+                topic={topic}
+                settings={settings}
+                canDeleteTopic={canDeleteCurrentTopic}
+                user={user}
+                profile={profile}
+                hasPermission={hasPermission}
+                PERMISSIONS={PERMISSIONS}
+                category={category}
+                authorStats={authorStats}
+                canEditPost={canEditPost}
+                canDeletePost={canDeletePost}
+                onQuote={() => handleQuote(post)}
+                onStartEdit={handleStartEdit}
+                onDeletePost={(p) => setModalState((prev) => ({ ...prev, deletingPost: p }))}
+                onShowVoters={handleShowVoters}
+                onShowVoteInfo={handleShowVoteInfo}
+                onQuoteAuthor={() => handleQuoteAuthor(getLiveAuthorDisplayName(post), post.id)}
+                myVotes={myVotes}
+                isEditing={isThisEditing}
+                editingChildren={
+                  isThisEditing ? (
+                    <PostInlineEditor
+                      post={post}
+                      isFirstPost={false}
+                      editTopicTitle={modalState.editTopicTitle}
+                      setEditTopicTitle={(v) => setModalState((prev) => ({ ...prev, editTopicTitle: v }))}
+                      editTopicDescription={modalState.editTopicDescription}
+                      setEditTopicDescription={(v) => setModalState((prev) => ({ ...prev, editTopicDescription: v }))}
+                      editCharacterId={modalState.editCharacterId}
+                      setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
+                      characters={characters}
+                      canChangeMask={post.author?.user_id === user?.uid}
+                      user={user}
+                      profile={profile}
+                      settings={settings}
+                      topic={topic}
+                      editContent={modalState.editContent}
+                      setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
+                      computedMaxChars={effectiveMaxChars}
+                      minChars={effectiveMinChars}
+                      hasPermission={hasPermission}
+                      PERMISSIONS={PERMISSIONS}
+                      lang={lang}
+                      t={t}
+                      showToast={showToast}
+                    />
+                  ) : null
+                }
+                lang={lang}
+                t={t}
+                showToast={showToast}
+                getLiveAuthorStatus={getLiveAuthorStatus}
+                getLiveAuthorSignature={getLiveAuthorSignature}
+                isAuthorOnline={isAuthorOnline}
+                getRoleBadge={getRoleBadge}
+                onOpenDm={handleOpenDm}
+                onOpenRepVote={handleOpenRepVote}
+                onGrantEconomy={(p) => setEconomyGrantPost(p)}
+                onGrantAward={(p) => setEconomyAwardPost(p)}
+                onWidgetAction={handleWidgetAction}
+                onToggleReaction={handleToggleReaction}
+                enableReactions={reactionsEnabled}
+                isSearchTarget={highlightParam !== '' && post.id === postParam}
+                highlightQuery={highlightParam}
+              />
+            );
+          })}
 
         {myDraft && isOnLastPage && (
           <TopicPostCard

@@ -25,6 +25,10 @@ export const useTopicPosts = ({
 }) => {
   const [posts, setPosts] = useState([]);
   const [pinnedFirstPost, setPinnedFirstPost] = useState(null);
+  // The reader's waiting (unapproved) posts of this topic, delivered by the
+  // server on the last published page only (queued_posts). Rendered after
+  // the feed and before the draft, never numbered — see TopicPage.
+  const [queuedPosts, setQueuedPosts] = useState([]);
   const [authorStats, setAuthorStats] = useState({});
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [postsLoadError, setPostsLoadError] = useState(null);
@@ -127,6 +131,7 @@ export const useTopicPosts = ({
       const {
         posts: data,
         pinnedPost,
+        queuedPosts: serverQueuedPosts,
         page: resolvedPage,
         lastPost,
         readCutoff,
@@ -233,9 +238,18 @@ export const useTopicPosts = ({
 
         if (!isMountedRef.current) return data;
 
+        // The server's queue replaces the local one wholesale (it is the
+        // authoritative waiting list for this reader), then the optimistic
+        // cards that it has not confirmed yet ride on top — deduped by id,
+        // so a just-submitted pending post shows once, in the queue's
+        // place, not twice.
+        const serverQueued = serverQueuedPosts || [];
+        const mergedQueued = [...serverQueued, ...activeQueued.filter(q => !serverQueued.some(s => s.id === q.id))];
+        setQueuedPosts(mergedQueued);
+
         setPosts(prev => {
           const pending = [...prev.filter(p => p._isOptimistic), ...activeQueued];
-          const uniqueOptimistic = pending.filter(p => !data.some(d => d.id === p.id));
+          const uniqueOptimistic = pending.filter(p => !data.some(d => d.id === p.id) && !mergedQueued.some(q => q.id === p.id));
           if (uniqueOptimistic.length === 0) return data;
           return [...data, ...uniqueOptimistic];
         });
@@ -337,6 +351,8 @@ export const useTopicPosts = ({
   return {
     posts,
     setPosts,
+    queuedPosts,
+    setQueuedPosts,
     pinnedFirstPost,
     setPinnedFirstPost,
     authorStats,

@@ -163,7 +163,16 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     show_profile_fields: showProfileFields,
     forbid_mask_posts: Boolean(forbidMaskPosts),
     forbid_dice: Boolean(forbidDice),
-    ...(settings?.enablePostPremoderation ? { require_post_approval: Boolean(requirePostApproval) } : {}),
+    // Only a real flip of the topic's own trigger is sent. The stored
+    // value is false inside every category-mandated topic (the category
+    // is stronger), so echoing the state back on every first-post save
+    // read to the server as a deliberate "turn it off" — for admins and
+    // ordinary authors alike. The server now also tolerates the unchanged
+    // value (and exempts moderate_content holders); not sending it is the
+    // honest shape regardless.
+    ...(settings?.enablePostPremoderation && Boolean(requirePostApproval) !== Boolean(topic?.require_post_approval)
+      ? { require_post_approval: Boolean(requirePostApproval) }
+      : {}),
   });
 
   const collectSpecial = () => {

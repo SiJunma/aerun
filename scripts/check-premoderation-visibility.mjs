@@ -107,7 +107,7 @@ const READ_PATHS = [
   ['forum_posts.go', /editPostHandler/, ['hiddenTopicGate']],
   ['forum_posts.go', /deletePostHandler/, ['hiddenTopicGate']],
   ['forum_posts.go', /loadTopicFirstPost/, ['readerPostsExpr']],
-  ['forum_posts.go', /resolveListPage/, ['readerPostsExpr', 'postVisibleTo']],
+  ['forum_posts.go', /resolveListPage/, ['approvedPostsExpr', 'postVisibleTo']],
   ['user_posts.go', /listUserPostsHandler/, ['moderation_state', 'pendingExpr', 'publiclyVisibleTopicsExpr']],
   ['forum_topics.go', /listTopicsHandler/, ['publiclyVisibleTopicIDs', 'topicVisibleToReader', 'sortCreatedOf']],
   ['forum_topics.go', /getTopicHandler/, ['topicVisibleToReader']],
@@ -259,6 +259,78 @@ for (const f of files) {
     if (!authorRef.includes('OrderBy(postPublishedExpr+" DESC", "id DESC")')) {
       failures.push('forum_author_ref.go: rebuildTopicProjection must pick the last PUBLISHED post (postPublishedExpr DESC)');
     }
+  }
+}
+
+// ── 6. The topic feed is published-only; the queue rides separately ──────
+// Owner (2026-12-15): waiting posts are a separate queue after the feed,
+// before the draft, never numbered. The feed query and every page computation
+// (locate by post, goLast total, read-cursor count) must run on
+// approvedPostsExpr — a readerPostsExpr there puts pending rows back inside
+// the numbering and shifts page boundaries. And approval is the publication
+// moment: approvePostTx must clear a pre-publication `edited` stamp, or the
+// published header shows "(edited <before it existed>)".
+{
+  const postsPath = byName('forum_posts.go');
+  if (postsPath) {
+    const posts = read(postsPath);
+    const feedAt = posts.indexOf('func listPostsHandler(');
+    const feedBody = feedAt === -1 ? '' : posts.slice(feedAt, posts.indexOf('\nfunc ', feedAt + 1));
+    if (!feedBody.includes('approvedPostsExpr()')) {
+      failures.push('forum_posts.go: listPostsHandler feed must run on approvedPostsExpr (pending rows never enter the numbering)');
+    }
+    // The paged FEED query must be published-only. readerPostsExpr may
+    // appear in the handler only through loadQueuedPosts (the separate
+    // waiting queue), never as the items predicate.
+    const feedQueryAt = feedBody.indexOf('query := e.App.RecordQuery');
+    const feedQuery = feedQueryAt === -1 ? '' : feedBody.slice(feedQueryAt);
+    if (feedQuery.includes('readerPostsExpr')) {
+      failures.push('forum_posts.go: listPostsHandler must not feed items from readerPostsExpr — the waiting queue rides queued_posts via loadQueuedPosts');
+    }
+    if (!feedBody.includes('loadQueuedPosts(app') && !feedBody.includes('loadQueuedPosts(e.App')) {
+      failures.push('forum_posts.go: listPostsHandler must load the waiting queue (loadQueuedPosts) for the last published page');
+    }
+    const resolveAt = posts.indexOf('func resolveListPage(');
+    const resolveBody = resolveAt === -1 ? '' : posts.slice(resolveAt, posts.indexOf('\nfunc ', resolveAt + 1));
+    if (resolveBody.includes('readerPostsExpr')) {
+      failures.push('forum_posts.go: resolveListPage page math must run on approvedPostsExpr — counting reader-visible rows lets the queue invent/move numbered pages');
+    }
+    if (!posts.includes('func loadQueuedPosts(')) {
+      failures.push('forum_posts.go: loadQueuedPosts (the out-of-band waiting queue) must exist');
+    }
+    // Rejected is not a queue state (owner, 2026-12-15): loadQueuedPosts
+    // must be pending-only — a rejected row rides back to its author as a
+    // draft (rejectPostTx) and must never return to the topic queue.
+    const queueAt = posts.indexOf('func loadQueuedPosts(');
+    const queueBody = queueAt === -1 ? '' : posts.slice(queueAt, posts.indexOf('\nfunc ', queueAt + 1));
+    if (!queueBody.includes('moderation_state = {:pending}')) {
+      failures.push('forum_posts.go: loadQueuedPosts must filter moderation_state = pending only (rejected rows are drafts, not queue items)');
+    }
+    if (queueBody.includes('moderationRejected') || queueBody.includes("'rejected'")) {
+      failures.push('forum_posts.go: loadQueuedPosts must not select rejected rows — rejection returned the post to its author as a draft');
+    }
+  }
+  const coreText = read(core);
+  const approveAt = coreText.indexOf('func approvePostTx(');
+  const approveBody = approveAt === -1 ? '' : coreText.slice(approveAt, coreText.indexOf('\nfunc ', approveAt + 1));
+  if (!approveBody.includes('post.Set("edited", types.DateTime{})')) {
+    failures.push('post_premoderation.go: approvePostTx must clear a pre-publication edited stamp (edits made while waiting never surface as "(edited …)")');
+  }
+  // Rejection returns the post (owner, 2026-12-15): rejectPostTx must turn
+  // an account author's post into their draft, keep the receipt on the row,
+  // and the queue badge must count pending only.
+  const rejectAt = coreText.indexOf('func rejectPostTx(');
+  const rejectBody = rejectAt === -1 ? '' : coreText.slice(rejectAt, coreText.indexOf('\nfunc ', rejectAt + 1));
+  if (!rejectBody.includes('post.Set("is_draft", true)')) {
+    failures.push('post_premoderation.go: rejectPostTx must return an account post as the author\'s draft (is_draft=true) — rejected is not a topic-post state');
+  }
+  if (!rejectBody.includes('post.Set("moderation_state", moderationRejected)')) {
+    failures.push('post_premoderation.go: rejectPostTx must keep the rejected state on the guest arm (a guest post has no draft to return to)');
+  }
+  const countAt = coreText.indexOf('func moderationQueueCount(');
+  const countBody = countAt === -1 ? '' : coreText.slice(countAt, coreText.indexOf('\nfunc ', countAt + 1));
+  if (countBody.includes('rejected')) {
+    failures.push('post_premoderation.go: moderationQueueCount must count pending only — a rejected post is returned, not waiting');
   }
 }
 

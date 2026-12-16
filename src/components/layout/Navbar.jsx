@@ -53,7 +53,7 @@ const Navigation = () => {
     }
     let alive = true;
     const load = () => {
-      fetchModerationQueue()
+      fetchModerationQueue({ countOnly: true })
         .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
         .catch(() => {});
     };

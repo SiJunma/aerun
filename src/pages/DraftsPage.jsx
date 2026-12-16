@@ -250,6 +250,12 @@ const renderDraftCard = (draft, isOrphan) => {
               </Link>
             )}
             <div className="drafts-row__meta">
+              {draft.moderation_state === 'rejected' && (
+                <span className="drafts-row__category" data-draft-rejected="">
+                  {t('forum.premoderation.rejected_author', 'Отклонено модератором')}
+                  {draft.moderation_reason ? `: ${draft.moderation_reason}` : ''}
+                </span>
+              )}
               {draft.category_id && (
                 <span className="drafts-row__category">
                   {categoryName(draft.category_id)}

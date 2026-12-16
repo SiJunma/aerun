@@ -12,6 +12,7 @@ import Timestamp from '../common/Timestamp';
 import BBCode from '../common/BBCode';
 import { TooltipTrigger } from '../common/Tooltip';
 import { PostInlineEditor } from '../topic/PostInlineEditor';
+import ForumPagination from '../common/ForumPagination';
 import './PremoderationTab.css';
 
 // Visible lines of a long post before the "show full content" fold. The
@@ -143,14 +144,34 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
   // (the default is computed at render from the topic's index — no state
   // to seed on reload).
   const [closedTopics, setClosedTopics] = useState(() => new Set());
+  // Server paging by post: the tab renders ONE page of the queue, sliced by
+  // the server (LIMIT/OFFSET), so a deep queue stays cheap to render. The
+  // envelope mirrors the response; `pageRef` is the synchronous mirror the
+  // mutation handlers reload through, so an approve-after-page-switch
+  // re-reads the page the moderator is actually looking at.
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [perPage, setPerPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const pageRef = useRef(1);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (targetPage) => {
+    const requested = targetPage ?? pageRef.current;
     setLoading(true);
     try {
-      const res = await fetchModerationQueue();
+      const res = await fetchModerationQueue({ page: requested });
       setEnabled(res.enabled);
       setGroups(res.groups || []);
       setPendingTopics(res.pendingTopics || []);
+      setTotal(res.total || 0);
+      setPerPage(res.perPage || 0);
+      setTotalPages(res.totalPages || 0);
+      // The server clamps a past-the-end page to the last one with content;
+      // follow it (after the moderator drained the tail page, the reload
+      // lands on content, not on an empty list).
+      const settled = res.page || requested;
+      pageRef.current = settled;
+      setPage(settled);
       onCountChange?.(res.count || 0);
       setSelected(new Set());
       setEditingId(null);
@@ -165,8 +186,13 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
   }, [t, showToast, onCountChange]);
 
   useEffect(() => {
-    reload();
+    reload(1);
   }, [reload]);
+
+  const goToPage = (next) => {
+    if (busy || savingEdit || next === pageRef.current) return;
+    reload(next);
+  };
 
   const toggleOne = (id) => {
     setSelected((prev) => {
@@ -556,7 +582,7 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
                     checked={allSelected}
                     onChange={(e) => setSelectedMany(allIds, e.target.checked)}
                   />
-                  <span>{t('admin.premoderation.select_all')}</span>
+                  <span>{t('admin.premoderation.select_page')}</span>
                 </label>
               )}
               <button
@@ -574,6 +600,22 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
         <div className="ui-card__body">
           {renderQueueBody()}
         </div>
+        {totalPages > 1 && (
+          <div className="admin-premoderation__pagination">
+            <span className="admin-premoderation__pagination-meta">
+              {t('admin.premoderation.showing_posts', {
+                from: (page - 1) * perPage + 1,
+                to: Math.min(page * perPage, total),
+                total,
+              })}
+            </span>
+            <ForumPagination
+              currentPage={page}
+              totalPages={totalPages}
+              onPageChange={goToPage}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

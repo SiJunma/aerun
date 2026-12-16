@@ -370,3 +370,27 @@
   padding-left: 1rem;
   padding-right: 1rem;
 }
+
+/* Server-pager strip under the queue body: the "showing X–Y of Z" meta on
+   the left, ForumPagination on the right; centered stack when narrow,
+   like the visits table's pager row. */
+.admin-premoderation__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.admin-premoderation__pagination-meta {
+  font-size: 14px;
+  color: var(--secondary-color);
+}
+
+@media (max-width: 768px) {
+  .admin-premoderation__pagination {
+    justify-content: center;
+  }
+}

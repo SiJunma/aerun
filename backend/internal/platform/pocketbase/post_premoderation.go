@@ -35,6 +35,7 @@ import (
 	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
+	"github.com/SiJunma/aerun/backend/internal/forum"
 )
 
 const (
@@ -116,6 +117,16 @@ func countablePostsExpr() dbx.Expression {
 	return dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = ''))",
 		dbx.Params{"no": false, "approved": moderationApproved})
 }
+
+// approvedPostsExpr (above) is the FEED predicate: approved non-draft rows
+// only, for every reader alike. The topic feed (listPostsHandler) and its
+// page math (resolveListPage) run on it, so a pending/rejected post never
+// takes a numbered slot, never moves a page boundary and never shows up in
+// the middle of the thread. Each reader's waiting posts ride ONE separate
+// out-of-band list (queued_posts in the feed response, rendered by the
+// client after the last published page, before the author's draft) —
+// readerPostsExpr below remains the predicate for that queue and for the
+// single-post / pinned-opening reads.
 
 // readerPostsExpr returns the predicate for ONE reader's view of a topic's
 // posts: staff (moderate_content) read everything non-draft; an author
@@ -604,6 +615,13 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevSt
 	if post == nil || post.GetBool("is_draft") {
 		return false, nil
 	}
+	if moderationStateOf(post) == moderationRejected {
+		// A rejected guest row (or a pre-migration rejected row) is not a
+		// queue item anymore: approval must not resurrect it into the feed.
+		// An account author's rejected post was returned as a draft, which
+		// the handlers above already refuse; this guard is the row-level twin.
+		return false, nil
+	}
 	if moderationStateOf(post) == moderationApproved {
 		// SEAM RETRY (new-features остаточный шов 1): if widget activation
 		// failed during the original approval, the carried spec is still on
@@ -641,6 +659,18 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevSt
 	post.Set("moderated_by", moderatorID)
 	post.Set("moderated_at", now)
 	post.Set("moderation_reason", "")
+	// A draft published back through the queue carries no rejection receipt
+	// into its published life (publishDraft clears it too — belt and braces
+	// if this row arrived here through an older binary).
+	post.Set("moderated_by", moderatorID)
+	// Approval is the publication moment: an edit made while the post was
+	// still waiting (by its author, or a moderator's fix-up in the queue)
+	// must not surface as "(edited <before it existed>)" in the published
+	// header. The stamp is cleared at this first publication; edits AFTER
+	// approval stamp it again through the ordinary edit path.
+	if editedAt := post.GetDateTime("edited"); !editedAt.IsZero() && editedAt.String() < now.String() {
+		post.Set("edited", types.DateTime{})
+	}
 	if err := txApp.Save(post); err != nil {
 		return false, internalError("failed to approve post", err)
 	}
@@ -710,11 +740,18 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevSt
 	return true, nil
 }
 
-// rejectPostTx moves a pending post to rejected: state, moderated_by/at, the
-// optional reason, the author notice and the audit row. Nothing is deleted
-// and no counter moves (a pending post had counted nothing). Rejecting an
-// approved post is refused: rejection is a queue decision, and removing an
-// approved post is the delete command's job (§3).
+// rejectPostTx sends a pending post back to its author AS A DRAFT (owner,
+// 2026-12-15): rejected is no longer a topic-post state. An authorized
+// author's rejected reply stops counting as a post in the topic — it leaves
+// the feed, the queue (`queued_posts` is pending-only now) and every count —
+// and lands in the author's own draft slot for this topic, carrying the
+// rejection reason on the row so the draft card can show why it came back.
+// A guest post cannot become a draft (there is no account to own it): its
+// author_id is empty, so it is simply no longer a post of the topic — the
+// row stays rejected and invisible to everyone, reachable only through the
+// audit trail. Nothing is counted either way (a pending post had counted
+// nothing). Rejecting an approved post is refused: rejection is a queue
+// decision, and removing an approved post is the delete command's job (§3).
 func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string) (bool, error) {
 	if post == nil || post.GetBool("is_draft") {
 		return false, nil
@@ -731,12 +768,42 @@ func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string)
 		return false, internalError("parent topic not found", err)
 	}
 	reason = truncateReason(reason)
-	post.Set("moderation_state", moderationRejected)
+	// The row's moderation_reason/moderated_by/moderated_at are the return
+	// receipt: they stay on the row in both arms, so the author's draft (or,
+	// for a guest, the invisible rejected row) still says who sent it back
+	// and why. The state itself is cleared for the draft arm — a draft is
+	// not a moderation state, and publishDraft re-decides pending/approved
+	// from scratch.
 	post.Set("moderated_by", moderatorID)
 	post.Set("moderated_at", types.NowDateTime())
 	post.Set("moderation_reason", reason)
-	if err := txApp.Save(post); err != nil {
-		return false, internalError("failed to reject post", err)
+	displacedContent := ""
+	if authorID := post.GetString("author_id"); authorID != "" {
+		post.Set("is_draft", true)
+		post.Set("moderation_state", moderationApproved)
+		// The draft slot is unique per (author, topic): a draft the author
+		// saved earlier in this topic would collide with the returned one.
+		// The returned post wins the slot — it is the text a moderator just
+		// read — and the displaced draft's content is written to the audit
+		// row below, so nothing is silently lost.
+		if existing, ferr := txApp.FindFirstRecordByFilter(
+			postsCollectionName,
+			"topic_id = {:topic} && author_id = {:author} && is_draft = true",
+			dbx.Params{"topic": topic.Id, "author": authorID},
+		); ferr == nil && existing != nil && existing.Id != post.Id {
+			displacedContent = existing.GetString("content")
+			if err := txApp.Delete(existing); err != nil {
+				return false, internalError("failed to replace the author's draft on rejection", err)
+			}
+		}
+		if err := txApp.Save(post); err != nil {
+			return false, internalError("failed to reject post", err)
+		}
+	} else {
+		post.Set("moderation_state", moderationRejected)
+		if err := txApp.Save(post); err != nil {
+			return false, internalError("failed to reject post", err)
+		}
 	}
 
 	// SEARCH INDEX (same transaction): a rejected post must not be
@@ -761,14 +828,24 @@ func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string)
 
 	notifyPostRejected(txApp, post, topic, moderatorID, reason)
 
-	if err := recordAuditLog(txApp, "post_rejected", moderatorID, map[string]any{
-		"post_id":   post.Id,
-		"topic_id":  topic.Id,
-		"author_id": post.GetString("author_id"),
-		"reason":    reason,
-	}); err != nil {
+	auditDetails := map[string]any{
+		"post_id":           post.Id,
+		"topic_id":          topic.Id,
+		"author_id":         post.GetString("author_id"),
+		"reason":            reason,
+		"returned_as_draft": post.GetBool("is_draft"),
+	}
+	if displacedContent != "" {
+		// The author's earlier draft in this topic lost the slot to the
+		// returned post; its text survives only here.
+		auditDetails["displaced_draft_content"] = displacedContent
+	}
+	if err := recordAuditLog(txApp, "post_rejected", moderatorID, auditDetails); err != nil {
 		return false, err
 	}
+	// The author's open topic page must drop the rejected card now (and
+	// staff's queue surfaces re-read the badge), in the same transaction.
+	publishTopicSignal(txApp, topic)
 	return true, nil
 }
 
@@ -908,10 +985,11 @@ func batchApprovePostsHandler(e *core.RequestEvent) error {
 // ---- HTTP: the premoderation queue ----------------------------------------
 
 // listModerationQueueHandler serves GET /api/aerun/admin/premoderation:
-// every pending post grouped by category (oldest first inside a group),
-// plus the hidden topics whose opening post has not been approved yet.
-// The count is distinct waiting items (see moderationQueueCount): a pending
-// opener is ONE waiting thing even though it appears in both lists.
+// one server page of pending posts (page/limit + total/total_pages, like
+// every other list in this package) grouped by category, plus the hidden
+// topics whose opening post has not been approved yet. The count is
+// distinct waiting items (see moderationQueueCount): a pending opener is
+// ONE waiting thing even though it appears in both lists.
 func listModerationQueueHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	if !canModerateContent(acc) {
@@ -921,18 +999,68 @@ func listModerationQueueHandler(e *core.RequestEvent) error {
 		"groups":         []map[string]any{},
 		"pending_topics": []map[string]any{},
 		"count":          0,
+		"total":          int64(0),
+		"page":           1,
+		"per_page":       forum.DefaultPageLimit,
+		"total_pages":    int64(0),
 		"request_id":     requestIDFrom(e),
 	}
-	if !loadForumSettings(e.App).EnablePostPremoderation {
+	settings := loadForumSettings(e.App)
+	limit := forum.ClampLimit(parseIntParam(e.Request.URL.Query().Get("limit"), settings.PostsPerPage), settings.PostsPerPage)
+	page := parseIntParam(e.Request.URL.Query().Get("page"), 1)
+	if page < 1 {
+		page = 1
+	}
+	empty["page"] = page
+	empty["per_page"] = limit
+	if !settings.EnablePostPremoderation {
 		empty["enabled"] = false
 		return e.JSON(http.StatusOK, empty)
 	}
+	// The navbar and the admin sidebar poll this endpoint for the badge
+	// number alone; count_only answers it without shipping the queue's post
+	// texts to a surface that renders none of them.
+	if e.Request.URL.Query().Get("count_only") == "1" {
+		empty["enabled"] = true
+		empty["count"] = moderationQueueCount(e.App)
+		return e.JSON(http.StatusOK, empty)
+	}
+
+	// The WHERE clause is built ONCE and handed to both the page query and
+	// the count: re-deriving it in two places is how a filtered read ends up
+	// paginating against an unfiltered total. Paging is by POST — a flat
+	// LIMIT/OFFSET slice of the oldest-first queue — so the render stays
+	// bounded however deep the queue grows; a topic spoiler may split across
+	// the page boundary (its badge and "select topic" then cover only this
+	// page's slice, which is what the moderator sees and acts on).
+	pendingExpr := dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL) AND moderation_state = {:pendingState}",
+		dbx.Params{"no": false, "pendingState": moderationPending})
+	total, err := e.App.CountRecords(postsCollectionName, pendingExpr)
+	if err != nil {
+		if isMissingColumnErr(err) {
+			empty["enabled"] = true
+			return e.JSON(http.StatusOK, empty)
+		}
+		return internalError("failed to count the moderation queue", err)
+	}
+	totalPages := int64(0)
+	if total > 0 {
+		totalPages = (total + int64(limit) - 1) / int64(limit)
+		// Past-the-end clamps to the last page: after the moderator drains
+		// the tail page, the reload lands on content, not an empty list.
+		if int64(page) > totalPages {
+			page = int(totalPages)
+		}
+	} else {
+		page = 1
+	}
 
 	var pending []*core.Record
-	err := e.App.RecordQuery(postsCollectionName).
-		AndWhere(dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL) AND moderation_state = {:pendingState}",
-			dbx.Params{"no": false, "pendingState": moderationPending})).
+	err = e.App.RecordQuery(postsCollectionName).
+		AndWhere(pendingExpr).
 		OrderBy("created ASC", "id ASC").
+		Limit(int64(limit)).
+		Offset(int64((page - 1) * limit)).
 		All(&pending)
 	if err != nil {
 		if isMissingColumnErr(err) {
@@ -1003,6 +1131,10 @@ func listModerationQueueHandler(e *core.RequestEvent) error {
 		"groups":         groups,
 		"pending_topics": pendingTopics,
 		"count":          moderationQueueCount(e.App),
+		"total":          total,
+		"page":           page,
+		"per_page":       limit,
+		"total_pages":    totalPages,
 		"request_id":     requestIDFrom(e),
 	})
 }
@@ -1045,21 +1177,16 @@ func pendingOpeningTopics(app core.App) ([]map[string]any, error) {
 	return out, nil
 }
 
-// moderationQueueCount answers the badge number: distinct waiting items —
-// every pending post, plus hidden topics whose opener is REJECTED (those
-// posts are not in the pending set, but the topic is still waiting). A
-// pending opener is counted once (as a post), never twice as post+topic.
+// moderationQueueCount answers the badge number: pending posts only. A
+// rejected reply is no longer a waiting item — rejection returned it to its
+// author as a draft (or, for a guest, ended it) — so it never inflates the
+// queue badge. A hidden topic whose opener was rejected and came back as
+// the author's draft is likewise nothing staff are waiting on.
 func moderationQueueCount(app core.App) int {
 	var posts int64
 	_ = app.DB().NewQuery("SELECT COUNT(*) FROM " + postsCollectionName +
 		" WHERE (is_draft = false OR is_draft IS NULL) AND moderation_state = 'pending'").Row(&posts)
-	var rejectedOpeners int64
-	_ = app.DB().NewQuery("SELECT COUNT(*) FROM " + topicsCollectionName + " t WHERE EXISTS (" +
-		"SELECT 1 FROM " + postsCollectionName + " p WHERE p.topic_id = t.id" +
-		" AND (p.is_draft = false OR p.is_draft IS NULL) AND p.moderation_state = 'rejected'" +
-		" AND p.id = (SELECT id FROM " + postsCollectionName + " p2 WHERE p2.topic_id = t.id" +
-		" AND (p2.is_draft = false OR p2.is_draft IS NULL) ORDER BY p2.created ASC, p2.id ASC LIMIT 1))").Row(&rejectedOpeners)
-	return int(posts + rejectedOpeners)
+	return int(posts)
 }
 
 // publiclyVisibleTopicsExpr is the SQL twin of publiclyVisibleTopicIDs: a

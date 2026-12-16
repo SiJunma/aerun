@@ -503,12 +503,19 @@ func listPostsHandler(e *core.RequestEvent) error {
 		page = 1
 	}
 
-	// PREMODERATION: the feed is the READER's view — staff see pending rows
-	// (for the in-topic approval panel), the author sees their own, everyone
-	// else approved only. Drafts never appear here for anyone.
+	// PREMODERATION: the feed is PUBLISHED posts only, for every reader
+	// alike (approvedPostsExpr). Unapproved rows never take a numbered
+	// slot: the window is posts_count's, the pager is computed from it,
+	// and a post still waiting for approval must not shift page
+	// boundaries or wedge itself between published neighbours. The
+	// reader's own waiting posts (their pending/rejected rows; EVERY
+	// waiting row for staff) ride the response separately as
+	// `queued_posts` on the LAST page only — rendered after the feed,
+	// before the author's draft — so the queue keeps its own place
+	// without entering the numbering. Drafts never appear here.
 	query := e.App.RecordQuery(postsCollectionName).
 		AndWhere(dbx.HashExp{"topic_id": topicID}).
-		AndWhere(readerPostsExpr(acc, viewerIDFromEvent(e))).
+		AndWhere(approvedPostsExpr()).
 		// PREMODERATION: feed order is PUBLICATION order —
 		// the publication axis (postPublishedExpr), so
 		// a post approved out of the queue lands where the moderator put
@@ -567,6 +574,14 @@ func listPostsHandler(e *core.RequestEvent) error {
 	// contract "absent means no pinned post" true on the wire, not just in Go.
 	if pinnedPost != nil {
 		resp["pinned_post"] = pinnedPost
+	}
+	// The waiting queue rides ONLY the last published page (posts_count's
+	// own last page, computed from the same numbers the client's pager
+	// uses), so a topic with a deep queue never ships it on every page.
+	// The key is emitted only when non-empty — absent means "nothing
+	// waiting for this reader", the pinned_post contract above.
+	if queued := loadQueuedPosts(e.App, acc, viewerIDFromEvent(e), topicID); len(queued) > 0 && page >= queuedLastPage(topic.GetInt("posts_count"), limit) {
+		resp["queued_posts"] = queued
 	}
 	// Echoed only in the goLast modes: the instant the resolved page was
 	// computed against. The client uses it to aim the scroll at the first
@@ -638,10 +653,11 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 		}
 
 		// Drafts are private to their author and cannot be publicly located.
-		// A pending/rejected post is likewise unlocatable for a reader who
-		// cannot see it — the page math below counts the reader's feed
-		// (readerPostsExpr), so an invisible target resolves as not found
-		// rather than leaking its existence through target_found (§2).
+		// A pending/rejected post has no numbered page at all — it is not
+		// in the published feed the page math counts (approvedPostsExpr),
+		// so it resolves as not found for EVERY reader, staff included:
+		// the queue has no page to land on. (postVisibleTo stays the gate
+		// below for the target's own visibility, unrelated to the count.)
 		if post.GetBool("is_draft") || !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
 			return listPageResolution{
 				page:         fallbackPage,
@@ -657,10 +673,9 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 		// would disagree with the ORDER BY in listPostsHandler by
 		// exactly the queue shuffle the publication order expresses.
 		targetCreated := postPublishedAtOf(post).String()
-		draftVisible := readerPostsExpr(AccessFrom(e), viewerIDFromEvent(e))
 		countBefore, err := e.App.CountRecords(postsCollectionName,
 			dbx.HashExp{"topic_id": topicID},
-			draftVisible,
+			approvedPostsExpr(),
 			dbx.NewExp("("+postPublishedExpr+" < {:cut}) OR ("+postPublishedExpr+" = {:cut} AND id <= {:pid})",
 				dbx.Params{"cut": targetCreated, "pid": post.Id}))
 		if err != nil || countBefore < 1 {
@@ -690,10 +705,12 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 		return listPageResolution{page: p}
 	}
 
-	draftVisible := readerPostsExpr(AccessFrom(e), viewerIDFromEvent(e))
+	// The last-page math counts the PUBLISHED feed only: the waiting
+	// queue rides the last page out-of-band and must not invent an extra
+	// numbered page ("page=last" landing on a page the pager disowns).
 	total, err := e.App.CountRecords(postsCollectionName,
 		dbx.HashExp{"topic_id": topicID},
-		draftVisible)
+		approvedPostsExpr())
 	if err != nil {
 		return listPageResolution{page: 1}
 	}
@@ -741,7 +758,7 @@ func resolveListPage(e *core.RequestEvent, topicID string, limit int) listPageRe
 	// timestamp bound) treats every post in that instant as read.
 	countBefore, err := e.App.CountRecords(postsCollectionName,
 		dbx.HashExp{"topic_id": topicID},
-		draftVisible,
+		approvedPostsExpr(),
 		dbx.NewExp("("+postPublishedExpr+" < {:cut}) OR ("+postPublishedExpr+" = {:cut} AND ({:pid} = '' OR id <= {:pid}))",
 			dbx.Params{"cut": cutoffCreated, "pid": cutoffPostID}))
 	if err != nil {
@@ -770,6 +787,53 @@ func parseVisitCutoff(raw string) (time.Time, bool) {
 		return dt.Time(), true
 	}
 	return time.Time{}, false
+}
+
+// queuedLastPage is the last numbered page of the published feed for a
+// topic with `postsCount` published posts at `limit` per page — the page
+// the waiting queue rides. One page minimum, so a topic with nothing
+// published yet (its opener still waiting) still has a page 1 to carry
+// the queue on.
+func queuedLastPage(postsCount, limit int) int {
+	if limit <= 0 || postsCount <= 0 {
+		return 1
+	}
+	return (postsCount + limit - 1) / limit
+}
+
+// loadQueuedPosts returns the reader's waiting (pending) posts of one
+// topic, in authorship order — the in-topic queue the feed response carries
+// as `queued_posts`. Rejected is deliberately NOT here (owner, 2026-12-15):
+// rejection returns the post to its author as a draft (or ends a guest
+// post), so it is no longer a post of the topic at all and must never ride
+// the queue. The predicate is readerPostsExpr (their own pending rows;
+// every pending row for staff) narrowed to pending. The cap keeps a
+// pathological queue's last page sane; anything past it still exists in the
+// admin queue tab.
+func loadQueuedPosts(app core.App, acc AccessContext, viewerID, topicID string) []map[string]any {
+	var records []*core.Record
+	err := app.RecordQuery(postsCollectionName).
+		AndWhere(dbx.HashExp{"topic_id": topicID}).
+		AndWhere(readerPostsExpr(acc, viewerID)).
+		AndWhere(dbx.NewExp("moderation_state = {:pending}",
+			dbx.Params{"pending": moderationPending})).
+		OrderBy("created ASC", "id ASC").
+		Limit(200).
+		All(&records)
+	if err != nil || len(records) == 0 {
+		return nil
+	}
+	items := make([]map[string]any, len(records))
+	for i, r := range records {
+		items[i] = postPayload(r)
+	}
+	decoratePostAuthors(app, items, readerFromAccess(acc, viewerID != ""))
+	decoratePostReactions(app, items, viewerID)
+	attachPostWidgets(app, items, viewerID, isEconomyAdmin(acc))
+	redactPostRolls(items, acc)
+	redactPostHides(app, items, acc, viewerID)
+	redactPostModeration(items, acc, viewerID)
+	return items
 }
 
 // loadTopicFirstPost returns the topic's earliest post, or nil.
@@ -901,7 +965,9 @@ func editPostHandler(e *core.RequestEvent) error {
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		post, err := txApp.FindRecordById(postsCollectionName, postID)
-		if err != nil || post == nil {
+		if err != nil || post == nil || post.GetBool("is_draft") {
+			// A draft is not a post: it is edited through the draft commands
+			// (upsert), never through the post edit path.
 			return 0, nil, notFoundError("post not found")
 		}
 
@@ -985,15 +1051,14 @@ func editPostHandler(e *core.RequestEvent) error {
 		post.Set("content", content)
 		post.Set("edited", types.NowDateTime())
 
-		// PREMODERATION (§1): the AUTHOR editing a REJECTED post sends it
-		// back to the queue (state pending, reason cleared); editing a
+		// PREMODERATION (§1): a rejected post is no longer a post of the
+		// topic at all — rejection returned an account author's post to
+		// them as a draft, and a guest's ended — so there is no
+		// resubmit-on-edit state transition left to make here. Editing a
 		// pending post leaves it pending; editing an approved post changes
-		// no state. A moderator's edit never resubmits — only authorship
-		// does, so a staff fix-up cannot silently re-queue approved text.
-		if isAuthor && moderationStateOf(post) == moderationRejected {
-			post.Set("moderation_state", moderationPending)
-			post.Set("moderation_reason", "")
-		}
+		// no state. (A pre-migration rejected row edited through this route
+		// keeps its state and stays invisible; drafts are edited through
+		// the draft commands.)
 
 		// Rolls are re-validated against the NEW body whenever the request
 		// carries them, so an edit cannot leave a stored throw pointing at a tag
@@ -1175,7 +1240,8 @@ func deletePostHandler(e *core.RequestEvent) error {
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		post, err := txApp.FindRecordById(postsCollectionName, postID)
-		if err != nil || post == nil {
+		if err != nil || post == nil || post.GetBool("is_draft") {
+			// A draft is deleted through the draft command, not here.
 			return 0, nil, notFoundError("post not found")
 		}
 

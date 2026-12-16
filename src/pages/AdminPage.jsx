@@ -284,7 +284,7 @@ const AdminPage = () => {
   useEffect(() => {
     if (!hasPermission(PERMISSIONS.MODERATE_CONTENT)) return undefined;
     let alive = true;
-    fetchModerationQueue()
+    fetchModerationQueue({ countOnly: true })
       .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
       .catch(() => {});
     return () => { alive = false; };

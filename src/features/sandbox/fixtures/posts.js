@@ -173,7 +173,8 @@ export const POSTS = {
     editor_id: null,
     hide_edited_note: false,
     hide_char_count_chip: false,
-    is_draft: false,
+    // A rejected account post comes back as the author's draft in the topic.
+    is_draft: true,
     moderation_state: 'rejected',
     moderation_reason: 'Too brief — please expand the scene before resubmitting.',
     moderated_by: USERS.moderator.id,

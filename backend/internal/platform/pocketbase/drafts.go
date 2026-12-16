@@ -100,6 +100,21 @@ func draftPayloadBase(r *core.Record) map[string]any {
 	// the stored values. No hide_edited_note: a draft has no edited mark.
 	payload["hide_char_count_chip"] = r.GetBool("hide_char_count_chip")
 	payload["exclude_from_game_count"] = r.GetBool("exclude_from_game_count")
+	// The rejection receipt, when this draft is a post a moderator sent
+	// back (rejectPostTx turns an account author's rejected post into
+	// exactly this draft row): the reason rides along so the draft card
+	// can say why the text came back. Absent on an ordinary draft — the
+	// fields are empty strings there.
+	if reason := r.GetString("moderation_reason"); reason != "" {
+		payload["moderation_state"] = moderationRejected
+		payload["moderation_reason"] = reason
+		if at := r.GetDateTime("moderated_at"); !at.IsZero() {
+			payload["moderated_at"] = at.String()
+		}
+		if by := r.GetString("moderated_by"); by != "" {
+			payload["moderated_by"] = by
+		}
+	}
 	return payload
 }
 
@@ -227,6 +242,13 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 			setAccountAuthorRef(post, e.Auth.Id)
 		}
 		post.Set("is_draft", true)
+		// A manual save over a returned-as-draft row starts a fresh draft:
+		// the rejection receipt belongs to the return, not to the text the
+		// author is now writing. (The upsert reuses the existing draft row,
+		// which may be the returned one.)
+		post.Set("moderation_reason", "")
+		post.Set("moderated_by", "")
+		post.Set("moderated_at", types.DateTime{})
 		post.Set("content", content)
 		// A draft holds its dice tags RAW — the throw happens at
 		// publication (publishDraftHandler → RollDraftDice), exactly
@@ -518,6 +540,14 @@ func publishDraftHandler(e *core.RequestEvent) error {
 		} else {
 			post.Set("moderation_state", moderationApproved)
 		}
+		// A rejected post returned as a draft carries its return receipt
+		// (moderation_reason/moderated_by/moderated_at). Publishing starts
+		// the post's life over: the receipt must not ride into the queue
+		// (a resubmitted pending row would show an old rejection reason) or
+		// into the published header.
+		post.Set("moderation_reason", "")
+		post.Set("moderated_by", "")
+		post.Set("moderated_at", types.DateTime{})
 		post.Set("is_draft", false)
 		// Economy widget activation (§5): the draft's stored spec becomes
 		// a live widget IN THIS transaction — an offer places its hold
