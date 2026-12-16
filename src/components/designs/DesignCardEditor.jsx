@@ -21,7 +21,6 @@ import {
   loadDesignForEdit,
 } from '../../api/designs';
 import { getGlobalSettings } from '../../api/admin';
-import { sendApi } from '../../api/pocketbase';
 import { validateCode } from '../admin/codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
@@ -354,7 +353,6 @@ useEffect(() => {
         return;
       }
       setForm(formFromCard(design));
-      // Fetch user details for assigned users      const assignedIds = design.assignedUserIds || [];      if (assignedIds.length > 0) {        Promise.all(          assignedIds.map((id) =>            sendApi(`/api/aerun/users/${id}`).catch(() => null)          )        ).then((users) => {          const validUsers = users.filter((u) => u && u.nickname);          if (validUsers.length > 0) {            setForm((prev) => ({              ...prev,              assignedUsers: validUsers.map((u) => ({                id: u.id,                nickname: u.nickname,                avatar_url: u.avatar_url || "",              })),            }));          }        });      }
     })
     .catch((err) => {
       console.error(err);
@@ -400,9 +398,13 @@ const formFromCard = (card) => ({
   placeholderNoAvatarUrl: card.placeholderNoAvatarUrl || '',
   placeholderGuestUrl: card.placeholderGuestUrl || '',
   assignedUserIds: card.assignedUserIds || [],
-  assignedUsers: (card.assignedUserIds || []).map((id) => (
-    { id, nickname: id, avatar_url: '' }
-  )),
+  // Chips come enriched from the card payload (assigned_users); the
+  // id-as-nickname map is only a fallback for a payload without it.
+  assignedUsers: Array.isArray(card.assignedUsers) && card.assignedUsers.length > 0
+    ? card.assignedUsers
+    : (card.assignedUserIds || []).map((id) => (
+      { id, nickname: id, avatar_url: '' }
+    )),
 });
 
 const isDefaultTarget = editingTarget?.kind === 'default';

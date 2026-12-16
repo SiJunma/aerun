@@ -357,7 +357,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       }
       // The description field was removed from the editor (F): a clone must
       // not carry the stale, now uneditable value along.
-      const { id: _id, description: _description, assignedUserIds: _assignedUserIds, assignedToMe: _assignedToMe, ...data } = full;
+      const { id: _id, description: _description, assignedUserIds: _assignedUserIds, assignedUsers: _assignedUsers, assignedToMe: _assignedToMe, ...data } = full;
       await createDesign({
         ...data,
         name: `${data.name} (Copy)`,

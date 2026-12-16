@@ -66,6 +66,12 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 
 	tokens := seedIdentityFixtures(t, app)
 	designerToken := seedDesignerAccount(t, app)
+	if designerRec, err := app.FindRecordById(usersCollectionName, designerUserID); err == nil && designerRec != nil {
+		designerRec.Set("avatar_url", "https://example.com/designer.png")
+		if err := app.Save(designerRec); err != nil {
+			t.Fatalf("set designer avatar: %v", err)
+		}
+	}
 	server := newTestServer(t, app)
 	defer server.Close()
 
@@ -123,6 +129,9 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	if _, leaked := mine["assigned_user_ids"]; leaked {
 		t.Fatalf("designer payload must not carry assigned_user_ids: %s", body)
 	}
+	if _, leaked := mine["assigned_users"]; leaked {
+		t.Fatalf("designer payload must not carry assigned_users: %s", body)
+	}
 
 	// --- Public payload never reveals the assigned uid -----------------------
 	_, pubBody := getAerun(t, server.URL+"/api/aerun/designs/"+mineID)
@@ -132,6 +141,9 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	}
 	if _, ok := pub["assigned_user_ids"]; ok {
 		t.Fatalf("public payload leaked assigned_user_ids: %s", pubBody)
+	}
+	if _, ok := pub["assigned_users"]; ok {
+		t.Fatalf("public payload leaked assigned_users: %s", pubBody)
 	}
 	if _, ok := pub["assigned_to_me"]; ok {
 		t.Fatalf("public payload leaked assigned_to_me: %s", pubBody)
@@ -149,6 +161,21 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	assignedIDs, _ := rootCard["assigned_user_ids"].([]any)
 	if len(assignedIDs) != 2 || assignedIDs[0] != designerUserID {
 		t.Fatalf("manage holder must see assigned_user_ids: %s", rootBody)
+	}
+	// The display twin rides the same response, in assignment order,
+	// so the editor chips need no per-account fetch.
+	assignedUsers, _ := rootCard["assigned_users"].([]any)
+	if len(assignedUsers) != 2 {
+		t.Fatalf("manage holder must see assigned_users: %s", rootBody)
+	}
+	first, _ := assignedUsers[0].(map[string]any)
+	second, _ := assignedUsers[1].(map[string]any)
+	if first["id"] != designerUserID || first["nickname"] != "DesignerOne" ||
+		first["avatar_url"] != "https://example.com/designer.png" {
+		t.Fatalf("assigned_users[0] must carry nickname+avatar: %s", rootBody)
+	}
+	if second["id"] != "userplayer00001" || second["nickname"] != "PlayerOne" {
+		t.Fatalf("assigned_users[1] must carry the second assignee: %s", rootBody)
 	}
 	_, theirsBody := getAerunAuthed(t, server.URL+"/api/aerun/designs/"+theirsID, designerToken)
 	var theirs map[string]any
@@ -296,5 +323,8 @@ func TestDesignListAssignedToMe(t *testing.T) {
 	}
 	if item, ok := rootList[mineID]; !ok || item.AssignedToMe == nil || *item.AssignedToMe {
 		t.Fatalf("root is not the assignee; assigned_to_me must be false: %+v", item)
+	}
+	if bytes.Contains(rootBody, []byte("assigned_users")) {
+		t.Fatalf("list must never carry assigned_users: %s", rootBody)
 	}
 }

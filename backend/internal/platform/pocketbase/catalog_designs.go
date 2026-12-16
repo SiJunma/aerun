@@ -105,6 +105,9 @@ func isAssignedTo(r *core.Record, actorID string) bool {
 // somebody else's uid. `assigned_user_ids` itself rides ONLY a
 // manage_designs holder's response (the admin editor needs it to render
 // the current assignment); guests and ordinary members never see it.
+// actorDesignPayload adds the display twin `assigned_users` (nickname +
+// avatar per id) under the same gate, so the editor chips render from
+// this one response instead of fetching every assigned account.
 func designRecordPayloadForActor(r *core.Record, actorID string, canManage bool) map[string]any {
 	payload := designRecordPayload(r)
 	if actorID != "" {
@@ -144,6 +147,35 @@ func requireCanMutateCustomDesign(e *core.RequestEvent, rec *core.Record) error 
 	return router.NewForbiddenError("you are not allowed to edit this design", nil)
 }
 
+// assignedUsersPayload resolves the assignment list to display entries
+// ({id, nickname, avatar_url}) in assignment order, in ONE batch query.
+// An id whose account is gone (or a failed lookup) keeps a placeholder
+// entry — nickname = id — so the chip stays visible and removable in
+// the editor instead of the assignment vanishing silently.
+func assignedUsersPayload(app core.App, ids []string) []map[string]any {
+	users := make([]map[string]any, 0, len(ids))
+	if len(ids) == 0 {
+		return users
+	}
+	byID := map[string]*core.Record{}
+	if records, err := app.FindRecordsByIds(usersCollectionName, ids); err == nil {
+		for _, r := range records {
+			byID[r.Id] = r
+		}
+	}
+	for _, id := range ids {
+		entry := map[string]any{"id": id, "nickname": id, "avatar_url": ""}
+		if r := byID[id]; r != nil {
+			if nick := r.GetString("nickname"); nick != "" {
+				entry["nickname"] = nick
+			}
+			entry["avatar_url"] = r.GetString("avatar_url")
+		}
+		users = append(users, entry)
+	}
+	return users
+}
+
 // actorDesignPayload builds the single-GET response for the calling actor.
 func actorDesignPayload(e *core.RequestEvent, rec *core.Record) map[string]any {
 	acc := AccessFrom(e)
@@ -151,7 +183,12 @@ func actorDesignPayload(e *core.RequestEvent, rec *core.Record) map[string]any {
 	if e.Auth != nil {
 		actorID = e.Auth.Id
 	}
-	return designRecordPayloadForActor(rec, actorID, auth.Has(acc.Permissions, auth.PermManageDesigns))
+	canManage := auth.Has(acc.Permissions, auth.PermManageDesigns)
+	payload := designRecordPayloadForActor(rec, actorID, canManage)
+	if canManage {
+		payload["assigned_users"] = assignedUsersPayload(e.App, assignedUserIDs(rec))
+	}
+	return payload
 }
 
 // designSummaryPayload is the lightweight list shape for GET /api/aerun/designs:

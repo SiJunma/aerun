@@ -75,6 +75,18 @@ export function toDesign(raw) {
     assignedUserIds: Array.isArray(raw.assigned_user_ids)
       ? raw.assigned_user_ids.filter((id) => typeof id === 'string' && id)
       : (Array.isArray(raw.assignedUserIds) ? raw.assignedUserIds : []),
+    // Display twin of the assignment (same manage_designs gate): the
+    // editor chips render nickname/avatar straight from the card
+    // response — no per-account fetch on open.
+    assignedUsers: Array.isArray(raw.assigned_users)
+      ? raw.assigned_users
+        .filter((u) => u && typeof u.id === 'string' && u.id)
+        .map((u) => ({
+          id: u.id,
+          nickname: typeof u.nickname === 'string' && u.nickname ? u.nickname : u.id,
+          avatar_url: typeof u.avatar_url === 'string' ? u.avatar_url : '',
+        }))
+      : (Array.isArray(raw.assignedUsers) ? raw.assignedUsers : []),
     assignedToMe: Boolean(raw.assigned_to_me ?? raw.assignedToMe),
     bgDefaultUrl: readString(raw, 'bg_default_url', 'bgDefaultUrl'),
     bgTabletUrl: readString(raw, 'bg_tablet_url', 'bgTabletUrl'),

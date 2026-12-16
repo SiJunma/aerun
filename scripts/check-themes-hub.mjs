@@ -98,6 +98,15 @@ check(
   editor.includes('delete savePayload.assignedUserIds'),
   'editor drops assignedUserIds from the save payload in designer mode',
 );
+// Assigned-designer chips render from the card payload's assigned_users
+// (server-enriched nickname/avatar under the manage_designs gate) —
+// never by fetching /api/aerun/users/{id} per assigned account on open.
+check(
+  designsApi.includes('raw.assigned_users')
+    && editor.includes('card.assignedUsers')
+    && !editor.includes('/api/aerun/users/'),
+  'assigned chips come from assigned_users, no per-account fetch in the editor',
+);
 for (const action of ['onPreview', 'onSandbox', 'onEdit']) {
   check(themeCard.includes(action), `ThemeCard wires ${action}`);
 }
