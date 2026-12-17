@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical } from 'lucide-react';
 import { approvePost, rejectPost } from '../../api/forum';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
@@ -79,6 +79,8 @@ export const TopicPostCard = ({
   const [showCharTip, setShowCharTip] = useState(false);
   // Premoderation panel state (declared with the other hooks, above every
   // early return — rules-of-hooks).
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
   const [modBusy, setModBusy] = useState(false);
   const [modReasonOpen, setModReasonOpen] = useState(false);
   const [modReason, setModReason] = useState('');
@@ -145,6 +147,23 @@ export const TopicPostCard = ({
     });
     return undefined;
   }, [isSearchTarget, highlightQuery, post?.content]);
+
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (moreRef.current && !moreRef.current.contains(event.target)) setMoreOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreOpen]);
+
   const { reactionsEnabled: ctxReactionsEnabled = true } = useReactions() || {};
   const reactionsFeatureEnabled = enableReactions && ctxReactionsEnabled;
 
@@ -301,6 +320,21 @@ export const TopicPostCard = ({
     && !(isUnapproved && canModeratePost && !isOwnPost);
 
   const canEdit = canEditPost?.(post) && (!topicLocked || canModerateLocked);
+
+  // Extra post actions live behind the footer's vertical-ellipsis menu at
+  // its far right edge, not as extra footer links: the familiar footer
+  // (Delete / Edit / Quote) stays untouched however many secondary
+  // actions a feature adds. Today the menu carries the economy doors
+  // (§15.8 п.5) — currency grant and award, staff only, account author
+  // only, never on a draft or a guest post; the server re-checks all of
+  // it, these items are just the door.
+  const canGrantCurrency = !isDraft && Boolean(post.author?.user_id)
+    && Boolean(settings?.enableEconomy)
+    && Boolean(hasPermission?.(PERMISSIONS.ECONOMY_GRANT)) && Boolean(onGrantEconomy);
+  const canGrantAward = canGrantCurrency
+    && settings?.economyCurrency?.enable_awards !== false && Boolean(onGrantAward);
+  const hasMoreActions = canGrantCurrency || canGrantAward;
+
 
   // Reputation voting is gated on authentication and the USE_REPUTATION
   // permission (and, above, on approval state).
@@ -851,35 +885,6 @@ export const TopicPostCard = ({
                     <span className="footer-link__label">{t('forum.edit_action')}</span>
                   </button>
                 )}
-                {/* Economy grant from the post menu (§15.8 п.5): only with
-                    economy_grant, only while the feature is on, never on
-                    a draft or a guest post. The server re-checks all of
-                    it; this button is just the door. */}
-                {!isDraft && post.author?.user_id && settings?.enableEconomy && hasPermission?.(PERMISSIONS.ECONOMY_GRANT) && onGrantEconomy && (
-                  <button
-                    type="button"
-                    className="ui-btn footer-link footer-link--economy footer-link--icon"
-                    onClick={() => onGrantEconomy?.(post)}
-                    data-economy-grant=""
-                  >
-                    <Coins size={16} />
-                    <span className="footer-link__label">{t('economy.post_grant_btn')}</span>
-                  </button>
-                )}
-                {/* Award from the post menu (§9, §15.8 п.5): same door as
-                    the currency grant — staff only, account author only. */}
-                {!isDraft && post.author?.user_id && settings?.enableEconomy && settings?.economyCurrency?.enable_awards !== false && hasPermission?.(PERMISSIONS.ECONOMY_GRANT) && onGrantAward && (
-                  <button
-                    type="button"
-                    className="ui-btn footer-link footer-link--economy-award footer-link--icon"
-                    onClick={() => onGrantAward?.(post)}
-                    data-economy-award=""
-                  >
-                    <Award size={16} />
-                    <span className="footer-link__label">{t('economy.awards_grant_btn')}</span>
-                  </button>
-                )}
-
                 {/* Premoderation (§4): staff Publish/Reject ride the footer
                     at its right end — Publish is the draft Publish
                     template verbatim (Send icon, far right), Reject
@@ -942,6 +947,46 @@ export const TopicPostCard = ({
                     t={t}
                   />
                 ) : null}
+                {hasMoreActions && (
+                  <div ref={moreRef} className={`ui-dropdown post-more ${moreOpen ? 'is-open' : ''}`}>
+                    <button
+                      type="button"
+                      className="ui-btn footer-link post-more__toggle no-caret"
+                      aria-haspopup="menu"
+                      aria-expanded={moreOpen}
+                      aria-label={t('forum.more_actions')}
+                      onClick={() => setMoreOpen((v) => !v)}
+                    >
+                      <EllipsisVertical size={18} aria-hidden="true" />
+                    </button>
+                    <div className="ui-dropdown__menu post-more__menu" role="menu">
+                      {canGrantCurrency && (
+                        <button
+                          type="button"
+                          className="ui-dropdown__item"
+                          role="menuitem"
+                          data-economy-grant=""
+                          onClick={() => { setMoreOpen(false); onGrantEconomy?.(post); }}
+                        >
+                          <Coins size={16} aria-hidden="true" />
+                          {t('economy.post_grant_currency_btn')}
+                        </button>
+                      )}
+                      {canGrantAward && (
+                        <button
+                          type="button"
+                          className="ui-dropdown__item"
+                          role="menuitem"
+                          data-economy-award=""
+                          onClick={() => { setMoreOpen(false); onGrantAward?.(post); }}
+                        >
+                          <Award size={16} aria-hidden="true" />
+                          {t('economy.post_grant_award_btn')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </footer>
           )}

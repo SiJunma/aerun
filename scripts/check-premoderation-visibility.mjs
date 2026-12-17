@@ -369,6 +369,28 @@ for (const f of files) {
   }
 }
 
+
+// The waiting count rides on the Admin nav link, not on a standalone
+// navbar icon, and it is re-read on mount and every 20 minutes — not on
+// every navigation and not every minute (owner: premoderation needs no
+// instant answer; a decision in any tab still refreshes it at once via
+// the mutation broadcast).
+{
+  const navbar = readFileSync(join(root, 'src', 'components', 'layout', 'Navbar.jsx'), 'utf8');
+  if (navbar.includes('ShieldCheck') || navbar.includes('/admin?tab=premoderation')) {
+    failures.push('Navbar.jsx: the standalone premoderation icon link is back — the counter belongs on the Admin link');
+  }
+  if (!navbar.includes('data-nav="admin"') || !navbar.includes('const adminPendingCount = premoderationCount')) {
+    failures.push('Navbar.jsx: the Admin nav link must carry the waiting-premoderation counter badge');
+  }
+  if (!navbar.includes('20 * 60 * 1000')) {
+    failures.push('Navbar.jsx: the premoderation count poll must be 20 minutes');
+  }
+  if (/setInterval\(load, 60000\)/.test(navbar) || navbar.includes('location.pathname, location.search')) {
+    failures.push('Navbar.jsx: the premoderation count must not re-read every minute or on every navigation');
+  }
+}
+
 if (failures.length) {
   console.error('Premoderation visibility gate FAILED:');
   for (const f of failures) console.error('  - ' + f);

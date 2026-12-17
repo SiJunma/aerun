@@ -12,7 +12,7 @@ import { resolveField } from '../../../utils/text';
  * Revoked rows never render (server-side). No levels-progress and no
  * pinned-in-posts in v1 (§13 п.8) — repeatables show their counter.
  */
-const ProfileAwardsCard = ({ viewedProfile }) => {
+const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
   const { t, lang } = useI18n();
   const { settings } = useAuth();
   const [items, setItems] = useState(null);
@@ -24,7 +24,7 @@ const ProfileAwardsCard = ({ viewedProfile }) => {
       .then((res) => { if (alive) setItems(res?.items || []); })
       .catch(() => { if (alive) setItems([]); });
     return () => { alive = false; };
-  }, [settings?.enableEconomy, viewedProfile?.id]);
+  }, [settings?.enableEconomy, viewedProfile?.id, refreshKey]);
 
   if (!settings?.enableEconomy || !items || items.length === 0) return null;
 

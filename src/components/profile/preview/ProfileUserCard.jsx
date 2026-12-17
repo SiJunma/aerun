@@ -29,6 +29,7 @@ const ProfileUserCard = ({
   canEnterEditMode,
   embedded = false,
   onEnterEditMode,
+  onEconomyGranted,
 }) => {
   const { t } = useI18n();
   const { resolvedDesign } = useDesign();
@@ -175,6 +176,7 @@ const ProfileUserCard = ({
             canEnterEditMode={canEnterEditMode}
             embedded={embedded}
             onEnterEditMode={onEnterEditMode}
+            onEconomyGranted={onEconomyGranted}
           />
         </div>
       </div>

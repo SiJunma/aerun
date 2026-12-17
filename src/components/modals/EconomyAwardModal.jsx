@@ -3,15 +3,16 @@ import ForumModal from '../common/ForumModal';
 import { CustomSelect } from '../common/CustomSelect';
 import { useToast } from '../../contexts/ToastProvider';
 import { useI18n } from '../../contexts/I18nProvider';
-import { fetchAwardDefs, grantPostAward } from '../../api/economy';
+import { adminGrantAward, fetchAwardDefs, grantPostAward } from '../../api/economy';
 import { resolveField } from '../../utils/text';
 
 /**
- * EconomyAwardModal — award from the post menu (§15.8 п.5, phase 6):
- * pick a definition, mandatory reason. Recipient is always the post
- * AUTHOR (account), never a mask (§1). The server re-validates.
+ * EconomyAwardModal — manual award (§9): pick a definition, mandatory
+ * reason. Two doors: from the post menu (postId, recipient = post author,
+ * §15.8 п.5) and from the profile header (userId, §4). Recipient is
+ * always the account, never a mask (§1). The server re-validates.
  */
-const EconomyAwardModal = ({ show, onHide, postId = '', onDone }) => {
+const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel = '', onDone }) => {
   const { t, lang } = useI18n();
   const { showToast } = useToast();
   const [defs, setDefs] = useState([]);
@@ -37,7 +38,11 @@ const EconomyAwardModal = ({ show, onHide, postId = '', onDone }) => {
     if (!canSubmit) return;
     setSaving(true);
     try {
-      await grantPostAward({ postId, awardDefId, reason: reason.trim() });
+      if (postId) {
+        await grantPostAward({ postId, awardDefId, reason: reason.trim() });
+      } else {
+        await adminGrantAward({ userId, awardDefId, reason: reason.trim() });
+      }
       showToast(t('economy.grant_success'), 'success');
       onDone?.();
       onHide?.();
@@ -51,6 +56,7 @@ const EconomyAwardModal = ({ show, onHide, postId = '', onDone }) => {
   return (
     <ForumModal show={show} onHide={onHide} title={t('economy.awards_grant_btn')} data-testid="economy-award-modal">
       <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {userLabel && <p className="ui-muted">{userLabel}</p>}
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="economy-award-def">{t('economy.awards_title')}</label>
           <CustomSelect

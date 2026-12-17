@@ -78,6 +78,11 @@ const ProfilePreviewLayout = ({
   }, [hasPreviewTabs, isDeletedProfile, hasAbout, hasCharacters, hasReputation]);
 
   const [localTab, setLocalTab] = useState(highlightLogId ? 'reputation' : null);
+  const [economyRefresh, setEconomyRefresh] = useState(0);
+  const handleEconomyGranted = () => {
+    profileData.refreshProfile?.();
+    setEconomyRefresh((n) => n + 1);
+  };
 
   const activePreviewTab = useMemo(() => {
     if (visibleTabs.length === 0) return '';
@@ -132,6 +137,7 @@ const ProfilePreviewLayout = ({
           canEnterEditMode={canEnterEditMode}
           embedded={embedded}
           onEnterEditMode={onEnterEditMode}
+          onEconomyGranted={handleEconomyGranted}
         />
 
         {hasPreviewTabs && (
@@ -159,7 +165,7 @@ const ProfilePreviewLayout = ({
 
             {/* Awards badge grid (§9): secret awards are filtered
                 server-side; renders nothing until awards exist. */}
-            <ProfileAwardsCard viewedProfile={viewedProfile} />
+            <ProfileAwardsCard viewedProfile={viewedProfile} refreshKey={economyRefresh} />
 
             {loading || !viewedProfile ? (
               <ProfileSkeleton section="about" />

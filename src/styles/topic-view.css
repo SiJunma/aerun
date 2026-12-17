@@ -3546,3 +3546,30 @@ button.ui-btn.footer-link:disabled {
 }
 
 }
+/* Extra post actions (economy grant/award today): a vertical-ellipsis
+   menu at the footer's far right edge, so secondary actions never widen
+   the familiar Delete/Edit/Quote row. Base is .ui-dropdown; this is only
+   the delta — the toggle paints like a footer link with its icon always
+   visible, and the menu opens upward over the post instead of dropping
+   past the card's bottom edge. */
+.ui-dropdown.post-more {
+  display: flex;
+  align-items: center;
+}
+
+button.ui-btn.footer-link.post-more__toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0;
+}
+
+.post-more__toggle .lucide {
+  display: inline-block;
+}
+
+.ui-dropdown__menu.post-more__menu {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+  margin-top: 0;
+  min-width: 220px;
+}

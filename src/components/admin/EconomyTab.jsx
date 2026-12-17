@@ -42,11 +42,36 @@ import { pbUrl, pb } from '../../api/pocketbase';
  * OFF: it is how the module is configured before enabling.
  */
 const EconomyTab = ({ subTab = 'currency' }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { showToast } = useToast();
   const { hasPermission, PERMISSIONS } = useAuth();
   const canManage = hasPermission(PERMISSIONS.MANAGE_ECONOMY);
   const canViewLogs = hasPermission(PERMISSIONS.VIEW_ECONOMY_LOGS);
+
+  // Bilingual admin-defined names follow the interface language, with the
+  // other language as the fallback (never a hardcoded EN-first order).
+  const localized = (obj) => obj?.[lang] || obj?.en || obj?.ru || '';
+  const kindLabel = (kind) => ({
+    profile_field: t('admin.economy_settings.kind_profile_field'),
+    item: t('admin.economy_settings.kind_item'),
+    award: t('admin.economy_settings.kind_award'),
+    nickname_color: t('admin.economy_settings.kind_nickname_color'),
+    mask_slot: t('admin.economy_settings.kind_mask_slot'),
+    nickname_token: t('admin.economy_settings.kind_nickname_token'),
+    status_style: t('admin.economy_settings.kind_status_style'),
+  }[kind] || kind);
+  const triggerLabel = (trigger) => ({
+    post_created: t('admin.economy_settings.trigger_post_created'),
+    topic_created: t('admin.economy_settings.trigger_topic_created'),
+    topic_replies: t('admin.economy_settings.trigger_topic_replies'),
+    post_count_milestone: t('admin.economy_settings.trigger_post_count_milestone'),
+    game_post_milestone: t('admin.economy_settings.trigger_game_post_milestone'),
+    account_age: t('admin.economy_settings.trigger_account_age'),
+    daily_visit: t('admin.economy_settings.trigger_daily_visit'),
+    streak_milestone: t('admin.economy_settings.trigger_streak_milestone'),
+    post_in_topic: t('admin.economy_settings.trigger_post_in_topic'),
+    first_post_of: t('admin.economy_settings.trigger_first_post_of'),
+  }[trigger] || trigger);
 
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -171,13 +196,13 @@ const EconomyTab = ({ subTab = 'currency' }) => {
         stock: Number(goodForm.stock) || 0,
         unlimited_stock: Boolean(goodForm.unlimited),
         per_user_limit: Number(goodForm.limit) || 0,
-        kind: goodForm.kind,
+        kind: goodForm.kind || 'profile_field',
         profile_field_key: goodForm.fieldKey,
         profile_field_value: goodForm.fieldValue,
         style_value: goodForm.styleValue,
         token_key: goodForm.tokenKey,
         sellback_price: Number(goodForm.sellback) || 0,
-        enabled: Boolean(goodForm.enabled),
+        enabled: goodForm.enabled !== false,
       });
       showToast(t('admin.economy_settings.toast_saved'), 'success');
       setGoodForm(null);
@@ -533,8 +558,8 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_currency')}</h3>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_currency')}</h3>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
               {textRow('eco-name-ru-one', 'admin.economy_settings.currency_name_ru_one', 'name_ru_one')}
               {textRow('eco-name-ru-few', 'admin.economy_settings.currency_name_ru_few', 'name_ru_few')}
@@ -570,8 +595,11 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               {switchRow('eco-sub-inventory', 'admin.economy_settings.sub_inventory', null, form.enable_inventory, bool('enable_inventory'))}
               {switchRow('eco-sub-automation', 'admin.economy_settings.sub_automation', null, form.enable_automation, bool('enable_automation'))}
               {switchRow('eco-sub-awards', 'admin.economy_settings.sub_awards', null, form.enable_awards, bool('enable_awards'))}
-              {textRow('eco-timezone', 'admin.economy_settings.forum_timezone', 'forum_timezone')}
-              <div className="ui-form__hint">{t('admin.economy_settings.forum_timezone_help')}</div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="eco-timezone">{t('admin.economy_settings.forum_timezone')}</label>
+                <input id="eco-timezone" className="ui-form__control" value={form.forum_timezone} onChange={txt('forum_timezone')} />
+                <div className="ui-form__hint">{t('admin.economy_settings.forum_timezone_help')}</div>
+              </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
                   {saving ? t('admin.economy_settings.saving') : t('admin.economy_settings.save_btn')}
@@ -589,7 +617,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderBulk() {
     return (
       <>
-        <h4 className="ui-subtitle">{t('admin.economy_settings.bulk_title')}</h4>
+        <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.bulk_title')}</h4>
         <p className="ui-muted">{t('admin.economy_settings.bulk_desc')}</p>
         <div className="ui-actions">
           <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={runBulkPreview}>
@@ -597,7 +625,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
           </button>
         </div>
         {bulkPreview && (
-          <dl className="ui-stack ui-stack--xs">
+          <dl className="ui-stack economy-admin__list">
             <div className="ui-actions"><dt className="ui-muted">{t('admin.economy_settings.bulk_accounts')}</dt><dd>{bulkPreview.accounts_total}</dd></div>
             <div className="ui-actions"><dt className="ui-muted">{t('admin.economy_settings.bulk_eligible')}</dt><dd>{bulkPreview.eligible}</dd></div>
             <div className="ui-actions"><dt className="ui-muted">{t('admin.economy_settings.bulk_emission')}</dt><dd>{bulkPreview.total_emission}</dd></div>
@@ -621,10 +649,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_ledger')}</h3>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_ledger')}</h3>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); setLedgerPage(1); loadLedger(1); }}>
-              <div className="ui-actions">
+              <div className="ui-actions economy-admin__filters">
                 <div className="ui-form__group">
                   <label className="ui-form__label" htmlFor="eco-ledger-filter-user">{t('admin.economy_settings.ledger_filter_user')}</label>
                   <input id="eco-ledger-filter-user" className="ui-form__control" value={filters.user_id} onChange={(e) => setFilters({ ...filters, user_id: e.target.value })} />
@@ -653,6 +681,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
             {ledgerItems.length === 0 && !ledgerLoading ? (
               <p className="ui-muted">{t('admin.economy_settings.ledger_empty')}</p>
             ) : (
+              <div data-economy-table-wrap="">
               <table className="economy-ledger-table">
                 <thead>
                   <tr>
@@ -687,6 +716,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
             <ForumPagination currentPage={ledgerPage} totalPages={ledgerTotalPages} onPageChange={(p) => { setLedgerPage(p); loadLedger(p); }} />
           </div>
@@ -699,18 +729,19 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_requests')}</h3>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_requests')}</h3>
             {requestsLoading ? (
               <p className="ui-muted">{t('common.loading')}</p>
             ) : requests.length === 0 ? (
               <p className="ui-muted">{t('admin.economy_settings.requests_empty')}</p>
             ) : (
+              <div data-economy-table-wrap="">
               <table className="economy-ledger-table">
                 <thead>
                   <tr>
                     <th>{t('admin.economy_settings.ledger_col_time')}</th>
-                    <th>{t('economy.balance_label')}</th>
+                    <th>{t('admin.economy_settings.request_creator')}</th>
                     <th>{t('admin.economy_settings.request_amount')}</th>
                     <th>{t('admin.economy_settings.ledger_col_reason')}</th>
                     <th>{t('admin.economy_settings.ledger_col_actions')}</th>
@@ -724,17 +755,20 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                       <td>{w.amount}</td>
                       <td>{w.caption || ''}</td>
                       <td>
-                        <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => decideRequest(w, 'approve')}>
-                          {t('admin.economy_settings.requests_approve')}
-                        </button>{' '}
-                        <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => decideRequest(w, 'reject')}>
-                          {t('admin.economy_settings.requests_reject')}
-                        </button>
+                        <span className="ui-actions">
+                          <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => decideRequest(w, 'approve')}>
+                            {t('admin.economy_settings.requests_approve')}
+                          </button>
+                          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => decideRequest(w, 'reject')}>
+                            {t('admin.economy_settings.requests_reject')}
+                          </button>
+                        </span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </div>
         </div>
@@ -744,49 +778,46 @@ const EconomyTab = ({ subTab = 'currency' }) => {
 
   function renderShop() {
     const f = goodForm || {};
-    const set = (key) => (e) => setGoodForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    // CustomSelect hands over the raw value, inputs hand over an event.
+    const set = (key) => (e) => setGoodForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.shop_admin_title')}</h3>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.shop_admin_title')}</h3>
             {goods.length === 0 ? (
               <p className="ui-muted">{t('economy.shop_empty')}</p>
             ) : (
-              <ul className="ui-stack ui-stack--xs">
+              <ul className="ui-stack economy-admin__list">
                 {goods.map((g) => (
-                  <li key={g.id} data-good-row="">
-                    {g.title?.en || g.title?.ru || g.id} · {g.price} · {g.kind}
+                  <li key={g.id} data-good-row="" className="ui-actions economy-admin__row">
+                    <span>
+                      {localized(g.title) || g.id} · {g.price} · {kindLabel(g.kind)}
+                      {g.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
-            <h4 className="ui-subtitle">{t('admin.economy_settings.shop_admin_create')}</h4>
+            <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.shop_admin_create')}</h4>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitGood(); }}>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="good-title-en">Title (EN)</label>
+                <label className="ui-form__label" htmlFor="good-title-en">{t('admin.economy_settings.field_title_en')}</label>
                 <input id="good-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="good-title-ru">Title (RU)</label>
+                <label className="ui-form__label" htmlFor="good-title-ru">{t('admin.economy_settings.field_title_ru')}</label>
                 <input id="good-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="good-kind">Kind</label>
+                <label className="ui-form__label" htmlFor="good-kind">{t('admin.economy_settings.field_kind')}</label>
                 <CustomSelect
                   id="good-kind"
                   value={f.kind || 'profile_field'}
                   onChange={(next) => set('kind')(next)}
-                  ariaLabel="Kind"
-                  options={[
-                    { value: 'profile_field', label: 'profile_field' },
-                    { value: 'item', label: 'item' },
-                    { value: 'award', label: 'award' },
-                    { value: 'nickname_color', label: 'nickname_color' },
-                    { value: 'mask_slot', label: 'mask_slot' },
-                    { value: 'nickname_token', label: 'nickname_token' },
-                    { value: 'status_style', label: 'status_style' },
-                  ]}
+                  ariaLabel={t('admin.economy_settings.field_kind')}
+                  options={['profile_field', 'item', 'award', 'nickname_color', 'mask_slot', 'nickname_token', 'status_style']
+                    .map((kind) => ({ value: kind, label: kindLabel(kind) }))}
                 />
               </div>
               <div className="ui-form__group">
@@ -794,7 +825,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 <input id="good-price" className="ui-form__control" type="number" min="0" step="1" value={f.price || ''} onChange={set('price')} required />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="good-stock">Stock</label>
+                <label className="ui-form__label" htmlFor="good-stock">{t('admin.economy_settings.field_stock')}</label>
                 <input id="good-stock" className="ui-form__control" type="number" min="0" step="1" value={f.stock ?? ''} onChange={set('stock')} />
               </div>
               <div className="ui-form__group">
@@ -804,12 +835,18 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 </label>
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="good-field-key">profile_field_key</label>
+                <label className="ui-form__label" htmlFor="good-field-key">{t('admin.economy_settings.field_profile_field_key')}</label>
                 <input id="good-field-key" className="ui-form__control" value={f.fieldKey || ''} onChange={set('fieldKey')} />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="good-field-value">profile_field_value / style_value</label>
+                <label className="ui-form__label" htmlFor="good-field-value">{t('admin.economy_settings.field_profile_field_value')}</label>
                 <input id="good-field-value" className="ui-form__control" value={f.fieldValue || ''} onChange={set('fieldValue')} />
+              </div>
+              <div className="ui-form__group">
+                <label className="ui-switch" htmlFor="good-enabled">
+                  <input type="checkbox" id="good-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
+                  {t('admin.economy_settings.enabled_label')}
+                </label>
               </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">
@@ -826,33 +863,32 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderItems() {
     const f = itemForm || {};
     const set = (key) => (e) =>
-      setItemForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+      setItemForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
     const flags = [
       ['stackable', 'economy.item_stackable'],
-      ['canGift', 'can_gift'],
-      ['tradeable', 'tradeable'],
-      ['sellableBack', 'sellable_back'],
-      ['destructible', 'destructible'],
-      ['accountBound', 'account_bound'],
-      ['enabled', 'enabled'],
+      ['canGift', 'admin.economy_settings.item_flag_can_gift'],
+      ['tradeable', 'admin.economy_settings.item_flag_tradeable'],
+      ['sellableBack', 'admin.economy_settings.item_flag_sellable_back'],
+      ['destructible', 'admin.economy_settings.item_flag_destructible'],
+      ['accountBound', 'admin.economy_settings.item_flag_account_bound'],
+      ['enabled', 'admin.economy_settings.enabled_label'],
     ];
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_items')}</h3>
-            <p className="ui-muted">{t('economy.inventory_title')}</p>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.item_admin_title')}</h3>
             {itemDefs.length === 0 ? (
-              <p className="ui-muted">{t('economy.inventory_empty')}</p>
+              <p className="ui-muted">{t('admin.economy_settings.item_defs_empty')}</p>
             ) : (
-              <ul className="ui-stack ui-stack--xs">
+              <ul className="ui-stack economy-admin__list">
                 {itemDefs.map((d) => (
-                  <li key={d.id} data-item-def-row="" className="ui-actions">
+                  <li key={d.id} data-item-def-row="" className="ui-actions economy-admin__row">
                     <span>
                       {d.icon ? `${d.icon} ` : ''}
-                      {d.name?.en || d.name?.ru || d.id} · {d.rarity_tier || '—'} ·{' '}
+                      {localized(d.name) || d.id} · {d.rarity_tier || '—'} ·{' '}
                       {d.stackable ? t('economy.item_stackable') : t('economy.item_unique')}
-                      {d.enabled ? '' : ' · disabled'}
+                      {d.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}
                     </span>
                     <button
                       type="button"
@@ -879,20 +915,20 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                         })
                       }
                     >
-                      {t('admin.economy_settings.shop_admin_create')}
+                      {t('common.edit')}
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <h4 className="ui-subtitle">{t('admin.economy_settings.shop_admin_create')}</h4>
+            <h4 className="ui-subtitle economy-admin__section-title">{t(f.id ? 'admin.economy_settings.item_admin_edit' : 'admin.economy_settings.item_admin_create')}</h4>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitItemDef(); }}>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="item-name-en">Name (EN)</label>
+                <label className="ui-form__label" htmlFor="item-name-en">{t('admin.economy_settings.field_name_en')}</label>
                 <input id="item-name-en" className="ui-form__control" value={f.nameEn || ''} onChange={set('nameEn')} required />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="item-name-ru">Name (RU)</label>
+                <label className="ui-form__label" htmlFor="item-name-ru">{t('admin.economy_settings.field_name_ru')}</label>
                 <input id="item-name-ru" className="ui-form__control" value={f.nameRu || ''} onChange={set('nameRu')} />
               </div>
               <div className="ui-form__group">
@@ -909,28 +945,28 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="item-icon">Icon</label>
+                <label className="ui-form__label" htmlFor="item-icon">{t('admin.economy_settings.field_icon')}</label>
                 <input id="item-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="item-slot">equip_slot</label>
+                <label className="ui-form__label" htmlFor="item-slot">{t('admin.economy_settings.field_equip_slot')}</label>
                 <input id="item-slot" className="ui-form__control" value={f.equipSlot || ''} onChange={set('equipSlot')} />
               </div>
               {flags.map(([key, label]) => (
                 <div className="ui-form__group" key={key}>
                   <label className="ui-switch" htmlFor={`item-${key}`}>
-                    <input type="checkbox" id={`item-${key}`} className="ui-switch__input" checked={Boolean(f[key])} onChange={set(key)} />
-                    {label}
+                    <input type="checkbox" id={`item-${key}`} className="ui-switch__input" checked={key === 'enabled' ? f.enabled !== false : Boolean(f[key])} onChange={set(key)} />
+                    {t(label)}
                   </label>
                 </div>
               ))}
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">
-                  {t('admin.economy_settings.shop_admin_create')}
+                  {t(f.id ? 'common.save' : 'admin.economy_settings.item_admin_create')}
                 </button>
               </div>
             </form>
-            <h4 className="ui-subtitle">{t('economy.inventory_gift')}</h4>
+            <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.item_grant_title')}</h4>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitGrantItem(); }}>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="grant-item-user">{t('economy.inventory_gift_to')}</label>
@@ -946,13 +982,17 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                   disabled={itemDefs.length === 0}
                   options={[
                     { value: '', label: '—' },
-                    ...itemDefs.map((d) => ({ value: d.id, label: d.name?.en || d.name?.ru || d.id })),
+                    ...itemDefs.map((d) => ({ value: d.id, label: localized(d.name) || d.id })),
                   ]}
                 />
               </div>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="grant-item-quantity">{t('economy.inventory_quantity')}</label>
+                <input id="grant-item-quantity" className="ui-form__control" type="number" min="1" step="1" value={grantItemForm.quantity} onChange={(e) => setGrantItemForm({ ...grantItemForm, quantity: e.target.value })} />
+              </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantItemForm.userId.trim() || !grantItemForm.itemDefId}>
-                  {t('economy.inventory_gift')}
+                  {t('admin.economy_settings.item_grant_title')}
                 </button>
               </div>
             </form>
@@ -965,7 +1005,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderRules() {
     const f = ruleForm || {};
     const set = (key) => (e) =>
-      setRuleForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+      setRuleForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
     const triggers = ['post_created', 'topic_created', 'topic_replies', 'post_count_milestone', 'game_post_milestone', 'account_age', 'daily_visit', 'streak_milestone', 'post_in_topic', 'first_post_of'];
     const numField = (id, labelKey, key) => (
       <div className="ui-form__group" key={id}>
@@ -976,18 +1016,18 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('economy.rules_title')}</h3>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.rules_admin_title')}</h3>
             {rules.length === 0 ? (
-              <p className="ui-muted">{t('economy.rules_title')}</p>
+              <p className="ui-muted">{t('admin.economy_settings.rules_empty')}</p>
             ) : (
-              <ul className="ui-stack ui-stack--xs">
+              <ul className="ui-stack economy-admin__list">
                 {rules.map((r) => {
                   const retro = retroByRule[r.id];
                   return (
-                    <li key={r.id} data-rule-row="" className="ui-stack ui-stack--xs">
-                      <div className="ui-actions">
-                        <span>{r.title?.en || r.title?.ru || r.id} · {r.trigger} · v{r.version}{r.enabled ? '' : ' · disabled'}</span>
+                    <li key={r.id} data-rule-row="" className="ui-stack economy-admin__list">
+                      <div className="ui-actions economy-admin__row">
+                        <span>{localized(r.title) || r.id} · {triggerLabel(r.trigger)} · v{r.version}{r.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}</span>
                         <span className="ui-actions">
                           <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setRuleForm({
                             id: r.id, titleEn: r.title?.en || '', titleRu: r.title?.ru || '', trigger: r.trigger,
@@ -997,7 +1037,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                             frequency: r.frequency_every ?? 0, oncePer: r.once_per || '',
                             mode: r.mode || 'all', moderated: Boolean(r.moderated),
                             enabled: Boolean(r.enabled), sortOrder: r.sort_order ?? 0,
-                          })}>{t('economy.rules_title')}</button>
+                          })}>{t('common.edit')}</button>
                           <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => previewRetro(r.id)}>{t('economy.rules_retro_preview')}</button>
                           <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => runRetro(r.id)}>{t('economy.rules_retro_run')}</button>
                         </span>
@@ -1010,14 +1050,14 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 })}
               </ul>
             )}
-            <h4 className="ui-subtitle">{t('economy.rules_title')}</h4>
+            <h4 className="ui-subtitle economy-admin__section-title">{t(f.id ? 'admin.economy_settings.rules_admin_edit' : 'admin.economy_settings.rules_admin_create')}</h4>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitRule(); }}>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="rule-title-en">Title (EN)</label>
+                <label className="ui-form__label" htmlFor="rule-title-en">{t('admin.economy_settings.field_title_en')}</label>
                 <input id="rule-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="rule-title-ru">Title (RU)</label>
+                <label className="ui-form__label" htmlFor="rule-title-ru">{t('admin.economy_settings.field_title_ru')}</label>
                 <input id="rule-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
               </div>
               <div className="ui-form__group">
@@ -1027,7 +1067,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                   value={f.trigger || 'post_created'}
                   onChange={(next) => set('trigger')(next)}
                   ariaLabel={t('economy.rules_trigger')}
-                  options={triggers.map((tr) => ({ value: tr, label: tr }))}
+                  options={triggers.map((tr) => ({ value: tr, label: triggerLabel(tr) }))}
                 />
               </div>
               {numField('rule-min-signs', 'economy.rules_min_signs', 'minSigns')}
@@ -1036,17 +1076,17 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               <div className="ui-form__group">
                 <label className="ui-switch" htmlFor="rule-moderated">
                   <input type="checkbox" id="rule-moderated" className="ui-switch__input" checked={Boolean(f.moderated)} onChange={set('moderated')} />
-                  moderated
+                  {t('admin.economy_settings.rule_moderated')}
                 </label>
               </div>
               <div className="ui-form__group">
                 <label className="ui-switch" htmlFor="rule-enabled">
                   <input type="checkbox" id="rule-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
-                  {t('economy.rules_enabled')}
+                  {t('admin.economy_settings.enabled_label')}
                 </label>
               </div>
               <div className="ui-actions">
-                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t('economy.rules_title')}</button>
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'admin.economy_settings.rules_admin_create')}</button>
               </div>
             </form>
           </div>
@@ -1058,7 +1098,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderAwards() {
     const f = awardForm || {};
     const set = (key) => (e) =>
-      setAwardForm({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+      setAwardForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
     const g = awardGrantForm;
     const flag = (id, key, labelKey) => (
       <div className="ui-form__group" key={id}>
@@ -1071,33 +1111,61 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     return (
       <div className="admin-tab" data-tab="economy">
         <div className="ui-card ui-card--spacing">
-          <div className="ui-card__body">
-            <h3 className="ui-title"><Coins size={18} aria-hidden="true" /> {t('economy.awards_title')}</h3>
+          <div className="ui-card__body ui-form">
+            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.awards_admin_title')}</h3>
             {awardDefs.length === 0 ? (
               <p className="ui-muted">{t('economy.awards_empty')}</p>
             ) : (
-              <ul className="ui-stack ui-stack--xs">
+              <ul className="ui-stack economy-admin__list">
                 {awardDefs.map((d) => (
-                  <li key={d.id} data-award-def-row="">
-                    {d.icon ? `${d.icon} ` : ''}{d.title?.en || d.title?.ru || d.id}
-                    {d.repeatable ? ` · ${t('economy.awards_repeatable')}` : ''}
-                    {d.secret ? ` · ${t('economy.awards_secret')}` : ''}
+                  <li key={d.id} data-award-def-row="" className="ui-actions economy-admin__row">
+                    <span>
+                      {d.icon ? `${d.icon} ` : ''}{localized(d.title) || d.id}
+                      {d.repeatable ? ` · ${t('economy.awards_repeatable')}` : ''}
+                      {d.secret ? ` · ${t('economy.awards_secret')}` : ''}
+                      {d.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}
+                    </span>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--sm"
+                      onClick={() =>
+                        setAwardForm({
+                          id: d.id,
+                          titleEn: d.title?.en || '',
+                          titleRu: d.title?.ru || '',
+                          descEn: d.description?.en || '',
+                          descRu: d.description?.ru || '',
+                          icon: d.icon || '',
+                          imageUrl: d.image_url || '',
+                          color: d.color || '',
+                          rarityTier: d.rarity_tier || '',
+                          categoryId: d.category_id || '',
+                          repeatable: Boolean(d.repeatable),
+                          secret: Boolean(d.secret),
+                          grantMode: d.grant_mode || 'both',
+                          enabled: Boolean(d.enabled),
+                          sortOrder: d.sort_order ?? 0,
+                        })
+                      }
+                    >
+                      {t('common.edit')}
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
-            <h4 className="ui-subtitle">{t('economy.awards_title')}</h4>
+            <h4 className="ui-subtitle economy-admin__section-title">{t(f.id ? 'admin.economy_settings.awards_admin_edit' : 'admin.economy_settings.awards_admin_create')}</h4>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardDef(); }}>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-title-en">Title (EN)</label>
+                <label className="ui-form__label" htmlFor="award-title-en">{t('admin.economy_settings.field_title_en')}</label>
                 <input id="award-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-title-ru">Title (RU)</label>
+                <label className="ui-form__label" htmlFor="award-title-ru">{t('admin.economy_settings.field_title_ru')}</label>
                 <input id="award-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-icon">Icon</label>
+                <label className="ui-form__label" htmlFor="award-icon">{t('admin.economy_settings.field_icon')}</label>
                 <input id="award-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
               </div>
               {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
@@ -1105,30 +1173,30 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               <div className="ui-form__group">
                 <label className="ui-switch" htmlFor="award-enabled">
                   <input type="checkbox" id="award-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
-                  {t('economy.rules_enabled')}
+                  {t('admin.economy_settings.enabled_label')}
                 </label>
               </div>
               <div className="ui-actions">
-                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t('economy.awards_title')}</button>
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'admin.economy_settings.awards_admin_create')}</button>
               </div>
             </form>
-            <h4 className="ui-subtitle">{t('economy.awards_grant_btn')}</h4>
+            <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.award_grant_btn')}</h4>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardGrant(false); }}>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="award-grant-user">{t('economy.inventory_gift_to')}</label>
                 <input id="award-grant-user" className="ui-form__control" value={g.userId} onChange={(e) => setAwardGrantForm({ ...g, userId: e.target.value })} />
               </div>
               <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-grant-def">{t('economy.awards_title')}</label>
+                <label className="ui-form__label" htmlFor="award-grant-def">{t('admin.economy_settings.award_label')}</label>
                 <CustomSelect
                   id="award-grant-def"
                   value={g.awardDefId}
                   onChange={(next) => setAwardGrantForm({ ...g, awardDefId: next })}
-                  ariaLabel={t('economy.awards_title')}
+                  ariaLabel={t('admin.economy_settings.award_label')}
                   disabled={awardDefs.length === 0}
                   options={[
                     { value: '', label: '—' },
-                    ...awardDefs.map((d) => ({ value: d.id, label: d.title?.en || d.title?.ru || d.id })),
+                    ...awardDefs.map((d) => ({ value: d.id, label: localized(d.title) || d.id })),
                   ]}
                 />
               </div>
@@ -1138,10 +1206,10 @@ const EconomyTab = ({ subTab = 'currency' }) => {
               </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!g.userId.trim() || !g.awardDefId || !g.reason.trim()}>
-                  {t('economy.awards_grant_btn')}
+                  {t('admin.economy_settings.award_grant_btn')}
                 </button>
                 <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={!g.userId.trim() || !g.awardDefId || !g.reason.trim()} onClick={() => submitAwardGrant(true)}>
-                  {t('economy.clawback_preview')}
+                  {t('admin.economy_settings.award_revoke_btn')}
                 </button>
               </div>
             </form>

@@ -1986,3 +1986,19 @@
 .profile-field-value__html video {
   width: 100%;
 }
+/* Staff extra actions in the profile header (economy grants today) ride
+   a vertical-ellipsis menu so the header stays laconic: Message and
+   Edit/Moderate keep their labelled buttons, everything secondary goes
+   behind the dots. Base is .ui-dropdown; this is only the delta. */
+.profile-header-actions .ui-dropdown.profile-more {
+  display: flex;
+  align-items: center;
+}
+
+.profile-header-actions__btn.profile-more__toggle {
+  padding: 0.5rem 0.55rem;
+}
+
+.profile-header-actions .ui-dropdown__menu.profile-more__menu {
+  min-width: 220px;
+}

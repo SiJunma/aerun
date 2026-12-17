@@ -96,6 +96,12 @@ export const useProfileData = (targetUid) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUid, profile?.uid, setPageTitle, profileRetryNonce]);
 
+  // Silent re-read (no loading flash) after a staff economy grant from
+  // the profile header, so the balance tile catches up.
+  const refreshProfile = useCallback(() => {
+    setProfileRetryNonce((n) => n + 1);
+  }, []);
+
   const retryProfile = useCallback(() => {
     setProfileError(null);
     setProfileLoaded(false);
@@ -175,6 +181,7 @@ export const useProfileData = (targetUid) => {
     profileLoaded,
     profileError,
     retryProfile,
+    refreshProfile,
     isOwn,
     isDeletedProfile,
     isPendingProfile,

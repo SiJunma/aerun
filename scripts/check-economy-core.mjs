@@ -83,6 +83,25 @@ must(runGo.includes('PermViewEconomyLogs'), 'economy journal routes must be gate
 // modal demands a reason and an explicit force.
 const card = read('src/components/topic/TopicPostCard.jsx');
 must(card.includes("post.author?.economy_balance !== undefined"), 'post card must hide the balance when the key is absent');
+// Extra post actions (grant/award) ride the footer's ellipsis menu at its
+// far right edge — never as extra footer links widening Delete/Edit/Quote.
+must(card.includes('EllipsisVertical') && card.includes('post-more__menu'),
+  'post card must carry the extra-actions ellipsis menu in the footer');
+must(!card.includes('footer-link--economy'),
+  'economy grant/award must not return as footer links — they belong in the ellipsis menu');
+must(card.includes('data-economy-grant') && card.includes('data-economy-award'),
+  'the ellipsis menu must keep both economy doors (currency grant and award)');
+// The profile header is the primary manual-grant door (§4); the post menu
+// is only the shortcut. Both modals must accept a user recipient.
+const headerActions = read('src/components/profile/preview/ProfileHeaderActions.jsx');
+must(headerActions.includes('data-profile-economy-grant') && headerActions.includes('data-profile-economy-award')
+  && headerActions.includes('EllipsisVertical'),
+  'profile header must carry staff grant-currency and award behind the ellipsis menu');
+must(headerActions.includes('PERMISSIONS.ECONOMY_GRANT'),
+  'profile grant buttons must be gated on economy_grant');
+const awardModal = read('src/components/modals/EconomyAwardModal.jsx');
+must(awardModal.includes('adminGrantAward') && awardModal.includes('userId'),
+  'award modal must support the profile (userId) door, not only the post door');
 const modal = read('src/components/modals/EconomyGrantModal.jsx');
 must(modal.includes('grant_reason'), 'grant modal must ask for the mandatory reason');
 must(modal.includes('grant_force'), 'grant modal must carry the force confirmation');

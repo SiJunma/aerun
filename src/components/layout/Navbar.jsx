@@ -1,12 +1,12 @@
 import React, { useRef } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
-import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House, ShieldCheck } from 'lucide-react';
+import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House } from 'lucide-react';
 import { fetchModerationQueue } from '../../api/forum';
 import { subscribeToForumMutations } from '../../api/cross-tab';
 import { subscribeToDmUnread } from '../../api/dms';
@@ -34,25 +34,31 @@ const Navigation = () => {
   const { activeDesign, resolvedDesign } = useDesign();
   const sandboxOptOut = useSandboxOptOut();
   const navigate = useNavigate();
-  const location = useLocation();
   const [dmUnread, setDmUnread] = React.useState(0);
   const [expanded, setExpanded] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState('login');
   // Waiting-premoderation count for staff (§3): the same server number the
-  // admin tab badge shows, re-read on mount, on every navigation, on any
-  // forum mutation broadcast (approve/reject/batch — own tab and sibling
-  // tabs alike) and on the 60s poll, so a decision made anywhere shows
-  // without a reload and the navbar can never lag the sidebar badge.
-  const [pushPremoderationCount, setPremoderationCount] = React.useState(0);
+  // admin tab badge shows, carried on the Admin nav link (no separate
+  // navbar icon — the counter says "something waits in the admin panel",
+  // and the sidebar badge there says where). Premoderation needs no
+  // instant answer, so the count is read on mount and then only every
+  // 20 minutes; a decision made in this or a sibling tab still refreshes
+  // it at once through the mutation broadcast, and a tab that slept
+  // through a tick re-reads on return once the last read is stale.
+  const [premoderationCount, setPremoderationCount] = React.useState(0);
   const canModerate = !!(user && hasPermission(PERMISSIONS.MODERATE_CONTENT));
+  const premoderationEnabled = Boolean(settings?.enablePostPremoderation);
   React.useEffect(() => {
-    if (!canModerate || sandboxOptOut) {
+    if (!canModerate || !premoderationEnabled || sandboxOptOut) {
       setPremoderationCount(0);
       return undefined;
     }
+    const POLL_MS = 20 * 60 * 1000;
     let alive = true;
+    let lastLoadAt = 0;
     const load = () => {
+      lastLoadAt = Date.now();
       fetchModerationQueue({ countOnly: true })
         .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
         .catch(() => {});
@@ -61,13 +67,20 @@ const Navigation = () => {
     const unsub = subscribeToForumMutations((msg) => {
       if (msg.kind === 'premoderation-changed' || msg.kind === 'post-approved') load();
     });
-    const timer = setInterval(load, 60000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, POLL_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadAt >= POLL_MS) load();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       alive = false;
       unsub();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [canModerate, sandboxOptOut, user?.uid, location.pathname, location.search]);
+  }, [canModerate, premoderationEnabled, sandboxOptOut, user?.uid]);
 
   // Local dropdown state (replaces the Bootstrap NavDropdown): three
   // independent menus — the signed-in user menu and the two guest theme
@@ -189,6 +202,12 @@ const Navigation = () => {
   );
 
   const isAdmin = (profile?.role === 'admin' || profile?.role === 'root') && hasPermission(PERMISSIONS.ADMIN_ACCESS);
+
+  // The Admin link carries ONE counter for everything waiting on an admin,
+  // however many kinds of admin notifications exist later: each source
+  // adds its count here, and the admin sidebar badges break the total
+  // down by section. Never a navbar icon per notification kind.
+  const adminPendingCount = premoderationCount;
 
   // The unread-notification badge is the SERVER's count, not a list counted here.
   //
@@ -361,27 +380,6 @@ const Navigation = () => {
               <span className="maintenance-pulse-dot"></span>
               {t('navbar.maintenance')}
             </button></TooltipTrigger>
-          )}
-
-          {/* Premoderation queue (§3): staff-only link with the waiting
-              count badge. The admin tab carries the same number; this is
-              the navbar half of the same badge. */}
-          {canModerate && settings?.enablePostPremoderation && (
-            <TooltipTrigger content={t('admin.tabs.premoderation')}>
-              <Link
-                to="/admin?tab=premoderation"
-                onClick={() => setExpanded(false)}
-                className="ui-icon-link"
-                aria-label={`${t('admin.tabs.premoderation')}${pushPremoderationCount > 0 ? ` (${pushPremoderationCount})` : ''}`}
-              >
-                <ShieldCheck size={20} />
-                {pushPremoderationCount > 0 && (
-                  <span className="ui-badge">
-                    {pushPremoderationCount > 99 ? '99+' : pushPremoderationCount}
-                  </span>
-                )}
-              </Link>
-            </TooltipTrigger>
           )}
 
           {/* Notifications bell */}
@@ -614,8 +612,19 @@ const Navigation = () => {
               </Link>
             )}
             {isAdmin && (
-              <Link to="/admin" data-nav="admin" onClick={() => setExpanded(false)} className="ui-nav-item">
+              <Link
+                to="/admin"
+                data-nav="admin"
+                onClick={() => setExpanded(false)}
+                className="ui-nav-item"
+                aria-label={`${t('nav.admin')}${adminPendingCount > 0 ? ` (${adminPendingCount} ${t('admin.pending_badge_label')})` : ''}`}
+              >
                 {t('nav.admin')}
+                {adminPendingCount > 0 && (
+                  <span className="ui-badge ui-badge--inline ui-badge--warning admin-badge" aria-hidden="true">
+                    {adminPendingCount > 99 ? '99+' : adminPendingCount}
+                  </span>
+                )}
               </Link>
             )}
           </nav>
