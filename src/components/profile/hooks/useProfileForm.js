@@ -556,6 +556,10 @@ export const useProfileForm = ({
     const next = nextUrl || '';
     if (isOwn) applyOwnAvatarUrl(next);
     setViewedProfile((prev) => (prev ? { ...prev, avatar_url: next } : prev));
+    // An avatar-only save never reaches finishAccountSave (no profile patch),
+    // so without this the forum state — homepage last-post cells and other
+    // baked author DTOs — keeps the old avatar until a signal or poll.
+    scheduleForumStateRefresh();
     invalidateAvatarCache(uid);
     clearStagedAvatar();
     const nextForm = { ...accountFormData, avatar_url: next };
@@ -568,7 +572,7 @@ export const useProfileForm = ({
         key: JSON.stringify(buildAccountForm({ ...source, avatar_url: next })),
       };
     }
-  }, [isOwn, applyOwnAvatarUrl, setViewedProfile, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
+  }, [isOwn, applyOwnAvatarUrl, setViewedProfile, scheduleForumStateRefresh, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
 
   const applyStagedAvatarFile = async () => {
     if (!pendingMyAvatar) return '';

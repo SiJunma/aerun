@@ -1242,8 +1242,16 @@ func listTopicsHandler(e *core.RequestEvent) error {
 // gets the same shape.
 //
 // Field contract (pinned by TestTopicStats*): topic_id, title, category_id,
-// author_id, posts_count, last_post_id, last_post_at, locked, pinned,
-// first_post_pinned, created, request_id (+ author DTO).
+// author_id, posts_count, last_post_id, last_post_at, posts_revision, locked,
+// pinned, first_post_pinned, created, request_id (+ author DTO).
+//
+// posts_revision is the newest `updated` among the topic's approved,
+// non-draft posts. An edit moves neither posts_count nor last_post_id, so
+// without it the client's freshness key never moves on an edit and a passive
+// reader keeps the old text until reload — the edit's topic.post signal
+// re-reads these stats and finds nothing changed. Drafts and pending posts
+// are excluded (approvedPostsExpr): a draft autosave must not wake every
+// reader of the topic.
 // Carries essential metadata so topic open does not require the heavy ~1.2 KB full
 // topic read, while shedding heavy author/last_post decoration.
 func getTopicStatsHandler(e *core.RequestEvent) error {
@@ -1290,6 +1298,17 @@ func getTopicStatsHandler(e *core.RequestEvent) error {
 		})
 	}
 
+	var latestPosts []*core.Record
+	postsRevision := ""
+	if err := e.App.RecordQuery(postsCollectionName).
+		AndWhere(dbx.NewExp("topic_id = {:topic}", dbx.Params{"topic": topic.Id})).
+		AndWhere(approvedPostsExpr()).
+		OrderBy("updated DESC", "id DESC").
+		Limit(1).
+		All(&latestPosts); err == nil && len(latestPosts) > 0 {
+		postsRevision = latestPosts[0].GetDateTime("updated").String()
+	}
+
 	payload := map[string]any{
 		"topic_id": topic.Id,
 		"title":    topic.GetString("title"),
@@ -1302,6 +1321,7 @@ func getTopicStatsHandler(e *core.RequestEvent) error {
 		"posts_count":       topic.GetInt("posts_count"),
 		"last_post_id":      topic.GetString("last_post_id"),
 		"last_post_at":      topic.GetDateTime("last_post_created").String(),
+		"posts_revision":    postsRevision,
 		"locked":            topic.GetBool("locked"),
 		"pinned":            topic.GetBool("pinned"),
 		"first_post_pinned": topic.GetBool("first_post_pinned"),

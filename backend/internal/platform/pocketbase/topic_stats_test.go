@@ -50,6 +50,7 @@ func TestTopicStatsReturnsOnlyItsContract(t *testing.T) {
 		"posts_count":       true,
 		"last_post_id":      true,
 		"last_post_at":      true,
+		"posts_revision":    true,
 		"locked":            true,
 		"request_id":        true,
 	}

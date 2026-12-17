@@ -1906,11 +1906,15 @@ export default function TopicPage() {
   // with.
   //
   // The key is deliberately ONLY the freshness fields (last_post_id,
-  // posts_count): an optimistic submitReply bumps posts_count WITHOUT
-  // last_post_id, and the server's confirmation swaps last_post_id in — the
-  // reload then converges the page with the server (bringing the posts other
-  // readers published in the meantime). A title/lock/pin change moves no
-  // key and costs no refetch.
+  // posts_count, posts_revision): an optimistic submitReply bumps
+  // posts_count WITHOUT last_post_id, and the server's confirmation swaps
+  // last_post_id in — the reload then converges the page with the server
+  // (bringing the posts other readers published in the meantime).
+  // posts_revision (newest approved post's `updated`, from /stats) is what
+  // moves on an EDIT: an edit changes neither count nor last_post_id, so
+  // without it the edit's signal re-read the stats, found the key unmoved,
+  // and the passive reader kept the old text until reload. A title/lock/pin
+  // change moves no key and costs no refetch.
   const prevTopicKeyRef = useRef(null);
   const watchedIdRef = useRef(null);
   const watchedPageRef = useRef(currentPage);
@@ -1926,19 +1930,22 @@ export default function TopicPage() {
     // initial load, not news — re-arm the key and step aside.
     if (watchedIdRef.current !== id) {
       watchedIdRef.current = id;
-      prevTopicKeyRef.current = `${id}|${topic.last_post_id || ''}|${topic.posts_count || 0}`;
+      prevTopicKeyRef.current = `${id}|${topic.last_post_id || ''}|${topic.posts_count || 0}|${topic.posts_revision || ''}`;
       watchedPageRef.current = currentPage;
       return;
     }
 
-    const currentTopicKey = `${id}|${topic.last_post_id || ''}|${topic.posts_count || 0}`;
+    const currentTopicKey = `${id}|${topic.last_post_id || ''}|${topic.posts_count || 0}|${topic.posts_revision || ''}`;
     if (prevTopicKeyRef.current === currentTopicKey) return;
-    // The key is "id|last_post_id|posts_count": parse the OLD posts_count
-    // back out of the stored key before overwriting it. A GROWING count
-    // means a foreign post arrived — a shrinking one is a deletion, and a
-    // flat count with a new last_post_id is the opener re-filed by the
-    // header merge. Only the growing case plays the chime (fix #2b).
-    const prevPostsCount = Number(String(prevTopicKeyRef.current).split('|')[2]) || 0;
+    // The key is "id|last_post_id|posts_count|posts_revision": parse the OLD
+    // posts_count and revision back out of the stored key before overwriting
+    // it. A GROWING count means a foreign post arrived — a shrinking one is
+    // a deletion, a flat count with a new last_post_id is the opener re-filed
+    // by the header merge, and a flat count with a moved revision is an edit.
+    // Only the growing case plays the chime (fix #2b).
+    const prevKeyParts = String(prevTopicKeyRef.current).split('|');
+    const prevPostsCount = Number(prevKeyParts[2]) || 0;
+    const isRevisionChanged = (prevKeyParts[3] || '') !== (topic.posts_revision || '');
     prevTopicKeyRef.current = currentTopicKey;
 
     // A page navigation is effect 16's job; if the page changed in this same
@@ -1977,8 +1984,9 @@ export default function TopicPage() {
     const isCountShrank = currentPostsCount < prevPostsCount;
     // If the server's newest last_post_id is ALREADY rendered on this page (e.g. reconciled
     // from our own submit onSuccess), there is nothing new to re-fetch from the server —
-    // unless the count shrank, which means a post was deleted.
-    if (!isCountShrank && topic.last_post_id && postsRef.current.some((p) => p.id === topic.last_post_id)) {
+    // unless the count shrank (a post was deleted) or the revision moved (a
+    // post was edited: same ids, same count, different text).
+    if (!isCountShrank && !isRevisionChanged && topic.last_post_id && postsRef.current.some((p) => p.id === topic.last_post_id)) {
       return;
     }
 

@@ -1113,6 +1113,34 @@ assert.match(
   'the stats loop must ride realtime with polling as the fallback — a healthy member pays no polling, a degraded one is unchanged'
 );
 console.log('OK  topic freshness: /stats delivers topic metadata and freshness; full-topic read eliminated from topic open');
+// An edit moves neither posts_count nor last_post_id, so the freshness key
+// needs posts_revision (newest approved post's `updated` from /stats) or a
+// passive reader keeps the pre-edit text until reload — the edit signal
+// re-reads the stats and finds the key unmoved. The guard that skips the
+// refetch when the newest post is already rendered must also yield to a
+// moved revision, for the same reason it yields to a shrinking count.
+const forumTopicsGo = read('../backend/internal/platform/pocketbase/forum_topics.go');
+assert.match(
+  forumTopicsGo,
+  /"posts_revision":\s+postsRevision/,
+  'getTopicStatsHandler must carry posts_revision — it is the only freshness field an edit moves'
+);
+assert.match(
+  forumTopicsGo,
+  /AndWhere\(approvedPostsExpr\(\)\)[\s\S]{0,200}OrderBy\("updated DESC"/,
+  'posts_revision must be the newest approved non-draft post — a draft autosave must not wake every reader'
+);
+assert.match(
+  topicPageCode,
+  /topic\.posts_revision \|\| ''\}`/,
+  'the TopicPage freshness key must include posts_revision or edits never reload the page'
+);
+assert.match(
+  topicPageCode,
+  /!isCountShrank && !isRevisionChanged && topic\.last_post_id/,
+  'the already-rendered guard must yield to a moved revision (edit), not only to a shrinking count (deletion)'
+);
+console.log('OK  topic freshness: posts_revision moves the key on edit, drafts excluded');
 
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL: ${failure}`);
