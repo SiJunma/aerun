@@ -105,8 +105,14 @@ func postVisibleTo(record *core.Record, viewerID string, acc AccessContext) bool
 // The moderation half is NULL-tolerant for the same reason the draft half
 // is: rows predating the column carry NULL, and NULL means approved.
 func approvedPostsExpr() dbx.Expression {
-	return dbx.NewExp("(moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = '')",
-		dbx.Params{"approved": moderationApproved})
+	// The is_draft half is load-bearing, not decoration: a draft (and a
+	// scheduled post, which rides on is_draft) carries moderation_state
+	// ''/approved, so the moderation arm alone admits it into the public
+	// feed. This predicate once shipped without the draft half and plain
+	// drafts leaked into every reader's topic feed — caught by the
+	// scheduled-posts invisibility test.
+	return dbx.NewExp("((is_draft = {:no} OR is_draft IS NULL) AND (moderation_state = {:approved} OR moderation_state IS NULL OR moderation_state = ''))",
+		dbx.Params{"no": false, "approved": moderationApproved})
 }
 
 // countablePostsExpr is the counter predicate: the same rows the public feed
@@ -791,7 +797,7 @@ func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string)
 		// row below, so nothing is silently lost.
 		if existing, ferr := txApp.FindFirstRecordByFilter(
 			postsCollectionName,
-			"topic_id = {:topic} && author_id = {:author} && is_draft = true",
+			"topic_id = {:topic} && author_id = {:author} && is_draft = true && (publish_at = '' || publish_at = null)",
 			dbx.Params{"topic": topic.Id, "author": authorID},
 		); ferr == nil && existing != nil && existing.Id != post.Id {
 			displacedContent = existing.GetString("content")

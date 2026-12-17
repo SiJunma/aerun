@@ -286,13 +286,15 @@ export function subscribeToTopicReputation(topicId, onUpdate) {
 // Normalises `votes` into a { [post_id]: voteObj } map, matching the
 // getVotesInTopic contract so TopicPage's state setter and renderers stay untouched.
 export const fetchTopicContext = async (topicId) => {
-  if (!topicId) return { draft: null, subscribed: false, votes: {} };
+  if (!topicId) return { draft: null, scheduled: [], subscribed: false, votes: {}, forumTimezone: 'UTC' };
   const res = await sendApi(`/api/aerun/topics/${topicId}/context`);
   if (res?.deleted) {
     return {
       draft: null,
+      scheduled: [],
       subscribed: false,
       votes: {},
+      forumTimezone: 'UTC',
       deleted: true,
     };
   }
@@ -307,8 +309,12 @@ export const fetchTopicContext = async (topicId) => {
   });
   return {
     draft: res?.draft || null,
+    // The caller's scheduled posts in this topic (spoiler at the feed end),
+    // soonest first — the server's ordering, kept as served.
+    scheduled: (res?.scheduled || []).map(normalizePost),
     subscribed: !!res?.subscribed,
     votes: votesMap,
+    forumTimezone: res?.forum_timezone || 'UTC',
   };
 };
 
@@ -1112,4 +1118,73 @@ export const batchUpdateTopics = async (topicIds, data, performerId) => {
 export const listMyDrafts = async () => {
   const res = await sendApi('/api/aerun/me/drafts');
   return (res?.items || []).map(normalizePost);
+};
+
+// ── Scheduled (delayed) posts ─────────────────────────────────────────────
+//
+// A scheduled post is a draft-flagged row with publish_at set (server-side
+// scheduled_posts.go); these calls are its whole client surface. The mask
+// choice travels with the create/convert body and is frozen into the row.
+
+export const createScheduledPost = async (topicId, { content, characterId = '', publishAt, postSettings = null }) => {
+  const res = await sendApi(`/api/aerun/topics/${topicId}/scheduled-posts`, {
+    method: 'POST',
+    body: {
+      content: (content || '').trim(),
+      character_id: characterId || '',
+      publish_at: publishAt,
+      ...(postSettings?.hide_char_count_chip ? { hide_char_count_chip: true } : {}),
+      ...(postSettings?.exclude_from_game_count ? { exclude_from_game_count: true } : {}),
+      ...(postSettings?.economy_widget ? { economy_widget: postSettings.economy_widget } : {}),
+    },
+  });
+  return normalizePost(res?.scheduled_post);
+};
+
+// scheduleDraft converts the caller's plain draft into a scheduled post,
+// carrying the draft editor's final content/mask with the chosen time.
+export const scheduleDraft = async (draftId, publishAt, { content, characterId } = {}) => {
+  const res = await sendApi(`/api/aerun/drafts/${draftId}/schedule`, {
+    method: 'POST',
+    body: {
+      publish_at: publishAt,
+      ...(content !== undefined ? { content: (content || '').trim() } : {}),
+      ...(characterId !== undefined ? { character_id: characterId || '' } : {}),
+    },
+  });
+  return normalizePost(res?.scheduled_post);
+};
+
+// updateScheduledPost edits/reschedules a scheduled post. publishAt:
+// undefined = keep, null = unschedule back to a plain draft, ISO = new time.
+export const updateScheduledPost = async (id, { content, characterId, publishAt, postSettings } = {}) => {
+  const res = await sendApi(`/api/aerun/scheduled-posts/${id}`, {
+    method: 'PATCH',
+    body: {
+      ...(content !== undefined ? { content: (content || '').trim() } : {}),
+      ...(characterId !== undefined ? { character_id: characterId || '' } : {}),
+      ...(publishAt !== undefined ? { publish_at: publishAt } : {}),
+      ...(postSettings?.hide_char_count_chip !== undefined ? { hide_char_count_chip: !!postSettings.hide_char_count_chip } : {}),
+      ...(postSettings?.exclude_from_game_count !== undefined ? { exclude_from_game_count: !!postSettings.exclude_from_game_count } : {}),
+      ...(postSettings?.economy_widget ? { economy_widget: postSettings.economy_widget } : {}),
+    },
+  });
+  return { post: normalizePost(res?.scheduled_post), unscheduled: !!res?.unscheduled };
+};
+
+export const deleteScheduledPost = async (id) => {
+  if (!id) return;
+  await sendApi(`/api/aerun/scheduled-posts/${id}`, { method: 'DELETE' });
+};
+
+// listMyScheduledPosts is the drafts page's Scheduled tab feed. canSchedule
+// is the server's permission answer — the tab shows with the permission OR
+// with at least one scheduled post (revoked-author custody, concept §1).
+export const listMyScheduledPosts = async () => {
+  const res = await sendApi('/api/aerun/me/scheduled-posts');
+  return {
+    items: (res?.items || []).map(normalizePost),
+    canSchedule: !!res?.can_schedule,
+    forumTimezone: res?.forum_timezone || 'UTC',
+  };
 };

@@ -164,8 +164,12 @@ check(
     'response repaints the just-published post without its mask'
 );
 check(
-  /func publishDraftHandler[\s\S]*setLastPostProjection\(topic, post\)/.test(draftsGo),
-  'publishDraftHandler must advance the topic last-post projection through ' +
+  // The transition lives in publishDraftRowTx since scheduled posts: the
+  // manual handler and the publication worker share it, so the projection
+  // writer is pinned there, and the handler must route through the core.
+  /func publishDraftRowTx[\s\S]*setLastPostProjection\(topic, post\)/.test(draftsGo) &&
+    /publishDraftRowTx\(txApp, acc, e\.Auth\.Id, post\)/.test(draftsGo),
+  'publishDraftRowTx must advance the topic last-post projection through ' +
     'setLastPostProjection — the single writer that keeps id/timestamp/kind/' +
     'account-id/guest-name/mask in agreement (a bare topic.Set of one column ' +
     'let the others drift)'

@@ -6,6 +6,7 @@ import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
 import TopicExtendedSettingsSpoilers from './TopicExtendedSettingsSpoilers';
 import PostSettingsSpoiler from './PostSettingsSpoiler';
+import SchedulePostControls from './SchedulePostControls';
 
 /**
  * PostInlineEditor: Inline editor for editing existing posts and drafts.
@@ -44,8 +45,22 @@ export const PostInlineEditor = ({
   // compact surfaces (the premoderation queue editor) hide it — the
   // keyboard shortcuts still work, only the door to the modal goes.
   showHelpButton = true,
+  forumTimezone,
 }) => {
   const editorRef = useRef(null);
+  // Scheduled publication choice for draft/scheduled edits: the row's own
+  // publish_at when editing a scheduled post, null for a plain draft.
+  // Submitting a draft with a time converts it (concept §2); clearing the
+  // time on a scheduled post unschedules it back to a draft.
+  const [scheduledAt, setScheduledAt] = React.useState(post?.publish_at || null);
+  // The row's stored moment at editor open. Save sends publishAt ONLY when
+  // it changed: resending the unchanged moment would read server-side as a
+  // reschedule — refused without create_scheduled_posts (breaking the
+  // revoked author's custody edit) and refused as "in the past" for a
+  // stale/failed row (breaking its content edit entirely). Undefined =
+  // keep the stored schedule and its flag exactly as they are.
+  const initialScheduledAtRef = React.useRef(post?.publish_at || null);
+  const canSchedule = Boolean(hasPermission?.(PERMISSIONS.CREATE_SCHEDULED_POSTS, { category }));
   const spoilersRef = useRef(null);
   const postSpoilersRef = useRef(null);
   const canUseMasks = user && hasPermission?.(PERMISSIONS.USE_MASKS, { category }) && settings?.enableCharacters !== false;
@@ -68,6 +83,9 @@ export const PostInlineEditor = ({
     onSave({
       topic: collected ? { ...collected.display, ...(collected.special || {}) } : undefined,
       post: postCollected && Object.keys(postCollected).length > 0 ? postCollected : undefined,
+      // Only draft/scheduled edits carry a publication-time choice; a plain
+      // post edit must not send one (undefined = untouched).
+      publishAt: isDraft && scheduledAt !== initialScheduledAtRef.current ? scheduledAt : undefined,
     });
   };
 
@@ -187,6 +205,17 @@ export const PostInlineEditor = ({
         isDraft={isDraft}
         t={t}
       />
+
+      {isDraft && (canSchedule || post?.is_scheduled) && (
+        <SchedulePostControls
+          value={scheduledAt}
+          onChange={setScheduledAt}
+          forumTimezone={forumTimezone}
+          t={t}
+          disabled={isSaving}
+          allowPick={canSchedule}
+        />
+      )}
 
       <div className="topic-post-editor__actions">
         <Button

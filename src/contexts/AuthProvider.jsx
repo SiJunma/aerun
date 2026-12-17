@@ -2105,7 +2105,7 @@ export const AuthProvider = ({ children }) => {
     // The unverified-write-rights architecture (plan PLAN_UNVERIFIED_WRITE_RIGHTS_2026-10-21):
     // an account that cannot post globally (pending or unverified, non-staff)
     // may write ONLY where the category explicitly opens its override to `guest`.
-    if (!canPostGlobally && category && (perm === PERMISSIONS.CREATE_TOPIC || perm === PERMISSIONS.POST_REPLY)) {
+    if (!canPostGlobally && category && (perm === PERMISSIONS.CREATE_TOPIC || perm === PERMISSIONS.POST_REPLY || perm === PERMISSIONS.CREATE_SCHEDULED_POSTS)) {
       const catId = typeof category === 'string' ? category : category?.id;
       if (catId) {
         const cat = categories.find(c => c.id === catId);

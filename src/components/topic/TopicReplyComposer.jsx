@@ -6,6 +6,7 @@ import MaskPicker from './MaskPicker';
 import Button from '../common/Button';
 import PostSettingsSpoiler from './PostSettingsSpoiler';
 import WidgetComposer from './WidgetComposer';
+import SchedulePostControls from './SchedulePostControls';
 
 /**
  * TopicReplyComposer: Reply composer card including character/mask selection,
@@ -36,12 +37,16 @@ export const TopicReplyComposer = React.forwardRef(({
   computedMinChars = 0,
   t,
   placement,
+  forumTimezone,
   onResetToBottom,
   onToggleCollapse,
 }, ref) => {
   const replyEditorRef = React.useRef(null);
   const postSpoilersRef = React.useRef(null);
   const [widgetSpec, setWidgetSpec] = React.useState(null);
+  // Chosen publication moment (UTC ISO) or null for an ordinary reply. The
+  // parent reads it through the ref at submit time, like the widget spec.
+  const [scheduledAt, setScheduledAt] = React.useState(null);
 
   // Expose focus method to parent via ref, plus the post-settings
   // collection/reset: the parent (TopicPage) reads the spoiler values
@@ -53,6 +58,8 @@ export const TopicReplyComposer = React.forwardRef(({
     resetPostSettings: () => postSpoilersRef.current?.resetSettings?.(),
     collectWidgetSpec: () => widgetSpec,
     resetWidgetSpec: () => setWidgetSpec(null),
+    collectScheduledAt: () => scheduledAt,
+    resetScheduledAt: () => setScheduledAt(null),
   }));
 
   // Auto-focus editor when form moves to inline mode (e.g., after clicking "Quote")
@@ -339,6 +346,19 @@ export const TopicReplyComposer = React.forwardRef(({
               </div>
             )}
 
+            {/* Scheduled publication (concept §2): permission-gated inline
+                button + chosen-time plate. Submitting with a time chosen
+                schedules instead of publishing (TopicPage branches). */}
+            {user && hasPermission(PERMISSIONS.CREATE_SCHEDULED_POSTS, { category }) && (
+              <SchedulePostControls
+                value={scheduledAt}
+                onChange={setScheduledAt}
+                forumTimezone={forumTimezone}
+                t={t}
+                disabled={submitting || draftSaving}
+              />
+            )}
+
             <div className="topic-reply__actions">
               {/* Premoderation (§4): the server computes two facts per
                   reader — `moderated` (the topic queues ordinary authors)
@@ -357,7 +377,10 @@ export const TopicReplyComposer = React.forwardRef(({
                   {t?.('forum.premoderation.composer_note_exempt')}
                 </span>
               )}
-              {user && !hasDraft && (
+              {/* Save Draft hides while a publication time is chosen: the
+                  submit then schedules, and a plain-draft save beside it
+                  would silently drop the chosen moment. */}
+              {user && !hasDraft && !scheduledAt && (
                 <Button
                   type="button"
                   variant="secondary"

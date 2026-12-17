@@ -96,6 +96,12 @@ const (
 	PermPostReply   Permission = "post_reply"
 	PermCreateTopic Permission = "create_topic"
 
+	// PermCreateScheduledPosts schedules a reply for delayed publication
+	// (TODO_Scheduled posts concept). Held by player and above by default;
+	// the publish worker re-checks it at publication time, so revoking it
+	// also stops already-scheduled posts from going out.
+	PermCreateScheduledPosts Permission = "create_scheduled_posts"
+
 	PermUseReputation   Permission = "use_reputation"
 	PermUseReactions    Permission = "use_reactions"
 	PermManageReactions Permission = "manage_reactions"
@@ -182,6 +188,7 @@ var allPermissions = func() []Permission {
 		PermChangeRoles,
 		PermCloseTopics,
 		PermCreateOthersMask,
+		PermCreateScheduledPosts,
 		PermCreateSelfMask,
 		PermCreateTopic,
 		PermDeleteOthersMask,

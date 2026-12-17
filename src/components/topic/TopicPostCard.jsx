@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical, Ban, Eye, EyeOff } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical, Ban, Eye, EyeOff, CalendarClock } from 'lucide-react';
 import { approvePost, rejectPost } from '../../api/forum';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
@@ -36,6 +36,9 @@ export const TopicPostCard = ({
   topicId,
   isPinnedFirstPost = false,
   isDraft = false,
+  isScheduled = false,
+  scheduledLabel = '',
+  onRescheduleScheduled,
   isEditing = false,
   user,
   profile,
@@ -704,6 +707,20 @@ export const TopicPostCard = ({
                 </span>
                 <span className="post-draft-note">{post.moderation_reason || t('forum.only_you')}</span>
               </>
+            ) : isScheduled ? (
+              <>
+                <span className="post-draft-badge post-scheduled-badge">
+                  <CalendarClock size={11} />
+                  {scheduledLabel}
+                </span>
+                <span className="post-draft-note">
+                  {post.scheduled_status === 'stale'
+                    ? t('scheduled.stale_badge')
+                    : post.scheduled_status === 'failed'
+                      ? t('scheduled.failed_badge')
+                      : t('forum.only_you')}
+                </span>
+              </>
             ) : isDraft ? (
               <>
                 <span className="post-draft-badge">
@@ -980,7 +997,28 @@ export const TopicPostCard = ({
                     </button>
                   </>
                 )}
-                {isDraft ? (
+                {isScheduled ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ui-btn footer-link footer-link--quote footer-link--icon"
+                      onClick={() => onQuote?.(post)}
+                    >
+                      <Quote size={16} />
+                      <span className="footer-link__label">{t('forum.quote_action')}</span>
+                    </button>
+                    {onRescheduleScheduled && (
+                      <button
+                        type="button"
+                        className="ui-btn footer-link footer-link--publication footer-link--icon"
+                        onClick={() => onRescheduleScheduled(post)}
+                      >
+                        <CalendarClock size={16} />
+                        <span className="footer-link__label">{t('scheduled.reschedule')}</span>
+                      </button>
+                    )}
+                  </>
+                ) : isDraft ? (
                   <button
                     type="button"
                     className="ui-btn footer-link footer-link--publication footer-link--icon"

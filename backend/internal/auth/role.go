@@ -125,6 +125,7 @@ var roleSpecs = []RoleSpec{
 			PermCloseTopics,
 			PermCreateOthersMask,
 			PermCreateSelfMask,
+			PermCreateScheduledPosts,
 			PermCreateTopic,
 			PermDeleteOthersMask,
 			PermDeleteOthersPosts,
@@ -182,6 +183,7 @@ var roleSpecs = []RoleSpec{
 		IsSystem: true,
 		Permissions: []Permission{
 			PermCreateSelfMask,
+			PermCreateScheduledPosts,
 			PermCreateTopic,
 			PermDeleteSelfMask,
 			PermDeleteSelfPost,

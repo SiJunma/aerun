@@ -18,7 +18,7 @@
 | `categories` | категории форума | `name`, `slug` (уник.), `description`, `sort_order`, `allowed_roles`, права по постам/темам, bilingual-названия, `default_game_topic`, `show_special_settings` |
 | `category_groups` | группы категорий | `name`, `sort_order` |
 | `topics` | темы | `category_id`, `author_id`, `title` (без CRLF), `slug`, `description`, `locked`, `pinned`, `first_post_pinned`, `posts_count`, `last_post_id`, `last_post_created`, `last_post_author_id`, настройки отображения (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`) и особые настройки (`allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) |
-| `posts` | посты И черновики | `topic_id`, `author_id`, `content`, `sequence` (порядковый номер в теме), `is_draft` (черновик = пост с этим флагом), `edited`, `editor_id`, автор-маска (`author_ref`), `rolls`, гостевой `nickname` |
+| `posts` | посты И черновики | `topic_id`, `author_id`, `content`, `sequence` (порядковый номер в теме), `is_draft` (черновик = пост с этим флагом), `publish_at`/`scheduled_status`/`scheduled_error` (отложенный пост = драфт с непустым `publish_at`), `edited`, `editor_id`, автор-маска (`author_ref`), `rolls`, гостевой `nickname` |
 | `characters` | маски/персонажи | владелец, имя, аватар, статус/подпись; лимит масок — настройка |
 | `designs` | темы оформления | CSS/настройки темы, `default_design_id` |
 | `topic_subscriptions` | подписки на темы | `user_id`, `topic_id` (уник.) |
@@ -83,7 +83,7 @@
 - **Корневая роль (`root`)** передаётся только через команду `POST /admin/transfer-root` (требует root-роль + пароль вызывающего); право `view_raw_ip` (просмотр незамаскированных IP) закреплено исключительно за Chief Admin (Root).
 - **Категории:** `allowed_roles` ограничивает видимость; отдельные права на посты/темы категории (split permissions).
 
-Полный список ключей прав (по `permission.go`): `admin_access`, `manage_forum`, `manage_designs`, `manage_reactions`, `manage_roles`, `manage_categories`, `manage_ip_bans`, `approve_users`, `ban_users`, `delete_users`, `change_roles`, `view_audit_log`, `view_visits_dashboard`, `view_raw_ip`, `moderate_content`, `move_topics`, `close_topics`, `pin_topics`, `edit_self_nickname`, `edit_others_nicknames`, `edit_self_avatar`, `edit_others_avatars`, `edit_self_status`, `edit_others_statuses`, `edit_self_signature`, `edit_others_signatures`, `edit_self_profile`, `edit_others_profile`, `edit_self_post`, `edit_others_posts`, `delete_self_post`, `delete_others_posts`, `edit_self_topic`, `edit_others_topics`, `delete_self_topic`, `delete_others_topics`, `delete_own_topic_with_replies`, `view_forum`, `post_reply`, `create_topic`, `use_reactions`, `use_reputation`, `edit_self_reputation`, `delete_self_reputation`, `edit_others_reputation`, `delete_others_reputation`, `use_masks`, `create_self_mask`, `delete_self_mask`, `create_others_mask`, `edit_others_mask`, `delete_others_mask`, `use_dice`, `view_master_dice`, `use_direct_messages`, `bypass_hide_tags`, `mention_all`.
+Полный список ключей прав (по `permission.go`): `admin_access`, `manage_forum`, `manage_designs`, `manage_reactions`, `manage_roles`, `manage_categories`, `manage_ip_bans`, `approve_users`, `ban_users`, `delete_users`, `change_roles`, `view_audit_log`, `view_visits_dashboard`, `view_raw_ip`, `moderate_content`, `move_topics`, `close_topics`, `pin_topics`, `edit_self_nickname`, `edit_others_nicknames`, `edit_self_avatar`, `edit_others_avatars`, `edit_self_status`, `edit_others_statuses`, `edit_self_signature`, `edit_others_signatures`, `edit_self_profile`, `edit_others_profile`, `edit_self_post`, `edit_others_posts`, `delete_self_post`, `delete_others_posts`, `edit_self_topic`, `edit_others_topics`, `delete_self_topic`, `delete_others_topics`, `delete_own_topic_with_replies`, `view_forum`, `post_reply`, `create_topic`, `create_scheduled_posts`, `use_reactions`, `use_reputation`, `edit_self_reputation`, `delete_self_reputation`, `edit_others_reputation`, `delete_others_reputation`, `use_masks`, `create_self_mask`, `delete_self_mask`, `create_others_mask`, `edit_others_mask`, `delete_others_mask`, `use_dice`, `view_master_dice`, `use_direct_messages`, `bypass_hide_tags`, `mention_all`.
 
 ---
 
@@ -136,6 +136,12 @@
 ### 3.9 Черновики
 - `GET /me/drafts`, `GET|PUT /topics/{id}/draft`, `DELETE /drafts/{id}`, `POST /drafts/{id}/publish`.
 - Права решаются в хендлере (`categoryWriteAllowed`): pending/unverified могут писать в guest-зоны.
+
+### 3.9a Отложенные посты
+- `POST|GET /topics/{id}/scheduled-posts`, `GET /me/scheduled-posts`, `POST /drafts/{id}/schedule`, `PATCH|DELETE /scheduled-posts/{id}`.
+- Хранение: строка `posts` с `is_draft=true` и непустым `publish_at` (+ `scheduled_status` pending/stale/failed, `scheduled_error` — код причины); невидимость для всех, кроме автора, следует из исключения драфтов во всех read-путях. Публикация — тот же переход, что ручная публикация драфта (`publishDraftRowTx`), включая премодерацию и экономику.
+- Право `create_scheduled_posts` (по умолчанию player и выше) гейтит создание/конвертацию/перенос и перепроверяется воркером в момент публикации; гейт категория-осведомлён (`categoryWriteAllowed`, как у дайсов): оверрайд категории может выдать или удержать право для роли. Редактирование текста, отмена расписания и удаление доступны автору без права (custody).
+- Воркер: тик каждую минуту, grace period 15 минут; позже — stale без автопубликации. Залоченная/удалённая/скрытая тема, лимит сообщений, отозванное право — пост остаётся отложенным с флагом причины, автор получает уведомление (`scheduled_post_failed`); успех — `scheduled_post_published` со ссылкой на пост.
 
 ### 3.10 Подписки, прочитанность, репутация, аудит
 - `POST /topics/{id}/subscribe`, `POST|DELETE /topics/{id}/unsubscribe` (+ `DELETE /topics/{id}/subscription`), `GET /topics/{id}/subscription`, `GET /me/subscriptions`.

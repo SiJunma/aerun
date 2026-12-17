@@ -57,6 +57,10 @@ import {
   saveTopicDraft,
   publishDraft,
   deleteDraft,
+  createScheduledPost,
+  scheduleDraft,
+  updateScheduledPost,
+  deleteScheduledPost,
   subscribeToTopicStats,
   subscribeToTopicReputation,
   refreshTopicStats,
@@ -72,6 +76,9 @@ import { playNotificationSound } from '../utils/notificationSound';
 import { canDeleteTopic, topicDeleteErrorText } from '../utils/topic-delete';
 import { queueOptimisticPost, clearPendingOptimisticPost, resolveOptimisticPost } from '../utils/optimisticPostQueue';
 import { processDiceRolls } from '../utils/dice';
+import { formatScheduledLabel } from '../utils/scheduled';
+import ForumPagination from '../components/common/ForumPagination';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { createInFlight } from '../utils/inflight';
 import {
   saveUnsentReply,
@@ -499,6 +506,12 @@ export default function TopicPage() {
   const [submitting, setSubmitting] = useState(false);
   const [myDraft, setMyDraft] = useState(null);
   const [draftSaving, setDraftSaving] = useState(false);
+  // Scheduled posts of the author in this topic (spoiler at the feed end)
+  // and the forum timezone their labels/picker speak.
+  const [myScheduled, setMyScheduled] = useState([]);
+  const [forumTimezone, setForumTimezone] = useState('UTC');
+  const [scheduledOpen, setScheduledOpen] = useState(false);
+  const [scheduledPage, setScheduledPage] = useState(1);
   const draftJustPublishedRef = useRef(false);
   const isSubmittingReplyRef = useRef(false);
   const replyInFlightRef = useRef(createInFlight());
@@ -837,11 +850,37 @@ export default function TopicPage() {
 
   // PostInlineEditor hands the collected settings as { topic, post };
   // the draft edit only carries the post half (chip / game exclusion).
-  const handleUpdateDraft = async ({ post: postSettings } = {}) => {
+  const handleUpdateDraft = async ({ post: postSettings, publishAt } = {}) => {
     if (draftSaving) return;
     const { editCharacterId, editContent } = modalState;
     if (!editContent.trim()) {
       showToast(t('topic_page.enter_content'), 'danger');
+      return;
+    }
+    // Submitting the draft edit with a chosen time converts the draft into
+    // a scheduled post (concept §2): the row itself becomes scheduled, the
+    // draft slot empties, and the post joins the spoiler list.
+    if (publishAt && myDraft?.id) {
+      setDraftSaving(true);
+      try {
+        const saved = await scheduleDraft(myDraft.id, publishAt, {
+          content: editContent.trim(),
+          characterId: editCharacterId,
+        });
+        if (isMountedRef.current) {
+          setMyDraft(null);
+          setMyScheduled((prev) => [...prev, decorateDraft(saved, editCharacterId)]
+            .sort((a, b) => String(a.publish_at).localeCompare(String(b.publish_at))));
+          setModalState((prev) => ({ ...prev, editingPostId: null, editContent: '', editCharacterId: '' }));
+          setScheduledOpen(true);
+        }
+        showToast(t('scheduled.created_toast', { date: formatScheduledLabel(publishAt, forumTimezone) }), 'success');
+      } catch (err) {
+        console.error('[schedule draft error]', err);
+        showToast(friendlyDiceError(err, lang) || err?.message || t('common.error'), 'danger');
+      } finally {
+        if (isMountedRef.current) setDraftSaving(false);
+      }
       return;
     }
     setDraftSaving(true);
@@ -876,6 +915,42 @@ export default function TopicPage() {
     } catch (err) {
       console.error('[update draft error]', err);
       showToast(friendlyDiceError(err, lang) || t('forum.draft_update_error') || 'Failed to update draft', 'danger');
+    } finally {
+      if (isMountedRef.current) setDraftSaving(false);
+    }
+  };
+
+  // Edit/reschedule/unschedule one scheduled post from its card editor.
+  const handleUpdateScheduled = (scheduledPost) => async ({ post: postSettings, publishAt } = {}) => {
+    if (draftSaving) return;
+    const { editCharacterId, editContent } = modalState;
+    if (!editContent.trim()) {
+      showToast(t('topic_page.enter_content'), 'danger');
+      return;
+    }
+    setDraftSaving(true);
+    try {
+      const { post: saved, unscheduled } = await updateScheduledPost(scheduledPost.id, {
+        content: editContent.trim(),
+        characterId: editCharacterId,
+        publishAt,
+        postSettings,
+      });
+      if (isMountedRef.current) {
+        if (unscheduled) {
+          setMyScheduled((prev) => prev.filter((row) => row.id !== scheduledPost.id));
+          setMyDraft(decorateDraft(saved, editCharacterId));
+        } else {
+          setMyScheduled((prev) => prev
+            .map((row) => (row.id === scheduledPost.id ? decorateDraft(saved, editCharacterId) : row))
+            .sort((a, b) => String(a.publish_at).localeCompare(String(b.publish_at))));
+        }
+        setModalState((prev) => ({ ...prev, editingPostId: null, editContent: '', editCharacterId: '' }));
+      }
+      showToast(t('scheduled.updated_toast'), 'success');
+    } catch (err) {
+      console.error('[update scheduled error]', err);
+      showToast(friendlyDiceError(err, lang) || err?.message || t('common.error'), 'danger');
     } finally {
       if (isMountedRef.current) setDraftSaving(false);
     }
@@ -1194,6 +1269,49 @@ export default function TopicPage() {
       showToast(t('topic_page.enter_nickname'), 'danger');
       return;
     }
+    // Scheduled publication: the composer holds a chosen moment, so this
+    // submit schedules instead of publishing. No optimistic card, no
+    // counter movement — the post joins the author's spoiler list and the
+    // worker publishes it at the chosen time (concept §2/§5).
+    const scheduledAt = user ? replyRef.current?.collectScheduledAt?.() : null;
+    if (scheduledAt) {
+      setSubmitting(true);
+      try {
+        const postSettings = replyRef.current?.collectPostSettings?.();
+        const widgetSpec = replyRef.current?.collectWidgetSpec?.();
+        const saved = await createScheduledPost(id, {
+          content: trimmedReply,
+          characterId: topic?.forbid_mask_posts ? '' : selectedCharacterId,
+          publishAt: scheduledAt,
+          postSettings: {
+            ...postSettings,
+            ...(widgetSpec ? { economy_widget: widgetSpec } : {}),
+          },
+        });
+        if (isMountedRef.current) {
+          setMyScheduled((prev) => [...prev, decorateDraft(saved, selectedCharacterId)]
+            .sort((a, b) => String(a.publish_at).localeCompare(String(b.publish_at))));
+          setReplyContent('');
+          replyRef.current?.resetScheduledAt?.();
+          replyRef.current?.resetPostSettings?.();
+          replyRef.current?.resetWidgetSpec?.();
+          try {
+            localStorage.removeItem(DRAFT_KEY);
+            localStorage.removeItem(`reply_draft_${id}`);
+          } catch {
+            // ignore
+          }
+          setScheduledOpen(true);
+        }
+        showToast(t('scheduled.created_toast', { date: formatScheduledLabel(scheduledAt, forumTimezone) }), 'success');
+      } catch (err) {
+        console.error('[schedule post error]', err);
+        showToast(friendlyDiceError(err, lang) || err?.message || t('common.error'), 'danger');
+      } finally {
+        if (isMountedRef.current) setSubmitting(false);
+      }
+      return;
+    }
     isSubmittingReplyRef.current = true;
     recordActivity?.();
 
@@ -1479,6 +1597,13 @@ export default function TopicPage() {
     const deletingPost = modalState.deletingPost;
     if (!deletingPost) return;
     try {
+      if (deletingPost.is_scheduled) {
+        await deleteScheduledPost(deletingPost.id);
+        setMyScheduled((prev) => prev.filter((row) => row.id !== deletingPost.id));
+        setModalState((prev) => ({ ...prev, deletingPost: null }));
+        showToast(t('scheduled.deleted_toast'));
+        return;
+      }
       if (deletingPost.is_draft) {
         await deleteDraft(deletingPost.id);
         setMyDraft(null);
@@ -1592,6 +1717,9 @@ export default function TopicPage() {
           if (!draftJustPublishedRef.current && ctx?.draft) {
             setMyDraft(decorateDraft(ctx.draft));
           }
+          setMyScheduled((ctx?.scheduled || []).map((row) => decorateDraft(row)));
+          if (ctx?.forumTimezone) setForumTimezone(ctx.forumTimezone);
+          if (searchParams.get('scheduled') === '1') setScheduledOpen(true);
           draftJustPublishedRef.current = false;
           setIsSubscribed(!!ctx.subscribed);
           setMyVotes(ctx.votes || {});
@@ -2358,6 +2486,130 @@ export default function TopicPage() {
             );
           })}
 
+        {/* Scheduled posts (concept §3): the author's own, at the very end
+            of the feed — before the draft card and the subscribe bar — in a
+            full-width collapsible spoiler, collapsed by default, with its
+            own pagination (10/page). They never enter topic pagination
+            before publication. */}
+        {myScheduled.length > 0 && isOnLastPage && (
+          <section className="scheduled-spoiler" data-scheduled-spoiler="">
+            <button
+              type="button"
+              className="ui-btn scheduled-spoiler__toggle"
+              onClick={() => setScheduledOpen((v) => !v)}
+              aria-expanded={scheduledOpen}
+            >
+              {scheduledOpen
+                ? <ChevronDown size={16} aria-hidden="true" />
+                : <ChevronRight size={16} aria-hidden="true" />}
+              {t('scheduled.spoiler_title', { count: myScheduled.length })}
+            </button>
+            {scheduledOpen && (
+              <div className="scheduled-spoiler__body">
+                {myScheduled
+                  .slice((Math.min(scheduledPage, Math.max(1, Math.ceil(myScheduled.length / 10))) - 1) * 10,
+                    Math.min(scheduledPage, Math.max(1, Math.ceil(myScheduled.length / 10))) * 10)
+                  .map((scheduledPost) => (
+                    <TopicPostCard
+                      key={scheduledPost.id}
+                      post={scheduledPost}
+                      postNumber={0}
+                      topicId={id}
+                      topic={topic}
+                      settings={settings}
+                      canDeleteTopic={false}
+                      isDraft
+                      isScheduled
+                      scheduledLabel={t('scheduled.scheduled_for', {
+                        date: formatScheduledLabel(scheduledPost.publish_at, forumTimezone),
+                      })}
+                      user={user}
+                      profile={profile}
+                      hasPermission={hasPermission}
+                      PERMISSIONS={PERMISSIONS}
+                      category={category}
+                      authorStats={authorStats}
+                      canEditPost={() => true}
+                      onQuote={() => handleQuote(scheduledPost)}
+                      onStartEdit={() => {
+                        setModalState((prev) => ({
+                          ...prev,
+                          editingPostId: scheduledPost.id,
+                          editContent: scheduledPost.content || '',
+                          editCharacterId: scheduledPost.author_character_id || '',
+                        }));
+                      }}
+                      onRescheduleScheduled={hasPermission(PERMISSIONS.CREATE_SCHEDULED_POSTS, { category })
+                        ? () => {
+                          setModalState((prev) => ({
+                            ...prev,
+                            editingPostId: scheduledPost.id,
+                            editContent: scheduledPost.content || '',
+                            editCharacterId: scheduledPost.author_character_id || '',
+                          }));
+                        }
+                        : undefined}
+                      onDeletePost={() => setModalState((prev) => ({ ...prev, deletingPost: scheduledPost }))}
+                      draftSaving={draftSaving}
+                      onShowVoters={handleShowVoters}
+                      onShowVoteInfo={handleShowVoteInfo}
+                      onQuoteAuthor={() => {}}
+                      myVotes={myVotes}
+                      isEditing={modalState.editingPostId === scheduledPost.id}
+                      editingChildren={
+                        modalState.editingPostId === scheduledPost.id ? (
+                          <PostInlineEditor
+                            post={scheduledPost}
+                            isDraft
+                            editCharacterId={modalState.editCharacterId}
+                            setEditCharacterId={(v) => setModalState((prev) => ({ ...prev, editCharacterId: v }))}
+                            characters={characters}
+                            user={user}
+                            profile={profile}
+                            settings={settings}
+                            topic={topic}
+                            editContent={modalState.editContent}
+                            setEditContent={(v) => setModalState((prev) => ({ ...prev, editContent: v }))}
+                            computedMaxChars={effectiveMaxChars}
+                            minChars={effectiveMinChars}
+                            hasPermission={hasPermission}
+                            PERMISSIONS={PERMISSIONS}
+                            category={category}
+                            onSave={handleUpdateScheduled(scheduledPost)}
+                            forumTimezone={forumTimezone}
+                            onCancel={handleCancelEdit}
+                            isSaving={draftSaving}
+                            lang={lang}
+                            t={t}
+                          />
+                        ) : null
+                      }
+                      lang={lang}
+                      t={t}
+                      showToast={showToast}
+                      getLiveAuthorStatus={getLiveAuthorStatus}
+                      getLiveAuthorSignature={getLiveAuthorSignature}
+                      isAuthorOnline={isAuthorOnline}
+                      getRoleBadge={getRoleBadge}
+                      onOpenDm={handleOpenDm}
+                      onOpenRepVote={handleOpenRepVote}
+                      onGrantEconomy={(post) => setEconomyGrantPost(post)}
+                      onGrantAward={(post) => setEconomyAwardPost(post)}
+                      onWidgetAction={handleWidgetAction}
+                      onToggleReaction={handleToggleReaction}
+                      enableReactions={reactionsEnabled}
+                    />
+                  ))}
+                <ForumPagination
+                  currentPage={Math.min(scheduledPage, Math.max(1, Math.ceil(myScheduled.length / 10)))}
+                  totalPages={Math.ceil(myScheduled.length / 10)}
+                  onPageChange={setScheduledPage}
+                />
+              </div>
+            )}
+          </section>
+        )}
+
         {myDraft && isOnLastPage && (
           <TopicPostCard
             post={myDraft}
@@ -2411,6 +2663,7 @@ export default function TopicPage() {
                   PERMISSIONS={PERMISSIONS}
                   category={category}
                   onSave={handleUpdateDraft}
+                  forumTimezone={forumTimezone}
                   onCancel={handleCancelEdit}
                   isSaving={draftSaving}
                   lang={lang}
@@ -2480,6 +2733,7 @@ export default function TopicPage() {
           lang={lang}
           t={t}
           placement={replyPlacement}
+          forumTimezone={forumTimezone}
           onResetToBottom={() => setReplyPlacement(prev => ({ ...prev, mode: 'bottom', targetPostId: null }))}
           onToggleCollapse={() => setReplyPlacement(prev => ({ ...prev, isCollapsed: !prev.isCollapsed }))}
         />,

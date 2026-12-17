@@ -119,7 +119,9 @@ const READ_PATHS = [
   ['reputation.go', /getPostVotersHandler/, ['postVisibleTo', 'hiddenTopicGate']],
   ['reputation.go', /getUserReputationLogsHandler/, ['hiddenTopicGate']],
   ['drafts.go', /upsertDraftHandler/, ['hiddenTopicGate']],
-  ['drafts.go', /publishDraftHandler/, ['hiddenTopicGate']],
+  // The publish transition is publishDraftRowTx since scheduled posts
+  // (manual handler + worker share it); the gate pins the core.
+  ['drafts.go', /publishDraftRowTx/, ['hiddenTopicGate']],
   ['subscriptions.go', /subscribeTopicHandler/, ['hiddenTopicGate']],
   ['subscriptions.go', /loadVisibleTopics/, ['hiddenTopicGate']],
   ['notifications.go', /markTopicReadHandler/, ['hiddenTopicGate']],

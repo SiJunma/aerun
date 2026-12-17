@@ -51,5 +51,12 @@ export const buildPostQuoteText = ({ post, topicId, authorName }) => {
 
   const cleanContent = stripQuotes(content);
   const safeAuthor = author.replace(/[\]\r\n=]/g, '');
+  // A scheduled post (or draft) has no published post id to link to: quoting
+  // it inserts the text under the author's name WITHOUT the #p<id> anchor,
+  // so the quote header renders as plain text instead of a broken link to a
+  // post that does not exist yet (concept §3).
+  if (post.is_scheduled || post.is_draft) {
+    return `[quote="${safeAuthor}"]\n${cleanContent}\n[/quote]\n`;
+  }
   return `[quote="#p${post.id},t${topicId},${safeAuthor}"]\n${cleanContent}\n[/quote]\n`;
 };

@@ -70,6 +70,9 @@ export const PERMISSIONS = {
   VIEW_FORUM: 'view_forum',
   POST_REPLY: 'post_reply',
   CREATE_TOPIC: 'create_topic',
+  // Delayed publication (scheduled posts). Player and above by default;
+  // the server worker re-checks it at publication time.
+  CREATE_SCHEDULED_POSTS: 'create_scheduled_posts',
 
   // Specific Features
   USE_REPUTATION: 'use_reputation',
@@ -186,6 +189,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.VIEW_FORUM]: { en: 'View Forum', ru: 'Просмотр форума' },
   [PERMISSIONS.POST_REPLY]: { en: 'Post Reply', ru: 'Отправка ответов' },
   [PERMISSIONS.CREATE_TOPIC]: { en: 'Create Topic', ru: 'Создание тем' },
+  [PERMISSIONS.CREATE_SCHEDULED_POSTS]: { en: 'Schedule Posts', ru: 'Отложенная публикация' },
   [PERMISSIONS.USE_REPUTATION]: { en: 'Use Reputation', ru: 'Использование репутации' },
   [PERMISSIONS.USE_REACTIONS]: { en: 'Use Post Reactions', ru: 'Реакции на посты' },
   [PERMISSIONS.EDIT_SELF_REPUTATION]: {
@@ -287,7 +291,8 @@ export const PERMISSION_GROUPS = [
     permissions: [
       PERMISSIONS.VIEW_FORUM,
       PERMISSIONS.POST_REPLY,
-      PERMISSIONS.CREATE_TOPIC
+      PERMISSIONS.CREATE_TOPIC,
+      PERMISSIONS.CREATE_SCHEDULED_POSTS
     ]
   },
   {
@@ -369,6 +374,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.VIEW_FORUM,
       PERMISSIONS.POST_REPLY,
       PERMISSIONS.CREATE_TOPIC,
+      PERMISSIONS.CREATE_SCHEDULED_POSTS,
       PERMISSIONS.USE_REPUTATION,
       PERMISSIONS.USE_REACTIONS,
       PERMISSIONS.EDIT_SELF_REPUTATION,
@@ -400,6 +406,7 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.VIEW_FORUM,
       PERMISSIONS.POST_REPLY,
       PERMISSIONS.CREATE_TOPIC,
+      PERMISSIONS.CREATE_SCHEDULED_POSTS,
       PERMISSIONS.EDIT_SELF_POST,
       PERMISSIONS.DELETE_SELF_POST,
       PERMISSIONS.EDIT_SELF_TOPIC,
@@ -499,6 +506,7 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.VIEW_FORUM,
     PERMISSIONS.POST_REPLY,
     PERMISSIONS.CREATE_TOPIC,
+    PERMISSIONS.CREATE_SCHEDULED_POSTS,
     PERMISSIONS.EDIT_SELF_POST,
     PERMISSIONS.DELETE_SELF_POST,
     PERMISSIONS.EDIT_SELF_TOPIC,
@@ -547,6 +555,7 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.VIEW_FORUM,
     PERMISSIONS.POST_REPLY,
     PERMISSIONS.CREATE_TOPIC,
+    PERMISSIONS.CREATE_SCHEDULED_POSTS,
     PERMISSIONS.EDIT_SELF_POST,
     PERMISSIONS.DELETE_SELF_POST,
     PERMISSIONS.EDIT_SELF_TOPIC,

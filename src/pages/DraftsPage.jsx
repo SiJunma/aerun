@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Copy, FilePen, Send, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, CalendarClock, Copy, FilePen, Send, Trash2 } from 'lucide-react';
 
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
@@ -10,7 +10,13 @@ import {
   listMyDrafts,
   deleteDraft,
   publishDraft,
+  listMyScheduledPosts,
+  updateScheduledPost,
+  deleteScheduledPost,
 } from '../api/forum';
+import ForumTabs from '../components/common/ForumTabs';
+import SchedulePostControls from '../components/topic/SchedulePostControls';
+import { formatScheduledLabel, scheduledReasonKey } from '../utils/scheduled';
 import ForumSpinner from '../components/common/ForumSpinner';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
@@ -40,8 +46,18 @@ const DraftsPage = () => {
   const { showToast } = useToast();
   const { setPageTitle } = usePageTitle();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [drafts, setDrafts] = useState([]);
+  const [scheduled, setScheduled] = useState([]);
+  const [canSchedule, setCanSchedule] = useState(false);
+  const [forumTimezone, setForumTimezone] = useState('UTC');
+  // ?tab=scheduled deep-links the Scheduled tab (the failure
+  // notification's landing); the tab's own visibility rule below still
+  // decides whether it may show at all.
+  const [activeTab, setActiveTab] = useState(
+    () => (searchParams.get('tab') === 'scheduled' ? 'scheduled' : 'drafts')
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
@@ -59,7 +75,14 @@ const DraftsPage = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      setDrafts(await listMyDrafts());
+      const [draftRows, scheduledFeed] = await Promise.all([
+        listMyDrafts(),
+        listMyScheduledPosts(),
+      ]);
+      setDrafts(draftRows);
+      setScheduled(scheduledFeed.items);
+      setCanSchedule(scheduledFeed.canSchedule);
+      setForumTimezone(scheduledFeed.forumTimezone);
     } catch (err) {
       console.error('[DraftsPage] load error:', err);
       // A swallowed failure would render "No drafts yet" — the page would claim
@@ -73,6 +96,7 @@ const DraftsPage = () => {
   useEffect(() => {
     if (!user?.uid) {
       setDrafts([]);
+      setScheduled([]);
       setLoading(false);
       return;
     }
@@ -118,6 +142,12 @@ const DraftsPage = () => {
     setDeleting(null);
     setBusyId(id);
     try {
+      if (deleting.is_scheduled) {
+        await deleteScheduledPost(id);
+        setScheduled(prev => prev.filter(d => d.id !== id));
+        showToast(t('scheduled.deleted_toast', 'Отложенный пост удалён'), 'success');
+        return;
+      }
       await deleteDraft(id);
       // Removed locally rather than re-read: the server's copy is gone, and
       // re-fetching would only confirm what the delete already established.
@@ -261,6 +291,12 @@ const renderDraftCard = (draft, isOrphan) => {
                   {categoryName(draft.category_id)}
                 </span>
               )}
+              {draft.topic_locked && (
+                <span className="drafts-row__warning">{t('scheduled.locked_warning')}</span>
+              )}
+              {draft.topic_limit_reached && (
+                <span className="drafts-row__warning">{t('scheduled.limit_warning')}</span>
+              )}
               <Timestamp className="drafts-row__date" date={draft.updated_at || draft.created_at} />
             </div>
           </div>
@@ -271,6 +307,117 @@ const renderDraftCard = (draft, isOrphan) => {
         <div className="drafts-row__preview">{renderPreview(draft)}</div>
 
         {renderActions('drafts-row__actions--footer')}
+      </article>
+    );
+  };
+
+  const handleReschedule = async (post, publishAt) => {
+    // Removing the chosen time (the plate's ✕) unschedules the post back
+    // to a plain draft — the same verb the topic editor offers. It can
+    // bounce when the topic already holds a draft; the server's conflict
+    // surfaces as a toast and the list re-reads.
+    setBusyId(post.id);
+    try {
+      const { post: saved, unscheduled } = await updateScheduledPost(post.id, { publishAt });
+      if (unscheduled) {
+        setScheduled(prev => prev.filter(d => d.id !== post.id));
+        loadDrafts();
+      } else {
+        setScheduled(prev => prev
+          .map(d => (d.id === post.id ? { ...d, ...saved } : d))
+          .sort((a, b) => String(a.publish_at).localeCompare(String(b.publish_at))));
+      }
+      showToast(t('scheduled.updated_toast'), 'success');
+    } catch (err) {
+      console.error('[DraftsPage] reschedule error:', err);
+      showToast(err?.message || t('common.error', 'Ошибка'), 'danger');
+      loadDrafts();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const renderScheduledCard = (post) => {
+    const busy = busyId === post.id;
+    const flagged = post.scheduled_status === 'stale' || post.scheduled_status === 'failed';
+    return (
+      <article key={post.id} className="drafts-row drafts-row--scheduled">
+        <div className="drafts-row__head">
+          <div className="drafts-row__main">
+            {post.orphan ? (
+              <span className="drafts-row__orphan">{t('scheduled.orphan_badge')}</span>
+            ) : (
+              <Link
+                to={`/topic/${post.topic_id}?scheduled=1&goLast=1`}
+                className="drafts-row__title"
+              >
+                {post.topic_title || '...'}
+              </Link>
+            )}
+            <div className="drafts-row__meta">
+              <span className="drafts-row__scheduled-label">
+                <CalendarClock size={14} aria-hidden="true" />
+                {t('scheduled.scheduled_for', { date: formatScheduledLabel(post.publish_at, forumTimezone) })}
+              </span>
+              {flagged && (
+                <span className="drafts-row__warning" role="alert">
+                  {post.scheduled_status === 'stale' ? t('scheduled.stale_badge') : t('scheduled.failed_badge')}
+                  {post.scheduled_error ? `: ${t(scheduledReasonKey(post.scheduled_error))}` : ''}
+                </span>
+              )}
+              {post.topic_locked && (
+                <span className="drafts-row__warning">{t('scheduled.locked_warning')}</span>
+              )}
+              {post.topic_limit_reached && (
+                <span className="drafts-row__warning">{t('scheduled.limit_warning')}</span>
+              )}
+              {post.category_id && (
+                <span className="drafts-row__category">{categoryName(post.category_id)}</span>
+              )}
+            </div>
+          </div>
+          <div className="drafts-row__actions drafts-row__actions--head">
+            {post.orphan ? (
+              <button
+                type="button"
+                className="ui-btn drafts-row__action"
+                onClick={() => handleCopyText(post)}
+              >
+                <span className="drafts-row__action-icon" aria-hidden="true"><Copy size={14} /></span>
+                {t('drafts.copy', 'Скопировать текст')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ui-btn drafts-row__action"
+                onClick={() => navigate(`/topic/${post.topic_id}?scheduled=1&goLast=1`)}
+                disabled={busy}
+              >
+                <span className="drafts-row__action-icon" aria-hidden="true"><FilePen size={14} /></span>
+                {t('drafts.edit', 'Редактировать')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ui-btn drafts-row__action"
+              onClick={() => setDeleting(post)}
+              disabled={busy}
+            >
+              <span className="drafts-row__action-icon" aria-hidden="true"><Trash2 size={14} /></span>
+              {t('common.delete', 'Удалить')}
+            </button>
+          </div>
+        </div>
+        <div className="drafts-row__preview">{renderPreview(post)}</div>
+        {canSchedule && !post.orphan && (
+          <SchedulePostControls
+            value={post.publish_at}
+            onChange={(publishAt) => handleReschedule(post, publishAt)}
+            forumTimezone={forumTimezone}
+            t={t}
+            disabled={busy}
+          />
+        )}
       </article>
     );
   };
@@ -306,6 +453,21 @@ return (
         </p>
       </header>
 
+      {/* Scheduled tab (concept §1/§4): visible with the permission OR
+          while at least one scheduled post exists — a revoked author keeps
+          custody of their posts; the tab hides once the list is empty. */}
+      <ForumTabs
+        tabs={[
+          { id: 'drafts', label: t('scheduled.tab_drafts'), badge: drafts.length },
+          ...(canSchedule || scheduled.length > 0
+            ? [{ id: 'scheduled', label: t('scheduled.tab'), badge: scheduled.length }]
+            : []),
+        ]}
+        activeId={activeTab === 'scheduled' && (canSchedule || scheduled.length > 0) ? 'scheduled' : 'drafts'}
+        onChange={setActiveTab}
+        className="drafts-page__tabs"
+      />
+
       {loadError ? (
         // `error`, not `message`: the card renders its own copy from the status
         // code and only shows the technical block when it is handed the error
@@ -315,6 +477,28 @@ return (
         <section className="drafts-loading">
           <ForumSpinner variant="block" labelKey="common.loading" />
         </section>
+      ) : activeTab === 'scheduled' && (canSchedule || scheduled.length > 0) ? (
+        scheduled.length === 0 ? (
+          <ForumEmptyState
+            className="drafts-empty"
+            icon={CalendarClock}
+            title={t('scheduled.empty_title')}
+            description={t('scheduled.empty_desc')}
+          />
+        ) : (
+          <>
+            {!canSchedule && (
+              <div className="ui-notice ui-notice--warning drafts-page__revoked-banner" role="alert">
+                {t('scheduled.revoked_banner')}
+              </div>
+            )}
+            <section className="drafts-section">
+              <div className="drafts-section__list">
+                {scheduled.map(post => renderScheduledCard(post))}
+              </div>
+            </section>
+          </>
+        )
       ) : drafts.length === 0 ? (
         <ForumEmptyState
           className="drafts-empty"
@@ -339,8 +523,8 @@ return (
         show={!!deleting}
         onHide={() => setDeleting(null)}
         onConfirm={handleDelete}
-        title={t('drafts.delete_title', 'Удалить этот драфт?')}
-        message={t('drafts.delete_message', 'Сохранённый текст будет удалён. Отменить это нельзя.')}
+        title={deleting?.is_scheduled ? t('scheduled.delete_title') : t('drafts.delete_title', 'Удалить этот драфт?')}
+        message={deleting?.is_scheduled ? t('scheduled.delete_message') : t('drafts.delete_message', 'Сохранённый текст будет удалён. Отменить это нельзя.')}
         confirmText={t('common.delete', 'Удалить')}
       />
     </main>

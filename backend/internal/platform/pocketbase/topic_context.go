@@ -39,10 +39,11 @@ package pocketbase
 // page, so a guest gets 200 with the empty shape: no draft, not subscribed,
 // no votes. The facts are simply empty for a caller who has none.
 //
-// Field contract (pinned by TestTopicContext*): topic_id, draft, subscribed,
-// votes, request_id — and nothing else.
+// Field contract (pinned by TestTopicContext*): topic_id, draft, scheduled,
+// subscribed, votes, forum_timezone, request_id — and nothing else.
 import (
 	"net/http"
+	"sort"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -83,11 +84,13 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 	// for a caller who is signed out.
 	if e.Auth == nil || e.Auth.Collection().Name != usersCollectionName {
 		return e.JSON(http.StatusOK, map[string]any{
-			"topic_id":   topic.Id,
-			"draft":      nil,
-			"subscribed": false,
-			"votes":      []map[string]any{},
-			"request_id": requestIDFrom(e),
+			"topic_id":       topic.Id,
+			"draft":          nil,
+			"scheduled":      []map[string]any{},
+			"subscribed":     false,
+			"votes":          []map[string]any{},
+			"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+			"request_id":     requestIDFrom(e),
 		})
 	}
 	userID := e.Auth.Id
@@ -96,7 +99,7 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 	var draft any
 	if rec, _ := e.App.FindFirstRecordByFilter(
 		postsCollectionName,
-		"topic_id = {:topic} && author_id = {:author} && is_draft = true",
+		"topic_id = {:topic} && author_id = {:author} && is_draft = true && (publish_at = '' || publish_at = null)",
 		dbx.Params{"topic": topic.Id, "author": userID},
 	); rec != nil {
 		draft = draftPayload(e.App, rec, readerFromAccess(acc, true))
@@ -137,11 +140,37 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 		})
 	}
 
+	// The caller's scheduled posts in this topic (topic-page spoiler),
+	// soonest first. Author-scoped; empty for everyone else by construction.
+	scheduled := []map[string]any{}
+	if recs, err := e.App.FindAllRecords(
+		postsCollectionName,
+		dbx.HashExp{"author_id": userID, "topic_id": topic.Id, "is_draft": true},
+	); err == nil {
+		for _, rec := range recs {
+			if isScheduledPost(rec) {
+				scheduled = append(scheduled, scheduledPayload(e.App, rec, readerFromAccess(acc, true)))
+			}
+		}
+		sort.Slice(scheduled, func(i, j int) bool {
+			a, _ := scheduled[i]["publish_at"].(string)
+			b, _ := scheduled[j]["publish_at"].(string)
+			if a != b {
+				return a < b
+			}
+			ai, _ := scheduled[i]["id"].(string)
+			bj, _ := scheduled[j]["id"].(string)
+			return ai < bj
+		})
+	}
+
 	return e.JSON(http.StatusOK, map[string]any{
-		"topic_id":   topic.Id,
-		"draft":      draft,
-		"subscribed": subscribed,
-		"votes":      votes,
-		"request_id": requestIDFrom(e),
+		"topic_id":       topic.Id,
+		"draft":          draft,
+		"scheduled":      scheduled,
+		"subscribed":     subscribed,
+		"votes":          votes,
+		"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+		"request_id":     requestIDFrom(e),
 	})
 }

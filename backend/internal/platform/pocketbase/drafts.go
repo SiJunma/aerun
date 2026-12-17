@@ -225,7 +225,7 @@ func upsertDraftHandler(e *core.RequestEvent) error {
 
 		existing, _ := txApp.FindFirstRecordByFilter(
 			postsCollectionName,
-			"topic_id = {:topic} && author_id = {:author} && is_draft = true",
+			"topic_id = {:topic} && author_id = {:author} && is_draft = true && (publish_at = '' || publish_at = null)",
 			dbx.Params{"topic": topicID, "author": e.Auth.Id},
 		)
 
@@ -323,7 +323,7 @@ func getDraftHandler(e *core.RequestEvent) error {
 	topicID := e.Request.PathValue("id")
 	post, _ := e.App.FindFirstRecordByFilter(
 		postsCollectionName,
-		"topic_id = {:topic} && author_id = {:author} && is_draft = true",
+		"topic_id = {:topic} && author_id = {:author} && is_draft = true && (publish_at = '' || publish_at = null)",
 		dbx.Params{"topic": topicID, "author": e.Auth.Id},
 	)
 	var payload any
@@ -347,6 +347,16 @@ func listMyDraftsHandler(e *core.RequestEvent) error {
 		postsCollectionName,
 		dbx.HashExp{"author_id": e.Auth.Id, "is_draft": true},
 	)
+	// Scheduled posts share is_draft=true (see scheduled_posts.go) but are
+	// not drafts: they live in their own tab/feed and must never surface
+	// here, or the one-draft-per-topic contract reads as broken.
+	plain := records[:0]
+	for _, r := range records {
+		if !isScheduledPost(r) {
+			plain = append(plain, r)
+		}
+	}
+	records = plain
 	if err != nil {
 		return internalError("failed to query drafts", err)
 	}
@@ -357,13 +367,27 @@ func listMyDraftsHandler(e *core.RequestEvent) error {
 
 	type item = draftItem
 	items := make([]item, 0, len(records))
+	acc := AccessFrom(e)
+	limit := effectiveMaxPostsPerTopic(e.App)
+	limitCache := map[string]bool{}
 	for _, r := range records {
 		it := item{payload: draftPayloadWithFields(r, authorFields), orphan: true, updated: r.GetDateTime("updated").String()}
 		topic, err := e.App.FindRecordById(topicsCollectionName, r.GetString("topic_id"))
-		if err == nil && topic != nil {
+		if err == nil && topic != nil && topicVisibleToAuthor(e.App, acc, e.Auth.Id, topic) {
 			it.orphan = false
 			it.payload["topic_title"] = topic.GetString("title")
 			it.payload["category_id"] = topic.GetString("category_id")
+			// Locked/limit warnings, shared with the scheduled feed: the
+			// author learns the publish would bounce BEFORE clicking it.
+			it.payload["topic_locked"] = topic.GetBool("locked")
+			reached, cached := limitCache[topic.Id]
+			if !cached {
+				if n, cerr := countPublishedPosts(e.App, topic.Id); cerr == nil {
+					reached = n >= limit
+				}
+				limitCache[topic.Id] = reached
+			}
+			it.payload["topic_limit_reached"] = reached
 		}
 		items = append(items, it)
 	}
@@ -437,7 +461,7 @@ func deleteDraftHandler(e *core.RequestEvent) error {
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		post, err := txApp.FindRecordById(postsCollectionName, id)
-		if err != nil || post == nil || !post.GetBool("is_draft") {
+		if err != nil || post == nil || !post.GetBool("is_draft") || isScheduledPost(post) {
 			return 0, nil, notFoundError("draft not found")
 		}
 		if post.GetString("author_id") != e.Auth.Id {
@@ -458,6 +482,214 @@ func deleteDraftHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// publishDraftRowTx is the ONE draft->post transition, shared by the manual
+// publish command and the scheduled-posts worker: gates (hidden topic,
+// category write right, posting restriction, content bounds, mask ban, lock,
+// topic limit), the premoderation decision, economy widget activation, the
+// dice throw, counters/projection, subscriber+mention notifications, economy
+// accrual events and the realtime topic signal. A scheduled post publishing
+// through here is indistinguishable from the author pressing Publish at that
+// moment — that identity is the feature's core contract, so the worker must
+// never grow a second publish path.
+//
+// acc/authorID describe the AUTHOR (the worker resolves them from the users
+// row via accessForUser; there is no request). Returns the topic and whether
+// the post was born pending (premoderation).
+func publishDraftRowTx(txApp core.App, acc AccessContext, authorID string, post *core.Record) (*core.Record, bool, error) {
+	topicID := post.GetString("topic_id")
+	topic, err := txApp.FindRecordById(topicsCollectionName, topicID)
+	if err != nil || topic == nil {
+		return nil, false, conflictError("draft is orphaned: its topic no longer exists")
+	}
+
+	// PREMODERATION (§1/§6): publishing into a hidden topic is the same
+	// write as a fresh reply — author/staff only, "not found" otherwise.
+	// Without this, a draft saved before the topic hid (or by the hidden
+	// topic's author, then handed to a second account through some other
+	// path) would publish straight into the queue's blind spot.
+	if !hiddenTopicGate(txApp, acc, authorID, topic) {
+		return nil, false, notFoundError("topic not found")
+	}
+	// The unverified-write-rights architecture (plan PLAN_UNVERIFIED_WRITE_RIGHTS_2026-10-21):
+	// publishing a draft is a write into the topic's category, so the same
+	// categoryWriteAllowed gate applies. A draft saved in a guest zone may not
+	// be promoted into a closed category.
+	allowed, err := categoryWriteAllowed(txApp, acc, topic.GetString("category_id"), auth.PermPostReply)
+	if err != nil {
+		return nil, false, internalError("failed to resolve category permission", err)
+	}
+	if !allowed {
+		return nil, false, forbiddenError("you cannot write in this category")
+	}
+	if !canPostInTopic(acc, topic, authorID) {
+		return nil, false, forbiddenError("posting in this topic is restricted")
+	}
+	if err := validateTopicReplyBounds(txApp, acc, topic, post.GetString("content")); err != nil {
+		return nil, false, err
+	}
+	if topic.GetBool("forbid_mask_posts") && post.GetString("author_character_id") != "" {
+		return nil, false, forbiddenError("mask posts are forbidden in this topic")
+	}
+	// Same rule as createPostHandler: `close_topics` bypasses the lock, and
+	if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
+		return nil, false, conflictError("topic is locked")
+	}
+
+	// The same settings-backed limit as createPostHandler, and the same
+	// asymmetry: `close_topics` got past the lock above, but the post cap is
+	// not bypassable. A draft saved before a limit was lowered cannot be
+	// published into a topic that is already full.
+	limit := effectiveMaxPostsPerTopic(txApp)
+	existing, err := countPublishedPosts(txApp, topicID)
+	if err != nil {
+		return nil, false, internalError("failed to count topic posts", err)
+	}
+	if existing >= limit {
+		return nil, false, conflictError("topic has reached the maximum post limit")
+	}
+
+	// PREMODERATION (§1/§2): publishing checks the same trigger as a
+	// fresh reply — with the master toggle on, a draft in a premoderated
+	// topic/category is born pending and moves nothing here; approval
+	// (approvePostTx) owes the counters, projection and notifications.
+	pending := requiresApproval(txApp, topic) && !premodexempt(acc)
+	if pending {
+		post.Set("moderation_state", moderationPending)
+	} else {
+		post.Set("moderation_state", moderationApproved)
+	}
+	// A rejected post returned as a draft carries its return receipt
+	// (moderation_reason/moderated_by/moderated_at). Publishing starts
+	// the post's life over: the receipt must not ride into the queue
+	// (a resubmitted pending row would show an old rejection reason) or
+	// into the published header.
+	post.Set("moderation_reason", "")
+	post.Set("moderated_by", "")
+	post.Set("moderated_at", types.DateTime{})
+	post.Set("is_draft", false)
+	// A scheduled row publishing through here sheds its schedule in the same
+	// save that makes it a post: publish_at/scheduled_* describe an
+	// unpublished row only, and a published post still carrying them would
+	// read as scheduled to every payload that checks.
+	post.Set("publish_at", types.DateTime{})
+	post.Set("scheduled_status", "")
+	post.Set("scheduled_error", "")
+	// Economy widget activation (§5): the draft's stored spec becomes
+	// a live widget IN THIS transaction — an offer places its hold
+	// here, so a failed publish leaves no money reserved ("публикация
+	// упала — транзакций нет"). The spec column is cleared after a
+	// successful activation so a re-publish can never double-spend it.
+	// PREMODERATION SEAM: a post born pending keeps its spec on the row.
+	// approvePostTx activates it (once, guarded by the cleared column);
+	// rejectPostTx clears it without ever placing a hold.
+	if !pending {
+		if spec, derr := decodeWidgetSpec(post.Get("economy_widget_spec")); derr == nil && spec != nil {
+			if _, err := activateWidgetSpec(txApp, loadEconomySettings(txApp), post, spec, authorID); err != nil {
+				return nil, false, err
+			}
+			post.Set("economy_widget_spec", nil)
+		}
+	}
+	// THE THROW FREEZES HERE. A draft stores its dice tags RAW
+	// ([dice=N type=T]) for as long as it is editable — the throw happens
+	// at publication, server-side, exactly once. Promoting the row
+	// verbatim without this pass would publish a post whose
+	// [dice=...] tags render as "pending" forever.
+	if content := post.GetString("content"); forum.HasDiceTags(content) {
+		if !loadForumSettings(txApp).EnableDice {
+			return nil, false, forbiddenError("dice rolls are disabled on this forum")
+		}
+		if !topic.GetBool("forbid_dice") {
+			if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
+				return nil, false, err
+			}
+			rolledContent, freshRolls := forum.RollDraftDice(content)
+			storedRolls, err := decodeRolls(post.Get("rolls"))
+			if err != nil {
+				storedRolls = map[string]any{}
+			}
+			mergedRolls := map[string]any{}
+			for rollID, rollEntry := range storedRolls {
+				mergedRolls[rollID] = rollEntry
+			}
+			for rollID, rollEntry := range freshRolls {
+				mergedRolls[rollID] = rollEntry
+			}
+			if rolledContent == "" {
+				return nil, false, internalError("dice generation failed", fmt.Errorf("entropy source failed"))
+			}
+			post.Set("content", rolledContent)
+			if err := writeRolls(post, rolledContent, mergedRolls); err != nil {
+				return nil, false, validationError(err.Error())
+			}
+		}
+	}
+	// The mask lives on the draft row, so publishing keeps the identity the
+	// text was written under. It is NOT re-read from the profile here: the
+	// author may have switched masks since saving, and a post that silently
+	// changed its author identity on publication is exactly the bug that made
+	// "publish my draft" drop the mask. setLastPostProjection below copies
+	// the mask from the post row, so no local copy is needed here.
+	// Published post must stamped with the publication moment, not the draft's
+	// original creation time. `created` is an AutodateField(onCreate: true), so
+	// a plain Set is overwritten on save — SetRaw is the only way to make it
+	// survive.
+	now := types.NowDateTime()
+	post.SetRaw("created", now)
+	if err := txApp.Save(post); err != nil {
+		return nil, false, internalError("failed to publish draft", err)
+	}
+
+	// SEARCH INDEX (same transaction): a draft published approved
+	// enters posts_fts here; born pending, approval indexes it later.
+	if err := ftsIndexPost(txApp, post, topic); err != nil {
+		return nil, false, err
+	}
+
+	if !pending {
+		topic.Set("posts_count", topic.GetInt("posts_count")+1)
+		// Same denormalisation createPostHandler writes, through the same
+		// single writer: a topic list row renders "who spoke last" without
+		// loading the post, so leaving this out made the published mask show
+		// in the topic but not in the list.
+		setLastPostProjection(topic, post)
+		if err := txApp.Save(topic); err != nil {
+			return nil, false, internalError("failed to update topic projection", err)
+		}
+
+		// A published draft IS a post, so it notifies like one. Omitting this would
+		// make the drafts feature a way to post without anybody being told.
+		// A PENDING publication notifies nobody (§2) — approval does.
+		dispatchPostNotifications(txApp, authorID, post, topic.GetString("title"))
+
+		// Publishing turns a draft into a real post, so the author's post count
+		// moves now — the draft was deliberately not counted before this.
+		// An excluded draft never counted, so publishing it moves no game
+		// counter.
+		if err := adjustUserPostCount(txApp, authorID, 1); err != nil {
+			return nil, false, err
+		}
+		if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
+			if err := adjustUserGamePostCount(txApp, authorID, 1); err != nil {
+				return nil, false, err
+			}
+		}
+		// Economy automation (§8): a published draft IS a post — same
+		// metrics + outbox events as a direct reply. Inside the
+		// !pending guard: a pending publication enqueues nothing,
+		// approval owes the side effects (economy×premoderation seam).
+		enqueuePostCreatedSideEffects(txApp, post, topic, authorID)
+
+		// The nudge for the topic itself, in the same transaction as the
+		// publication — the same call createPostHandler makes. Without it a
+		// draft published into a topic never wakes the main page or the
+		// readers in the topic: their only source of news is the poll that
+		// runs while the stream is dead, and a healthy stream never polls.
+		publishTopicSignal(txApp, topic)
+	}
+	return topic, pending, nil
+}
+
 // publishDraftHandler atomically turns a draft into a real post: clears
 // is_draft and advances the topic projections in one transaction. An orphan
 // draft can never be published.
@@ -470,197 +702,16 @@ func publishDraftHandler(e *core.RequestEvent) error {
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		post, err := txApp.FindRecordById(postsCollectionName, id)
-		if err != nil || post == nil || !post.GetBool("is_draft") {
+		if err != nil || post == nil || !post.GetBool("is_draft") || isScheduledPost(post) {
 			return 0, nil, notFoundError("draft not found")
 		}
 		if post.GetString("author_id") != e.Auth.Id {
 			return 0, nil, forbiddenError("only the author may publish a draft")
 		}
 
-		topicID := post.GetString("topic_id")
-		topic, err := txApp.FindRecordById(topicsCollectionName, topicID)
-		if err != nil || topic == nil {
-			return 0, nil, conflictError("draft is orphaned: its topic no longer exists")
-		}
 		acc := AccessFrom(e)
-
-		// PREMODERATION (§1/§6): publishing into a hidden topic is the same
-		// write as a fresh reply — author/staff only, "not found" otherwise.
-		// Without this, a draft saved before the topic hid (or by the hidden
-		// topic's author, then handed to a second account through some other
-		// path) would publish straight into the queue's blind spot.
-		if !hiddenTopicGate(txApp, acc, e.Auth.Id, topic) {
-			return 0, nil, notFoundError("topic not found")
-		}
-		// The unverified-write-rights architecture (plan PLAN_UNVERIFIED_WRITE_RIGHTS_2026-10-21):
-		// publishing a draft is a write into the topic's category, so the same
-		// categoryWriteAllowed gate applies. A draft saved in a guest zone may not
-		// be promoted into a closed category.
-		allowed, err := categoryWriteAllowed(txApp, acc, topic.GetString("category_id"), auth.PermPostReply)
-		if err != nil {
-			return 0, nil, internalError("failed to resolve category permission", err)
-		}
-		if !allowed {
-			return 0, nil, forbiddenError("you cannot write in this category")
-		}
-		if !canPostInTopic(acc, topic, e.Auth.Id) {
-			return 0, nil, forbiddenError("posting in this topic is restricted")
-		}
-		if err := validateTopicReplyBounds(txApp, acc, topic, post.GetString("content")); err != nil {
+		if _, _, err := publishDraftRowTx(txApp, acc, e.Auth.Id, post); err != nil {
 			return 0, nil, err
-		}
-		if topic.GetBool("forbid_mask_posts") && post.GetString("author_character_id") != "" {
-			return 0, nil, forbiddenError("mask posts are forbidden in this topic")
-		}
-		// Same rule as createPostHandler: `close_topics` bypasses the lock, and
-		if topic.GetBool("locked") && !auth.Has(acc.Permissions, auth.PermCloseTopics) {
-			return 0, nil, conflictError("topic is locked")
-		}
-
-		// The same settings-backed limit as createPostHandler, and the same
-		// asymmetry: `close_topics` got past the lock above, but the post cap is
-		// not bypassable. A draft saved before a limit was lowered cannot be
-		// published into a topic that is already full.
-		limit := effectiveMaxPostsPerTopic(txApp)
-		existing, err := countPublishedPosts(txApp, topicID)
-		if err != nil {
-			return 0, nil, internalError("failed to count topic posts", err)
-		}
-		if existing >= limit {
-			return 0, nil, conflictError("topic has reached the maximum post limit")
-		}
-
-		// PREMODERATION (§1/§2): publishing checks the same trigger as a
-		// fresh reply — with the master toggle on, a draft in a premoderated
-		// topic/category is born pending and moves nothing here; approval
-		// (approvePostTx) owes the counters, projection and notifications.
-		pending := requiresApproval(txApp, topic) && !premodexempt(acc)
-		if pending {
-			post.Set("moderation_state", moderationPending)
-		} else {
-			post.Set("moderation_state", moderationApproved)
-		}
-		// A rejected post returned as a draft carries its return receipt
-		// (moderation_reason/moderated_by/moderated_at). Publishing starts
-		// the post's life over: the receipt must not ride into the queue
-		// (a resubmitted pending row would show an old rejection reason) or
-		// into the published header.
-		post.Set("moderation_reason", "")
-		post.Set("moderated_by", "")
-		post.Set("moderated_at", types.DateTime{})
-		post.Set("is_draft", false)
-		// Economy widget activation (§5): the draft's stored spec becomes
-		// a live widget IN THIS transaction — an offer places its hold
-		// here, so a failed publish leaves no money reserved ("публикация
-		// упала — транзакций нет"). The spec column is cleared after a
-		// successful activation so a re-publish can never double-spend it.
-		// PREMODERATION SEAM: a post born pending keeps its spec on the row.
-		// approvePostTx activates it (once, guarded by the cleared column);
-		// rejectPostTx clears it without ever placing a hold.
-		if !pending {
-			if spec, derr := decodeWidgetSpec(post.Get("economy_widget_spec")); derr == nil && spec != nil {
-				if _, err := activateWidgetSpec(txApp, loadEconomySettings(txApp), post, spec, e.Auth.Id); err != nil {
-					return 0, nil, err
-				}
-				post.Set("economy_widget_spec", nil)
-			}
-		}
-		// THE THROW FREEZES HERE. A draft stores its dice tags RAW
-		// ([dice=N type=T]) for as long as it is editable — the throw happens
-		// at publication, server-side, exactly once. Promoting the row
-		// verbatim without this pass would publish a post whose
-		// [dice=...] tags render as "pending" forever.
-		if content := post.GetString("content"); forum.HasDiceTags(content) {
-			if !loadForumSettings(txApp).EnableDice {
-				return 0, nil, forbiddenError("dice rolls are disabled on this forum")
-			}
-			if !topic.GetBool("forbid_dice") {
-				if err := ensureForumDiceAllowed(txApp, acc, topic.GetString("category_id"), content); err != nil {
-					return 0, nil, err
-				}
-				rolledContent, freshRolls := forum.RollDraftDice(content)
-				storedRolls, err := decodeRolls(post.Get("rolls"))
-				if err != nil {
-					storedRolls = map[string]any{}
-				}
-				mergedRolls := map[string]any{}
-				for rollID, rollEntry := range storedRolls {
-					mergedRolls[rollID] = rollEntry
-				}
-				for rollID, rollEntry := range freshRolls {
-					mergedRolls[rollID] = rollEntry
-				}
-				if rolledContent == "" {
-					return 0, nil, internalError("dice generation failed", fmt.Errorf("entropy source failed"))
-				}
-				post.Set("content", rolledContent)
-				if err := writeRolls(post, rolledContent, mergedRolls); err != nil {
-					return 0, nil, validationError(err.Error())
-				}
-			}
-		}
-		// The mask lives on the draft row, so publishing keeps the identity the
-		// text was written under. It is NOT re-read from the profile here: the
-		// author may have switched masks since saving, and a post that silently
-		// changed its author identity on publication is exactly the bug that made
-		// "publish my draft" drop the mask. setLastPostProjection below copies
-		// the mask from the post row, so no local copy is needed here.
-		// Published post must stamped with the publication moment, not the draft's
-		// original creation time. `created` is an AutodateField(onCreate: true), so
-		// a plain Set is overwritten on save — SetRaw is the only way to make it
-		// survive.
-		now := types.NowDateTime()
-		post.SetRaw("created", now)
-		if err := txApp.Save(post); err != nil {
-			return 0, nil, internalError("failed to publish draft", err)
-		}
-
-		// SEARCH INDEX (same transaction): a draft published approved
-		// enters posts_fts here; born pending, approval indexes it later.
-		if err := ftsIndexPost(txApp, post, topic); err != nil {
-			return 0, nil, err
-		}
-
-		if !pending {
-			topic.Set("posts_count", topic.GetInt("posts_count")+1)
-			// Same denormalisation createPostHandler writes, through the same
-			// single writer: a topic list row renders "who spoke last" without
-			// loading the post, so leaving this out made the published mask show
-			// in the topic but not in the list.
-			setLastPostProjection(topic, post)
-			if err := txApp.Save(topic); err != nil {
-				return 0, nil, internalError("failed to update topic projection", err)
-			}
-
-			// A published draft IS a post, so it notifies like one. Omitting this would
-			// make the drafts feature a way to post without anybody being told.
-			// A PENDING publication notifies nobody (§2) — approval does.
-			dispatchPostNotifications(txApp, e.Auth.Id, post, topic.GetString("title"))
-
-			// Publishing turns a draft into a real post, so the author's post count
-			// moves now — the draft was deliberately not counted before this.
-			// An excluded draft never counted, so publishing it moves no game
-			// counter.
-			if err := adjustUserPostCount(txApp, e.Auth.Id, 1); err != nil {
-				return 0, nil, err
-			}
-			if topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count") {
-				if err := adjustUserGamePostCount(txApp, e.Auth.Id, 1); err != nil {
-					return 0, nil, err
-				}
-			}
-			// Economy automation (§8): a published draft IS a post — same
-			// metrics + outbox events as a direct reply. Inside the
-			// !pending guard: a pending publication enqueues nothing,
-			// approval owes the side effects (economy×premoderation seam).
-			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
-
-			// The nudge for the topic itself, in the same transaction as the
-			// publication — the same call createPostHandler makes. Without it a
-			// draft published into a topic never wakes the main page or the
-			// readers in the topic: their only source of news is the poll that
-			// runs while the stream is dead, and a healthy stream never polls.
-			publishTopicSignal(txApp, topic)
 		}
 
 		// The published post rides back DECORATED, exactly like a createPost

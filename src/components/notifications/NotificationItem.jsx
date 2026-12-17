@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CheckCheck, Clock, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, X } from 'lucide-react';
+import { Bell, CalendarClock, CalendarX, CheckCheck, Clock, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, X } from 'lucide-react';
+import { scheduledReasonKey } from '../../utils/scheduled';
 import { TooltipTrigger } from '../common/Tooltip';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import Timestamp from '../common/Timestamp';
@@ -48,6 +49,14 @@ const TYPE_META = {
   post_hide_addressed: {
     icon: <EyeOff size={18} />,
     labelKey: 'notifications.types.post_hide_addressed'
+  },
+  scheduled_post_published: {
+    icon: <CalendarClock size={18} />,
+    labelKey: 'notifications.types.scheduled_post_published'
+  },
+  scheduled_post_failed: {
+    icon: <CalendarX size={18} />,
+    labelKey: 'notifications.types.scheduled_post_failed'
   }
 };
 
@@ -99,6 +108,8 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
         : { to: `/profile/${currentUserId}`, label: t('notifications.view_profile') };
     }
     if (n.type === 'post_reaction') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
+    if (n.type === 'scheduled_post_published') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
+    if (n.type === 'scheduled_post_failed') return { to: '/drafts?tab=scheduled', label: t('notifications.view_scheduled') };
     return null;
   })();
 
@@ -120,7 +131,7 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
   ).trim();
   const isGroupedReaction = n.type === 'post_reaction'
     && Array.isArray(payload?.reactions) && payload.reactions.length > 1;
-  const sender = n.sender && senderName && n.type !== 'new_registration' && !isGroupedReaction
+  const sender = n.sender && senderName && n.type !== 'new_registration' && n.type !== 'scheduled_post_published' && n.type !== 'scheduled_post_failed' && !isGroupedReaction
     ? n.sender
     : null;
 
@@ -321,6 +332,18 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
                     {payload.admin_message}
                   </div>
                 )}
+              </div>
+            )}
+            {(n.type === 'scheduled_post_published' || n.type === 'scheduled_post_failed') && payload && (
+              <div>
+                <div className="notification-item__text">
+                  {n.type === 'scheduled_post_published'
+                    ? t(payload.pending ? 'notifications.scheduled_pending_text' : 'notifications.scheduled_published_text', { topic: payload.topic_title || '' })
+                    : t('notifications.scheduled_failed_text', {
+                      topic: payload.topic_title || '',
+                      reason: t(scheduledReasonKey(payload.reason)),
+                    })}
+                </div>
               </div>
             )}
             {n.type === 'role_change' && payload && (

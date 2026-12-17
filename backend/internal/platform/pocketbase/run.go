@@ -96,6 +96,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		if err := registerEconomyAutomationCron(se.App); err != nil {
 			return err
 		}
+		// Scheduled-posts publication worker (every minute; 15-minute grace
+		// period, stale beyond it — see scheduled_posts.go).
+		if err := registerScheduledPostsCron(se.App); err != nil {
+			return err
+		}
 		// ECONOMY×PREMODERATION SEAM RETRY (new-features остаточный шов 1):
 		// approved posts whose carried widget spec failed to activate at
 		// approval time still hold the spec on the row — sweep them now so
@@ -797,6 +802,16 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// account tidying up its unsent text is harmless.
 	group.DELETE("/drafts/{id}", deleteDraftHandler).BindFunc(enforceIdempotency)
 	group.POST("/drafts/{id}/publish", publishDraftHandler).BindFunc(enforceIdempotency)
+
+	// Scheduled (delayed) posts. Permission decisions live in the handlers
+	// (create_scheduled_posts for create/convert/reschedule; custody verbs
+	// ungated), same shape as the draft routes above.
+	group.POST("/topics/{id}/scheduled-posts", createScheduledPostHandler).BindFunc(enforceIdempotency)
+	group.GET("/topics/{id}/scheduled-posts", listTopicScheduledPostsHandler)
+	group.GET("/me/scheduled-posts", listMyScheduledPostsHandler)
+	group.POST("/drafts/{id}/schedule", scheduleDraftHandler).BindFunc(enforceIdempotency)
+	group.PATCH("/scheduled-posts/{id}", updateScheduledPostHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/scheduled-posts/{id}", deleteScheduledPostHandler).BindFunc(enforceIdempotency)
 
 	// Sprint 4 reputation, subscriptions and audit routes.
 	group.GET("/admin/audit-logs", adminListAuditLogsHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
