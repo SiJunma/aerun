@@ -6,6 +6,7 @@ import { fetchAdminAuthProviders, updateAdminAuthProvider } from '../../api/admi
 import ErrorCard from '../common/ErrorCard';
 import ForumSpinner from '../common/ForumSpinner';
 import SpoilerCard from '../common/SpoilerCard';
+import AdminTabHeader from './AdminTabHeader';
 import './AdminAuthProvidersSettings.css';
 
 /**
@@ -217,28 +218,42 @@ export default function AdminAuthProvidersSettings() {
       return 0; // both saved: keep catalog order (stable sort)
     });
 
+  // Unified tab header (AdminTabHeader): title + the one description in
+  // the header card; the primary "Add provider" picker is the actions
+  // card. Loading/error keep the header so the surface never loses it.
+  const tabHeader = (actions) => (
+    <AdminTabHeader
+      icon={KeyRound}
+      title={t('admin.settings.subtab_providers', 'Sign-in Providers')}
+      description={t('admin.settings.providers.help', 'Providers are enabled here — PocketBase Admin UI is never needed. A sign-in button appears only for enabled and fully configured providers.')}
+      actions={actions}
+    />
+  );
+
   if (loading) {
     return (
-      <div className="ui-card ui-card--spacing">
-        <ForumSpinner variant="block" labelKey="common.loading" />
-      </div>
+      <>
+        {tabHeader()}
+        <div className="ui-card ui-card--spacing">
+          <ForumSpinner variant="block" labelKey="common.loading" />
+        </div>
+      </>
     );
   }
   if (fetchError) {
     return (
-      <div className="ui-card ui-card--spacing">
-        <ErrorCard error={fetchError} onRetry={load} />
-      </div>
+      <>
+        {tabHeader()}
+        <div className="ui-card ui-card--spacing">
+          <ErrorCard error={fetchError} onRetry={load} />
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="ui-card ui-card--spacing auth-providers">
-      <div className="ui-card__header auth-providers__header">
-        <div className="auth-providers__title-row">
-          <KeyRound size={18} className="auth-providers__title-icon" />
-          <h5 className="auth-providers__title">{t('admin.settings.subtab_providers', 'Sign-in Providers')}</h5>
-        </div>
+    <>
+      {tabHeader(
         <div ref={pickerRef} className={`ui-dropdown${pickerOpen ? ' is-open' : ''}`}>
           <button
             type="button"
@@ -258,13 +273,10 @@ export default function AdminAuthProvidersSettings() {
             )}
             {availableOidc.map(pickerItem)}
           </div>
-        </div>
-      </div>
-
-      <div className="ui-card__body">
-        <p className="auth-providers__help ui-muted">
-          {t('admin.settings.providers.help', 'Providers are enabled here — PocketBase Admin UI is never needed. A sign-in button appears only for enabled and fully configured providers.')}
-        </p>
+        </div>,
+      )}
+      <div className="ui-card ui-card--spacing auth-providers">
+        <div className="ui-card__body">
         {redirectUrl && (
           <div className="ui-notice ui-notice--info auth-providers__notice">
             <div className="auth-providers__notice-label">{t('admin.settings.providers.redirect_label', 'Redirect URL (register exactly this in the provider console)')}</div>
@@ -297,7 +309,8 @@ export default function AdminAuthProvidersSettings() {
           ))}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 

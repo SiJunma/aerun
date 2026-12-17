@@ -56,12 +56,11 @@
   overflow-wrap: anywhere;
 }
 
-.backup-cloud-list__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+/* The tab column already spaces its cards with gap; the shared header
+   cards' own bottom margin would double it. */
+.backup-cloud-tab > .admin-tab-header,
+.backup-cloud-tab > .admin-tab-actions {
+  margin-bottom: 0;
 }
 
 /* "Add cloud" split: the button owns the plus icon; the provider menu

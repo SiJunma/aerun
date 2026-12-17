@@ -5,7 +5,7 @@
  * .ui-badge--inline + status variants, .ui-title, .ui-muted) and the
  * catalog list is the shared .admin-grid (template in
  * admin-settings.css). This file holds ONLY the backups-context
- * delta: header/KPI geometry and the progress bar. No copied base
+ * delta: KPI geometry and the progress bar. No copied base
  * rules, no Bootstrap utilities, no inline styles, fonts >= 14px,
  * colours from theme tokens only. */
 
@@ -20,23 +20,11 @@
   min-width: 0;
 }
 
-.backups-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-
-/* Delta over .ui-title: the tab title is semibold, not bold. */
-.backups-header__title {
-  font-weight: 600;
-}
-
-/* Delta over .ui-muted: offset under the title, readable measure. */
-.backups-header__desc {
-  margin: 0.35rem 0 0;
-  max-width: 46rem;
+/* The tab column already spaces its cards with gap; the shared header
+   cards' own bottom margin would double it. */
+.backups-tab > .admin-tab-header,
+.backups-tab > .admin-tab-actions {
+  margin-bottom: 0;
 }
 
 /* KPI strip: count / total size / free space (plan §3.2 header). */

@@ -168,12 +168,6 @@ img.currency-amount__icon {
    body carries .ui-form, so its 1rem gap is the vertical rhythm between
    title, list, form and table; the rules below only align what the base
    leaves unaligned. */
-.ui-title.economy-admin__title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 /* A section heading after a list or a form sits a little further from the
    block above it than form fields sit from each other. */
 .ui-subtitle.economy-admin__section-title {

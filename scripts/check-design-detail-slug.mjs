@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // The open design detail carries its own slug in the address bar, like the
-// admin tabs (?tab=, ?sub=): ?design=<id|key> written on open (replace, no
-// history step), removed on close/save, and a direct link with the param
+// admin tabs (?tab=, ?sub=): ?design=<id|key> written on open and removed on
+// close/save, both as history steps (push, like a tab switch), and a direct link with the param
 // opens the same card on any of the three design surfaces (resolved against
 // BOTH lists through the existing full-record open path).
 //
@@ -20,12 +20,12 @@ const check = (label, ok) => {
   }
 };
 
-check('DesignsTab reads/writes the design param via useSearchParams', designsTab.includes("useSearchParams") && designsTab.includes("searchParams.get('design')") && designsTab.includes("{ replace: true }"));
+check('DesignsTab reads/writes the design param via useAdminTabRoute', designsTab.includes("useAdminTabRoute") && designsTab.includes("searchParams.get('design')") && designsTab.includes("navigateAdminParams({ design: identity || null })"));
 // H1: the ternary moved into the tab's slim handleOpenDetail (same
 // meaning: default key / custom id, null clears on create).
 check('opening a card writes its identity into the URL', designsTab.includes("setDesignParam(target ? (target.kind === 'default' ? target.key : target.id) : null)"));
 check('closing and saving clear the param', designsTab.split('setDesignParam(null)').length - 1 >= 2);
-check('direct link opens the param card from both lists', designsTab.includes('if (!designParam || showDetail) return') && designsTab.includes("designs?.find((d) => d.id === designParam)") && designsTab.includes("defaultDesigns?.find((d) => d.key === designParam"));
+check('direct link opens the param card from both lists', designsTab.includes('if (!designParam) return;') && designsTab.includes("designs?.find((d) => d.id === designParam)") && designsTab.includes("defaultDesigns?.find((d) => d.key === designParam"));
 
 if (failures) {
   console.error(`design-detail-slug check FAILED (${failures})`);

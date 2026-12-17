@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { getGlobalSettings, updateGlobalSettings, uploadPwaIcon } from '../../api/admin';
+import { Bell } from 'lucide-react';
 import FaviconUploader from './FaviconUploader';
+import AdminTabHeader from './AdminTabHeader';
 
 // Web Push & PWA settings (migration 1780100001).
 //
@@ -110,8 +112,11 @@ export default function PushSettingsTab() {
 
   return (
     <div className="ui-form">
-      <h2 className="ui-title">{t('admin.push.title')}</h2>
-      <div className="ui-form__hint">{t('admin.push.description')}</div>
+      <AdminTabHeader
+        icon={Bell}
+        title={t('admin.tabs.push')}
+        description={t('admin.push.description')}
+      />
 
       {error && <div className="ui-form__error" role="alert">{error}</div>}
 

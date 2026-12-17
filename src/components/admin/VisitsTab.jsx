@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { RotateCw, ShieldBan } from 'lucide-react';
+import { RotateCw, ShieldBan, BarChart3 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -25,6 +25,7 @@ import { entryDisplayLabel } from '../../utils/visits';
 import SuspiciousActivitySection from './SuspiciousActivitySection';
 import AdminIPModal from '../modals/AdminIPModal';
 import BanIPModal from '../modals/BanIPModal';
+import AdminTabHeader from './AdminTabHeader';
 import './VisitsTab.css';
 
 const getTodayUTC = () => new Date().toISOString().slice(0, 10);
@@ -257,7 +258,35 @@ export default function VisitsTab() {
 
   return (
     <div className="visits-dashboard">
-      {/* Header controls */}
+      <AdminTabHeader
+        icon={BarChart3}
+        title={t('admin.tabs.visits')}
+        actions={(
+          <>
+            {canManageBans && (
+              <button
+                type="button"
+                className="ui-btn ui-btn--danger visits-danger-btn"
+                onClick={() => handleOpenBanModal('', 0)}
+              >
+                <ShieldBan size={16} />
+                {t('admin.visits.ban_table.add_ban', 'Block IP / Subnet')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              onClick={refreshAll}
+              disabled={loading}
+            >
+              <RotateCw size={16} className={loading ? 'spin' : ''} />
+              {t('admin.visits.refresh', 'Refresh Data')}
+            </button>
+          </>
+        )}
+      />
+      {/* Period switcher: a view control for the dashboard below, so it
+          stays in its own controls bar, not in the tab header. */}
       <div className="visits-header-bar">
         <div className="ui-actions">
           {[
@@ -340,27 +369,6 @@ export default function VisitsTab() {
           )}
         </div>
 
-        <div className="ui-actions ui-actions--wide">
-          {canManageBans && (
-            <button
-              type="button"
-              className="ui-btn ui-btn--danger visits-danger-btn"
-              onClick={() => handleOpenBanModal('', 0)}
-            >
-              <ShieldBan size={16} />
-              {t('admin.visits.ban_table.add_ban', 'Block IP / Subnet')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="ui-btn ui-btn--secondary"
-            onClick={refreshAll}
-            disabled={loading}
-          >
-            <RotateCw size={16} className={loading ? 'spin' : ''} />
-            {t('admin.visits.refresh', 'Refresh Data')}
-          </button>
-        </div>
       </div>
 
       {dashboardError && (

@@ -62,9 +62,10 @@ const ThemesPage = () => {
     [defaultDesigns, settings, t],
   );
 
-  // The editor identity rides the ?theme=<id> slug (replace, like the
-  // admin's ?design=): a shared/bookmarked link reopens the same card,
-  // and the hub-level Back returns to the grid.
+  // The editor identity rides the ?theme=<id> slug, like the admin's
+  // ?design=: opening and closing are history steps (push), so Back
+  // returns to the grid, Forward reopens the card, and a
+  // shared/bookmarked link or a reload reopens the same card.
   const themeParam = searchParams.get('theme');
   const openEditor = useCallback((design) => {
     setEditing(design);
@@ -72,7 +73,7 @@ const ThemesPage = () => {
       const next = new URLSearchParams(prev);
       next.set('theme', design.id);
       return next;
-    }, { replace: true });
+    });
   }, [setSearchParams]);
 
   const closeEditor = useCallback(() => {
@@ -81,12 +82,18 @@ const ThemesPage = () => {
       const next = new URLSearchParams(prev);
       next.delete('theme');
       return next;
-    }, { replace: true });
+    });
   }, [setSearchParams]);
 
-  // Direct link: ?theme=<id> opens the card once the list lands.
+  // Direct link / Forward: ?theme=<id> opens the card once the list
+  // lands; Back to a URL without the param closes it.
   useEffect(() => {
-    if (!themeParam || editing || loading) return;
+    if (loading) return;
+    if (!themeParam) {
+      if (editing) setEditing(null);
+      return;
+    }
+    if (editing?.id === themeParam) return;
     const found = designs.find((d) => d.id === themeParam);
     if (found) setEditing(found);
   }, [themeParam, designs, editing, loading]);

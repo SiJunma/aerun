@@ -19,6 +19,7 @@ import ConfirmModal from '../common/ConfirmModal';
 import ForumSpinner from '../common/ForumSpinner';
 import SpoilerCard from '../common/SpoilerCard';
 import { formatBackupDate, formatBackupSize } from '../../utils/backupFormat';
+import AdminTabHeader from './AdminTabHeader';
 import './BackupCloudTab.css';
 
 // Offsite cloud destinations (PLAN_Admin_Backups.md phase 6).
@@ -66,7 +67,7 @@ export default function BackupCloudTab() {
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [confirmState, setConfirmState] = useState({ show: false, title: '', message: '', onConfirm: null });
-  // "Add cloud" provider menu (opened from the header button).
+  // "Add cloud" provider menu (opened from the tab actions card).
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const addMenuRef = useRef(null);
   // Restore-from-cloud instruction card: starts collapsed — the long
@@ -392,39 +393,8 @@ export default function BackupCloudTab() {
         </section>
 
         <section className="ui-card">
-          <div className="ui-card__header backup-cloud-list__header">
+          <div className="ui-card__header">
             <h3 className="ui-subtitle">{t('admin.backups.subtab_cloud')}</h3>
-            <div className="backup-cloud-add" ref={addMenuRef}>
-              <button
-                type="button"
-                className="ui-btn ui-btn--primary"
-                aria-haspopup="menu"
-                aria-expanded={addMenuOpen}
-                onClick={() => setAddMenuOpen((open) => !open)}
-              >
-                <Plus size={16} aria-hidden="true" />
-                <span>{t('admin.backups.cloud_add')}</span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-              {addMenuOpen && (
-                <div className="ui-card backup-cloud-add__menu" role="menu">
-                  {PROVIDERS.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      className="ui-btn ui-btn--link backup-cloud-add__item"
-                      role="menuitem"
-                      onClick={() => {
-                        setAddMenuOpen(false);
-                        openNew(p);
-                      }}
-                    >
-                      <span>{providerName(p)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
           <div className="ui-card__body backup-cloud-list">
             {loading ? (
@@ -728,12 +698,44 @@ export default function BackupCloudTab() {
 
   return (
     <div className="backup-cloud-tab">
-      <div className="backups-header">
-        <div>
-          <h2 className="ui-title backups-header__title">{t('admin.backups.cloud_title')}</h2>
-          <p className="ui-muted backups-header__desc">{t('admin.backups.cloud_desc')}</p>
-        </div>
-      </div>
+      <AdminTabHeader
+        icon={CloudUpload}
+        title={t('admin.backups.cloud_title')}
+        description={t('admin.backups.cloud_desc')}
+        actions={!detail && !loading && !error ? (
+          <div className="backup-cloud-add" ref={addMenuRef}>
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              aria-haspopup="menu"
+              aria-expanded={addMenuOpen}
+              onClick={() => setAddMenuOpen((open) => !open)}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>{t('admin.backups.cloud_add')}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+            {addMenuOpen && (
+              <div className="ui-card backup-cloud-add__menu" role="menu">
+                {PROVIDERS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="ui-btn ui-btn--link backup-cloud-add__item"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openNew(p);
+                    }}
+                  >
+                    <span>{providerName(p)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : undefined}
+      />
       {loading ? (
         <ForumSpinner variant="block" labelKey="common.loading" />
       ) : error ? (

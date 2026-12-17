@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
-import { Upload, Copy, ExternalLink, Trash2 } from 'lucide-react';
+import { Upload, Copy, ExternalLink, Trash2, Image as ImageIcon } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { listAssets, getAssetStats, uploadAsset, deleteAsset } from '../../api/assets';
 import { resolveAvatarUrl } from '../../api/avatars';
 import ConfirmModal from '../common/ConfirmModal';
+import AdminTabHeader from './AdminTabHeader';
 import './AssetsTab.css';
 
 // Forum assets (Appearance → Forum Assets): admin-uploaded images for use
@@ -161,6 +162,22 @@ export default function AssetsTab() {
 
   return (
     <div className="assets-tab">
+      <AdminTabHeader
+        icon={ImageIcon}
+        title={t('admin.tabs.designs_assets')}
+        actionsDescription={t('admin.assets.desc')}
+        actions={(
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+          >
+            {uploading ? null : <Upload size={18} aria-hidden="true" />}
+            <span>{uploading ? t('admin.assets.uploading') : t('admin.assets.upload_btn')}</span>
+          </button>
+        )}
+      />
       <div className="ui-card">
         <div className="ui-card__body assets-stats">
           <div className="assets-stat">
@@ -191,18 +208,6 @@ export default function AssetsTab() {
         </div>
       </div>
 
-      <div className="ui-actions">
-        <button
-          type="button"
-          className="ui-btn ui-btn--primary"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-        >
-          {uploading ? null : <Upload size={18} aria-hidden="true" />}
-          <span>{uploading ? t('admin.assets.uploading') : t('admin.assets.upload_btn')}</span>
-        </button>
-        <span className="ui-muted">{t('admin.assets.desc')}</span>
-      </div>
       <input
         id="assets-file-input"
         ref={fileInputRef}

@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthProvider';
 import { updateGlobalSettings, uploadGateImage } from '../../api/admin';
 import ForumSpinner from '../common/ForumSpinner';
 import GatePageCard from './GatePageCard';
+import AdminTabHeader from './AdminTabHeader';
 
 // GatePagesSettings — the gate-page customisation editor (Sprint 4 step 4).
 //
@@ -161,16 +162,14 @@ export default function GatePagesSettings() {
   }, []);
 
   return (
-    <div className="ui-card ui-card--spacing gate-pages-settings">
-      <div className="ui-card__header gate-pages-settings__header">
-        <div className="gate-pages-settings__title-row">
-          <DoorOpen size={18} className="gate-pages-settings__title-icon" />
-          <h5 className="gate-pages-settings__title">{t('gate_pages_settings.tab_title')}</h5>
-        </div>
-      </div>
-
-      <div className="ui-card__body">
-        <p className="gate-pages-settings__hint ui-muted">{t('gate_pages_settings.preview_hint')}</p>
+    <>
+      <AdminTabHeader
+        icon={DoorOpen}
+        title={t('gate_pages_settings.tab_title')}
+        description={t('gate_pages_settings.preview_hint')}
+      />
+      <div className="ui-card ui-card--spacing gate-pages-settings">
+        <div className="ui-card__body">
         <div className="ui-stack ui-stack--cards">
           <GatePageCard
             key={GATE_DEFAULT_KEY}
@@ -201,6 +200,7 @@ export default function GatePagesSettings() {
           ))}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

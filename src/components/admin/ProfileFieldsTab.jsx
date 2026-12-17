@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, ListPlus } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import {
@@ -14,6 +14,7 @@ import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
 import { CustomSelect } from '../common/CustomSelect';
 import { TooltipTrigger } from '../common/Tooltip';
+import AdminTabHeader from './AdminTabHeader';
 import './ProfileFieldsTab.css';
 
 // Custom profile field definitions (CONCEPT_CUSTOM_PROFILE_FIELDS.md §8):
@@ -272,25 +273,17 @@ export default function ProfileFieldsTab() {
 
   return (
     <div className="profile-fields-tab">
-      {/* Header as a card (owner): title + description + create button on
-          a card surface, like the other admin lists — not bare controls
-          floating on the page background. */}
-      <section className="ui-card profile-fields-intro-card" aria-labelledby="profile-fields-title">
-        <div className="ui-card__body profile-fields-intro">
-          <div className="profile-fields-intro__text">
-            <h5 id="profile-fields-title" className="admin-list__title profile-fields-intro__title">
-              {t('admin.profile_fields.title')}
-            </h5>
-            <p className="ui-muted profile-fields-intro__desc">
-              {t('admin.profile_fields.desc')}
-            </p>
-          </div>
-          <button type="button" className="ui-btn ui-btn--primary profile-fields-intro__btn" onClick={openCreate}>
+      <AdminTabHeader
+        icon={ListPlus}
+        title={t('admin.tabs.profile_fields')}
+        description={t('admin.profile_fields.desc')}
+        actions={(
+          <button type="button" className="ui-btn ui-btn--primary" onClick={openCreate}>
             <Plus size={16} aria-hidden="true" />
             <span>{t('admin.profile_fields.create_btn')}</span>
           </button>
-        </div>
-      </section>
+        )}
+      />
 
       {error && <div className="ui-notice ui-notice--danger">{error}</div>}
 

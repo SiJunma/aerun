@@ -8,6 +8,7 @@ import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
 import { HtmlEditorField } from './CodeEditorField';
 import ForumSpinner from '../common/ForumSpinner';
+import AdminTabHeader from './AdminTabHeader';
 
 const EmailTemplatesSettings = ({ forumName }) => {
   const { t } = useI18n();
@@ -140,19 +141,35 @@ const EmailTemplatesSettings = ({ forumName }) => {
       .replace(/{CONTENT}/g, sampleContent);
   };
 
+  // Unified tab header (AdminTabHeader): title + the one description
+  // (the former subtitle). Preview/test/reset/save stay in the editor
+  // card's own action row — they act on the form, not the tab.
+  const tabHeader = (
+    <AdminTabHeader
+      icon={Mail}
+      title={t('admin.email_templates.title')}
+      description={t('admin.email_templates.subtitle')}
+    />
+  );
+
   if (loading) {
     return (
-      <div className="ui-card ui-card--spacing">
-        <div className="ui-card__body">
-          <ForumSpinner variant="block" labelKey="common.loading" />
+      <>
+        {tabHeader}
+        <div className="ui-card ui-card--spacing">
+          <div className="ui-card__body">
+            <ForumSpinner variant="block" labelKey="common.loading" />
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   if (fetchError) {
     return (
-      <div className="ui-card ui-card--spacing">
+      <>
+        {tabHeader}
+        <div className="ui-card ui-card--spacing">
         <div className="ui-card__body">
           <div className="ui-notice ui-notice--danger admin-email__error">
             <div className="admin-email__error-text">
@@ -164,23 +181,17 @@ const EmailTemplatesSettings = ({ forumName }) => {
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="ui-card ui-card--spacing">
-      <div className="ui-card__body">
+    <>
+      {tabHeader}
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
         <div className="admin-email__head">
-          <div>
-            <h5 className="admin-email__title">
-              <Mail size={20} className="admin-email__title-icon" />
-              {t('admin.email_templates.title')}
-            </h5>
-            <div className="admin-email__subtitle">
-              {t('admin.email_templates.subtitle')}
-            </div>
-          </div>
           <div>
             {isCustom ? (
               <span className="ui-badge ui-badge--inline ui-badge--info admin-email__badge">
@@ -332,7 +343,8 @@ const EmailTemplatesSettings = ({ forumName }) => {
         variant="warning"
         confirmText={t('admin.email_templates.reset_btn')}
       />
-    </div>
+      </div>
+    </>
   );
 };
 

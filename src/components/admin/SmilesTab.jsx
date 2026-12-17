@@ -9,6 +9,7 @@ import {
   Trash2,
   Upload,
   GripVertical,
+  Smile,
 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -30,6 +31,7 @@ import {
 import ConfirmModal from '../common/ConfirmModal';
 import { CustomSelect } from '../common/CustomSelect';
 import ForumModal from '../common/ForumModal';
+import AdminTabHeader from './AdminTabHeader';
 import './SmilesTab.css';
 
 const MAX_SMILE_BYTES = 5 * 1024 * 1024;
@@ -823,13 +825,12 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
 
   return (
     <div className="ui-stack smiles-admin-tab">
-      <div className="smiles-admin-tab-header">
-        <div className="ui-stack ui-stack--xs">
-          <h3 className="ui-title">{t('admin.smiles.title')}</h3>
-          <span className="ui-muted">{t('admin.smiles.desc')}</span>
-        </div>
-        <div className="ui-actions smiles-admin-tab-header-actions">
-          <div className="ui-actions">
+      <AdminTabHeader
+        icon={Smile}
+        title={t('admin.reactions.subtab_smiles')}
+        actionsDescription={t('admin.smiles.desc')}
+        actions={(
+          <>
             <button
               type="button"
               className="ui-btn ui-btn--primary"
@@ -848,17 +849,18 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
               <PackagePlus size={15} aria-hidden="true" />
               <span>{t('admin.smiles.import_pack_btn')}</span>
             </button>
-          </div>
-          <div className="smiles-admin-tab-header-save">
-            <UnsavedChangesActions
-              count={pendingChanges}
-              onSave={handleSaveAll}
-              onDiscard={handleDiscardAll}
-              saving={busy}
-            />
-          </div>
-        </div>
-      </div>
+          </>
+        )}
+      />
+      {/* Staged whole-tab changes: save/discard is the tab form's submit
+          row, not a header action, so it stays with the content (it only
+          renders while changes are pending). */}
+      <UnsavedChangesActions
+        count={pendingChanges}
+        onSave={handleSaveAll}
+        onDiscard={handleDiscardAll}
+        saving={busy}
+      />
 
       {error && <div className="ui-notice ui-notice--danger">{error}</div>}
 

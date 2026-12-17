@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft, Download, Loader2, FlaskConical } from 'lucide-react';
+import { PlusCircle, Edit2, Trash2, Copy, Eye, EyeOff, Palette, Upload, X, Image as ImageIcon, ArrowLeft, Download, Loader2, FlaskConical, Sliders, Layers } from 'lucide-react';
 import SpoilerCard from '../common/SpoilerCard';
 import ForumModal from '../common/ForumModal';
 import ConfirmModal from '../common/ConfirmModal';
@@ -29,7 +29,8 @@ import { TooltipTrigger } from '../common/Tooltip';
 import RawHtml from '../common/RawHtml';
 import ForumSpinner from '../common/ForumSpinner';
 import { CustomSelect } from '../common/CustomSelect';
-import { useSearchParams } from 'react-router-dom';
+import { useAdminTabRoute } from '../../hooks/useAdminTabRoute';
+import AdminTabHeader from './AdminTabHeader';
 import './DesignsTab.css';
 
 const MAX_BACKGROUND_BYTES = 10 * 1024 * 1024;
@@ -173,19 +174,15 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   const { showToast } = useToast();
 
   // Деталь дизайна в адресной строке (как табы у админки): ?design=<id|key>
-  // рядом с ?tab=. Открытие карточки пишет параметр (replace, без шага в
-  // истории), закрытие/сохранение убирают; ссылка с параметром открывает
+  // рядом с ?tab=. Открытие и закрытие карточки — шаги в истории (push),
+  // как переключение таба: Back закрывает карточку, Forward открывает
+  // снова, перезагрузка восстанавливает её. Ссылка с параметром открывает
   // ту же карточку напрямую (см. эффект ниже).
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, navigateAdminParams } = useAdminTabRoute();
   const designParam = searchParams.get('design');
   const setDesignParam = useCallback((identity) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (identity) next.set('design', identity);
-      else next.delete('design');
-      return next;
-    }, { replace: true });
-  }, [setSearchParams]);
+    navigateAdminParams({ design: identity || null });
+  }, [navigateAdminParams]);
 
   const [showDetail, setShowDetail] = useState(false);
   // { kind: 'custom' | 'default', id, key? } — null when creating a custom design.
@@ -319,8 +316,21 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // наоборот. Неизвестный identity молча игнорируется (список покажет себя сам).
   const handleOpenDetailRef = useRef(handleOpenDetail);
   handleOpenDetailRef.current = handleOpenDetail;
+  // History navigation drives the detail surface too: Back to a URL
+  // without ?design= closes the open card (a create-new form has no
+  // editingTarget and is left alone), Forward reopens it via the effect
+  // below.
   useEffect(() => {
-    if (!designParam || showDetail) return;
+    if (!designParam && showDetail && editingTarget) {
+      setShowDetail(false);
+      setEditingTarget(null);
+    }
+  }, [designParam, showDetail, editingTarget]);
+  useEffect(() => {
+    if (!designParam) return;
+    // Already showing exactly this card (the common open-by-click path).
+    if (showDetail && editingTarget
+      && (editingTarget.id === designParam || editingTarget.key === designParam)) return;
     const custom = designs?.find((d) => d.id === designParam);
     if (custom) {
       handleOpenDetailRef.current({ kind: 'custom', id: custom.id, card: custom });
@@ -671,7 +681,9 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
 
   const renderSurface1 = () => (
     <>
-      <p className="ui-form__hint">{t('admin.designs.defaults_desc')}</p>
+      {surface === 'all' && (
+        <p className="ui-form__hint">{t('admin.designs.defaults_desc')}</p>
+      )}
       {/* Cards exactly like PushSettingsTab: a section is a card, the form
           lives in the card body — and there is no outer .ui-form wrapper
           (the tab itself stacks the cards with its own gap), so no
@@ -958,24 +970,36 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // shows ('defaults' | 'custom' | 'builtin'); 'all' renders everything, as
   // the old single tab did. The edit surface and the confirmation modals are
   // shared by all three pages.
-  const surfaceTitle = {
-    defaults: t('admin.designs.defaults_title'),
-    custom: t('admin.designs.custom_title'),
-    builtin: t('admin.designs.default_designs_title'),
-    all: t('admin.designs.title'),
-  }[surface] || t('admin.designs.title');
+  // Unified tab header per surface: nav title + nav icon; the existing
+  // surface description (defaults / built-in) rides in the header card,
+  // and the custom surface's import/create buttons are the actions card.
+  // In 'all' mode the descriptions stay as section hints instead (see
+  // renderSurface1 / the built-in section), so nothing is duplicated.
+  const surfaceHeader = {
+    defaults: {
+      icon: Sliders,
+      title: t('admin.tabs.designs_defaults'),
+      description: t('admin.designs.defaults_desc'),
+    },
+    custom: { icon: Palette, title: t('admin.tabs.designs_custom') },
+    builtin: {
+      icon: Layers,
+      title: t('admin.tabs.designs_builtin'),
+      description: t('admin.designs.default_designs_desc'),
+    },
+    all: { icon: Palette, title: t('admin.designs.title') },
+  }[surface] || { icon: Palette, title: t('admin.designs.title') };
 
   return (
     <div className="designs-tab">
       {!showDetail && (
       <>
-      <div className="designs-header">
-        <h4 className="designs-header__title">
-          <Palette size={22} />
-          <span>{surfaceTitle}</span>
-        </h4>
-        {(surface === 'custom' || surface === 'all') && (
-          <span className="ui-actions ui-actions--wide designs-header__actions">
+      <AdminTabHeader
+        icon={surfaceHeader.icon}
+        title={surfaceHeader.title}
+        description={surfaceHeader.description}
+        actions={(surface === 'custom' || surface === 'all') ? (
+          <>
             <button
               type="button"
               className="ui-btn ui-btn--outlined"
@@ -1005,9 +1029,9 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
               className="designs-bg-field__input"
               onChange={handleImportPick}
             />
-          </span>
-        )}
-      </div>
+          </>
+        ) : undefined}
+      />
 
       {(surface === 'defaults' || surface === 'all') && renderSurface1()}
 
@@ -1131,7 +1155,9 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       {/* Surface 3 — built-in (default) designs */}
       {(surface === 'builtin' || surface === 'all') && (
       <section className="designs-surface" aria-label={t('admin.designs.default_designs_title')}>
-        <p className="ui-form__hint">{t('admin.designs.default_designs_desc')}</p>
+        {surface === 'all' && (
+          <p className="ui-form__hint">{t('admin.designs.default_designs_desc')}</p>
+        )}
         {defaultDesigns.length === 0 ? (
           <div className="designs-empty">{t('admin.designs.empty_default_list')}</div>
         ) : (

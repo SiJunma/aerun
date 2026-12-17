@@ -436,8 +436,7 @@ if (!/rawTime \|\| '00:00'/.test(adminPage)) {
 const backupsTab = read('../src/components/admin/BackupsTab.jsx');
 const backupsCss = read('../src/components/admin/BackupsTab.css');
 for (const [needle, label] of [
-  ['ui-title backups-header__title', 'header title carries ui-title'],
-  ['ui-muted backups-header__desc', 'header description carries ui-muted'],
+  ['<AdminTabHeader', 'tab header is the shared AdminTabHeader'],
   ['ui-card backups-kpi-card', 'KPI cards carry ui-card'],
   ['admin-grid admin-grid--backups', 'catalog is the shared admin-grid'],
   ['ui-badge--warning-soft', 'compatibility warning badge is the ui soft variant'],

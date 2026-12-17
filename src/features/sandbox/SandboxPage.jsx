@@ -65,9 +65,6 @@ const SandboxPage = () => {
   const [loadError, setLoadError] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
-  const initialStoryId = STORIES.some((story) => story.id === searchParams.get('story'))
-    ? searchParams.get('story')
-    : DEFAULT_STORY_ID;
   const initialViewportId = VIEWPORT_PRESETS.some((preset) => preset.id === searchParams.get('viewport'))
     ? searchParams.get('viewport')
     : DEFAULT_VIEWPORT_ID;
@@ -81,7 +78,21 @@ const SandboxPage = () => {
     ? searchParams.get('lang')
     : (shellLang === 'en' ? 'en' : 'ru');
 
-  const [activeStoryId, setActiveStoryId] = useState(initialStoryId);
+  // The story is the sandbox's tab: derived from ?story= so reload,
+  // deep links and Back/Forward all land on the same story; selecting
+  // one pushes a history entry (the mirror effect below only replaces
+  // for the remaining shareable state).
+  const activeStoryId = STORIES.some((story) => story.id === searchParams.get('story'))
+    ? searchParams.get('story')
+    : DEFAULT_STORY_ID;
+  const setActiveStoryId = useCallback((storyId) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (storyId === DEFAULT_STORY_ID) next.delete('story');
+      else next.set('story', storyId);
+      return next;
+    });
+  }, [setSearchParams]);
   const [viewportId, setViewportId] = useState(initialViewportId);
   const [customWidth, setCustomWidth] = useState(() => parseViewportSize(searchParams.get('width'), 1024));
   const [customHeight, setCustomHeight] = useState(() => parseViewportSize(searchParams.get('height'), 768));
@@ -113,7 +124,18 @@ const SandboxPage = () => {
   // S3: the Variables panel reads the live canvas document; refreshKey
   // changes on card/story/viewport switch so values re-collect.
   const [canvasDoc, setCanvasDoc] = useState(null);
-  const [varsOpen, setVarsOpen] = useState(false);
+  const varsOpen = parseBooleanParam(searchParams.get('vars'));
+  const setVarsOpen = useCallback((updater) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      const open = typeof updater === 'function'
+        ? updater(parseBooleanParam(prev.get('vars')))
+        : updater;
+      if (open) next.set('vars', '1');
+      else next.delete('vars');
+      return next;
+    });
+  }, [setSearchParams]);
   const handleCanvasDoc = useCallback((doc) => {
     setCanvasDoc((prev) => (prev === doc ? prev : doc));
   }, []);
@@ -299,7 +321,7 @@ const SandboxPage = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeStoryId, handleSelectViewport]);
+  }, [activeStoryId, handleSelectViewport, setActiveStoryId]);
 
   const handleControlChange = useCallback((key, value) => {
     setControlsByStory((prev) => ({

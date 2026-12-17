@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Smile,
+  SmilePlus,
   Sparkles,
   Trash2,
   Upload,
@@ -37,6 +38,7 @@ import ConfirmModal from '../common/ConfirmModal';
 import ForumModal from '../common/ForumModal';
 import ForumSpinner from '../common/ForumSpinner';
 import UnsavedChangesActions from '../common/UnsavedChangesButton';
+import AdminTabHeader from './AdminTabHeader';
 import './ReactionsManager.css';
 
 const PRESET_UNICODE_EMOJIS = [
@@ -1031,9 +1033,12 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   if (loading && groups.length === 0) {
     return (
-      <div className="ui-card">
-        <div className="ui-card__body">
-          <ForumSpinner variant="block" labelKey="common.loading" />
+      <div className="ui-stack smiles-admin-tab">
+        <AdminTabHeader icon={SmilePlus} title={t('admin.reactions.subtab_reactions')} />
+        <div className="ui-card">
+          <div className="ui-card__body">
+            <ForumSpinner variant="block" labelKey="common.loading" />
+          </div>
         </div>
       </div>
     );
@@ -1041,14 +1046,17 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   if (error && groups.length === 0) {
     return (
-      <div className="ui-card">
-        <div className="ui-card__body ui-stack ui-stack--xs">
-          <div className="ui-notice ui-notice--danger">{error}</div>
-          <div className="ui-actions">
-            <button type="button" className="ui-btn ui-btn--secondary" onClick={loadAll}>
-              <RefreshCw size={15} aria-hidden="true" />
-              <span>{t('post_voters.retry')}</span>
-            </button>
+      <div className="ui-stack smiles-admin-tab">
+        <AdminTabHeader icon={SmilePlus} title={t('admin.reactions.subtab_reactions')} />
+        <div className="ui-card">
+          <div className="ui-card__body ui-stack ui-stack--xs">
+            <div className="ui-notice ui-notice--danger">{error}</div>
+            <div className="ui-actions">
+              <button type="button" className="ui-btn ui-btn--secondary" onClick={loadAll}>
+                <RefreshCw size={15} aria-hidden="true" />
+                <span>{t('post_voters.retry')}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1057,24 +1065,30 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   return (
     <div className="ui-stack smiles-admin-tab">
-      <div className="ui-actions smiles-admin-header">
-        <h3 className="ui-title">{t('admin.reactions.title')}</h3>
-        <button
-          type="button"
-          className="ui-btn ui-btn--primary"
-          onClick={openCreateGroup}
-          disabled={busy}
-        >
-          <Plus size={16} aria-hidden="true" />
-          <span>{t('admin.reactions.create_group_btn')}</span>
-        </button>
-        <UnsavedChangesActions
-          count={pendingChanges}
-          onSave={handleSaveAll}
-          onDiscard={handleDiscardAll}
-          saving={busy}
-        />
-      </div>
+      <AdminTabHeader
+        icon={SmilePlus}
+        title={t('admin.reactions.subtab_reactions')}
+        actions={(
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary"
+            onClick={openCreateGroup}
+            disabled={busy}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span>{t('admin.reactions.create_group_btn')}</span>
+          </button>
+        )}
+      />
+      {/* Staged whole-tab changes: save/discard is the tab form's submit
+          row, not a header action, so it stays with the content (it only
+          renders while changes are pending). */}
+      <UnsavedChangesActions
+        count={pendingChanges}
+        onSave={handleSaveAll}
+        onDiscard={handleDiscardAll}
+        saving={busy}
+      />
 
       <div className="smiles-admin-layout">
         <section className="ui-card">

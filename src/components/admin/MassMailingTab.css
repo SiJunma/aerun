@@ -4,6 +4,13 @@
   gap: 1rem;
 }
 
+/* The tab stack already spaces its cards with gap; the shared header
+   cards' own bottom margin would double it. */
+.mailing-tab > .admin-tab-header,
+.mailing-tab > .admin-tab-actions {
+  margin-bottom: 0;
+}
+
 .mailing-body {
   min-height: 10rem;
 }

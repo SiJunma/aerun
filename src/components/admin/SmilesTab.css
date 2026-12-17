@@ -12,28 +12,6 @@
   gap: 0.75rem;
 }
 
-/* Tab header: the title/description block spans the full row on its
-   own line; below it, the create/import group sits left and
-   Cancel/Save right, on one shared button row. */
-.smiles-admin-tab-header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.smiles-admin-tab-header-save {
-  flex-shrink: 0;
-}
-
-/* The button row: groups at opposite ends. ui-actions wraps by
-   default; here the right group must stay on the same row. */
-.smiles-admin-tab-header-actions {
-  justify-content: space-between;
-  flex-wrap: nowrap;
-  align-items: center;
-}
-
 .smiles-admin-layout {
   display: grid;
   grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
@@ -44,40 +22,6 @@
 @media (max-width: 900px) {
   .smiles-admin-layout {
     grid-template-columns: 1fr;
-  }
-}
-
-/* Mobile header only: on tablet widths the side-by-side button row
-   above still fits fine, so the full-width stacking waits for the
-   small breakpoint — title/desc full-width, then create/import
-   full-width, then the save group full-width below. */
-@media (max-width: 576px) {
-  .smiles-admin-tab-header-actions {
-    flex-direction: column;
-    align-items: stretch;
-    flex-wrap: wrap;
-  }
-
-  .smiles-admin-tab-header-actions > .ui-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .smiles-admin-tab-header-actions > .ui-actions > button {
-    width: 100%;
-  }
-
-  .smiles-admin-tab-header-save {
-    width: 100%;
-  }
-
-  .smiles-admin-tab-header-save .ui-actions {
-    width: 100%;
-    flex-wrap: nowrap;
-  }
-
-  .smiles-admin-tab-header-save .ui-btn {
-    flex: 1 1 0;
   }
 }
 

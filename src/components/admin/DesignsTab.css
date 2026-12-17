@@ -12,15 +12,7 @@
   font-size: 14px;
 }
 
-/* ── Header ──────────────────────────────────────────────────────────────── */
-
-.designs-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
+/* ── Header title (card editor) ─────────────────────────────────────────── */
 
 .designs-header__title {
   margin: 0;

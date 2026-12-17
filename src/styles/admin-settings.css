@@ -8,40 +8,6 @@
 
 /* ── AdminSecretsSettings ─────────────────────────────────────────────────── */
 
-.admin-settings__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.admin-settings__head-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.admin-settings__head-icon {
-  color: var(--primary-color);
-  flex-shrink: 0;
-}
-
-.admin-settings__head-title-text {
-  margin: 0;
-  color: var(--primary-color);
-  font-size: 1.25rem;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.admin-settings__intro {
-  font-size: 0.875rem;
-  color: var(--secondary-color);
-  margin-top: 0;
-  margin-bottom: 1.5rem;
-}
-
 .admin-settings__badge {
   display: inline-block;
   padding: 0.35em 0.65em;
@@ -167,27 +133,6 @@
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 1rem;
-}
-
-.admin-email__title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0;
-  margin-bottom: 0.25rem;
-  color: var(--primary-color);
-  font-size: 1.25rem;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.admin-email__title-icon {
-  flex-shrink: 0;
-}
-
-.admin-email__subtitle {
-  font-size: 0.875rem;
-  color: var(--secondary-color);
 }
 
 /* Geometry delta over .ui-badge.ui-badge--inline (ui.css): the fill
@@ -2127,4 +2072,33 @@
 
 .sk-debug-narrow--about {
   max-width: 860px;
+}
+/* ── Admin tab header pattern (AdminTabHeader.jsx) ─────────────────────────
+   One pattern for every admin tab: header card (title + optional single
+   description), optional actions card ("what you can do here" + buttons),
+   view switchers stay in the list card. Context deltas only — the card,
+   title, muted text, stack and button-row looks come from ui.css. */
+
+.admin-tab-header__body {
+  gap: 0.5rem;
+}
+
+.admin-tab-header__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-tab-header__icon {
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.admin-tab-header__description,
+.admin-tab-actions__description {
+  margin: 0;
+}
+
+.admin-tab-actions__body {
+  gap: 0.75rem;
 }

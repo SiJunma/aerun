@@ -7,6 +7,7 @@ import ErrorCard from '../common/ErrorCard';
 import ForumSpinner from '../common/ForumSpinner';
 import { CustomSelect } from '../common/CustomSelect';
 import SpoilerCard from '../common/SpoilerCard';
+import AdminTabHeader from './AdminTabHeader';
 
 export default function AdminSecretsSettings() {
   const { t } = useI18n();
@@ -110,18 +111,14 @@ export default function AdminSecretsSettings() {
   const mailDisabledByEnv = snapshot?.mail_mode === 'disabled';
 
   return (
-    <div className="ui-card ui-card--spacing">
-      <div className="ui-card__header admin-settings__head">
-        <div className="admin-settings__head-title">
-          <KeyRound size={18} className="admin-settings__head-icon" />
-          <h5 className="admin-settings__head-title-text">{t('admin.settings.secrets_section', 'Secrets & Integrations')}</h5>
-        </div>
-      </div>
-
-      <div className="ui-card__body">
-        <p className="admin-settings__intro">
-          {t('admin.settings.secrets_help', 'API keys and credentials are stored securely in the database (admin-only). They are never exposed in public settings or env files.')}
-        </p>
+    <>
+      <AdminTabHeader
+        icon={KeyRound}
+        title={t('admin.settings.secrets_section', 'Secrets & Integrations')}
+        description={t('admin.settings.secrets_help', 'API keys and credentials are stored securely in the database (admin-only). They are never exposed in public settings or env files.')}
+      />
+      <div className="ui-card ui-card--spacing">
+        <div className="ui-card__body">
 
         {loading ? (
           <ForumSpinner variant="block" labelKey="common.loading" />
@@ -410,6 +407,7 @@ export default function AdminSecretsSettings() {
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }

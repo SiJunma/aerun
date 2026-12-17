@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Download, History, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Camera, DatabaseBackup, Download, History, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import {
@@ -20,6 +20,7 @@ import { CustomSelect } from '../common/CustomSelect';
 import { formatBackupDate, formatBackupSize } from '../../utils/backupFormat';
 import { pb } from '../../api/pocketbase';
 import BackupCloudTab from './BackupCloudTab';
+import AdminTabHeader from './AdminTabHeader';
 import './BackupsTab.css';
 
 // Admin backups section (PLAN_Admin_Backups.md phase 3).
@@ -336,43 +337,44 @@ export default function BackupsTab({ subTab = null }) {
 
   return (
     <div className="backups-tab">
-      <div className="backups-header">
-        <div>
-          <h2 className="ui-title backups-header__title">{t('admin.backups.title')}</h2>
-          <p className="ui-muted backups-header__desc">{t('admin.backups.description')}</p>
-        </div>
-        <div className="ui-actions">
-          <button type="button" className="ui-btn ui-btn--primary" onClick={handleCreate} disabled={busy || loading}>
-            <Camera size={16} aria-hidden="true" />
-            <span>{busy ? t('admin.backups.working') : t('admin.backups.create_btn')}</span>
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn--outlined"
-            onClick={() => fileInputRef.current && fileInputRef.current.click()}
-            disabled={busy || loading}
-          >
-            <Upload size={16} aria-hidden="true" />
-            <span>{t('admin.backups.upload_btn')}</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            id="backup-upload-file"
-            type="file"
-            accept=".tgz,application/gzip"
-            className="ui-sr-only"
-            aria-label={t('admin.backups.upload_btn')}
-            onChange={onFileChosen}
-          />
-          <label className="ui-sr-only" htmlFor="backup-upload-file">
-            {t('admin.backups.upload_btn')}
-          </label>
-          <button type="button" className="ui-btn ui-btn--outlined" onClick={refresh} disabled={busy || loading}>
-            <RefreshCw size={16} aria-hidden="true" />
-            <span>{t('admin.backups.refresh_btn')}</span>
-          </button>
-        </div>
-      </div>
+      <AdminTabHeader
+        icon={DatabaseBackup}
+        title={t('admin.backups.title')}
+        actionsDescription={t('admin.backups.description')}
+        actions={(
+          <>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={handleCreate} disabled={busy || loading}>
+              <Camera size={16} aria-hidden="true" />
+              <span>{busy ? t('admin.backups.working') : t('admin.backups.create_btn')}</span>
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--outlined"
+              onClick={() => fileInputRef.current && fileInputRef.current.click()}
+              disabled={busy || loading}
+            >
+              <Upload size={16} aria-hidden="true" />
+              <span>{t('admin.backups.upload_btn')}</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              id="backup-upload-file"
+              type="file"
+              accept=".tgz,application/gzip"
+              className="ui-sr-only"
+              aria-label={t('admin.backups.upload_btn')}
+              onChange={onFileChosen}
+            />
+            <label className="ui-sr-only" htmlFor="backup-upload-file">
+              {t('admin.backups.upload_btn')}
+            </label>
+            <button type="button" className="ui-btn ui-btn--outlined" onClick={refresh} disabled={busy || loading}>
+              <RefreshCw size={16} aria-hidden="true" />
+              <span>{t('admin.backups.refresh_btn')}</span>
+            </button>
+          </>
+        )}
+      />
 
       {uploadState.active && (
         <div className="ui-card">
@@ -583,9 +585,6 @@ export default function BackupsTab({ subTab = null }) {
       </section>
 
       <section className="ui-card">
-        <div className="ui-card__header">
-          <h3 className="ui-subtitle">{t('admin.backups.section_list')}</h3>
-        </div>
         <div className="ui-card__body">
           {loading ? (
             <p className="ui-muted">{t('admin.backups.loading')}</p>

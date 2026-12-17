@@ -14,6 +14,7 @@ import { TooltipTrigger } from '../common/Tooltip';
 import { PostInlineEditor } from '../topic/PostInlineEditor';
 import ForumPagination from '../common/ForumPagination';
 import ForumModal from '../common/ForumModal';
+import AdminTabHeader from './AdminTabHeader';
 import './PremoderationTab.css';
 
 // Visible lines of a long post before the "show full content" fold. The
@@ -590,10 +591,10 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
 
   return (
     <div className="admin-premoderation-tab">
+      <AdminTabHeader icon={ShieldCheck} title={t('admin.tabs.premoderation')} />
       <div className="ui-card">
         <div className="ui-card__header">
           <div className="admin-list__head">
-            <h5 className="admin-list__title">{t('admin.premoderation.title')}</h5>
             <div className="admin-section__controls">
               {allIds.length > 0 && (
                 <label className="admin-premoderation__check" htmlFor="pm-selall-all">

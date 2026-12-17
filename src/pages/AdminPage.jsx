@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { TooltipTrigger } from '../components/common/Tooltip';
 import { useI18n } from '../contexts/I18nProvider';
-import { useSearchParams, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useAdminTabRoute } from '../hooks/useAdminTabRoute';
 import {
   getGlobalSettings, updateGlobalSettings, approveUser, rejectUser, deleteUser, banUser, unbanUser,
   updateUserRole, addRole, updateRole, deleteRole, fetchAdminRoles, fetchAdminUsers, bulkUpdateUsers, bulkDeleteUsers, fetchUsersContentCounts
@@ -22,9 +23,11 @@ import {
   UserCheck, UserMinus, UserX, PlusCircle, Edit2, Trash2,
   Search, Award, Pin, Lock, Settings, MessageSquareOff,
   Bell, BellOff, ArrowRightLeft, Send, FilePen, User, Palette, Copy, Eye, EyeOff,
-  Layers, FolderTree, ShieldAlert, Menu, RefreshCw, Info, Table2, List
+  Layers, FolderTree, ShieldAlert, Menu, RefreshCw, Info, Table2, List,
+  Shield, ToggleLeft, FileText
 } from 'lucide-react';
 import AdminSidebar from '../components/admin/AdminSidebar';
+import AdminTabHeader from '../components/admin/AdminTabHeader';
 import {
   ADMIN_NAV_GROUPS,
   filterNavByPermissions,
@@ -247,7 +250,7 @@ const AdminPage = () => {
   // placeholder was configured.
   const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, navigateAdminParams } = useAdminTabRoute();
   const visibleNavGroups = useMemo(
     () => filterNavByPermissions(ADMIN_NAV_GROUPS, hasPermission),
     [hasPermission]
@@ -270,7 +273,20 @@ const AdminPage = () => {
   const activeTab = visibleTabPaths.includes(normalizedTab)
     ? normalizedTab
     : (visibleTabPaths[0] ?? 'settings');
-  const setActiveTab = useCallback((k) => setSearchParams({ tab: k }, { replace: true }), [setSearchParams]);
+  // A user-initiated section switch PUSHES history (Back/Forward walks tab
+  // history, reload restores the section); unrelated params survive, the
+  // scoped ones (sub, design) belong to the section being left and are
+  // dropped. Clicking the open section is a no-op via the hook's
+  // unchanged-update guard. Normalization below replaces instead.
+  const setActiveTab = useCallback(
+    (k, options) => {
+      // Re-clicking the open section keeps its sub/design state and adds
+      // no history entry.
+      if (k === activeTab) return;
+      navigateAdminParams({ tab: k, sub: null, design: null }, options);
+    },
+    [navigateAdminParams, activeTab]
+  );
   // Third-level tab (`?sub=`): only meaningful for sections that declare
   // children in the navigation config. An unknown or forbidden value falls
   // back to the section's first visible child, so a bookmark never lands
@@ -283,9 +299,25 @@ const AdminPage = () => {
     ? requestedSub
     : (visibleSubTabs[0]?.sub ?? null);
   const setActiveSubTab = useCallback(
-    (sub) => setSearchParams({ tab: activeTab, sub }, { replace: true }),
-    [setSearchParams, activeTab]
+    (sub) => navigateAdminParams({ tab: activeTab, sub, design: null }),
+    [navigateAdminParams, activeTab]
   );
+  // Canonicalize the URL with REPLACE (never a history entry): legacy
+  // bookmarks (?tab=designs, ?tab=economy&sub=ledger), unknown or
+  // permission-hidden tab/sub values, a sub on a section without children,
+  // and a design param outside the designs sections all rewrite to the
+  // state actually rendered. The hook no-ops when already canonical, so
+  // this cannot loop.
+  useEffect(() => {
+    navigateAdminParams(
+      {
+        tab: activeTab,
+        sub: activeSubTab,
+        design: activeTab.startsWith('designs-') ? searchParams.get('design') : null,
+      },
+      { replace: true }
+    );
+  }, [navigateAdminParams, activeTab, activeSubTab, searchParams]);
   // The section's own label, read from the navigation config: the mobile
   // toggle bar names the open section, and the flattened economy paths
   // (economy-ledger, …) have no `admin.tabs.<path>` key.
@@ -1052,7 +1084,7 @@ const AdminPage = () => {
       const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'economy-currency', 'economy-shop', 'economy-items', 'economy-rules', 'economy-awards', 'economy-requests', 'economy-ledger'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
-        setActiveTab(firstAvailable);
+        setActiveTab(firstAvailable, { replace: true });
       }
     }
   }, [activeTab, canAccessTab, setActiveTab]);
@@ -2184,10 +2216,10 @@ const AdminPage = () => {
 
   const renderSettingsFeatures = () => (
     <div className="admin-settings-tab">
+      <AdminTabHeader icon={ToggleLeft} title={t('admin.settings.subtab_features')} />
       <div className="ui-card ui-card--spacing">
         <div className="ui-card__body">
         <form className="ui-form">
-          <h5 className="admin-settings__section-title">{t('admin.settings.features')}</h5>
           <div className="ui-settings-list">
             <div className="ui-setting">
               <label className="ui-switch" htmlFor="char-switch">
@@ -2387,10 +2419,10 @@ const AdminPage = () => {
 
   const renderSettingsSecurity = () => (
     <div className="admin-settings-tab">
+      <AdminTabHeader icon={Shield} title={t('admin.settings.subtab_security')} />
       <div className="ui-card ui-card--spacing">
         <div className="ui-card__body">
         <form className="ui-form">
-          <h5 className="admin-settings__section-title">{t('admin.settings.security')}</h5>
           <div className="admin-form-grid">
             <div className="admin-form-grid__full">
               <div className="ui-setting ui-setting--field">
@@ -2647,10 +2679,10 @@ const AdminPage = () => {
 
     return (
       <div className="admin-users-tab">
+        <AdminTabHeader icon={User} title={t('admin.tabs.users')} />
         <div className="ui-card">
           <div className="ui-card__header">
             <div className="admin-list__head">
-              <h5 className="admin-list__title">{t('admin.users.title')}</h5>
               <div className="admin-section__controls">
                 <AdminViewToggle view={usersView} onChange={setUsersView} />
               </div>
@@ -2949,15 +2981,16 @@ const AdminPage = () => {
 
   const renderRoles = () => (
     <div className="admin-roles-tab">
+      <AdminTabHeader
+        icon={Shield}
+        title={t('admin.tabs.roles')}
+        actions={hasPermission(PERMISSIONS.MANAGE_ROLES) ? (
+          <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
+        ) : null}
+      />
       <div className="ui-card">
         <div className="ui-card__body">
         <div className="admin-roles__head admin-list__head">
-          <div className="admin-list__head-left">
-            <h5 className="admin-roles__title admin-list__title">{t('admin.roles.title')}</h5>
-            {hasPermission(PERMISSIONS.MANAGE_ROLES) && (
-              <button type="button" className="ui-btn ui-btn--primary ui-btn--sm"  onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
-            )}
-          </div>
           <div className="admin-section__controls">
             <AdminViewToggle view={rolesView} onChange={setRolesView} />
           </div>
@@ -3078,16 +3111,20 @@ const AdminPage = () => {
 
     return (
       <div className="admin-categories-tab">
+        <AdminTabHeader
+          icon={FolderTree}
+          title={t('admin.tabs.categories')}
+          actions={hasPermission(PERMISSIONS.MANAGE_CATEGORIES) ? (
+            <button type="button" className="ui-btn ui-btn--primary" onClick={() => handleOpenGroupModal()}>
+              {t('admin.categories.add_group')}
+            </button>
+          ) : null}
+        />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body">
             <div className="admin-categories__head admin-list__head">
               <div className="admin-list__head-left">
                 <h5 className="admin-categories__title admin-list__title">{t('admin.categories.groups_title')}</h5>
-                {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
-                  <button type="button" className="ui-btn ui-btn--primary" onClick={() => handleOpenGroupModal()}>
-                    {t('admin.categories.add_group')}
-                  </button>
-                )}
               </div>
               <div className="admin-section__controls">
                 <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
@@ -3147,9 +3184,6 @@ const AdminPage = () => {
         <div className="ui-card">
           <div className="ui-card__body">
             <div className="admin-categories__head admin-list__head">
-              <div className="admin-list__head-left">
-                <h5 className="admin-categories__title admin-list__title">{t('admin.categories.title')}</h5>
-              </div>
               <div className="admin-section__controls">
                 <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
               </div>
@@ -3318,19 +3352,24 @@ const AdminPage = () => {
 
     return (
       <div className="admin-audit-tab">
-        <div className="ui-card">
-          <div className="ui-card__body">
-            <div className="admin-audit__head">
-              <h5 className="admin-audit__title">{t('admin.audit.title')}</h5>
-              <TooltipTrigger content={t('admin.audit.refresh') || 'Refresh'}><button
- type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--icon-gap"
- onClick={triggerAuditReload}
- disabled={loadingAudit}>
+        <AdminTabHeader
+          icon={FileText}
+          title={t('admin.tabs.audit')}
+          actions={(
+            <TooltipTrigger content={t('admin.audit.refresh') || 'Refresh'}>
+              <button
+                type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm admin-btn--icon-gap"
+                onClick={triggerAuditReload}
+                disabled={loadingAudit}
+              >
                 <RefreshCw size={14} className={loadingAudit ? 'spin' : ''} />
                 <span>{t('admin.audit.refresh') || 'Refresh'}</span>
-              </button></TooltipTrigger>
-            </div>
-
+              </button>
+            </TooltipTrigger>
+          )}
+        />
+        <div className="ui-card">
+          <div className="ui-card__body">
             {/* Toolbar */}
             <div className="admin-audit__toolbar">
               <div className="admin-audit__search">

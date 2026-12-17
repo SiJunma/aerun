@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Coins, Download, RefreshCw } from 'lucide-react';
+import {
+  Award, Banknote, Download, Inbox, Package, Plus, RefreshCw, ScrollText, ShoppingBag, Zap,
+} from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -33,6 +35,7 @@ import {
 import ForumPagination from '../common/ForumPagination';
 import { CustomSelect } from '../common/CustomSelect';
 import { pbUrl, pb } from '../../api/pocketbase';
+import AdminTabHeader from './AdminTabHeader';
 
 /**
  * EconomyTab — the admin Economy section (§2): second level with the
@@ -491,6 +494,24 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   };
 
 
+  // "Create new" primary action (actions card): the create/edit form is
+  // always open in its card below, so starting a new entry clears any
+  // edit draft and puts the cursor in its first field. The form's own
+  // submit row stays inside the card.
+  const startCreate = (clearForm, fieldId) => {
+    clearForm(null);
+    requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
+  };
+  const createAction = (labelKey, clearForm, fieldId) => (
+    <button
+      type="button"
+      className="ui-btn ui-btn--primary"
+      onClick={() => startCreate(clearForm, fieldId)}
+    >
+      <Plus size={16} aria-hidden="true" /> {t(labelKey)}
+    </button>
+  );
+
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const txt = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const bool = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.checked }));
@@ -522,6 +543,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   if (!canManage) {
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
         <p className="ui-notice ui-notice--warning">{t('economy.disabled_note')}</p>
       </div>
     );
@@ -530,6 +552,7 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   if (!form) {
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
         <p className="ui-muted">{t('common.loading')}</p>
       </div>
     );
@@ -557,9 +580,9 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderCurrency() {
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_currency')}</h3>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
               {textRow('eco-name-ru-one', 'admin.economy_settings.currency_name_ru_one', 'name_ru_one')}
               {textRow('eco-name-ru-few', 'admin.economy_settings.currency_name_ru_few', 'name_ru_few')}
@@ -648,9 +671,17 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderLedger() {
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader
+          icon={ScrollText}
+          title={t('admin.economy.subtab_ledger')}
+          actions={(
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={exportCsv}>
+              <Download size={16} aria-hidden="true" /> {t('admin.economy_settings.ledger_export_csv')}
+            </button>
+          )}
+        />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_ledger')}</h3>
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); setLedgerPage(1); loadLedger(1); }}>
               <div className="ui-actions economy-admin__filters">
                 <div className="ui-form__group">
@@ -671,9 +702,6 @@ const EconomyTab = ({ subTab = 'currency' }) => {
                 </div>
                 <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={ledgerLoading}>
                   <RefreshCw size={14} aria-hidden="true" /> {t('admin.visits.refresh')}
-                </button>
-                <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={exportCsv}>
-                  <Download size={14} aria-hidden="true" /> {t('admin.economy_settings.ledger_export_csv')}
                 </button>
               </div>
             </form>
@@ -728,9 +756,9 @@ const EconomyTab = ({ subTab = 'currency' }) => {
   function renderRequests() {
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader icon={Inbox} title={t('admin.economy.subtab_requests')} />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy.subtab_requests')}</h3>
             {requestsLoading ? (
               <p className="ui-muted">{t('common.loading')}</p>
             ) : requests.length === 0 ? (
@@ -782,9 +810,13 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     const set = (key) => (e) => setGoodForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader
+          icon={ShoppingBag}
+          title={t('admin.economy_settings.shop_admin_title')}
+          actions={createAction('admin.economy_settings.shop_admin_create', setGoodForm, 'good-title-en')}
+        />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.shop_admin_title')}</h3>
             {goods.length === 0 ? (
               <p className="ui-muted">{t('economy.shop_empty')}</p>
             ) : (
@@ -875,9 +907,13 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     ];
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader
+          icon={Package}
+          title={t('admin.economy_settings.item_admin_title')}
+          actions={createAction('admin.economy_settings.item_admin_create', setItemForm, 'item-name-en')}
+        />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.item_admin_title')}</h3>
             {itemDefs.length === 0 ? (
               <p className="ui-muted">{t('admin.economy_settings.item_defs_empty')}</p>
             ) : (
@@ -1015,9 +1051,13 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     );
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader
+          icon={Zap}
+          title={t('admin.economy_settings.rules_admin_title')}
+          actions={createAction('admin.economy_settings.rules_admin_create', setRuleForm, 'rule-title-en')}
+        />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.rules_admin_title')}</h3>
             {rules.length === 0 ? (
               <p className="ui-muted">{t('admin.economy_settings.rules_empty')}</p>
             ) : (
@@ -1110,9 +1150,13 @@ const EconomyTab = ({ subTab = 'currency' }) => {
     );
     return (
       <div className="admin-tab" data-tab="economy">
+        <AdminTabHeader
+          icon={Award}
+          title={t('admin.economy_settings.awards_admin_title')}
+          actions={createAction('admin.economy_settings.awards_admin_create', setAwardForm, 'award-title-en')}
+        />
         <div className="ui-card ui-card--spacing">
           <div className="ui-card__body ui-form">
-            <h3 className="ui-title economy-admin__title"><Coins size={18} aria-hidden="true" /> {t('admin.economy_settings.awards_admin_title')}</h3>
             {awardDefs.length === 0 ? (
               <p className="ui-muted">{t('economy.awards_empty')}</p>
             ) : (

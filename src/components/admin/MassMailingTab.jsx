@@ -19,6 +19,7 @@ import {
   fetchMailingSettings,
   updateMailingSettings,
 } from '../../api/mailing';
+import AdminTabHeader from './AdminTabHeader';
 import './MassMailingTab.css';
 
 const PER_PAGE = 20;
@@ -233,10 +234,14 @@ const MassMailingTab = () => {
 
   return (
     <div className="ui-stack mailing-tab">
+      <AdminTabHeader
+        icon={Send}
+        title={t('admin.mailing.title')}
+        description={t('admin.mailing.hint')}
+      />
       <div className="ui-card mailing-card">
         <div className="ui-card__body ui-form">
-          <h3 className="ui-title">{t('admin.mailing.title')}</h3>
-          <p className="ui-form__hint">{t('admin.mailing.hint')}</p>
+          <h3 className="ui-title">{t('admin.mailing.compose_title')}</h3>
 
           <label className="ui-form__label" htmlFor="mailing-subject">{t('admin.mailing.subject')}</label>
           <input
