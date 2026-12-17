@@ -272,3 +272,21 @@ func RoleValues(roles []Role) []string {
 func AllRoleValues() []string {
 	return RoleValues(AllRoles())
 }
+
+// AdminRank is the administrator authority band. A permission bound to
+// this ceiling (manage_mass_mailing) may only be held by a role ranked
+// at or above it — the chief admin, administrators, and a custom role
+// deliberately ranked into the admin band.
+const AdminRank = 800
+
+// PermissionAllowedAtRank reports whether a role of the given rank may
+// hold the permission at all. Most keys are unrestricted (the role
+// editor's ceilings are presentation); manage_mass_mailing is the one
+// hard ceiling, enforced server-side on role writes and stripped at
+// resolution time for any row that somehow carries it below admin.
+func PermissionAllowedAtRank(perm Permission, rank int) bool {
+	if perm == PermManageMassMailing {
+		return rank >= AdminRank
+	}
+	return true
+}

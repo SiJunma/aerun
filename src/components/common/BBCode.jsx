@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useSmiles } from '../../contexts/SmilesProvider';
+import { useBlacklist } from '../../contexts/BlacklistProvider';
 import { parseTagParams } from '../../utils/bbcodeParams';
 
 /**
@@ -37,6 +38,42 @@ import { parseTagParams } from '../../utils/bbcodeParams';
  *    [left], [center], [right], [justify] are block-level wrappers that use 
  *    standard Bootstrap text-alignment classes.
  */
+
+// A quote OF a blocked author collapses to a stub (CONCEPT_Blacklist.md
+// §2 scenario B): the quoting member's own text stays visible, only the
+// quoted block folds. Expandable in place, like the spoiler.
+const BlacklistQuote = ({ authorName, children, t }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  if (!isOpen) {
+    return (
+      <blockquote className="bbcode-quote blacklist-quote" data-blacklist-quote="">
+        <div className="ui-notice blacklist-quote-stub">
+          <EyeOff size={16} aria-hidden="true" />
+          <span>{t('blacklist.quote_hidden', { name: authorName })}</span>
+          <button
+            type="button"
+            className="ui-btn ui-btn--ghost ui-btn--sm"
+            onClick={() => setIsOpen(true)}
+          >
+            {t('blacklist.quote_show')}
+          </button>
+        </div>
+      </blockquote>
+    );
+  }
+  return (
+    <>
+      {children}
+      <button
+        type="button"
+        className="ui-btn ui-btn--ghost ui-btn--sm"
+        onClick={() => setIsOpen(false)}
+      >
+        {t('blacklist.quote_hide')}
+      </button>
+    </>
+  );
+};
 
 const BBCodeSpoiler = ({ title, children, t }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -493,6 +530,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
   const { smilesMap = {} } = useSmiles() || {};
   const { t } = useI18n();
   const { showToast } = useToast();
+  const blacklist = useBlacklist();
   if (typeof children !== 'string') return children;
 
   // 0. Preprocess text to wrap smile shortcodes into [smile] tags
@@ -782,7 +820,7 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
           }
         }
 
-        return (
+        const quoteBlock = (
           <blockquote key={index} className="bbcode-quote">
             {(authorName || postId) && (
               <div className="bbcode-quote-header">
@@ -818,6 +856,17 @@ const BBCode = ({ children, rolls = {}, isDM = false, authorId, authorRole, disa
             {content}
           </blockquote>
         );
+        // Quote markup carries the author's display name, not the account
+        // id, so the match is by name — nickname plus every mask name of
+        // the blocked account (the server payload supplies both).
+        if (authorName && blacklist?.enabled && blacklist.isNameBlocked(authorName)) {
+          return (
+            <BlacklistQuote key={index} authorName={authorName} t={t}>
+              {quoteBlock}
+            </BlacklistQuote>
+          );
+        }
+        return quoteBlock;
       }
       case 'list': {
         const listClass = (params.default || params.type) === '1' ? 'bbcode-list bbcode-list-decimal' : 'bbcode-list';

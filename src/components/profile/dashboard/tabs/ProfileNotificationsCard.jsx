@@ -113,6 +113,16 @@ const ProfileNotificationsCard = ({ formState }) => {
               />
               <span>{t('profile.email_notif_topic_replies')}</span>
             </label>
+            <label className="ui-switch" htmlFor="email-notif-announcements-switch">
+              <input
+                id="email-notif-announcements-switch"
+                type="checkbox"
+                className="ui-switch__input"
+                checked={accountFormData.email_notif_announcements}
+                onChange={(e) => updateField('email_notif_announcements', e.target.checked)}
+              />
+              <span>{t('profile.email_notif_announcements')}</span>
+            </label>
           </div>
 
           <hr className="profile-divider" />

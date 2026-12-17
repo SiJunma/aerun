@@ -28,6 +28,7 @@ import './styles/drafts.css'
 import './styles/members.css'
 import './styles/themes.css'
 import './styles/economy.css'
+import './styles/blacklist.css'
 import './styles/SearchPage.css'
 import App from './App.jsx'
 import { AuthProvider } from './contexts/AuthProvider'
@@ -38,6 +39,7 @@ import { DesignProvider } from './contexts/DesignProvider'
 import { TitleProvider } from './contexts/TitleProvider'
 import { SmilesProvider } from './contexts/SmilesProvider'
 import { ReactionsProvider } from './contexts/ReactionsProvider'
+import { BlacklistProvider } from './contexts/BlacklistProvider'
 
 // Handle chunk load errors after new deploys (stale assets on open tabs)
 window.addEventListener('vite:preloadError', (event) => {
@@ -74,7 +76,9 @@ createRoot(document.getElementById('root')).render(
                 <ToastProvider>
                   <SmilesProvider>
                     <ReactionsProvider>
-                      <App />
+                      <BlacklistProvider>
+                        <App />
+                      </BlacklistProvider>
                     </ReactionsProvider>
                   </SmilesProvider>
                 </ToastProvider>

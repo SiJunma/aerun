@@ -890,6 +890,25 @@ func unreadTopicsPredicate(e *core.RequestEvent) (string, dbx.Params, error) {
 			readable = append(readable, c.Id)
 		}
 	}
+	// Blacklist content filters: hidden categories/topics do not feed
+	// the unread counter or the new-replies list (shared predicate, so
+	// badge and feed agree). Toggle off = loadUserFilters is empty.
+	var hiddenTopicIDs []string
+	if e.Auth != nil {
+		filters := loadUserFilters(e.App, e.Auth.Id)
+		if len(filters.HiddenCategories) > 0 {
+			kept := readable[:0]
+			for _, id := range readable {
+				if !filters.HiddenCategories[id] {
+					kept = append(kept, id)
+				}
+			}
+			readable = kept
+		}
+		for id := range filters.HiddenTopics {
+			hiddenTopicIDs = append(hiddenTopicIDs, id)
+		}
+	}
 	if len(readable) == 0 {
 		return "", nil, nil
 	}
@@ -922,8 +941,19 @@ func unreadTopicsPredicate(e *core.RequestEvent) (string, dbx.Params, error) {
 
 	// PREMODERATION: a hidden topic has no last post (last_post_created is
 	// empty) and so cannot be unread; the predicate keeps it out regardless.
+	hiddenClause := ""
+	if len(hiddenTopicIDs) > 0 {
+		hiddenPlaceholders := make([]string, 0, len(hiddenTopicIDs))
+		for i, id := range hiddenTopicIDs {
+			key := fmt.Sprintf("hidden%d", i)
+			hiddenPlaceholders = append(hiddenPlaceholders, "{:"+key+"}")
+			params[key] = id
+		}
+		hiddenClause = `
+		AND t.id NOT IN (` + strings.Join(hiddenPlaceholders, ", ") + `)`
+	}
 	where := `
-		t.category_id IN (` + strings.Join(placeholders, ", ") + `)
+		t.category_id IN (` + strings.Join(placeholders, ", ") + `)` + hiddenClause + `
 		AND ` + publiclyVisibleTopicsExpr() + `
 		AND COALESCE(t.last_post_author_id, '') != {:user}
 		AND (

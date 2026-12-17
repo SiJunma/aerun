@@ -140,8 +140,22 @@ func (s pocketBaseMailSender) Send(ctx context.Context, payload MailPayload) err
 	}
 
 	sender := s.app.Settings().Meta.SenderAddress
+	if payload.FromAddress != "" {
+		// Campaigns may send from a separate address so announcement
+		// complaints do not land on the transactional identity.
+		sender = payload.FromAddress
+	}
 	if sender == "" {
 		sender = "no-reply@aerun.invalid"
+	}
+	// mailer.Message has no ReplyTo field; the header carries it.
+	headers := payload.Headers
+	if payload.ReplyTo != "" {
+		headers = make(map[string]string, len(payload.Headers)+1)
+		for k, v := range payload.Headers {
+			headers[k] = v
+		}
+		headers["Reply-To"] = payload.ReplyTo
 	}
 
 	// BodyHTML carries the shared-template wrapper; BodyText is its
@@ -160,5 +174,6 @@ func (s pocketBaseMailSender) Send(ctx context.Context, payload MailPayload) err
 		Subject: sanitizeMailSubject(payload.Subject),
 		Text:    payload.BodyText,
 		HTML:    payload.BodyHTML,
+		Headers: headers,
 	})
 }

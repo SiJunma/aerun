@@ -160,6 +160,21 @@ func validateRolePermissions(perms []string) ([]string, error) {
 	return cleaned, nil
 }
 
+// validateMassMailingCeiling enforces the one hard permission ceiling:
+// manage_mass_mailing may only sit on a role ranked at administrator
+// level or above (CONCEPT_MASS_MAILING.md §8). The frontend ceilings
+// hide the checkbox below admin; this is the server refusing the write
+// anyway, so a hand-built request cannot hand bulk mail to a moderator
+// or a low-ranked custom role.
+func validateMassMailingCeiling(perms []string, rank int) error {
+	for _, perm := range perms {
+		if !auth.PermissionAllowedAtRank(auth.Permission(perm), rank) {
+			return validationError("permission " + perm + " requires an administrator-level role rank")
+		}
+	}
+	return nil
+}
+
 func createRoleHandler(e *core.RequestEvent) error {
 	claim, err := claimFrom(e)
 	if err != nil {
@@ -204,6 +219,9 @@ func createRoleHandler(e *core.RequestEvent) error {
 		rank = defaultRoleRank(form.BaseRoleID)
 	}
 	if err := validateRoleRank(rank); err != nil {
+		return err
+	}
+	if err := validateMassMailingCeiling(perms, rank); err != nil {
 		return err
 	}
 	// The UNIQUE check below only covers rows that exist. A reserved id that has
@@ -397,6 +415,13 @@ func updateRoleHandler(e *core.RequestEvent) error {
 				}
 				rec.Set("permissions", perms)
 			}
+		}
+
+		// The ceiling is checked on the EFFECTIVE pair: lowering the rank
+		// of a role that holds manage_mass_mailing is refused exactly
+		// like granting the key to a low-ranked role.
+		if err := validateMassMailingCeiling(rec.GetStringSlice("permissions"), rec.GetInt("rank")); err != nil {
+			return 0, nil, err
 		}
 
 		if err := txApp.Save(rec); err != nil {

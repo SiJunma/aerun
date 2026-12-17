@@ -75,6 +75,13 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 		if recipientID == "" || recipientID == actorID {
 			return
 		}
+		// Blacklist (CONCEPT_Blacklist.md §7): a recipient who
+		// blacklisted the actor gets no reply/quote/mention
+		// notification (and no reply email below) while the feature
+		// and their muting switch are on. Staff actors are immune.
+		if notificationMutedByBlacklist(txApp, recipientID, actorID) {
+			return
+		}
 		key := recipientID + "|" + notifType
 		if seen[key] {
 			return

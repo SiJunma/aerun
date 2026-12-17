@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Coins, EllipsisVertical, MessageCircle, Pencil } from 'lucide-react';
+import { Award, Ban, Coins, EllipsisVertical, MessageCircle, Pencil, UserCheck } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
+import { useBlacklist } from '../../../contexts/BlacklistProvider';
+import { useToast } from '../../../contexts/ToastProvider';
 import EconomyGrantModal from '../../modals/EconomyGrantModal';
 import EconomyAwardModal from '../../modals/EconomyAwardModal';
 
@@ -26,6 +28,9 @@ const ProfileHeaderActions = ({
 }) => {
   const { t } = useI18n();
   const { profile, settings, hasPermission, PERMISSIONS } = useAuth();
+  const blacklist = useBlacklist();
+  const { showToast } = useToast();
+  const [blacklistBusy, setBlacklistBusy] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
   const [awardOpen, setAwardOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -63,7 +68,32 @@ const ProfileHeaderActions = ({
   const canGrantAward = canGrantCurrency
     && settings?.economyCurrency?.enable_awards !== false;
 
-  const hasMoreActions = showModerateItem || canGrantCurrency;
+  // Blacklist (CONCEPT_Blacklist.md): a personal filter, so it lives in
+  // this same ellipsis menu rather than as a second labelled button.
+  // Staff targets keep the item visible but disabled with the reason.
+  const showBlacklistItem = Boolean(blacklist?.enabled) && !isOwn && !isDeletedProfile;
+  const blacklistStaffImmune = ['root', 'admin', 'moderator'].includes(viewedProfile?.role || '');
+  const inBlacklist = Boolean(blacklist?.isUserBlocked(uid));
+
+  const toggleBlacklist = async () => {
+    setBlacklistBusy(true);
+    try {
+      if (inBlacklist) {
+        await blacklist.remove('user', uid);
+        showToast(t('blacklist.remove_success'), 'success');
+      } else {
+        await blacklist.add('user', uid);
+        showToast(t('blacklist.add_success'), 'success');
+      }
+      setMoreOpen(false);
+    } catch (err) {
+      showToast(err?.message || t('blacklist.error'), 'danger');
+    } finally {
+      setBlacklistBusy(false);
+    }
+  };
+
+  const hasMoreActions = showModerateItem || canGrantCurrency || showBlacklistItem;
 
   if (!canSendDm && !showEditBtn && !hasMoreActions) return null;
 
@@ -142,6 +172,22 @@ const ProfileHeaderActions = ({
               >
                 <Coins size={16} aria-hidden="true" />
                 {t('economy.profile_grant_currency_btn')}
+              </button>
+            )}
+            {showBlacklistItem && (
+              <button
+                type="button"
+                className="ui-dropdown__item"
+                role="menuitem"
+                data-profile-blacklist=""
+                disabled={blacklistStaffImmune || blacklistBusy}
+                data-tooltip={blacklistStaffImmune ? t('blacklist.staff_immune') : undefined}
+                onClick={toggleBlacklist}
+              >
+                {inBlacklist
+                  ? <UserCheck size={16} aria-hidden="true" />
+                  : <Ban size={16} aria-hidden="true" />}
+                {t(inBlacklist ? 'blacklist.unblock_btn' : 'blacklist.block_btn')}
               </button>
             )}
             {canGrantAward && (

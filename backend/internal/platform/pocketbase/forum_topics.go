@@ -901,12 +901,54 @@ func listTopicsHandler(e *core.RequestEvent) error {
 		})
 	}
 
+	// Blacklist content filters (CONCEPT_Blacklist.md §3.5-3.6): the
+	// GLOBAL feeds (active topics, new replies, latest widget) exclude
+	// the caller's hidden topics and every topic in their hidden
+	// categories, in the query so total/pagination page over the
+	// visible set. A category page (category_id set) is NOT filtered
+	// here: hidden topics render there as stubs (or vanish) per the
+	// member's own preference, client-side. Toggle off = no filtering.
+	var hiddenTopicIDs []string
+	if categoryID == "" && e.Auth != nil {
+		filters := loadUserFilters(e.App, e.Auth.Id)
+		if len(filters.HiddenCategories) > 0 {
+			kept := allowedCategoryIDs[:0]
+			for _, id := range allowedCategoryIDs {
+				if !filters.HiddenCategories[id] {
+					kept = append(kept, id)
+				}
+			}
+			allowedCategoryIDs = kept
+			if len(allowedCategoryIDs) == 0 {
+				return e.JSON(http.StatusOK, map[string]any{
+					"items":       []map[string]any{},
+					"total":       0,
+					"page":        page,
+					"per_page":    limit,
+					"next_cursor": "",
+					"request_id":  requestIDFrom(e),
+				})
+			}
+		}
+		for id := range filters.HiddenTopics {
+			hiddenTopicIDs = append(hiddenTopicIDs, id)
+		}
+	}
+
 	inArgs := make([]any, len(allowedCategoryIDs))
 	for i, id := range allowedCategoryIDs {
 		inArgs[i] = id
 	}
 	where = append(where, dbx.In("category_id", inArgs...))
 	query = query.AndWhere(dbx.In("category_id", inArgs...))
+	if len(hiddenTopicIDs) > 0 {
+		hiddenArgs := make([]any, len(hiddenTopicIDs))
+		for i, id := range hiddenTopicIDs {
+			hiddenArgs[i] = id
+		}
+		where = append(where, dbx.NotIn("id", hiddenArgs...))
+		query = query.AndWhere(dbx.NotIn("id", hiddenArgs...))
+	}
 
 	// PREMODERATION (§1/§3) pagination seam (new-features остаточный шов 2):
 	// for a PUBLIC reader the hidden-topic filter now lives in the query, so

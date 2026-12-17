@@ -644,6 +644,15 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.PATCH("/admin/smiles/items/{id}", adminUpdateSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/smiles/items/{id}", adminDeleteSmileItemHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 
+	// Blacklist & content filters (CONCEPT_Blacklist.md): personal
+	// filters behind the enable_blacklist feature toggle; handlers
+	// refuse while it is off and rows survive the toggle.
+	group.GET("/me/blacklist", listMyBlacklistHandler)
+	group.POST("/me/blacklist", addToBlacklistHandler).BindFunc(enforceIdempotency)
+	group.PUT("/me/blacklist/prefs", updateBlacklistPrefsHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/blacklist/{target_type}/{target_id}", removeTargetFromBlacklistHandler).BindFunc(enforceIdempotency)
+	group.DELETE("/me/blacklist/{id}", removeFromBlacklistHandler).BindFunc(enforceIdempotency)
+
 	group.GET("/me/smiles", listMySmilesHandler)
 	group.POST("/me/smiles", createMySmileHandler).BindFunc(enforceIdempotency)
 	group.PATCH("/me/smiles/groups/rename", renameMySmileGroupHandler).BindFunc(enforceIdempotency)
@@ -889,6 +898,25 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/admin/email-templates", getEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
 	group.PUT("/admin/email-templates", putEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
 	group.POST("/admin/email-templates/test", testEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+
+	// Mass mailing (CONCEPT_MASS_MAILING.md phase 1). Every admin route
+	// is gated on the ceiling-bound manage_mass_mailing key; the
+	// unsubscribe route is public by design — the HMAC token is the
+	// credential, and a mail client one-click POST carries no session.
+	group.POST("/admin/mailing/audience/preview", mailingAudiencePreviewHandler).BindFunc(RequirePermission(auth.PermManageMassMailing))
+	group.GET("/admin/mailing/campaigns", listMailCampaignsHandler).BindFunc(RequirePermission(auth.PermManageMassMailing))
+	group.POST("/admin/mailing/campaigns", createMailCampaignHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/mailing/campaigns/{id}", updateMailCampaignHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.POST("/admin/mailing/campaigns/{id}/launch", launchMailCampaignHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.POST("/admin/mailing/campaigns/{id}/pause", pauseMailCampaignHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.POST("/admin/mailing/campaigns/{id}/resume", resumeMailCampaignHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.POST("/admin/mailing/campaigns/{id}/cancel", cancelMailCampaignHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.POST("/admin/mailing/preview-email", mailingPreviewEmailHandler).BindFunc(RequirePermission(auth.PermManageMassMailing))
+	group.POST("/admin/mailing/test", mailingTestSendHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.GET("/admin/mailing/settings", getMailingSettingsHandler).BindFunc(RequirePermission(auth.PermManageMassMailing))
+	group.PATCH("/admin/mailing/settings", updateMailingSettingsHandler).BindFunc(RequirePermission(auth.PermManageMassMailing)).BindFunc(enforceIdempotency)
+	group.GET("/mailing/unsubscribe", unsubscribeHandler)
+	group.POST("/mailing/unsubscribe", unsubscribeHandler)
 
 	// Visits & Analytics routes (PLAN_ADMIN_VISITS_AND_ACTIVITY_DASHBOARD.md)
 	group.POST("/telemetry/visit", telemetryVisitHandler)

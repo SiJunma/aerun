@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { Trash2, Move, Settings, PinOff, Pin, Lock, MessageSquare, Unlock } from 'lucide-react';
+import { Trash2, Move, Settings, PinOff, Pin, Lock, MessageSquare, Unlock, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { 
@@ -25,6 +25,7 @@ import ErrorCard from '../components/common/ErrorCard';
 import { resolveField } from '../utils/text';
 import { useToast } from '../contexts/ToastProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
+import { useBlacklist } from '../contexts/BlacklistProvider';
 
 const CategoryPage = () => {
   const { id } = useParams();
@@ -32,6 +33,7 @@ const CategoryPage = () => {
   const { user, hasPermission, PERMISSIONS, categories, settings, scheduleForumStateRefresh, applyForumState } = useAuth();
   const { showToast } = useToast();
   const { setPageTitle } = usePageTitle();
+  const blacklist = useBlacklist();
   const [searchParams, setSearchParams] = useSearchParams();
   const [category, setCategory] = useState(null);
   const [pinnedTopics, setPinnedTopics] = useState([]);
@@ -226,6 +228,31 @@ const CategoryPage = () => {
                       <Settings size={18} />
                       {t(isManaging ? 'forum.done' : 'forum.manage')}
                     </button>
+                  )}
+                  {blacklist?.enabled && (
+                    blacklist.isCategoryHidden(id) ? (
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--outlined forum-view-action-btn"
+                        data-blacklist-unhide-category=""
+                        onClick={() => blacklist.remove('category', id)
+                          .then(() => showToast(t('blacklist.unhide_success'), 'success'))
+                          .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
+                      >
+                        <Eye size={18} aria-hidden="true" /> {t('blacklist.unhide_category_short')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--outlined forum-view-action-btn"
+                        data-blacklist-hide-category=""
+                        onClick={() => blacklist.add('category', id)
+                          .then(() => showToast(t('blacklist.add_success'), 'success'))
+                          .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
+                      >
+                        <EyeOff size={18} aria-hidden="true" /> {t('blacklist.hide_category_btn')}
+                      </button>
+                    )
                   )}
                   {hasPermission(PERMISSIONS.CREATE_TOPIC, { category }) && (
                     <Link

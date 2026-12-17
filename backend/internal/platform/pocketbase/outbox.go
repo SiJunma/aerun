@@ -39,11 +39,32 @@ type MailPayload struct {
 	// predates HTML delivery or was queued by a plain-text path, and the
 	// sender falls back to text-only.
 	BodyHTML string `json:"body_html,omitempty"`
+	// Headers are extra SMTP headers (List-Unsubscribe on campaign
+	// mail). The sender passes them through to mailer.Message.
+	Headers map[string]string `json:"headers,omitempty"`
+	// FromAddress / ReplyTo override the forum sender for this letter
+	// (campaigns may send from a separate address). Empty = forum
+	// defaults.
+	FromAddress string `json:"from_address,omitempty"`
+	ReplyTo     string `json:"reply_to,omitempty"`
+	// CampaignID links a campaign letter to its mail_campaigns row.
+	CampaignID string `json:"campaign_id,omitempty"`
 }
 
 // enqueueOutboxEvent inserts a pending outbox event within a transaction.
 // It is strictly idempotent: if an event with dedupeKey already exists, it is a no-op.
 func enqueueOutboxEvent(txApp core.App, dedupeKey, eventType string, payload any) error {
+	return enqueueOutboxEventCampaign(txApp, dedupeKey, eventType, "", payload)
+}
+
+// enqueueCampaignEvent queues one campaign letter with its campaign_id
+// column set (the indexed link progress counters read).
+func enqueueCampaignEvent(txApp core.App, dedupeKey, campaignID string, payload MailPayload) error {
+	payload.CampaignID = campaignID
+	return enqueueOutboxEventCampaign(txApp, dedupeKey, mailCampaignEventType, campaignID, payload)
+}
+
+func enqueueOutboxEventCampaign(txApp core.App, dedupeKey, eventType, campaignID string, payload any) error {
 	col, err := txApp.FindCollectionByNameOrId(outboxEventsCollectionName)
 	if err != nil {
 		return internalError("outbox_events collection unavailable", err)
@@ -68,6 +89,9 @@ func enqueueOutboxEvent(txApp core.App, dedupeKey, eventType string, payload any
 	record := core.NewRecord(col)
 	record.Set("dedupe_key", dedupeKey)
 	record.Set("event_type", eventType)
+	if campaignID != "" {
+		record.Set("campaign_id", campaignID)
+	}
 	record.Set("payload", types.JSONRaw(raw))
 	record.Set("status", "pending")
 	record.Set("attempts", 0)
@@ -139,20 +163,55 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 		batchSize = defaultOutboxBatchSize
 	}
 
-	nowISO := time.Now().UTC().Format(time.RFC3339)
+	now := time.Now().UTC()
+	nowISO := now.Format(time.RFC3339)
+	eligible := "status = 'pending' && (next_attempt_at = '' || next_attempt_at <= {:now})"
 
-	// Fetch up to batchSize pending records eligible for dispatch
+	// Transactional events first, campaign letters fill the rest of
+	// the batch within the hourly/daily caps (CONCEPT_MASS_MAILING.md
+	// §7): a campaign can never starve verifications and password
+	// resets, and the caps keep it inside the provider's daily budget.
 	records, err := app.FindRecordsByFilter(
 		outboxEventsCollectionName,
-		"status = 'pending' && (next_attempt_at = '' || next_attempt_at <= {:now})",
+		eligible+" && event_type != {:campaign}",
 		"created",
 		batchSize,
 		0,
-		dbx.Params{"now": nowISO},
+		dbx.Params{"now": nowISO, "campaign": mailCampaignEventType},
 	)
 	if err != nil {
 		return 0, err
 	}
+	if sender != nil && len(records) < batchSize {
+		settings := loadForumSettings(app)
+		allowance := mailingAllowance(
+			settings.MailingHourlyCap,
+			settings.MailingDailyCap,
+			campaignSentSince(app, now.Add(-time.Hour)),
+			campaignSentSince(app, now.Add(-24*time.Hour)),
+			batchSize-len(records),
+		)
+		if allowance > 0 {
+			campaignRecords, err := app.FindRecordsByFilter(
+				outboxEventsCollectionName,
+				eligible+" && event_type = {:campaign}",
+				"created",
+				allowance,
+				0,
+				dbx.Params{"now": nowISO, "campaign": mailCampaignEventType},
+			)
+			if err != nil {
+				return 0, err
+			}
+			records = append(records, campaignRecords...)
+		}
+	}
+	touchedCampaigns := map[string]bool{}
+	defer func() {
+		for campaignID := range touchedCampaigns {
+			refreshCampaignStatus(app, campaignID)
+		}
+	}()
 
 	processed := 0
 	for _, rec := range records {
@@ -205,6 +264,16 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 			}
 		case "email:topic_reply":
 			if skipReason := topicReplyEmailSkipReason(app, rec); skipReason != "" {
+				rec.Set("status", "sent")
+				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
+				rec.Set("last_error", "skipped: "+skipReason)
+				_ = app.Save(rec)
+				processed++
+				continue
+			}
+		case mailCampaignEventType:
+			touchedCampaigns[rec.GetString("campaign_id")] = true
+			if skipReason := campaignSkipReason(app, rec); skipReason != "" {
 				rec.Set("status", "sent")
 				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
 				rec.Set("last_error", "skipped: "+skipReason)

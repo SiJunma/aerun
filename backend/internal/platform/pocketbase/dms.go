@@ -577,6 +577,14 @@ func createDMHandler(e *core.RequestEvent) error {
 			if isUserDeleted(u) {
 				return 0, nil, forbiddenError("cannot send message to a deleted user")
 			}
+			// Blacklist (CONCEPT_Blacklist.md): a recipient who
+			// blacklisted the sender refuses the conversation at the
+			// door — 403, no thread, no signal. Staff senders are
+			// immune; the toggle and the recipient's own DM-blocking
+			// switch are honoured inside dmBlockedByBlacklist.
+			if dmBlockedByBlacklist(txApp, u, e.Auth) {
+				return 0, nil, forbiddenError("this user does not accept direct messages from you")
+			}
 			recipientAcc := accessForUser(txApp, u)
 			if !auth.Has(recipientAcc.Permissions, auth.PermUseDirectMessages) {
 				return 0, nil, forbiddenError(
@@ -892,6 +900,13 @@ func appendMessageToConversation(
 		}
 		if !auth.Has(accessForUser(txApp, other).Permissions, auth.PermUseDirectMessages) {
 			return nil, 0, forbiddenError("a participant can no longer receive direct messages")
+		}
+		// Blacklist: blocking after a thread opened still stops new
+		// messages into it (the history stays readable for both).
+		if sender, sErr := txApp.FindRecordById(usersCollectionName, senderID); sErr == nil && sender != nil {
+			if dmBlockedByBlacklist(txApp, other, sender) {
+				return nil, 0, forbiddenError("this user does not accept direct messages from you")
+			}
 		}
 	}
 

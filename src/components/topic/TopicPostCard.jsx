@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical, Ban, Eye, EyeOff } from 'lucide-react';
 import { approvePost, rejectPost } from '../../api/forum';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
@@ -11,6 +11,7 @@ import Skeleton from '../common/Skeleton';
 import CopyQuoteButton from '../common/CopyQuoteButton';
 import PostReactionsBar from './PostReactionsBar';
 import { useReactions } from '../../contexts/ReactionsProvider';
+import { useBlacklist } from '../../contexts/BlacklistProvider';
 import { copyLink } from '../../utils/share';
 import { resolveField } from '../../utils/text';
 import ProfileFieldValue from '../common/ProfileFieldValue';
@@ -84,6 +85,8 @@ export const TopicPostCard = ({
   const [modBusy, setModBusy] = useState(false);
   const [modReasonOpen, setModReasonOpen] = useState(false);
   const [modReason, setModReason] = useState('');
+  const blacklist = useBlacklist();
+  const [blacklistExpanded, setBlacklistExpanded] = useState(false);
   const addBtnRef = useRef(null);
   const contentRef = useRef(null);
 
@@ -302,6 +305,19 @@ export const TopicPostCard = ({
   const isReturnedDraft = !!post.is_draft && moderationState === 'rejected';
   const canModeratePost = !!(user && hasPermission?.(PERMISSIONS.MODERATE_CONTENT));
 
+  // Blacklist (CONCEPT_Blacklist.md §2/§7): a blocked author's ordinary
+  // post collapses to a stub in place — same article, same id, same
+  // number, so pagination and anchors never move. The opening post is
+  // NEVER collapsed (it carries the topic's context); it gets an
+  // informational badge instead. Drafts and unapproved posts are
+  // moderation surfaces, not reading surfaces, and stay untouched.
+  const authorBlocked = Boolean(blacklist?.enabled)
+    && Boolean(post.author?.user_id)
+    && blacklist.isUserBlocked(post.author.user_id);
+  const isOpeningPost = isFirstPost || isPinnedFirstPost;
+  const collapseBlocked = authorBlocked && !isOpeningPost && !isDraft
+    && !post.is_draft && !isUnapproved && !blacklistExpanded;
+
   // Quoting keys off the same gate as voting/reacting below.
   const canQuote = !isUnapproved;
 
@@ -402,6 +418,34 @@ export const TopicPostCard = ({
     !isBannedAuthor
   );
 
+  if (collapseBlocked) {
+    return (
+      <article
+        id={`post-${post.id}`}
+        data-post-id={post.id}
+        data-blacklist-collapsed=""
+        className="topic-post topic-post--blacklist-collapsed"
+      >
+        <div className="ui-notice ui-notice--muted blacklist-post-stub">
+          <Ban size={16} aria-hidden="true" />
+          <span>
+            {t('blacklist.post_hidden', { name: post.author?.display_name || '' })}
+            {' '}
+            <Timestamp date={post.published_at || post.created_at} className="post-date" />
+            {postNumber !== undefined ? ` · #${postNumber}` : ''}
+          </span>
+          <button
+            type="button"
+            className="ui-btn ui-btn--ghost ui-btn--sm"
+            onClick={() => setBlacklistExpanded(true)}
+          >
+            <Eye size={16} aria-hidden="true" /> {t('blacklist.post_expand')}
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (<>
     <article
       id={`post-${post.id}`}
@@ -422,6 +466,25 @@ export const TopicPostCard = ({
           <span className="pinned-first-post-strip__label">
             {t?.('forum.first_post_pinned_label') || 'Pinned First Post'}
           </span>
+        </div>
+      )}
+
+      {authorBlocked && isOpeningPost && (
+        <div className="ui-notice ui-notice--warning blacklist-op-badge" data-blacklist-op-badge="">
+          <Ban size={16} aria-hidden="true" />
+          <span>{t('blacklist.op_badge')}</span>
+        </div>
+      )}
+      {authorBlocked && !isOpeningPost && blacklistExpanded && (
+        <div className="ui-notice ui-notice--muted blacklist-post-stub">
+          <span className="ui-badge ui-badge--inline ui-badge--warning">{t('blacklist.post_blocked_badge')}</span>
+          <button
+            type="button"
+            className="ui-btn ui-btn--ghost ui-btn--sm"
+            onClick={() => setBlacklistExpanded(false)}
+          >
+            <EyeOff size={16} aria-hidden="true" /> {t('blacklist.post_collapse')}
+          </button>
         </div>
       )}
 

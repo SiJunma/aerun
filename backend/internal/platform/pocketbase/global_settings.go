@@ -157,6 +157,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"enableGameTopics":        settings.EnableGameTopics,
 		"enableEconomy":           settings.EnableEconomy,
 		"enablePostPremoderation": settings.EnablePostPremoderation,
+		"enableBlacklist":         settings.EnableBlacklist,
 		// The currency descriptor every balance surface renders from
 		// (names/icons/toggles, economy phase 1). Public on purpose: the
 		// names and toggles are the forum's own presentation, and the
@@ -257,6 +258,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableGameTopics        *bool           `json:"enableGameTopics"`
 			EnableEconomy           *bool           `json:"enableEconomy"`
 			EnablePostPremoderation *bool           `json:"enablePostPremoderation"`
+			EnableBlacklist         *bool           `json:"enableBlacklist"`
 			ShowEditedNote          *bool           `json:"showEditedNote"`
 			AllowGifAvatars         *bool           `json:"allowGifAvatars"`
 			AllowGifInPosts         *bool           `json:"allowGifInPosts"`
@@ -445,6 +447,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnablePostPremoderation != nil {
 				v := *body.EnablePostPremoderation
 				set("enablePostPremoderation", func() { record.Set("enable_post_premoderation", v) })
+			}
+			if body.EnableBlacklist != nil {
+				v := *body.EnableBlacklist
+				set("enableBlacklist", func() { record.Set("enable_blacklist", v) })
 			}
 			if body.ShowEditedNote != nil {
 				v := *body.ShowEditedNote

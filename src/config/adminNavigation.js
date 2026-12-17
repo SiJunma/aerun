@@ -185,7 +185,7 @@ export const ADMIN_NAV_GROUPS = [
         path: 'settings',
         title: 'admin.tabs.settings',
         icon: 'Sliders',
-        anyOf: [PERMISSIONS.MANAGE_FORUM],
+        anyOf: [PERMISSIONS.MANAGE_FORUM, PERMISSIONS.MANAGE_MASS_MAILING],
         children: [
           {
             id: 'settings-features',
@@ -214,6 +214,13 @@ export const ADMIN_NAV_GROUPS = [
             title: 'admin.settings.subtab_email',
             icon: 'Mail',
             anyOf: [PERMISSIONS.MANAGE_FORUM],
+          },
+          {
+            id: 'settings-mailing',
+            sub: 'mailing',
+            title: 'admin.settings.subtab_mailing',
+            icon: 'Send',
+            anyOf: [PERMISSIONS.MANAGE_MASS_MAILING],
           },
           {
             id: 'settings-gate-pages',

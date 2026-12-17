@@ -35,6 +35,10 @@ export const PERMISSIONS = {
   MANAGE_ECONOMY: 'manage_economy',
   ECONOMY_GRANT: 'economy_grant',
   VIEW_ECONOMY_LOGS: 'view_economy_logs',
+  // Mass mailing (CONCEPT_MASS_MAILING.md §8): ceiling-bound to admin/root
+  // only — deliberately absent from every MAX_ROLE_PERMISSIONS list below
+  // admin, whose ceiling is Object.values(PERMISSIONS).
+  MANAGE_MASS_MAILING: 'manage_mass_mailing',
   DELETE_USERS: 'delete_users',
   VIEW_AUDIT_LOG: 'view_audit_log',
 
@@ -158,6 +162,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.MANAGE_ECONOMY]: { en: 'Manage Economy', ru: 'Управление экономикой' },
   [PERMISSIONS.ECONOMY_GRANT]: { en: 'Grant Economy Currency', ru: 'Выдача валюты' },
   [PERMISSIONS.VIEW_ECONOMY_LOGS]: { en: 'View Economy Journal', ru: 'Просмотр журнала экономики' },
+  [PERMISSIONS.MANAGE_MASS_MAILING]: { en: 'Manage Mass Mailing', ru: 'Массовая рассылка' },
   [PERMISSIONS.MANAGE_ROLES]: { en: 'Manage Roles', ru: 'Управление ролями' },
   [PERMISSIONS.MANAGE_CATEGORIES]: { en: 'Manage Categories', ru: 'Управление категориями' },
   [PERMISSIONS.DELETE_USERS]: { en: 'Delete Users', ru: 'Удаление пользователей' },
@@ -236,7 +241,8 @@ export const PERMISSION_GROUPS = [
       PERMISSIONS.MANAGE_PROFILE_FIELDS,
       PERMISSIONS.MANAGE_ECONOMY,
       PERMISSIONS.ECONOMY_GRANT,
-      PERMISSIONS.VIEW_ECONOMY_LOGS
+      PERMISSIONS.VIEW_ECONOMY_LOGS,
+      PERMISSIONS.MANAGE_MASS_MAILING
     ]
   },
   {

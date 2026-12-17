@@ -44,6 +44,7 @@ import DesignsTab from '../components/admin/DesignsTab';
 import AssetsTab from '../components/admin/AssetsTab';
 import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
+import MassMailingTab from '../components/admin/MassMailingTab';
 import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
 import GatePagesSettings from '../components/admin/GatePagesSettings';
 import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
@@ -678,7 +679,7 @@ const AdminPage = () => {
   // Tab permissions check
   const canAccessTab = useCallback((tab) => {
     switch (tab) {
-      case 'settings': return hasPermission(PERMISSIONS.MANAGE_FORUM);
+      case 'settings': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_MASS_MAILING);
       case 'push': return hasPermission(PERMISSIONS.MANAGE_FORUM);
       case 'designs-defaults':
       case 'designs-custom':
@@ -1077,6 +1078,7 @@ const AdminPage = () => {
     enableGameTopics: false,
     enableEconomy: false,
     enablePostPremoderation: false,
+    enableBlacklist: true,
     showEditedNote: true,
     enableReactions: true,
     allowGifAvatars: true,
@@ -1140,6 +1142,7 @@ const AdminPage = () => {
           enableGameTopics: data.enableGameTopics ?? false,
           enableEconomy: data.enableEconomy ?? false,
           enablePostPremoderation: data.enablePostPremoderation ?? false,
+          enableBlacklist: data.enableBlacklist ?? true,
           showEditedNote: data.showEditedNote ?? true,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
@@ -2170,7 +2173,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableEconomy', 'enablePostPremoderation', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableEconomy', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2266,6 +2269,21 @@ const AdminPage = () => {
               </label>
               <div className="ui-setting__hint">
                 {t('admin.settings.enable_post_premoderation_help')}
+              </div>
+            </div>
+            <div className="ui-setting">
+              <label className="ui-switch" htmlFor="blacklist-switch">
+              <input
+                type="checkbox"
+                id="blacklist-switch"
+                className="ui-switch__input"
+                checked={Boolean(settings.enableBlacklist)}
+                onChange={(e) => setSettings({ ...settings, enableBlacklist: e.target.checked })}
+              />
+                {t('admin.settings.enable_blacklist')}
+              </label>
+              <div className="ui-setting__hint">
+                {t('admin.settings.enable_blacklist_help')}
               </div>
             </div>
             <div className="ui-setting">
@@ -2593,6 +2611,13 @@ const AdminPage = () => {
       return (
         <div className="admin-settings-tab">
           <EmailTemplatesSettings forumName={settings.forumName || 'Aerun'} />
+        </div>
+      );
+    }
+    if (activeSubTab === 'mailing') {
+      return (
+        <div className="admin-settings-tab">
+          <MassMailingTab />
         </div>
       );
     }
@@ -3480,7 +3505,7 @@ const AdminPage = () => {
               everywhere is .ui-btn, one element in one place is
               .admin-tab[data-tab="<tab-id>"] .ui-btn ... */}
           <div className="admin-tab" data-tab={activeTab}>
-            {activeTab === 'settings' && hasPermission(PERMISSIONS.MANAGE_FORUM) && renderSettings()}
+            {activeTab === 'settings' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_MASS_MAILING)) && renderSettings()}
           {activeTab === 'push' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <PushSettingsTab />}
           {activeTab === 'designs-defaults' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
             <DesignsTab

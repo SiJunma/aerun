@@ -2399,3 +2399,20 @@
   border-color: var(--perm-chip-border) !important;
   font-weight: 400 !important;
 }
+
+/* ── Table ──────────────────────────────────────────────────────────────── */
+/* The one data table: full width, collapsed borders, row dividers.
+   Contexts layer column widths/alignment only. */
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.ui-table th,
+.ui-table td {
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid var(--border-color, var(--border));
+  text-align: left;
+  vertical-align: middle;
+}

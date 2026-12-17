@@ -36,6 +36,7 @@ export const NOTIFICATIONS_TAB_KEYS = [
   'notif_new_registration',
   'email_notif_dms',
   'email_notif_topic_replies',
+  'email_notif_announcements',
   'soundEnabled',
   'soundVolume',
   'push_notifications_enabled',
@@ -93,6 +94,7 @@ export const useProfileForm = ({
     notif_new_registration: true,
     email_notif_dms: true,
     email_notif_topic_replies: true,
+    email_notif_announcements: true,
     soundEnabled: false,
     soundVolume: 40,
     push_notifications_enabled: true,
@@ -125,6 +127,7 @@ export const useProfileForm = ({
     notif_new_registration: source.settings?.notifications?.new_registration?.in_app !== false,
     email_notif_dms: source.settings?.email_notifications?.dms !== false,
     email_notif_topic_replies: source.settings?.email_notifications?.topic_replies !== false,
+    email_notif_announcements: source.settings?.email_notifications?.announcements !== false,
     soundEnabled: source.settings?.sound?.enabled ?? false,
     soundVolume: source.settings?.sound?.volume ?? 40,
     push_notifications_enabled: source.settings?.push_notifications?.enabled !== false,
@@ -367,6 +370,7 @@ export const useProfileForm = ({
     const emailMap = {
       email_notif_dms: 'dms',
       email_notif_topic_replies: 'topic_replies',
+      email_notif_announcements: 'announcements',
     };
     const emailPatch = {};
     for (const [formKey, serverKey] of Object.entries(emailMap)) {

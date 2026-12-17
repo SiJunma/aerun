@@ -214,9 +214,21 @@ func storedRolePermissions(app core.App, role auth.Role) ([]auth.Permission, boo
 		return nil, false
 	}
 	values := records[0].GetStringSlice("permissions")
+	rank := records[0].GetInt("rank")
+	if spec, ok := auth.SpecFor(role); ok {
+		rank = spec.Rank
+	}
 	perms := make([]auth.Permission, 0, len(values))
 	for _, value := range values {
-		perms = append(perms, auth.Permission(value))
+		perm := auth.Permission(value)
+		// Hard ceiling, defence in depth: a stored row below admin rank
+		// carrying manage_mass_mailing (import, hand edit, older bug)
+		// resolves WITHOUT the key. Role writes refuse to create that
+		// state; resolution refuses to honour it.
+		if !auth.PermissionAllowedAtRank(perm, rank) {
+			continue
+		}
+		perms = append(perms, perm)
 	}
 	return perms, true
 }

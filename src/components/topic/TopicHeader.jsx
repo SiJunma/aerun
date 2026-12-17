@@ -1,11 +1,13 @@
 import React from 'react';
-import { Pin, Lock, Settings, Trash2, ArrowRightLeft } from 'lucide-react';
+import { Pin, Lock, Settings, Trash2, ArrowRightLeft, Eye, EyeOff } from 'lucide-react';
 import ForumBreadcrumbs from '../common/ForumBreadcrumbs';
 import ForumPagination from '../common/ForumPagination';
 import ForumAuthorName from '../common/ForumAuthorName';
 import Skeleton from '../common/Skeleton';
 import Timestamp from '../common/Timestamp';
 import { resolveField } from '../../utils/text';
+import { useBlacklist } from '../../contexts/BlacklistProvider';
+import { useToast } from '../../contexts/ToastProvider';
 
 /**
  * TopicHeader: Topic title, metadata, breadcrumbs, and topic management actions dropdown.
@@ -30,6 +32,8 @@ export const TopicHeader = ({
   onOpenDeleteModal,
   skeleton = false
 }) => {
+  const blacklist = useBlacklist();
+  const { showToast } = useToast();
   if (skeleton) {
     // Skeleton branch: the same shell (nav + header, same ids and classes)
     // as the real header, content replaced with strips, so nothing shifts
@@ -149,6 +153,31 @@ export const TopicHeader = ({
 
           {/* Actions Group (Right Side) */}
           <div id="topic-actions-top" className="topic-actions">
+            {blacklist?.enabled && topic?.id && (
+              blacklist.isTopicHidden(topic.id) ? (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--ghost ui-btn--sm"
+                  data-blacklist-unhide-topic=""
+                  onClick={() => blacklist.remove('topic', topic.id)
+                    .then(() => showToast(t('blacklist.unhide_success'), 'success'))
+                    .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
+                >
+                  <Eye size={16} aria-hidden="true" /> {t('blacklist.unhide_topic_short')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--ghost ui-btn--sm"
+                  data-blacklist-hide-topic=""
+                  onClick={() => blacklist.add('topic', topic.id)
+                    .then(() => showToast(t('blacklist.add_success'), 'success'))
+                    .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
+                >
+                  <EyeOff size={16} aria-hidden="true" /> {t('blacklist.hide_topic_btn')}
+                </button>
+              )
+            )}
             {(hasPermission(PERMISSIONS.PIN_TOPICS) ||
               hasPermission(PERMISSIONS.CLOSE_TOPICS) ||
               hasPermission(PERMISSIONS.MOVE_TOPICS) ||

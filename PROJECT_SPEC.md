@@ -27,6 +27,7 @@
 | `audit_logs` | журнал действий | `actor`, `actor_role`, `action_type`, payload, `request_id` |
 | `notifications` | in-app уведомления | получатель, `type` (topic_reply и др.), `read`, `archived`, payload |
 | `outbox_events` | очередь исходящих email | `event_type`, `audience_id`, `next_attempt_at`, `last_error`, retry-крон |
+| `mail_campaigns` | кампании массовой рассылки | `subject`, `body` (BBCode), `audience` (правила JSON), `status` (draft/queued/sending/paused/done/cancelled), `recipient_ids` (снапшот при запуске); письма — `outbox_events` с `event_type=mail:campaign` и `campaign_id`, прогресс считается по outbox |
 | `dm_conversations` | диалоги ЛС | участники через `dm_members` |
 | `dm_members` | членство в диалоге | `conversation_id`, `user_id`, `sequence`, `cleared_at`, `erased_sequence`, папки/флаги |
 | `dm_messages` | сообщения ЛС | `conversation_id`, отправитель, `content`, tombstone-удаление |
@@ -152,6 +153,7 @@
 - `GET /me/notifications`; `PATCH /me/notifications/{id}/read`; `POST /me/notifications/read-all`; `POST /me/notifications/archive-all`; `PATCH /me/notifications/{id}/archive`; `GET /me/unread-counts`.
 - `GET /admin/outbox-events`, `POST /admin/outbox-events/{id}/retry` (view_audit_log).
 - Шаблоны почты: `GET /admin/email-templates`, `PUT /admin/email-templates`, `POST /admin/email-templates/test` (admin_access).
+- Массовая рассылка (фаза 1 концепта): `POST /admin/mailing/audience/preview`, `GET|POST /admin/mailing/campaigns`, `PATCH /admin/mailing/campaigns/{id}`, `POST /admin/mailing/campaigns/{id}/launch|pause|resume|cancel`, `POST /admin/mailing/preview-email`, `POST /admin/mailing/test`, `GET|PATCH /admin/mailing/settings` — все под правом `manage_mass_mailing` (потолок admin/root, по умолчанию у admin и root, снимается с admin, ниже admin не выдаётся, включая кастомные роли). Аудитория разрешается сервером, жёсткие исключения (opt-out анонсов, banned, pending, soft-deleted, неподтверждённый email при включённом правиле, `email_undeliverable`) чекбоксами не перекрываются; preview не отдаёт email-адреса. Воркер: транзакционные события первыми, письма кампании добирают батч в пределах часового/суточного лимитов из `forum_settings`; opt-out и бан перепроверяются при отправке. Отписка: `GET|POST /mailing/unsubscribe?u=&t=` без логина, HMAC-токен от userId, заголовки `List-Unsubscribe` + `List-Unsubscribe-Post`. Настройка получателя — `settings.email_notifications.announcements` (по умолчанию включена).
 
 ### 3.13 Аналитика посещений и IP-контроль
 - `POST /telemetry/visit`: сбор визитов и сессий (30 мин окно durable touch-дедупликации в памяти + БД, GeoIP, User-Agent, боты).

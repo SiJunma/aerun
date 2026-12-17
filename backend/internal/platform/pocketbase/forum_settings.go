@@ -82,6 +82,13 @@ type forumSettings struct {
 	// from the defaults literal above on purpose — the zero value IS the
 	// off default, and a pre-migration row reads false here too.
 	EnablePostPremoderation bool
+	// EnableBlacklist is the blacklist & content-filters master toggle
+	// (migration 1800600000, CONCEPT_Blacklist.md + 2026-12-17 toggle
+	// decision). Default ON (seeded by the migration): a personal
+	// comfort feature changes no public surface until a member blocks
+	// someone. Off hides every surface and stops enforcement; stored
+	// rows survive, so re-enabling restores lists as they were.
+	EnableBlacklist bool
 	// ShowEditedNote is the global gate for the "(edited …)" mark on posts:
 	// when it is off, the mark is hidden everywhere, even in topics whose
 	// own show_edited_note allows it.
@@ -173,10 +180,21 @@ type forumSettings struct {
 	AutoBackupTime         string
 	AutoBackupWeekday      int
 	AutoBackupTimezone     string
-	BackupLastRunAt        string
-	BackupLastRunStatus    string
-	BackupLastRunError     string
-	BackupLastSuccessAt    string
+	// Mass mailing (migration 1800500000, CONCEPT_MASS_MAILING.md):
+	// campaign throttle caps, an optional separate From / Reply-To for
+	// campaigns, and the server-only unsubscribe HMAC secret. The
+	// secret is read here and nowhere else; it is never part of any
+	// settings snapshot served to the client.
+	MailingHourlyCap         int
+	MailingDailyCap          int
+	MailingFromAddress       string
+	MailingReplyTo           string
+	MailingUnsubscribeSecret string
+
+	BackupLastRunAt     string
+	BackupLastRunStatus string
+	BackupLastRunError  string
+	BackupLastSuccessAt string
 }
 
 // Default PWA manifest values: what the hardcoded public/manifest.webmanifest
@@ -273,6 +291,7 @@ func loadForumSettings(app core.App) forumSettings {
 		// The "(edited …)" mark shows by default, as it always did; the
 		// admin turns it off explicitly, it is never off by upgrade.
 		ShowEditedNote:        true,
+		EnableBlacklist:       true,
 		AllowGifAvatars:       true,
 		AllowGifInPosts:       true,
 		AllowUserCustomDesign: true,
@@ -281,6 +300,8 @@ func loadForumSettings(app core.App) forumSettings {
 		// 0/"" for every one of these columns, and 0 retention must never
 		// mean "keep nothing" -- the clamp below turns it into the
 		// default instead).
+		MailingHourlyCap:       defaultMailingHourlyCap,
+		MailingDailyCap:        defaultMailingDailyCap,
 		BackupRetentionCount:   defaultBackupRetentionCount,
 		AutoBackupFrequency:    "daily",
 		AutoBackupIntervalDays: 7,
@@ -316,6 +337,12 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
 	settings.EnableEconomy = record.GetBool("enable_economy")
 	settings.EnablePostPremoderation = record.GetBool("enable_post_premoderation")
+	// A pre-migration row has no column and reads false; the migration
+	// seeds the singleton true, so only an explicit admin off reads off
+	// once the column exists. Field presence disambiguates.
+	if record.Collection().Fields.GetByName("enable_blacklist") != nil {
+		settings.EnableBlacklist = record.GetBool("enable_blacklist")
+	}
 	settings.ShowEditedNote = record.GetBool("show_edited_note")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
 	settings.AllowGifInPosts = record.GetBool("allow_gif_in_posts")
@@ -357,6 +384,15 @@ func loadForumSettings(app core.App) forumSettings {
 	// or defaulted: a pre-migration row reads 0/"" everywhere, and 0
 	// retention would mean "keep nothing" -- the clamp turns it into the
 	// plan default instead. The run-state strings travel as stored.
+	if n := record.GetInt("mailing_hourly_cap"); n > 0 {
+		settings.MailingHourlyCap = clampMailingCap(n)
+	}
+	if n := record.GetInt("mailing_daily_cap"); n > 0 {
+		settings.MailingDailyCap = clampMailingCap(n)
+	}
+	settings.MailingFromAddress = strings.TrimSpace(record.GetString("mailing_from_address"))
+	settings.MailingReplyTo = strings.TrimSpace(record.GetString("mailing_reply_to"))
+	settings.MailingUnsubscribeSecret = strings.TrimSpace(record.GetString("mailing_unsubscribe_secret"))
 	settings.InstanceID = record.GetString("instance_id")
 	if n := record.GetInt("backup_retention_count"); n > 0 {
 		settings.BackupRetentionCount = clampBackupRetention(n)

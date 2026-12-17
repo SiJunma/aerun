@@ -1,0 +1,93 @@
+/* Blacklist & content filters (CONCEPT_Blacklist.md).
+   Context modifiers only: every element carries its neutral ui-* base
+   first; these rules are the delta for the blacklist surfaces.
+   Colours come from theme variables; font sizes stay >= 14px. */
+
+.blacklist-page .blacklist-row {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.blacklist-page .blacklist-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.blacklist-page .blacklist-suggestion {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+/* Collapsed blocked post: the article keeps its seat in the thread;
+   only its body is replaced by this stub row. */
+.topic-post--blacklist-collapsed .blacklist-post-stub,
+.topic-post .blacklist-post-stub,
+.topic-post .blacklist-op-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.topic-post .blacklist-op-badge {
+  margin: 0.75rem;
+}
+
+.topic-post--blacklist-collapsed {
+  padding: 0.5rem 0.75rem;
+}
+
+/* Collapsed quote of a blocked author inside BBCode output. */
+.blacklist-quote-stub {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+/* Hidden-category line at the foot of the forum index. */
+.blacklist-hidden-categories {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--text-muted);
+  padding: 0.5rem 0;
+}
+
+/* Hide/unhide affordances on topic rows and category rows: quiet
+   until the row is hovered or the button itself is focused. */
+.blacklist-hide-btn {
+  opacity: 0;
+}
+
+.topic-item:hover .blacklist-hide-btn,
+.topic-item:focus-within .blacklist-hide-btn,
+.forum-item:hover .blacklist-hide-btn,
+.forum-item:focus-within .blacklist-hide-btn,
+.blacklist-hide-btn:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .blacklist-hide-btn {
+    opacity: 0.6;
+  }
+}
+
+/* Stub row for a hidden topic inside its own category list. */
+.blacklist-topic-stub {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--text-muted);
+}

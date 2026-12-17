@@ -161,6 +161,15 @@ const (
 	PermManageEconomy   Permission = "manage_economy"
 	PermEconomyGrant    Permission = "economy_grant"
 	PermViewEconomyLogs Permission = "view_economy_logs"
+
+	// PermManageMassMailing sends announcement email to a resolved
+	// audience (CONCEPT_MASS_MAILING.md §8). Unlike the economy keys it
+	// is ceiling-bound: only a role ranked at administrator level or
+	// above may hold it, so the role editor can never hand bulk mail to
+	// a moderator, a player, or a custom role below admin. Held by
+	// administrators and the chief admin by default; removable from
+	// the admin role.
+	PermManageMassMailing Permission = "manage_mass_mailing"
 )
 
 // allPermissions is the sorted registry of every known permission key.
@@ -208,6 +217,7 @@ var allPermissions = func() []Permission {
 		PermManageEconomy,
 		PermManageForum,
 		PermManageIPBans,
+		PermManageMassMailing,
 		PermManageProfileFields,
 		PermManageReactions,
 		PermManageRoles,
