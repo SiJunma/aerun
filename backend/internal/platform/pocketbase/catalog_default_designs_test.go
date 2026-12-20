@@ -487,6 +487,73 @@ func TestDesignBackgroundUpload(t *testing.T) {
 	}
 }
 
+// TestDesignBackgroundClearPersists: the editor's background Clear blanks
+// the form field and Save PATCHes bg_*_url:"" — that empty value must
+// remove the stored background (reference and file), not be dropped as
+// upload-only. A non-empty bg_*_url in a PATCH stays ignored.
+func TestDesignBackgroundClearPersists(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	id := createTestDesign(t, server.URL, tokens["root"], "BgClear")
+	designBase := server.URL + "/api/aerun/designs/" + id
+	if st, raw := putFaviconMultipart(t, designBase+"/background/default", tokens["root"], "bg.png", uploadPNGBytes); st != http.StatusOK {
+		t.Fatalf("upload background = %d: %s", st, raw)
+	}
+
+	// Non-empty bg_default_url via PATCH is still ignored (upload-only).
+	status, body, _ := categoryCall(t, http.MethodPatch, designBase, `{"bg_default_url":"https://example.invalid/bg.jpg"}`, tokens["root"], "test-idem-bg-clear-nonempty")
+	if status != http.StatusOK {
+		t.Fatalf("PATCH non-empty bg_default_url = %d: %s", status, body)
+	}
+	var patched map[string]any
+	if err := json.Unmarshal(body, &patched); err != nil {
+		t.Fatal(err)
+	}
+	if url, _ := patched["bg_default_url"].(string); !strings.HasPrefix(url, "/api/files/") {
+		t.Fatalf("bg_default_url after non-empty PATCH = %q, want the uploaded /api/files/... URL kept", url)
+	}
+
+	// Empty bg_default_url removes the background for good.
+	status, body, _ = categoryCall(t, http.MethodPatch, designBase, `{"bg_default_url":""}`, tokens["root"], "test-idem-bg-clear-empty")
+	if status != http.StatusOK {
+		t.Fatalf("PATCH empty bg_default_url = %d: %s", status, body)
+	}
+	if err := json.Unmarshal(body, &patched); err != nil {
+		t.Fatal(err)
+	}
+	if url, _ := patched["bg_default_url"].(string); url != "" {
+		t.Fatalf("bg_default_url after clear = %q, want empty", url)
+	}
+	rec, err := app.FindRecordById(designsCollectionName, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := rec.GetString("bg_default"); name != "" {
+		t.Fatalf("bg_default file after clear = %q, want empty (file removed)", name)
+	}
+
+	// The default-design twin clears the same way.
+	darkBase := server.URL + "/api/aerun/default-designs/dark"
+	if st, raw := putFaviconMultipart(t, darkBase+"/background/mobile", tokens["root"], "bg.png", uploadPNGBytes); st != http.StatusOK {
+		t.Fatalf("upload default background = %d: %s", st, raw)
+	}
+	status, body, _ = categoryCall(t, http.MethodPatch, darkBase, `{"bg_mobile_url":""}`, tokens["root"], "test-idem-bg-clear-default")
+	if status != http.StatusOK {
+		t.Fatalf("PATCH empty bg_mobile_url = %d: %s", status, body)
+	}
+	if err := json.Unmarshal(body, &patched); err != nil {
+		t.Fatal(err)
+	}
+	if url, _ := patched["bg_mobile_url"].(string); url != "" {
+		t.Fatalf("default bg_mobile_url after clear = %q, want empty", url)
+	}
+}
+
 func TestDefaultDesignUploads(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()

@@ -233,6 +233,9 @@ func updateDefaultDesignHandler(e *core.RequestEvent) error {
 		if guestRaw, ok := form["placeholder_guest_url"]; ok {
 			rec.Set("placeholder_guest_url", guestRaw)
 		}
+		// Same image-clear rule as custom designs: an explicit empty
+		// *_url removes the stored file, a non-empty bg_*_url is ignored.
+		applyCardImageClears(rec, form)
 		rec.Set("updated_at", now)
 
 		if err := txApp.Save(rec); err != nil {
