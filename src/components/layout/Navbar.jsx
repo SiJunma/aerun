@@ -356,26 +356,31 @@ const Navigation = () => {
                   if (next) setExpanded(false);
                 }}
               >
-                <img
-                  src={identityAvatar({
-                    name: profile?.nickname || user.displayName || '',
-                    avatar: profile?.avatar_url,
-                    customPlaceholder: resolvedDesign?.placeholderNoAvatar,
-                    size: 32,
-                  })}
-                  className="ui-avatar forum-nav__avatar"
-                  alt="Avatar"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = identityAvatar({
+                {/* Same avatar wrapper as the last-post column
+                    (ForumAuthorAvatar): custom designs frame the wrap,
+                    not the bare img. */}
+                <span className="author-avatar author-avatar__wrap forum-nav__avatar-wrap">
+                  <img
+                    src={identityAvatar({
                       name: profile?.nickname || user.displayName || '',
-                      avatar: '',
+                      avatar: profile?.avatar_url,
                       customPlaceholder: resolvedDesign?.placeholderNoAvatar,
                       size: 32,
-                    });
-                  }}
-                />
+                    })}
+                    className="ui-avatar forum-nav__avatar"
+                    alt="Avatar"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = identityAvatar({
+                        name: profile?.nickname || user.displayName || '',
+                        avatar: '',
+                        customPlaceholder: resolvedDesign?.placeholderNoAvatar,
+                        size: 32,
+                      });
+                    }}
+                  />
+                </span>
                 <span className="forum-nav__user-name">{profile?.nickname || user.displayName || 'User'}</span>
               </button>
               <div className="ui-dropdown__menu" role="menu">
