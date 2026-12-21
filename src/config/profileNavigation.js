@@ -14,7 +14,7 @@ import { PERMISSIONS } from '../constants/permissions.js';
  * @property {string} icon
  * @property {boolean} [hideIfDeleted]
  * @property {boolean} [hideIfLimited]
- * @property {'characters' | 'reputation' | 'economy'} [requiresFeature]
+ * @property {'characters' | 'reputation' | 'economy' | 'rewards'} [requiresFeature]
  * @property {string[]} [anyOf]
  * @property {string[][]} [anyOfGroups]
  * @property {string[]} [deletedOnlyRequires]
@@ -70,12 +70,15 @@ export const OWNER_PROFILE_NAV_GROUPS = [
         requiresFeature: 'economy',
       },
       {
+        // Inventory is part of the rewards system (collectible items +
+        // awards), not the economy: it shows while rewards are on even
+        // with the economy off, and hides with rewards off.
         id: 'inventory',
         path: 'inventory',
         title: 'profile.nav.inventory',
         icon: 'Package',
         hideIfDeleted: true,
-        requiresFeature: 'economy',
+        requiresFeature: 'rewards',
       },
     ],
   },
@@ -223,7 +226,7 @@ export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];
  *
  * @param {ProfileNavGroup[]} groups
  * @param {(permission: string) => boolean} hasPerm
- * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean, enableEconomy?: boolean }} [ctx]
+ * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean, enableEconomy?: boolean, enableRewards?: boolean }} [ctx]
  * @returns {ProfileNavGroup[]}
  */
 export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
@@ -234,6 +237,7 @@ export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
     enableCharacters = true,
     enableReputation = false,
     enableEconomy = false,
+    enableRewards = false,
   } = ctx;
 
   return groups
@@ -245,6 +249,7 @@ export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
         if (item.requiresFeature === 'characters' && enableCharacters === false) return false;
         if (item.requiresFeature === 'reputation' && !enableReputation) return false;
         if (item.requiresFeature === 'economy' && !enableEconomy) return false;
+        if (item.requiresFeature === 'rewards' && !enableRewards) return false;
 
         if (isDeletedProfile && Array.isArray(item.deletedOnlyRequires) && item.deletedOnlyRequires.length > 0) {
           return item.deletedOnlyRequires.some((perm) => hasPerm(perm));

@@ -154,19 +154,22 @@ const (
 	// the reserved-for-root keys.
 	PermManageProfileFields Permission = "manage_profile_fields"
 
-	// Economy keys (CONCEPT_ECONOMY.md §2): the config right
-	// (`manage_economy`: currency, shop, rules, awards), the grant right
-	// (`economy_grant`: manual grants/debits and request approvals — for
-	// game masters without config access) and the log right
-	// (`view_economy_logs`: the ledger journal and CSV export). Split by
-	// action on purpose, exactly like the reputation keys: a GM who may
-	// hand out coins must not be able to rewrite the shop. Held by
+	// Gamification keys: ONE pair for the whole gamification group
+	// (economy, shop, rules, rewards), split by action, not by system.
+	// The config right (`manage_economy`: currency, shop, rules, item
+	// and award definitions) and the grant right (`economy_grant`:
+	// manual grants of currency/items/awards, request approvals and
+	// ledger reversals — for game masters without config access). The
+	// ledger journal and its CSV export are readable by EITHER key
+	// (RequireAnyPermission on those routes); there is no view-only
+	// key. The internal key names keep their economy-era spelling on
+	// purpose: renaming them would churn stored role rows for no
+	// benefit, while labels/descriptions say "gamification". Held by
 	// administrators and the chief admin by default (adminDefaultPermissions
-	// derives from AllPermissions); granted to no other system role — the
-	// owner hands `economy_grant` to a custom GM role deliberately.
-	PermManageEconomy   Permission = "manage_economy"
-	PermEconomyGrant    Permission = "economy_grant"
-	PermViewEconomyLogs Permission = "view_economy_logs"
+	// derives from AllPermissions); granted to no other system role —
+	// the owner hands `economy_grant` to a custom GM role deliberately.
+	PermManageEconomy Permission = "manage_economy"
+	PermEconomyGrant  Permission = "economy_grant"
 
 	// PermManageMassMailing sends announcement email to a resolved
 	// audience (CONCEPT_MASS_MAILING.md §8). Unlike the economy keys it
@@ -239,7 +242,6 @@ var allPermissions = func() []Permission {
 		PermUseReactions,
 		PermUseReputation,
 		PermViewAuditLog,
-		PermViewEconomyLogs,
 		PermViewForum,
 		PermViewMasterDice,
 		PermViewRawIP,

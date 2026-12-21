@@ -163,7 +163,8 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 	// the other counters — but ONLY when this reader may see it. A hidden
 	// balance omits the keys entirely (§11); the currency descriptor
 	// rides along so the tile renders names/icons without a second read.
-	if eco := loadEconomySettings(e.App); eco.Enabled {
+	eco := loadEconomySettings(e.App)
+	if eco.Enabled {
 		callerID := ""
 		if e.Auth != nil {
 			callerID = e.Auth.Id
@@ -174,12 +175,13 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 			payload["economy_earned_total"] = record.GetInt("economy_earned_total")
 		}
 		payload["economy_currency"] = currencyPayload(eco)
-		// Equipped inventory (phase 4): the profile always shows the
-		// equipped set — the show-in-posts opt-in gates POSTS only (§7).
-		if eco.EnableInventory && !isUserDeleted(record) {
-			if worn := equippedItemsOf(e.App, record.Id); len(worn) > 0 {
-				payload["equipped_items"] = worn
-			}
+	}
+	// Equipped inventory (phase 4) belongs to the REWARDS system: the
+	// profile shows the equipped set while rewards are on, economy or
+	// not — the show-in-posts opt-in gates POSTS only (§7).
+	if eco.RewardsEnabled && !isUserDeleted(record) {
+		if worn := equippedItemsOf(e.App, record.Id); len(worn) > 0 {
+			payload["equipped_items"] = worn
 		}
 	}
 	return e.JSON(http.StatusOK, payload)

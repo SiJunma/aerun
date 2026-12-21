@@ -19,11 +19,14 @@ package pocketbase
 //     access guards cannot disagree about what the forum is currently set to.
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
 	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
@@ -156,6 +159,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"enableReactions":         settings.EnableReactions,
 		"enableGameTopics":        settings.EnableGameTopics,
 		"enableEconomy":           settings.EnableEconomy,
+		"enableRewards":           settings.EnableRewards,
 		"enablePostPremoderation": settings.EnablePostPremoderation,
 		"enableBlacklist":         settings.EnableBlacklist,
 		// The currency descriptor every balance surface renders from
@@ -231,6 +235,46 @@ func getGlobalSettingsHandler(e *core.RequestEvent) error {
 // forum" and "the next verification mail" the same act. cfg is needed only for
 // the AERUN_MAIL_SENDER_NAME override: an explicit env value wins over the
 // forum name, exactly as in mailSenderName at boot.
+// requireGlobalSettingsWritePermission gates PATCH|PUT /admin/settings.
+// The general write needs admin_access, with ONE narrow exception: the
+// gamification master toggles live in their admin section headers, and
+// the manage key (manage_economy) is the configuration right for the
+// whole gamification group, toggles included. A body carrying ONLY
+// enableEconomy and/or enableRewards is therefore accepted from a
+// manage_economy holder; any other field — alone or mixed in — still
+// needs admin_access. The body is buffered and restored for the
+// idempotency middleware and the handler behind this gate.
+func requireGlobalSettingsWritePermission(e *core.RequestEvent) error {
+	acc := AccessFrom(e)
+	if auth.Has(acc.Permissions, auth.PermAdminAccess) {
+		return e.Next()
+	}
+	if auth.Has(acc.Permissions, auth.PermManageEconomy) {
+		raw, err := readBodyLimited(e, idempotencyMaxBodyByte)
+		if err != nil {
+			return err
+		}
+		e.Request.Body = io.NopCloser(bytes.NewReader(raw))
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err == nil && len(fields) > 0 {
+			togglesOnly := true
+			for key := range fields {
+				if key != "enableEconomy" && key != "enableRewards" {
+					togglesOnly = false
+					break
+				}
+			}
+			if togglesOnly {
+				return e.Next()
+			}
+		}
+	}
+	if acc.Role == auth.RoleGuest {
+		return router.NewUnauthorizedError("authentication is required for this action", nil)
+	}
+	return router.NewForbiddenError("you are not allowed to perform this action", nil)
+}
+
 func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		if e.Auth == nil {
@@ -257,6 +301,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableReactions         *bool           `json:"enableReactions"`
 			EnableGameTopics        *bool           `json:"enableGameTopics"`
 			EnableEconomy           *bool           `json:"enableEconomy"`
+			EnableRewards           *bool           `json:"enableRewards"`
 			EnablePostPremoderation *bool           `json:"enablePostPremoderation"`
 			EnableBlacklist         *bool           `json:"enableBlacklist"`
 			ShowEditedNote          *bool           `json:"showEditedNote"`
@@ -443,6 +488,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnableEconomy != nil {
 				v := *body.EnableEconomy
 				set("enableEconomy", func() { record.Set("enable_economy", v) })
+			}
+			if body.EnableRewards != nil {
+				v := *body.EnableRewards
+				set("enableRewards", func() { record.Set("enable_rewards", v) })
 			}
 			if body.EnablePostPremoderation != nil {
 				v := *body.EnablePostPremoderation

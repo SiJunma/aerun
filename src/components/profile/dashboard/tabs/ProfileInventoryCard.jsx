@@ -14,11 +14,13 @@ import {
 import { resolveField } from '../../../../utils/text';
 
 /**
- * ProfileInventoryCard — the owner's inventory (phase 4, §7): instances
+ * ProfileInventoryCard — the owner's rewards inventory: instances
  * with rarity tiers, equip/unequip into the definition's slot, one-way
  * gifts (when the definition allows), and the show-in-posts opt-in.
- * The public twin (other members' items) is deliberately not rendered
- * here — the profile page shows the equipped set from viewedProfile.
+ * Inventory belongs to the rewards system, so the card gates on
+ * enableRewards and works with the economy off. The public twin
+ * (other members' items) is deliberately not rendered here — the
+ * profile page shows the equipped set from viewedProfile.
  */
 const ProfileInventoryCard = () => {
   const { t, lang } = useI18n();
@@ -96,7 +98,7 @@ const ProfileInventoryCard = () => {
     }
   };
 
-  if (!settings?.enableEconomy) return null;
+  if (!settings?.enableRewards) return null;
 
   const itemName = (item) => resolveField(item.def?.name, lang) || item.item_def_id || '';
 

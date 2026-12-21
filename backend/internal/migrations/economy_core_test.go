@@ -9,8 +9,9 @@ import (
 
 // TestEconomyCoreSchema pins the phase-1 economy schema (migration
 // 1799300000): three server-only collections, the seeded singleton, the
-// wallet projection columns, the master toggle and the three permission
-// keys reconciled into the system roles.
+// wallet projection columns, the master toggle and the gamification
+// permission pair reconciled into the system roles (the third key,
+// view_economy_logs, was retired by 1800800000).
 func TestEconomyCoreSchema(t *testing.T) {
 	app, err := tests.NewTestApp(t.TempDir())
 	if err != nil {
@@ -63,7 +64,7 @@ func TestEconomyCoreSchema(t *testing.T) {
 		}
 	}
 
-	// Permissions: root and admin hold all three economy keys; player and
+	// Permissions: root and admin hold both gamification keys; player and
 	// moderator hold none by default (the GM right is granted deliberately).
 	roles, err := app.FindAllRecords("roles")
 	if err != nil {
@@ -74,14 +75,19 @@ func TestEconomyCoreSchema(t *testing.T) {
 		byRole[row.GetString("role_id")] = row.GetStringSlice("permissions")
 	}
 	for _, roleID := range []string{"root", "admin"} {
-		for _, want := range []string{"manage_economy", "economy_grant", "view_economy_logs"} {
+		for _, want := range []string{"manage_economy", "economy_grant"} {
 			if !slices.Contains(byRole[roleID], want) {
 				t.Errorf("role %s missing %s: %v", roleID, want, byRole[roleID])
 			}
 		}
 	}
+	for roleID, perms := range byRole {
+		if slices.Contains(perms, "view_economy_logs") {
+			t.Errorf("role %s still holds retired view_economy_logs", roleID)
+		}
+	}
 	for _, roleID := range []string{"player", "moderator", "spectator"} {
-		for _, want := range []string{"manage_economy", "economy_grant", "view_economy_logs"} {
+		for _, want := range []string{"manage_economy", "economy_grant"} {
 			if slices.Contains(byRole[roleID], want) {
 				t.Errorf("role %s must not hold %s by default", roleID, want)
 			}

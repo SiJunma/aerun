@@ -75,6 +75,13 @@ type forumSettings struct {
 	// write (Настройки → Возможности, §2). Default false: the feature is
 	// never on by upgrade.
 	EnableEconomy bool
+	// EnableRewards is the rewards master toggle (migration 1800800000):
+	// awards and inventory together, a system separate from the economy
+	// — it works with the economy off, and the economy works with it
+	// off. Seeded by the migration from the old enable_awards /
+	// enable_inventory sub-toggles under a live economy master. Default
+	// false on a pre-migration row, exactly like EnableEconomy.
+	EnableRewards bool
 	// EnablePostPremoderation is the master premoderation toggle
 	// (migration 1799300000, PLAN_Post_Premoderation.md §0). Off by default:
 	// while off no post is born pending, the queue is not shown, and any
@@ -336,6 +343,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableReactions = record.GetBool("enable_reactions")
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
 	settings.EnableEconomy = record.GetBool("enable_economy")
+	settings.EnableRewards = record.GetBool("enable_rewards")
 	settings.EnablePostPremoderation = record.GetBool("enable_post_premoderation")
 	// A pre-migration row has no column and reads false; the migration
 	// seeds the singleton true, so only an explicit admin off reads off

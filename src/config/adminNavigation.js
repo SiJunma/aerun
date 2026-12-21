@@ -48,12 +48,11 @@ import { PERMISSIONS } from '../constants/permissions.js';
  *   which part of it shows. Children are filtered by their own `anyOf`,
  *   independently of the parent — a viewer who may manage reactions but
  *   not the forum still sees the Reactions child, and nothing else.
- *   EXCEPTION (owner, 2026-12-15): the economy group is FLAT — its former
- *   third level (`?tab=economy&sub=ledger`) became ordinary second-level
- *   sections (`?tab=economy-ledger`) because a parent row that only opens
- *   onto its children added a click without information. The other
- *   sections keep their third level, and old economy bookmarks still
- *   resolve through findLegacySubTabPath.
+ *   The gamification group (economy / shop / rules / rewards) is four
+ *   second-level sections; economy and rewards carry a third level of
+ *   their own (currency/requests/journal, awards/items). Bookmarks from
+ *   both earlier shapes — `?tab=economy&sub=ledger` and the flattened
+ *   `?tab=economy-ledger` — resolve through resolveLegacyEconomyTab.
  *
  * @typedef {Object} AdminNavGroup
  * @property {string} id          Stable identifier of the group.
@@ -291,70 +290,84 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
   {
-    // Economy (CONCEPT_ECONOMY.md §2): its own group of second-level
-    // sections. Visible while the master toggle is OFF too — the sections
-    // are how the module gets configured before enabling. Each section
-    // carries its own right: config under manage_economy, the journal
-    // under view_economy_logs.
-    id: 'economyGroup',
-    title: 'admin.economy.nav_group',
-    icon: 'Coins',
+    // Gamification: economy, shop, rules and rewards are separate
+    // systems under one group. Economy and rewards have their own
+    // master toggles (in their section headers); the shop is a
+    // sub-setting of the economy and the rules engine is shared.
+    // Visible while the toggles are OFF too — the sections are how the
+    // systems get configured before enabling. One pair of rights covers
+    // the whole group: manage_economy configures, economy_grant issues;
+    // the journal and the requests queue open to either.
+    id: 'gamificationGroup',
+    title: 'admin.gamification.nav_group',
+    icon: 'Trophy',
     children: [
       {
-        id: 'economy-currency',
-        path: 'economy-currency',
-        title: 'admin.economy.subtab_currency',
-        icon: 'Banknote',
-        anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-        legacySub: 'currency',
+        id: 'gamification-economy',
+        path: 'gamification-economy',
+        title: 'admin.gamification.section_economy',
+        icon: 'Coins',
+        anyOf: [PERMISSIONS.MANAGE_ECONOMY, PERMISSIONS.ECONOMY_GRANT],
+        children: [
+          {
+            id: 'gamification-economy-currency',
+            sub: 'currency',
+            title: 'admin.economy.subtab_currency',
+            icon: 'Banknote',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'gamification-economy-requests',
+            sub: 'requests',
+            title: 'admin.economy.subtab_requests',
+            icon: 'Inbox',
+            anyOf: [PERMISSIONS.ECONOMY_GRANT, PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'gamification-economy-ledger',
+            sub: 'ledger',
+            title: 'admin.economy.subtab_ledger',
+            icon: 'ScrollText',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY, PERMISSIONS.ECONOMY_GRANT],
+          },
+        ],
       },
       {
-        id: 'economy-shop',
-        path: 'economy-shop',
-        title: 'admin.economy.subtab_shop',
+        id: 'gamification-shop',
+        path: 'gamification-shop',
+        title: 'admin.gamification.section_shop',
         icon: 'ShoppingBag',
         anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-        legacySub: 'shop',
       },
       {
-        id: 'economy-items',
-        path: 'economy-items',
-        title: 'admin.economy.subtab_items',
-        icon: 'Package',
-        anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-        legacySub: 'items',
-      },
-      {
-        id: 'economy-rules',
-        path: 'economy-rules',
-        title: 'admin.economy.subtab_rules',
+        id: 'gamification-rules',
+        path: 'gamification-rules',
+        title: 'admin.gamification.section_rules',
         icon: 'Zap',
         anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-        legacySub: 'rules',
       },
       {
-        id: 'economy-awards',
-        path: 'economy-awards',
-        title: 'admin.economy.subtab_awards',
+        id: 'gamification-rewards',
+        path: 'gamification-rewards',
+        title: 'admin.gamification.section_rewards',
         icon: 'Award',
         anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-        legacySub: 'awards',
-      },
-      {
-        id: 'economy-requests',
-        path: 'economy-requests',
-        title: 'admin.economy.subtab_requests',
-        icon: 'Inbox',
-        anyOf: [PERMISSIONS.ECONOMY_GRANT, PERMISSIONS.MANAGE_ECONOMY],
-        legacySub: 'requests',
-      },
-      {
-        id: 'economy-ledger',
-        path: 'economy-ledger',
-        title: 'admin.economy.subtab_ledger',
-        icon: 'ScrollText',
-        anyOf: [PERMISSIONS.VIEW_ECONOMY_LOGS],
-        legacySub: 'ledger',
+        children: [
+          {
+            id: 'gamification-rewards-awards',
+            sub: 'awards',
+            title: 'admin.economy.subtab_awards',
+            icon: 'Award',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+          {
+            id: 'gamification-rewards-items',
+            sub: 'items',
+            title: 'admin.economy.subtab_items',
+            icon: 'Package',
+            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
+          },
+        ],
       },
     ],
   },
@@ -398,28 +411,51 @@ export const filterNavByPermissions = (groups, hasPerm) => {
 };
 
 /**
- * The `?tab=` path a legacy economy bookmark resolves to, or null when the
- * pair names no flattened economy section. Only the economy group was
- * flattened (owner, 2026-12-15): its former third level
- * (`?tab=economy&sub=ledger`) became second-level sections
- * (`?tab=economy-ledger`), and the admin page translates bookmarks through
- * this map instead of bouncing them to the first visible section. The
- * other sections keep their third level, so their `?sub=` needs no
- * translation.
+ * Where a legacy economy bookmark lands in the gamification group, or
+ * null when the pair names no old economy surface. Both earlier shapes
+ * resolve: the original third level (`?tab=economy&sub=ledger`) and the
+ * flattened second level (`?tab=economy-ledger`). The result carries
+ * BOTH coordinates — section and sub-tab — because the new sections
+ * have a third level again, and landing on the section alone would
+ * drop the bookmark's intent (a journal link opening on Currency).
+ *
+ * The target section must be present in `groups` (the permission-
+ * filtered tree): a bookmark into a section the viewer may not open
+ * resolves to null and the page falls back as for any hidden tab. The
+ * sub-tab is returned even when that child is hidden for the viewer
+ * (a grant-only holder following a currency link): the page's own
+ * sub-tab fallback then picks their first visible child.
  *
  * @param {AdminNavGroup[]} groups
  * @param {string | null} tab
  * @param {string | null} sub
- * @returns {string | null}
+ * @returns {{ tab: string, sub: string | null } | null}
  */
-export const findLegacySubTabPath = (groups, tab, sub) => {
-  if (tab !== 'economy' || !sub) return null;
-  for (const group of groups || []) {
-    for (const child of group.children || []) {
-      if (child.path === `economy-${sub}`) return child.path;
-    }
+const LEGACY_ECONOMY_TARGETS = {
+  currency: { tab: 'gamification-economy', sub: 'currency' },
+  requests: { tab: 'gamification-economy', sub: 'requests' },
+  ledger: { tab: 'gamification-economy', sub: 'ledger' },
+  shop: { tab: 'gamification-shop', sub: null },
+  rules: { tab: 'gamification-rules', sub: null },
+  awards: { tab: 'gamification-rewards', sub: 'awards' },
+  items: { tab: 'gamification-rewards', sub: 'items' },
+};
+
+export const resolveLegacyEconomyTab = (groups, tab, sub) => {
+  let legacySub = null;
+  if (tab === 'economy') {
+    // A bare ?tab=economy (no sub) was the old section itself; it lands
+    // on the economy section's first child.
+    legacySub = sub || 'currency';
+  } else if (typeof tab === 'string' && tab.startsWith('economy-')) {
+    legacySub = tab.slice('economy-'.length);
   }
-  return null;
+  if (!legacySub) return null;
+  const target = LEGACY_ECONOMY_TARGETS[legacySub];
+  if (!target) return null;
+  const visible = (groups || []).some((group) =>
+    (group.children || []).some((child) => child.path === target.tab));
+  return visible ? { ...target } : null;
 };
 
 /**

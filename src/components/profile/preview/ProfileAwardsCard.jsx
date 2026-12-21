@@ -6,7 +6,8 @@ import { fetchUserAwards } from '../../../api/economy';
 import { resolveField } from '../../../utils/text';
 
 /**
- * ProfileAwardsCard — the public badge grid (§9, phase 6). Secret
+ * ProfileAwardsCard — the public badge grid, part of the rewards
+ * system (gates on enableRewards, independent of the economy). Secret
  * awards the account has not earned never reach the client (the
  * server filters them); earned ones show to the owner and staff.
  * Revoked rows never render (server-side). No levels-progress and no
@@ -18,15 +19,15 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
   const [items, setItems] = useState(null);
 
   useEffect(() => {
-    if (!settings?.enableEconomy || !viewedProfile?.id) return undefined;
+    if (!settings?.enableRewards || !viewedProfile?.id) return undefined;
     let alive = true;
     fetchUserAwards(viewedProfile.id)
       .then((res) => { if (alive) setItems(res?.items || []); })
       .catch(() => { if (alive) setItems([]); });
     return () => { alive = false; };
-  }, [settings?.enableEconomy, viewedProfile?.id, refreshKey]);
+  }, [settings?.enableRewards, viewedProfile?.id, refreshKey]);
 
-  if (!settings?.enableEconomy || !items || items.length === 0) return null;
+  if (!settings?.enableRewards || !items || items.length === 0) return null;
 
   return (
     <section className="ui-card profile-card" aria-label={t('economy.awards_title')}>

@@ -147,8 +147,14 @@ func validateWidgetSpec(spec *widgetSpec) error {
 				if err := economy.ValidateAmount(prize.Amount); err != nil {
 					return validationError(err.Error())
 				}
-			case economyRafflePrizeItem, economyRafflePrizeAward:
-				// refs resolve against phases 4/6 at draw time
+			case economyRafflePrizeItem:
+				if strings.TrimSpace(prize.ItemID) == "" {
+					return validationError("raffle item prize needs item_id")
+				}
+			case economyRafflePrizeAward:
+				if strings.TrimSpace(prize.AwardID) == "" {
+					return validationError("raffle award prize needs award_id")
+				}
 			case economyRafflePrizeEmpty:
 			default:
 				return validationError("unknown raffle prize kind")
@@ -170,6 +176,44 @@ func validateWidgetSpec(spec *widgetSpec) error {
 	return nil
 }
 
+// validateWidgetSystems is the creation gate per system. Non-raffle
+// widgets are currency movements: economy + transfers, as before. A
+// raffle is cross-system: a currency prize or a paid ticket needs the
+// economy, an item/award prize needs rewards, and a pool leg whose
+// system is off REJECTS creation outright — the pool is never silently
+// cut down to the legs that happen to be enabled. The same check
+// guards the pull of a raffle created before a toggle went off: the
+// pull is refused BEFORE a slot or the ticket price is consumed, so
+// nobody pays for a draw whose prize cannot be paid; the raffle
+// simply freezes until the system returns.
+func validateWidgetSystems(settings economySettings, spec *widgetSpec) error {
+	if spec.Kind != economyWidgetRaffle {
+		if !settings.Enabled {
+			return economyFeatureOff()
+		}
+		if !settings.EnableTransfers {
+			return forbiddenError("transfers are disabled")
+		}
+		return nil
+	}
+	if spec.TicketPrice > 0 && !settings.Enabled {
+		return economyFeatureOff()
+	}
+	for _, prize := range spec.Pool {
+		switch prize.Kind {
+		case economyRafflePrizeCurrency:
+			if !settings.Enabled {
+				return economyFeatureOff()
+			}
+		case economyRafflePrizeItem, economyRafflePrizeAward:
+			if !settings.RewardsEnabled {
+				return rewardsFeatureOff()
+			}
+		}
+	}
+	return nil
+}
+
 // activateWidgetSpec creates the widget row for a published post inside
 // the caller's transaction. For transfer offers it ALSO places the hold
 // and writes the pending ledger row: publication failure rolls all of it
@@ -180,6 +224,9 @@ func activateWidgetSpec(txApp core.App, settings economySettings, post *core.Rec
 		return nil, nil
 	}
 	if err := validateWidgetSpec(spec); err != nil {
+		return nil, err
+	}
+	if err := validateWidgetSystems(settings, spec); err != nil {
 		return nil, err
 	}
 	col, err := txApp.FindCollectionByNameOrId(economyWidgetsCollection)
@@ -203,9 +250,6 @@ func activateWidgetSpec(txApp core.App, settings economySettings, post *core.Rec
 	isDirectWidget := spec.Kind == economyWidgetOffer || spec.Kind == economyWidgetRaffle
 
 	if spec.Kind == economyWidgetOffer {
-		if !settings.Enabled || !settings.EnableTransfers {
-			return nil, forbiddenError("transfers are disabled")
-		}
 		// Limits (§3): per-transfer ceiling and the sender's daily budget.
 		if settings.MaxTransferAmount > 0 && spec.Amount > settings.MaxTransferAmount {
 			return nil, validationError("amount exceeds the configured transfer limit")
@@ -414,6 +458,7 @@ func attachPostWidgets(app core.App, payloads []map[string]any, viewerID string,
 	if len(payloads) == 0 {
 		return
 	}
+	settings := loadEconomySettings(app)
 	ids := make([]any, 0, len(payloads))
 	for _, p := range payloads {
 		if id, _ := p["id"].(string); id != "" {
@@ -431,6 +476,19 @@ func attachPostWidgets(app core.App, payloads []map[string]any, viewerID string,
 	}
 	byPost := map[string][]map[string]any{}
 	for _, row := range rows {
+		// A frozen system's widgets hide from the public surface (the
+		// data and the rows stay; staff still see them to manage the
+		// freeze). A raffle hides when any of its legs' systems is off,
+		// matching the pull gate.
+		if !isAdmin {
+			if row.GetString("kind") == economyWidgetRaffle {
+				if spec, _ := decodeWidgetSpec(row.Get("spec")); spec == nil || validateWidgetSystems(settings, spec) != nil {
+					continue
+				}
+			} else if !settings.Enabled {
+				continue
+			}
+		}
 		postID := row.GetString("post_id")
 		byPost[postID] = append(byPost[postID], widgetPayload(app, row, viewerID, isAdmin))
 	}
@@ -585,13 +643,10 @@ func createWidgetOnPostHandler(e *core.RequestEvent) error {
 		return validationError("invalid JSON body")
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		settings, err := requireEconomyEnabled(txApp)
-		if err != nil {
-			return 0, nil, err
-		}
-		if !settings.EnableTransfers {
-			return 0, nil, forbiddenError("transfers are disabled")
-		}
+		// No blanket gate here: activateWidgetSpec validates per kind
+		// (currency widgets economy+transfers; a raffle per pool leg),
+		// so a rewards-only raffle can be created with the economy off.
+		settings := loadEconomySettings(txApp)
 		post, err := txApp.FindRecordById(postsCollectionName, postID)
 		if err != nil || post == nil || post.GetBool("is_draft") || !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
 			return 0, nil, notFoundError("post not found")
@@ -630,9 +685,9 @@ func cancelWidgetHandler(e *core.RequestEvent) error {
 	}
 	widgetID := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
-			return 0, nil, err
-		}
+		// Deliberately no system gate: cancelling pays nobody and
+		// releases holds — blocking it while a system is frozen would
+		// trap reserved funds until the toggle returns.
 		widget, err := txApp.FindRecordById(economyWidgetsCollection, widgetID)
 		if err != nil || widget == nil {
 			return 0, nil, notFoundError("widget not found")
@@ -965,9 +1020,7 @@ func pullRaffleTicketHandler(e *core.RequestEvent) error {
 	}
 	widgetID := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
-			return 0, nil, err
-		}
+		settings := loadEconomySettings(txApp)
 		widget, err := txApp.FindRecordById(economyWidgetsCollection, widgetID)
 		if err != nil || widget == nil || widget.GetString("kind") != economyWidgetRaffle {
 			return 0, nil, notFoundError("raffle not found")
@@ -1006,6 +1059,13 @@ func pullRaffleTicketHandler(e *core.RequestEvent) error {
 				"replayed":   true,
 				"request_id": requestIDFrom(e),
 			}, nil
+		}
+		// Cross-system gate, BEFORE the ticket price or a pool slot is
+		// consumed: a raffle created before a toggle went off freezes
+		// whole rather than drawing a prize it cannot pay (see
+		// validateWidgetSystems). The replay above stays readable.
+		if err := validateWidgetSystems(settings, spec); err != nil {
+			return 0, nil, err
 		}
 		user, err := txApp.FindRecordById(usersCollectionName, userID)
 		if err != nil || user == nil {
@@ -1055,6 +1115,16 @@ func pullRaffleTicketHandler(e *core.RequestEvent) error {
 		ticket.Set("prize_kind", prize.Kind)
 		ticket.Set("prize_amount", prize.Amount)
 		ticket.Set("prize_ref", firstNonEmpty(prize.ItemID, prize.AwardID))
+		switch prize.Kind {
+		case economyRafflePrizeItem:
+			if err := grantInventoryItem(txApp, userID, prize.ItemID, economyItemOriginRaffle, widget.Id); err != nil {
+				return 0, nil, err
+			}
+		case economyRafflePrizeAward:
+			if err := grantAward(txApp, userID, prize.AwardID, "raffle", widget.Id, ""); err != nil {
+				return 0, nil, err
+			}
+		}
 		if prize.Kind == economyRafflePrizeCurrency && prize.Amount > 0 {
 			leg, err := applyLedgerLeg(txApp, ledgerLeg{
 				Type: "raffle_prize", InitiatorID: widget.GetString("creator_id"),
@@ -1083,6 +1153,11 @@ func pullRaffleTicketHandler(e *core.RequestEvent) error {
 // the accrual-request queue (§5.4) — pending accrual widgets awaiting a
 // staff decision, newest first.
 func adminAccrualRequestsHandler(e *core.RequestEvent) error {
+	if !loadEconomySettings(e.App).Enabled {
+		return e.JSON(http.StatusOK, map[string]any{
+			"items": []any{}, "total": 0, "enabled": false, "request_id": requestIDFrom(e),
+		})
+	}
 	var rows []*core.Record
 	if err := e.App.RecordQuery(economyWidgetsCollection).
 		AndWhere(dbx.HashExp{"kind": economyWidgetAccrual, "status": economyLedgerStatusPending}).
@@ -1098,6 +1173,7 @@ func adminAccrualRequestsHandler(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{
 		"items":      items,
 		"total":      len(items),
+		"enabled":    true,
 		"request_id": requestIDFrom(e),
 	})
 }

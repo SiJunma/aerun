@@ -35,6 +35,7 @@ import {
   Award,
   Inbox,
   ScrollText,
+  Trophy,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -96,6 +97,7 @@ const ICON_MAP = {
   Award,
   Inbox,
   ScrollText,
+  Trophy,
 };
 
 /** Renders the icon named by the navigation config, if it is a known one. */

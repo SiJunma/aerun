@@ -17,6 +17,10 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   maxCharactersPerUser: 10,
   enableReputation: true,
   reputationStyle: 'both',
+  // Gamification systems: separate master toggles, off until the server
+  // snapshot says otherwise (the snapshot spreads over these defaults).
+  enableEconomy: false,
+  enableRewards: false,
   enableCharacters: true,
   enableDice: true,
   enableReactions: true,

@@ -26,9 +26,7 @@ export const ECONOMY_CURRENCY_FIXTURE = {
   daily_transfer_limit: 0,
   enable_transfers: true,
   enable_shop: true,
-  enable_inventory: true,
   enable_automation: true,
-  enable_awards: true,
   forum_timezone: 'America/Toronto',
 };
 

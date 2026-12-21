@@ -68,7 +68,8 @@ const ProfilePage = () => {
     enableCharacters: settings?.enableCharacters !== false,
     enableReputation: Boolean(settings?.enableReputation),
     enableEconomy: Boolean(settings?.enableEconomy),
-  }), [isDeletedProfile, isLimitedProfile, settings?.enableCharacters, settings?.enableReputation, settings?.enableEconomy]);
+    enableRewards: Boolean(settings?.enableRewards),
+  }), [isDeletedProfile, isLimitedProfile, settings?.enableCharacters, settings?.enableReputation, settings?.enableEconomy, settings?.enableRewards]);
 
   const canEnterEditMode = useMemo(() => {
     if (isOwn) return true;

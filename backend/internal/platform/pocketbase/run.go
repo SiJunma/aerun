@@ -386,10 +386,13 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// public, no auth — browsers fetch the manifest before anyone signs in.
 	group.GET("/manifest.webmanifest", getManifestHandler)
 	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
+	// Settings write: admin_access, except a toggles-only body
+	// (enableEconomy/enableRewards) from a manage_economy holder —
+	// see requireGlobalSettingsWritePermission.
 	group.PATCH("/admin/settings", updateGlobalSettingsHandler(cfg)).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+		BindFunc(requireGlobalSettingsWritePermission).BindFunc(enforceIdempotency)
 	group.PUT("/admin/settings", updateGlobalSettingsHandler(cfg)).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+		BindFunc(requireGlobalSettingsWritePermission).BindFunc(enforceIdempotency)
 	// Design force (brief «Форс дизайна», §4). Admin-only, same permission
 	// as the settings write. No enforceIdempotency: the frontend calls it
 	// with a plain sendApi POST and no Idempotency-Key, and the operation
@@ -947,13 +950,14 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/ip-bans/{id}/unban", adminUnbanIPHandler).BindFunc(RequirePermission(auth.PermManageIPBans)).BindFunc(enforceIdempotency)
 	group.GET("/admin/ip-bans", adminListIPBansHandler).BindFunc(RequirePermission(auth.PermManageIPBans))
 
-	// Economy module (CONCEPT_ECONOMY.md phases 1–6). Every mutation
-	// carries enforceIdempotency like every other command; the phase-1
-	// routes below are registered here and later phases append theirs in
-	// the same block. Config reads/writes are gated on manage_economy;
-	// grants on economy_grant; the journal on view_economy_logs. The
-	// admin economy section stays visible with the master toggle off —
-	// these routes never consult the toggle, the handlers inside do (§2).
+	// Gamification module (economy phases 1–6, split into economy /
+	// shop / rewards systems). Every mutation carries
+	// enforceIdempotency like every other command; the phase-1 routes
+	// below are registered here and later phases append theirs in the
+	// same block. Config reads/writes are gated on manage_economy;
+	// grants on economy_grant; the journal on EITHER of the pair. The
+	// admin sections stay visible with a system toggle off — these
+	// routes never consult the toggles, the handlers inside do.
 	group.GET("/me/economy", getMyEconomyHandler)
 	group.GET("/me/economy/history", myEconomyHistoryHandler)
 	group.GET("/admin/economy/settings", getEconomySettingsHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
@@ -961,8 +965,8 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/economy/grant", adminManualGrantHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.POST("/posts/{id}/economy/grant", postManualGrantHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/ledger/{id}/reverse", adminReverseLedgerHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
-	group.GET("/admin/economy/ledger", adminLedgerHandler).BindFunc(RequirePermission(auth.PermViewEconomyLogs))
-	group.GET("/admin/economy/ledger.csv", adminLedgerCSVHandler).BindFunc(RequirePermission(auth.PermViewEconomyLogs))
+	group.GET("/admin/economy/ledger", adminLedgerHandler).BindFunc(RequireAnyPermission(auth.PermManageEconomy, auth.PermEconomyGrant))
+	group.GET("/admin/economy/ledger.csv", adminLedgerCSVHandler).BindFunc(RequireAnyPermission(auth.PermManageEconomy, auth.PermEconomyGrant))
 	group.GET("/admin/economy/bulk-welcome/preview", bulkWelcomePreviewHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
 	group.POST("/admin/economy/bulk-welcome", bulkWelcomeGrantHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	registerEconomyPhaseRoutes(group)

@@ -131,21 +131,34 @@ if (modWithoutAdmin.includes('moderation')) {
   fail('moderation tab requires ADMIN_ACCESS alongside CHANGE_ROLES/BAN_USERS/APPROVE_USERS');
 }
 
-// Economy is two owner tabs now — Balance and Inventory — shown only while
-// the module is enabled; the old combined `economy` tab is gone and its
-// bookmarks resolve to the balance (owner, 2026-12-15).
-const economyOn = collectProfileTabPaths(
-  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: true })
+// Balance belongs to the economy, Inventory to the rewards system:
+// each tab follows its own toggle, independently. The old combined
+// `economy` tab is gone and its bookmarks resolve to the balance.
+const bothOn = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: true, enableRewards: true })
 );
-if (!economyOn.includes('balance') || !economyOn.includes('inventory')) {
-  fail('a viewer with the economy enabled must see the balance and inventory tabs');
+if (!bothOn.includes('balance') || !bothOn.includes('inventory')) {
+  fail('with economy and rewards on, the balance and inventory tabs must show');
 }
-const economyOff = collectProfileTabPaths(
-  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: false })
+const economyOnly = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: true, enableRewards: false })
 );
-if (economyOff.includes('balance') || economyOff.includes('inventory')) {
-  fail('with the economy off, the balance and inventory tabs must be hidden');
+if (!economyOnly.includes('balance') || economyOnly.includes('inventory')) {
+  fail('economy on + rewards off: balance shows, inventory hides');
 }
+const rewardsOnly = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: false, enableRewards: true })
+);
+if (rewardsOnly.includes('balance') || !rewardsOnly.includes('inventory')) {
+  fail('economy off + rewards on: inventory shows, balance hides');
+}
+const bothOff = collectProfileTabPaths(
+  filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableEconomy: false, enableRewards: false })
+);
+if (bothOff.includes('balance') || bothOff.includes('inventory')) {
+  fail('with both systems off, the balance and inventory tabs must be hidden');
+}
+const economyOn = bothOn;
 if (LEGACY_PROFILE_TAB_MAP.economy !== 'balance') {
   fail('legacy ?tab=economy must map to balance');
 }

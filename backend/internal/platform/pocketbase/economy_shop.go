@@ -176,6 +176,20 @@ func goodAvailableAt(good *core.Record, now time.Time) bool {
 	return true
 }
 
+// goodNeedsRewards reports whether a good crosses into the rewards
+// system: it DELIVERS an item/award, or it REQUIRES an award to buy.
+// While rewards are off such goods are hidden from the shop list and
+// unbuyable — the shop itself (decorations and the rest) keeps working
+// on economy+shop alone. Sell-back/refund are NOT blocked by this:
+// revoking a delivery is data integrity, not a rewards mutation.
+func goodNeedsRewards(good *core.Record) bool {
+	switch good.GetString("kind") {
+	case economyGoodItem, economyGoodAward:
+		return true
+	}
+	return strings.TrimSpace(good.GetString("required_award_id")) != ""
+}
+
 // checkGoodRequirements enforces role/min-posts/required-award gates (§6).
 func checkGoodRequirements(txApp core.App, good *core.Record, user *core.Record) error {
 	if role := strings.TrimSpace(good.GetString("required_role")); role != "" {
@@ -194,12 +208,12 @@ func checkGoodRequirements(txApp core.App, good *core.Record, user *core.Record)
 	return nil
 }
 
-// userHasAward is the phase-6 seam: true when the awards table grants
-// awardID to userID. Until phase 6 lands it reads the same collection
-// name, so the gate starts working the day the table exists.
+// userHasAward is the phase-6 seam: true when the account holds a
+// non-revoked grant of awardID (the awards table marks revocation,
+// it has no `active` column).
 func userHasAward(txApp core.App, userID, awardID string) bool {
-	rows, err := txApp.FindAllRecords("economy_awards",
-		dbx.HashExp{"user_id": userID, "award_def_id": awardID, "active": true})
+	rows, err := txApp.FindAllRecords(economyAwardsCollection,
+		dbx.HashExp{"user_id": userID, "award_def_id": awardID, "revoked": false})
 	return err == nil && len(rows) > 0
 }
 
@@ -392,7 +406,7 @@ func parsePositiveInt(value string) (int, error) {
 // purchases are never guest acts (§11).
 func listShopGoodsHandler(e *core.RequestEvent) error {
 	settings := loadEconomySettings(e.App)
-	if !settings.Enabled || !settings.EnableShop {
+	if !settings.shopEnabled() {
 		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	var rows []*core.Record
@@ -410,6 +424,9 @@ func listShopGoodsHandler(e *core.RequestEvent) error {
 	now := time.Now()
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
+		if !settings.RewardsEnabled && goodNeedsRewards(row) {
+			continue
+		}
 		if !isStaff && !goodVisibleToRole(row, viewerRole) {
 			continue
 		}
@@ -521,16 +538,16 @@ func buyGoodHandler(e *core.RequestEvent) error {
 		return validationError("good_id is required")
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		settings, err := requireEconomyEnabled(txApp)
+		settings, err := requireShopEnabled(txApp)
 		if err != nil {
 			return 0, nil, err
-		}
-		if !settings.EnableShop {
-			return 0, nil, forbiddenError("the shop is disabled")
 		}
 		good, err := txApp.FindRecordById(economyGoodsCollection, goodID)
 		if err != nil || good == nil {
 			return 0, nil, notFoundError("good not found")
+		}
+		if !settings.RewardsEnabled && goodNeedsRewards(good) {
+			return 0, nil, rewardsFeatureOff()
 		}
 		now := time.Now()
 		if err := restockIfDue(txApp, good, now); err != nil {
@@ -667,7 +684,7 @@ func sellBackGoodHandler(e *core.RequestEvent) error {
 		return validationError("invalid JSON body")
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
+		if _, err := requireShopEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		order, err := txApp.FindRecordById(economyOrdersCollection, strings.TrimSpace(form.OrderID))
@@ -748,7 +765,7 @@ func refundOrderHandler(e *core.RequestEvent) error {
 	}
 	orderID := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
+		if _, err := requireShopEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		order, err := txApp.FindRecordById(economyOrdersCollection, orderID)
@@ -1051,8 +1068,13 @@ func createShopCategoryHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
-// listCategoriesHandler serves GET /api/aerun/shop/categories.
+// listCategoriesHandler serves GET /api/aerun/shop/categories. A shop
+// surface: empty while economy or the shop sub-toggle is off (admin
+// category creation stays available for configure-before-enable).
 func listShopCategoriesHandler(e *core.RequestEvent) error {
+	if !loadEconomySettings(e.App).shopEnabled() {
+		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
+	}
 	var rows []*core.Record
 	if err := e.App.RecordQuery(economyCategoriesCollection).
 		AndWhere(dbx.HashExp{"enabled": true}).
@@ -1064,7 +1086,7 @@ func listShopCategoriesHandler(e *core.RequestEvent) error {
 	for i, row := range rows {
 		items[i] = categoryPayload(row)
 	}
-	return e.JSON(http.StatusOK, map[string]any{"items": items, "request_id": requestIDFrom(e)})
+	return e.JSON(http.StatusOK, map[string]any{"items": items, "enabled": true, "request_id": requestIDFrom(e)})
 }
 
 // myOrdersHandler serves GET /api/aerun/me/shop/orders: the caller's own
@@ -1072,6 +1094,9 @@ func listShopCategoriesHandler(e *core.RequestEvent) error {
 func myOrdersHandler(e *core.RequestEvent) error {
 	if err := requireLiveEconomyAccount(e); err != nil {
 		return err
+	}
+	if !loadEconomySettings(e.App).shopEnabled() {
+		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	var rows []*core.Record
 	if err := e.App.RecordQuery(economyOrdersCollection).
@@ -1092,7 +1117,7 @@ func myOrdersHandler(e *core.RequestEvent) error {
 		}
 		items[i] = payload
 	}
-	return e.JSON(http.StatusOK, map[string]any{"items": items, "request_id": requestIDFrom(e)})
+	return e.JSON(http.StatusOK, map[string]any{"items": items, "enabled": true, "request_id": requestIDFrom(e)})
 }
 
 // wearProfileFieldHandler serves POST /api/aerun/me/economy/wear
@@ -1124,7 +1149,7 @@ func wearProfileFieldHandler(e *core.RequestEvent) error {
 		return validationError("field_key is required")
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
+		if _, err := requireShopEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		if !ownsProfileFieldValue(txApp, e.Auth.Id, fieldKey, form.Value) {

@@ -21,10 +21,13 @@ package pocketbase
 // (migration 1799300000) and clamps it the way loadForumSettings clamps
 // forum_settings; a missing row or collection yields the seeded defaults
 // (a forum whose economy row was lost serves the defaults instead of
-// erroring every money surface). The master toggle lives on
-// forum_settings (`enable_economy`, written through the generic admin
-// settings write); loadEconomySettings combines both rows, so "feature
-// off" is one answer every surface agrees on.
+// erroring every money surface). The master toggles live on
+// forum_settings (`enable_economy` and, since the gamification split
+// 1800800000, `enable_rewards` for awards+inventory — written through
+// the generic admin settings write); loadEconomySettings combines both
+// rows, so "which systems are on" is one answer every surface agrees
+// on. The shop is not a system of its own: it lives only while the
+// economy is on AND its `enable_shop` sub-toggle is on.
 
 import (
 	"encoding/csv"
@@ -79,10 +82,19 @@ const (
 
 // economySettings is the effective, clamped economy configuration.
 type economySettings struct {
-	// Enabled is the master toggle from forum_settings.enable_economy.
-	// False freezes every public surface and mutation; the data (ledger,
-	// balances, holds) is untouched and the admin section stays visible.
+	// Enabled is the economy master toggle from
+	// forum_settings.enable_economy. False freezes the economy's public
+	// surfaces and mutations (currency, wallet, journal mutations,
+	// transfers/widgets, redeem codes, the shop); the data (ledger,
+	// balances, holds) is untouched and the admin section stays
+	// visible for configuration.
 	Enabled bool
+	// RewardsEnabled is the rewards master toggle from
+	// forum_settings.enable_rewards: awards and inventory together.
+	// Independent of Enabled in both directions — manual award/item
+	// grants, gifts, equipment and the profile showcase work with the
+	// economy off, and the currency works with rewards off.
+	RewardsEnabled bool
 
 	Names         economy.CurrencyNames
 	Symbol        string
@@ -98,11 +110,15 @@ type economySettings struct {
 	MaxTransferAmount  int // 0 = unlimited
 	DailyTransferLimit int // 0 = unlimited
 
-	EnableTransfers  bool
-	EnableShop       bool
-	EnableInventory  bool
+	EnableTransfers bool
+	// EnableShop is a sub-toggle OF THE ECONOMY: the shop is active
+	// only while Enabled && EnableShop (see shopEnabled).
+	EnableShop bool
+	// EnableAutomation gates the shared rules engine — neither the
+	// economy's nor the rewards' own toggle. A rule fires while
+	// automation is on and at least one of its reward legs belongs to
+	// an enabled system; legs of a disabled system are skipped.
 	EnableAutomation bool
-	EnableAwards     bool
 
 	// ForumTimezone is the IANA name of the forum-local day boundary
 	// (§8). Defaults to UTC until an admin sets it.
@@ -133,14 +149,12 @@ func loadEconomySettings(app core.App) economySettings {
 		ShowInPosts:       true,
 		EnableTransfers:   true,
 		EnableShop:        true,
-		EnableInventory:   true,
 		EnableAutomation:  true,
-		EnableAwards:      true,
 		ForumTimezone:     "UTC",
 	}
-	if loadForumSettings(app).EnableEconomy {
-		settings.Enabled = true
-	}
+	forum := loadForumSettings(app)
+	settings.Enabled = forum.EnableEconomy
+	settings.RewardsEnabled = forum.EnableRewards
 	record, err := app.FindRecordById(economySettingsCollection, economySettingsRowID)
 	if err != nil || record == nil {
 		return settings
@@ -171,11 +185,12 @@ func loadEconomySettings(app core.App) economySettings {
 	if n := record.GetInt("daily_transfer_limit"); n > 0 && n <= economy.HardMaxAmount {
 		settings.DailyTransferLimit = n
 	}
+	// enable_inventory / enable_awards columns still exist in the row
+	// but are deliberately NOT read any more (1800800000): rewards have
+	// their own master toggle on forum_settings.
 	settings.EnableTransfers = record.GetBool("enable_transfers")
 	settings.EnableShop = record.GetBool("enable_shop")
-	settings.EnableInventory = record.GetBool("enable_inventory")
 	settings.EnableAutomation = record.GetBool("enable_automation")
-	settings.EnableAwards = record.GetBool("enable_awards")
 	if v := strings.TrimSpace(record.GetString("forum_timezone")); v != "" {
 		settings.ForumTimezone = v
 	}
@@ -183,15 +198,14 @@ func loadEconomySettings(app core.App) economySettings {
 }
 
 // economyReaderOf builds the visibility reader for one wallet owner from
-// the caller's access context. IsStaff is the economy-staff question
-// (any of the three economy keys, or full admin access); owner compares
+// the caller's access context. IsStaff is the gamification-staff
+// question (either of the pair of keys, or full admin access); owner compares
 // the caller id to the wallet owner. A guest answers false everywhere
 // except visibility=all, which CanViewBalance handles itself.
 func economyReaderOf(acc AccessContext, callerID, ownerID string) economy.Reader {
 	isOwner := callerID != "" && ownerID != "" && callerID == ownerID
 	isStaff := auth.Has(acc.Permissions, auth.PermManageEconomy) ||
 		auth.Has(acc.Permissions, auth.PermEconomyGrant) ||
-		auth.Has(acc.Permissions, auth.PermViewEconomyLogs) ||
 		auth.Has(acc.Permissions, auth.PermAdminAccess)
 	return economy.Reader{
 		Authenticated: callerID != "",
@@ -454,9 +468,7 @@ func currencyPayload(s economySettings) map[string]any {
 		"daily_transfer_limit": s.DailyTransferLimit,
 		"enable_transfers":     s.EnableTransfers,
 		"enable_shop":          s.EnableShop,
-		"enable_inventory":     s.EnableInventory,
 		"enable_automation":    s.EnableAutomation,
-		"enable_awards":        s.EnableAwards,
 		"forum_timezone":       s.ForumTimezone,
 	}
 }
@@ -498,13 +510,14 @@ func attachAuthorEconomy(app core.App, displays map[string]authorDisplay, reader
 // post card (phase 4, §7): ONLY for authors who opted into showing
 // equipped items in posts. One query over items for the whole page plus
 // one batched definitions lookup — never per author. Deleted accounts
-// and a disabled inventory contribute nothing.
+// contribute nothing, and the whole surface belongs to the REWARDS
+// system: it renders while rewards are on, economy or not.
 func attachAuthorEquipment(app core.App, displays map[string]authorDisplay) {
 	if len(displays) == 0 {
 		return
 	}
 	settings := loadEconomySettings(app)
-	if !settings.Enabled || !settings.EnableInventory {
+	if !settings.RewardsEnabled {
 		return
 	}
 	eligible := make([]string, 0, len(displays))
@@ -605,18 +618,52 @@ func ledgerPayload(rec *core.Record) map[string]any {
 }
 
 // economyFeatureOff answers a frozen-feature refusal in the contract
-// envelope. The master toggle off freezes mutations and public surfaces
-// (§2); the admin section stays reachable because its handlers never
-// consult this gate.
+// envelope. A master toggle off freezes that system's mutations and
+// public surfaces; the admin sections stay reachable because their
+// config handlers never consult these gates (configure-before-enable).
 func economyFeatureOff() error {
 	return forbiddenError("economy is disabled")
 }
 
-// requireEconomyEnabled is the mutation gate shared by every phase.
+func rewardsFeatureOff() error {
+	return forbiddenError("rewards are disabled")
+}
+
+// shopEnabled is the shop's effective state: a sub-toggle of the
+// economy, never a system of its own.
+func (s economySettings) shopEnabled() bool {
+	return s.Enabled && s.EnableShop
+}
+
+// requireEconomyEnabled is the ECONOMY mutation gate: currency, wallet,
+// journal mutations, transfers/widgets, redeem codes, accruals.
 func requireEconomyEnabled(app core.App) (economySettings, error) {
 	settings := loadEconomySettings(app)
 	if !settings.Enabled {
 		return settings, economyFeatureOff()
+	}
+	return settings, nil
+}
+
+// requireRewardsEnabled is the REWARDS mutation gate: award/item
+// grants, gifts, equipment, and the public award/inventory surfaces.
+func requireRewardsEnabled(app core.App) (economySettings, error) {
+	settings := loadEconomySettings(app)
+	if !settings.RewardsEnabled {
+		return settings, rewardsFeatureOff()
+	}
+	return settings, nil
+}
+
+// requireShopEnabled is the SHOP gate: economy on AND the shop
+// sub-toggle on. The refusal names which half is off.
+func requireShopEnabled(app core.App) (economySettings, error) {
+	settings := loadEconomySettings(app)
+	if !settings.Enabled {
+		return settings, economyFeatureOff()
+	}
+	if !settings.EnableShop {
+		return settings, forbiddenError("the shop is disabled")
 	}
 	return settings, nil
 }
@@ -1060,9 +1107,7 @@ type economySettingsForm struct {
 	DailyTransferLimit *int    `json:"daily_transfer_limit"`
 	EnableTransfers    *bool   `json:"enable_transfers"`
 	EnableShop         *bool   `json:"enable_shop"`
-	EnableInventory    *bool   `json:"enable_inventory"`
 	EnableAutomation   *bool   `json:"enable_automation"`
-	EnableAwards       *bool   `json:"enable_awards"`
 	ForumTimezone      *string `json:"forum_timezone"`
 }
 
@@ -1205,14 +1250,8 @@ func updateEconomySettingsHandler(e *core.RequestEvent) error {
 		if form.EnableShop != nil {
 			set("enable_shop", func() { record.Set("enable_shop", *form.EnableShop) })
 		}
-		if form.EnableInventory != nil {
-			set("enable_inventory", func() { record.Set("enable_inventory", *form.EnableInventory) })
-		}
 		if form.EnableAutomation != nil {
 			set("enable_automation", func() { record.Set("enable_automation", *form.EnableAutomation) })
-		}
-		if form.EnableAwards != nil {
-			set("enable_awards", func() { record.Set("enable_awards", *form.EnableAwards) })
 		}
 		if form.ForumTimezone != nil {
 			set("forum_timezone", func() { record.Set("forum_timezone", strings.TrimSpace(*form.ForumTimezone)) })
@@ -1370,6 +1409,12 @@ func clampLedgerLimit(raw string) int {
 func myEconomyHistoryHandler(e *core.RequestEvent) error {
 	if err := requireLiveEconomyAccount(e); err != nil {
 		return err
+	}
+	if !loadEconomySettings(e.App).Enabled {
+		return e.JSON(http.StatusOK, map[string]any{
+			"items": []any{}, "total": 0, "totalPages": 1, "page": 1,
+			"enabled": false, "request_id": requestIDFrom(e),
+		})
 	}
 	query := e.Request.URL.Query()
 	limit := clampLedgerLimit(query.Get("limit"))

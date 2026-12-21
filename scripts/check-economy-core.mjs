@@ -1,6 +1,6 @@
-// Economy phase-1 contract (CONCEPT_ECONOMY.md §12 phase 1):
-// the ledger is the only balance writer, the master toggle freezes
-// mutations, manual grants demand a reason and explicit force, and the
+// Economy core contract: the ledger is the only balance writer, the
+// economy toggle freezes economy mutations (rewards have their own
+// toggle), manual grants demand a reason and explicit force, and the
 // balance surfaces never render a hidden wallet as zero.
 //
 // Static checks over the adapter + frontend seams; the behavioural half
@@ -25,11 +25,16 @@ const draftsGo = read('backend/internal/platform/pocketbase/drafts.go');
 const runGo = read('backend/internal/platform/pocketbase/run.go');
 const permGo = read('backend/internal/auth/permission.go');
 
-// Permissions exist in the registry and the JS mirror.
-for (const key of ['manage_economy', 'economy_grant', 'view_economy_logs']) {
+// One permission pair covers the whole gamification group; the old
+// view-only journal key is gone from the registry and the JS mirror,
+// and the journal opens to either of the pair.
+for (const key of ['manage_economy', 'economy_grant']) {
   must(permGo.includes(`"${key}"`), `permission.go is missing ${key}`);
   must(read('src/constants/permissions.js').includes(key), `frontend permissions.js is missing ${key}`);
 }
+must(!permGo.includes('"view_economy_logs"'), 'permission.go must not keep view_economy_logs');
+must(!read('src/constants/permissions.js').includes('view_economy_logs'),
+  'frontend permissions.js must not keep view_economy_logs');
 
 // One writer: economy_balance is written only by applyLedgerLeg, and the
 // wallet projections read it back without a second write path.
@@ -41,14 +46,19 @@ must(go.includes('earned_after'), 'ledger rows must carry earned_after (§15.8 �
 must(go.includes('idempotency_key'), 'ledger rows must carry a domain idempotency_key');
 must(go.includes('reverses_id'), 'reversals must link to the original row');
 
-// Master toggle: forum_settings owns enable_economy; the snapshot and the
-// economyCurrency descriptor ride the public settings.
+// Master toggles: forum_settings owns enable_economy AND enable_rewards
+// as separate systems; both ride the public settings snapshot beside
+// the economyCurrency descriptor, which no longer carries the old
+// inventory/awards sub-switches.
 must(settingsGo.includes('EnableEconomy'), 'forum_settings struct is missing EnableEconomy');
+must(settingsGo.includes('EnableRewards'), 'forum_settings struct is missing EnableRewards');
 must(globalGo.includes('"enableEconomy"'), 'settings snapshot must carry enableEconomy');
+must(globalGo.includes('"enableRewards"'), 'settings snapshot must carry enableRewards');
 must(globalGo.includes('"economyCurrency"'), 'settings snapshot must carry economyCurrency');
+must(!globalGo.includes('enable_inventory') && !globalGo.includes('enable_awards'),
+  'economyCurrency must not carry enable_inventory/enable_awards any more');
 
-// Mutations frozen while off; admin section does not consult the toggle.
-must(go.includes('func requireEconomyEnabled'), 'requireEconomyEnabled gate is missing');
+// Admin configuration reads exist with the systems off.
 must(go.includes('func getEconomySettingsHandler'), 'admin settings read must exist with the feature off');
 
 // Manual grants: reason + force contract.
@@ -77,7 +87,8 @@ for (const route of [
 }
 must(runGo.includes('PermManageEconomy'), 'economy config routes must be gated on manage_economy');
 must(runGo.includes('PermEconomyGrant'), 'economy grant routes must be gated on economy_grant');
-must(runGo.includes('PermViewEconomyLogs'), 'economy journal routes must be gated on view_economy_logs');
+must(!runGo.includes('PermViewEconomyLogs'),
+  'economy journal routes must open to manage/grant, not a view-only key');
 
 // Frontend: hidden balances render nothing (undefined guard), the grant
 // modal demands a reason and an explicit force.
@@ -99,6 +110,10 @@ must(headerActions.includes('data-profile-economy-grant') && headerActions.inclu
   'profile header must carry staff grant-currency and award behind the ellipsis menu');
 must(headerActions.includes('PERMISSIONS.ECONOMY_GRANT'),
   'profile grant buttons must be gated on economy_grant');
+// The grant doors are independent per system: currency follows the
+// economy toggle, awards follow the rewards toggle.
+must(card.includes('settings?.enableRewards') && headerActions.includes('settings?.enableRewards'),
+  'award grant doors must gate on enableRewards, not the economy');
 const awardModal = read('src/components/modals/EconomyAwardModal.jsx');
 must(awardModal.includes('adminGrantAward') && awardModal.includes('userId'),
   'award modal must support the profile (userId) door, not only the post door');

@@ -481,13 +481,41 @@ func applyRuleToEvent(txApp core.App, settings economySettings, rule *core.Recor
 	return payRuleRewards(txApp, settings, rule, ev, evRow, payload, domainKey, now)
 }
 
-// payRuleRewards writes the grant row(s) and pays: currency leg (when
-// amount > 0), item instances, award (phase-6 seam). A moderated rule
-// records the grant as pending approval instead of paying (§5.4 queue).
+// payRuleRewards writes the grant row and pays the legs whose system
+// is enabled: currency (economy), item instances and award (rewards).
+// The rules engine is shared gamification infrastructure: a rule fires
+// while automation is on and at least one leg's system is on; a leg of
+// a disabled system is SKIPPED — not deferred, not topped up when the
+// system returns — and the skip is recorded on the grant row
+// (skipped_legs), whose amount/item/award fields then name only what
+// was actually issued (or, for a moderated rule, what approval would
+// issue). When every leg is skipped the rule does not fire at all: no
+// grant row, no cap/once-per consumption. Notifications fire only for
+// issued legs. A moderated rule records the grant as pending approval
+// instead of paying (§5.4 queue), with the same leg filtering applied
+// at fire time.
 func payRuleRewards(txApp core.App, settings economySettings, rule *core.Record, ev economyEvent, evRow *core.Record, payload map[string]any, domainKey string, now time.Time) error {
 	rewards := decodeRuleRewards(rule.Get("rewards"))
 	amount := rewardAmount(rewards, ev, payload, rule.Id)
 	moderated := rule.GetBool("moderated")
+
+	payCurrency := amount > 0 && settings.Enabled
+	payItems := len(rewards.ItemDefs) > 0 && settings.RewardsEnabled
+	payAward := rewards.AwardDefID != "" && settings.RewardsEnabled
+	skipped := []string{}
+	if amount > 0 && !settings.Enabled {
+		skipped = append(skipped, "currency")
+	}
+	if len(rewards.ItemDefs) > 0 && !settings.RewardsEnabled {
+		skipped = append(skipped, "item")
+	}
+	if rewards.AwardDefID != "" && !settings.RewardsEnabled {
+		skipped = append(skipped, "award")
+	}
+	legsPresent := amount > 0 || len(rewards.ItemDefs) > 0 || rewards.AwardDefID != ""
+	if legsPresent && !payCurrency && !payItems && !payAward {
+		return nil
+	}
 
 	grantCol, err := txApp.FindCollectionByNameOrId(economyRuleGrantsCollection)
 	if err != nil {
@@ -502,12 +530,17 @@ func payRuleRewards(txApp core.App, settings economySettings, rule *core.Record,
 	grant.Set("user_id", ev.UserID)
 	grant.Set("post_id", ev.PostID)
 	grant.Set("topic_id", ev.TopicID)
-	grant.Set("amount", amount)
-	if len(rewards.ItemDefs) > 0 {
+	if payCurrency {
+		grant.Set("amount", amount)
+	}
+	if payItems {
 		grant.Set("item_def_id", rewards.ItemDefs[0])
 	}
-	if rewards.AwardDefID != "" {
+	if payAward {
 		grant.Set("award_def_id", rewards.AwardDefID)
+	}
+	if skippedJSON, err := json.Marshal(skipped); err == nil {
+		grant.Set("skipped_legs", string(skippedJSON))
 	}
 	grant.Set("idempotency_key", domainKey)
 	grant.Set("status", economyGrantActive)
@@ -521,7 +554,7 @@ func payRuleRewards(txApp core.App, settings economySettings, rule *core.Record,
 	if moderated {
 		return nil
 	}
-	if amount > 0 {
+	if payCurrency {
 		leg, err := applyLedgerLeg(txApp, ledgerLeg{
 			Type: "rule_grant", InitiatorID: ev.UserID, RecipientID: ev.UserID,
 			WalletID: ev.UserID, Amount: amount, CountsAsEarned: true,
@@ -537,12 +570,14 @@ func payRuleRewards(txApp core.App, settings economySettings, rule *core.Record,
 		}
 		notifyEconomyGrant(txApp, "", ev.UserID, ledgerLeg{Amount: amount, Source: economySourceRule, SourceID: grant.Id, Reason: "rule reward"}, leg)
 	}
-	for _, defID := range rewards.ItemDefs {
-		if err := grantInventoryItem(txApp, ev.UserID, defID, economyItemOriginRule, grant.Id); err != nil {
-			return err
+	if payItems {
+		for _, defID := range rewards.ItemDefs {
+			if err := grantInventoryItem(txApp, ev.UserID, defID, economyItemOriginRule, grant.Id); err != nil {
+				return err
+			}
 		}
 	}
-	if rewards.AwardDefID != "" {
+	if payAward {
 		if err := grantAwardToUser(txApp, ev.UserID, rewards.AwardDefID, "rule", grant.Id, ""); err != nil {
 			return err
 		}
@@ -584,7 +619,7 @@ func eventFromRow(row *core.Record) economyEvent {
 // if ANY matching rule is best-mode, only the biggest reward fires.
 func processEconomyEvent(txApp core.App, settings economySettings, row *core.Record) error {
 	ev := eventFromRow(row)
-	if !settings.Enabled || !settings.EnableAutomation || ev.UserID == "" {
+	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) || ev.UserID == "" {
 		return nil
 	}
 	rules := enabledRulesFor(txApp, ev.Type)
@@ -636,7 +671,7 @@ func processPendingEconomyEvents(txApp core.App, batch int) (int, error) {
 		batch = 50
 	}
 	settings := loadEconomySettings(txApp)
-	if !settings.Enabled || !settings.EnableAutomation {
+	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) {
 		return 0, nil
 	}
 	var rows []*core.Record
@@ -692,7 +727,7 @@ func registerEconomyAutomationCron(app core.App) error {
 // passed, min signs on any post, Nth counts). The admin sees the shape
 // before committing (§8: «с превью (сколько пользователей и какая
 // эмиссия) до запуска»).
-func retroPreview(txApp core.App, rule *core.Record) (map[string]any, error) {
+func retroPreview(txApp core.App, settings economySettings, rule *core.Record) (map[string]any, error) {
 	rewards := decodeRuleRewards(rule.Get("rewards"))
 	cond := decodeRuleConditions(rule.Get("conditions"))
 	trigger := rule.GetString("trigger")
@@ -742,7 +777,11 @@ func retroPreview(txApp core.App, rule *core.Record) (map[string]any, error) {
 			"signs": m.GetInt("total_signs"),
 		}, rule.Id)
 		users++
-		emission += amt
+		// Emission is the currency leg only, and only while the
+		// economy is on — with it off that leg would be skipped.
+		if settings.Enabled {
+			emission += amt
+		}
 	}
 	return map[string]any{
 		"rule_id":  rule.Id,
@@ -813,7 +852,9 @@ func retroRun(txApp core.App, settings economySettings, rule *core.Record) (int,
 			return paid, emission, err
 		}
 		paid++
-		emission += amount
+		if settings.Enabled {
+			emission += amount
+		}
 	}
 	return paid, emission, nil
 }
@@ -824,7 +865,7 @@ func retroRun(txApp core.App, settings economySettings, rule *core.Record) (int,
 // topic_created. All failures degrade silently — the post stands (§8).
 func enqueuePostCreatedSideEffects(txApp core.App, post *core.Record, topic *core.Record, authorID string) {
 	settings := loadEconomySettings(txApp)
-	if !settings.Enabled || !settings.EnableAutomation || authorID == "" {
+	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) || authorID == "" {
 		return
 	}
 	signs := economy.SignCount(post.GetString("content"))
@@ -1104,7 +1145,7 @@ func retroPreviewHandler(e *core.RequestEvent) error {
 	if err != nil || rule == nil {
 		return notFoundError("rule not found")
 	}
-	preview, err := retroPreview(e.App, rule)
+	preview, err := retroPreview(e.App, loadEconomySettings(e.App), rule)
 	if err != nil {
 		return err
 	}
@@ -1123,9 +1164,12 @@ func retroRunHandler(e *core.RequestEvent) error {
 	}
 	id := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		settings, err := requireEconomyEnabled(txApp)
-		if err != nil {
-			return 0, nil, err
+		// A retroactive run is an admin act, not a firing: automation
+		// is not consulted, but at least one leg system must be on —
+		// payRuleRewards then skips the disabled legs per grant.
+		settings := loadEconomySettings(txApp)
+		if !settings.Enabled && !settings.RewardsEnabled {
+			return 0, nil, forbiddenError("economy and rewards are disabled")
 		}
 		rule, err := txApp.FindRecordById(economyRulesCollection, id)
 		if err != nil || rule == nil {
@@ -1163,6 +1207,7 @@ func postClawbackPreviewHandler(e *core.RequestEvent) error {
 			"amount":       g.GetInt("amount"),
 			"item_def_id":  g.GetString("item_def_id"),
 			"award_def_id": g.GetString("award_def_id"),
+			"skipped_legs": g.GetString("skipped_legs"),
 		})
 	}
 	return e.JSON(http.StatusOK, map[string]any{

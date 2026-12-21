@@ -6,9 +6,8 @@ import { useSearchParams } from 'react-router-dom';
  *
  *   ?tab=<section>            level-2 section (src/config/adminNavigation.js)
  *   ?tab=<section>&sub=<sub>  level-3 child of a section that declares
- *                             children (settings / smiles / backups);
- *                             economy sections are flat level-2 paths
- *                             (economy-ledger, …) and carry no sub.
+ *                             children (settings / smiles / backups /
+ *                             gamification-economy / gamification-rewards).
  *   &design=<id|key>          open design card, scoped to designs-* tabs.
  *
  * Rules every admin tab switcher follows through this hook:

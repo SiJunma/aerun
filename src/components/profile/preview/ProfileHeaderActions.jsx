@@ -62,11 +62,14 @@ const ProfileHeaderActions = ({
   const showEditBtn = canEnterDashboard && isOwn;
   const showModerateItem = canEnterDashboard && !isOwn;
 
+  // The two grant doors belong to different systems and appear
+  // independently: currency with the economy, awards with rewards.
   const canGrantCurrency = Boolean(settings?.enableEconomy)
     && !isDeletedProfile
     && hasPermission(PERMISSIONS.ECONOMY_GRANT);
-  const canGrantAward = canGrantCurrency
-    && settings?.economyCurrency?.enable_awards !== false;
+  const canGrantAward = Boolean(settings?.enableRewards)
+    && !isDeletedProfile
+    && hasPermission(PERMISSIONS.ECONOMY_GRANT);
 
   // Blacklist (CONCEPT_Blacklist.md): a personal filter, so it lives in
   // this same ellipsis menu rather than as a second labelled button.
@@ -93,7 +96,7 @@ const ProfileHeaderActions = ({
     }
   };
 
-  const hasMoreActions = showModerateItem || canGrantCurrency || showBlacklistItem;
+  const hasMoreActions = showModerateItem || canGrantCurrency || canGrantAward || showBlacklistItem;
 
   if (!canSendDm && !showEditBtn && !hasMoreActions) return null;
 

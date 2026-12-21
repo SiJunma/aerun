@@ -25,15 +25,25 @@ func AccessFrom(e *core.RequestEvent) AccessContext {
 // it must be bound after the AccessResolver middleware. Unauthenticated
 // callers get 401, authenticated callers without the permission get 403.
 func RequirePermission(permission auth.Permission) func(e *core.RequestEvent) error {
+	return RequireAnyPermission(permission)
+}
+
+// RequireAnyPermission is RequirePermission for routes several keys may
+// open — the gamification journal, readable by the manage key or the
+// grant key alike. Same refusal shape: guests 401, members without any
+// of the keys 403.
+func RequireAnyPermission(permissions ...auth.Permission) func(e *core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		acc := AccessFrom(e)
-		if !auth.Has(acc.Permissions, permission) {
-			if acc.Role == auth.RoleGuest {
-				return router.NewUnauthorizedError("authentication is required for this action", nil)
+		for _, permission := range permissions {
+			if auth.Has(acc.Permissions, permission) {
+				return e.Next()
 			}
-			return router.NewForbiddenError("you are not allowed to perform this action", nil)
 		}
-		return e.Next()
+		if acc.Role == auth.RoleGuest {
+			return router.NewUnauthorizedError("authentication is required for this action", nil)
+		}
+		return router.NewForbiddenError("you are not allowed to perform this action", nil)
 	}
 }
 

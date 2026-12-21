@@ -83,7 +83,9 @@ export const AuthProvider = ({ children }) => {
     requireApproval: false,
     postsPerPage: 20,
     topicsPerPage: 20,
-    maxPostsPerTopic: 1000
+    maxPostsPerTopic: 1000,
+    enableEconomy: false,
+    enableRewards: false
   });
   const [loading, setLoading] = useState(true);
   const [emailUnverified, setEmailUnverified] = useState(false);

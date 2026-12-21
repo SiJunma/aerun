@@ -164,7 +164,7 @@ img.currency-amount__icon {
   vertical-align: top;
 }
 
-/* Admin economy tabs: deltas over the shared .ui-* base only. The card
+/* Admin gamification sections: deltas over the shared .ui-* base only. The card
    body carries .ui-form, so its 1rem gap is the vertical rhythm between
    title, list, form and table; the rules below only align what the base
    leaves unaligned. */
@@ -192,7 +192,7 @@ img.currency-amount__icon {
 }
 
 /* The journal table scrolls inside the card instead of widening it. */
-.admin-tab[data-tab^="economy-"] [data-economy-table-wrap] {
+.admin-tab[data-tab="gamification-economy"] [data-economy-table-wrap] {
   overflow-x: auto;
   min-width: 0;
   max-width: 100%;

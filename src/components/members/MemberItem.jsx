@@ -102,9 +102,10 @@ const MemberItem = ({ user: u, online, lastSeenMs, showGamePosts, showReputation
             <span className="member-stat__label">{t('forum.rep')}</span>
           </div>
         )}
-        {/* Economy (§3): the server sends economy_balance only when the
-            members surface is on AND this reader may see it. */}
-        {u.economy_balance !== undefined && (
+        {/* Economy: the server sends economy_balance only when the
+            members surface is on AND this reader may see it; the
+            client gate keeps the row economy-only regardless. */}
+        {settings?.enableEconomy && u.economy_balance !== undefined && (
           <div className="member-stat member-economy" data-economy-balance="">
             <span className="member-stat__value">
               <CurrencyAmount amount={u.economy_balance} currency={settings?.economyCurrency} lang={lang} />

@@ -347,11 +347,14 @@ export const TopicPostCard = ({
   // (§15.8 п.5) — currency grant and award, staff only, account author
   // only, never on a draft or a guest post; the server re-checks all of
   // it, these items are just the door.
+  // The two grant doors belong to different systems and appear
+  // independently: currency with the economy, awards with rewards.
   const canGrantCurrency = !isDraft && Boolean(post.author?.user_id)
     && Boolean(settings?.enableEconomy)
     && Boolean(hasPermission?.(PERMISSIONS.ECONOMY_GRANT)) && Boolean(onGrantEconomy);
-  const canGrantAward = canGrantCurrency
-    && settings?.economyCurrency?.enable_awards !== false && Boolean(onGrantAward);
+  const canGrantAward = !isDraft && Boolean(post.author?.user_id)
+    && Boolean(settings?.enableRewards)
+    && Boolean(hasPermission?.(PERMISSIONS.ECONOMY_GRANT)) && Boolean(onGrantAward);
   const hasMoreActions = canGrantCurrency || canGrantAward;
 
 
@@ -555,7 +558,7 @@ export const TopicPostCard = ({
                       is on AND this reader may see the balance, so an
                       absent key renders nothing (never a fake zero).
                       Mask posts show the owner's wallet (§1). */}
-                  {post.author?.economy_balance !== undefined && (
+                  {settings?.enableEconomy && post.author?.economy_balance !== undefined && (
                     <div className="post-author__meta-row post-author__meta-row--economy" data-economy-balance="">
                       <dt className="post-author__meta-label">{t('economy.balance_label')}:</dt>
                       <dd><CurrencyAmount amount={post.author.economy_balance} currency={settings?.economyCurrency} lang={lang} /></dd>
@@ -596,7 +599,7 @@ export const TopicPostCard = ({
                       equipped_items ONLY when the author opted into
                       showing them in posts — an absent key renders
                       nothing, exactly like a hidden balance. */}
-                  {Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
+                  {settings?.enableRewards && Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
                     <div
                       key={item.id}
                       className="post-author__meta-row post-author__meta-row--equipped"

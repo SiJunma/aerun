@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 // Admin tab routing contract: the URL is the tab state at every level.
 //   ?tab=<section>            level-2 section
-//   ?tab=<section>&sub=<sub>  level-3 child (settings/smiles/backups;
-//                             economy sections are flat level-2 paths)
+//   ?tab=<section>&sub=<sub>  level-3 child (settings/smiles/backups/
+//                             gamification-economy/gamification-rewards)
 //   &design=<id|key>          open design card, scoped to designs-* tabs
 // A user-initiated switch PUSHES history (Back/Forward walks tabs, reload
 // restores); normalization (legacy bookmarks, unknown/hidden values,
@@ -66,7 +66,9 @@ check('no other replace writes in AdminPage',
 check('no replace writes in DesignsTab',
   !designsTab.includes('{ replace: true }'));
 check('legacy bookmarks still resolve',
-  adminPage.includes("requestedTab === 'designs'") && adminPage.includes('findLegacySubTabPath'));
+  adminPage.includes("requestedTab === 'designs'") && adminPage.includes('resolveLegacyEconomyTab'));
+check('legacy economy resolution carries the sub-tab into canonicalization',
+  adminPage.includes('legacyEconomyTab.sub') && adminPage.includes('effectiveRequestedSub'));
 
 // DesignsTab: the open card is a history step both ways.
 check('DesignsTab uses the shared hook', designsTab.includes('useAdminTabRoute()'));
@@ -91,8 +93,9 @@ check('sandbox variables panel rides ?vars=',
 
 // No admin surface writes search params outside the hook.
 const adminDir = fileURLToPath(new URL('../src/components/admin/', import.meta.url));
-for (const file of readdirSync(adminDir)) {
-  if (!file.endsWith('.jsx') && !file.endsWith('.js')) continue;
+const adminFiles = readdirSync(adminDir, { recursive: true })
+  .filter((file) => file.endsWith('.jsx') || file.endsWith('.js'));
+for (const file of adminFiles) {
   const source = readFileSync(`${adminDir}${file}`, 'utf8');
   check(`${file} has no raw useSearchParams`, !source.includes('useSearchParams'));
 }

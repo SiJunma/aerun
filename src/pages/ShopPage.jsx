@@ -90,10 +90,15 @@ const ShopPage = () => {
     }
   };
 
-  if (!settings?.enableEconomy) {
+  // The shop is a sub-setting of the economy: closed while the economy
+  // is off, and equally closed while its own sub-switch is off.
+  if (!settings?.enableEconomy || settings?.economyCurrency?.enable_shop === false) {
     return (
       <main className="shop-page">
-        <ForumEmptyState icon={ShoppingBag} title={t('economy.disabled_note')} />
+        <ForumEmptyState
+          icon={ShoppingBag}
+          title={t(settings?.enableEconomy ? 'economy.shop_disabled_note' : 'economy.disabled_note')}
+        />
       </main>
     );
   }

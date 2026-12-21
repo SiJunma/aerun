@@ -1,6 +1,7 @@
 package pocketbase
 
-// Economy awards (CONCEPT_ECONOMY.md §9, phase 6): definitions with
+// Awards (CONCEPT_ECONOMY.md §9, phase 6; REWARDS system since the
+// gamification split): definitions with
 // categories, repeatable counters vs one-time grants, secret awards
 // hidden until earned, manual grant/revoke (profile + post menu),
 // automatic grants through the phase-5 rule engine and shop goods
@@ -169,7 +170,7 @@ func userAwardsHandler(e *core.RequestEvent) error {
 		return validationError("user identifier is required")
 	}
 	settings := loadEconomySettings(e.App)
-	if !settings.Enabled || !settings.EnableAwards {
+	if !settings.RewardsEnabled {
 		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	owner, err := e.App.FindRecordById(usersCollectionName, userID)
@@ -206,7 +207,7 @@ func userAwardsHandler(e *core.RequestEvent) error {
 // definitions minus secrets (the shop/profile catalog).
 func listAwardDefsPublicHandler(e *core.RequestEvent) error {
 	settings := loadEconomySettings(e.App)
-	if !settings.Enabled || !settings.EnableAwards {
+	if !settings.RewardsEnabled {
 		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	var rows []*core.Record
@@ -267,7 +268,7 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 	}
 	postID := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
+		if _, err := requireRewardsEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		post, err := txApp.FindRecordById(postsCollectionName, postID)
@@ -313,7 +314,7 @@ func adminGrantAwardHandler(e *core.RequestEvent) error {
 		return validationError(err.Error())
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
+		if _, err := requireRewardsEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		target, err := txApp.FindRecordById(usersCollectionName, strings.TrimSpace(form.UserID))
@@ -359,7 +360,7 @@ func adminRevokeAwardHandler(e *core.RequestEvent) error {
 		return validationError(err.Error())
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireEconomyEnabled(txApp); err != nil {
+		if _, err := requireRewardsEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		targetID := strings.TrimSpace(form.UserID)

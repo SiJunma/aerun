@@ -51,7 +51,7 @@ import {
   filterNavByPermissions,
   findGroupForTab,
   collectVisibleTabPaths,
-  findLegacySubTabPath,
+  resolveLegacyEconomyTab,
 } from '../src/config/adminNavigation.js';
 import { PERMISSIONS } from '../src/constants/permissions.js';
 import { translations } from '../src/i18n/dictionary.js';
@@ -64,7 +64,7 @@ const adminPageSource = read('../src/pages/AdminPage.jsx');
 const failures = [];
 const fail = (message) => failures.push(message);
 
-const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'economy-currency', 'economy-shop', 'economy-items', 'economy-rules', 'economy-awards', 'economy-requests', 'economy-ledger'];
+const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards'];
 const allPaths = collectVisibleTabPaths(ADMIN_NAV_GROUPS);
 
 // -- 1. Every permission named by the tree really exists ---------------------
@@ -87,17 +87,13 @@ for (const group of ADMIN_NAV_GROUPS) {
   }
 }
 
-// Only the economy group was flattened (owner, 2026-12-15): its sections
-// are ordinary second-level items, and no economy section may carry
-// children. Every OTHER section with children keeps its third level
-// (settings / smiles / backups) — flattening those was never asked for.
-// Each economy item must also resolve from its legacy `?tab=economy&sub=`
-// bookmark, or the redirect pin below is meaningless.
+// The gamification group is four sections (economy / shop / rules /
+// rewards); economy and rewards carry a third level, shop and rules do
+// not. Legacy economy bookmarks from BOTH earlier shapes
+// (?tab=economy&sub=ledger and ?tab=economy-ledger) must resolve to the
+// new section AND sub-tab, or old links land on the wrong panel.
 for (const group of ADMIN_NAV_GROUPS) {
   for (const item of group.children) {
-    if (item.path.startsWith('economy-') && item.children && item.children.length > 0) {
-      fail(`the "${item.id}" economy section carries third-level children - the economy group is flat`);
-    }
     for (const child of item.children || []) {
       for (const permission of child.anyOf || []) {
         if (!knownPermissions.has(permission)) {
@@ -110,20 +106,44 @@ for (const group of ADMIN_NAV_GROUPS) {
     }
   }
 }
-const economyItems = ADMIN_NAV_GROUPS.flatMap((g) => g.children).filter((i) => i.path.startsWith('economy-'));
-for (const item of economyItems) {
-  if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'economy', item.path.slice('economy-'.length)) !== item.path) {
-    fail(`the "${item.id}" economy section does not resolve from its legacy ?tab=economy&sub= bookmark`);
+const LEGACY_ECONOMY = {
+  currency: { tab: 'gamification-economy', sub: 'currency' },
+  requests: { tab: 'gamification-economy', sub: 'requests' },
+  ledger: { tab: 'gamification-economy', sub: 'ledger' },
+  shop: { tab: 'gamification-shop', sub: null },
+  rules: { tab: 'gamification-rules', sub: null },
+  awards: { tab: 'gamification-rewards', sub: 'awards' },
+  items: { tab: 'gamification-rewards', sub: 'items' },
+};
+for (const [legacySub, target] of Object.entries(LEGACY_ECONOMY)) {
+  for (const [tab, sub] of [['economy', legacySub], [`economy-${legacySub}`, null]]) {
+    const resolved = resolveLegacyEconomyTab(ADMIN_NAV_GROUPS, tab, sub);
+    if (!resolved || resolved.tab !== target.tab || resolved.sub !== target.sub) {
+      fail(`legacy ?tab=${tab}${sub ? `&sub=${sub}` : ''} must resolve to ${target.tab}/${target.sub}, got ${JSON.stringify(resolved)}`);
+    }
   }
 }
-if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'economy', 'ledger') !== 'economy-ledger') {
-  fail('a legacy ?tab=economy&sub=ledger must resolve to economy-ledger');
+if (resolveLegacyEconomyTab(ADMIN_NAV_GROUPS, 'settings', 'providers') !== null) {
+  fail('settings keeps its third level - a settings ?sub= must NOT be translated');
 }
-if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'settings', 'providers') !== null) {
-  fail('settings keeps its third level - a settings ?sub= must NOT be translated to a flat path');
-}
-if (findLegacySubTabPath(ADMIN_NAV_GROUPS, 'economy', 'nope') !== null) {
+if (resolveLegacyEconomyTab(ADMIN_NAV_GROUPS, 'economy', 'nope') !== null) {
   fail('an unknown legacy sub must not resolve to a section');
+}
+if (resolveLegacyEconomyTab(ADMIN_NAV_GROUPS, 'economy-nope', null) !== null) {
+  fail('an unknown flattened legacy tab must not resolve to a section');
+}
+// A grant-only holder sees the economy section (requests + journal) and
+// nothing else of the group; the currency child stays hidden.
+const grantOnly = filterNavByPermissions(
+  ADMIN_NAV_GROUPS,
+  (permission) => permission === PERMISSIONS.ECONOMY_GRANT
+);
+const grantEconomy = grantOnly.flatMap((g) => g.children).find((i) => i.path === 'gamification-economy');
+if (!grantEconomy || grantEconomy.children?.map((c) => c.sub).join() !== 'requests,ledger') {
+  fail('a grant-only viewer must see the economy section with only requests+ledger children');
+}
+if (collectVisibleTabPaths(grantOnly).some((path) => path.startsWith('gamification-') && path !== 'gamification-economy')) {
+  fail('a grant-only viewer must not see shop/rules/rewards sections');
 }
 
 // -- 2. The filter hides forbidden sections AND the groups left empty --------
@@ -227,12 +247,7 @@ for (const path of allPaths) {
   if (!TABS.includes(path)) {
     fail(`the navigation tree offers "${path}", which the page does not render`);
   }
-  // The flat economy sections render through ONE prefix branch
-  // (`activeTab.startsWith('economy-')`) sharing the EconomyTab component —
-  // the prefix branch is their render proof.
-  const renderedByPrefix = path.startsWith('economy-')
-    && adminPageSource.includes(`activeTab.startsWith('economy-')`);
-  if (!renderedByPrefix && !adminPageSource.includes(`activeTab === '${path}'`)) {
+  if (!adminPageSource.includes(`activeTab === '${path}'`)) {
     fail(`the page does not render the section "${path}" the navigation offers`);
   }
 }

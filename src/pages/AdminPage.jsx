@@ -33,7 +33,7 @@ import {
   filterNavByPermissions,
   collectVisibleTabPaths,
   collectVisibleSubTabs,
-  findLegacySubTabPath,
+  resolveLegacyEconomyTab,
   findNavItem,
 } from '../config/adminNavigation';
 import { useAuth } from '../contexts/AuthProvider';
@@ -57,7 +57,10 @@ import { fetchModerationQueue } from '../api/forum';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
 import BackupsTab from '../components/admin/BackupsTab';
-import EconomyTab from '../components/admin/EconomyTab';
+import EconomySection from '../components/admin/gamification/EconomySection';
+import ShopSection from '../components/admin/gamification/ShopSection';
+import RulesSection from '../components/admin/gamification/RulesSection';
+import RewardsSection from '../components/admin/gamification/RewardsSection';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
@@ -262,14 +265,16 @@ const AdminPage = () => {
   const requestedTab = searchParams.get('tab');
   const requestedSub = searchParams.get('sub');
   // Backward compatibility: the old single 'designs' tab now lives as three
-  // pages; a bookmarked ?tab=designs lands on Default Settings. Only the
-  // economy group was flattened out of its third level (owner, 2026-12-15):
-  // a bookmarked ?tab=economy&sub=ledger lands on ?tab=economy-ledger,
-  // while settings/smiles/backups keep their `?sub=` tabs untouched.
-  const legacySubTab = findLegacySubTabPath(visibleNavGroups, requestedTab, requestedSub);
+  // pages; a bookmarked ?tab=designs lands on Default Settings. Economy
+  // bookmarks from both earlier shapes (?tab=economy&sub=ledger and the
+  // flattened ?tab=economy-ledger) land on their gamification section AND
+  // sub-tab — the resolver returns both coordinates, and the sub-tab
+  // fallback below still applies when that child is hidden for the viewer.
+  const legacyEconomyTab = resolveLegacyEconomyTab(visibleNavGroups, requestedTab, requestedSub);
   const normalizedTab = requestedTab === 'designs'
     ? 'designs-defaults'
-    : (legacySubTab || requestedTab);
+    : (legacyEconomyTab?.tab || requestedTab);
+  const effectiveRequestedSub = legacyEconomyTab ? legacyEconomyTab.sub : requestedSub;
   const activeTab = visibleTabPaths.includes(normalizedTab)
     ? normalizedTab
     : (visibleTabPaths[0] ?? 'settings');
@@ -295,15 +300,15 @@ const AdminPage = () => {
     () => collectVisibleSubTabs(visibleNavGroups, activeTab),
     [visibleNavGroups, activeTab]
   );
-  const activeSubTab = visibleSubTabs.some((child) => child.sub === requestedSub)
-    ? requestedSub
+  const activeSubTab = visibleSubTabs.some((child) => child.sub === effectiveRequestedSub)
+    ? effectiveRequestedSub
     : (visibleSubTabs[0]?.sub ?? null);
   const setActiveSubTab = useCallback(
     (sub) => navigateAdminParams({ tab: activeTab, sub, design: null }),
     [navigateAdminParams, activeTab]
   );
   // Canonicalize the URL with REPLACE (never a history entry): legacy
-  // bookmarks (?tab=designs, ?tab=economy&sub=ledger), unknown or
+  // bookmarks (?tab=designs, ?tab=economy&sub=ledger, ?tab=economy-ledger), unknown or
   // permission-hidden tab/sub values, a sub on a section without children,
   // and a design param outside the designs sections all rewrite to the
   // state actually rendered. The hook no-ops when already canonical, so
@@ -319,8 +324,8 @@ const AdminPage = () => {
     );
   }, [navigateAdminParams, activeTab, activeSubTab, searchParams]);
   // The section's own label, read from the navigation config: the mobile
-  // toggle bar names the open section, and the flattened economy paths
-  // (economy-ledger, …) have no `admin.tabs.<path>` key.
+  // toggle bar names the open section, and the gamification paths
+  // (gamification-economy, …) have no `admin.tabs.<path>` key.
   const activeTabLabel = t(findNavItem(visibleNavGroups, activeTab)?.title);
   // The waiting-premoderation count for the sidebar badge (§3): one read of
   // the queue endpoint (which carries the count) on mount for staff, then
@@ -726,13 +731,10 @@ const AdminPage = () => {
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
       case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
-      case 'economy-currency':
-      case 'economy-shop':
-      case 'economy-items':
-      case 'economy-rules':
-      case 'economy-awards': return hasPermission(PERMISSIONS.MANAGE_ECONOMY);
-      case 'economy-requests': return hasPermission(PERMISSIONS.ECONOMY_GRANT) || hasPermission(PERMISSIONS.MANAGE_ECONOMY);
-      case 'economy-ledger': return hasPermission(PERMISSIONS.VIEW_ECONOMY_LOGS);
+      case 'gamification-economy': return hasPermission(PERMISSIONS.MANAGE_ECONOMY) || hasPermission(PERMISSIONS.ECONOMY_GRANT);
+      case 'gamification-shop':
+      case 'gamification-rules':
+      case 'gamification-rewards': return hasPermission(PERMISSIONS.MANAGE_ECONOMY);
       default: return false;
     }
   }, [hasPermission]);
@@ -1081,7 +1083,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'economy-currency', 'economy-shop', 'economy-items', 'economy-rules', 'economy-awards', 'economy-requests', 'economy-ledger'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable, { replace: true });
@@ -1109,6 +1111,7 @@ const AdminPage = () => {
     enableDice: true,
     enableGameTopics: false,
     enableEconomy: false,
+    enableRewards: false,
     enablePostPremoderation: false,
     enableBlacklist: true,
     showEditedNote: true,
@@ -1173,6 +1176,7 @@ const AdminPage = () => {
           enableDice: data.enableDice ?? true,
           enableGameTopics: data.enableGameTopics ?? false,
           enableEconomy: data.enableEconomy ?? false,
+          enableRewards: data.enableRewards ?? false,
           enablePostPremoderation: data.enablePostPremoderation ?? false,
           enableBlacklist: data.enableBlacklist ?? true,
           showEditedNote: data.showEditedNote ?? true,
@@ -2205,7 +2209,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableEconomy', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2267,26 +2271,18 @@ const AdminPage = () => {
               </div>
             </div>
             <div className="ui-setting">
-              <label className="ui-switch" htmlFor="economy-switch">
-              <input
-                type="checkbox"
-                id="economy-switch"
-                className="ui-switch__input"
-                checked={Boolean(settings.enableEconomy)}
-                onChange={(e) => setSettings({ ...settings, enableEconomy: e.target.checked })}
-              />
-                {t('admin.settings.enable_economy')}
-              </label>
+              <div className="ui-form__label">{t('admin.gamification.nav_group')}</div>
               <div className="ui-setting__hint">
-                {t('admin.settings.enable_economy_help')}
+                {t('admin.settings.gamification_configure_help')}
               </div>
-              {settings.enableEconomy && (
-                <div className="ui-setting__field">
-                  <Link to="/admin?tab=economy-currency" className="ui-btn ui-btn--outline-primary ui-btn--sm">
-                    {t('admin.settings.economy_configure')}
-                  </Link>
-                </div>
-              )}
+              <div className="ui-setting__field ui-actions">
+                <Link to="/admin?tab=gamification-economy&sub=currency" className="ui-btn ui-btn--outline-primary ui-btn--sm">
+                  {t('admin.settings.economy_configure')}
+                </Link>
+                <Link to="/admin?tab=gamification-rewards&sub=awards" className="ui-btn ui-btn--outline-primary ui-btn--sm">
+                  {t('admin.settings.rewards_configure')}
+                </Link>
+              </div>
             </div>
             <div className="ui-setting">
               <label className="ui-switch" htmlFor="post-premoderation-switch">
@@ -3608,8 +3604,13 @@ const AdminPage = () => {
           {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
           {activeTab === 'backups' && isSelfRoot && <BackupsTab subTab={activeSubTab} />}
           {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
-          {activeTab.startsWith('economy-') && (
-            <EconomyTab subTab={activeTab.slice('economy-'.length)} />
+          {activeTab === 'gamification-economy' && (
+            <EconomySection subTab={activeSubTab} />
+          )}
+          {activeTab === 'gamification-shop' && <ShopSection />}
+          {activeTab === 'gamification-rules' && <RulesSection />}
+          {activeTab === 'gamification-rewards' && (
+            <RewardsSection subTab={activeSubTab} />
           )}
           </div>
         </div>

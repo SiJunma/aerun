@@ -43,8 +43,9 @@ check('AdminTabHeader carries no view switcher',
 
 // Every tab surface renders the shared header (minimum render sites:
 // AdminPage = features/security/users/roles/categories/audit;
-// DesignsTab = defaults/custom/builtin; EconomyTab = 7 tabs, currency
-// also in loading/no-permission states; ReactionsManager = main +
+// DesignsTab = defaults/custom/builtin; gamification sections =
+// economy 5 (currency/requests/journal + loading/no-permission),
+// rewards 2 (awards/items), shop/rules 1 each; ReactionsManager = main +
 // loading/error; backups local/cloud are separate files).
 const surfaces = [
   ['../src/pages/AdminPage.jsx', 6],
@@ -63,7 +64,10 @@ const surfaces = [
   ['../src/components/admin/MassMailingTab.jsx', 1],
   ['../src/components/admin/BackupsTab.jsx', 1],
   ['../src/components/admin/BackupCloudTab.jsx', 1],
-  ['../src/components/admin/EconomyTab.jsx', 7],
+  ['../src/components/admin/gamification/EconomySection.jsx', 5],
+  ['../src/components/admin/gamification/ShopSection.jsx', 1],
+  ['../src/components/admin/gamification/RulesSection.jsx', 1],
+  ['../src/components/admin/gamification/RewardsSection.jsx', 2],
 ];
 for (const [file, min] of surfaces) {
   const src = read(file);

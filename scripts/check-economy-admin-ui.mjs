@@ -18,14 +18,22 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const tab = readFileSync(join(root, 'src/components/admin/EconomyTab.jsx'), 'utf8');
+// The economy admin UI is the four gamification sections plus their
+// shared helpers now; the contract applies to the whole surface.
+const tab = [
+  'EconomySection.jsx',
+  'ShopSection.jsx',
+  'RulesSection.jsx',
+  'RewardsSection.jsx',
+  'shared.jsx',
+].map((file) => readFileSync(join(root, 'src/components/admin/gamification', file), 'utf8')).join('\n');
 
 const failures = [];
 const must = (cond, message) => { if (!cond) failures.push(message); };
 
 // Every card body is a form column: title/list/form/table get the gap.
 const bodies = [...tab.matchAll(/className="ui-card__body([^"]*)"/g)];
-must(bodies.length > 0, 'EconomyTab renders no ui-card__body at all');
+must(bodies.length > 0, 'gamification sections render no ui-card__body at all');
 for (const [, rest] of bodies) {
   must(rest.includes('ui-form'),
     `a ui-card__body without ui-form glues its sections together: "ui-card__body${rest}"`);
@@ -49,7 +57,7 @@ must(!/>\s*moderated\s*</.test(tab), 'the moderated switch label must go through
 
 // CustomSelect passes the raw value; every form setter must survive both.
 const setters = [...tab.matchAll(/const set = \(key\) => \(e\) =>\s*\n?\s*set\w+Form\(\{ \.\.\.f, \[key\]: ([^}]+) \}\)/g)];
-must(setters.length === 4, `expected 4 economy form setters, found ${setters.length}`);
+must(setters.length === 4, `expected 4 gamification form setters, found ${setters.length}`);
 for (const [, expr] of setters) {
   must(expr.includes('e?.target'),
     `a form setter reads e.target unguarded and crashes on CustomSelect values: ${expr.trim()}`);
