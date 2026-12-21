@@ -195,6 +195,13 @@ export const ADMIN_NAV_GROUPS = [
             anyOf: [PERMISSIONS.MANAGE_FORUM],
           },
           {
+            id: 'settings-tops',
+            sub: 'tops',
+            title: 'admin.settings.subtab_tops',
+            icon: 'Trophy',
+            anyOf: [PERMISSIONS.MANAGE_FORUM],
+          },
+          {
             id: 'settings-security',
             sub: 'security',
             title: 'admin.settings.subtab_security',

@@ -126,8 +126,10 @@ type economySettings struct {
 	// an enabled system; legs of a disabled system are skipped.
 	EnableAutomation bool
 
-	// ForumTimezone is the IANA name of the forum-local day boundary
-	// (§8). Defaults to UTC until an admin sets it.
+	// ForumTimezone is the general forum timezone (PLAN_TOP_PAGE.md
+	// §2), read from forum_settings — it used to live in
+	// economy_settings while only economy day boundaries consumed
+	// it. The old column is dormant and unread.
 	ForumTimezone string
 }
 
@@ -159,6 +161,7 @@ func loadEconomySettings(app core.App) economySettings {
 		ForumTimezone:     "UTC",
 	}
 	forum := loadForumSettings(app)
+	settings.ForumTimezone = forum.ForumTimezone
 	settings.Enabled = forum.EnableEconomy
 	settings.RewardsEnabled = forum.EnableRewards
 	settings.AchievementsEnabled = forum.EnableAchievements
@@ -198,9 +201,6 @@ func loadEconomySettings(app core.App) economySettings {
 	settings.EnableTransfers = record.GetBool("enable_transfers")
 	settings.EnableShop = record.GetBool("enable_shop")
 	settings.EnableAutomation = record.GetBool("enable_automation")
-	if v := strings.TrimSpace(record.GetString("forum_timezone")); v != "" {
-		settings.ForumTimezone = v
-	}
 	return settings
 }
 
@@ -484,7 +484,6 @@ func currencyPayload(s economySettings) map[string]any {
 		"enable_transfers":     s.EnableTransfers,
 		"enable_shop":          s.EnableShop,
 		"enable_automation":    s.EnableAutomation,
-		"forum_timezone":       s.ForumTimezone,
 	}
 }
 
@@ -1125,7 +1124,10 @@ type economySettingsForm struct {
 	EnableTransfers    *bool   `json:"enable_transfers"`
 	EnableShop         *bool   `json:"enable_shop"`
 	EnableAutomation   *bool   `json:"enable_automation"`
-	ForumTimezone      *string `json:"forum_timezone"`
+	// forum_timezone deliberately absent: the general forum timezone
+	// moved to forum_settings (PLAN_TOP_PAGE.md §2) and is written
+	// through the global settings endpoint. A stale client sending
+	// the key is ignored, never resurrecting the dormant column.
 }
 
 // getEconomySettingsHandler serves GET /api/aerun/admin/economy/settings.
@@ -1199,9 +1201,6 @@ func updateEconomySettingsHandler(e *core.RequestEvent) error {
 			return validationError(n.name + " must be between 0 and " + strconv.Itoa(economy.HardMaxAmount))
 		}
 	}
-	if form.ForumTimezone != nil && !validIANATimezone(strings.TrimSpace(*form.ForumTimezone)) {
-		return validationError("forum_timezone must be a valid IANA timezone")
-	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		record, err := txApp.FindRecordById(economySettingsCollection, economySettingsRowID)
@@ -1269,9 +1268,6 @@ func updateEconomySettingsHandler(e *core.RequestEvent) error {
 		}
 		if form.EnableAutomation != nil {
 			set("enable_automation", func() { record.Set("enable_automation", *form.EnableAutomation) })
-		}
-		if form.ForumTimezone != nil {
-			set("forum_timezone", func() { record.Set("forum_timezone", strings.TrimSpace(*form.ForumTimezone)) })
 		}
 		if len(changed) > 0 {
 			_ = recordAuditLog(txApp, "economy_settings_updated", e.Auth.Id, map[string]any{"keys": changed})

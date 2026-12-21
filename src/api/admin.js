@@ -22,6 +22,10 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   enableEconomy: false,
   enableRewards: false,
   enableAchievements: false,
+  // Top page + general forum timezone (PLAN_TOP_PAGE.md).
+  enableTopPage: false,
+  topPageConfig: { order: [], disabled: [] },
+  forumTimezone: 'UTC',
   enableCharacters: true,
   enableDice: true,
   enableReactions: true,

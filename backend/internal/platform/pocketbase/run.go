@@ -379,6 +379,9 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 
 	// Global forum settings (public snapshot read, admin write)
 	group.GET("/settings", getGlobalSettingsHandler).BindFunc(requireAdmitted)
+	// Public Top page (PLAN_TOP_PAGE.md): guests and members read the
+	// same blocks; a disabled page answers 404 in the handler.
+	group.GET("/tops", topsHandler).BindFunc(requireAdmitted)
 	// Gate bootstrap (Sprint 1): the one public read a caller behind the
 	// wall may make. Strict allowlist — see gate.go.
 	group.GET("/gate", gateHandler)

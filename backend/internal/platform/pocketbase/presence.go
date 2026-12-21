@@ -573,10 +573,10 @@ func heartbeatHandler(e *core.RequestEvent) error {
 		// ticks would keep "last seen" fresh forever.
 		touchMemberLastSeen(e.App, e.Auth, lastActiveAt)
 
-		// ACHIEVEMENTS SEAM: first beat of a new forum day advances
-		// the visit streak and evaluates visit conditions (day-gated
-		// inside, best-effort, never fails the beat).
-		maybeVisitAchievements(e.App, e.Auth.Id)
+		// VISIT-DAY SEAM: first beat of a new forum day advances the
+		// core visit streak (and visit achievements when enabled) —
+		// day-gated inside, best-effort, never fails the beat.
+		recordVisitDay(e.App, e.Auth.Id)
 
 		snapshot, _ := buildStatusSnapshot(e.App, now)
 		resp := map[string]any{

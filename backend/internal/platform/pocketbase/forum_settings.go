@@ -16,6 +16,7 @@ package pocketbase
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -101,6 +102,21 @@ type forumSettings struct {
 	// someone. Off hides every surface and stops enforcement; stored
 	// rows survive, so re-enabling restores lists as they were.
 	EnableBlacklist bool
+	// EnableTopPage is the public Top page switch (migration
+	// 1801000000, PLAN_TOP_PAGE.md). Seeded OFF: the page publishes
+	// aggregates, money included, so enabling it is a deliberate
+	// admin act. TopPageConfig is the raw JSON of the narrowing
+	// configurator ({order, disabled}); tops.go decodes and
+	// normalizes it, a malformed value reads as the full catalog.
+	EnableTopPage bool
+	TopPageConfig string
+	// ForumTimezone is the ONE general forum timezone (migration
+	// 1801000000): every date range and timer is tied to it, and it
+	// affects only ranges/timers — displayed timestamps stay in the
+	// reader's timezone and stored instants stay UTC. It used to
+	// live in economy_settings while only economy day boundaries
+	// consumed it; backups keep their own timezone on purpose.
+	ForumTimezone string
 	// ShowEditedNote is the global gate for the "(edited …)" mark on posts:
 	// when it is off, the mark is hidden everywhere, even in topics whose
 	// own show_edited_note allows it.
@@ -319,6 +335,7 @@ func loadForumSettings(app core.App) forumSettings {
 		AutoBackupIntervalDays: 7,
 		AutoBackupTime:         "03:00",
 		AutoBackupTimezone:     "America/Toronto",
+		ForumTimezone:          "UTC",
 	}
 
 	record, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
@@ -356,6 +373,24 @@ func loadForumSettings(app core.App) forumSettings {
 	// once the column exists. Field presence disambiguates.
 	if record.Collection().Fields.GetByName("enable_blacklist") != nil {
 		settings.EnableBlacklist = record.GetBool("enable_blacklist")
+	}
+	settings.EnableTopPage = record.GetBool("enable_top_page")
+	if v := strings.TrimSpace(record.GetString("forum_timezone")); v != "" {
+		settings.ForumTimezone = v
+	}
+	switch v := record.Get("top_page_config").(type) {
+	case string:
+		settings.TopPageConfig = v
+	case types.JSONRaw:
+		settings.TopPageConfig = string(v)
+	case []byte:
+		settings.TopPageConfig = string(v)
+	default:
+		if v != nil {
+			if b, err := json.Marshal(v); err == nil {
+				settings.TopPageConfig = string(b)
+			}
+		}
 	}
 	settings.ShowEditedNote = record.GetBool("show_edited_note")
 	settings.AllowGifAvatars = record.GetBool("allow_gif_avatars")
@@ -447,6 +482,20 @@ func loadForumSettings(app core.App) forumSettings {
 		}
 	}
 	return settings
+}
+
+// forumLocation resolves the general forum timezone, falling back to
+// UTC for an unknown name (a broken setting must degrade day
+// boundaries, never crash a range computation). The settings write
+// validates the IANA name on the way in.
+func (s forumSettings) forumLocation() *time.Location {
+	if s.ForumTimezone == "" {
+		return time.UTC
+	}
+	if loc, err := time.LoadLocation(s.ForumTimezone); err == nil {
+		return loc
+	}
+	return time.UTC
 }
 
 // decodeBilingualMap normalises a stored bilingual leaf ({en, ru}) the

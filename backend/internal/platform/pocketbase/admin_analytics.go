@@ -2,6 +2,7 @@ package pocketbase
 
 import (
 	"fmt"
+	"sort"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,15 +40,25 @@ func maskIP(ip string) string {
 // PocketBase's native SQLite DateTime format ("2006-01-02 15:04:05.000Z") so string
 // range comparisons in SQLite match stored DateField values accurately.
 //
+// Calendar bounds ("today", custom from/to dates) are forum-timezone
+// days (PLAN_TOP_PAGE.md §2): a custom date names a forum-local day,
+// converted to its UTC instant span. Rolling 7d/30d windows are
+// durations and do not depend on the timezone.
+//
 // When fromStr/toStr (or dateStr for a single day) are provided, it validates:
 //   - YYYY-MM-DD format for both bounds
 //   - start <= end
-//   - end is not in the future (UTC date <= today UTC)
+//   - end is not in the future (forum-local date <= today forum-local)
 //
-// and computes the previous period as an equal-length span immediately preceding curStart.
-func resolvePeriodBounds(period, fromStr, toStr, dateStr string) (string, string, string, string, error) {
+// and computes the previous period as the equal number of calendar
+// days immediately preceding curStart.
+func resolvePeriodBounds(period, fromStr, toStr, dateStr string, loc *time.Location) (string, string, string, string, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	now := time.Now().UTC()
-	todayUTC := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	localNow := now.In(loc)
+	todayLocal := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, loc)
 
 	fromStr = strings.TrimSpace(fromStr)
 	toStr = strings.TrimSpace(toStr)
@@ -62,39 +73,38 @@ func resolvePeriodBounds(period, fromStr, toStr, dateStr string) (string, string
 		if fromStr == "" || toStr == "" {
 			return "", "", "", "", fmt.Errorf("both 'from' and 'to' dates are required")
 		}
-		fromDate, err := time.Parse("2006-01-02", fromStr)
+		fromDate, err := time.ParseInLocation("2006-01-02", fromStr, loc)
 		if err != nil {
 			return "", "", "", "", fmt.Errorf("invalid 'from' date format; expected YYYY-MM-DD")
 		}
-		toDate, err := time.Parse("2006-01-02", toStr)
+		toDate, err := time.ParseInLocation("2006-01-02", toStr, loc)
 		if err != nil {
 			return "", "", "", "", fmt.Errorf("invalid 'to' date format; expected YYYY-MM-DD")
 		}
-		fromDate = time.Date(fromDate.Year(), fromDate.Month(), fromDate.Day(), 0, 0, 0, 0, time.UTC)
-		toDate = time.Date(toDate.Year(), toDate.Month(), toDate.Day(), 0, 0, 0, 0, time.UTC)
-
 		if fromDate.After(toDate) {
 			return "", "", "", "", fmt.Errorf("start date cannot be after end date")
 		}
-		if toDate.After(todayUTC) {
+		if toDate.After(todayLocal) {
 			return "", "", "", "", fmt.Errorf("end date cannot be in the future")
 		}
 
-		days := int(toDate.Sub(fromDate)/(24*time.Hour)) + 1
-		span := time.Duration(days) * 24 * time.Hour
+		// Calendar-day count via UTC midnights: a DST transition inside
+		// the span makes the raw duration 23/25-hour days.
+		days := int(time.Date(toDate.Year(), toDate.Month(), toDate.Day(), 0, 0, 0, 0, time.UTC).
+			Sub(time.Date(fromDate.Year(), fromDate.Month(), fromDate.Day(), 0, 0, 0, 0, time.UTC))/(24*time.Hour)) + 1
 		curStart := fromDate
-		curEnd := curStart.Add(span - time.Millisecond)
-		prevStart := curStart.Add(-span)
+		curEnd := toDate.AddDate(0, 0, 1).Add(-time.Millisecond)
+		prevStart := curStart.AddDate(0, 0, -days)
 		prevEnd := curStart.Add(-time.Millisecond)
 
-		return curStart.Format(pbDateFormat), curEnd.Format(pbDateFormat), prevStart.Format(pbDateFormat), prevEnd.Format(pbDateFormat), nil
+		return curStart.UTC().Format(pbDateFormat), curEnd.UTC().Format(pbDateFormat), prevStart.UTC().Format(pbDateFormat), prevEnd.UTC().Format(pbDateFormat), nil
 	}
 
 	var curStart, curEnd, prevStart, prevEnd time.Time
 
 	switch period {
 	case "today":
-		curStart = todayUTC
+		curStart = todayLocal
 		curEnd = now
 		duration := curEnd.Sub(curStart)
 		prevEnd = curStart
@@ -111,7 +121,7 @@ func resolvePeriodBounds(period, fromStr, toStr, dateStr string) (string, string
 		prevStart = curStart.Add(-30 * 24 * time.Hour)
 	}
 
-	return curStart.Format(pbDateFormat), curEnd.Format(pbDateFormat), prevStart.Format(pbDateFormat), prevEnd.Format(pbDateFormat), nil
+	return curStart.UTC().Format(pbDateFormat), curEnd.UTC().Format(pbDateFormat), prevStart.UTC().Format(pbDateFormat), prevEnd.UTC().Format(pbDateFormat), nil
 }
 
 // adminAnalyticsDashboardHandler returns high-level KPI and chart data for the visits dashboard.
@@ -129,7 +139,7 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 		}
 	}
 
-	curStart, curEnd, prevStart, prevEnd, err := resolvePeriodBounds(period, fromStr, toStr, dateStr)
+	curStart, curEnd, prevStart, prevEnd, err := resolvePeriodBounds(period, fromStr, toStr, dateStr, loadForumSettings(e.App).forumLocation())
 	if err != nil {
 		return validationError(err.Error())
 	}
@@ -196,71 +206,69 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 		Where(dbx.NewExp("created >= {:start} AND created <= {:end} AND (is_draft = false OR is_draft IS NULL) AND (moderation_state = 'approved' OR moderation_state IS NULL OR moderation_state = '')", dbx.Params{"start": prevStart, "end": prevEnd})).
 		Row(&prevPosts)
 
-	// Daily series: GROUP BY date(occurred_at)
+	// Daily/hourly/weekday series bucket by FORUM-local time
+	// (PLAN_TOP_PAGE.md §2), so the rows are bucketed in Go: SQLite
+	// strftime only knows UTC, and a fixed offset modifier would be
+	// wrong across a DST transition inside the period.
+	loc := loadForumSettings(e.App).forumLocation()
+	type visitStamp struct {
+		OccurredAt string `db:"occurred_at"`
+		IsBot      int    `db:"is_bot"`
+		UserID     string `db:"user_id"`
+		GuestID    string `db:"guest_id"`
+	}
+	var stamps []visitStamp
+	_ = e.App.DB().NewQuery(
+		"SELECT occurred_at, is_bot, COALESCE(user_id, '') AS user_id, COALESCE(guest_id, '') AS guest_id FROM visits "+
+			"WHERE occurred_at >= {:start} AND occurred_at <= {:end}",
+	).Bind(dbx.Params{"start": curStart, "end": curEnd}).All(&stamps)
+
 	type DailyPoint struct {
-		Date    string `db:"day"`
-		Visits  int64  `db:"visits"`
-		Uniques int64  `db:"uniques"`
-		Bots    int64  `db:"bots"`
+		Date    string `json:"day"`
+		Visits  int64  `json:"visits"`
+		Uniques int64  `json:"uniques"`
+		Bots    int64  `json:"bots"`
 	}
-	var dailyPoints []DailyPoint
-	_ = e.App.DB().NewQuery(`
-		SELECT 
-			substr(occurred_at, 1, 10) as day,
-			SUM(CASE WHEN is_bot = 0 THEN 1 ELSE 0 END) as visits,
-			COUNT(DISTINCT CASE WHEN is_bot = 0 THEN COALESCE(NULLIF(user_id, ''), NULLIF(guest_id, '')) END) as uniques,
-			SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END) as bots
-		FROM visits
-		WHERE occurred_at >= {:start} AND occurred_at <= {:end}
-		GROUP BY day
-		ORDER BY day ASC
-	`).Bind(dbx.Params{"start": curStart, "end": curEnd}).All(&dailyPoints)
-
-	// Hourly distribution (0-23)
-	type HourPoint struct {
-		Hour  int   `db:"hr"`
-		Count int64 `db:"cnt"`
-	}
-	var hourPoints []HourPoint
-	_ = e.App.DB().NewQuery(`
-		SELECT 
-			CAST(strftime('%H', occurred_at) AS INTEGER) as hr,
-			COUNT(*) as cnt
-		FROM visits
-		WHERE occurred_at >= {:start} AND occurred_at <= {:end} AND is_bot = 0
-		GROUP BY hr
-		ORDER BY hr ASC
-	`).Bind(dbx.Params{"start": curStart, "end": curEnd}).All(&hourPoints)
-
+	dailyByDay := map[string]*DailyPoint{}
+	dailyUniques := map[string]map[string]bool{}
 	hourlySeries := make([]int64, 24)
-	for _, p := range hourPoints {
-		if p.Hour >= 0 && p.Hour < 24 {
-			hourlySeries[p.Hour] = p.Count
-		}
-	}
-
-	// Day of week distribution (0 = Sunday .. 6 = Saturday)
-	type DOWPoint struct {
-		DOW   int   `db:"dow"`
-		Count int64 `db:"cnt"`
-	}
-	var dowPoints []DOWPoint
-	_ = e.App.DB().NewQuery(`
-		SELECT 
-			CAST(strftime('%w', occurred_at) AS INTEGER) as dow,
-			COUNT(*) as cnt
-		FROM visits
-		WHERE occurred_at >= {:start} AND occurred_at <= {:end} AND is_bot = 0
-		GROUP BY dow
-		ORDER BY dow ASC
-	`).Bind(dbx.Params{"start": curStart, "end": curEnd}).All(&dowPoints)
-
 	dowSeries := make([]int64, 7)
-	for _, p := range dowPoints {
-		if p.DOW >= 0 && p.DOW < 7 {
-			dowSeries[p.DOW] = p.Count
+	for _, stamp := range stamps {
+		at, err := time.Parse(pbDateFormat, stamp.OccurredAt)
+		if err != nil {
+			if at, err = time.Parse(time.RFC3339, stamp.OccurredAt); err != nil {
+				continue
+			}
 		}
+		local := at.In(loc)
+		day := local.Format("2006-01-02")
+		point := dailyByDay[day]
+		if point == nil {
+			point = &DailyPoint{Date: day}
+			dailyByDay[day] = point
+			dailyUniques[day] = map[string]bool{}
+		}
+		if stamp.IsBot != 0 {
+			point.Bots++
+			continue
+		}
+		point.Visits++
+		visitor := stamp.UserID
+		if visitor == "" {
+			visitor = stamp.GuestID
+		}
+		if visitor != "" && !dailyUniques[day][visitor] {
+			dailyUniques[day][visitor] = true
+			point.Uniques++
+		}
+		hourlySeries[local.Hour()]++
+		dowSeries[int(local.Weekday())]++
 	}
+	dailyPoints := make([]DailyPoint, 0, len(dailyByDay))
+	for _, point := range dailyByDay {
+		dailyPoints = append(dailyPoints, *point)
+	}
+	sort.Slice(dailyPoints, func(i, j int) bool { return dailyPoints[i].Date < dailyPoints[j].Date })
 
 	// Helper for ranked lists
 	queryRankedList := func(field string, limit int) []map[string]any {
@@ -352,7 +360,7 @@ func adminAnalyticsTopicsHandler(e *core.RequestEvent) error {
 		limit = l
 	}
 
-	curStart, curEnd, _, _, err := resolvePeriodBounds(period, fromStr, toStr, dateStr)
+	curStart, curEnd, _, _, err := resolvePeriodBounds(period, fromStr, toStr, dateStr, loadForumSettings(e.App).forumLocation())
 	if err != nil {
 		return validationError(err.Error())
 	}
@@ -567,7 +575,7 @@ func adminAnalyticsVisitsHandler(e *core.RequestEvent) error {
 		if period == "" {
 			period = "custom"
 		}
-		curStart, curEnd, _, _, err := resolvePeriodBounds(period, fromStr, toStr, dateStr)
+		curStart, curEnd, _, _, err := resolvePeriodBounds(period, fromStr, toStr, dateStr, loadForumSettings(e.App).forumLocation())
 		if err != nil {
 			return validationError(err.Error())
 		}

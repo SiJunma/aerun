@@ -324,7 +324,7 @@ func createScheduledPostHandler(e *core.RequestEvent) error {
 		}
 		return http.StatusCreated, map[string]any{
 			"scheduled_post": scheduledPayload(txApp, post, readerFromAccess(acc, true)),
-			"forum_timezone": loadEconomySettings(txApp).ForumTimezone,
+			"forum_timezone": loadForumSettings(txApp).ForumTimezone,
 			"request_id":     requestIDFrom(e),
 		}, nil
 	})
@@ -405,7 +405,7 @@ func scheduleDraftHandler(e *core.RequestEvent) error {
 		}
 		return http.StatusOK, map[string]any{
 			"scheduled_post": scheduledPayload(txApp, post, readerFromAccess(acc, true)),
-			"forum_timezone": loadEconomySettings(txApp).ForumTimezone,
+			"forum_timezone": loadForumSettings(txApp).ForumTimezone,
 			"request_id":     requestIDFrom(e),
 		}, nil
 	})
@@ -520,7 +520,7 @@ func updateScheduledPostHandler(e *core.RequestEvent) error {
 		return http.StatusOK, map[string]any{
 			"scheduled_post": payload,
 			"unscheduled":    unschedule,
-			"forum_timezone": loadEconomySettings(txApp).ForumTimezone,
+			"forum_timezone": loadForumSettings(txApp).ForumTimezone,
 			"request_id":     requestIDFrom(e),
 		}, nil
 	})
@@ -622,7 +622,7 @@ func listMyScheduledPostsHandler(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{
 		"items":          items,
 		"can_schedule":   auth.Has(acc.Permissions, auth.PermCreateScheduledPosts),
-		"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+		"forum_timezone": loadForumSettings(e.App).ForumTimezone,
 		"request_id":     requestIDFrom(e),
 	})
 }
@@ -633,7 +633,7 @@ func listTopicScheduledPostsHandler(e *core.RequestEvent) error {
 	if e.Auth == nil {
 		return e.JSON(http.StatusOK, map[string]any{
 			"items":          []map[string]any{},
-			"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+			"forum_timezone": loadForumSettings(e.App).ForumTimezone,
 			"request_id":     requestIDFrom(e),
 		})
 	}
@@ -666,7 +666,7 @@ func listTopicScheduledPostsHandler(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{
 		"items":          items,
 		"can_schedule":   auth.Has(acc.Permissions, auth.PermCreateScheduledPosts),
-		"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+		"forum_timezone": loadForumSettings(e.App).ForumTimezone,
 		"request_id":     requestIDFrom(e),
 	})
 }

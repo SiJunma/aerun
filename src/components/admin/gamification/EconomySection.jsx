@@ -286,11 +286,6 @@ const EconomySection = ({ subTab = 'currency' }) => {
               {textRow('eco-daily-limit', 'admin.economy_settings.daily_transfer_limit', 'daily_transfer_limit', 'number')}
               {switchRow('eco-sub-transfers', 'admin.economy_settings.sub_transfers', null, form.enable_transfers, bool('enable_transfers'))}
               {switchRow('eco-sub-shop', 'admin.economy_settings.sub_shop', 'admin.gamification.shop_sub_toggle_help', form.enable_shop, bool('enable_shop'))}
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="eco-timezone">{t('admin.economy_settings.forum_timezone')}</label>
-                <input id="eco-timezone" className="ui-form__control" value={form.forum_timezone} onChange={txt('forum_timezone')} />
-                <div className="ui-form__hint">{t('admin.economy_settings.forum_timezone_help')}</div>
-              </div>
               <div className="ui-actions">
                 <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
                   {saving ? t('admin.economy_settings.saving') : t('admin.economy_settings.save_btn')}

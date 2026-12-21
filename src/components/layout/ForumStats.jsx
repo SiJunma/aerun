@@ -193,6 +193,11 @@ const ForumStats = () => {
             <Link to="/active-topics" className="stats-footer-link">
               {t('stats.active_topics')}
             </Link>
+            {settings?.enableTopPage && (
+              <Link to="/tops" className="stats-footer-link">
+                {t('tops.footer_link')}
+              </Link>
+            )}
           </div>
         </div>
       </div>

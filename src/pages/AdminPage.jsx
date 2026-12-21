@@ -48,6 +48,7 @@ import AssetsTab from '../components/admin/AssetsTab';
 import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
 import MassMailingTab from '../components/admin/MassMailingTab';
+import TopPageSettings from '../components/admin/TopPageSettings';
 import AdminSecretsSettings from '../components/admin/AdminSecretsSettings';
 import GatePagesSettings from '../components/admin/GatePagesSettings';
 import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
@@ -243,6 +244,20 @@ const AUDIT_ACTION_REGISTRY = [
     ],
   },
 ];
+
+// IANA zones for the general forum timezone select (PLAN_TOP_PAGE.md
+// §2). Intl.supportedValuesOf is the platform list; the fallback keeps
+// the select usable where it is missing.
+const TIMEZONE_OPTIONS = (() => {
+  let zones = ['UTC'];
+  try {
+    zones = Intl.supportedValuesOf('timeZone');
+    if (!zones.includes('UTC')) zones = ['UTC', ...zones];
+  } catch {
+    zones = ['UTC', 'Europe/Kyiv', 'Europe/Moscow', 'America/Toronto', 'America/New_York', 'Europe/London', 'Europe/Berlin'];
+  }
+  return zones.map((zone) => ({ value: zone, label: zone }));
+})();
 
 const AdminPage = () => {
   const { t, lang: currentLang } = useI18n();
@@ -1117,6 +1132,7 @@ const AdminPage = () => {
     enableAchievements: false,
     enablePostPremoderation: false,
     enableBlacklist: true,
+    forumTimezone: 'UTC',
     showEditedNote: true,
     enableReactions: true,
     allowGifAvatars: true,
@@ -1183,6 +1199,7 @@ const AdminPage = () => {
           enableAchievements: data.enableAchievements ?? false,
           enablePostPremoderation: data.enablePostPremoderation ?? false,
           enableBlacklist: data.enableBlacklist ?? true,
+          forumTimezone: data.forumTimezone || 'UTC',
           showEditedNote: data.showEditedNote ?? true,
           enableReactions: data.enableReactions ?? true,
           enableReputation: data.enableReputation ?? true,
@@ -2214,7 +2231,7 @@ const AdminPage = () => {
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
     'enableCharacters', 'enableDice', 'enableGameTopics', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
-    'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote',
+    'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote', 'forumTimezone',
   ];
   const SECURITY_SETTINGS_KEYS = [
     'maxCharsPerPost', 'postsPerPage', 'topicsPerPage', 'maxCharactersPerUser',
@@ -2229,6 +2246,19 @@ const AdminPage = () => {
         <div className="ui-card__body">
         <form className="ui-form">
           <div className="ui-settings-list">
+            <div className="ui-setting">
+              <label className="ui-form__label" htmlFor="forum-timezone">{t('admin.settings.forum_timezone')}</label>
+              <div className="ui-setting__field">
+                <CustomSelect
+                  id="forum-timezone"
+                  value={settings.forumTimezone || 'UTC'}
+                  onChange={(next) => setSettings({ ...settings, forumTimezone: next })}
+                  ariaLabel={t('admin.settings.forum_timezone')}
+                  options={TIMEZONE_OPTIONS}
+                />
+              </div>
+              <div className="ui-setting__hint">{t('admin.settings.forum_timezone_help')}</div>
+            </div>
             <div className="ui-setting">
               <label className="ui-switch" htmlFor="char-switch">
               <input
@@ -2634,6 +2664,7 @@ const AdminPage = () => {
   );
 
   const renderSettings = () => {
+    if (activeSubTab === 'tops') return <TopPageSettings />;
     if (activeSubTab === 'security') return renderSettingsSecurity();
     if (activeSubTab === 'secrets') {
       return (

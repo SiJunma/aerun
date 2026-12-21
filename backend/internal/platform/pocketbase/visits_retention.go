@@ -18,11 +18,18 @@ func registerVisitsDailyAggregationCron(app core.App) error {
 }
 
 // runVisitsDailyAggregation calculates yesterday's stats and saves to daily_visits_summary.
+// "Yesterday" is the previous FORUM day (PLAN_TOP_PAGE.md §2): the
+// summary date and its UTC instant span follow the general forum
+// timezone, not UTC. The cron tick itself stays where it is — the
+// aggregation is an idempotent upsert by date, so running it before
+// or after forum midnight only shifts when the row appears.
 func runVisitsDailyAggregation(app core.App) {
-	yesterday := time.Now().UTC().Add(-24 * time.Hour)
+	loc := loadForumSettings(app).forumLocation()
+	localNow := time.Now().In(loc)
+	yesterday := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -1)
 	dayStr := yesterday.Format("2006-01-02")
-	start := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 0, 0, 0, 0, time.UTC).Format(pbDateFormat)
-	end := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 23, 59, 59, 999999999, time.UTC).Format(pbDateFormat)
+	start := yesterday.UTC().Format(pbDateFormat)
+	end := yesterday.AddDate(0, 0, 1).Add(-time.Millisecond).UTC().Format(pbDateFormat)
 
 	var totalVisits, uniques, uniqueMembers, uniqueGuests, botVisits, newRegs, postsCount int64
 

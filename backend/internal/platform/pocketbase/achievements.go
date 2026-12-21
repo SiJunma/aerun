@@ -1236,23 +1236,22 @@ func maybeRegisteredAchievements(app core.App, userID string) {
 	})
 }
 
-// maybeVisitAchievements is the visit seam, called from the presence
-// heartbeat. It is day-gated: while the metrics row already carries
-// today's forum day it costs one settings read and one metrics lookup
-// and writes nothing. On the first beat of a new forum day the visit
-// advances the shared streak metric (a visit day is an active day —
-// the same metric post activity advances, never double-counted: both
-// paths check last_active_day) and evaluates the conditions a visit
-// can move. Best-effort throughout: presence must never fail on a
-// badge.
-func maybeVisitAchievements(app core.App, userID string) {
+// recordVisitDay is the visit seam, called from the presence
+// heartbeat. The streak metric is CORE since the Top page
+// (PLAN_TOP_PAGE.md §3): the first beat of a new forum day advances
+// it whether or not any gamification system is on, and achievements
+// (when enabled) evaluate visit conditions on the same advance.
+// Day-gated: while the metrics row already carries today's forum day
+// it costs one settings read and one metrics lookup and writes
+// nothing. A visit day is an active day — the same metric post
+// activity advances, never double-counted: both paths check
+// last_active_day. Best-effort throughout: presence must never fail
+// on a streak.
+func recordVisitDay(app core.App, userID string) {
 	if userID == "" {
 		return
 	}
 	settings := loadEconomySettings(app)
-	if !settings.AchievementsEnabled {
-		return
-	}
 	today := economy.ForumDayOf(time.Now(), settings.forumLocation())
 	if row, err := app.FindFirstRecordByData(economyUserMetricsCollection, "user_id", userID); err == nil && row != nil {
 		if row.GetString("last_active_day") == today {
@@ -1269,8 +1268,10 @@ func maybeVisitAchievements(app core.App, userID string) {
 		if err := txApp.Save(m); err != nil {
 			return err
 		}
-		evaluateAchievementsBestEffort(txApp, userID, achievementTypes(
-			"registered", "streak_days", "account_age_days"))
+		if settings.AchievementsEnabled {
+			evaluateAchievementsBestEffort(txApp, userID, achievementTypes(
+				"registered", "streak_days", "account_age_days"))
+		}
 		return nil
 	})
 }

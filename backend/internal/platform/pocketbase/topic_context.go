@@ -89,7 +89,7 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 			"scheduled":      []map[string]any{},
 			"subscribed":     false,
 			"votes":          []map[string]any{},
-			"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+			"forum_timezone": loadForumSettings(e.App).ForumTimezone,
 			"request_id":     requestIDFrom(e),
 		})
 	}
@@ -170,7 +170,7 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 		"scheduled":      scheduled,
 		"subscribed":     subscribed,
 		"votes":          votes,
-		"forum_timezone": loadEconomySettings(e.App).ForumTimezone,
+		"forum_timezone": loadForumSettings(e.App).ForumTimezone,
 		"request_id":     requestIDFrom(e),
 	})
 }

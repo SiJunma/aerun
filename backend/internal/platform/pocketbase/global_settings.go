@@ -163,6 +163,13 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"enableAchievements":      settings.EnableAchievements,
 		"enablePostPremoderation": settings.EnablePostPremoderation,
 		"enableBlacklist":         settings.EnableBlacklist,
+		// Top page (PLAN_TOP_PAGE.md): the switch drives the footer
+		// link, the config drives the admin configurator. Both are
+		// presentation, not secrets. forumTimezone is the general
+		// range/timer timezone every surface may display as a hint.
+		"enableTopPage":           settings.EnableTopPage,
+		"topPageConfig":           normalizeTopPageConfig(settings.TopPageConfig),
+		"forumTimezone":           settings.ForumTimezone,
 		// The currency descriptor every balance surface renders from
 		// (names/icons/toggles, economy phase 1). Public on purpose: the
 		// names and toggles are the forum's own presentation, and the
@@ -306,6 +313,9 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableAchievements      *bool           `json:"enableAchievements"`
 			EnablePostPremoderation *bool           `json:"enablePostPremoderation"`
 			EnableBlacklist         *bool           `json:"enableBlacklist"`
+		EnableTopPage           *bool           `json:"enableTopPage"`
+		TopPageConfig           *topPageConfig  `json:"topPageConfig"`
+		ForumTimezone           *string         `json:"forumTimezone"`
 			ShowEditedNote          *bool           `json:"showEditedNote"`
 			AllowGifAvatars         *bool           `json:"allowGifAvatars"`
 			AllowGifInPosts         *bool           `json:"allowGifInPosts"`
@@ -333,7 +343,15 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			return validationError("invalid settings payload")
 		}
 
-		if style := body.ReputationStyle; style != nil && *style != "both" && *style != "positive_only" {
+		if body.TopPageConfig != nil {
+		if err := validateTopPageConfig(*body.TopPageConfig); err != nil {
+			return err
+		}
+	}
+	if tz := body.ForumTimezone; tz != nil && !validIANATimezone(strings.TrimSpace(*tz)) {
+		return validationError("forumTimezone must be a valid IANA timezone")
+	}
+	if style := body.ReputationStyle; style != nil && *style != "both" && *style != "positive_only" {
 			return validationError("reputationStyle must be \"both\" or \"positive_only\"")
 		}
 		if n := body.MaxCharsPerPost; n != nil && (*n < 0 || *n > 1_000_000) {
@@ -507,7 +525,22 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 				v := *body.EnableBlacklist
 				set("enableBlacklist", func() { record.Set("enable_blacklist", v) })
 			}
-			if body.ShowEditedNote != nil {
+			if body.EnableTopPage != nil {
+			v := *body.EnableTopPage
+			set("enableTopPage", func() { record.Set("enable_top_page", v) })
+		}
+		if body.TopPageConfig != nil {
+			raw, _ := json.Marshal(*body.TopPageConfig)
+			v := normalizeTopPageConfig(string(raw))
+			set("topPageConfig", func() {
+				record.Set("top_page_config", map[string]any{"order": v.Order, "disabled": v.Disabled})
+			})
+		}
+		if body.ForumTimezone != nil {
+			v := strings.TrimSpace(*body.ForumTimezone)
+			set("forumTimezone", func() { record.Set("forum_timezone", v) })
+		}
+		if body.ShowEditedNote != nil {
 				v := *body.ShowEditedNote
 				set("showEditedNote", func() { record.Set("show_edited_note", v) })
 			}

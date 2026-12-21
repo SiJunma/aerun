@@ -27,7 +27,6 @@ export const ECONOMY_CURRENCY_FIXTURE = {
   enable_transfers: true,
   enable_shop: true,
   enable_automation: true,
-  forum_timezone: 'America/Toronto',
 };
 
 export const ECONOMY_WALLET_FIXTURE = {

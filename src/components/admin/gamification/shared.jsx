@@ -66,7 +66,6 @@ export const economySettingsFormFrom = (s = {}) => ({
   enable_transfers: s.enable_transfers !== false,
   enable_shop: s.enable_shop !== false,
   enable_automation: s.enable_automation !== false,
-  forum_timezone: s.forum_timezone || 'UTC',
 });
 
 export const economySettingsPayload = (form) => ({
@@ -89,7 +88,6 @@ export const economySettingsPayload = (form) => ({
   enable_transfers: form.enable_transfers,
   enable_shop: form.enable_shop,
   enable_automation: form.enable_automation,
-  forum_timezone: form.forum_timezone,
 });
 
 // "Create new" primary action (actions card): the create/edit form is

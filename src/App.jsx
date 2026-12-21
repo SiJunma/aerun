@@ -23,6 +23,7 @@ import MembersPage from './pages/MembersPage';
 import AdminPage from './pages/AdminPage';
 import NotificationsPage from './pages/NotificationsPage';
 import ActiveTopicsPage from './pages/ActiveTopicsPage';
+import TopsPage from './pages/TopsPage';
 import NewRepliesPage from './pages/NewRepliesPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
@@ -217,6 +218,7 @@ const App = () => {
         <Route path="/messages" element={<ProtectedRoute requireDm><Layout><MessagesPage /></Layout></ProtectedRoute>} />
         <Route path="/messages/:uid" element={<ProtectedRoute requireDm><Layout><MessagesPage /></Layout></ProtectedRoute>} />
         <Route path="/active-topics" element={<ProtectedRoute allowGuest><Layout><ActiveTopicsPage /></Layout></ProtectedRoute>} />
+        <Route path="/tops" element={<ProtectedRoute allowGuest><Layout><TopsPage /></Layout></ProtectedRoute>} />
         <Route path="/new-replies" element={<ProtectedRoute allowGuest><Layout><NewRepliesPage /></Layout></ProtectedRoute>} />
         <Route path="/subscriptions" element={<ProtectedRoute><Layout><SubscriptionsPage /></Layout></ProtectedRoute>} />
         {/* Designer hub (S10): any signed-in account; the hub lists only
