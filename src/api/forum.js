@@ -286,7 +286,7 @@ export function subscribeToTopicReputation(topicId, onUpdate) {
 // Normalises `votes` into a { [post_id]: voteObj } map, matching the
 // getVotesInTopic contract so TopicPage's state setter and renderers stay untouched.
 export const fetchTopicContext = async (topicId) => {
-  if (!topicId) return { draft: null, scheduled: [], subscribed: false, votes: {}, forumTimezone: 'UTC' };
+  if (!topicId) return { draft: null, scheduled: [], subscribed: false, votes: {} };
   const res = await sendApi(`/api/aerun/topics/${topicId}/context`);
   if (res?.deleted) {
     return {
@@ -294,7 +294,6 @@ export const fetchTopicContext = async (topicId) => {
       scheduled: [],
       subscribed: false,
       votes: {},
-      forumTimezone: 'UTC',
       deleted: true,
     };
   }
@@ -314,7 +313,6 @@ export const fetchTopicContext = async (topicId) => {
     scheduled: (res?.scheduled || []).map(normalizePost),
     subscribed: !!res?.subscribed,
     votes: votesMap,
-    forumTimezone: res?.forum_timezone || 'UTC',
   };
 };
 
@@ -1185,6 +1183,5 @@ export const listMyScheduledPosts = async () => {
   return {
     items: (res?.items || []).map(normalizePost),
     canSchedule: !!res?.can_schedule,
-    forumTimezone: res?.forum_timezone || 'UTC',
   };
 };

@@ -51,7 +51,6 @@ const DraftsPage = () => {
   const [drafts, setDrafts] = useState([]);
   const [scheduled, setScheduled] = useState([]);
   const [canSchedule, setCanSchedule] = useState(false);
-  const [forumTimezone, setForumTimezone] = useState('UTC');
   // ?tab=scheduled deep-links the Scheduled tab (the failure
   // notification's landing); the tab's own visibility rule below still
   // decides whether it may show at all.
@@ -82,7 +81,6 @@ const DraftsPage = () => {
       setDrafts(draftRows);
       setScheduled(scheduledFeed.items);
       setCanSchedule(scheduledFeed.canSchedule);
-      setForumTimezone(scheduledFeed.forumTimezone);
     } catch (err) {
       console.error('[DraftsPage] load error:', err);
       // A swallowed failure would render "No drafts yet" — the page would claim
@@ -357,7 +355,7 @@ const renderDraftCard = (draft, isOrphan) => {
             <div className="drafts-row__meta">
               <span className="drafts-row__scheduled-label">
                 <CalendarClock size={14} aria-hidden="true" />
-                {t('scheduled.scheduled_for', { date: formatScheduledLabel(post.publish_at, forumTimezone) })}
+                {t('scheduled.scheduled_for', { date: formatScheduledLabel(post.publish_at) })}
               </span>
               {flagged && (
                 <span className="drafts-row__warning" role="alert">
@@ -413,8 +411,7 @@ const renderDraftCard = (draft, isOrphan) => {
           <SchedulePostControls
             value={post.publish_at}
             onChange={(publishAt) => handleReschedule(post, publishAt)}
-            forumTimezone={forumTimezone}
-            t={t}
+              t={t}
             disabled={busy}
           />
         )}

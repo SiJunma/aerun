@@ -2,13 +2,22 @@
  * Scheduled-post time helpers.
  *
  * The publication moment is stored and sent as a UTC instant (RFC3339), but
- * every surface the author reads or picks it on speaks FORUM time: the
- * label («Scheduled for DD.MM.YYYY HH:MM»), the plate under the composer and
- * the date+time picker all use the forum timezone the server publishes
- * (`forum_timezone`, the economy day-boundary setting — the one forum
- * timezone the project has). Converting wall time in an IANA zone to UTC
- * needs the zone offset AT that wall time; Intl gives it via formatToParts.
+ * every surface the author reads or picks it on speaks the USER's own time:
+ * the label («Scheduled for DD.MM.YYYY HH:MM»), the plate under the composer
+ * and the date+time picker all use the browser timezone — never the forum
+ * timezone, which governs forum ranges/timers only. Converting wall time in
+ * an IANA zone to UTC needs the zone offset AT that wall time; Intl gives it
+ * via formatToParts.
  */
+
+/** The author's browser timezone (IANA name), UTC when unavailable. */
+export const userTimeZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
 
 const partsInZone = (date, timeZone) => {
   const fmt = new Intl.DateTimeFormat('en-GB', {
@@ -28,8 +37,8 @@ const partsInZone = (date, timeZone) => {
   return out;
 };
 
-/** "DD.MM.YYYY HH:MM" for an instant, in the forum timezone. */
-export const formatScheduledLabel = (iso, timeZone) => {
+/** "DD.MM.YYYY HH:MM" for an instant, in the user's timezone. */
+export const formatScheduledLabel = (iso, timeZone = userTimeZone()) => {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
@@ -41,8 +50,8 @@ export const formatScheduledLabel = (iso, timeZone) => {
   }
 };
 
-/** Split an instant into the picker's date/time field values (forum time). */
-export const scheduledPickerValues = (iso, timeZone) => {
+/** Split an instant into the picker's date/time field values (user time). */
+export const scheduledPickerValues = (iso, timeZone = userTimeZone()) => {
   const date = iso ? new Date(iso) : new Date(Date.now() + 60 * 60 * 1000);
   try {
     const p = partsInZone(date, timeZone);
@@ -53,12 +62,12 @@ export const scheduledPickerValues = (iso, timeZone) => {
 };
 
 /**
- * Convert picker wall time (forum timezone) to a UTC ISO instant.
+ * Convert picker wall time (user's timezone) to a UTC ISO instant.
  * Two-pass offset resolution: guess UTC = wall time, read the zone offset
  * at the guess, correct, and re-check once (DST edges settle on the second
  * pass for every real zone transition the picker can name).
  */
-export const scheduledWallTimeToISO = (dateValue, timeValue, timeZone) => {
+export const scheduledWallTimeToISO = (dateValue, timeValue, timeZone = userTimeZone()) => {
   if (!dateValue || !timeValue) return null;
   const [y, mo, d] = dateValue.split('-').map(Number);
   const [h, mi] = timeValue.split(':').map(Number);

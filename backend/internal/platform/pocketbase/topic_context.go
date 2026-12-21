@@ -40,7 +40,8 @@ package pocketbase
 // no votes. The facts are simply empty for a caller who has none.
 //
 // Field contract (pinned by TestTopicContext*): topic_id, draft, scheduled,
-// subscribed, votes, forum_timezone, request_id — and nothing else.
+// subscribed, votes, request_id — and nothing else. (No forum timezone:
+// scheduled-post times speak the author's own timezone, client-side.)
 import (
 	"net/http"
 	"sort"
@@ -84,13 +85,12 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 	// for a caller who is signed out.
 	if e.Auth == nil || e.Auth.Collection().Name != usersCollectionName {
 		return e.JSON(http.StatusOK, map[string]any{
-			"topic_id":       topic.Id,
-			"draft":          nil,
-			"scheduled":      []map[string]any{},
-			"subscribed":     false,
-			"votes":          []map[string]any{},
-			"forum_timezone": loadForumSettings(e.App).ForumTimezone,
-			"request_id":     requestIDFrom(e),
+			"topic_id":   topic.Id,
+			"draft":      nil,
+			"scheduled":  []map[string]any{},
+			"subscribed": false,
+			"votes":      []map[string]any{},
+			"request_id": requestIDFrom(e),
 		})
 	}
 	userID := e.Auth.Id
@@ -165,12 +165,11 @@ func getTopicContextHandler(e *core.RequestEvent) error {
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
-		"topic_id":       topic.Id,
-		"draft":          draft,
-		"scheduled":      scheduled,
-		"subscribed":     subscribed,
-		"votes":          votes,
-		"forum_timezone": loadForumSettings(e.App).ForumTimezone,
-		"request_id":     requestIDFrom(e),
+		"topic_id":   topic.Id,
+		"draft":      draft,
+		"scheduled":  scheduled,
+		"subscribed": subscribed,
+		"votes":      votes,
+		"request_id": requestIDFrom(e),
 	})
 }

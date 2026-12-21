@@ -41,15 +41,14 @@ func TestTopicContextCarriesTheCallerState(t *testing.T) {
 	}
 
 	want := map[string]bool{
-		"topic_id":   true,
-		"draft":      true,
-		// Scheduled posts: the author's own in this topic (spoiler) and the
-		// forum timezone their labels/picker speak. The page reads both.
-		"scheduled":      true,
-		"forum_timezone": true,
-		"subscribed":     true,
-		"votes":          true,
-		"request_id":     true,
+		"topic_id": true,
+		"draft":    true,
+		// Scheduled posts: the author's own in this topic (spoiler). No
+		// forum timezone — their labels/picker speak the author's own.
+		"scheduled":  true,
+		"subscribed": true,
+		"votes":      true,
+		"request_id": true,
 	}
 	for key := range payload {
 		if !want[key] {

@@ -45,7 +45,6 @@ export const PostInlineEditor = ({
   // compact surfaces (the premoderation queue editor) hide it — the
   // keyboard shortcuts still work, only the door to the modal goes.
   showHelpButton = true,
-  forumTimezone,
 }) => {
   const editorRef = useRef(null);
   // Scheduled publication choice for draft/scheduled edits: the row's own
@@ -210,7 +209,6 @@ export const PostInlineEditor = ({
         <SchedulePostControls
           value={scheduledAt}
           onChange={setScheduledAt}
-          forumTimezone={forumTimezone}
           t={t}
           disabled={isSaving}
           allowPick={canSchedule}

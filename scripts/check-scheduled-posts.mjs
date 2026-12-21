@@ -19,6 +19,9 @@
 //      unschedules.
 //   8. Custody edit (editor sends publishAt only when changed) and the
 //      category-aware server permission gate.
+//   9. Timezone: the picker and every scheduled-time label speak the
+//      USER's browser timezone, never the forum timezone; no
+//      forum_timezone rides in scheduled/topic-context payloads.
 //
 // Run: node scripts/check-scheduled-posts.mjs
 import { readFileSync } from 'node:fs';
@@ -39,6 +42,10 @@ const draftsPage = read('../src/pages/DraftsPage.jsx');
 const quoteJs = read('../src/utils/quote.js');
 const inlineEditor = read('../src/components/topic/PostInlineEditor.jsx');
 const migration = read('../backend/internal/migrations/1800700000_scheduled_posts.go');
+const scheduledUtils = read('../src/utils/scheduled.js');
+const scheduleControls = read('../src/components/topic/SchedulePostControls.jsx');
+const forumApi = read('../src/api/forum.js');
+const topicContextGo = read('../backend/internal/platform/pocketbase/topic_context.go');
 
 // 1. Permission registry + defaults.
 check(permissionGo.includes('PermCreateScheduledPosts Permission = "create_scheduled_posts"'),
@@ -143,6 +150,27 @@ check(scheduledGo.includes('categoryWriteAllowed(app, acc, categoryID, auth.Perm
   'scheduled_posts.go: create/convert/reschedule gate must be category-aware');
 check(settle.includes('categoryWriteAllowed(txApp, acc, topic.GetString("category_id"), auth.PermCreateScheduledPosts)'),
   'scheduled_posts.go: worker permission re-check must be category-aware');
+
+// 9. User timezone, not forum timezone.
+check(scheduledUtils.includes('Intl.DateTimeFormat().resolvedOptions().timeZone'),
+  'scheduled.js: userTimeZone must resolve the browser timezone');
+check(scheduledUtils.includes('timeZone = userTimeZone()'),
+  'scheduled.js: label/picker/wall-time helpers must default to the user timezone');
+check(scheduleControls.includes('userTimeZone()'),
+  'SchedulePostControls: the timezone hint must name the user timezone');
+for (const [name, src] of [
+  ['scheduled.js', scheduledUtils],
+  ['SchedulePostControls.jsx', scheduleControls],
+  ['TopicPage.jsx', topicPage],
+  ['DraftsPage.jsx', draftsPage],
+  ['PostInlineEditor.jsx', inlineEditor],
+  ['api/forum.js', forumApi],
+]) {
+  check(!src.includes('forumTimezone') && !src.includes('forum_timezone'),
+    `${name}: scheduled-post surfaces must not carry the forum timezone`);
+}
+check(!scheduledGo.includes('"forum_timezone"') && !topicContextGo.includes('"forum_timezone"'),
+  'backend: scheduled/topic-context payloads must not carry forum_timezone');
 
 if (failures.length > 0) {
   console.error('check-scheduled-posts: FAIL');

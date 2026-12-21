@@ -7,6 +7,7 @@ import {
   formatScheduledLabel,
   scheduledPickerValues,
   scheduledWallTimeToISO,
+  userTimeZone,
 } from '../../utils/scheduled';
 
 /**
@@ -19,13 +20,14 @@ import {
  *   removing it returns the form to an ordinary immediate post/draft.
  * - The picker is a ForumModal with date + 24-hour time fields (the ban
  *   dialog's pattern: a native datetime-local renders 12-hour AM/PM in the
- *   OS locale and cannot be switched), interpreted in the FORUM timezone,
+ *   OS locale and cannot be switched), interpreted in the USER's browser
+ *   timezone (never the forum timezone),
  *   with past-time validation before anything is submitted.
  *
  * Value contract: `value` is a UTC ISO instant or null; onChange receives
  * the same. The parent owns submission — this component only picks a time.
  */
-const SchedulePostControls = ({ value, onChange, forumTimezone, t, disabled = false, allowPick = true }) => {
+const SchedulePostControls = ({ value, onChange, t, disabled = false, allowPick = true }) => {
   const [open, setOpen] = useState(false);
   const [dateValue, setDateValue] = useState('');
   const [timeValue, setTimeValue] = useState('');
@@ -35,7 +37,7 @@ const SchedulePostControls = ({ value, onChange, forumTimezone, t, disabled = fa
   const fieldId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   const openPicker = () => {
-    const initial = scheduledPickerValues(value, forumTimezone);
+    const initial = scheduledPickerValues(value);
     setDateValue(initial.date);
     setTimeValue(initial.time);
     setError('');
@@ -43,7 +45,7 @@ const SchedulePostControls = ({ value, onChange, forumTimezone, t, disabled = fa
   };
 
   const confirm = () => {
-    const iso = scheduledWallTimeToISO(dateValue, timeValue, forumTimezone);
+    const iso = scheduledWallTimeToISO(dateValue, timeValue);
     if (!iso) {
       setError(t('scheduled.invalid_error'));
       return;
@@ -74,7 +76,7 @@ const SchedulePostControls = ({ value, onChange, forumTimezone, t, disabled = fa
         <div className="ui-notice scheduled-controls__plate" role="status">
           <CalendarClock size={16} aria-hidden="true" />
           <span>
-            {t('scheduled.plate', { date: formatScheduledLabel(value, forumTimezone) })}
+            {t('scheduled.plate', { date: formatScheduledLabel(value) })}
           </span>
           <TooltipTrigger content={t('scheduled.remove')}>
             <button
@@ -144,7 +146,7 @@ const SchedulePostControls = ({ value, onChange, forumTimezone, t, disabled = fa
               required
             />
             <div className="ui-form__hint">
-              {t('scheduled.timezone_hint', { tz: forumTimezone || 'UTC' })}
+              {t('scheduled.timezone_hint', { tz: userTimeZone() })}
             </div>
           </div>
           {error && (

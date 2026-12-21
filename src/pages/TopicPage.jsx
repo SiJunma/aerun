@@ -506,10 +506,9 @@ export default function TopicPage() {
   const [submitting, setSubmitting] = useState(false);
   const [myDraft, setMyDraft] = useState(null);
   const [draftSaving, setDraftSaving] = useState(false);
-  // Scheduled posts of the author in this topic (spoiler at the feed end)
-  // and the forum timezone their labels/picker speak.
+  // Scheduled posts of the author in this topic (spoiler at the feed end).
+  // Their labels/picker speak the user's own timezone.
   const [myScheduled, setMyScheduled] = useState([]);
-  const [forumTimezone, setForumTimezone] = useState('UTC');
   const [scheduledOpen, setScheduledOpen] = useState(false);
   const [scheduledPage, setScheduledPage] = useState(1);
   const draftJustPublishedRef = useRef(false);
@@ -874,7 +873,7 @@ export default function TopicPage() {
           setModalState((prev) => ({ ...prev, editingPostId: null, editContent: '', editCharacterId: '' }));
           setScheduledOpen(true);
         }
-        showToast(t('scheduled.created_toast', { date: formatScheduledLabel(publishAt, forumTimezone) }), 'success');
+        showToast(t('scheduled.created_toast', { date: formatScheduledLabel(publishAt) }), 'success');
       } catch (err) {
         console.error('[schedule draft error]', err);
         showToast(friendlyDiceError(err, lang) || err?.message || t('common.error'), 'danger');
@@ -1303,7 +1302,7 @@ export default function TopicPage() {
           }
           setScheduledOpen(true);
         }
-        showToast(t('scheduled.created_toast', { date: formatScheduledLabel(scheduledAt, forumTimezone) }), 'success');
+        showToast(t('scheduled.created_toast', { date: formatScheduledLabel(scheduledAt) }), 'success');
       } catch (err) {
         console.error('[schedule post error]', err);
         showToast(friendlyDiceError(err, lang) || err?.message || t('common.error'), 'danger');
@@ -1718,7 +1717,6 @@ export default function TopicPage() {
             setMyDraft(decorateDraft(ctx.draft));
           }
           setMyScheduled((ctx?.scheduled || []).map((row) => decorateDraft(row)));
-          if (ctx?.forumTimezone) setForumTimezone(ctx.forumTimezone);
           if (searchParams.get('scheduled') === '1') setScheduledOpen(true);
           draftJustPublishedRef.current = false;
           setIsSubscribed(!!ctx.subscribed);
@@ -2529,7 +2527,7 @@ export default function TopicPage() {
                       isDraft
                       isScheduled
                       scheduledLabel={t('scheduled.scheduled_for', {
-                        date: formatScheduledLabel(scheduledPost.publish_at, forumTimezone),
+                        date: formatScheduledLabel(scheduledPost.publish_at),
                       })}
                       user={user}
                       profile={profile}
@@ -2584,8 +2582,7 @@ export default function TopicPage() {
                             PERMISSIONS={PERMISSIONS}
                             category={category}
                             onSave={handleUpdateScheduled(scheduledPost)}
-                            forumTimezone={forumTimezone}
-                            onCancel={handleCancelEdit}
+                                        onCancel={handleCancelEdit}
                             isSaving={draftSaving}
                             lang={lang}
                             t={t}
@@ -2671,8 +2668,7 @@ export default function TopicPage() {
                   PERMISSIONS={PERMISSIONS}
                   category={category}
                   onSave={handleUpdateDraft}
-                  forumTimezone={forumTimezone}
-                  onCancel={handleCancelEdit}
+                    onCancel={handleCancelEdit}
                   isSaving={draftSaving}
                   lang={lang}
                   t={t}
@@ -2741,7 +2737,6 @@ export default function TopicPage() {
           lang={lang}
           t={t}
           placement={replyPlacement}
-          forumTimezone={forumTimezone}
           onResetToBottom={() => setReplyPlacement(prev => ({ ...prev, mode: 'bottom', targetPostId: null }))}
           onToggleCollapse={() => setReplyPlacement(prev => ({ ...prev, isCollapsed: !prev.isCollapsed }))}
         />,

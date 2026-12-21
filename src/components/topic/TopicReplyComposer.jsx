@@ -37,7 +37,6 @@ export const TopicReplyComposer = React.forwardRef(({
   computedMinChars = 0,
   t,
   placement,
-  forumTimezone,
   onResetToBottom,
   onToggleCollapse,
 }, ref) => {
@@ -353,7 +352,6 @@ export const TopicReplyComposer = React.forwardRef(({
               <SchedulePostControls
                 value={scheduledAt}
                 onChange={setScheduledAt}
-                forumTimezone={forumTimezone}
                 t={t}
                 disabled={submitting || draftSaving}
               />
