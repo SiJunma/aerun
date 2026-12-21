@@ -1,0 +1,1276 @@
+package pocketbase
+
+// Achievements: the third gamification system, beside the economy
+// (currency) and rewards (awards + inventory). Its native reward is
+// the badge itself — proof of unlocking, shown on the profile card,
+// never in the inventory, never giftable. Optional payload legs ride
+// along: an item and/or an award (rewards system), currency (economy
+// system). A leg whose system is off is SKIPPED at unlock time,
+// recorded on the unlock row (skipped_legs, the rule-grant pattern),
+// and never backfilled when the system returns.
+//
+// Payload-leg placement (recorded decision): in levels mode each
+// level carries its OWN payload legs (payload_item_def_id /
+// payload_award_def_id / payload_currency inside the level entry);
+// the top-level fields of the same names serve single mode and read
+// as defaults an admin form may copy into a level. Evaluation never
+// merges the two: a level pays exactly its own legs.
+//
+// NO retroactive unlock: enabling the system or creating a definition
+// grants nothing by itself. Existing members claim what they already
+// earned through POST /me/achievements/check (idempotent, may unlock
+// several levels at once, one summary notification); new events after
+// enablement unlock automatically through the seams that already move
+// the underlying counters (post publication incl. premoderation
+// approval, reputation votes, ledger earnings, shop purchase, visit
+// day change, registration). Progress is computed from existing
+// counters/metrics — there is no progress table.
+
+import (
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
+	"github.com/pocketbase/pocketbase/tools/types"
+
+	"github.com/SiJunma/aerun/backend/internal/auth"
+	"github.com/SiJunma/aerun/backend/internal/economy"
+)
+
+const (
+	achievementCategoriesCollection = "achievement_categories"
+	achievementDefsCollection       = "achievement_defs"
+	achievementUnlocksCollection    = "achievement_unlocks"
+
+	achievementModeSingle = "single"
+	achievementModeLevels = "levels"
+
+	achievementSourceAuto   = "auto"
+	achievementSourceClaim  = "claim"
+	achievementSourceManual = "manual"
+
+	// economySourceAchievement tags ledger/item/award provenance of a
+	// payload leg paid by an unlock.
+	economySourceAchievement = "achievement"
+)
+
+// achievementConditionTypes is the closed v1 condition vocabulary.
+// Every value reads data that already exists; no new metric is
+// invented for achievements.
+var achievementConditionTypes = map[string]bool{
+	"registered":       true, // the account exists
+	"posts":            true, // users.posts_count (approved posts)
+	"game_posts":       true, // users.game_post_count
+	"topics":           true, // users.topics_count
+	"account_age_days": true, // days since users.created
+	"streak_days":      true, // economy_user_metrics.current_streak
+	"post_in_topic":    true, // approved post in condition_target topic
+	"post_in_category": true, // approved post in condition_target category
+	"reputation":       true, // users.reputation
+	"currency_earned":  true, // users.economy_earned_total
+	"first_purchase":   true, // a shop order with buyer = user
+}
+
+// achievementLevel is one rung of a levels-mode definition. Title and
+// Icon are optional overrides of the definition's own; the payload
+// legs are this level's alone (see the package comment).
+type achievementLevel struct {
+	Level             int               `json:"level"`
+	Threshold         int               `json:"threshold"`
+	Title             map[string]string `json:"title,omitempty"`
+	Icon              string            `json:"icon,omitempty"`
+	PayloadItemDefID  string            `json:"payload_item_def_id"`
+	PayloadAwardDefID string            `json:"payload_award_def_id"`
+	PayloadCurrency   int               `json:"payload_currency"`
+}
+
+// decodeAchievementLevels reads the levels JSON column defensively: a
+// malformed stored value reads as no levels, never as garbage the
+// evaluator would have to guess at.
+func decodeAchievementLevels(raw any) []achievementLevel {
+	var data []byte
+	switch v := raw.(type) {
+	case types.JSONRaw:
+		data = []byte(v)
+	case []byte:
+		data = v
+	case string:
+		data = []byte(v)
+	default:
+		b, err := json.Marshal(raw)
+		if err != nil {
+			return nil
+		}
+		data = b
+	}
+	if len(data) == 0 {
+		return nil
+	}
+	var levels []achievementLevel
+	if err := json.Unmarshal(data, &levels); err != nil {
+		return nil
+	}
+	sort.Slice(levels, func(i, j int) bool { return levels[i].Level < levels[j].Level })
+	return levels
+}
+
+// bilingualPayload renders a stored {ru,en} leaf with both keys always
+// present, so the client never distinguishes "missing" from "empty".
+func bilingualPayload(raw any) map[string]string {
+	decoded := decodeBilingual(raw)
+	return map[string]string{"ru": decoded["ru"], "en": decoded["en"]}
+}
+
+func achievementDefPayload(row *core.Record) map[string]any {
+	levels := decodeAchievementLevels(row.Get("levels"))
+	levelPayloads := make([]map[string]any, 0, len(levels))
+	for _, lv := range levels {
+		payload := map[string]any{
+			"level":                lv.Level,
+			"threshold":            lv.Threshold,
+			"payload_item_def_id":  lv.PayloadItemDefID,
+			"payload_award_def_id": lv.PayloadAwardDefID,
+			"payload_currency":     lv.PayloadCurrency,
+		}
+		if len(lv.Title) > 0 {
+			payload["title"] = map[string]string{"ru": lv.Title["ru"], "en": lv.Title["en"]}
+		}
+		if lv.Icon != "" {
+			payload["icon"] = lv.Icon
+		}
+		levelPayloads = append(levelPayloads, payload)
+	}
+	mode := row.GetString("mode")
+	if mode == "" {
+		mode = achievementModeSingle
+	}
+	return map[string]any{
+		"id":                   row.Id,
+		"title":                bilingualPayload(row.Get("title")),
+		"description":          bilingualPayload(row.Get("description")),
+		"icon":                 row.GetString("icon"),
+		"image_url":            row.GetString("image_url"),
+		"color":                row.GetString("color"),
+		"category_id":          row.GetString("category_id"),
+		"secret":               row.GetBool("secret"),
+		"enabled":              row.GetBool("enabled"),
+		"sort_order":           row.GetInt("sort_order"),
+		"condition_type":       row.GetString("condition_type"),
+		"condition_target":     row.GetString("condition_target"),
+		"mode":                 mode,
+		"threshold":            row.GetInt("threshold"),
+		"levels":               levelPayloads,
+		"payload_item_def_id":  row.GetString("payload_item_def_id"),
+		"payload_award_def_id": row.GetString("payload_award_def_id"),
+		"payload_currency":     row.GetInt("payload_currency"),
+	}
+}
+
+func achievementCategoryPayload(row *core.Record, admin bool) map[string]any {
+	payload := map[string]any{
+		"id":         row.Id,
+		"slug":       row.GetString("slug"),
+		"title":      bilingualPayload(row.Get("title")),
+		"sort_order": row.GetInt("sort_order"),
+	}
+	if admin {
+		payload["enabled"] = row.GetBool("enabled")
+	}
+	return payload
+}
+
+// achievementTargets resolves a definition to its unlockable rungs:
+// one level-0 rung in single mode (top-level payload legs), the
+// stored levels in levels mode (per-level payload legs).
+func achievementTargets(def *core.Record) []achievementLevel {
+	if def.GetString("mode") == achievementModeLevels {
+		return decodeAchievementLevels(def.Get("levels"))
+	}
+	threshold := def.GetInt("threshold")
+	if threshold < 1 {
+		threshold = 1
+	}
+	return []achievementLevel{{
+		Level:             0,
+		Threshold:         threshold,
+		PayloadItemDefID:  def.GetString("payload_item_def_id"),
+		PayloadAwardDefID: def.GetString("payload_award_def_id"),
+		PayloadCurrency:   def.GetInt("payload_currency"),
+	}}
+}
+
+// ---- Progress -----------------------------------------------------------------
+
+// achievementProgress reads one account's condition values from the
+// existing counters. The metrics row is read, never created, on this
+// path: a member who never posted has streak 0, not a fresh row.
+type achievementProgress struct {
+	app     core.App
+	user    *core.Record
+	metrics *core.Record
+	loaded  bool
+}
+
+func newAchievementProgress(app core.App, user *core.Record) *achievementProgress {
+	return &achievementProgress{app: app, user: user}
+}
+
+func (p *achievementProgress) streak() int {
+	if !p.loaded {
+		p.loaded = true
+		if row, err := p.app.FindFirstRecordByData(economyUserMetricsCollection, "user_id", p.user.Id); err == nil {
+			p.metrics = row
+		}
+	}
+	if p.metrics == nil {
+		return 0
+	}
+	return p.metrics.GetInt("current_streak")
+}
+
+// value returns the current condition value for one definition.
+// Post-existence conditions count APPROVED, non-draft posts only —
+// the premoderation seam: a pending post moves nothing until approval
+// publishes it (the same predicate the feed and counters use).
+func (p *achievementProgress) value(def *core.Record) int {
+	switch def.GetString("condition_type") {
+	case "registered":
+		return 1
+	case "posts":
+		return p.user.GetInt("posts_count")
+	case "game_posts":
+		return p.user.GetInt("game_post_count")
+	case "topics":
+		return p.user.GetInt("topics_count")
+	case "account_age_days":
+		created := p.user.GetDateTime("created").Time()
+		if created.IsZero() {
+			return 0
+		}
+		days := int(time.Since(created) / (24 * time.Hour))
+		if days < 0 {
+			return 0
+		}
+		return days
+	case "streak_days":
+		return p.streak()
+	case "reputation":
+		return p.user.GetInt("reputation")
+	case "currency_earned":
+		return p.user.GetInt("economy_earned_total")
+	case "post_in_topic":
+		target := def.GetString("condition_target")
+		if target == "" {
+			return 0
+		}
+		n, err := p.app.CountRecords(postsCollectionName,
+			dbx.HashExp{"author_id": p.user.Id, "topic_id": target}, approvedPostsExpr())
+		if err != nil {
+			return 0
+		}
+		if n > 0 {
+			return 1
+		}
+		return 0
+	case "post_in_category":
+		target := def.GetString("condition_target")
+		if target == "" {
+			return 0
+		}
+		var row struct {
+			Cnt int `db:"cnt"`
+		}
+		err := p.app.DB().NewQuery(
+			"SELECT COUNT(*) AS cnt FROM " + postsCollectionName + " p" +
+				" JOIN " + topicsCollectionName + " t ON t.id = p.topic_id" +
+				" WHERE p.author_id = {:user} AND t.category_id = {:cat}" +
+				" AND (p.is_draft = {:no} OR p.is_draft IS NULL)" +
+				" AND (p.moderation_state = {:approved} OR p.moderation_state IS NULL OR p.moderation_state = '')",
+		).Bind(dbx.Params{
+			"user": p.user.Id, "cat": target, "no": false, "approved": moderationApproved,
+		}).One(&row)
+		if err != nil || row.Cnt == 0 {
+			return 0
+		}
+		return 1
+	case "first_purchase":
+		// Any shop order where the user is the buyer counts. Orders
+		// are born "completed"; a later refund/sell-back changes the
+		// status but not the fact that the first purchase happened,
+		// so status is deliberately not filtered here.
+		n, err := p.app.CountRecords(economyOrdersCollection,
+			dbx.HashExp{"buyer_id": p.user.Id})
+		if err != nil || n == 0 {
+			return 0
+		}
+		return 1
+	}
+	return 0
+}
+
+// ---- Unlocking ----------------------------------------------------------------
+
+// achievementUnlocked is one newly unlocked rung, the shape the check
+// endpoint answers with and the notification payload carries.
+type achievementUnlocked struct {
+	DefID string            `json:"def_id"`
+	Level int               `json:"level"`
+	Title map[string]string `json:"title"`
+	Icon  string            `json:"icon"`
+}
+
+func unlockedPayload(def *core.Record, target achievementLevel) achievementUnlocked {
+	title := bilingualPayload(def.Get("title"))
+	if len(target.Title) > 0 && (target.Title["ru"] != "" || target.Title["en"] != "") {
+		title = map[string]string{"ru": target.Title["ru"], "en": target.Title["en"]}
+	}
+	icon := def.GetString("icon")
+	if target.Icon != "" {
+		icon = target.Icon
+	}
+	return achievementUnlocked{DefID: def.Id, Level: target.Level, Title: title, Icon: icon}
+}
+
+// payAchievementPayload pays the payload legs of one rung whose
+// systems are on and reports the skipped leg names. A leg is skipped
+// when its system is disabled OR its definition is missing/disabled
+// (an admin may retire an item after configuring the badge; the badge
+// still unlocks, the skip is recorded, nothing is deferred). The
+// caller inserts the unlock row BEFORE paying, so a unique-index race
+// can never double-pay: the loser never reaches this function.
+func payAchievementPayload(txApp core.App, settings economySettings, userID, unlockID string, target achievementLevel) ([]string, error) {
+	skipped := []string{}
+	if target.PayloadItemDefID != "" {
+		def := loadItemDef(txApp, target.PayloadItemDefID)
+		if !settings.RewardsEnabled || def == nil || !def.GetBool("enabled") {
+			skipped = append(skipped, "item")
+		} else if err := grantInventoryItem(txApp, userID, target.PayloadItemDefID, economySourceAchievement, unlockID); err != nil {
+			return skipped, err
+		}
+	}
+	if target.PayloadAwardDefID != "" {
+		def, err := txApp.FindRecordById(economyAwardDefsCollection, target.PayloadAwardDefID)
+		if !settings.RewardsEnabled || err != nil || def == nil || !def.GetBool("enabled") {
+			skipped = append(skipped, "award")
+		} else if err := grantAward(txApp, userID, target.PayloadAwardDefID, economySourceAchievement, unlockID, ""); err != nil {
+			return skipped, err
+		}
+	}
+	if target.PayloadCurrency > 0 {
+		if !settings.Enabled {
+			skipped = append(skipped, "currency")
+		} else if _, err := applyLedgerLeg(txApp, ledgerLeg{
+			Type:           economySourceAchievement,
+			InitiatorID:    userID,
+			RecipientID:    userID,
+			WalletID:       userID,
+			Amount:         target.PayloadCurrency,
+			CountsAsEarned: true,
+			Source:         economySourceAchievement,
+			SourceID:       unlockID,
+			Reason:         "achievement reward",
+			IdempotencyKey: "achievement:" + unlockID,
+		}); err != nil {
+			return skipped, err
+		}
+	}
+	return skipped, nil
+}
+
+// unlockAchievementRung inserts the unlock row and pays its payload.
+// Already-unlocked (including a lost unique race) is a quiet
+// (false, nil): evaluation is idempotent by construction.
+func unlockAchievementRung(txApp core.App, settings economySettings, userID string, def *core.Record, target achievementLevel, source string) (bool, error) {
+	col, err := txApp.FindCollectionByNameOrId(achievementUnlocksCollection)
+	if err != nil {
+		return false, internalError("achievement unlocks collection unavailable", err)
+	}
+	row := core.NewRecord(col)
+	row.Set("user_id", userID)
+	row.Set("def_id", def.Id)
+	row.Set("level", target.Level)
+	row.Set("source", source)
+	row.Set("skipped_legs", "[]")
+	if err := txApp.Save(row); err != nil {
+		// Unique (user, def, level): somebody already unlocked this
+		// rung. That is the answer, not an error.
+		if existing := findAchievementUnlock(txApp, userID, def.Id, target.Level); existing != nil {
+			return false, nil
+		}
+		return false, internalError("failed to record achievement unlock", err)
+	}
+	skipped, err := payAchievementPayload(txApp, settings, userID, row.Id, target)
+	if err != nil {
+		return false, err
+	}
+	if len(skipped) > 0 {
+		if raw, merr := json.Marshal(skipped); merr == nil {
+			row.Set("skipped_legs", string(raw))
+			if err := txApp.Save(row); err != nil {
+				return false, internalError("failed to record skipped achievement legs", err)
+			}
+		}
+	}
+	return true, nil
+}
+
+func findAchievementUnlock(app core.App, userID, defID string, level int) *core.Record {
+	var rows []*core.Record
+	if err := app.RecordQuery(achievementUnlocksCollection).
+		AndWhere(dbx.HashExp{"user_id": userID, "def_id": defID, "level": level}).
+		Limit(1).All(&rows); err != nil || len(rows) == 0 {
+		return nil
+	}
+	return rows[0]
+}
+
+// userAchievementUnlocks loads every unlock row of one account,
+// grouped by definition id.
+func userAchievementUnlocks(app core.App, userID string) map[string][]*core.Record {
+	out := map[string][]*core.Record{}
+	var rows []*core.Record
+	if err := app.RecordQuery(achievementUnlocksCollection).
+		AndWhere(dbx.HashExp{"user_id": userID}).
+		OrderBy("level ASC", "created ASC", "id ASC").All(&rows); err != nil {
+		return out
+	}
+	for _, row := range rows {
+		out[row.GetString("def_id")] = append(out[row.GetString("def_id")], row)
+	}
+	return out
+}
+
+// notifyAchievementsUnlocked posts ONE summary notification for a
+// batch of newly unlocked rungs (a claim that unlocks ten badges is
+// one notice, not ten). Best-effort: the unlock rows are the truth.
+func notifyAchievementsUnlocked(txApp core.App, userID string, unlocked []achievementUnlocked) {
+	if len(unlocked) == 0 {
+		return
+	}
+	title := "Achievement unlocked"
+	if len(unlocked) > 1 {
+		title = "Achievements unlocked"
+	}
+	_, _ = createNotification(txApp, userID, "", "achievement_unlocked", title,
+		map[string]any{"items": unlocked, "count": len(unlocked)})
+}
+
+// evaluateAchievements unlocks every enabled definition rung the
+// account currently satisfies. conditionTypes nil means all types
+// (the claim button); event seams pass only the types their event can
+// move, keeping evaluation cheap. Disabled definitions never unlock.
+// While the system is off this is a no-op — enabling later grants
+// nothing retroactively; the claim button is the catch-up path.
+func evaluateAchievements(txApp core.App, userID, source string, conditionTypes map[string]bool, notify bool) ([]achievementUnlocked, error) {
+	settings := loadEconomySettings(txApp)
+	if !settings.AchievementsEnabled || userID == "" {
+		return nil, nil
+	}
+	user, err := txApp.FindRecordById(usersCollectionName, userID)
+	if err != nil || user == nil || isUserDeleted(user) {
+		return nil, nil
+	}
+	query := txApp.RecordQuery(achievementDefsCollection).
+		AndWhere(dbx.HashExp{"enabled": true})
+	if conditionTypes != nil {
+		args := make([]any, 0, len(conditionTypes))
+		for conditionType := range conditionTypes {
+			args = append(args, conditionType)
+		}
+		query = query.AndWhere(dbx.In("condition_type", args...))
+	}
+	var defs []*core.Record
+	if err := query.OrderBy("sort_order ASC", "created ASC").All(&defs); err != nil {
+		return nil, internalError("failed to list achievement definitions", err)
+	}
+	existing := userAchievementUnlocks(txApp, userID)
+	progress := newAchievementProgress(txApp, user)
+	var unlocked []achievementUnlocked
+	for _, def := range defs {
+		if conditionTypes != nil && !conditionTypes[def.GetString("condition_type")] {
+			continue
+		}
+		have := map[int]bool{}
+		for _, row := range existing[def.Id] {
+			have[row.GetInt("level")] = true
+		}
+		value := progress.value(def)
+		for _, target := range achievementTargets(def) {
+			if have[target.Level] || value < target.Threshold {
+				continue
+			}
+			fresh, err := unlockAchievementRung(txApp, settings, userID, def, target, source)
+			if err != nil {
+				return unlocked, err
+			}
+			if fresh {
+				unlocked = append(unlocked, unlockedPayload(def, target))
+			}
+		}
+	}
+	if notify {
+		notifyAchievementsUnlocked(txApp, userID, unlocked)
+	}
+	return unlocked, nil
+}
+
+// evaluateAchievementsBestEffort is the event-seam form: an unlock
+// failure must never roll back the post/vote/purchase that triggered
+// it (the same rule the automation outbox lives by). The claim button
+// remains the repair path for anything skipped here.
+func evaluateAchievementsBestEffort(txApp core.App, userID string, conditionTypes map[string]bool) {
+	if _, err := evaluateAchievements(txApp, userID, achievementSourceAuto, conditionTypes, true); err != nil {
+		txApp.Logger().Warn("achievement evaluation failed", "error", err, "user_id", userID)
+	}
+}
+
+func achievementTypes(types ...string) map[string]bool {
+	out := make(map[string]bool, len(types))
+	for _, t := range types {
+		out[t] = true
+	}
+	return out
+}
+
+// achievementsFeatureOff is the frozen-system refusal, the twin of
+// economyFeatureOff / rewardsFeatureOff.
+func achievementsFeatureOff() error {
+	return forbiddenError("achievements are disabled")
+}
+
+func requireAchievementsEnabled(app core.App) (economySettings, error) {
+	settings := loadEconomySettings(app)
+	if !settings.AchievementsEnabled {
+		return settings, achievementsFeatureOff()
+	}
+	return settings, nil
+}
+
+// requireLiveAchievementAccount refuses guests, banned and deleted
+// accounts on achievement mutations (the requireLiveEconomyAccount
+// twin, naming this system).
+func requireLiveAchievementAccount(e *core.RequestEvent) error {
+	if e.Auth == nil {
+		return forbiddenError("authentication is required")
+	}
+	if e.Auth.Collection().Name != usersCollectionName {
+		return forbiddenError("this endpoint serves forum accounts only")
+	}
+	if AccessFrom(e).Status == auth.StatusBanned {
+		return forbiddenError("banned accounts cannot use achievements")
+	}
+	if isUserDeleted(e.Auth) {
+		return forbiddenError("deleted accounts cannot use achievements")
+	}
+	return nil
+}
+
+// ---- Own profile ---------------------------------------------------------------
+
+// myAchievementsHandler serves GET /api/aerun/me/achievements: every
+// definition the caller may see with their unlocks and progress to
+// the next rung. Secret definitions the caller has not unlocked are
+// EXCLUDED entirely (no list entry, no progress, no count). Disabled
+// definitions appear only when already unlocked — shown as earned,
+// with progress_target null (nothing more can be earned from them).
+// current_level is the highest unlocked level (0 = none yet; single
+// mode's only rung IS level 0, so maxed carries the earned signal).
+// progress_target is the next locked rung's threshold, null when
+// maxed or disabled.
+func myAchievementsHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	if !loadEconomySettings(e.App).AchievementsEnabled {
+		return e.JSON(http.StatusOK, map[string]any{
+			"categories": []any{}, "items": []any{}, "enabled": false,
+			"request_id": requestIDFrom(e),
+		})
+	}
+	user, err := e.App.FindRecordById(usersCollectionName, e.Auth.Id)
+	if err != nil || user == nil {
+		return notFoundError("account not found")
+	}
+	var categories []*core.Record
+	if err := e.App.RecordQuery(achievementCategoriesCollection).
+		OrderBy("sort_order ASC", "created ASC").All(&categories); err != nil {
+		return internalError("failed to list achievement categories", err)
+	}
+	categoryPayloads := make([]map[string]any, 0, len(categories))
+	for _, row := range categories {
+		categoryPayloads = append(categoryPayloads, achievementCategoryPayload(row, false))
+	}
+	var defs []*core.Record
+	if err := e.App.RecordQuery(achievementDefsCollection).
+		OrderBy("sort_order ASC", "created ASC").All(&defs); err != nil {
+		return internalError("failed to list achievement definitions", err)
+	}
+	unlocks := userAchievementUnlocks(e.App, e.Auth.Id)
+	progress := newAchievementProgress(e.App, user)
+	items := make([]map[string]any, 0, len(defs))
+	for _, def := range defs {
+		rows := unlocks[def.Id]
+		if def.GetBool("secret") && len(rows) == 0 {
+			continue
+		}
+		if !def.GetBool("enabled") && len(rows) == 0 {
+			continue
+		}
+		have := map[int]bool{}
+		currentLevel := 0
+		unlockedPayloads := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			have[row.GetInt("level")] = true
+			if row.GetInt("level") > currentLevel {
+				currentLevel = row.GetInt("level")
+			}
+			unlockedPayloads = append(unlockedPayloads, map[string]any{
+				"level":       row.GetInt("level"),
+				"unlocked_at": row.GetDateTime("created").String(),
+				"source":      row.GetString("source"),
+			})
+		}
+		var progressTarget any
+		maxed := true
+		for _, target := range achievementTargets(def) {
+			if have[target.Level] {
+				continue
+			}
+			maxed = false
+			if def.GetBool("enabled") && progressTarget == nil {
+				progressTarget = target.Threshold
+			}
+		}
+		items = append(items, map[string]any{
+			"def":              achievementDefPayload(def),
+			"unlocked":         unlockedPayloads,
+			"current_level":    currentLevel,
+			"progress_current": progress.value(def),
+			"progress_target":  progressTarget,
+			"maxed":            maxed,
+		})
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"categories": categoryPayloads,
+		"items":      items,
+		"enabled":    true,
+		"request_id": requestIDFrom(e),
+	})
+}
+
+// checkAchievementsHandler serves POST /api/aerun/me/achievements/check:
+// the claim button. Evaluates every enabled definition, unlocks all
+// earned-but-unclaimed rungs (several levels of one definition at
+// once), answers with the newly unlocked only, and posts ONE summary
+// notification. Idempotent: a repeat call unlocks nothing new.
+func checkAchievementsHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if _, err := requireAchievementsEnabled(txApp); err != nil {
+			return 0, nil, err
+		}
+		unlocked, err := evaluateAchievements(txApp, e.Auth.Id, achievementSourceClaim, nil, true)
+		if err != nil {
+			return 0, nil, err
+		}
+		if unlocked == nil {
+			unlocked = []achievementUnlocked{}
+		}
+		return http.StatusOK, map[string]any{
+			"unlocked":   unlocked,
+			"request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// userAchievementsHandler serves GET /api/aerun/users/{id}/achievements:
+// the public badge showcase — unlocked rungs only, no progress.
+// Secret badges show once unlocked (the reveal is the point); a
+// locked secret never leaks, in the list or in any count.
+func userAchievementsHandler(e *core.RequestEvent) error {
+	userID := strings.TrimSpace(e.Request.PathValue("id"))
+	if userID == "" {
+		return validationError("user identifier is required")
+	}
+	if !loadEconomySettings(e.App).AchievementsEnabled {
+		return e.JSON(http.StatusOK, map[string]any{
+			"items": []any{}, "enabled": false, "request_id": requestIDFrom(e),
+		})
+	}
+	owner, err := e.App.FindRecordById(usersCollectionName, userID)
+	if err != nil || owner == nil || isUserDeleted(owner) {
+		return notFoundError("user not found")
+	}
+	var rows []*core.Record
+	if err := e.App.RecordQuery(achievementUnlocksCollection).
+		AndWhere(dbx.HashExp{"user_id": userID}).
+		OrderBy("created ASC", "id ASC").All(&rows); err != nil {
+		return internalError("failed to list achievements", err)
+	}
+	defs := map[string]*core.Record{}
+	for _, row := range rows {
+		defID := row.GetString("def_id")
+		if _, seen := defs[defID]; seen {
+			continue
+		}
+		if def, err := e.App.FindRecordById(achievementDefsCollection, defID); err == nil && def != nil {
+			defs[defID] = def
+		}
+	}
+	items := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		def := defs[row.GetString("def_id")]
+		if def == nil {
+			continue
+		}
+		items = append(items, map[string]any{
+			"def":         achievementDefPayload(def),
+			"level":       row.GetInt("level"),
+			"unlocked_at": row.GetDateTime("created").String(),
+		})
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"items": items, "enabled": true, "request_id": requestIDFrom(e),
+	})
+}
+
+// ---- Admin: definitions & categories -------------------------------------------
+// Config read/write stays available while the system is off
+// (configure-before-enable, like every gamification section). The
+// definitions list opens to either gamification key — the grant key
+// needs it to pick a badge for a manual unlock — while mutations
+// split: definitions/categories are manage, grant/revoke are grant.
+
+type achievementLevelForm struct {
+	Level             int            `json:"level"`
+	Threshold         int            `json:"threshold"`
+	Title             map[string]any `json:"title"`
+	Icon              string         `json:"icon"`
+	PayloadItemDefID  string         `json:"payload_item_def_id"`
+	PayloadAwardDefID string         `json:"payload_award_def_id"`
+	PayloadCurrency   int            `json:"payload_currency"`
+}
+
+type achievementDefForm struct {
+	Title             map[string]any         `json:"title"`
+	Description       map[string]any         `json:"description"`
+	Icon              string                 `json:"icon"`
+	ImageURL          string                 `json:"image_url"`
+	Color             string                 `json:"color"`
+	CategoryID        string                 `json:"category_id"`
+	Secret            bool                   `json:"secret"`
+	Enabled           bool                   `json:"enabled"`
+	SortOrder         int                    `json:"sort_order"`
+	ConditionType     string                 `json:"condition_type"`
+	ConditionTarget   string                 `json:"condition_target"`
+	Mode              string                 `json:"mode"`
+	Threshold         int                    `json:"threshold"`
+	Levels            []achievementLevelForm `json:"levels"`
+	PayloadItemDefID  string                 `json:"payload_item_def_id"`
+	PayloadAwardDefID string                 `json:"payload_award_def_id"`
+	PayloadCurrency   int                    `json:"payload_currency"`
+}
+
+func validateAchievementPayloadLegs(app core.App, itemDefID, awardDefID string, currency int) error {
+	if currency < 0 || currency > economy.HardMaxAmount {
+		return validationError("payload_currency is out of range")
+	}
+	if itemDefID != "" && loadItemDef(app, itemDefID) == nil {
+		return validationError("unknown payload item definition")
+	}
+	if awardDefID != "" {
+		if def, err := app.FindRecordById(economyAwardDefsCollection, awardDefID); err != nil || def == nil {
+			return validationError("unknown payload award definition")
+		}
+	}
+	return nil
+}
+
+// validateAchievementDefForm checks the form against the condition
+// vocabulary and resolves references. It normalises in place: mode
+// default, target cleared for untargeted conditions, threshold
+// floored at 1 for the boolean conditions, levels sorted by level.
+func validateAchievementDefForm(app core.App, f *achievementDefForm) error {
+	if len(f.Title) == 0 {
+		return validationError("title is required")
+	}
+	if !achievementConditionTypes[f.ConditionType] {
+		return validationError("unknown condition_type")
+	}
+	if f.Mode == "" {
+		f.Mode = achievementModeSingle
+	}
+	if f.Mode != achievementModeSingle && f.Mode != achievementModeLevels {
+		return validationError("mode must be single or levels")
+	}
+	switch f.ConditionType {
+	case "post_in_topic":
+		if strings.TrimSpace(f.ConditionTarget) == "" {
+			return validationError("condition_target (topic id) is required for post_in_topic")
+		}
+		if topic, err := app.FindRecordById(topicsCollectionName, strings.TrimSpace(f.ConditionTarget)); err != nil || topic == nil {
+			return validationError("condition_target topic not found")
+		}
+	case "post_in_category":
+		if strings.TrimSpace(f.ConditionTarget) == "" {
+			return validationError("condition_target (category id) is required for post_in_category")
+		}
+		if cat, err := app.FindRecordById(categoriesCollectionName, strings.TrimSpace(f.ConditionTarget)); err != nil || cat == nil {
+			return validationError("condition_target category not found")
+		}
+	default:
+		f.ConditionTarget = ""
+	}
+	if f.CategoryID != "" {
+		if cat, err := app.FindRecordById(achievementCategoriesCollection, strings.TrimSpace(f.CategoryID)); err != nil || cat == nil {
+			return validationError("category_id not found")
+		}
+	}
+	if f.Mode == achievementModeSingle {
+		switch f.ConditionType {
+		case "registered", "post_in_topic", "post_in_category", "first_purchase":
+			if f.Threshold < 1 {
+				f.Threshold = 1
+			}
+		default:
+			if f.Threshold < 1 {
+				return validationError("threshold must be at least 1")
+			}
+		}
+		f.Levels = nil
+		return validateAchievementPayloadLegs(app, strings.TrimSpace(f.PayloadItemDefID), strings.TrimSpace(f.PayloadAwardDefID), f.PayloadCurrency)
+	}
+	if len(f.Levels) == 0 {
+		return validationError("levels mode requires at least one level")
+	}
+	seen := map[int]bool{}
+	for i := range f.Levels {
+		lv := &f.Levels[i]
+		if lv.Level < 1 {
+			return validationError("level numbers must be at least 1")
+		}
+		if seen[lv.Level] {
+			return validationError("level numbers must be unique")
+		}
+		seen[lv.Level] = true
+		if lv.Threshold < 1 {
+			return validationError("level thresholds must be at least 1")
+		}
+		if err := validateAchievementPayloadLegs(app, strings.TrimSpace(lv.PayloadItemDefID), strings.TrimSpace(lv.PayloadAwardDefID), lv.PayloadCurrency); err != nil {
+			return err
+		}
+	}
+	sort.Slice(f.Levels, func(i, j int) bool { return f.Levels[i].Level < f.Levels[j].Level })
+	for i := 1; i < len(f.Levels); i++ {
+		if f.Levels[i].Threshold <= f.Levels[i-1].Threshold {
+			return validationError("level thresholds must strictly increase with level")
+		}
+	}
+	return nil
+}
+
+func applyAchievementDefForm(row *core.Record, f *achievementDefForm) {
+	row.Set("title", f.Title)
+	row.Set("description", f.Description)
+	row.Set("icon", strings.TrimSpace(f.Icon))
+	row.Set("image_url", strings.TrimSpace(f.ImageURL))
+	row.Set("color", strings.TrimSpace(f.Color))
+	row.Set("category_id", strings.TrimSpace(f.CategoryID))
+	row.Set("secret", f.Secret)
+	row.Set("enabled", f.Enabled)
+	row.Set("sort_order", f.SortOrder)
+	row.Set("condition_type", f.ConditionType)
+	row.Set("condition_target", strings.TrimSpace(f.ConditionTarget))
+	row.Set("mode", f.Mode)
+	row.Set("threshold", f.Threshold)
+	levels := make([]achievementLevel, 0, len(f.Levels))
+	for _, lv := range f.Levels {
+		level := achievementLevel{
+			Level:             lv.Level,
+			Threshold:         lv.Threshold,
+			Icon:              strings.TrimSpace(lv.Icon),
+			PayloadItemDefID:  strings.TrimSpace(lv.PayloadItemDefID),
+			PayloadAwardDefID: strings.TrimSpace(lv.PayloadAwardDefID),
+			PayloadCurrency:   lv.PayloadCurrency,
+		}
+		if len(lv.Title) > 0 {
+			title := map[string]string{}
+			for key, val := range lv.Title {
+				if s, ok := val.(string); ok {
+					title[key] = s
+				}
+			}
+			if len(title) > 0 {
+				level.Title = title
+			}
+		}
+		levels = append(levels, level)
+	}
+	row.Set("levels", levels)
+	row.Set("payload_item_def_id", strings.TrimSpace(f.PayloadItemDefID))
+	row.Set("payload_award_def_id", strings.TrimSpace(f.PayloadAwardDefID))
+	row.Set("payload_currency", f.PayloadCurrency)
+}
+
+func readAchievementDefForm(e *core.RequestEvent) (achievementDefForm, error) {
+	var f achievementDefForm
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return f, err
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return f, validationError("invalid JSON body")
+	}
+	if err := validateAchievementDefForm(e.App, &f); err != nil {
+		return f, err
+	}
+	return f, nil
+}
+
+// listAchievementDefsAdminHandler serves GET /api/aerun/admin/achievements/defs.
+func listAchievementDefsAdminHandler(e *core.RequestEvent) error {
+	var defs []*core.Record
+	if err := e.App.RecordQuery(achievementDefsCollection).
+		OrderBy("sort_order ASC", "created ASC").All(&defs); err != nil {
+		return internalError("failed to list achievement definitions", err)
+	}
+	defPayloads := make([]map[string]any, 0, len(defs))
+	for _, row := range defs {
+		defPayloads = append(defPayloads, achievementDefPayload(row))
+	}
+	var categories []*core.Record
+	if err := e.App.RecordQuery(achievementCategoriesCollection).
+		OrderBy("sort_order ASC", "created ASC").All(&categories); err != nil {
+		return internalError("failed to list achievement categories", err)
+	}
+	categoryPayloads := make([]map[string]any, 0, len(categories))
+	for _, row := range categories {
+		categoryPayloads = append(categoryPayloads, achievementCategoryPayload(row, true))
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"defs": defPayloads, "categories": categoryPayloads, "request_id": requestIDFrom(e),
+	})
+}
+
+// createAchievementDefHandler serves POST /api/aerun/admin/achievements/defs.
+// Creating a definition grants nothing: no retroactive unlock.
+func createAchievementDefHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	f, err := readAchievementDefForm(e)
+	if err != nil {
+		return err
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		col, err := txApp.FindCollectionByNameOrId(achievementDefsCollection)
+		if err != nil {
+			return 0, nil, internalError("achievement definitions collection unavailable", err)
+		}
+		row := core.NewRecord(col)
+		applyAchievementDefForm(row, &f)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to create achievement definition", err)
+		}
+		_ = recordAuditLog(txApp, "achievement_def_created", e.Auth.Id, map[string]any{"def_id": row.Id})
+		return http.StatusCreated, map[string]any{
+			"def": achievementDefPayload(row), "request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// updateAchievementDefHandler serves PATCH /api/aerun/admin/achievements/defs/{id}.
+func updateAchievementDefHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	f, err := readAchievementDefForm(e)
+	if err != nil {
+		return err
+	}
+	id := e.Request.PathValue("id")
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		row, err := txApp.FindRecordById(achievementDefsCollection, id)
+		if err != nil || row == nil {
+			return 0, nil, notFoundError("achievement definition not found")
+		}
+		applyAchievementDefForm(row, &f)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to update achievement definition", err)
+		}
+		_ = recordAuditLog(txApp, "achievement_def_updated", e.Auth.Id, map[string]any{"def_id": row.Id})
+		return http.StatusOK, map[string]any{
+			"def": achievementDefPayload(row), "request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// createAchievementCategoryHandler serves POST /api/aerun/admin/achievements/categories.
+func createAchievementCategoryHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return err
+	}
+	var f struct {
+		Slug      string         `json:"slug"`
+		Title     map[string]any `json:"title"`
+		SortOrder int            `json:"sort_order"`
+		Enabled   bool           `json:"enabled"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return validationError("invalid JSON body")
+	}
+	if strings.TrimSpace(f.Slug) == "" {
+		return validationError("slug is required")
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		col, err := txApp.FindCollectionByNameOrId(achievementCategoriesCollection)
+		if err != nil {
+			return 0, nil, internalError("achievement categories collection unavailable", err)
+		}
+		row := core.NewRecord(col)
+		row.Set("slug", strings.TrimSpace(f.Slug))
+		row.Set("title", f.Title)
+		row.Set("sort_order", f.SortOrder)
+		row.Set("enabled", f.Enabled)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to create achievement category", err)
+		}
+		_ = recordAuditLog(txApp, "achievement_category_created", e.Auth.Id, map[string]any{"category_id": row.Id})
+		return http.StatusCreated, map[string]any{
+			"category": achievementCategoryPayload(row, true), "request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// ---- Admin: manual grant / revoke ----------------------------------------------
+
+type achievementGrantForm struct {
+	UserID string `json:"user_id"`
+	DefID  string `json:"def_id"`
+	Level  int    `json:"level"`
+}
+
+func readAchievementGrantForm(e *core.RequestEvent) (achievementGrantForm, error) {
+	var f achievementGrantForm
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return f, err
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return f, validationError("invalid JSON body")
+	}
+	if strings.TrimSpace(f.UserID) == "" || strings.TrimSpace(f.DefID) == "" {
+		return f, validationError("user_id and def_id are required")
+	}
+	return f, nil
+}
+
+// achievementRungFor resolves a manual grant/revoke level to its rung.
+func achievementRungFor(def *core.Record, level int) (achievementLevel, bool) {
+	for _, target := range achievementTargets(def) {
+		if target.Level == level {
+			return target, true
+		}
+	}
+	return achievementLevel{}, false
+}
+
+// adminGrantAchievementHandler serves POST /api/aerun/admin/achievements/grant.
+// The payload legs pay under the same system gating as an automatic
+// unlock (skipped legs recorded, no backfill). Frozen while the
+// system is off. Already unlocked is an idempotent success.
+func adminGrantAchievementHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	f, err := readAchievementGrantForm(e)
+	if err != nil {
+		return err
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		settings, err := requireAchievementsEnabled(txApp)
+		if err != nil {
+			return 0, nil, err
+		}
+		target, err := txApp.FindRecordById(usersCollectionName, strings.TrimSpace(f.UserID))
+		if err != nil || target == nil || isUserDeleted(target) {
+			return 0, nil, notFoundError("user not found")
+		}
+		def, err := txApp.FindRecordById(achievementDefsCollection, strings.TrimSpace(f.DefID))
+		if err != nil || def == nil {
+			return 0, nil, notFoundError("achievement definition not found")
+		}
+		if !def.GetBool("enabled") {
+			return 0, nil, validationError("achievement definition is disabled")
+		}
+		rung, ok := achievementRungFor(def, f.Level)
+		if !ok {
+			return 0, nil, validationError("level does not exist for this definition")
+		}
+		fresh, err := unlockAchievementRung(txApp, settings, target.Id, def, rung, achievementSourceManual)
+		if err != nil {
+			return 0, nil, err
+		}
+		if fresh {
+			_ = recordAuditLog(txApp, "achievement_granted", e.Auth.Id, map[string]any{
+				"user_id": target.Id, "def_id": def.Id, "level": f.Level,
+			})
+			notifyAchievementsUnlocked(txApp, target.Id, []achievementUnlocked{unlockedPayload(def, rung)})
+		}
+		return http.StatusOK, map[string]any{
+			"unlocked": fresh, "request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// adminRevokeAchievementHandler serves POST /api/aerun/admin/achievements/revoke.
+// Revoke deletes the unlock row; payload legs already paid are NOT
+// clawed back (the badge was earned/granted and its additions spent
+// or worn — revoking the proof does not rewrite that history).
+// Frozen while the system is off; a missing row is an idempotent
+// success.
+func adminRevokeAchievementHandler(e *core.RequestEvent) error {
+	if err := requireLiveAchievementAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	f, err := readAchievementGrantForm(e)
+	if err != nil {
+		return err
+	}
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		if _, err := requireAchievementsEnabled(txApp); err != nil {
+			return 0, nil, err
+		}
+		row := findAchievementUnlock(txApp, strings.TrimSpace(f.UserID), strings.TrimSpace(f.DefID), f.Level)
+		if row == nil {
+			return http.StatusOK, map[string]any{
+				"revoked": false, "request_id": requestIDFrom(e),
+			}, nil
+		}
+		if err := txApp.Delete(row); err != nil {
+			return 0, nil, internalError("failed to revoke achievement", err)
+		}
+		_ = recordAuditLog(txApp, "achievement_revoked", e.Auth.Id, map[string]any{
+			"user_id": f.UserID, "def_id": f.DefID, "level": f.Level,
+		})
+		return http.StatusOK, map[string]any{
+			"revoked": true, "request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
+// registerAchievementRoutes binds the achievements surface. Called
+// from registerEconomyPhaseRoutes so the gamification route table
+// stays one block.
+func registerAchievementRoutes(group *router.RouterGroup[*core.RequestEvent]) {
+	group.GET("/me/achievements", myAchievementsHandler)
+	group.POST("/me/achievements/check", checkAchievementsHandler).BindFunc(enforceIdempotency)
+	group.GET("/users/{id}/achievements", userAchievementsHandler).BindFunc(requireAdmitted)
+	group.GET("/admin/achievements/defs", listAchievementDefsAdminHandler).
+		BindFunc(RequireAnyPermission(auth.PermManageEconomy, auth.PermEconomyGrant))
+	group.POST("/admin/achievements/defs", createAchievementDefHandler).
+		BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.PATCH("/admin/achievements/defs/{id}", updateAchievementDefHandler).
+		BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/achievements/categories", createAchievementCategoryHandler).
+		BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.POST("/admin/achievements/grant", adminGrantAchievementHandler).
+		BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.POST("/admin/achievements/revoke", adminRevokeAchievementHandler).
+		BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+}
+
+// maybeRegisteredAchievements is the registration seam (email/password
+// and OAuth sign-up alike): a brand-new account is the "registered"
+// event. Best-effort in its own transaction — the account already
+// exists and registration must not fail on a badge. Existing accounts
+// get nothing retroactively; the claim button is theirs.
+func maybeRegisteredAchievements(app core.App, userID string) {
+	if userID == "" || !loadForumSettings(app).EnableAchievements {
+		return
+	}
+	_ = app.RunInTransaction(func(txApp core.App) error {
+		evaluateAchievementsBestEffort(txApp, userID, achievementTypes("registered", "account_age_days"))
+		return nil
+	})
+}
+
+// maybeVisitAchievements is the visit seam, called from the presence
+// heartbeat. It is day-gated: while the metrics row already carries
+// today's forum day it costs one settings read and one metrics lookup
+// and writes nothing. On the first beat of a new forum day the visit
+// advances the shared streak metric (a visit day is an active day —
+// the same metric post activity advances, never double-counted: both
+// paths check last_active_day) and evaluates the conditions a visit
+// can move. Best-effort throughout: presence must never fail on a
+// badge.
+func maybeVisitAchievements(app core.App, userID string) {
+	if userID == "" {
+		return
+	}
+	settings := loadEconomySettings(app)
+	if !settings.AchievementsEnabled {
+		return
+	}
+	today := economy.ForumDayOf(time.Now(), settings.forumLocation())
+	if row, err := app.FindFirstRecordByData(economyUserMetricsCollection, "user_id", userID); err == nil && row != nil {
+		if row.GetString("last_active_day") == today {
+			return
+		}
+	}
+	_ = app.RunInTransaction(func(txApp core.App) error {
+		m := loadOrCreateMetrics(txApp, userID)
+		if m == nil || m.GetString("last_active_day") == today {
+			return nil
+		}
+		_, streak := advanceStreak(txApp, m, today, settings)
+		m.Set("current_streak", streak)
+		if err := txApp.Save(m); err != nil {
+			return err
+		}
+		evaluateAchievementsBestEffort(txApp, userID, achievementTypes(
+			"registered", "streak_days", "account_age_days"))
+		return nil
+	})
+}

@@ -28,6 +28,10 @@ func enableEconomy(t *testing.T, app core.App, starting int) {
 		t.Fatalf("forum_settings missing: %v", err)
 	}
 	fs.Set("enable_economy", true)
+	// The phase tests predate the gamification split and assume the
+	// whole gamification group is on (awards/inventory included);
+	// the split matrix drives the toggles separately via setSystems.
+	fs.Set("enable_rewards", true)
 	if err := app.Save(fs); err != nil {
 		t.Fatalf("save forum_settings: %v", err)
 	}

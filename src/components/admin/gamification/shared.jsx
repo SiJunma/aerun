@@ -7,7 +7,7 @@ import { updateGlobalSettings } from '../../../api/admin';
 
 /**
  * Shared pieces of the gamification admin sections (economy / shop /
- * rules / rewards). The four sections were one EconomyTab component;
+ * rules / rewards / achievements). The first four were one EconomyTab;
  * everything more than one of them needs lives here exactly once —
  * labels, the economy-settings form mapping, the create action and the
  * system toggle card — instead of a copy per section.
@@ -110,7 +110,8 @@ export const CreateActionButton = ({ label, clearForm, fieldId }) => (
 );
 
 /**
- * One system master toggle (economy / rewards), living in its section
+ * One system master toggle (economy / rewards / achievements), living
+ * in its section
  * header — the single home of the switch. The write is a partial
  * global-settings PATCH carrying only this key (updateGlobalSettings
  * merges, never replaces), so flipping it cannot clobber other forum

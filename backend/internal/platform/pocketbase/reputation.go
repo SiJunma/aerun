@@ -271,6 +271,12 @@ func votePostHandler(e *core.RequestEvent) error {
 			}
 		}
 
+		// ACHIEVEMENTS SEAM: reputation moved up — evaluate the
+		// reputation condition for the target (best-effort).
+		if scoreDelta > 0 && targetUser != nil {
+			evaluateAchievementsBestEffort(txApp, targetUser.Id, achievementTypes("reputation"))
+		}
+
 		// The score moved through a post: the post author (when there is an
 		// account behind the post) gets a notice. Same-value resubmits move
 		// nothing, so they stay silent; guest posts have no member to tell.
@@ -468,6 +474,12 @@ func voteUserHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to update user reputation", err)
 		}
 
+		// ACHIEVEMENTS SEAM: reputation moved up — evaluate the
+		// reputation condition for the target (best-effort).
+		if profileDelta > 0 {
+			evaluateAchievementsBestEffort(txApp, targetUser.Id, achievementTypes("reputation"))
+		}
+
 		// The profile score moved: tell the member, unless they switched the
 		// notice off. Same-value resubmits move nothing, so they stay silent.
 		if profileDelta != 0 && reputationChangeWanted(targetUser) {
@@ -646,6 +658,10 @@ func editReputationHandler(e *core.RequestEvent) error {
 				}
 			}
 			vote.Set("value", *form.Value)
+			// ACHIEVEMENTS SEAM: an upward edit is a reputation event.
+			if delta > 0 {
+				evaluateAchievementsBestEffort(txApp, targetID, achievementTypes("reputation"))
+			}
 		}
 
 		if form.Comment != nil {

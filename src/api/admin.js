@@ -21,6 +21,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   // snapshot says otherwise (the snapshot spreads over these defaults).
   enableEconomy: false,
   enableRewards: false,
+  enableAchievements: false,
   enableCharacters: true,
   enableDice: true,
   enableReactions: true,

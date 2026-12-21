@@ -14,6 +14,7 @@ import ProfileModerationCard from './tabs/ProfileModerationCard';
 import ProfileReputationTab from '../preview/tabs/ProfileReputationTab';
 import ProfileEconomyCard from './tabs/ProfileEconomyCard';
 import ProfileInventoryCard from './tabs/ProfileInventoryCard';
+import ProfileAchievementsCard from './tabs/ProfileAchievementsCard';
 
 /**
  * ProfileDashboardLayout — full-width two-column edit/moderation dashboard
@@ -172,6 +173,10 @@ const ProfileDashboardLayout = ({
 
             {activeTab === 'inventory' && isOwn && (
               <ProfileInventoryCard />
+            )}
+
+            {activeTab === 'achievements' && isOwn && (
+              <ProfileAchievementsCard />
             )}
 
             {activeTab === 'moderation' && !isOwn && (

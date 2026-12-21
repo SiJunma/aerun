@@ -14,6 +14,7 @@ import {
   Settings,
   Coins,
   Package,
+  Medal,
   ChevronDown,
   Menu,
   X,
@@ -35,6 +36,7 @@ const ICON_MAP = {
   Settings,
   Coins,
   Package,
+  Medal,
 };
 
 const NavIcon = ({ name, size = 18, className = '' }) => {

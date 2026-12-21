@@ -14,7 +14,7 @@ import { PERMISSIONS } from '../constants/permissions.js';
  * @property {string} icon
  * @property {boolean} [hideIfDeleted]
  * @property {boolean} [hideIfLimited]
- * @property {'characters' | 'reputation' | 'economy' | 'rewards'} [requiresFeature]
+ * @property {'characters' | 'reputation' | 'economy' | 'rewards' | 'achievements'} [requiresFeature]
  * @property {string[]} [anyOf]
  * @property {string[][]} [anyOfGroups]
  * @property {string[]} [deletedOnlyRequires]
@@ -79,6 +79,17 @@ export const OWNER_PROFILE_NAV_GROUPS = [
         icon: 'Package',
         hideIfDeleted: true,
         requiresFeature: 'rewards',
+      },
+      {
+        // Achievements are their own system: the tab follows only
+        // enableAchievements and shows while the economy and rewards
+        // are off.
+        id: 'achievements',
+        path: 'achievements',
+        title: 'profile.nav.achievements',
+        icon: 'Medal',
+        hideIfDeleted: true,
+        requiresFeature: 'achievements',
       },
     ],
   },
@@ -217,6 +228,7 @@ export const LEGACY_PROFILE_TAB_MAP = {
   economy: 'balance',
   balance: 'balance',
   inventory: 'inventory',
+  achievements: 'achievements',
 };
 
 export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];
@@ -226,7 +238,7 @@ export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];
  *
  * @param {ProfileNavGroup[]} groups
  * @param {(permission: string) => boolean} hasPerm
- * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean, enableEconomy?: boolean, enableRewards?: boolean }} [ctx]
+ * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean, enableEconomy?: boolean, enableRewards?: boolean, enableAchievements?: boolean }} [ctx]
  * @returns {ProfileNavGroup[]}
  */
 export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
@@ -238,6 +250,7 @@ export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
     enableReputation = false,
     enableEconomy = false,
     enableRewards = false,
+    enableAchievements = false,
   } = ctx;
 
   return groups
@@ -250,6 +263,7 @@ export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
         if (item.requiresFeature === 'reputation' && !enableReputation) return false;
         if (item.requiresFeature === 'economy' && !enableEconomy) return false;
         if (item.requiresFeature === 'rewards' && !enableRewards) return false;
+        if (item.requiresFeature === 'achievements' && !enableAchievements) return false;
 
         if (isDeletedProfile && Array.isArray(item.deletedOnlyRequires) && item.deletedOnlyRequires.length > 0) {
           return item.deletedOnlyRequires.some((perm) => hasPerm(perm));

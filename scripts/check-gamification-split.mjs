@@ -52,7 +52,7 @@ for (const file of walkSrc(join(root, 'src'))) {
 }
 must(!('VIEW_ECONOMY_LOGS' in PERMISSIONS), 'PERMISSIONS must not carry VIEW_ECONOMY_LOGS');
 
-// --- Admin navigation: one Gamification group, four sections --------
+// --- Admin navigation: one Gamification group, five sections --------
 const group = ADMIN_NAV_GROUPS.find((g) => g.id === 'gamificationGroup');
 must(Boolean(group), 'admin nav must have the gamificationGroup');
 must(group?.title === 'admin.gamification.nav_group',
@@ -63,15 +63,16 @@ must(translations.ru.admin.gamification.nav_group === 'Геймификация'
   'RU gamification group label must be «Геймификация»');
 const sections = group?.children || [];
 must(sections.map((s) => s.path).join() ===
-  'gamification-economy,gamification-shop,gamification-rules,gamification-rewards',
-  `gamification sections must be economy/shop/rules/rewards, got ${sections.map((s) => s.path).join()}`);
+  'gamification-economy,gamification-shop,gamification-rules,gamification-rewards,gamification-achievements',
+  `gamification sections must be economy/shop/rules/rewards/achievements, got ${sections.map((s) => s.path).join()}`);
 const byPath = Object.fromEntries(sections.map((s) => [s.path, s]));
 must(byPath['gamification-economy']?.children?.map((c) => c.sub).join() === 'currency,requests,ledger',
   'economy section children must be currency,requests,ledger');
 must(byPath['gamification-rewards']?.children?.map((c) => c.sub).join() === 'awards,items',
   'rewards section children must be awards,items');
-must(!byPath['gamification-shop']?.children?.length && !byPath['gamification-rules']?.children?.length,
-  'shop and rules sections carry no third level');
+must(!byPath['gamification-shop']?.children?.length && !byPath['gamification-rules']?.children?.length
+  && !byPath['gamification-achievements']?.children?.length,
+  'shop, rules and achievements sections carry no third level');
 const sameSet = (a, b) => [...(a || [])].sort().join() === [...b].sort().join();
 must(sameSet(byPath['gamification-economy']?.anyOf, [PERMISSIONS.MANAGE_ECONOMY, PERMISSIONS.ECONOMY_GRANT]),
   'economy section must open to manage OR grant');
@@ -85,6 +86,9 @@ for (const path of ['gamification-shop', 'gamification-rules', 'gamification-rew
   must(sameSet(byPath[path]?.anyOf, [PERMISSIONS.MANAGE_ECONOMY]),
     `${path} must be manage-only`);
 }
+must(sameSet(byPath['gamification-achievements']?.anyOf,
+  [PERMISSIONS.MANAGE_ECONOMY, PERMISSIONS.ECONOMY_GRANT]),
+  'achievements section must open to manage OR grant (manual unlock/revoke)');
 // Grant-only filtering, executed: economy section with requests+ledger.
 const grantOnly = filterNavByPermissions(ADMIN_NAV_GROUPS, (p) => p === PERMISSIONS.ECONOMY_GRANT);
 const grantEconomy = grantOnly.flatMap((g) => g.children).find((i) => i.path === 'gamification-economy');
@@ -112,7 +116,7 @@ for (const [legacySub, [tab, sub]] of Object.entries(LEGACY)) {
 // --- Section components: split files, toggle homes ------------------
 must(!existsSync(join(root, 'src/components/admin/EconomyTab.jsx')),
   'EconomyTab.jsx must be gone (split into gamification sections)');
-for (const file of ['EconomySection.jsx', 'ShopSection.jsx', 'RulesSection.jsx', 'RewardsSection.jsx', 'shared.jsx']) {
+for (const file of ['EconomySection.jsx', 'ShopSection.jsx', 'RulesSection.jsx', 'RewardsSection.jsx', 'AchievementsSection.jsx', 'shared.jsx']) {
   must(existsSync(join(root, 'src/components/admin/gamification', file)),
     `gamification/${file} must exist`);
 }
@@ -124,6 +128,9 @@ must(economySection.includes("useSystemToggle('enableEconomy')"),
   'economy toggle must live in the Economy section header');
 must(rewardsSection.includes("useSystemToggle('enableRewards')"),
   'rewards toggle must live in the Rewards section header');
+must(read('src/components/admin/gamification/AchievementsSection.jsx')
+  .includes("useSystemToggle('enableAchievements')"),
+  'achievements toggle must live in the Achievements section header');
 must(rulesSection.includes('enable_automation'),
   'automation switch must live in the Rules section');
 must(shopSection.includes('shop_requires_economy'),
@@ -134,7 +141,8 @@ must(!adminPage.includes('economy-switch'),
 must(adminPage.includes('tab=gamification-economy') && adminPage.includes('tab=gamification-rewards'),
   'advanced settings must link to both gamification sections');
 const featureKeys = adminPage.match(/FEATURE_SETTINGS_KEYS = \[([\s\S]*?)\]/)?.[1] || '';
-must(!featureKeys.includes('enableEconomy') && !featureKeys.includes('enableRewards'),
+must(!featureKeys.includes('enableEconomy') && !featureKeys.includes('enableRewards')
+  && !featureKeys.includes('enableAchievements'),
   'feature-settings save must not write the gamification toggles');
 
 // --- Profile navigation: inventory is rewards, balance is economy ---

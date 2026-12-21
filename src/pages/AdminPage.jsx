@@ -61,6 +61,7 @@ import EconomySection from '../components/admin/gamification/EconomySection';
 import ShopSection from '../components/admin/gamification/ShopSection';
 import RulesSection from '../components/admin/gamification/RulesSection';
 import RewardsSection from '../components/admin/gamification/RewardsSection';
+import AchievementsSection from '../components/admin/gamification/AchievementsSection';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
 import BanIPModal from '../components/modals/BanIPModal';
@@ -731,7 +732,8 @@ const AdminPage = () => {
       case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
       case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
       case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
-      case 'gamification-economy': return hasPermission(PERMISSIONS.MANAGE_ECONOMY) || hasPermission(PERMISSIONS.ECONOMY_GRANT);
+      case 'gamification-economy':
+      case 'gamification-achievements': return hasPermission(PERMISSIONS.MANAGE_ECONOMY) || hasPermission(PERMISSIONS.ECONOMY_GRANT);
       case 'gamification-shop':
       case 'gamification-rules':
       case 'gamification-rewards': return hasPermission(PERMISSIONS.MANAGE_ECONOMY);
@@ -1083,7 +1085,7 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards'];
+      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards', 'gamification-achievements'];
       const firstAvailable = tabs.find(t => canAccessTab(t));
       if (firstAvailable) {
         setActiveTab(firstAvailable, { replace: true });
@@ -1112,6 +1114,7 @@ const AdminPage = () => {
     enableGameTopics: false,
     enableEconomy: false,
     enableRewards: false,
+    enableAchievements: false,
     enablePostPremoderation: false,
     enableBlacklist: true,
     showEditedNote: true,
@@ -1177,6 +1180,7 @@ const AdminPage = () => {
           enableGameTopics: data.enableGameTopics ?? false,
           enableEconomy: data.enableEconomy ?? false,
           enableRewards: data.enableRewards ?? false,
+          enableAchievements: data.enableAchievements ?? false,
           enablePostPremoderation: data.enablePostPremoderation ?? false,
           enableBlacklist: data.enableBlacklist ?? true,
           showEditedNote: data.showEditedNote ?? true,
@@ -2281,6 +2285,9 @@ const AdminPage = () => {
                 </Link>
                 <Link to="/admin?tab=gamification-rewards&sub=awards" className="ui-btn ui-btn--outline-primary ui-btn--sm">
                   {t('admin.settings.rewards_configure')}
+                </Link>
+                <Link to="/admin?tab=gamification-achievements" className="ui-btn ui-btn--outline-primary ui-btn--sm">
+                  {t('admin.settings.achievements_configure')}
                 </Link>
               </div>
             </div>
@@ -3612,6 +3619,7 @@ const AdminPage = () => {
           {activeTab === 'gamification-rewards' && (
             <RewardsSection subTab={activeSubTab} />
           )}
+          {activeTab === 'gamification-achievements' && <AchievementsSection />}
           </div>
         </div>
       </div>

@@ -159,7 +159,7 @@ export const PostCardStatesStory = (controlValues, env) => {
     return renderPost(
       env,
       withEconomy,
-      { settings: { ...env.settings, enableEconomy: true, enableRewards: true, economyCurrency: ECONOMY_CURRENCY_FIXTURE } },
+      { settings: { ...env.settings, enableEconomy: true, enableRewards: true, enableAchievements: true, economyCurrency: ECONOMY_CURRENCY_FIXTURE } },
     );
   }
   if (mode === 'draft') return renderPost(env, { ...base, is_draft: true }, { isDraft: true });

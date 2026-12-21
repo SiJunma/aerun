@@ -646,6 +646,11 @@ func buyGoodHandler(e *core.RequestEvent) error {
 				return 0, nil, internalError("failed to link order ledger", err)
 			}
 		}
+		// ACHIEVEMENTS SEAM: the buyer just made a purchase — evaluate
+		// first_purchase for the BUYER (a gift counts for its payer).
+		if settings.AchievementsEnabled {
+			evaluateAchievementsBestEffort(txApp, e.Auth.Id, achievementTypes("first_purchase"))
+		}
 		if recipientID != e.Auth.Id {
 			sender := e.Auth.Id
 			if form.Anonymous {

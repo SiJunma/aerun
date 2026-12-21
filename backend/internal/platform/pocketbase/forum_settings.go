@@ -82,6 +82,11 @@ type forumSettings struct {
 	// enable_inventory sub-toggles under a live economy master. Default
 	// false on a pre-migration row, exactly like EnableEconomy.
 	EnableRewards bool
+	// EnableAchievements is the achievements master toggle (migration
+	// 1800900000): badges with optional payload legs, a system separate
+	// from both the economy and rewards — it works with both off.
+	// Seeded OFF (opt-in); a pre-migration row reads false.
+	EnableAchievements bool
 	// EnablePostPremoderation is the master premoderation toggle
 	// (migration 1799300000, PLAN_Post_Premoderation.md §0). Off by default:
 	// while off no post is born pending, the queue is not shown, and any
@@ -344,6 +349,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
 	settings.EnableEconomy = record.GetBool("enable_economy")
 	settings.EnableRewards = record.GetBool("enable_rewards")
+	settings.EnableAchievements = record.GetBool("enable_achievements")
 	settings.EnablePostPremoderation = record.GetBool("enable_post_premoderation")
 	// A pre-migration row has no column and reads false; the migration
 	// seeds the singleton true, so only an explicit admin off reads off

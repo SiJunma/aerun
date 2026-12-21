@@ -9,6 +9,7 @@ import ProfileStatsCard from './ProfileStatsCard';
 import ProfileCustomFieldsCard from './ProfileCustomFieldsCard';
 import ProfileEquippedCard from './ProfileEquippedCard';
 import ProfileAwardsCard from './ProfileAwardsCard';
+import ProfileAchievementBadgesCard from './ProfileAchievementBadgesCard';
 import ProfileAboutTab from './tabs/ProfileAboutTab';
 import ProfileCharactersTab from './tabs/ProfileCharactersTab';
 import ProfileReputationTab from './tabs/ProfileReputationTab';
@@ -166,6 +167,11 @@ const ProfilePreviewLayout = ({
             {/* Awards badge grid (§9): secret awards are filtered
                 server-side; renders nothing until awards exist. */}
             <ProfileAwardsCard viewedProfile={viewedProfile} refreshKey={economyRefresh} />
+
+            {/* Achievement badges: earned only, no progress; secret
+                ones appear only once earned. Renders nothing while
+                achievements are off or none are earned. */}
+            <ProfileAchievementBadgesCard viewedProfile={viewedProfile} refreshKey={economyRefresh} />
 
             {loading || !viewedProfile ? (
               <ProfileSkeleton section="about" />

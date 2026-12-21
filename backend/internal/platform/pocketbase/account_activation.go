@@ -110,6 +110,7 @@ func registerOAuth2RejectedDeletedHook(app core.App) {
 			// parity. Best-effort: the account already exists, so a failed
 			// notice is logged and the sign-in still succeeds.
 			notifyStaffOfRegistration(app, fresh, "")
+			maybeRegisteredAchievements(app, fresh.Id)
 			return e.Next()
 		}
 
@@ -132,6 +133,7 @@ func registerOAuth2RejectedDeletedHook(app core.App) {
 			// parity. Best-effort: the account already exists, so a failed
 			// notice is logged and the sign-in still succeeds.
 			notifyStaffOfRegistration(app, fresh, "")
+			maybeRegisteredAchievements(app, fresh.Id)
 			return e.Next()
 		}
 

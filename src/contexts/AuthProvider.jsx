@@ -85,7 +85,8 @@ export const AuthProvider = ({ children }) => {
     topicsPerPage: 20,
     maxPostsPerTopic: 1000,
     enableEconomy: false,
-    enableRewards: false
+    enableRewards: false,
+    enableAchievements: false
   });
   const [loading, setLoading] = useState(true);
   const [emailUnverified, setEmailUnverified] = useState(false);

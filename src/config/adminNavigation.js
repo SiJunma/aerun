@@ -48,8 +48,9 @@ import { PERMISSIONS } from '../constants/permissions.js';
  *   which part of it shows. Children are filtered by their own `anyOf`,
  *   independently of the parent — a viewer who may manage reactions but
  *   not the forum still sees the Reactions child, and nothing else.
- *   The gamification group (economy / shop / rules / rewards) is four
- *   second-level sections; economy and rewards carry a third level of
+ *   The gamification group (economy / shop / rules / rewards /
+ *   achievements) is five second-level sections; economy and rewards
+ *   carry a third level of
  *   their own (currency/requests/journal, awards/items). Bookmarks from
  *   both earlier shapes — `?tab=economy&sub=ledger` and the flattened
  *   `?tab=economy-ledger` — resolve through resolveLegacyEconomyTab.
@@ -290,14 +291,15 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
   {
-    // Gamification: economy, shop, rules and rewards are separate
-    // systems under one group. Economy and rewards have their own
-    // master toggles (in their section headers); the shop is a
-    // sub-setting of the economy and the rules engine is shared.
-    // Visible while the toggles are OFF too — the sections are how the
-    // systems get configured before enabling. One pair of rights covers
-    // the whole group: manage_economy configures, economy_grant issues;
-    // the journal and the requests queue open to either.
+    // Gamification: economy, shop, rules, rewards and achievements are
+    // separate systems under one group. Economy, rewards and
+    // achievements have their own master toggles (in their section
+    // headers); the shop is a sub-setting of the economy and the rules
+    // engine is shared. Visible while the toggles are OFF too — the
+    // sections are how the systems get configured before enabling. One
+    // pair of rights covers the whole group: manage_economy configures,
+    // economy_grant issues; the journal, the requests queue and the
+    // achievements section (manual unlock/revoke) open to either.
     id: 'gamificationGroup',
     title: 'admin.gamification.nav_group',
     icon: 'Trophy',
@@ -368,6 +370,17 @@ export const ADMIN_NAV_GROUPS = [
             anyOf: [PERMISSIONS.MANAGE_ECONOMY],
           },
         ],
+      },
+      {
+        // Achievements: its own toggle and surfaces, works with the
+        // economy and rewards off. Opens to grant as well as manage —
+        // manual unlock/revoke is the grant right, configuration
+        // inside stays manage-only.
+        id: 'gamification-achievements',
+        path: 'gamification-achievements',
+        title: 'admin.gamification.section_achievements',
+        icon: 'Medal',
+        anyOf: [PERMISSIONS.MANAGE_ECONOMY, PERMISSIONS.ECONOMY_GRANT],
       },
     ],
   },

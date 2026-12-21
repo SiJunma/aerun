@@ -160,6 +160,7 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"enableGameTopics":        settings.EnableGameTopics,
 		"enableEconomy":           settings.EnableEconomy,
 		"enableRewards":           settings.EnableRewards,
+		"enableAchievements":      settings.EnableAchievements,
 		"enablePostPremoderation": settings.EnablePostPremoderation,
 		"enableBlacklist":         settings.EnableBlacklist,
 		// The currency descriptor every balance surface renders from
@@ -240,7 +241,7 @@ func getGlobalSettingsHandler(e *core.RequestEvent) error {
 // gamification master toggles live in their admin section headers, and
 // the manage key (manage_economy) is the configuration right for the
 // whole gamification group, toggles included. A body carrying ONLY
-// enableEconomy and/or enableRewards is therefore accepted from a
+// enableEconomy, enableRewards and/or enableAchievements is accepted from a
 // manage_economy holder; any other field — alone or mixed in — still
 // needs admin_access. The body is buffered and restored for the
 // idempotency middleware and the handler behind this gate.
@@ -259,7 +260,7 @@ func requireGlobalSettingsWritePermission(e *core.RequestEvent) error {
 		if err := json.Unmarshal(raw, &fields); err == nil && len(fields) > 0 {
 			togglesOnly := true
 			for key := range fields {
-				if key != "enableEconomy" && key != "enableRewards" {
+				if key != "enableEconomy" && key != "enableRewards" && key != "enableAchievements" {
 					togglesOnly = false
 					break
 				}
@@ -302,6 +303,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableGameTopics        *bool           `json:"enableGameTopics"`
 			EnableEconomy           *bool           `json:"enableEconomy"`
 			EnableRewards           *bool           `json:"enableRewards"`
+			EnableAchievements      *bool           `json:"enableAchievements"`
 			EnablePostPremoderation *bool           `json:"enablePostPremoderation"`
 			EnableBlacklist         *bool           `json:"enableBlacklist"`
 			ShowEditedNote          *bool           `json:"showEditedNote"`
@@ -492,6 +494,10 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.EnableRewards != nil {
 				v := *body.EnableRewards
 				set("enableRewards", func() { record.Set("enable_rewards", v) })
+			}
+			if body.EnableAchievements != nil {
+				v := *body.EnableAchievements
+				set("enableAchievements", func() { record.Set("enable_achievements", v) })
 			}
 			if body.EnablePostPremoderation != nil {
 				v := *body.EnablePostPremoderation

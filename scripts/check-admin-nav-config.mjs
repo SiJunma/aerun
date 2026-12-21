@@ -64,7 +64,7 @@ const adminPageSource = read('../src/pages/AdminPage.jsx');
 const failures = [];
 const fail = (message) => failures.push(message);
 
-const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards'];
+const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards', 'gamification-achievements'];
 const allPaths = collectVisibleTabPaths(ADMIN_NAV_GROUPS);
 
 // -- 1. Every permission named by the tree really exists ---------------------
@@ -87,9 +87,9 @@ for (const group of ADMIN_NAV_GROUPS) {
   }
 }
 
-// The gamification group is four sections (economy / shop / rules /
-// rewards); economy and rewards carry a third level, shop and rules do
-// not. Legacy economy bookmarks from BOTH earlier shapes
+// The gamification group is five sections (economy / shop / rules /
+// rewards / achievements); economy and rewards carry a third level,
+// shop, rules and achievements do not. Legacy economy bookmarks from BOTH earlier shapes
 // (?tab=economy&sub=ledger and ?tab=economy-ledger) must resolve to the
 // new section AND sub-tab, or old links land on the wrong panel.
 for (const group of ADMIN_NAV_GROUPS) {
@@ -133,7 +133,8 @@ if (resolveLegacyEconomyTab(ADMIN_NAV_GROUPS, 'economy-nope', null) !== null) {
   fail('an unknown flattened legacy tab must not resolve to a section');
 }
 // A grant-only holder sees the economy section (requests + journal) and
-// nothing else of the group; the currency child stays hidden.
+// the achievements section (manual unlock/revoke), nothing else of the
+// group; the currency child stays hidden.
 const grantOnly = filterNavByPermissions(
   ADMIN_NAV_GROUPS,
   (permission) => permission === PERMISSIONS.ECONOMY_GRANT
@@ -142,8 +143,12 @@ const grantEconomy = grantOnly.flatMap((g) => g.children).find((i) => i.path ===
 if (!grantEconomy || grantEconomy.children?.map((c) => c.sub).join() !== 'requests,ledger') {
   fail('a grant-only viewer must see the economy section with only requests+ledger children');
 }
-if (collectVisibleTabPaths(grantOnly).some((path) => path.startsWith('gamification-') && path !== 'gamification-economy')) {
+if (collectVisibleTabPaths(grantOnly).some((path) => path.startsWith('gamification-')
+  && path !== 'gamification-economy' && path !== 'gamification-achievements')) {
   fail('a grant-only viewer must not see shop/rules/rewards sections');
+}
+if (!collectVisibleTabPaths(grantOnly).includes('gamification-achievements')) {
+  fail('a grant-only viewer must see the achievements section (manual unlock/revoke)');
 }
 
 // -- 2. The filter hides forbidden sections AND the groups left empty --------

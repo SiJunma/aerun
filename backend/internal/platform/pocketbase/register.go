@@ -217,6 +217,9 @@ func registerHandler(e *core.RequestEvent) error {
 		})
 	}
 
+	// ACHIEVEMENTS SEAM: a brand-new account is the "registered" event.
+	maybeRegisteredAchievements(e.App, record.Id)
+
 	// Tell the staff a newcomer arrived — the Firebase onUserCreated parity
 	// (functions/index.js). Best-effort: the account already exists, so a
 	// failed notice is logged and the 201 still goes out.

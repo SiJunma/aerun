@@ -95,6 +95,12 @@ type economySettings struct {
 	// grants, gifts, equipment and the profile showcase work with the
 	// economy off, and the currency works with rewards off.
 	RewardsEnabled bool
+	// AchievementsEnabled is the achievements master toggle from
+	// forum_settings.enable_achievements (migration 1800900000):
+	// badges, independent of both other systems. It rides this
+	// loader so "which gamification systems are on" stays one answer
+	// every surface agrees on.
+	AchievementsEnabled bool
 
 	Names         economy.CurrencyNames
 	Symbol        string
@@ -155,6 +161,7 @@ func loadEconomySettings(app core.App) economySettings {
 	forum := loadForumSettings(app)
 	settings.Enabled = forum.EnableEconomy
 	settings.RewardsEnabled = forum.EnableRewards
+	settings.AchievementsEnabled = forum.EnableAchievements
 	record, err := app.FindRecordById(economySettingsCollection, economySettingsRowID)
 	if err != nil || record == nil {
 		return settings
@@ -319,6 +326,14 @@ func applyLedgerLeg(txApp core.App, leg ledgerLeg) (*core.Record, error) {
 	wallet.Set("economy_earned_total", earnedNext)
 	if err := txApp.Save(wallet); err != nil {
 		return nil, internalError("failed to update wallet projection", err)
+	}
+	// ACHIEVEMENTS SEAM: an earned credit is the currency_earned
+	// event. Best-effort (an unlock failure never rolls the ledger
+	// back); the payload currency leg of an unlock re-enters here and
+	// may chain further currency_earned rungs — finite, because each
+	// rung's unlock row is inserted before its payload pays.
+	if leg.Amount > 0 && leg.CountsAsEarned && loadForumSettings(txApp).EnableAchievements {
+		evaluateAchievementsBestEffort(txApp, leg.WalletID, achievementTypes("currency_earned"))
 	}
 	return row, nil
 }
@@ -764,6 +779,8 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.POST("/admin/economy/awards/grant", adminGrantAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/awards/revoke", adminRevokeAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/award-categories", createAwardCategoryHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	// Achievements (third gamification system, migration 1800900000).
+	registerAchievementRoutes(group)
 }
 
 // ---- Phase 1 handlers ----------------------------------------------------

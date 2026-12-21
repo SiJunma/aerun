@@ -865,26 +865,42 @@ func retroRun(txApp core.App, settings economySettings, rule *core.Record) (int,
 // topic_created. All failures degrade silently — the post stands (§8).
 func enqueuePostCreatedSideEffects(txApp core.App, post *core.Record, topic *core.Record, authorID string) {
 	settings := loadEconomySettings(txApp)
-	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) || authorID == "" {
+	automation := settings.EnableAutomation && (settings.Enabled || settings.RewardsEnabled)
+	if authorID == "" || (!automation && !settings.AchievementsEnabled) {
 		return
 	}
 	signs := economy.SignCount(post.GetString("content"))
 	isGame := topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count")
+	// Metrics fold exactly once per published post, whichever system
+	// asked: achievements read the streak from here, so the fold must
+	// not depend on the economy/rewards toggles any more.
 	recordPostActivity(txApp, settings, authorID, signs, isGame, time.Now())
-	ev := postCreatedEvent(txApp, post, topic, authorID)
-	ev.Payload["forum_day"] = economy.ForumDayOf(time.Now(), settings.forumLocation())
-	ev.Payload["topic_posts_count"] = topic.GetInt("posts_count")
-	enqueueEconomyEvent(txApp, ev)
-	// topic_created fires for the opening post of a brand-new topic.
-	if isTopicOpeningPostID(txApp, topic.Id, post.Id) {
-		topicEv := ev
-		topicEv.Type = economy.TriggerTopicCreated
-		enqueueEconomyEvent(txApp, topicEv)
+	if automation {
+		ev := postCreatedEvent(txApp, post, topic, authorID)
+		ev.Payload["forum_day"] = economy.ForumDayOf(time.Now(), settings.forumLocation())
+		ev.Payload["topic_posts_count"] = topic.GetInt("posts_count")
+		enqueueEconomyEvent(txApp, ev)
+		// topic_created fires for the opening post of a brand-new topic.
+		if isTopicOpeningPostID(txApp, topic.Id, post.Id) {
+			topicEv := ev
+			topicEv.Type = economy.TriggerTopicCreated
+			enqueueEconomyEvent(txApp, topicEv)
+		}
 	}
 	if m := loadOrCreateMetrics(txApp, authorID); m != nil {
 		if err := bumpTopicCountOnce(txApp, topic, authorID, post, m); err != nil {
 			_ = err
 		}
+	}
+	// ACHIEVEMENTS SEAM: publication (creation, draft publish, or
+	// premoderation approval — every path lands here exactly once,
+	// after the author's counters moved) evaluates the conditions a
+	// post can move. Pending posts never reach this function, so
+	// premoderation cannot advance a condition before approval.
+	if settings.AchievementsEnabled {
+		evaluateAchievementsBestEffort(txApp, authorID, achievementTypes(
+			"registered", "posts", "game_posts", "topics", "streak_days",
+			"account_age_days", "post_in_topic", "post_in_category"))
 	}
 }
 
