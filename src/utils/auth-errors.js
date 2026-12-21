@@ -10,6 +10,17 @@ export const describeAuthError = (error, t) => {
   const message = (error?.message || '').toLowerCase();
   const data = error?.data || {};
 
+  // Honest sign-in failures from the backend hook (login_errors.go): the
+  // identity belongs to no account vs the password mismatched. Checked
+  // before the generic PocketBase answer below, which stays as the
+  // fallback for servers without the hook.
+  if (message.includes('no account with this email')) {
+    return t('auth.email_not_found');
+  }
+  if (message.includes('wrong password')) {
+    return t('auth.wrong_password');
+  }
+
   // PocketBase / network authentication failures
   if (
     message.includes('failed to authenticate') ||

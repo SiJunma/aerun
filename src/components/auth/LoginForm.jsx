@@ -81,8 +81,10 @@ const LoginForm = ({ onSuccess, onForgotPassword }) => {
     } catch (error) {
       setLoadingEmail(false);
       console.error(t('auth.login_failed'), error);
-      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
-        setAuthError(t('auth.wrong_password')); // use a generic wrong password or user not found
+      if (error.code === 'auth/user-not-found') {
+        setAuthError(t('auth.email_not_found'));
+      } else if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+        setAuthError(t('auth.wrong_password'));
       } else {
         setAuthError(describeAuthError(error, t) || error.message);
       }
