@@ -23,6 +23,21 @@
   box-sizing: border-box;
 }
 
+/* Phones: the shell gutter (1rem) plus the card padding (1.5rem) stacked
+   to 2.5rem of frame on each side of the form. Narrow both so the form
+   itself gets the width. */
+@media (max-width: 576px) {
+  .gate-shell {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .gate-form-shell .ui-state-page__card.ui-card {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
 .gate-shell--waiting {
   /* The empty shell proves nothing was painted early. */
   padding: 0;

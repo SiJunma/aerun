@@ -592,8 +592,11 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		if guestRaw, ok := form["placeholder_guest_url"]; ok {
 			rec.Set("placeholder_guest_url", guestRaw)
 		}
-		// bg_*_url is upload-only: a PATCH carrying one is ignored, the
-		// reference is written only by the background upload endpoint.
+		// bg_*_url is upload-only: a non-empty value in a PATCH is
+		// ignored, the reference is written only by the background
+		// upload endpoint. An explicit empty *_url removes the image
+		// (applyCardImageClears).
+		applyCardImageClears(rec, form)
 		rec.Set("updated_at", now)
 
 		if err := txApp.Save(rec); err != nil {

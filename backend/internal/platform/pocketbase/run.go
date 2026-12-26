@@ -179,6 +179,11 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		// "require approval" gate is off — the server-side half of that switch
 		// that nothing used to honour. See account_activation.go.
 		registerAccountActivationHook(se.App)
+		// Splits sign-in failures into "no account with this email" vs
+		// "wrong password" instead of PocketBase's generic answer, which
+		// the frontend used to render as a password blame even when the
+		// email itself was the problem. See login_errors.go.
+		registerLoginErrorHook(se.App)
 		// Rejects soft-deleted accounts in the OAuth2 flow so a
 		// deleted user's Google sign-in becomes a brand-new
 		// registration instead of resurrecting the deleted record

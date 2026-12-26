@@ -485,6 +485,17 @@
   padding: 1.5rem;
 }
 
+/* Mobile side inset for the auth dialog. This must live AFTER the base
+   rule above: the shared modal media block earlier in this file already
+   asked for 0.75rem sides, but the base rule's later position in the
+   cascade silently overrode it back to 1.5rem on phones. */
+@media (max-width: 768px) {
+  .auth-modal__body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
 .auth-modal__switch {
   margin-top: 1.5rem;
   padding-top: 0.75rem;

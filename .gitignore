@@ -127,3 +127,4 @@ pb_data/geoip/
 # Local-only helpers (device-specific, must not be committed).
 # The nvm-env fix embeds absolute paths for this machine.
 scripts/fix-nvm-env.ps1
+backups/

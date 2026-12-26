@@ -5,7 +5,7 @@
  * #forum-index, #forum-main, .forum-category, .category-group-header,
  * .category-group-title, .category-content, .category-group-subtitle,
  * .forum-item, .forum-info, .forum-title, .forum-description,
- * .forum-topics, .forum-posts, .forum-last-post, .is-unread, .is-new.
+ * .forum-topics, .forum-posts, .forum-last-post, .is-unread.
  *
  * SHARED ATOMS (used by forum-view.css topic lists too):
  * .category-col--{forum,topic,topics,posts,replies,category,lastpost}

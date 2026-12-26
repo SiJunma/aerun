@@ -63,6 +63,37 @@ var cardPlaceholderKinds = map[string]struct {
 	"guest":     {fileField: "placeholder_guest", urlField: "placeholder_guest_url"},
 }
 
+// applyCardImageClears honours an explicit empty *_url in a card PATCH as
+// "remove this image": the reference and the stored file are cleared
+// together (Set(fileField, "") deletes the file on Save, see
+// avatar_delete.go). A non-empty bg_*_url stays upload-only and is ignored,
+// so a PATCH can remove a background but never point it at an arbitrary
+// URL. Without this the editor's background Clear only blanked the form —
+// the PATCH carried bg_*_url:"" and the update handlers dropped it, so the
+// background came back on reload. The same clear applies to every
+// file-backed card image, otherwise a cleared placeholder/favicon would
+// keep its file and resurface in a transfer export.
+func applyCardImageClears(rec *core.Record, form map[string]any) {
+	pairs := []struct{ fileField, urlField string }{
+		{"bg_default", "bg_default_url"},
+		{"bg_tablet", "bg_tablet_url"},
+		{"bg_mobile", "bg_mobile_url"},
+		{faviconFieldName, faviconURLFieldName},
+		{spinnerFieldName, spinnerURLFieldName},
+		{navbarLogoFieldName, navbarLogoURLFieldName},
+		{"placeholder_no_avatar", "placeholder_no_avatar_url"},
+		{"placeholder_guest", "placeholder_guest_url"},
+	}
+	for _, pair := range pairs {
+		if raw, ok := form[pair.urlField]; ok {
+			if s, ok := raw.(string); ok && s == "" {
+				rec.Set(pair.urlField, "")
+				rec.Set(pair.fileField, "")
+			}
+		}
+	}
+}
+
 func requireManageDesigns(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
 	if !auth.Has(acc.Permissions, auth.PermManageDesigns) {

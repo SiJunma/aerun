@@ -140,7 +140,7 @@ const MainPage = () => {
       <article
         key={cat.id}
         id={`forum-item-${cat.id}`}
-        className={`forum-item forum-item-${cat.id}${hasUnread ? ' is-unread is-new' : ''}`}
+        className={`forum-item forum-item-${cat.id}${hasUnread ? ' is-unread' : ''}`}
         data-forum-id={cat.id}
       >
         <div className="forum-info">
