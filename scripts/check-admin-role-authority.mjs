@@ -186,11 +186,7 @@ check(
 
 // ── The role editor must not be locked for an admin, and must not erase ──────
 //
-// The role DEFINITION editor (the Roles tab) had its own authority check that
-// the server does not have. The server binds PATCH/POST/DELETE /roles to
-// `manage_roles` and adds no rank rule; the panel compared the viewer's rank
-// against the target's, reading two fields that do not exist, so the check
-// always failed and an admin could not edit any role.
+// Role definitions require manage_roles and the live registry ranks.
 //
 // The second half is the dangerous one: the editor CLAMPED a role's permissions
 // to MAX_ROLE_PERMISSIONS[role.id], and a CUSTOM role has no entry there — so
@@ -198,9 +194,8 @@ check(
 // set. Unlocking the button without fixing that would have turned "the buttons
 // are greyed out" into "an admin can silently wipe a custom role's powers".
 check(
-  /const canEditRole = useCallback\([\s\S]{0,600}?hasPermission\(PERMISSIONS\.MANAGE_ROLES\)/.test(page),
-  'src/pages/AdminPage.jsx: the role editor must be gated on manage_roles alone — the server binds ' +
-    'PATCH/POST/DELETE /roles to that permission and adds no rank rule of its own'
+  /const canEditRole = useCallback\([\s\S]{0,600}?hasPermission\(PERMISSIONS\.MANAGE_ROLES\)[\s\S]{0,400}?targetRank < myRank/.test(page),
+  'src/pages/AdminPage.jsx: role editing requires manage_roles and the server rank comparison'
 );
 check(
   !/ROLE_LEVELS/.test(page),

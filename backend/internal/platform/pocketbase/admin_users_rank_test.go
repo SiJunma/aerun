@@ -12,6 +12,7 @@ package pocketbase
 // the other targets (§9.5 of SPEC_BULK_USER_MANAGEMENT.md).
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,6 +26,108 @@ import (
 // bulkAdminPeerTargetID is a second admin account created inline so the
 // "strictly lower only" rule can be probed against an EQUAL rank.
 const bulkAdminPeerTargetID = "userbulkadmin01"
+
+func TestAdminSingleUserRequiresActionPermission(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	token := createTestUser(t, app, bulkAdminPeerTargetID, "admin@example.com", "Admin", auth.RoleAdmin, auth.StatusActive)
+	admin, err := findRoleRecord(app, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin.Set("permissions", []string{"admin_access"})
+	if err := app.Save(admin); err != nil {
+		t.Fatal(err)
+	}
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	for _, tc := range []struct{ name, method, body string }{
+		{"role", http.MethodPatch, `{"role":"spectator"}`},
+		{"ban", http.MethodPatch, `{"status":"banned"}`},
+		{"mixed", http.MethodPatch, `{"role":"moderator","status":"active"}`},
+		{"delete", http.MethodDelete, `{}`},
+	} {
+		status, _, _ := categoryCall(t, tc.method, ts.URL+"/api/aerun/admin/users/"+fixPlayerID, tc.body, token, "single-denied-"+tc.name)
+		if status != http.StatusForbidden {
+			t.Errorf("%s with admin_access alone: got %d, want 403", tc.name, status)
+		}
+	}
+	player, err := app.FindRecordById(usersCollectionName, fixPlayerID)
+	if err != nil || player.GetString("role") != "player" || player.GetString("status") != "active" || isUserDeleted(player) {
+		t.Fatal("a denied update changed the account")
+	}
+}
+
+func TestAdminActionPermissions(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	token := seedIdentityFixtures(t, app)["moderator"]
+	role, err := findRoleRecord(app, "moderator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	set := func(keys ...string) {
+		t.Helper()
+		role.Set("permissions", append([]string{"admin_access"}, keys...))
+		if err := app.Save(role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seq := 0
+	check := func(method, path, body string, want int) {
+		t.Helper()
+		seq++
+		status, _ := doJSON(t, ts.URL, method, "/api/aerun/"+path, token, fmt.Sprint("admin-action-", seq), body)
+		if status != want {
+			t.Errorf("%s %s: got %d, want %d", method, path, status, want)
+		}
+	}
+	const pending = "admin/users/" + fixPendingID
+	set()
+	check("PATCH", pending, `{"status":"active"}`, 403)
+	check("PATCH", "admin/users/"+fixBannedID, `{"status":"active"}`, 403)
+	check("PATCH", "admin/settings", `{"headerHtml":"header"}`, 403)
+	check("PUT", "admin/settings", `{"topicsPerPage":25}`, 403)
+	check("PUT", "admin/settings/favicon", "", 403)
+	check("GET", "admin/email-templates", "", 403)
+	check("PUT", "admin/email-templates", "{}", 403)
+	check("POST", "admin/email-templates/test", "{}", 403)
+	check("POST", "settings/design-force", `{"enabled":false}`, 403)
+	set("manage_forum")
+	check("PATCH", "admin/settings", `{"topicsPerPage":25}`, 200)
+	check("GET", "admin/email-templates", "", 200)
+	check("POST", "settings/design-force", `{"enabled":false}`, 403)
+	set("manage_designs")
+	check("POST", "settings/design-force", `{"enabled":false}`, 200)
+	check("PATCH", "admin/settings", `{"headerHtml":"header"}`, 403)
+	set("manage_economy")
+	check("PATCH", "admin/settings", `{"enableEconomy":true}`, 200)
+	check("PATCH", "admin/settings", `{"enableEconomy":true,"headerHtml":"header"}`, 403)
+	set("approve_users")
+	check("DELETE", pending, `{"delete_posts":true}`, 403)
+	check("DELETE", pending+"?delete_posts=1", "", 403)
+	check("PATCH", pending, `{"status":"active"}`, 200)
+	check("DELETE", pending, "{}", 403)
+	check("PATCH", "admin/users/"+fixPlayerID, `{"status":"banned"}`, 403)
+	createTestUser(t, app, "pendingreview01", "pending2@example.com", "Second", auth.RolePlayer, auth.StatusPending)
+	check("DELETE", "admin/users/pendingreview01", `{"delete_posts":false}`, 200)
+	createTestUser(t, app, "pendingreview02", "pending3@example.com", "Third", auth.RolePlayer, auth.StatusPending)
+	bulk := `{"ids":["pendingreview02","` + fixBannedID + `"],"status":"active"}`
+	code, result := doJSON(t, ts.URL, "PATCH", "/api/aerun/admin/users/bulk", token, "bulk-approve-only", bulk)
+	if code != 200 || result["succeeded"] != float64(1) {
+		t.Fatalf("approval must not unban in a mixed batch: %d %v", code, result)
+	}
+	set("ban_users")
+	createTestUser(t, app, "pendingreview03", "pending4@example.com", "Fourth", auth.RolePlayer, auth.StatusPending)
+	check("PATCH", "admin/users/pendingreview03", `{"status":"active"}`, 403)
+	check("PATCH", "admin/users/"+fixPlayerID, `{"status":"banned"}`, 200)
+	check("PATCH", "admin/users/"+fixPlayerID, `{"status":"active"}`, 200)
+	set("approve_users", "ban_users", "delete_users")
+	check("PATCH", "admin/users/"+fixPlayerID, `{"status":"pending"}`, 400)
+}
 
 // TestAdminBulkRankGuard pins the ruling on PATCH/DELETE /admin/users/bulk.
 func TestAdminBulkRankGuard(t *testing.T) {

@@ -295,6 +295,115 @@ func TestReservedRoleIDIsRejected(t *testing.T) {
 	}
 }
 
+func TestRoleDelegationCeiling(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	mustCreateRole(t, app, "delegate", []auth.Permission{auth.PermManageRoles, auth.PermViewForum})
+	token := createTestUser(t, app, "delegateduser01", "delegate@example.com", "Delegate", "delegate", auth.StatusActive)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	cases := []struct {
+		name, method, path, body string
+		want                     int
+	}{
+		{"lower", "POST", "", `{"role_id":"lower","name":"Lower","rank":5,"permissions":["view_forum"]}`, 201},
+		{"rename", "PATCH", "/lower", `{"name":"Updated"}`, 200},
+		{"grant", "PATCH", "/lower", `{"permissions":["manage_forum"]}`, 403},
+		{"raise", "PATCH", "/lower", `{"rank":10}`, 403},
+		{"base", "PATCH", "/lower", `{"base_role_id":"root"}`, 403},
+		{"create-grant", "POST", "", `{"role_id":"extra","name":"Extra","rank":4,"permissions":["delete_users"]}`, 403},
+		{"create-rank", "POST", "", `{"role_id":"peer","name":"Peer","rank":10}`, 403},
+		{"create-base", "POST", "", `{"role_id":"other","name":"Other","rank":4,"base_role_id":"root"}`, 403},
+		{"higher", "PATCH", "/admin", `{"color":"blue"}`, 403},
+		{"self", "PATCH", "/delegate", `{"rank":10000,"permissions":["manage_roles","manage_forum"]}`, 403},
+		{"delete-self", "DELETE", "/delegate", "", 403},
+	}
+	for i, tc := range cases {
+		status, _, _ := categoryCall(t, tc.method, ts.URL+"/api/aerun/roles"+tc.path, tc.body, token, fmt.Sprintf("test-delegation-%d", i))
+		if status != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, status, tc.want)
+		}
+	}
+	// Even root cannot use a role deletion as an alternative to a transfer.
+	role, err := findRoleRecord(app, "lower")
+	if err != nil {
+		t.Fatal(err)
+	}
+	role.Set("base_role_id", "root")
+	if err := app.Save(role); err != nil {
+		t.Fatal(err)
+	}
+	createTestUser(t, app, "lowerroleuser01", "lower@example.com", "Lower", "lower", auth.StatusActive)
+	status, _, _ := categoryCall(t, http.MethodDelete, ts.URL+"/api/aerun/roles/lower", "", tokens["root"], "test-no-root-fallback")
+	if status != http.StatusForbidden {
+		t.Errorf("reassign to root on delete: got %d, want 403", status)
+	}
+}
+
+func TestSystemRoleEditors(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	admin := createTestUser(t, app, fixAdminID, "admin@example.com", "AdminOne", auth.RoleAdmin, auth.StatusActive)
+	mustCreateRole(t, app, "helper", []auth.Permission{auth.PermManageRoles})
+	helper, err := findRoleRecord(app, "helper")
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper.Set("rank", 700)
+	if err := app.Save(helper); err != nil {
+		t.Fatal(err)
+	}
+	token := createTestUser(t, app, "delegateduser01", "helper@example.com", "Helper", "helper", auth.StatusActive)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	for _, tc := range []struct {
+		token, role string
+		want        int
+	}{{token, "moderator", 403}, {admin, "moderator", 200}, {admin, "admin", 403}} {
+		status, _, _ := categoryCall(t, "PATCH", ts.URL+"/api/aerun/roles/"+tc.role, `{"name":"Staff"}`, tc.token, "test-system-"+tc.role)
+		if status != tc.want {
+			t.Errorf("edit %s: got %d, want %d", tc.role, status, tc.want)
+		}
+	}
+}
+
+func TestRoleAssignmentCeiling(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	token := createTestUser(t, app, fixAdminID, "admin@example.com", "AdminOne", auth.RoleAdmin, auth.StatusActive)
+	admin, err := findRoleRecord(app, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin.Set("permissions", []string{"admin_access", "change_roles", "view_forum"})
+	if err := app.Save(admin); err != nil {
+		t.Fatal(err)
+	}
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	for _, id := range []string{"extra", "peer"} {
+		mustCreateRole(t, app, id, []auth.Permission{auth.PermViewForum})
+		role, err := findRoleRecord(app, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id == "extra" {
+			role.Set("permissions", []string{"delete_users"})
+		} else {
+			role.Set("rank", auth.AdminRank)
+		}
+		if err := app.Save(role); err != nil {
+			t.Fatal(err)
+		}
+		if got := setRole(t, ts.URL, token, fixPlayerID, id, "test-assign-"+id); got != http.StatusForbidden {
+			t.Errorf("assign %s: got %d, want 403", id, got)
+		}
+	}
+}
+
 func TestRoleRankBounds(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()

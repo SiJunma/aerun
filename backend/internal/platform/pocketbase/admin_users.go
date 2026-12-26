@@ -265,6 +265,17 @@ type adminUpdateUserForm struct {
 	NotifyRoleChange *bool `json:"notify_role_change"`
 }
 
+func checkStatusPermission(acc AccessContext, current, next string) error {
+	if current == string(auth.StatusPending) && next == string(auth.StatusActive) {
+		if !auth.Has(acc.Permissions, auth.PermApproveUsers) {
+			return forbiddenError("you are not allowed to approve users")
+		}
+	} else if !auth.Has(acc.Permissions, auth.PermBanUsers) {
+		return forbiddenError("you are not allowed to ban or unban users")
+	}
+	return nil
+}
+
 func adminUpdateUserHandler(e *core.RequestEvent) error {
 	claim, err := claimFrom(e)
 	if err != nil {
@@ -283,6 +294,9 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 	var form adminUpdateUserForm
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("invalid JSON body")
+	}
+	if form.Role != nil && !auth.Has(acc.Permissions, auth.PermChangeRoles) {
+		return forbiddenError("you are not allowed to change roles")
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
@@ -315,7 +329,7 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 			}
 			// Rank and appointment rules, in one place. `role` is validated
 			// above, so anything reaching here is a role id that really exists.
-			if err := checkRoleChange(txApp, acc.Role, targetUser.GetString("role"), role); err != nil {
+			if err := checkRoleChange(txApp, acc, targetUser.GetString("role"), role); err != nil {
 				return 0, nil, err
 			}
 			targetUser.Set("role", role)
@@ -326,6 +340,10 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 		}
 
 		if form.Status != nil {
+			status := strings.TrimSpace(*form.Status)
+			if err := checkStatusPermission(acc, oldStatus, status); err != nil {
+				return 0, nil, err
+			}
 			// A status write is aimed at somebody's standing, so it passes the
 			// same destructive-action authority matrix as the bulk endpoints —
 			// and one's own account is never a ban/unban target (the bulk
@@ -336,12 +354,9 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 			if err := checkUserTargetAuthority(txApp, acc.Role, targetUser.GetString("role")); err != nil {
 				return 0, nil, err
 			}
-			status := strings.TrimSpace(*form.Status)
-			// Status, not AllStatusValues: the stored vocabulary carries the
-			// "deleted" soft-delete marker, but ASSIGNING it here would create
-			// a half-deleted row (status without is_deleted and without the
-			// released nickname key). IsValid reads the assignable set only.
-			if !auth.Status(status).IsValid() {
+			// As in bulk, pending belongs to registration and deleted to
+			// the coordinated soft delete. Neither is an admin PATCH value.
+			if status != string(auth.StatusActive) && status != string(auth.StatusBanned) {
 				return 0, nil, validationError("invalid status value")
 			}
 			targetUser.Set("status", status)
@@ -472,7 +487,8 @@ func roleDisplayName(app core.App, roleID string) string {
 //
 // Every other case is a rank question, and the rank comes from the `roles`
 // row, which is the runtime authority (see rankFor).
-func checkRoleChange(txApp core.App, actor auth.Role, currentRole, newRole string) error {
+func checkRoleChange(txApp core.App, acc AccessContext, currentRole, newRole string) error {
+	actor := acc.Role
 	newAuthRole := auth.Role(newRole)
 
 	// Nobody writes `root` through this path. Transfer is the only way in.
@@ -504,7 +520,7 @@ func checkRoleChange(txApp core.App, actor auth.Role, currentRole, newRole strin
 			"you can only change the role of an account ranked strictly below yours",
 		)
 	}
-	return nil
+	return checkAssignableRole(txApp, acc, newRole)
 }
 
 // checkUserTargetAuthority guards the DESTRUCTIVE account actions — ban,
@@ -619,6 +635,11 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 
 	userID := e.Request.PathValue("id")
 	deletePosts := adminDeletePostsRequested(e)
+	canDelete := auth.Has(acc.Permissions, auth.PermDeleteUsers)
+	canReject := !deletePosts && auth.Has(acc.Permissions, auth.PermApproveUsers)
+	if !canDelete && !canReject {
+		return forbiddenError("you are not allowed to delete users")
+	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		targetUser, err := txApp.FindRecordById(usersCollectionName, userID)
 		if err != nil || targetUser == nil {
@@ -626,6 +647,11 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 		}
 		if isUserDeleted(targetUser) {
 			return 0, nil, conflictError("user is already deleted")
+		}
+		// Rejection shares DELETE with account removal. Check the live
+		// status under the same transaction as the soft delete.
+		if !canDelete && targetUser.GetString("status") != string(auth.StatusPending) {
+			return 0, nil, forbiddenError("you may only reject pending accounts")
 		}
 		// One's own account is never a delete target, and the target must
 		// pass the destructive-action authority matrix — strictly below the
@@ -1003,7 +1029,8 @@ func adminBulkUpdateUsersHandler(e *core.RequestEvent) error {
 		}
 	}
 	if hasStatus {
-		if !auth.Has(acc.Permissions, auth.PermBanUsers) {
+		mayApprove := strings.TrimSpace(*form.Status) == string(auth.StatusActive) && auth.Has(acc.Permissions, auth.PermApproveUsers)
+		if !mayApprove && !auth.Has(acc.Permissions, auth.PermBanUsers) {
 			return router.NewForbiddenError("you are not allowed to ban or unban users", nil)
 		}
 		switch strings.TrimSpace(*form.Status) {
@@ -1082,9 +1109,18 @@ func adminBulkUpdateUsersHandler(e *core.RequestEvent) error {
 				continue
 			}
 
+			if hasStatus {
+				if err := checkStatusPermission(acc, oldStatus, status); err != nil {
+					item.Error = err.Error()
+					item.Code = "forbidden"
+					items = append(items, item)
+					targets = append(targets, map[string]any{"id": id, "nickname": nickname, "ok": false, "code": "forbidden", "old_role": oldRole, "old_status": oldStatus})
+					continue
+				}
+			}
 			roleChanged := false
 			if role != "" {
-				if err := checkRoleChange(txApp, acc.Role, oldRole, role); err != nil {
+				if err := checkRoleChange(txApp, acc, oldRole, role); err != nil {
 					item.Error = err.Error()
 					item.Code = "forbidden"
 					items = append(items, item)

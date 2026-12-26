@@ -32,6 +32,8 @@ type MailSender interface {
 // MailPayload represents the structured data for an outbox email event.
 type MailPayload struct {
 	RecipientID string `json:"recipient_id"`
+	TopicID     string `json:"topic_id,omitempty"`
+	PostID      string `json:"post_id,omitempty"`
 	ToEmail     string `json:"to_email"`
 	Subject     string `json:"subject"`
 	BodyText    string `json:"body_text"`
@@ -251,7 +253,7 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 		// Notification emails are re-checked at dispatch time: up to a
 		// minute passes between queue and send, and the recipient's state
 		// may have changed in between (Firebase parity: DM mail only while
-		// offline with unread mail; topic mail only while the toggle is on).
+		// offline with unread mail; topic mail only while still readable).
 		switch rec.GetString("event_type") {
 		case "email:dm_unread":
 			if skipReason := dmEmailSkipReason(app, rec); skipReason != "" {
@@ -263,7 +265,9 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 				continue
 			}
 		case "email:topic_reply":
-			if skipReason := topicReplyEmailSkipReason(app, rec); skipReason != "" {
+			var skipReason string
+			payload, skipReason = topicReplyMail(app, payload.RecipientID, payload.TopicID, payload.PostID)
+			if skipReason != "" {
 				rec.Set("status", "sent")
 				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
 				rec.Set("last_error", "skipped: "+skipReason)
@@ -535,7 +539,7 @@ func processPushEvent(app core.App, rec *core.Record) error {
 		pushSubscriptionsCollectionName,
 		"user_id = {:user}",
 		"created",
-		100, 0,
+		maxPushSubscriptions, 0,
 		dbx.Params{"user": recipientID},
 	)
 	if err != nil {

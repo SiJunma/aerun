@@ -101,18 +101,59 @@ func dispatchReply(t testing.TB, app *tests.TestApp, topicID, authorID, content 
 	return reply
 }
 
+func TestTopicReplyEmailRecipientVisibility(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	_, topicID := seedNotificationPost(t, app, fixModeratorID, "opening")
+	subscribeToTopicForTest(t, app, topicID, fixPlayerID)
+	subscribeToTopicForTest(t, app, topicID, fixBannedID)
+	reply := dispatchReply(t, app, topicID, fixModeratorID,
+		"visible [hide]private[/hide] [hide_secured]redacted[/hide_secured] [hide=@"+fixPlayerID+"]addressed[/hide]")
+	if n := countOutboxByKey(t, app, messaging.MakeTopicReplyDedupeKey(reply.Id, fixBannedID)); n != 0 {
+		t.Errorf("banned subscriber got %d emails", n)
+	}
+	key := messaging.MakeTopicReplyDedupeKey(reply.Id, fixPlayerID)
+	payload := decodeOutboxPayload(t, outboxRecordByKey(t, app, key))
+	for _, field := range []string{"body_text", "body_html"} {
+		body, _ := payload[field].(string)
+		if !strings.Contains(body, "visible") || !strings.Contains(body, "addressed") ||
+			strings.Contains(body, "private") || strings.Contains(body, "redacted") {
+			t.Errorf("wrong hide visibility in %s", field)
+		}
+	}
+	cat, err := app.FindRecordById(categoriesCollectionName, getGeneralCategoryID(t, app))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat.Set("allowed_roles", []string{"moderator"})
+	if err := app.Save(cat); err != nil {
+		t.Fatal(err)
+	}
+	sender := &mockMailSender{}
+	if _, err := NewOutboxWorker().ProcessBatch(t.Context(), app, sender, 10); err != nil || sender.calls != 0 {
+		t.Errorf("delivery after access revoked: %d calls, err %v", sender.calls, err)
+	}
+	_, other := seedNotificationPost(t, app, fixModeratorID, "closed")
+	subscribeToTopicForTest(t, app, other, fixPlayerID)
+	denied := dispatchReply(t, app, other, fixModeratorID, "closed")
+	if n := countOutboxByKey(t, app, messaging.MakeTopicReplyDedupeKey(denied.Id, fixPlayerID)); n != 0 {
+		t.Errorf("queued %d emails for an inaccessible category", n)
+	}
+}
+
 func TestTopicReplyEmailQueuedForFirstUnreadReply(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	seedIdentityFixtures(t, app)
 
 	_, topicID := seedNotificationPost(t, app, fixPlayerID, "оригинальный пост")
-	subscribeToTopicForTest(t, app, topicID, fixBannedID)
+	subscribeToTopicForTest(t, app, topicID, fixPlayerID)
 
 	reply := dispatchReply(t, app, topicID, fixModeratorID,
 		`[i]важный[/i] ответ <script>alert(1)</script> со сноской`)
 
-	key := messaging.MakeTopicReplyDedupeKey(reply.Id, fixBannedID)
+	key := messaging.MakeTopicReplyDedupeKey(reply.Id, fixPlayerID)
 	if n := countOutboxByKey(t, app, key); n != 1 {
 		t.Fatalf("the first unread reply must queue exactly 1 email, got %d", n)
 	}
@@ -123,8 +164,8 @@ func TestTopicReplyEmailQueuedForFirstUnreadReply(t *testing.T) {
 	}
 	payload := decodeOutboxPayload(t, rec)
 
-	if payload["to_email"] != "banned@example.com" {
-		t.Errorf("to_email = %v, want banned@example.com", payload["to_email"])
+	if payload["to_email"] != "player@example.com" {
+		t.Errorf("to_email = %v, want player@example.com", payload["to_email"])
 	}
 	if payload["subject"] != "New reply in: Тема" {
 		t.Errorf("subject = %v, want %q", payload["subject"], "New reply in: Тема")
@@ -178,7 +219,7 @@ func TestTopicReplyEmailOnlyForTheFirstUnreadReply(t *testing.T) {
 	seedIdentityFixtures(t, app)
 
 	_, topicID := seedNotificationPost(t, app, fixPlayerID, "оригинальный пост")
-	subscribeToTopicForTest(t, app, topicID, fixBannedID)
+	subscribeToTopicForTest(t, app, topicID, fixPlayerID)
 
 	dispatchReply(t, app, topicID, fixModeratorID, "ответ первый")
 	dispatchReply(t, app, topicID, fixModeratorID, "ответ второй")
@@ -186,12 +227,12 @@ func TestTopicReplyEmailOnlyForTheFirstUnreadReply(t *testing.T) {
 	if n := countOutboxByKey(t, app, ""); n != 1 {
 		t.Fatalf("consecutive unread replies must queue ONE email, got %d", n)
 	}
-	if n := notificationCount(t, app, fixBannedID); n != 2 {
+	if n := notificationCount(t, app, fixPlayerID); n != 2 {
 		t.Fatalf("the in-app feed must still grow per reply, got %d notifications", n)
 	}
 
 	// The subscriber reads the feed: both notifications become read.
-	rows, err := app.FindAllRecords(notificationsCollectionName, dbx.HashExp{"recipient_id": fixBannedID})
+	rows, err := app.FindAllRecords(notificationsCollectionName, dbx.HashExp{"recipient_id": fixPlayerID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,15 +259,15 @@ func TestTopicReplyEmailSkippedWhenDisabled(t *testing.T) {
 	seedIdentityFixtures(t, app)
 
 	_, topicID := seedNotificationPost(t, app, fixPlayerID, "оригинальный пост")
-	subscribeToTopicForTest(t, app, topicID, fixBannedID)
-	setTopicReplyEmailPref(t, app, fixBannedID, false)
+	subscribeToTopicForTest(t, app, topicID, fixPlayerID)
+	setTopicReplyEmailPref(t, app, fixPlayerID, false)
 
 	dispatchReply(t, app, topicID, fixModeratorID, "ответ")
 
 	if n := countOutboxByKey(t, app, ""); n != 0 {
 		t.Fatalf("a member with topic reply mail off must queue no email, got %d", n)
 	}
-	if n := notificationCount(t, app, fixBannedID); n != 1 {
+	if n := notificationCount(t, app, fixPlayerID); n != 1 {
 		t.Fatalf("the mail toggle must not silence the in-app feed, got %d notifications", n)
 	}
 }
@@ -241,15 +282,15 @@ func TestTopicReplyEmailSkippedAtDispatchWhenDisabledAfterEnqueue(t *testing.T) 
 	seedIdentityFixtures(t, app)
 
 	_, topicID := seedNotificationPost(t, app, fixPlayerID, "оригинальный пост")
-	subscribeToTopicForTest(t, app, topicID, fixBannedID)
+	subscribeToTopicForTest(t, app, topicID, fixPlayerID)
 
 	reply := dispatchReply(t, app, topicID, fixModeratorID, "ответ")
-	key := messaging.MakeTopicReplyDedupeKey(reply.Id, fixBannedID)
+	key := messaging.MakeTopicReplyDedupeKey(reply.Id, fixPlayerID)
 	if n := countOutboxByKey(t, app, key); n != 1 {
 		t.Fatalf("expected the email to be queued, got %d rows", n)
 	}
 
-	setTopicReplyEmailPref(t, app, fixBannedID, false)
+	setTopicReplyEmailPref(t, app, fixPlayerID, false)
 
 	sender := &mockMailSender{}
 	processed, err := NewOutboxWorker().ProcessBatch(context.Background(), app, sender, 10)
@@ -271,6 +312,34 @@ func TestTopicReplyEmailSkippedAtDispatchWhenDisabledAfterEnqueue(t *testing.T) 
 	}
 }
 
+func TestTopicReplyEmailRefreshesPreviewAtDispatch(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	_, topicID := seedNotificationPost(t, app, fixModeratorID, "opening")
+	subscribeToTopicForTest(t, app, topicID, fixPlayerID)
+	reply := dispatchReply(t, app, topicID, fixModeratorID, "old text")
+	reply.Set("content", "updated [hide]old text[/hide]")
+	if err := app.Save(reply); err != nil {
+		t.Fatal(err)
+	}
+	if err := enqueueOutboxEvent(app, "legacy-mail", "email:topic_reply", MailPayload{
+		RecipientID: fixPlayerID, ToEmail: "player@example.com", BodyText: "legacy",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sender := &mockMailSender{}
+	if _, err := NewOutboxWorker().ProcessBatch(t.Context(), app, sender, 10); err != nil || sender.calls != 1 {
+		t.Fatalf("expected only the verifiable event to be sent: %d calls, err %v", sender.calls, err)
+	}
+	mail := sender.sentPayloads[0]
+	for _, body := range []string{mail.BodyHTML, mail.BodyText} {
+		if strings.Contains(body, "old text") || !strings.Contains(body, "updated") {
+			t.Error("worker sent stale or unredacted content")
+		}
+	}
+}
+
 // TestOutboxWorkerDeliversBodyHTMLToSender pins the plumbing the template
 // delivery stands on: whatever BodyHTML the enqueue path rendered reaches
 // the sender untouched (the sender then hands it to PocketBase's mailer as
@@ -282,7 +351,7 @@ func TestOutboxWorkerDeliversBodyHTMLToSender(t *testing.T) {
 
 	const bodyHTML = `<div class="top-accent"><p>hello</p></div>`
 	if err := app.RunInTransaction(func(txApp core.App) error {
-		return enqueueOutboxEvent(txApp, "test:html-1", "email:topic_reply", MailPayload{
+		return enqueueOutboxEvent(txApp, "test:html-1", "email:test", MailPayload{
 			RecipientID: fixBannedID,
 			ToEmail:     "banned@example.com",
 			Subject:     "HTML delivery",

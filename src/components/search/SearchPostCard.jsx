@@ -22,12 +22,6 @@ const SearchPostCard = ({ item, highlightQuery = '' }) => {
   const query = encodeURIComponent(highlightQuery || '');
   const postLink = `/topic/${item.topic_id}?post=${item.id}${query ? `&highlight=${query}` : ''}`;
 
-  // The snippet carries server-emitted <mark class="search-highlight"> and
-  // nothing else textual; render it via dangerouslySetInnerHTML guarded by
-  // the fact the backend strips all markup except that one tag. The title
-  // highlight is the same single-tag case. Both are escaped server-side.
-  const titleHtml = item.highlighted_title || item.topic_title || '';
-
   return (
     <article className="search-result-card">
       <header className="search-result-header">
@@ -41,7 +35,11 @@ const SearchPostCard = ({ item, highlightQuery = '' }) => {
             </>
           )}
           <Link to={`/topic/${item.topic_id}`} className="search-result-crumb">
-            <span dangerouslySetInnerHTML={{ __html: titleHtml }} />
+            {item.highlighted_title ? (
+              <span dangerouslySetInnerHTML={{ __html: item.highlighted_title }} />
+            ) : (
+              <span>{item.topic_title}</span>
+            )}
           </Link>
         </nav>
         <Link to={postLink} className="search-result-goto">

@@ -93,7 +93,7 @@
 
 ### 3.1 Служебные
 - `GET /health` — liveness; `GET /status` — статус + статистика presence.
-- `GET /settings` — публичный снапшот настроек (без секретов); `PATCH|PUT /admin/settings` (admin_access); `PUT /admin/settings/placeholder/{kind}` — загрузка identity-placeholder (multipart, без idempotency); `PUT /admin/settings/favicon` — загрузка глобального favicon (multipart, без idempotency, admin_access).
+- `GET /settings` возвращает публичный снимок без секретов. Для `PATCH|PUT /admin/settings` и загрузок `PUT /admin/settings/*` нужен `manage_forum`. С `manage_economy` можно менять только переключатели enableEconomy, enableRewards и enableAchievements. Принудительная смена дизайна через `POST /settings/design-force` требует `manage_designs`.
 - `GET /admin/secrets`, `PATCH /admin/secrets` (`manage_forum`) — чтение (маскировано) и запись секретов интеграций в БД (MaxMind license key, Google OAuth2, SMTP, IP hash salt); `POST /admin/geoip/download` (`manage_forum`) — скачивание и hot-reload `GeoLite2-City.mmdb` по ключу из БД.
 
 ### 3.2 Аккаунт и профиль
@@ -104,11 +104,11 @@
 ### 3.3 Аутентификация и админ-управление
 - `POST /auth/register` (rate-limited token bucket 20/мин); `POST /auth/resend-verification`.
 - Публичные SPA-маршруты: `/auth/confirm-verification/:token` и `/auth/confirm-password-reset/:token` (панель `/_/*` PocketBase изолирована в Caddy для loopback/admin IP).
-- `GET|PATCH|DELETE /admin/users[...]`: список, `{id}`, bulk-обновление, bulk-удаление (admin_access).
+- Для `GET|PATCH|DELETE /admin/users[...]` требуется `admin_access`. Смена роли дополнительно требует `change_roles`, бан и разбан — `ban_users`, удаление — `delete_users`. Одобрение заявки требует `approve_users`. С этим правом также можно отклонить одиночную заявку через DELETE, пока у аккаунта статус pending и не запрошена чистка постов. Только регистрация выставляет pending. Одиночный и массовый PATCH принимают active и banned.
 - `POST /admin/transfer-root` — передача root-роли (root-роль + пароль вызывающего).
 
 ### 3.4 Справочники
-- Роли: `GET /roles` (публично, для бейджей), `GET /admin/roles` (manage_roles, с матрицей прав), `POST|PATCH|DELETE /roles[...]`.
+- `GET /roles` публикует данные бейджей. Для `GET /admin/roles` и `POST|PATCH|DELETE /roles[...]` нужен `manage_roles`. Системные роли редактирует root или admin в пределах своего ранга. Для всех, кроме root, текущая и новая роли должны быть строго ниже по рангу, выдавать можно только собственные права. При удалении роли проверяется и роль, которую получат её участники. Назначать root таким образом нельзя.
 - Дизайны: `GET /designs`, `GET /designs/{id}`, `POST|PATCH|DELETE /designs[...]` (manage_designs), `PUT /designs/{id}/favicon` — загрузка favicon дизайна (multipart, без idempotency, manage_designs).
 - Группы категорий: `GET|POST|PATCH|DELETE /category-groups[...]` (manage_categories на запись).
 - Смайлы: `GET /smiles` (публично, только `enabled`), `GET /admin/smiles`, `POST|PATCH|DELETE /admin/smiles/groups[...]`, `PUT /admin/smiles/groups/reorder`, `POST /admin/smiles/items` (multipart, до 5 МБ, без idempotency), `PATCH|DELETE /admin/smiles/items/{id}`, `PUT /admin/smiles/items/reorder` (`manage_forum`); пользовательские смайлы по URL (до 10000 всего / 10000 в группе): `GET|POST /me/smiles`, `PATCH|DELETE /me/smiles/{id}`, `PATCH /me/smiles/groups/rename`, `DELETE /me/smiles/groups`.
@@ -158,7 +158,7 @@
 ### 3.12 Уведомления и outbox
 - `GET /me/notifications`; `PATCH /me/notifications/{id}/read`; `POST /me/notifications/read-all`; `POST /me/notifications/archive-all`; `PATCH /me/notifications/{id}/archive`; `GET /me/unread-counts`.
 - `GET /admin/outbox-events`, `POST /admin/outbox-events/{id}/retry` (view_audit_log).
-- Шаблоны почты: `GET /admin/email-templates`, `PUT /admin/email-templates`, `POST /admin/email-templates/test` (admin_access).
+- Чтение и запись `/admin/email-templates` и отправка пробы через `POST /admin/email-templates/test` требуют `manage_forum`.
 - Массовая рассылка (фаза 1 концепта): `POST /admin/mailing/audience/preview`, `GET|POST /admin/mailing/campaigns`, `PATCH /admin/mailing/campaigns/{id}`, `POST /admin/mailing/campaigns/{id}/launch|pause|resume|cancel`, `POST /admin/mailing/preview-email`, `POST /admin/mailing/test`, `GET|PATCH /admin/mailing/settings` — все под правом `manage_mass_mailing` (потолок admin/root, по умолчанию у admin и root, снимается с admin, ниже admin не выдаётся, включая кастомные роли). Аудитория разрешается сервером, жёсткие исключения (opt-out анонсов, banned, pending, soft-deleted, неподтверждённый email при включённом правиле, `email_undeliverable`) чекбоксами не перекрываются; preview не отдаёт email-адреса. Воркер: транзакционные события первыми, письма кампании добирают батч в пределах часового/суточного лимитов из `forum_settings`; opt-out и бан перепроверяются при отправке. Отписка: `GET|POST /mailing/unsubscribe?u=&t=` без логина, HMAC-токен от userId, заголовки `List-Unsubscribe` + `List-Unsubscribe-Post`. Настройка получателя — `settings.email_notifications.announcements` (по умолчанию включена).
 
 ### 3.13 Аналитика посещений и IP-контроль

@@ -394,20 +394,20 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// public, no auth — browsers fetch the manifest before anyone signs in.
 	group.GET("/manifest.webmanifest", getManifestHandler)
 	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
-	// Settings write: admin_access, except a toggles-only body
+	// Settings write: manage_forum, except a toggles-only body
 	// (enableEconomy/enableRewards) from a manage_economy holder —
 	// see requireGlobalSettingsWritePermission.
 	group.PATCH("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(requireGlobalSettingsWritePermission).BindFunc(enforceIdempotency)
 	group.PUT("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(requireGlobalSettingsWritePermission).BindFunc(enforceIdempotency)
-	// Design force (brief «Форс дизайна», §4). Admin-only, same permission
-	// as the settings write. No enforceIdempotency: the frontend calls it
+	// Design force (brief «Форс дизайна», §4). Requires manage_designs.
+	// No enforceIdempotency: the frontend calls it
 	// with a plain sendApi POST and no Idempotency-Key, and the operation
 	// is convergent by construction (enable-while-enabled is a no-op, so a
 	// retried request cannot bump the version or rewrite twice).
 	group.POST("/settings/design-force", updateDesignForceHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageDesigns))
 
 	// Admin secrets & integrations (MaxMind license key, Google OAuth2, SMTP, IP salt).
 	// Strictly gated on PermManageForum; values never appear in public GET /settings.
@@ -494,22 +494,22 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// image can never satisfy (same reasoning as /me/avatar). The write is a
 	// replace on a single-select FileField, so it is safe without the envelope.
 	group.PUT("/admin/settings/placeholder/{kind}", uploadIdentityPlaceholderHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageForum))
 	group.PUT("/admin/settings/favicon", uploadSettingsFaviconHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageForum))
 	group.PUT("/admin/settings/spinner", uploadSettingsSpinnerHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageForum))
 	group.PUT("/admin/settings/navbar-logo", uploadSettingsNavbarLogoHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageForum))
 	// Gate image upload (Sprint 4): multipart, like the favicon/spinner —
 	// no enforceIdempotency (see uploadGateImageHandler).
 	group.PUT("/admin/settings/gate-image", uploadGateImageHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageForum))
 	// PWA icon upload (migration 1780100001). No enforceIdempotency: the
 	// middleware buffers the body and caps it at 512 KB, which a multipart
 	// image can never satisfy (same reasoning as the favicon).
 	group.PUT("/admin/settings/pwa-icon/{kind}", uploadPWAIconHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess))
+		BindFunc(RequirePermission(auth.PermManageForum))
 
 	group.GET("/me", meHandler)
 	group.PUT("/me/settings", updateSettingsHandler)
@@ -921,9 +921,9 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/admin/outbox-events/{id}/retry", adminRetryOutboxEventHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
 
 	// Admin email template management (plan step 5).
-	group.GET("/admin/email-templates", getEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
-	group.PUT("/admin/email-templates", putEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
-	group.POST("/admin/email-templates/test", testEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	group.GET("/admin/email-templates", getEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermManageForum))
+	group.PUT("/admin/email-templates", putEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
+	group.POST("/admin/email-templates/test", testEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 
 	// Mass mailing (CONCEPT_MASS_MAILING.md phase 1). Every admin route
 	// is gated on the ceiling-bound manage_mass_mailing key; the

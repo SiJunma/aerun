@@ -16,7 +16,9 @@ package pocketbase
 // scanning left to right and never re-entering emitted markup.
 
 import (
+	"html"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -87,7 +89,7 @@ func findTermWindow(runes []rune, terms []string) (int, int) {
 		if idx := strings.Index(lower, strings.ToLower(term)); idx >= 0 {
 			// idx is a BYTE offset in the lowered string; convert to a
 			// rune offset by counting runes before it.
-			runeIdx := len([]rune(string(runes)[:idx]))
+			runeIdx := len([]rune(lower[:idx]))
 			if best == -1 || runeIdx < best {
 				best = runeIdx
 			}
@@ -131,7 +133,7 @@ func isWordBoundary(r rune) bool {
 // never re-enters emitted markup, so marks cannot nest.
 func highlightSearchTerms(text string, terms []string) string {
 	if len(terms) == 0 || text == "" {
-		return text
+		return html.EscapeString(text)
 	}
 	// Longest first so «магия огня» beats «магия» at the same position.
 	sorted := append([]string(nil), terms...)
@@ -142,49 +144,35 @@ func highlightSearchTerms(text string, terms []string) string {
 			}
 		}
 	}
-	lowerTerms := make([]string, len(sorted))
+	lowerTerms := make([][]rune, len(sorted))
 	for i, t := range sorted {
-		lowerTerms[i] = strings.ToLower(t)
+		lowerTerms[i] = []rune(strings.ToLower(t))
 	}
-	lower := strings.ToLower(text)
+	// Match before escaping. Case conversion may change the UTF-8 byte width.
+	raw, lower := []rune(text), []rune(strings.ToLower(text))
 	var sb strings.Builder
-	pos := 0 // byte offset into text/lower (both are valid UTF-8; case folding preserves byte length for Cyrillic/ASCII)
-	for pos < len(text) {
-		matched := ""
+	start := 0
+	for pos := 0; pos < len(raw); {
 		matchedLen := 0
-		for i, lt := range lowerTerms {
-			if lt == "" {
-				continue
-			}
-			if strings.HasPrefix(lower[pos:], lt) {
-				matched = text[pos : pos+len(lt)]
+		for _, lt := range lowerTerms {
+			if len(lt) > 0 && len(lt) <= len(lower)-pos && slices.Equal(lower[pos:pos+len(lt)], lt) {
 				matchedLen = len(lt)
-				_ = i
 				break
 			}
 		}
-		if matched == "" {
-			// Emit one rune and advance by its byte width.
-			_, size := decodeRuneInString(text[pos:])
-			sb.WriteString(text[pos : pos+size])
-			pos += size
+		if matchedLen == 0 {
+			pos++
 			continue
 		}
+		sb.WriteString(html.EscapeString(string(raw[start:pos])))
 		sb.WriteString(`<mark class="search-highlight">`)
-		sb.WriteString(matched)
+		sb.WriteString(html.EscapeString(string(raw[pos : pos+matchedLen])))
 		sb.WriteString(`</mark>`)
 		pos += matchedLen
+		start = pos
 	}
+	sb.WriteString(html.EscapeString(string(raw[start:])))
 	return sb.String()
-}
-
-// decodeRuneInString is strings.DecodeRuneInString behind a local name so
-// the highlight scan reads as one pass.
-func decodeRuneInString(s string) (rune, int) {
-	for _, r := range s {
-		return r, len(string(r))
-	}
-	return 0, 0
 }
 
 // generateSearchSnippet cuts the preview window out of ALREADY-SANITIZED

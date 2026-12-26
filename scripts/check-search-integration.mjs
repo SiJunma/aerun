@@ -31,6 +31,10 @@ must(topicPage.includes("searchParams.get('highlight')"), 'TopicPage must read t
 must(topicPage.includes('isSearchTarget'), 'TopicPage must pass the search-target flag to cards');
 
 const card = read('src/components/topic/TopicPostCard.jsx');
+const result = read('src/components/search/SearchPostCard.jsx');
+must(result.includes('__html: item.highlighted_title') && result.includes('{item.topic_title}') &&
+  !result.includes('item.highlighted_title || item.topic_title'),
+  'SearchPostCard must render the plain topic title as React text when no highlight is available');
 must(card.includes('topic-post--search-target'), 'TopicPostCard must apply the search-target class');
 must(card.includes('search-highlight'), 'TopicPostCard must mark query terms');
 

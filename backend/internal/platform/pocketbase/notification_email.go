@@ -24,14 +24,12 @@ package pocketbase
 // passes between enqueue and send.
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/messaging"
 )
@@ -129,62 +127,65 @@ func topicEmailURL(app core.App, topicID, postID string) string {
 	return base + "/topic/" + topicID + "?post=" + postID
 }
 
-// maybeEnqueueTopicReplyEmail queues the topic-reply email for one subscriber
-// — unless the subscriber turned topic-reply mail off or carries no address.
-// It runs inside the post's transaction: the mail is a consequence of the
-// reply, so a rollback must take the mail with it.
-func maybeEnqueueTopicReplyEmail(txApp core.App, recipientID, authorID, topicID, topicTitle, postID, content string) {
-	user, err := txApp.FindRecordById(usersCollectionName, recipientID)
-	if err != nil || user == nil {
-		return
+// Render against the recipient's current access both when queuing and
+// immediately before sending. The queued copy may be stale after an edit,
+// a role change or a move, and old events without IDs cannot be verified.
+func topicReplyMail(app core.App, recipientID, topicID, postID string) (MailPayload, string) {
+	if recipientID == "" || topicID == "" || postID == "" {
+		return MailPayload{}, "unparseable topic_reply event"
+	}
+	user, err := app.FindRecordById(usersCollectionName, recipientID)
+	if err != nil || user == nil || isUserDeleted(user) || strings.TrimSpace(user.Email()) == "" {
+		return MailPayload{}, "recipient gone"
 	}
 	if !topicReplyEmailEnabled(user) {
-		return
+		return MailPayload{}, "topic reply mail disabled"
 	}
-	toEmail := strings.TrimSpace(user.Email())
-	if toEmail == "" {
-		return
+	acc := accessForUser(app, user)
+	allowed, topic, err := canViewTopic(app, acc, topicID)
+	if err != nil || !allowed || !hiddenTopicGate(app, acc, recipientID, topic) {
+		return MailPayload{}, "topic unavailable"
 	}
-
-	tpl, ok := loadEmailTemplates(txApp)[emailTemplateTopicReply]
+	post, err := app.FindRecordById(postsCollectionName, postID)
+	if err != nil || post == nil || post.GetString("topic_id") != topicID ||
+		post.GetBool("is_draft") || !postVisibleTo(post, recipientID, acc) {
+		return MailPayload{}, "post unavailable"
+	}
+	tpl, ok := loadEmailTemplates(app)[emailTemplateTopicReply]
 	if !ok {
-		// The resolver guarantees the built-in default, so this only ever
-		// happens if the defaults themselves lose the key — better to skip
-		// one mail than to send an empty one.
-		return
+		return MailPayload{}, "topic reply template unavailable"
 	}
 
+	topicTitle := topic.GetString("title")
 	title := notificationTitle(emailTemplateTopicReply, topicTitle)
 	recipientNick := user.GetString("nickname")
-	authorNick := authorNickname(txApp, authorID)
-	if authorNick == "" && postID != "" {
-		if post, err := txApp.FindRecordById(postsCollectionName, postID); err == nil && post != nil {
-			if name := post.GetString(guestDisplayNameField); name != "" {
-				authorNick = name
-			} else if name := post.GetString("guest_nickname"); name != "" {
-				authorNick = name
-			}
-		}
-	}
-	snippet := postEmailSnippet(content)
-	topicURL := topicEmailURL(txApp, topicID, postID)
-
-	subject, bodyHTML := renderEmailFromTemplate(tpl, txApp.Settings().Meta.AppName, title, map[string]string{
+	authorNick := postAuthorNickname(app, post.GetString("author_id"), post)
+	snippet := postEmailSnippet(sanitizeContentForViewer(app, post, acc, recipientID))
+	topicURL := topicEmailURL(app, topicID, postID)
+	subject, bodyHTML := renderEmailFromTemplate(tpl, app.Settings().Meta.AppName, title, map[string]string{
 		phRecipientName: recipientNick,
 		phSenderName:    authorNick,
 		phTopicTitle:    topicTitle,
 		phSnippet:       snippet,
 		phTopicURL:      topicURL,
 	})
-
-	dedupeKey := messaging.MakeTopicReplyDedupeKey(postID, recipientID)
-	_ = enqueueOutboxEvent(txApp, dedupeKey, "email:topic_reply", MailPayload{
+	return MailPayload{
 		RecipientID: recipientID,
-		ToEmail:     toEmail,
+		TopicID:     topicID,
+		PostID:      postID,
+		ToEmail:     strings.TrimSpace(user.Email()),
 		Subject:     subject,
 		BodyText:    topicReplyEmailText(recipientNick, authorNick, topicTitle, snippet, topicURL),
 		BodyHTML:    bodyHTML,
-	})
+	}, ""
+}
+
+func maybeEnqueueTopicReplyEmail(txApp core.App, recipientID, topicID, postID string) {
+	payload, reason := topicReplyMail(txApp, recipientID, topicID, postID)
+	if reason == "" {
+		key := messaging.MakeTopicReplyDedupeKey(postID, recipientID)
+		_ = enqueueOutboxEvent(txApp, key, "email:topic_reply", payload)
+	}
 }
 
 // topicReplyEmailText is the plain-text alternative paired with the HTML
@@ -207,35 +208,4 @@ func topicReplyEmailText(recipientNick, authorNick, topicTitle, snippet, topicUR
 		"Hello %s,\n\n%s has posted a new reply in %q:\n\n%s\n\nView the discussion: %s",
 		recipientNick, authorNick, topicTitle, snippet, topicURL,
 	)
-}
-
-// topicReplyEmailSkipReason re-checks the subscriber's toggle at dispatch
-// time, mirroring dmEmailSkipReason: the worker must not mail a member who
-// switched topic replies off while the event sat in the queue.
-func topicReplyEmailSkipReason(app core.App, rec *core.Record) string {
-	var payload MailPayload
-	raw := rec.Get("payload")
-	if raw != nil {
-		switch p := raw.(type) {
-		case types.JSONRaw:
-			_ = json.Unmarshal([]byte(p), &payload)
-		case string:
-			_ = json.Unmarshal([]byte(p), &payload)
-		default:
-			data, _ := json.Marshal(p)
-			_ = json.Unmarshal(data, &payload)
-		}
-	}
-	if payload.RecipientID == "" {
-		return "unparseable topic_reply event"
-	}
-
-	user, err := app.FindRecordById(usersCollectionName, payload.RecipientID)
-	if err != nil || user == nil {
-		return "recipient gone"
-	}
-	if !topicReplyEmailEnabled(user) {
-		return "topic reply mail disabled"
-	}
-	return ""
 }

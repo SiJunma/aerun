@@ -14,7 +14,7 @@ package pocketbase
 //   POST /test — sends a test email to the requesting admin's own address
 //          (not arbitrary recipients, preventing spam-relay misuse).
 //
-// All three are gated on PermAdminAccess and use enforceIdempotency for the
+// All three are gated on PermManageForum and use enforceIdempotency for the
 // mutating paths.
 
 import (

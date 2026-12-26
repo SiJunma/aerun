@@ -15,9 +15,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +27,88 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
+
+type pushTestTransport func(*http.Request) int
+
+func (f pushTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	return &http.Response{StatusCode: f(req), Body: http.NoBody, Request: req}, nil
+}
+
+func mockPushService(t *testing.T, transport pushTestTransport) {
+	t.Helper()
+	original := pushHTTPClient
+	t.Cleanup(func() { pushHTTPClient = original })
+	pushHTTPClient = &http.Client{Transport: transport}
+}
+
+func TestPushDestinationPolicy(t *testing.T) {
+	for _, host := range []string{"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com", "wns2.notify.windows.com"} {
+		if !validPushEndpoint("https://" + host + "/test") {
+			t.Errorf("rejected provider %s", host)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:443", "10.1.2.3:443", "169.254.1.2:443", "[::1]:443", "[fc00::1]:443", "[::ffff:192.168.0.1]:443", "100.64.0.1:443"} {
+		if checkPushAddress("tcp", addr, nil) == nil {
+			t.Errorf("allowed non-public address %s", addr)
+		}
+	}
+	if checkPushAddress("tcp", "8.8.8.8:443", nil) != nil || pushHTTPClient.Timeout <= 0 ||
+		pushHTTPClient.CheckRedirect == nil || pushHTTPClient.CheckRedirect(nil, nil) != http.ErrUseLastResponse {
+		t.Error("push transport must allow public HTTPS, bound time and refuse redirects")
+	}
+}
+
+func TestPushSubscriptionPolicy(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	token := seedIdentityFixtures(t, app)["player"]
+	enablePushInSettings(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	seq := 0
+	subscribe := func(endpoint string, want int) {
+		t.Helper()
+		seq++
+		body := fmt.Sprintf(`{"endpoint":%q,"p256dhKey":"AAAA","authKey":"BBBB"}`, endpoint)
+		status, _ := doJSON(t, ts.URL, http.MethodPost, "/api/aerun/me/push/subscribe", token, fmt.Sprint("push-subscribe-", seq), body)
+		if status != want {
+			t.Errorf("subscribe %q: got %d, want %d", endpoint, status, want)
+		}
+	}
+	for _, endpoint := range []string{
+		"https://example.org/push", "http://fcm.googleapis.com/send/1", "https://fcm.googleapis.com.example.org/send/1",
+		"https://fcm.googleapis.com:8443/send/1", "https://user@fcm.googleapis.com/send/1",
+	} {
+		subscribe(endpoint, http.StatusBadRequest)
+	}
+	const base = "https://fcm.googleapis.com/fcm/send/"
+	for i := 0; i < 10; i++ {
+		subscribe(fmt.Sprint(base, i), http.StatusOK)
+	}
+	subscribe(base+"0", http.StatusOK)
+	subscribe(base+"extra", http.StatusTooManyRequests)
+}
+
+func TestPushTestPerUserLimit(t *testing.T) {
+	pushTestLimiter.reset()
+	defer pushTestLimiter.reset()
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	for i, user := range []string{"spectator", "spectator", "spectator", "spectator", "moderator"} {
+		want := http.StatusOK
+		if i == 3 {
+			want = http.StatusTooManyRequests
+		}
+		if status, _ := doJSON(t, ts.URL, http.MethodPost, "/api/aerun/me/push/test", tokens[user], "", "{}"); status != want {
+			t.Errorf("test %d: got %d, want %d", i, status, want)
+		}
+	}
+}
 
 // enablePushInSettings turns the forum-level push switch on for a fresh test
 // app, mirroring what ensureVAPIDKeys does on first boot in production.
@@ -443,6 +525,8 @@ func TestPushEnqueueUnfocusedSetting(t *testing.T) {
 // attempt lands in `failed` — which is exactly the evidence the send was
 // attempted rather than swallowed by the gate.
 func TestPushTestEndpoint(t *testing.T) {
+	pushTestLimiter.reset()
+	defer pushTestLimiter.reset()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 
@@ -529,6 +613,8 @@ func TestPushTestEndpoint(t *testing.T) {
 // its subscription is gone. The fake push service answers 410, and the
 // subscription carries a real EC key pair so the send actually reaches it.
 func TestPushTestEndpointReportsDeadSubscription(t *testing.T) {
+	pushTestLimiter.reset()
+	defer pushTestLimiter.reset()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 
@@ -550,10 +636,7 @@ func TestPushTestEndpointReportsDeadSubscription(t *testing.T) {
 		t.Fatalf("failed to store VAPID keys: %v", err)
 	}
 
-	pushServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusGone)
-	}))
-	defer pushServer.Close()
+	mockPushService(t, func(*http.Request) int { return http.StatusGone })
 
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -572,7 +655,7 @@ func TestPushTestEndpointReportsDeadSubscription(t *testing.T) {
 	}
 	sub := core.NewRecord(col)
 	sub.Set("user_id", fixPlayerID)
-	sub.Set("endpoint", pushServer.URL)
+	sub.Set("endpoint", "https://fcm.googleapis.com/fcm/send/dead")
 	sub.Set("p256dh", p256dh)
 	sub.Set("auth_key", auth)
 	sub.Set("user_agent", "test")
@@ -658,12 +741,11 @@ func TestPushBodyFitsAutopushLimit(t *testing.T) {
 	auth := base64.RawURLEncoding.EncodeToString(authBytes)
 
 	var gotSize int
-	capture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mockPushService(t, func(r *http.Request) int {
 		b, _ := io.ReadAll(r.Body)
 		gotSize = len(b)
-		w.WriteHeader(http.StatusCreated)
-	}))
-	defer capture.Close()
+		return http.StatusCreated
+	})
 
 	col, err := app.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
 	if err != nil {
@@ -671,7 +753,7 @@ func TestPushBodyFitsAutopushLimit(t *testing.T) {
 	}
 	sub := core.NewRecord(col)
 	sub.Set("user_id", fixPlayerID)
-	sub.Set("endpoint", capture.URL)
+	sub.Set("endpoint", "https://updates.push.services.mozilla.com/wpush/test")
 	sub.Set("p256dh", p256dh)
 	sub.Set("auth_key", auth)
 	sub.Set("user_agent", "test")
@@ -687,5 +769,10 @@ func TestPushBodyFitsAutopushLimit(t *testing.T) {
 	}
 	if gotSize > 4028 {
 		t.Fatalf("push body = %d bytes, want <= 4028 (autopush cap)", gotSize)
+	}
+	gotSize = 0
+	sub.Set("endpoint", "https://example.org/legacy")
+	if err := sendPushToSubscription(app, sub, "test", "test", "/", 0); err == nil || gotSize != 0 {
+		t.Error("stored endpoint must be checked before delivery")
 	}
 }

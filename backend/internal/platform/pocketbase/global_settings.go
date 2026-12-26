@@ -167,9 +167,9 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		// link, the config drives the admin configurator. Both are
 		// presentation, not secrets. forumTimezone is the general
 		// range/timer timezone every surface may display as a hint.
-		"enableTopPage":           settings.EnableTopPage,
-		"topPageConfig":           normalizeTopPageConfig(settings.TopPageConfig),
-		"forumTimezone":           settings.ForumTimezone,
+		"enableTopPage": settings.EnableTopPage,
+		"topPageConfig": normalizeTopPageConfig(settings.TopPageConfig),
+		"forumTimezone": settings.ForumTimezone,
 		// The currency descriptor every balance surface renders from
 		// (names/icons/toggles, economy phase 1). Public on purpose: the
 		// names and toggles are the forum's own presentation, and the
@@ -244,17 +244,17 @@ func getGlobalSettingsHandler(e *core.RequestEvent) error {
 // the AERUN_MAIL_SENDER_NAME override: an explicit env value wins over the
 // forum name, exactly as in mailSenderName at boot.
 // requireGlobalSettingsWritePermission gates PATCH|PUT /admin/settings.
-// The general write needs admin_access, with ONE narrow exception: the
+// The general write needs manage_forum, with ONE narrow exception: the
 // gamification master toggles live in their admin section headers, and
 // the manage key (manage_economy) is the configuration right for the
 // whole gamification group, toggles included. A body carrying ONLY
 // enableEconomy, enableRewards and/or enableAchievements is accepted from a
 // manage_economy holder; any other field — alone or mixed in — still
-// needs admin_access. The body is buffered and restored for the
+// needs manage_forum. The body is buffered and restored for the
 // idempotency middleware and the handler behind this gate.
 func requireGlobalSettingsWritePermission(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if auth.Has(acc.Permissions, auth.PermAdminAccess) {
+	if auth.Has(acc.Permissions, auth.PermManageForum) {
 		return e.Next()
 	}
 	if auth.Has(acc.Permissions, auth.PermManageEconomy) {
@@ -313,9 +313,9 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			EnableAchievements      *bool           `json:"enableAchievements"`
 			EnablePostPremoderation *bool           `json:"enablePostPremoderation"`
 			EnableBlacklist         *bool           `json:"enableBlacklist"`
-		EnableTopPage           *bool           `json:"enableTopPage"`
-		TopPageConfig           *topPageConfig  `json:"topPageConfig"`
-		ForumTimezone           *string         `json:"forumTimezone"`
+			EnableTopPage           *bool           `json:"enableTopPage"`
+			TopPageConfig           *topPageConfig  `json:"topPageConfig"`
+			ForumTimezone           *string         `json:"forumTimezone"`
 			ShowEditedNote          *bool           `json:"showEditedNote"`
 			AllowGifAvatars         *bool           `json:"allowGifAvatars"`
 			AllowGifInPosts         *bool           `json:"allowGifInPosts"`
@@ -344,14 +344,14 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		}
 
 		if body.TopPageConfig != nil {
-		if err := validateTopPageConfig(*body.TopPageConfig); err != nil {
-			return err
+			if err := validateTopPageConfig(*body.TopPageConfig); err != nil {
+				return err
+			}
 		}
-	}
-	if tz := body.ForumTimezone; tz != nil && !validIANATimezone(strings.TrimSpace(*tz)) {
-		return validationError("forumTimezone must be a valid IANA timezone")
-	}
-	if style := body.ReputationStyle; style != nil && *style != "both" && *style != "positive_only" {
+		if tz := body.ForumTimezone; tz != nil && !validIANATimezone(strings.TrimSpace(*tz)) {
+			return validationError("forumTimezone must be a valid IANA timezone")
+		}
+		if style := body.ReputationStyle; style != nil && *style != "both" && *style != "positive_only" {
 			return validationError("reputationStyle must be \"both\" or \"positive_only\"")
 		}
 		if n := body.MaxCharsPerPost; n != nil && (*n < 0 || *n > 1_000_000) {
@@ -526,21 +526,21 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 				set("enableBlacklist", func() { record.Set("enable_blacklist", v) })
 			}
 			if body.EnableTopPage != nil {
-			v := *body.EnableTopPage
-			set("enableTopPage", func() { record.Set("enable_top_page", v) })
-		}
-		if body.TopPageConfig != nil {
-			raw, _ := json.Marshal(*body.TopPageConfig)
-			v := normalizeTopPageConfig(string(raw))
-			set("topPageConfig", func() {
-				record.Set("top_page_config", map[string]any{"order": v.Order, "disabled": v.Disabled})
-			})
-		}
-		if body.ForumTimezone != nil {
-			v := strings.TrimSpace(*body.ForumTimezone)
-			set("forumTimezone", func() { record.Set("forum_timezone", v) })
-		}
-		if body.ShowEditedNote != nil {
+				v := *body.EnableTopPage
+				set("enableTopPage", func() { record.Set("enable_top_page", v) })
+			}
+			if body.TopPageConfig != nil {
+				raw, _ := json.Marshal(*body.TopPageConfig)
+				v := normalizeTopPageConfig(string(raw))
+				set("topPageConfig", func() {
+					record.Set("top_page_config", map[string]any{"order": v.Order, "disabled": v.Disabled})
+				})
+			}
+			if body.ForumTimezone != nil {
+				v := strings.TrimSpace(*body.ForumTimezone)
+				set("forumTimezone", func() { record.Set("forum_timezone", v) })
+			}
+			if body.ShowEditedNote != nil {
 				v := *body.ShowEditedNote
 				set("showEditedNote", func() { record.Set("show_edited_note", v) })
 			}

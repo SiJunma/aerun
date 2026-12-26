@@ -105,7 +105,7 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 		// template (see notification_email.go). Quotes and mentions stay
 		// in-app only until their own mail types are designed.
 		if notifType == "topic_reply" && firstUnreadReply {
-			maybeEnqueueTopicReplyEmail(txApp, recipientID, actorID, topicID, topicTitle, post.Id, content)
+			maybeEnqueueTopicReplyEmail(txApp, recipientID, topicID, post.Id)
 		}
 	}
 

@@ -756,27 +756,15 @@ const AdminPage = () => {
     }
   }, [hasPermission]);
 
-  // Whether the role DEFINITION may be edited from this panel.
-  //
-  // The server's rule is the permission and nothing else: PATCH/POST/DELETE
-  // /roles are bound to RequirePermission(PermManageRoles) (run.go) and the
-  // handlers add no rank check of their own. A role definition is DATA the
-  // admin owns — a system role is edited exactly like a custom one, since it is
-  // the template every custom role is built from, and freezing it would freeze
-  // everything built on it.
-  //
-  // This used to compare the viewer's rank against the target's, which had no
-  // server counterpart and read two fields that do not exist: `user.role_id`
-  // (the auth snapshot carries no role) and `role.level` (the registry
-  // publishes `rank`). So the viewer's level was always 0, every comparison
-  // came out false, and an admin could not edit ANY role — while the server
-  // accepted those writes the whole time.
-  const canEditRole = useCallback((_targetRole) => {
+  // Match the server's rank check against the current registry.
+  const canEditRole = useCallback((targetRole) => {
     if (!hasPermission(PERMISSIONS.MANAGE_ROLES)) return false;
-    // The chief-admin role's own row is not in this table at all (it is
-    // filtered out above), so nothing here reaches the office itself.
-    return true;
-  }, [hasPermission]);
+    if (isSelfRoot) return true;
+    if (targetRole.is_system && myRoleId !== ADMIN_ROLE_ID) return false;
+    const myRank = rankOfRole(myRoleId, roles);
+    const targetRank = rankOfRole(targetRole.id, roles);
+    return targetRole.id !== CHIEF_ADMIN_ID && myRank !== null && targetRank !== null && targetRank < myRank;
+  }, [hasPermission, isSelfRoot, myRoleId, roles]);
 
   // ── Role-change authority (the client mirror of the server) ────────────────
   //
@@ -813,7 +801,7 @@ const AdminPage = () => {
   const assignableRoles = roles.filter((r) => {
     if (r.id === CHIEF_ADMIN_ID) return false;
     if (r.id === ADMIN_ROLE_ID && !isRootActor) return false;
-    return true;
+    return isRootActor || canChangeRoleOf(r.id);
   });
 
   // ── Bulk actions ────────────────────────────────────────────────────────

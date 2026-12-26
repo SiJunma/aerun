@@ -25,8 +25,7 @@ package pocketbase
 // The route carries NO enforceIdempotency: the frontend calls it with a
 // plain sendApi POST and no Idempotency-Key, and the operation is
 // convergent by construction (see above), so a retried request cannot
-// apply the change twice. Admin-only, same permission as the generic
-// settings write (PermAdminAccess).
+// apply the change twice. Requires PermManageDesigns.
 
 import (
 	"net/http"

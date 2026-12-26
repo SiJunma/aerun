@@ -19,6 +19,9 @@ import (
 )
 
 const pushSubscriptionsCollectionName = "push_subscriptions"
+const maxPushSubscriptions = 10
+
+var pushTestLimiter = newGuestThrottle(3, time.Minute)
 
 // pushSubscriptionForm is the payload for subscribing a device to push.
 type pushSubscriptionForm struct {
@@ -213,33 +216,41 @@ func subscribePushHandler(e *core.RequestEvent) error {
 		return validationError("endpoint, p256dhKey and authKey are required")
 	}
 
-	_, err := e.App.FindFirstRecordByFilter(
-		pushSubscriptionsCollectionName,
-		"endpoint = {:endpoint} && user_id = {:user}",
-		dbx.Params{"endpoint": form.Endpoint, "user": e.Auth.Id},
-	)
-	if err == nil {
-		// Already subscribed — idempotent
-		return e.JSON(http.StatusOK, map[string]any{
-			"subscribed": true,
-			"request_id": requestIDFrom(e),
-		})
+	if !validPushEndpoint(form.Endpoint) {
+		return validationError("invalid push service endpoint")
 	}
-
-	col, err := e.App.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
+	// Count and insert in one transaction. A repeated registration still
+	// succeeds when all the device slots are taken.
+	err := e.App.RunInTransaction(func(tx core.App) error {
+		subs, err := tx.FindAllRecords(pushSubscriptionsCollectionName, dbx.HashExp{"user_id": e.Auth.Id})
+		if err != nil {
+			return internalError("failed to load push subscriptions", err)
+		}
+		for _, sub := range subs {
+			if sub.GetString("endpoint") == form.Endpoint {
+				return nil
+			}
+		}
+		if len(subs) >= maxPushSubscriptions {
+			return rateLimitedError("push subscription limit reached")
+		}
+		col, err := tx.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
+		if err != nil {
+			return internalError("push_subscriptions collection unavailable", err)
+		}
+		record := core.NewRecord(col)
+		record.Set("user_id", e.Auth.Id)
+		record.Set("endpoint", form.Endpoint)
+		record.Set("p256dh", form.P256DHKey)
+		record.Set("auth_key", form.AuthKey)
+		record.Set("user_agent", form.UserAgent)
+		if err := tx.Save(record); err != nil {
+			return internalError("failed to save push subscription", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return internalError("push_subscriptions collection unavailable", err)
-	}
-
-	record := core.NewRecord(col)
-	record.Set("user_id", e.Auth.Id)
-	record.Set("endpoint", form.Endpoint)
-	record.Set("p256dh", form.P256DHKey)
-	record.Set("auth_key", form.AuthKey)
-	record.Set("user_agent", form.UserAgent)
-
-	if err := e.App.Save(record); err != nil {
-		return internalError("failed to save push subscription", err)
+		return err
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
@@ -372,6 +383,10 @@ func testPushHandler(e *core.RequestEvent) error {
 		return forbiddenError("push notifications are disabled on this forum")
 	}
 
+	if !pushTestLimiter.allow(e.Auth.Id, time.Now()) {
+		return rateLimitedError("too many test pushes")
+	}
+
 	var form struct {
 		Title string `json:"title"`
 		Body  string `json:"body"`
@@ -392,7 +407,7 @@ func testPushHandler(e *core.RequestEvent) error {
 		pushSubscriptionsCollectionName,
 		"user_id = {:user}",
 		"created",
-		100, 0,
+		maxPushSubscriptions, 0,
 		dbx.Params{"user": e.Auth.Id},
 	)
 	if err != nil {
@@ -406,12 +421,12 @@ func testPushHandler(e *core.RequestEvent) error {
 	for _, sub := range subscriptions {
 		if err := sendPushToSubscription(e.App, sub, title, body, "/notifications", 0); err != nil {
 			failed++
-			lastErr = err.Error()
+			lastErr = "push delivery failed"
 			e.App.Logger().Warn("test push failed", "error", err, "subscription_id", sub.Id)
 			results = append(results, map[string]any{
 				"id":    sub.Id,
 				"sent":  false,
-				"error": err.Error(),
+				"error": lastErr,
 			})
 			continue
 		}
@@ -588,6 +603,9 @@ func maybeEnqueuePushNotification(txApp core.App, recipientID string, eventType 
 const pushRecordSize = 4000
 
 func sendPushToSubscription(app core.App, rec *core.Record, title, body, url string, badgeCount int) error {
+	if !validPushEndpoint(rec.GetString("endpoint")) {
+		return fmt.Errorf("invalid push service endpoint")
+	}
 	keys, err := getVAPIDKeys(app)
 	if err != nil {
 		return err
@@ -619,6 +637,7 @@ func sendPushToSubscription(app core.App, rec *core.Record, title, body, url str
 	}
 
 	options := &webpush.Options{
+		HTTPClient:      pushHTTPClient,
 		Subscriber:      deriveVAPIDSubject(app),
 		VAPIDPublicKey:  keys.PublicKey,
 		VAPIDPrivateKey: keys.PrivateKey,

@@ -175,6 +175,39 @@ func validateMassMailingCeiling(perms []string, rank int) error {
 	return nil
 }
 
+// The old rank controls who may edit or remove a role. A submitted lower
+// rank cannot be used to authorize the same request.
+func checkManagedRoleRank(app core.App, acc AccessContext, rec *core.Record) error {
+	if acc.Role == auth.RoleRoot {
+		return nil
+	}
+	role := auth.Role(rec.GetString("role_id"))
+	if (rec.GetBool("is_system") || isReservedRoleID(string(role))) && acc.Role != auth.RoleAdmin {
+		return forbiddenError("only administrators may edit system roles")
+	}
+	rank := rankFor(app, role)
+	if role == auth.RoleRoot || rank <= 0 || rank >= rankFor(app, acc.Role) {
+		return forbiddenError("you can only manage roles ranked strictly below yours")
+	}
+	return nil
+}
+
+// A rename or permission removal does not grant the remaining keys.
+func checkRoleGrant(app core.App, acc AccessContext, rank int, permissions, previous []string) error {
+	if acc.Role == auth.RoleRoot {
+		return nil
+	}
+	if rank <= 0 || rank >= rankFor(app, acc.Role) {
+		return forbiddenError("you can only grant a rank strictly below yours")
+	}
+	for _, key := range permissions {
+		if !slices.Contains(previous, key) && !auth.Has(acc.Permissions, auth.Permission(key)) {
+			return forbiddenError("you cannot grant a permission you do not hold")
+		}
+	}
+	return nil
+}
+
 func createRoleHandler(e *core.RequestEvent) error {
 	claim, err := claimFrom(e)
 	if err != nil {
@@ -233,15 +266,16 @@ func createRoleHandler(e *core.RequestEvent) error {
 		return validationError("role_id '" + roleID + "' is reserved by the compiled role matrix")
 	}
 
-	baseRoleID := strings.TrimSpace(form.BaseRoleID)
-	// Same rule as on update: the base must exist, or the delete-revert path
-	// would later move every holder onto a role that is not there.
-	if err := validateBaseRole(e.App, baseRoleID); err != nil {
-		return err
-	}
-	form.BaseRoleID = baseRoleID
+	form.BaseRoleID = strings.TrimSpace(form.BaseRoleID)
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		acc := AccessFrom(e)
+		if err := checkRoleGrant(txApp, acc, rank, perms, nil); err != nil {
+			return 0, nil, err
+		}
+		if err := checkAssignableRole(txApp, acc, form.BaseRoleID); err != nil {
+			return 0, nil, err
+		}
 		col, err := txApp.FindCollectionByNameOrId(rolesCollectionName)
 		if err != nil {
 			return 0, nil, internalError("roles collection unavailable", err)
@@ -327,19 +361,12 @@ func updateRoleHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 
-		// Roles are data the admin owns: a system role is edited exactly like a
-		// custom one, which is what makes it usable as a live template for the
-		// "create a role based on this" flow. (Previously this returned 403 and
-		// cited import-roles as the reason. That import is a one-shot CLI an
-		// operator runs deliberately — it is NOT on the server start path — so
-		// the argument for immutability never actually held, and the cost was
-		// real: the whole registry could not be reshaped from the admin panel.)
-		//
-		// Two identity fields stay locked regardless, because they are not
-		// presentation. `role_id` is the key users.role and categories
-		// .allowed_roles point at, and `is_system` decides whether the row is
-		// deletable and whether the role may serve as a base. Neither is in the
-		// payload below, so a caller cannot flip them by sending extra keys.
+		acc := AccessFrom(e)
+		if err := checkManagedRoleRank(txApp, acc, rec); err != nil {
+			return 0, nil, err
+		}
+		oldPermissions := rec.GetStringSlice("permissions")
+		// role_id and is_system remain immutable.
 
 		if nameRaw, ok := form["name"]; ok {
 			name, ok := nameRaw.(string)
@@ -382,7 +409,7 @@ func updateRoleHandler(e *core.RequestEvent) error {
 				if base == rec.GetString("role_id") {
 					return 0, nil, validationError("a role cannot be its own base role")
 				}
-				if err := validateBaseRole(txApp, base); err != nil {
+				if err := checkAssignableRole(txApp, acc, base); err != nil {
 					return 0, nil, err
 				}
 				rec.Set("base_role_id", base)
@@ -417,6 +444,9 @@ func updateRoleHandler(e *core.RequestEvent) error {
 			}
 		}
 
+		if err := checkRoleGrant(txApp, acc, rec.GetInt("rank"), rec.GetStringSlice("permissions"), oldPermissions); err != nil {
+			return 0, nil, err
+		}
 		// The ceiling is checked on the EFFECTIVE pair: lowering the rank
 		// of a role that holds manage_mass_mailing is refused exactly
 		// like granting the key to a low-ranked role.
@@ -459,6 +489,10 @@ func deleteRoleHandler(e *core.RequestEvent) error {
 		if rec.GetBool("is_system") {
 			return 0, nil, forbiddenError("system roles cannot be deleted")
 		}
+		acc := AccessFrom(e)
+		if err := checkManagedRoleRank(txApp, acc, rec); err != nil {
+			return 0, nil, err
+		}
 
 		roleID := rec.GetString("role_id")
 
@@ -488,6 +522,12 @@ func deleteRoleHandler(e *core.RequestEvent) error {
 				"this role is assigned to " + fmt.Sprint(len(holders)) +
 					" account(s) and has no base role to fall back to; " +
 					"set a base role or move them to another role first")
+		}
+
+		if len(holders) > 0 {
+			if err := checkAssignableRole(txApp, acc, baseRoleID); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		// Category visibility lists get the same treatment as topics and
@@ -696,7 +736,7 @@ func stripRoleFromCategoryPermissions(app core.App, roleID string) (int, error) 
 	return updated, nil
 }
 
-// validateBaseRole checks that a base role id names a real, non-deleted role.
+// checkAssignableRole checks an explicit grant or a deletion fallback.
 //
 // An empty base is legal and means "this role stands on its own"; callers that
 // require a base (the delete fallback) check for that separately.
@@ -705,9 +745,15 @@ func stripRoleFromCategoryPermissions(app core.App, roleID string) (int, error) 
 // `permissions` directly and never walks base_role_id, so a dangling base
 // grants nothing today but silently breaks the delete-revert target later.
 // Requiring it to exist keeps the stored value usable as a real pointer.
-func validateBaseRole(app core.App, base string) error {
+func checkAssignableRole(app core.App, acc AccessContext, base string) error {
 	if base == "" {
 		return nil
+	}
+	if auth.Role(base) == auth.RoleRoot {
+		return forbiddenError("the chief admin role can only be transferred")
+	}
+	if auth.Role(base) == auth.RoleAdmin && acc.Role != auth.RoleRoot {
+		return forbiddenError("only the chief admin may appoint an administrator")
 	}
 	col, err := app.FindCollectionByNameOrId(rolesCollectionName)
 	if err != nil {
@@ -717,7 +763,7 @@ func validateBaseRole(app core.App, base string) error {
 	if err != nil || rec == nil {
 		return validationError("base role '" + base + "' does not exist")
 	}
-	return nil
+	return checkRoleGrant(app, acc, rankFor(app, auth.Role(base)), rec.GetStringSlice("permissions"), nil)
 }
 
 // isReservedRoleID reports whether an id belongs to the compiled role matrix.
