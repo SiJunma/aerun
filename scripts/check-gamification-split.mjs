@@ -136,14 +136,15 @@ must(rulesSection.includes('enable_automation'),
 must(shopSection.includes('shop_requires_economy'),
   'shop section must state that the shop requires the economy');
 const adminPage = read('src/pages/AdminPage.jsx');
-must(!adminPage.includes('economy-switch'),
-  'advanced settings must not duplicate the economy switch');
+must(adminPage.includes('economy-system-switch') && adminPage.includes('rewards-system-switch')
+  && adminPage.includes('achievements-system-switch'),
+  'forum Settings -> Features carries one toggle per gamification system');
 must(adminPage.includes('tab=gamification-economy') && adminPage.includes('tab=gamification-rewards'),
   'advanced settings must link to both gamification sections');
 const featureKeys = adminPage.match(/FEATURE_SETTINGS_KEYS = \[([\s\S]*?)\]/)?.[1] || '';
-must(!featureKeys.includes('enableEconomy') && !featureKeys.includes('enableRewards')
-  && !featureKeys.includes('enableAchievements'),
-  'feature-settings save must not write the gamification toggles');
+must(featureKeys.includes('enableEconomy') && featureKeys.includes('enableRewards')
+  && featureKeys.includes('enableAchievements'),
+  'feature-settings save writes the gamification toggles it renders');
 
 // --- Profile navigation: inventory is rewards, balance is economy ---
 const ownerItems = OWNER_PROFILE_NAV_GROUPS.flatMap((g) => g.children);

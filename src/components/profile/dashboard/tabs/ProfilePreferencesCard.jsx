@@ -26,6 +26,28 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
 
   const isDirty = isDirtyForKeys(PREFERENCES_TAB_KEYS);
   const customDesigns = designs.filter((d) => d.isActive && d.showInList);
+  // The CURRENT theme always renders, even when it has since been taken
+  // out of the selection list (or deactivated): CustomSelect shows a
+  // blank for a value absent from its options, which reads as "no theme
+  // chosen" while the design is in fact applied. The unlisted current
+  // design rides along as one extra, labelled option; picking anything
+  // else replaces it, and it is not offered to anyone it is not already
+  // applied to.
+  const currentTheme = accountFormData.theme;
+  const builtinThemeKeys = ['light', 'dark', 'neutral']
+    .filter((key) => builtinThemeVisible(key) || key === currentTheme);
+  const currentCustomDesign = designs.find(
+    (d) => d.id === currentTheme && !customDesigns.some((listed) => listed.id === d.id),
+  );
+  const customDesignOptions = [
+    ...customDesigns.map((d) => ({ value: d.id, label: d.name })),
+    ...(currentCustomDesign
+      ? [{
+        value: currentCustomDesign.id,
+        label: `${currentCustomDesign.name} (${t('profile.theme_not_listed')})`,
+      }]
+      : []),
+  ];
   // Theme-choice master toggle: OFF removes the picker entirely — the
   // member simply sees the admin-set default design (the resolver ignores
   // any saved theme while choice is off, so showing a select would only
@@ -72,19 +94,18 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
                 value={accountFormData.theme}
                 onChange={(val) => updateField('theme', val)}
                 options={[
-                  ...(['light', 'dark', 'neutral'].filter(builtinThemeVisible).map((key) => ({
+                  ...builtinThemeKeys.map((key) => ({
                     value: key,
-                    label: builtinThemeLabel(key),
-                  }))),
-                  ...(customDesigns.length > 0
+                    label: builtinThemeVisible(key)
+                      ? builtinThemeLabel(key)
+                      : `${builtinThemeLabel(key)} (${t('profile.theme_not_listed')})`,
+                  })),
+                  ...(customDesignOptions.length > 0
                     ? [{
                       group: true,
                       label: t('profile.custom_designs'),
-                      options: customDesigns.map((d) => ({
-                        value: d.id,
-                        label: d.name,
-                      }))}
-                    ]
+                      options: customDesignOptions,
+                    }]
                     : []),
                 ]}
                 ariaLabel={t('profile.theme')}

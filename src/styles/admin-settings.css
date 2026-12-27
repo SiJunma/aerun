@@ -2102,3 +2102,11 @@
 .admin-tab-actions__body {
   gap: 0.75rem;
 }
+
+/* Gamification master toggles in forum Settings → Features: switch on
+   the left, the configure door to its section on the right. */
+.admin-gamification-toggle-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

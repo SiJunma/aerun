@@ -27,7 +27,6 @@ import TopsPage from './pages/TopsPage';
 import NewRepliesPage from './pages/NewRepliesPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import DraftsPage from './pages/DraftsPage';
-import BlacklistPage from './pages/BlacklistPage';
 import ShopPage from './pages/ShopPage';
 import SearchPage from './pages/SearchPage';
 import MessagesPage from './pages/MessagesPage';
@@ -227,7 +226,9 @@ const App = () => {
             the hub is part of the forum, not the sandbox shell. */}
         <Route path="/themes" element={<ProtectedRoute><Layout><ThemesPage /></Layout></ProtectedRoute>} />
         <Route path="/drafts" element={<ProtectedRoute><Layout><DraftsPage /></Layout></ProtectedRoute>} />
-        <Route path="/blacklist" element={<ProtectedRoute><Layout><BlacklistPage /></Layout></ProtectedRoute>} />
+        {/* The filters moved into the profile Display tab; the old
+            standalone route stays as a redirect for bookmarks. */}
+        <Route path="/blacklist" element={<ProtectedRoute><Navigate to="/profile/me?mode=edit&tab=preferences" replace /></ProtectedRoute>} />
         {/* Economy shop (§6): readable by anyone while the shop
             sub-toggle is on; purchases require an account (the server
             refuses guests — §11). */}

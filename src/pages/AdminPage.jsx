@@ -11,6 +11,7 @@ import { subscribeToAllCategories, addCategory, updateCategory, deleteCategory, 
 import { toMembersRow, withLegacyDates } from '../api/auth-resources';
 import { resolveAvatarUrl } from '../api/avatars';
 import { identityAvatar } from '../utils/identity';
+import { timeZoneOptions } from '../utils/timezones';
 import { getAuditLogs } from '../api/audit';
 import { subscribeToDesigns, subscribeToDefaultDesigns } from '../api/designs';
 import { MAX_ROLE_PERMISSIONS, PERMISSIONS, PERMISSION_LABELS, getRoleVisuals, isChiefAdmin, normalizePermissions, PERMISSION_GROUPS, CHIEF_ADMIN_ID, ADMIN_ROLE_ID, DEFAULT_ROLES, rankOfRole, roleBadgeColorClass } from '../constants/permissions';
@@ -245,20 +246,6 @@ const AUDIT_ACTION_REGISTRY = [
     ],
   },
 ];
-
-// IANA zones for the general forum timezone select (PLAN_TOP_PAGE.md
-// §2). Intl.supportedValuesOf is the platform list; the fallback keeps
-// the select usable where it is missing.
-const TIMEZONE_OPTIONS = (() => {
-  let zones = ['UTC'];
-  try {
-    zones = Intl.supportedValuesOf('timeZone');
-    if (!zones.includes('UTC')) zones = ['UTC', ...zones];
-  } catch {
-    zones = ['UTC', 'Europe/Kyiv', 'Europe/Moscow', 'America/Toronto', 'America/New_York', 'Europe/London', 'Europe/Berlin'];
-  }
-  return zones.map((zone) => ({ value: zone, label: zone }));
-})();
 
 const AdminPage = () => {
   const { t, lang: currentLang } = useI18n();
@@ -2182,7 +2169,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableEconomy', 'enableRewards', 'enableAchievements', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote', 'forumTimezone',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2206,7 +2193,7 @@ const AdminPage = () => {
                   value={settings.forumTimezone || 'UTC'}
                   onChange={(next) => setSettings({ ...settings, forumTimezone: next })}
                   ariaLabel={t('admin.settings.forum_timezone')}
-                  options={TIMEZONE_OPTIONS}
+                  options={timeZoneOptions(currentLang, settings.forumTimezone || 'UTC')}
                 />
               </div>
               <div className="ui-setting__hint">{t('admin.settings.forum_timezone_help')}</div>
@@ -2261,16 +2248,31 @@ const AdminPage = () => {
               <div className="ui-setting__hint">
                 {t('admin.settings.gamification_configure_help')}
               </div>
-              <div className="ui-setting__field ui-actions">
-                <Link to="/admin?tab=gamification-economy&sub=currency" className="ui-btn ui-btn--outline-primary ui-btn--sm">
-                  {t('admin.settings.economy_configure')}
-                </Link>
-                <Link to="/admin?tab=gamification-rewards&sub=awards" className="ui-btn ui-btn--outline-primary ui-btn--sm">
-                  {t('admin.settings.rewards_configure')}
-                </Link>
-                <Link to="/admin?tab=gamification-achievements" className="ui-btn ui-btn--outline-primary ui-btn--sm">
-                  {t('admin.settings.achievements_configure')}
-                </Link>
+              <div className="ui-setting__field">
+                {[
+                  ['enableEconomy', 'economy-system-switch', 'admin.gamification.economy_toggle', 'admin.gamification.economy_toggle_help', '/admin?tab=gamification-economy&sub=currency', 'admin.settings.economy_configure'],
+                  ['enableRewards', 'rewards-system-switch', 'admin.gamification.rewards_toggle', 'admin.gamification.rewards_toggle_help', '/admin?tab=gamification-rewards&sub=awards', 'admin.settings.rewards_configure'],
+                  ['enableAchievements', 'achievements-system-switch', 'admin.gamification.achievements_toggle', 'admin.gamification.achievements_toggle_help', '/admin?tab=gamification-achievements', 'admin.settings.achievements_configure'],
+                ].map(([key, id, labelKey, helpKey, configureTo, configureKey]) => (
+                  <div key={key} className="ui-setting">
+                    <div className="ui-actions admin-gamification-toggle-row">
+                      <label className="ui-switch" htmlFor={id}>
+                        <input
+                          type="checkbox"
+                          id={id}
+                          className="ui-switch__input"
+                          checked={Boolean(settings[key])}
+                          onChange={(e) => setSettings({ ...settings, [key]: e.target.checked })}
+                        />
+                        {t(labelKey)}
+                      </label>
+                      <Link to={configureTo} className="ui-btn ui-btn--ghost ui-btn--sm">
+                        {t(configureKey)}
+                      </Link>
+                    </div>
+                    <div className="ui-setting__hint">{t(helpKey)}</div>
+                  </div>
+                ))}
               </div>
             </div>
             <div className="ui-setting">

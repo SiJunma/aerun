@@ -18,6 +18,7 @@ import ErrorCard from '../common/ErrorCard';
 import ConfirmModal from '../common/ConfirmModal';
 import { CustomSelect } from '../common/CustomSelect';
 import { formatBackupDate, formatBackupSize } from '../../utils/backupFormat';
+import { timeZoneOptions } from '../../utils/timezones';
 import { pb } from '../../api/pocketbase';
 import BackupCloudTab from './BackupCloudTab';
 import AdminTabHeader from './AdminTabHeader';
@@ -500,14 +501,13 @@ export default function BackupsTab({ subTab = null }) {
               <label className="ui-form__label" htmlFor="backup-timezone">
                 {t('admin.backups.auto_timezone')}
               </label>
-              <input
+              <CustomSelect
                 id="backup-timezone"
-                type="text"
-                className="ui-form__control"
-                value={form.auto_timezone || ''}
+                value={form.auto_timezone || 'America/Toronto'}
                 disabled={savingSettings || loading}
-                placeholder="America/Toronto"
-                onChange={(e) => setField('auto_timezone', e.target.value)}
+                ariaLabel={t('admin.backups.auto_timezone')}
+                options={timeZoneOptions(lang, form.auto_timezone)}
+                onChange={(next) => setField('auto_timezone', next)}
               />
               <div className="ui-form__hint">{t('admin.backups.auto_timezone_help')}</div>
             </div>

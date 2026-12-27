@@ -2,6 +2,8 @@ import React, { useId, useState } from 'react';
 import { CalendarClock, X } from 'lucide-react';
 
 import ForumModal from '../common/ForumModal';
+import { useI18n } from '../../contexts/I18nProvider';
+import { timeZoneLabel } from '../../utils/timezones';
 import { TooltipTrigger } from '../common/Tooltip';
 import {
   formatScheduledLabel,
@@ -28,6 +30,7 @@ import {
  * the same. The parent owns submission — this component only picks a time.
  */
 const SchedulePostControls = ({ value, onChange, t, disabled = false, allowPick = true }) => {
+  const { lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [dateValue, setDateValue] = useState('');
   const [timeValue, setTimeValue] = useState('');
@@ -146,7 +149,7 @@ const SchedulePostControls = ({ value, onChange, t, disabled = false, allowPick 
               required
             />
             <div className="ui-form__hint">
-              {t('scheduled.timezone_hint', { tz: userTimeZone() })}
+              {t('scheduled.timezone_hint', { tz: timeZoneLabel(userTimeZone(), lang) })}
             </div>
           </div>
           {error && (

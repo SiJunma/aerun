@@ -1,8 +1,8 @@
 // Blacklist & content filters gate (CONCEPT_Blacklist.md).
 //
 // Invariants pinned statically:
-//  1. Toggle gating: every UI entry point (profile menu item, navbar
-//     link, management page, hide actions, post/quote collapse) is
+//  1. Toggle gating: every UI entry point (profile menu item,
+//     management sections, hide actions, post/quote collapse) is
 //     behind the enable_blacklist forum toggle, and every server
 //     endpoint/filter consults blacklistEnabled / requireBlacklistAuth.
 //     Toggle off must mean: no button, no page, no collapse, no DM or
@@ -10,8 +10,9 @@
 //  2. The opening post is NEVER collapsed: the collapse condition in
 //     TopicPostCard excludes the first/pinned post, which gets an
 //     informational badge instead.
-//  3. Menu placement: the blacklist action lives in the profile header
-//     ellipsis menu (data-profile-blacklist), not as a labelled button.
+//  3. Management placement: filters are managed only in profile
+//     Display (multi-select pickers + grouped category switches);
+//     forum pages carry no hide/show buttons at all.
 //  4. Staff immunity + self-block refusal exist on the server.
 //
 // Run: node scripts/check-blacklist.mjs
@@ -73,19 +74,30 @@ must('src/main.jsx', 'BlacklistProvider', 'provider is mounted');
 must('src/api/blacklist.js', '/api/aerun/me/blacklist', 'api module targets the endpoints');
 
 // ── 3. UI entry points exist only with the toggle on ─────────────────────
-must('src/components/layout/Navbar.jsx', "settings?.enableBlacklist === true", 'navbar link is toggle-gated');
-must('src/components/layout/Navbar.jsx', 'to="/blacklist"', 'navbar link targets the management page');
-must('src/App.jsx', 'path="/blacklist"', 'management route exists');
-must('src/pages/BlacklistPage.jsx', 'blacklist.disabled_note', 'page refuses content when the toggle is off');
+must('src/components/layout/Navbar.jsx', "t('nav.display')", 'account menu entry is Display');
+must('src/components/layout/Navbar.jsx', 'tab=preferences', 'Display entry targets the profile Display tab');
+mustNot('src/components/layout/Navbar.jsx', 'to="/blacklist"', 'no standalone blacklist page link');
+must('src/App.jsx', 'path="/blacklist"', 'old route stays as a redirect');
+must('src/App.jsx', 'Navigate to="/profile/me?mode=edit&tab=preferences"', 'old route redirects into profile Display');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', "settings?.enableBlacklist === true", 'filter sections render only with the toggle on');
+must('src/components/profile/dashboard/ProfileDashboardLayout.jsx', 'ProfileDisplayFiltersCard', 'filter sections live in the Display tab');
+mustNot('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'role="tab"', 'no second level of tabs in Display');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'profile-dirty-badge', 'filter settings carry the unsaved marker');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'ui-radio__input', 'hidden-topics mode is a radio group, not switches');
+mustNot('src/components/topic/TopicHeader.jsx', 'data-blacklist-hide-topic', 'no hide-topic button inside the topic');
+mustNot('src/pages/MainPage.jsx', 'data-blacklist-hide-category', 'no hide button in the category description on the index');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'UserMultiSelect', 'users are picked with the multi-select');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'TopicMultiSelect', 'topics are picked with the multi-select');
+must('src/components/common/TopicMultiSelect.jsx', "in: 'title'", 'topic picker searches titles');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'blacklist-category-group', 'categories render as the full grouped list');
+must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'setGroupVisible', 'a whole group toggles at once');
+must('src/components/layout/Navbar.jsx', 'tab=preferences', 'display link present');
 must('src/pages/AdminPage.jsx', 'enableBlacklist', 'admin settings expose the toggle');
 must('src/pages/AdminPage.jsx', "t('admin.settings.enable_blacklist')", 'admin toggle is labelled from the dictionary');
 
-// ── 4. Profile menu placement ────────────────────────────────────────────
+// ── 4. No filter buttons on forum pages ──────────────────────────────────
 const profile = 'src/components/profile/preview/ProfileHeaderActions.jsx';
-must(profile, 'data-profile-blacklist', 'blacklist action is in the ellipsis menu');
-must(profile, 'blacklist?.enabled', 'profile item is toggle-gated');
-must(profile, 'blacklist.staff_immune', 'staff targets explain the immunity');
-mustNot(profile, 'blacklist.block_btn\')}\n          </button>\n        )}\n      {showEditBtn', 'no second labelled button in the header');
+mustNot(profile, 'data-profile-blacklist', 'no blacklist action in the profile header menu');
 
 // ── 5. Post collapse: OP never collapses ─────────────────────────────────
 const card = 'src/components/topic/TopicPostCard.jsx';
@@ -97,11 +109,16 @@ must(card, 'blacklist?.enabled', 'collapse is toggle-gated');
 // ── 6. Quote collapse + hide actions ─────────────────────────────────────
 must('src/components/common/BBCode.jsx', 'BlacklistQuote', 'quotes of blocked authors collapse');
 must('src/components/common/BBCode.jsx', 'blacklist.isNameBlocked(authorName)', 'quote match is by author name');
-must('src/components/common/TopicRow.jsx', 'data-blacklist-hide-topic', 'topic row hide action');
+mustNot('src/components/common/TopicRow.jsx', 'data-blacklist-hide-topic', 'no hide button on topic rows');
+mustNot('src/components/common/TopicRow.jsx', 'data-blacklist-unhide-topic', 'no unhide button on topic rows');
 must('src/components/common/TopicRow.jsx', 'data-blacklist-hidden-topic', 'hidden topic stub row');
-must('src/components/topic/TopicHeader.jsx', 'data-blacklist-hide-topic', 'topic page hide action');
-must('src/pages/CategoryPage.jsx', 'data-blacklist-hide-category', 'category page hide action');
-must('src/pages/MainPage.jsx', 'data-blacklist-hidden-categories', 'index hidden-categories line');
+mustNot('src/pages/CategoryPage.jsx', 'data-blacklist-hide-category', 'no hide button on the category page');
+mustNot('src/pages/MainPage.jsx', 'data-blacklist-hidden-categories', 'no hidden-categories reveal line on the index');
+must('src/pages/TopicPage.jsx', 'HiddenFilterBanner kind="topic"', 'hidden topic page carries the yellow plate');
+must('src/pages/CategoryPage.jsx', 'HiddenFilterBanner kind="category"', 'hidden category page carries the yellow plate');
+must('src/components/common/HiddenFilterBanner.jsx', 'ui-notice--warning', 'the plate is the warning notice');
+must('src/components/common/HiddenFilterBanner.jsx', 'blacklist.show_back_btn', 'the plate can show it again');
+must('src/components/common/HiddenFilterBanner.jsx', 'tab=preferences#blacklist-', 'the plate links to the matching Display section');
 must('src/pages/MainPage.jsx', 'blacklist.isCategoryHidden', 'index filters hidden categories');
 
 if (failures.length > 0) {
@@ -109,4 +126,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  - ${failure}`);
   process.exit(1);
 }
-console.log('OK  blacklist: toggle gating, OP badge, menu placement and server contract pinned');
+console.log('OK  blacklist: toggle gating, Display sections, OP badge, menu placement and server contract pinned');

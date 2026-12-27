@@ -207,8 +207,10 @@ func requireBlacklistAuth(e *core.RequestEvent) (*core.Record, error) {
 	return e.Auth, nil
 }
 
-// blockPayload is one filter row as the management page and the
-// client state consume it. For users it carries the nickname, avatar,
+// blockPayload is one filter row as the profile Display sections and
+// the client state consume it. A category carries its label in
+// name/name_i18n (there is no title column) — reading "title" here
+// shipped empty labels and the UI fell back to raw record ids. For users it carries the nickname, avatar,
 // role and every name the account posts under (nickname + mask names)
 // so quote collapsing can match the author name baked into BBCode.
 func blockPayload(app core.App, rec *core.Record) map[string]any {
@@ -247,7 +249,7 @@ func blockPayload(app core.App, rec *core.Record) map[string]any {
 			payload["title"] = topic.GetString("title")
 			payload["category_id"] = topic.GetString("category_id")
 			if cat, err := app.FindRecordById(categoriesCollectionName, topic.GetString("category_id")); err == nil && cat != nil {
-				payload["category_title"] = cat.Get("title")
+				payload["category_title"] = labelFromRecord(cat, "name_i18n", "name")
 			}
 			if author, err := app.FindRecordById(usersCollectionName, topic.GetString("author_id")); err == nil && author != nil {
 				payload["author_nickname"] = author.GetString("nickname")
@@ -255,7 +257,7 @@ func blockPayload(app core.App, rec *core.Record) map[string]any {
 		}
 	case blockTargetCategory:
 		if cat, err := app.FindRecordById(categoriesCollectionName, rec.GetString("target_id")); err == nil && cat != nil {
-			payload["title"] = cat.Get("title")
+			payload["title"] = labelFromRecord(cat, "name_i18n", "name")
 		}
 	}
 	return payload

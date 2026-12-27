@@ -27,8 +27,8 @@ import {
 /**
  * EconomySection — the Economy section of the Gamification group:
  * currency settings, accrual requests and the journal as its third
- * level. The economy master toggle lives in the section header (its
- * single home); the section stays visible with the toggle OFF so the
+ * level. The economy master toggle lives in the section header and in
+ * forum Settings → Features; the section stays visible with the toggle OFF so the
  * system can be configured before enabling. Currency is manage-only;
  * requests and the journal open to the grant right as well — there is
  * no view-only journal permission any more.

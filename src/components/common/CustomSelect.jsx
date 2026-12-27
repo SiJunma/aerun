@@ -80,6 +80,16 @@ export const CustomSelect = forwardRef(function CustomSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A long list (timezones) opens at the selected row, not at the top:
+  // the current value is the anchor the admin scans from.
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    menuRef.current
+      ?.querySelector('.custom-select__item--active')
+      ?.scrollIntoView({ block: 'center' });
+  }, [isOpen]);
+
   const handleSelect = (val) => {
     onChange(val);
     setIsOpen(false);
@@ -107,7 +117,7 @@ export const CustomSelect = forwardRef(function CustomSelect({
       </button>
 
       {isOpen && (
-        <div className="custom-select__menu" role="listbox">
+        <div className="custom-select__menu" role="listbox" ref={menuRef}>
           {options.map((opt, groupIndex) => (
             <React.Fragment key={groupIndex}>
               {opt.group && (

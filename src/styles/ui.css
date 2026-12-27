@@ -853,6 +853,55 @@
   opacity: 0.55;
 }
 
+/* ── Radio (one choice out of a set) ────────────────────────────────────── */
+/* A mode picker is a radio group, never a pair of switches: the switch
+   paint promises independent on/off states, the circle promises exactly
+   one of the options. Same geometry family as the checkbox above. */
+.ui-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-color);
+  user-select: none;
+}
+
+.ui-radio__input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  vertical-align: middle;
+  background-color: var(--input-bg);
+  border: 1.5px solid var(--input-border);
+  border-radius: 50%;
+  cursor: inherit;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ui-radio__input:hover:not(:disabled) {
+  border-color: var(--secondary-color);
+}
+
+.ui-radio__input:checked {
+  border-color: var(--primary-color);
+  box-shadow: inset 0 0 0 3px var(--input-bg), inset 0 0 0 8px var(--primary-color);
+}
+
+.ui-radio__input:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.ui-radio__input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 /* Settings stack: one .ui-setting block per option (switch + optional hint /
    sub-field), separated by a divider. The block wrapper is what keeps
    consecutive inline-flex switches from lining up on one row — the bug the
@@ -2068,9 +2117,7 @@
 
 .ui-user-multi__option-name,
 .ui-user-multi__chip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .ui-user-multi__chips {

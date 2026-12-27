@@ -287,6 +287,44 @@ func TestBlacklistHiddenTopicAndCategoryFeedFiltering(t *testing.T) {
 		t.Fatal("topics of a hidden category must leave the global feed")
 	}
 
+	// The management payload carries human labels, never raw ids: the
+	// category name lives in name/name_i18n, and reading a nonexistent
+	// title column shipped empty labels the UI replaced with record ids.
+	status, payload = doJSON(t, ts.URL, http.MethodGet, "/api/aerun/me/blacklist", tokens["player"], "", "")
+	if status != http.StatusOK {
+		t.Fatalf("list hidden: %d %v", status, payload)
+	}
+	labelOf := func(raw any) string {
+		m, _ := raw.(map[string]any)
+		for _, lang := range []string{"ru", "en"} {
+			if v, _ := m[lang].(string); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	seenTopic, seenCategory := false, false
+	if items, _ := payload["items"].([]any); items != nil {
+		for _, raw := range items {
+			item, _ := raw.(map[string]any)
+			switch item["target_type"] {
+			case "topic":
+				seenTopic = true
+				if item["title"] != "Test Topic" || labelOf(item["category_title"]) == "" {
+					t.Fatalf("hidden topic payload must carry title + category label, got %v", item)
+				}
+			case "category":
+				seenCategory = true
+				if labelOf(item["title"]) == "" {
+					t.Fatalf("hidden category payload must carry its name label, got %v", item)
+				}
+			}
+		}
+	}
+	if !seenTopic || !seenCategory {
+		t.Fatalf("list must carry the hidden topic and category, got %v", payload)
+	}
+
 	// Toggle off restores the feed without deleting rows.
 	setBlacklistToggle(t, app, false)
 	if !feedHas(topicID) || !feedHas(otherTopicID) {

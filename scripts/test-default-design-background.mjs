@@ -691,6 +691,48 @@ describe('revision gates: banner placeholder and summary-driven UI', () => {
     assert.doesNotMatch(themeProvider, /isBuiltinThemeId\(memberTheme\)/, 'members: a saved built-in theme is rewritten too while choice is off');
   });
 
+  // REGRESSION (reported 2026-12-27): an active but UNLISTED design set
+  // as the admin's own theme from its card left the profile theme select
+  // blank — the picker only renders active + listed designs, so the
+  // applied value had no option. The apply actions now offer to add the
+  // design to the selection list in the same confirmation, and both
+  // pickers render the currently applied design even when it is unlisted.
+  it('applying an unlisted design offers listing it, and pickers show the current theme', () => {
+    const cardEditor = read('../src/components/designs/DesignCardEditor.jsx');
+    assert.match(cardEditor, /const editingShowInList = Boolean\(/, 'the saved listing flag is read off the live card');
+    assert.match(cardEditor, /unlisted_my_theme_message/, 'set-as-my-theme confirms listing first');
+    assert.match(cardEditor, /unlisted_default_message/, 'set-as-forum-default confirms listing first');
+    assert.match(cardEditor, /unlisted_default_force_message/, 'the force warning rides the same confirmation');
+    assert.match(
+      cardEditor,
+      /if \(listFirst\) await listEditingDesign\(\);\s*\n\s*await updateMySettings/,
+      'listing is persisted before the personal theme is set',
+    );
+    assert.match(
+      cardEditor,
+      /updateDesign\(editingTarget\.id, \{ showInList: true \}\)/,
+      'a custom design is listed with a minimal patch, not a full form save',
+    );
+    assert.match(
+      cardEditor,
+      /updateDefaultDesign\(editingTarget\.key, \{ showInList: true \}\)/,
+      'a default design is listed the same way',
+    );
+
+    const prefs = read('../src/components/profile/dashboard/tabs/ProfilePreferencesCard.jsx');
+    assert.match(prefs, /currentCustomDesign/, 'the profile picker keeps the applied unlisted design as an option');
+    assert.match(prefs, /profile\.theme_not_listed/, 'the unlisted current option is labelled');
+    assert.match(
+      prefs,
+      /builtinThemeVisible\(key\) \|\| key === currentTheme/,
+      'a hidden built-in stays visible while it is the current theme',
+    );
+
+    const navbar = read('../src/components/layout/Navbar.jsx');
+    assert.match(navbar, /appliedCustomUnlisted/, 'the guest picker keeps the applied unlisted design as a row');
+    assert.match(navbar, /guestCustomDesigns/, 'the guest custom group renders the applied row too');
+  });
+
   it('the edit gates read activation from the live card, not the cached form', () => {
     // H1: these gates moved into the shared DesignCardEditor; the tab
     // hands the editor the LIVE summary (re-fetched list) as a prop.

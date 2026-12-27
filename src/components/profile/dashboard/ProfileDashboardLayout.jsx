@@ -8,6 +8,7 @@ import ProfileAccountCard from './tabs/ProfileAccountCard';
 import ProfileAdditionalFieldsCard from './tabs/ProfileAdditionalFieldsCard';
 import ProfileCharactersManager from './tabs/ProfileCharactersManager';
 import ProfilePreferencesCard from './tabs/ProfilePreferencesCard';
+import ProfileDisplayFiltersCard from './tabs/ProfileDisplayFiltersCard';
 import ProfileNotificationsCard from './tabs/ProfileNotificationsCard';
 import ProfileSecurityCard from './tabs/ProfileSecurityCard';
 import ProfileModerationCard from './tabs/ProfileModerationCard';
@@ -130,10 +131,13 @@ const ProfileDashboardLayout = ({
             )}
 
             {activeTab === 'preferences' && isOwn && (
-              <ProfilePreferencesCard
-                profileData={profileData}
-                formState={formState}
-              />
+              <>
+                <ProfilePreferencesCard
+                  profileData={profileData}
+                  formState={formState}
+                />
+                <ProfileDisplayFiltersCard />
+              </>
             )}
 
             {activeTab === 'notifications' && isOwn && (

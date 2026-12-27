@@ -3,23 +3,102 @@
    first; these rules are the delta for the blacklist surfaces.
    Colours come from theme variables; font sizes stay >= 14px. */
 
-.blacklist-page .blacklist-row {
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.blacklist-page .blacklist-suggestions {
+/* Management sections inside the profile Display tab: one card per
+   section, rows divided by hairlines instead of nested cards, and no
+   list bullets/margins leaking in from the browser defaults. */
+.blacklist-list {
   list-style: none;
-  margin: 0;
+  margin: 1rem 0 0;
   padding: 0;
 }
 
-.blacklist-page .blacklist-suggestion {
-  justify-content: flex-start;
-  width: 100%;
-  text-align: left;
+.blacklist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 0;
+}
+
+.blacklist-row + .blacklist-row {
+  border-top: 1px solid var(--border-color);
+}
+
+.blacklist-row__main {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.blacklist-row__icon {
+  flex-shrink: 0;
+  color: var(--secondary-color);
+}
+
+.blacklist-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.blacklist-row__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.blacklist-empty {
+  margin: 1rem 0 0;
+  font-size: 14px;
+}
+
+/* Category visibility list: one block per group, the group switch in
+   its header, category rows under it with their own switches. */
+.blacklist-category-group {
+  margin-top: 1rem;
+}
+
+.blacklist-category-group__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.blacklist-category-list {
+  margin-top: 0.25rem;
+}
+
+.blacklist-category-row {
+  padding: 0.55rem 0 0.55rem 1rem;
+}
+
+/* Yellow plate on a hidden topic/category the member landed on. */
+.blacklist-hidden-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 14px;
+}
+
+.blacklist-hidden-banner__text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.blacklist-hidden-banner__actions {
+  flex-wrap: wrap;
 }
 
 /* Collapsed blocked post: the article keeps its seat in the thread;
@@ -49,37 +128,6 @@
   gap: 0.75rem;
   flex-wrap: wrap;
   font-size: 14px;
-}
-
-/* Hidden-category line at the foot of the forum index. */
-.blacklist-hidden-categories {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  font-size: 14px;
-  color: var(--text-muted);
-  padding: 0.5rem 0;
-}
-
-/* Hide/unhide affordances on topic rows and category rows: quiet
-   until the row is hovered or the button itself is focused. */
-.blacklist-hide-btn {
-  opacity: 0;
-}
-
-.topic-item:hover .blacklist-hide-btn,
-.topic-item:focus-within .blacklist-hide-btn,
-.forum-item:hover .blacklist-hide-btn,
-.forum-item:focus-within .blacklist-hide-btn,
-.blacklist-hide-btn:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .blacklist-hide-btn {
-    opacity: 0.6;
-  }
 }
 
 /* Stub row for a hidden topic inside its own category list. */

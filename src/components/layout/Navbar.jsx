@@ -6,7 +6,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
-import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House, UserX } from 'lucide-react';
+import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House, Eye } from 'lucide-react';
 import { fetchModerationQueue } from '../../api/forum';
 import { subscribeToForumMutations } from '../../api/cross-tab';
 import { subscribeToDmUnread } from '../../api/dms';
@@ -166,11 +166,27 @@ const Navigation = () => {
   // its KEY as the guest theme — the same value the login migration sends
   // to the server. Custom designs follow the built-ins under the same
   // group label the member picker uses, filtered exactly like it (active +
-  // listed); an inactive or hidden custom card never appears here.
+  // listed), plus the one applied-design exception below.
   const visibleCustomDesigns = customDesigns.filter((d) => d.isActive && d.showInList);
+  // The design actually applied always appears, even after it leaves the
+  // selection list (an adopted session theme, an unlisted forum default):
+  // without its row the checkmark has nowhere to land and the guest
+  // cannot see which theme they are on. It is labelled as unlisted and
+  // offered to nobody it is not already applied to.
+  const guestBuiltinKeys = visibleBuiltinThemeKeys(defaultDesigns);
+  if (appliedThemeKey && !guestBuiltinKeys.includes(appliedThemeKey)) {
+    guestBuiltinKeys.push(appliedThemeKey);
+  }
+  const appliedCustomUnlisted = appliedCustomId
+    && !visibleCustomDesigns.some((d) => d.id === appliedCustomId)
+    ? activeDesign
+    : null;
+  const guestCustomDesigns = appliedCustomUnlisted
+    ? [...visibleCustomDesigns, appliedCustomUnlisted]
+    : visibleCustomDesigns;
   const renderGuestThemeItems = () => (
     <>
-      {visibleBuiltinThemeKeys(defaultDesigns).map((key) => (
+      {guestBuiltinKeys.map((key) => (
         <button
           key={key}
           type="button"
@@ -178,14 +194,16 @@ const Navigation = () => {
           className={`ui-dropdown__item ${appliedThemeKey === key ? 'is-selected' : ''}`}
         >
           <span className="ui-dropdown__check">{appliedThemeKey === key ? <Check size={16} /> : null}</span>
-          {builtinThemeLabel(defaultDesigns, t, key)}
+          {visibleBuiltinThemeKeys(defaultDesigns).includes(key)
+            ? builtinThemeLabel(defaultDesigns, t, key)
+            : `${builtinThemeLabel(defaultDesigns, t, key)} (${t('profile.theme_not_listed')})`}
         </button>
       ))}
-      {visibleCustomDesigns.length > 0 && (
+      {guestCustomDesigns.length > 0 && (
         <>
           <div className="ui-dropdown__divider" role="separator" />
           <div className="ui-dropdown__group-label" role="presentation">{t('profile.custom_designs')}</div>
-          {visibleCustomDesigns.map((d) => (
+          {guestCustomDesigns.map((d) => (
             <button
               key={d.id}
               type="button"
@@ -193,7 +211,9 @@ const Navigation = () => {
               className={`ui-dropdown__item ${appliedCustomId === d.id ? 'is-selected' : ''}`}
             >
               <span className="ui-dropdown__check">{appliedCustomId === d.id ? <Check size={16} /> : null}</span>
-              {d.name}
+              {d === appliedCustomUnlisted
+                ? `${d.name} (${t('profile.theme_not_listed')})`
+                : d.name}
             </button>
           ))}
         </>
@@ -506,17 +526,18 @@ const Navigation = () => {
                   <FilePen size={16} />
                   {t('nav.drafts')}
                 </Link>
-                {settings?.enableBlacklist === true && (
-                  <Link
-                    to="/blacklist"
-                    onClick={() => { setExpanded(false); closeAllDropdowns(); }}
-                    className="ui-dropdown__item"
-                    role="menuitem"
-                  >
-                    <UserX size={16} />
-                    {t('nav.blacklist')}
-                  </Link>
-                )}
+                {/* Display: the profile tab that holds language/theme
+                    plus the personal filters (blacklist, hidden topics
+                    and categories) while that system is on. */}
+                <Link
+                  to={`/profile/${user.uid}?mode=edit&tab=preferences`}
+                  onClick={() => { setExpanded(false); closeAllDropdowns(); }}
+                  className="ui-dropdown__item"
+                  role="menuitem"
+                >
+                  <Eye size={16} />
+                  {t('nav.display')}
+                </Link>
                 <div className="ui-dropdown__divider" role="separator" />
                 <button
                   type="button"

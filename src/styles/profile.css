@@ -81,6 +81,7 @@
   background-color: transparent;
 }
 
+
 .profile-preview-page .ui-card__header .ui-card__title {
   color: var(--text-color);
 }
@@ -162,13 +163,14 @@
 
 /* ── Preview hero header card ────────────────────────────────────────────── */
 
-/* The scoped `.profile-preview-page .ui-card { overflow: visible }` above
-   (0,2,0) outranks a bare `.profile-header-card` (0,1,0), so the banner's
-   square corners would paint over the card radius. Scope the clip the same
-   way, and round the banner itself as the second line of defence. */
+/* The header card itself must NOT clip: the ellipsis menu in its action
+   row opens below the card's bottom edge and overflow:hidden cut it off
+   mid-item. The banner carries its own top radius + clip, and the card
+   background/border are already rounded, so nothing square paints over
+   the corners with the card left visible. */
 .profile-preview-page .profile-header-card,
 #profile-dashboard .profile-header-card {
-  overflow: hidden;
+  overflow: visible;
 }
 
 .profile-header-card__banner {
@@ -1489,6 +1491,12 @@
 
 .profile-dashboard-header {
   margin-bottom: 1.25rem;
+}
+
+/* Stacked cards in one dashboard tab (Display: appearance + filter
+   sections) keep the same rhythm as the preview stack. */
+#profile-dashboard .profile-tab > .ui-card.profile-card + .ui-card.profile-card {
+  margin-top: 1.25rem;
 }
 
 .profile-dashboard-header__row {

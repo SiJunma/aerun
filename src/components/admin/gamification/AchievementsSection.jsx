@@ -24,7 +24,7 @@ import {
 /**
  * AchievementsSection — the Achievements section of the Gamification
  * group. Achievements are their own system: the master toggle lives in
- * the section header (its single home), the section stays visible with
+ * the section header (also in forum Settings), the section stays visible with
  * the toggle OFF so definitions can be configured before enabling, and
  * everything here works while the economy and rewards are off (their
  * payload legs are simply skipped at unlock time).

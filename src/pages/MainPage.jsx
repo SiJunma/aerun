@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
-import { Folder, MessageSquare, FileText, Eye, EyeOff } from 'lucide-react';
+import { Folder, MessageSquare, FileText } from 'lucide-react';
 import LastPostInfo from '../components/common/LastPostInfo';
 import ForumStats from '../components/layout/ForumStats';
 import Skeleton from '../components/common/Skeleton';
@@ -16,7 +16,6 @@ import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-s
 import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
 import { TooltipTrigger } from '../components/common/Tooltip';
 import { useBlacklist } from '../contexts/BlacklistProvider';
-import { useToast } from '../contexts/ToastProvider';
 
 const MainPage = () => {
   const { t, lang } = useI18n();
@@ -38,8 +37,6 @@ const MainPage = () => {
   const { setPageTitle } = usePageTitle();
   const sandboxOptOut = useSandboxOptOut();
   const blacklist = useBlacklist();
-  const { showToast } = useToast();
-  const [showHiddenCats, setShowHiddenCats] = useState(false);
 
   const groups = categoryGroups;
 
@@ -154,33 +151,6 @@ const MainPage = () => {
               {resolveField(cat.description, lang)}
             </div>
           )}
-          {blacklist?.enabled && (
-            blacklist.isCategoryHidden(cat.id) ? (
-              <button
-                type="button"
-                className="ui-btn ui-btn--ghost ui-btn--sm blacklist-hide-btn"
-                data-blacklist-unhide-category=""
-                aria-label={t('blacklist.unhide_category_short')}
-                onClick={() => blacklist.remove('category', cat.id)
-                  .then(() => showToast(t('blacklist.unhide_success'), 'success'))
-                  .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
-              >
-                <Eye size={16} aria-hidden="true" /> {t('blacklist.unhide_category_short')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="ui-btn ui-btn--ghost ui-btn--icon blacklist-hide-btn"
-                data-blacklist-hide-category=""
-                aria-label={t('blacklist.hide_category_btn')}
-                onClick={() => blacklist.add('category', cat.id)
-                  .then(() => showToast(t('blacklist.add_success'), 'success'))
-                  .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
-              >
-                <EyeOff size={16} aria-hidden="true" />
-              </button>
-            )
-          )}
           {/* Mobile Stats Line */}
           <div className="forum-mobile-stats">
             <span className="forum-mobile-stat">
@@ -271,15 +241,14 @@ const MainPage = () => {
         // The list has already been filtered by getSecuredMainPageData. Do not
         // re-evaluate it on the client: local role state may still be stale.
         const allCats = Array.isArray(categories) ? categories : [];
-        // Personal content filters (CONCEPT_Blacklist.md §3.5): hidden
-        // categories leave the index table; a footer line names them and
-        // can reveal them temporarily. Toggle off = no filtering at all.
+        // Personal content filters (CONCEPT_Blacklist.md): hidden
+        // categories leave the index table. No reveal line here —
+        // filters are managed once, in profile Display. Toggle off =
+        // no filtering at all.
         const hiddenCats = blacklist?.enabled
           ? allCats.filter(c => blacklist.isCategoryHidden(c.id))
           : [];
-        const visibleCats = showHiddenCats
-          ? allCats
-          : allCats.filter(c => !hiddenCats.includes(c));
+        const visibleCats = allCats.filter(c => !hiddenCats.includes(c));
         const safeGroups = Array.isArray(groups) ? groups : [];
         const groupsWithCats = safeGroups.filter(g => visibleCats.some(c => c.group_id === g.id));
         // Categories that are not attached to any known group must still be
@@ -340,24 +309,6 @@ const MainPage = () => {
                 null
               )
             }
-            {hiddenCats.length > 0 && blacklist?.prefs?.hidden_categories_footer !== false && (
-              <div className="blacklist-hidden-categories" data-blacklist-hidden-categories="">
-                <EyeOff size={16} aria-hidden="true" />
-                <span>
-                  {t('blacklist.hidden_categories_line', {
-                    count: hiddenCats.length,
-                    names: hiddenCats.map(c => resolveField(c.title, lang)).join(', '),
-                  })}
-                </span>
-                <button
-                  type="button"
-                  className="ui-btn ui-btn--ghost ui-btn--sm"
-                  onClick={() => setShowHiddenCats(v => !v)}
-                >
-                  {t(showHiddenCats ? 'blacklist.hidden_categories_hide' : 'blacklist.hidden_categories_show')}
-                </button>
-              </div>
-            )}
           </main>
         );
       })()}

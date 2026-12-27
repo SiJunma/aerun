@@ -298,6 +298,8 @@ const [confirmState, setConfirmState] = useState({
   show: false,
   title: '',
   message: '',
+  confirmText: '',
+  variant: 'danger',
   onConfirm: () => {},
 });
 // The saved forum default + force state, read from the shared settings
@@ -673,7 +675,8 @@ const handleSave = async () => {
 // custom design only while it is active (an inactive one falls back to the
 // forum default, so offering the buttons would silently do nothing).
 const detailThemeValue = isDefaultTarget ? editingTarget?.key : editingTarget?.id;
-const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || editingIsActive);
+const canApplyDetailDesign = Boolean(editingTarget) && !detailLoading
+  && (isDefaultTarget || editingIsActive);
 
 // "Show in user selection list" is available only for an editing custom
 // design that is active (a default design is always selectable; a new
@@ -683,9 +686,33 @@ const canApplyDetailDesign = Boolean(editingTarget) && (isDefaultTarget || editi
 const showInListDisabled = !isDefaultTarget
   && (detailLoading || !editingTarget || !editingIsActive);
 
-const handleSetAsMyTheme = async () => {
+// The SAVED listing flag, read off the live list card like activation
+// above — the form toggle may carry an unsaved flip, and applying the
+// design must not depend on whether the admin remembers to save after.
+// A design that is applied while unlisted is invisible in every theme
+// picker (the profile select renders blank for a value absent from its
+// options), so both apply actions below offer to list it first, in the
+// same confirmation, instead of creating that state.
+const editingCard = isDefaultTarget
+  ? defaultDesigns.find((d) => d.key === editingTarget?.key)
+  : designs.find((d) => d.id === editingTarget?.id);
+const editingShowInList = Boolean(
+  editingCard?.showInList ?? summary?.showInList ?? form.showInList,
+);
+
+const listEditingDesign = async () => {
+  if (isDefaultTarget) {
+    await updateDefaultDesign(editingTarget.key, { showInList: true });
+  } else {
+    await updateDesign(editingTarget.id, { showInList: true });
+  }
+  setForm((prev) => ({ ...prev, showInList: true }));
+};
+
+const applyMyTheme = async (listFirst) => {
   if (!detailThemeValue) return;
   try {
+    if (listFirst) await listEditingDesign();
     await updateMySettings({ theme: detailThemeValue });
     showToast(t('admin.designs.toast_theme_set'), 'success');
   } catch (err) {
@@ -694,12 +721,29 @@ const handleSetAsMyTheme = async () => {
   }
 };
 
+const handleSetAsMyTheme = async () => {
+  if (!detailThemeValue) return;
+  if (!editingShowInList) {
+    setConfirmState({
+      show: true,
+      title: t('admin.designs.unlisted_apply_title'),
+      message: t('admin.designs.unlisted_my_theme_message'),
+      confirmText: t('admin.designs.unlisted_apply_confirm'),
+      variant: 'primary',
+      onConfirm: () => { void applyMyTheme(true); },
+    });
+    return;
+  }
+  await applyMyTheme(false);
+};
+
 // Same warning as the Default design select: making another design the
 // forum default while a force is on turns the force off when the new
 // default is saved. Nothing is applied until the admin confirms.
-const applyDetailDefault = async () => {
+const applyDetailDefault = async (listFirst) => {
   if (!detailThemeValue) return;
   try {
+    if (listFirst) await listEditingDesign();
     const next = { ...settings, defaultDesignId: detailThemeValue };
     await onSetAsForumDefault?.(next, detailThemeValue);
     showToast(t('admin.designs.toast_default_set'), 'success');
@@ -711,16 +755,36 @@ const applyDetailDefault = async () => {
 
 const handleSetAsForumDefault = async () => {
   if (!detailThemeValue) return;
-  if (forceSnapshot.designForceEnabled && detailThemeValue !== forceSnapshot.defaultDesignId) {
+  const forceWarning = forceSnapshot.designForceEnabled
+    && detailThemeValue !== forceSnapshot.defaultDesignId;
+  // One confirmation carries both facts when they coincide — chaining
+  // two ConfirmModals would let the first dialog's onHide close the
+  // second before the admin ever sees it.
+  if (!editingShowInList) {
+    setConfirmState({
+      show: true,
+      title: t('admin.designs.unlisted_apply_title'),
+      message: t(forceWarning
+        ? 'admin.designs.unlisted_default_force_message'
+        : 'admin.designs.unlisted_default_message'),
+      confirmText: t('admin.designs.unlisted_apply_confirm'),
+      variant: 'primary',
+      onConfirm: () => { void applyDetailDefault(true); },
+    });
+    return;
+  }
+  if (forceWarning) {
     setConfirmState({
       show: true,
       title: t('admin.designs.force_change_warning_title'),
       message: t('admin.designs.force_change_warning_message'),
-      onConfirm: () => { void applyDetailDefault(); },
+      confirmText: '',
+      variant: 'danger',
+      onConfirm: () => { void applyDetailDefault(false); },
     });
     return;
   }
-  await applyDetailDefault();
+  await applyDetailDefault(false);
 };
 
 const nameInvalid = nameAttempted && !form.name.trim();
@@ -1183,6 +1247,8 @@ return (
     show={confirmState.show}
     title={confirmState.title}
     message={confirmState.message}
+    confirmText={confirmState.confirmText || undefined}
+    variant={confirmState.variant}
     onConfirm={confirmState.onConfirm}
     onHide={() => setConfirmState((prev) => ({ ...prev, show: false }))}
   />

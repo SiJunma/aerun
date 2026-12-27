@@ -27,7 +27,7 @@ import {
  * RewardsSection — the Rewards section of the Gamification group:
  * award definitions and inventory item definitions as its third
  * level, grant forms included. The rewards master toggle lives in
- * the section header (its single home); the section stays visible
+ * the section header (also in forum Settings); the section stays visible
  * with the toggle OFF so the system can be configured before
  * enabling, and rewards work fully without the economy.
  */

@@ -34,6 +34,7 @@ import {
 } from '../components/topic';
 
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
+import HiddenFilterBanner from '../components/common/HiddenFilterBanner';
 import { resolveField } from '../utils/text';
 
 import {
@@ -2207,6 +2208,9 @@ export default function TopicPage() {
       data-topic-id={id}
       className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
     >
+      <HiddenFilterBanner kind="topic" targetId={id} />
+      <HiddenFilterBanner kind="category" targetId={topic.category_id} />
+
       <TopicHeader
         topic={topic}
         category={topic.category || categories.find((c) => c.id === topic.category_id)}

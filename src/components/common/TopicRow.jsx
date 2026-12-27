@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { Pin, Lock, MessageSquare, Clock, Eye, EyeOff } from 'lucide-react';
+import { Pin, Lock, MessageSquare, Clock, EyeOff } from 'lucide-react';
 import LastPostInfo from './LastPostInfo';
 import AuthorMeta from './AuthorMeta';
 import TopicMiniPagination from './TopicMiniPagination';
@@ -11,7 +11,6 @@ import { resolveField } from '../../utils/text';
 import Skeleton from './Skeleton';
 import { TooltipTrigger } from './Tooltip';
 import { useBlacklist } from '../../contexts/BlacklistProvider';
-import { useToast } from '../../contexts/ToastProvider';
 
 const TopicRow = ({
   topic,
@@ -36,8 +35,6 @@ const TopicRow = ({
   const resolvedCategoryName = resolveField(categoryName, lang);
   const { readMap, profile } = useAuth();
   const blacklist = useBlacklist();
-  const { showToast } = useToast();
-  const [shownOnce, setShownOnce] = useState(false);
   if (skeleton) {
     // Скелетон-ветка живого компонента: та же оболочка (.topic-item →
     // .topic-main → .topic-head/.topic-meta/.topic-mobile-stats/.topic-replies/
@@ -115,9 +112,10 @@ const TopicRow = ({
   // Personal content filters (CONCEPT_Blacklist.md §3.6): a hidden topic
   // leaves the feeds entirely (the server already excludes it there);
   // inside its own category it collapses to a stub row, or leaves the
-  // list too when the member chose the exclude mode.
+  // list too when the member chose the exclude mode. No hide/show
+  // buttons here — filters are managed once, in profile Display.
   const topicHidden = Boolean(blacklist?.enabled) && blacklist.isTopicHidden(topic.id);
-  if (topicHidden && !shownOnce) {
+  if (topicHidden) {
     if (showCategory || showCategoryInColumn
       || blacklist.prefs?.hidden_topics_in_category === 'exclude') {
       return null;
@@ -132,22 +130,6 @@ const TopicRow = ({
         <div className="blacklist-topic-stub">
           <EyeOff size={16} aria-hidden="true" />
           <span>{t('blacklist.topic_hidden_stub', { title: topic.title || '' })}</span>
-          <button
-            type="button"
-            className="ui-btn ui-btn--ghost ui-btn--sm"
-            onClick={() => setShownOnce(true)}
-          >
-            {t('blacklist.topic_show_once')}
-          </button>
-          <button
-            type="button"
-            className="ui-btn ui-btn--ghost ui-btn--sm"
-            onClick={() => blacklist.remove('topic', topic.id)
-              .then(() => showToast(t('blacklist.unhide_success'), 'success'))
-              .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
-          >
-            {t('blacklist.unhide_topic_short')}
-          </button>
         </div>
       </article>
     );
@@ -198,33 +180,6 @@ const TopicRow = ({
             </TooltipTrigger>
           </h6>
           <TopicMiniPagination topic={topic} />
-          {blacklist?.enabled && !isManaging && (
-            topicHidden ? (
-              <button
-                type="button"
-                className="ui-btn ui-btn--ghost ui-btn--sm blacklist-hide-btn"
-                data-blacklist-unhide-topic=""
-                aria-label={t('blacklist.unhide_topic_short')}
-                onClick={() => blacklist.remove('topic', topic.id)
-                  .then(() => showToast(t('blacklist.unhide_success'), 'success'))
-                  .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
-              >
-                <Eye size={16} aria-hidden="true" /> {t('blacklist.unhide_topic_short')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="ui-btn ui-btn--ghost ui-btn--icon blacklist-hide-btn"
-                data-blacklist-hide-topic=""
-                aria-label={t('blacklist.hide_topic_btn')}
-                onClick={() => blacklist.add('topic', topic.id)
-                  .then(() => showToast(t('blacklist.add_success'), 'success'))
-                  .catch((err) => showToast(err?.message || t('blacklist.error'), 'danger'))}
-              >
-                <EyeOff size={16} aria-hidden="true" />
-              </button>
-            )
-          )}
         </div>
         {topic.description && (
           <p className="topic-description">{topic.description}</p>

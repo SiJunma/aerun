@@ -127,8 +127,8 @@ must(adminPage.includes("activeTab === 'gamification-achievements'"),
 must(adminPage.includes('enableAchievements: data.enableAchievements'),
   'AdminPage settings state must map enableAchievements from the snapshot');
 const featureKeys = adminPage.match(/FEATURE_SETTINGS_KEYS = \[([\s\S]*?)\]/)?.[1] || '';
-must(!featureKeys.includes('enableAchievements'),
-  'feature-settings save must not write the achievements toggle');
+must(featureKeys.includes('enableAchievements'),
+  'feature-settings save writes the achievements toggle it renders');
 
 // --- Profile surfaces gate on enableAchievements only -----------------
 for (const rel of [

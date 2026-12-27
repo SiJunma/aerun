@@ -110,7 +110,7 @@ export const CreateActionButton = ({ label, clearForm, fieldId }) => (
 /**
  * One system master toggle (economy / rewards / achievements), living
  * in its section
- * header — the single home of the switch. The write is a partial
+ * header and in forum Settings → Features. The write is a partial
  * global-settings PATCH carrying only this key (updateGlobalSettings
  * merges, never replaces), so flipping it cannot clobber other forum
  * settings; the switch itself is controlled by the settings snapshot,
