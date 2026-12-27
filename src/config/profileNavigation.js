@@ -162,6 +162,10 @@ export const OWNER_PROFILE_NAV_GROUPS = [
 /** @type {ProfileNavGroup[]} */
 export const STAFF_PROFILE_NAV_GROUPS = [
   {
+    // Same shape and same tab names as editing your own profile
+    // (owner, 2026-12-27): one "Profile" group, no "Moderation"
+    // group and no "Moderate ..." tab labels. Reputation is edited
+    // in the profile preview, so it has no dashboard tab here.
     id: 'profileGeneral',
     title: 'profile.nav.groupGeneral',
     icon: 'User',
@@ -172,18 +176,11 @@ export const STAFF_PROFILE_NAV_GROUPS = [
         title: 'profile.nav.preview',
         icon: 'Eye',
       },
-    ],
-  },
-  {
-    id: 'profileModeration',
-    title: 'profile.nav.groupModeration',
-    icon: 'ShieldAlert',
-    children: [
       {
         id: 'account',
         path: 'account',
-        title: 'profile.nav.moderation_account',
-        icon: 'UserCheck',
+        title: 'profile.nav.account',
+        icon: 'User',
         hideIfDeleted: true,
         anyOf: [
           PERMISSIONS.EDIT_OTHERS_NICKNAMES,
@@ -215,18 +212,6 @@ export const STAFF_PROFILE_NAV_GROUPS = [
         ],
       },
       {
-        id: 'reputation',
-        path: 'reputation',
-        title: 'profile.nav.moderation_reputation',
-        icon: 'TrendingUp',
-        hideIfLimited: true,
-        requiresFeature: 'reputation',
-        anyOf: [
-          PERMISSIONS.DELETE_OTHERS_REPUTATION,
-          PERMISSIONS.EDIT_OTHERS_REPUTATION,
-        ],
-      },
-      {
         id: 'moderation',
         path: 'moderation',
         title: 'profile.nav.moderation',
@@ -255,7 +240,7 @@ export const LEGACY_PROFILE_TAB_MAP = {
   account: 'account',
   'additional-fields': 'additional-fields',
   characters: 'characters',
-  reputation: 'reputation',
+  reputation: 'preview',
   preferences: 'preferences',
   'filter-settings': 'filter-settings',
   blacklist: 'blacklist',

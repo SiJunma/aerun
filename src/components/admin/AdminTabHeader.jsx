@@ -34,9 +34,13 @@
  *                      repeating the same text
  *   actions            optional React node with the primary action buttons
  */
+import { Info } from 'lucide-react';
+import { TooltipTrigger } from '../common/Tooltip';
+
 export default function AdminTabHeader({
   icon: Icon,
   title,
+  titleInfo,
   description,
   actionsDescription,
   actions,
@@ -50,6 +54,13 @@ export default function AdminTabHeader({
           <h2 className="ui-title admin-tab-header__title">
             {Icon ? <Icon size={20} aria-hidden="true" className="admin-tab-header__icon" /> : null}
             <span>{title}</span>
+            {titleInfo ? (
+              <TooltipTrigger content={titleInfo}>
+                <span className="admin-tab-header__info" role="img" aria-label={titleInfo}>
+                  <Info size={16} aria-hidden="true" />
+                </span>
+              </TooltipTrigger>
+            ) : null}
           </h2>
           {headerAction}
         </div>

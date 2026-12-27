@@ -821,8 +821,10 @@ strike:hover,
 .bbcode-quote {
   border-left: 4px solid var(--quote-border-color, var(--primary-color));
   padding: 0.2rem 0.75rem;
-  margin-top: 1rem;
-  margin-bottom: 0;
+  /* No inline margin: the UA blockquote margin (40px) survived the
+     top/bottom reset and indented quotes outside .post-content —
+     e.g. profile post previews (owner, 2026-12-27). */
+  margin: 1rem 0 0;
   background: #f1f3f5;
   border-radius: 4px;
   color: var(--text-color);
@@ -830,6 +832,10 @@ strike:hover,
 
 .bbcode-quote .bbcode-quote {
   margin-top: 0.5rem;
+}
+
+.bbcode-content > .bbcode-quote:first-child {
+  margin-top: 0;
 }
 
 /* Quote header: was Bootstrap utilities (fw-bold small mb-1 pb-2

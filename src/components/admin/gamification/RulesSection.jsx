@@ -157,6 +157,7 @@ const RulesSection = () => {
         <AdminTabHeader
           icon={Zap}
           title={t('admin.gamification.section_rules')}
+          description={t('admin.gamification.desc_rules')}
           actions={<CreateActionButton label={t('admin.economy_settings.rules_admin_create')} clearForm={setRuleForm} fieldId="rule-title-en" />}
         />
         {toggleCard}

@@ -49,6 +49,33 @@ const MembersToolbar = ({
           </div>
         </div>
 
+      </form>
+
+      {rolePills.pills.length > 0 && (
+        <div className="ui-tabs members-role-filter" role="group" aria-label={t('forum.filter_by_role')}>
+          <button
+            type="button"
+            className={`ui-tabs__tab${roleFilter === '' ? ' is-active' : ''}`}
+            onClick={() => onRoleFilterChange('')}
+            aria-pressed={roleFilter === ''}
+          >
+            <span>{t('forum.all_roles')}</span>
+            <span className="ui-tabs__badge">{rolePills.total}</span>
+          </button>
+          {rolePills.pills.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={`ui-tabs__tab${roleFilter === pill.id ? ' is-active' : ''}`}
+              onClick={() => onRoleFilterChange(pill.id)}
+              aria-pressed={roleFilter === pill.id}
+            >
+              <span>{pill.label}</span>
+              <span className="ui-tabs__badge">{pill.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
         <div className="ui-card members-controls-card">
           <div className="ui-actions members-sort">
             <span className="ui-form__label ui-form__label--inline" id="members-sort-label">{t('forum.sort_by')}</span>
@@ -89,54 +116,27 @@ const MembersToolbar = ({
             <RefreshCw size={14} className={isRefreshing ? 'spin' : ''} aria-hidden="true" />
           </button></TooltipTrigger>
 
-          <div className="ui-tabs-wrap members-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
-            <button
+          <div className="ui-tabs-wrap ui-tabs-wrap--sm members-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
+            <TooltipTrigger content={t('forum.view_cards')}><button
               type="button"
               className={`ui-tabs__tab${viewMode === 'cards' ? ' is-active' : ''}`}
               onClick={() => onViewModeChange('cards')}
               aria-pressed={viewMode === 'cards'}
+              aria-label={t('forum.view_cards')}
             >
               <LayoutGrid size={16} aria-hidden="true" />
-              <span>{t('forum.view_cards')}</span>
-            </button>
-            <button
+            </button></TooltipTrigger>
+            <TooltipTrigger content={t('forum.view_list')}><button
               type="button"
               className={`ui-tabs__tab${viewMode === 'list' ? ' is-active' : ''}`}
               onClick={() => onViewModeChange('list')}
               aria-pressed={viewMode === 'list'}
+              aria-label={t('forum.view_list')}
             >
               <List size={16} aria-hidden="true" />
-              <span>{t('forum.view_list')}</span>
-            </button>
+            </button></TooltipTrigger>
           </div>
         </div>
-      </form>
-
-      {rolePills.pills.length > 0 && (
-        <div className="ui-tabs members-role-filter" role="group" aria-label={t('forum.filter_by_role')}>
-          <button
-            type="button"
-            className={`ui-tabs__tab${roleFilter === '' ? ' is-active' : ''}`}
-            onClick={() => onRoleFilterChange('')}
-            aria-pressed={roleFilter === ''}
-          >
-            <span>{t('forum.all_roles')}</span>
-            <span className="ui-tabs__badge">{rolePills.total}</span>
-          </button>
-          {rolePills.pills.map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              className={`ui-tabs__tab${roleFilter === pill.id ? ' is-active' : ''}`}
-              onClick={() => onRoleFilterChange(pill.id)}
-              aria-pressed={roleFilter === pill.id}
-            >
-              <span>{pill.label}</span>
-              <span className="ui-tabs__badge">{pill.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
     </>
   );
 };

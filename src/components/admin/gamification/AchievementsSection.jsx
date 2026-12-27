@@ -16,7 +16,6 @@ import { CustomSelect } from '../../common/CustomSelect';
 import AdminTabHeader from '../AdminTabHeader';
 import {
   CreateActionButton,
-  SystemToggleCard,
   makeLocalized,
   useSystemToggle,
 } from './shared';
@@ -322,6 +321,8 @@ const AchievementsSection = () => {
       <AdminTabHeader
         icon={Medal}
         title={t('admin.achievements.title')}
+        titleInfo={achievementsToggle.enabled ? null : t('admin.gamification.achievements_disabled_tooltip')}
+        description={t('admin.gamification.desc_achievements')}
         actions={canManage ? (
           <CreateActionButton
             label={t('admin.achievements.create')}
@@ -330,17 +331,6 @@ const AchievementsSection = () => {
           />
         ) : null}
       />
-      {canManage && (
-        <SystemToggleCard
-          id="gamification-achievements-toggle"
-          label={t('admin.gamification.achievements_toggle')}
-          help={t('admin.gamification.achievements_toggle_help')}
-          checked={achievementsToggle.enabled}
-          busy={achievementsToggle.busy}
-          onToggle={achievementsToggle.onToggle}
-          notice={!achievementsToggle.enabled ? t('admin.gamification.achievements_disabled_note') : null}
-        />
-      )}
       <div className="ui-card">
         <div className="ui-card__body ui-form">
           {defs.length === 0 ? (

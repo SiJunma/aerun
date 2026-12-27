@@ -18,7 +18,6 @@ import { CustomSelect } from '../../common/CustomSelect';
 import AdminTabHeader from '../AdminTabHeader';
 import {
   CreateActionButton,
-  SystemToggleCard,
   makeLocalized,
   useSystemToggle,
 } from './shared';
@@ -163,17 +162,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab]);
 
-  const toggleCard = (
-    <SystemToggleCard
-      id="gamification-rewards-toggle"
-      label={t('admin.gamification.rewards_toggle')}
-      help={t('admin.gamification.rewards_toggle_help')}
-      checked={rewardsToggle.enabled}
-      busy={rewardsToggle.busy}
-      onToggle={rewardsToggle.onToggle}
-      notice={!rewardsToggle.enabled ? t('admin.gamification.rewards_disabled_note') : null}
-    />
-  );
+  const offInfo = rewardsToggle.enabled ? null : t('admin.gamification.rewards_disabled_tooltip');
 
   if (subTab === 'items') {
     return renderItems();
@@ -199,9 +188,10 @@ const RewardsSection = ({ subTab = 'awards' }) => {
         <AdminTabHeader
           icon={Package}
           title={t('admin.economy_settings.item_admin_title')}
+          titleInfo={offInfo}
+          description={t('admin.gamification.desc_items')}
           actions={<CreateActionButton label={t('admin.economy_settings.item_admin_create')} clearForm={setItemForm} fieldId="item-name-en" />}
         />
-        {toggleCard}
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             {itemDefs.length === 0 ? (
@@ -346,9 +336,10 @@ const RewardsSection = ({ subTab = 'awards' }) => {
         <AdminTabHeader
           icon={Award}
           title={t('admin.economy_settings.awards_admin_title')}
+          titleInfo={offInfo}
+          description={t('admin.gamification.desc_awards')}
           actions={<CreateActionButton label={t('admin.economy_settings.awards_admin_create')} clearForm={setAwardForm} fieldId="award-title-en" />}
         />
-        {toggleCard}
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             {awardDefs.length === 0 ? (

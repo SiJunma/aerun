@@ -1555,6 +1555,10 @@
   margin: 0.5rem 0;
 }
 
+.profile-moderation__role-chip {
+  font-size: 14px;
+}
+
 .profile-section-heading {
   display: flex;
   align-items: center;

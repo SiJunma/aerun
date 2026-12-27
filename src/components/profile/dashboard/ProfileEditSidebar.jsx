@@ -62,7 +62,6 @@ const ProfileEditSidebar = ({
   groups,
   activeTab,
   onSelectTab,
-  isOwn,
   collapsed = false,
   onToggleCollapse,
   mobileOpen = false,
@@ -114,9 +113,7 @@ const ProfileEditSidebar = ({
     [onSelectTab, onCloseMobile]
   );
 
-  const sidebarTitle = isOwn
-    ? t('profile.nav.dashboardTitle')
-    : t('profile.nav.moderationTitle');
+  const sidebarTitle = t('profile.nav.dashboardTitle');
 
   const renderNavList = (isCollapsedMode = false) => (
     <nav className="ui-sidebar__nav" aria-label={t('profile.nav.menuLabel')}>

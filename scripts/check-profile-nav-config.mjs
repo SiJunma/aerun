@@ -57,10 +57,10 @@ if (ownerPaths.includes('moderation')) fail('owner tree must not expose staff mo
 const staffPaths = collectProfileTabPaths(
   filterProfileNav(STAFF_PROFILE_NAV_GROUPS, () => true, { enableCharacters: true, enableReputation: true })
 );
-for (const privateTab of ['preferences', 'notifications', 'security']) {
+for (const privateTab of ['preferences', 'notifications', 'security', 'reputation']) {
   if (staffPaths.includes(privateTab)) fail(`staff tree must hide private owner tab "${privateTab}"`);
 }
-for (const expected of ['preview', 'account', 'additional-fields', 'characters', 'reputation', 'moderation']) {
+for (const expected of ['preview', 'account', 'additional-fields', 'characters', 'moderation']) {
   if (!staffPaths.includes(expected)) fail(`staff tree missing "${expected}"`);
 }
 

@@ -278,6 +278,9 @@
   background: none;
   border: none;
   border-left: 1px solid var(--border-color);
+  /* Full-height tab flush with the row: the shared .ui-btn radius
+     rounded its divider corners (owner, 2026-12-27). */
+  border-radius: 0;
 }
 
 .ui-btn.dm-trash-btn:hover,

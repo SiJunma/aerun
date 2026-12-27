@@ -166,6 +166,16 @@ export const useProfileData = (targetUid) => {
     return targetRank < myRank;
   }, [hasPermission, PERMISSIONS, isRootActor, myRoleId, roles]);
 
+  const canDeleteTarget = useCallback((targetRoleId) => {
+    if (!hasPermission(PERMISSIONS.DELETE_USERS) || targetRoleId === CHIEF_ADMIN_ID) return false;
+    if (isRootActor) return true;
+    if (myRoleId !== ADMIN_ROLE_ID) return false;
+    const myRank = rankOfRole(myRoleId, roles);
+    const targetRank = rankOfRole(targetRoleId, roles);
+    if (myRank === null || targetRank === null) return false;
+    return targetRank < myRank;
+  }, [hasPermission, PERMISSIONS, isRootActor, myRoleId, roles]);
+
   const assignableRoles = useMemo(() => (roles || []).filter((r) => {
     if (r.id === CHIEF_ADMIN_ID) return false;
     if (r.id === ADMIN_ROLE_ID && !isRootActor) return false;
@@ -206,6 +216,7 @@ export const useProfileData = (targetUid) => {
     isRootActor,
     canChangeRoleOf,
     canSanctionTarget,
+    canDeleteTarget,
     assignableRoles,
   };
 };

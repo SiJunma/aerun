@@ -233,4 +233,32 @@ func TestEconomyVisibilityAndReverse(t *testing.T) {
 	if journal.Total != 2 {
 		t.Fatalf("journal total = %d, want 2 (grant + reversal)", journal.Total)
 	}
+
+	// The journal filters by nickname fragment, not only by raw id;
+	// a fragment matching nobody is an empty journal, not everything.
+	player, err := app.FindRecordById(usersCollectionName, fixPlayerID)
+	if err != nil || player == nil {
+		t.Fatalf("player record missing: %v", err)
+	}
+	nick := player.GetString("nickname")
+	frag := nick
+	if len(frag) > 3 {
+		frag = frag[:3]
+	}
+	resNick := requestJSON(t, server, http.MethodGet, "/api/aerun/admin/economy/ledger?nickname="+frag, "", authHeaders(root))
+	var byNick struct {
+		Total int `json:"total"`
+	}
+	decodeJSON(t, resNick, &byNick)
+	if byNick.Total != 2 {
+		t.Fatalf("journal by nickname fragment %q total = %d, want 2", frag, byNick.Total)
+	}
+	resNone := requestJSON(t, server, http.MethodGet, "/api/aerun/admin/economy/ledger?nickname=zzz-no-such-nick", "", authHeaders(root))
+	var byNone struct {
+		Total int `json:"total"`
+	}
+	decodeJSON(t, resNone, &byNone)
+	if byNone.Total != 0 {
+		t.Fatalf("journal by unknown nickname total = %d, want 0", byNone.Total)
+	}
 }

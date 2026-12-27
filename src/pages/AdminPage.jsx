@@ -30,6 +30,7 @@ import {
 import AdminSidebar from '../components/admin/AdminSidebar';
 import AdminTabHeader from '../components/admin/AdminTabHeader';
 import AdminListHead from '../components/admin/AdminListHead';
+import BanFields from '../components/admin/BanFields';
 import {
   ADMIN_NAV_GROUPS,
   filterNavByPermissions,
@@ -4264,48 +4265,14 @@ const AdminPage = () => {
             dialog was open the checkbox sat behind the backdrop where it
             could not be reached — the option existed and was unreachable. */}
         {confirmState.kind === 'ban-user' && (
-          <>
-            <label className="admin-confirm__label admin-confirm__label--first" htmlFor="ban-reason-input">
-              {t('admin.users.ban_reason_label')}
-            </label>
-            <input
-              id="ban-reason-input"
-              type="text"
-              className="ui-form__control admin-confirm__control"
-              value={banReason}
-              placeholder={t('admin.users.ban_reason_placeholder')}
-              onChange={e => {
-                setBanReason(e.target.value);
-                banReasonRef.current = e.target.value;
-              }}
-            />
-            <label className="admin-confirm__label" htmlFor="ban-until-input">
-              {t('admin.users.ban_until_label')}
-            </label>
-            {/* Date + 24-hour time as two fields (owner): a native
-                datetime-local renders in the OS locale's 12-hour
-                AM/PM format, which cannot be switched by attribute.
-                The server value is still composed as the same
-                `YYYY-MM-DDTHH:MM` string the datetime-local produced. */}
-            <div className="admin-confirm__datetime">
-              <input
-                id="ban-until-input"
-                type="date"
-                className="ui-form__control admin-confirm__control--tight"
-                value={banUntilDate}
-                onChange={e => commitBanUntil('date', e.target.value)}
-              />
-              <input
-                id="ban-until-time-input"
-                type="time"
-                className="ui-form__control admin-confirm__control--tight"
-                value={banUntilTime}
-                onChange={e => commitBanUntil('time', e.target.value)}
-                aria-label={t('admin.users.ban_until_time_label', 'Ban until time (24-hour)')}
-              />
-            </div>
-            <p className="admin-confirm__hint">{t('admin.users.ban_until_hint')}</p>
-          </>
+          <BanFields
+            reason={banReason}
+            onReasonChange={(value) => { setBanReason(value); banReasonRef.current = value; }}
+            untilDate={banUntilDate}
+            untilTime={banUntilTime}
+            onUntilDateChange={(value) => commitBanUntil('date', value)}
+            onUntilTimeChange={(value) => commitBanUntil('time', value)}
+          />
         )}
         {confirmState.kind === 'delete-user' && (
           <>

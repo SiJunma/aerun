@@ -75,17 +75,14 @@ const ShopSection = () => {
         <AdminTabHeader
           icon={ShoppingBag}
           title={t('admin.gamification.section_shop')}
-          description={t('admin.gamification.shop_requires_economy')}
+          titleInfo={!economyEnabled
+            ? t('admin.gamification.economy_disabled_tooltip')
+            : (!shopEnabled ? t('admin.gamification.shop_switched_off_note') : null)}
+          description={t('admin.gamification.desc_shop')}
           actions={<CreateActionButton label={t('admin.economy_settings.shop_admin_create')} clearForm={setGoodForm} fieldId="good-title-en" />}
         />
         <div className="ui-card">
           <div className="ui-card__body ui-form">
-            {!economyEnabled && (
-              <p className="ui-notice ui-notice--warning">{t('admin.gamification.economy_disabled_note')}</p>
-            )}
-            {economyEnabled && !shopEnabled && (
-              <p className="ui-notice ui-notice--warning">{t('admin.gamification.shop_switched_off_note')}</p>
-            )}
             {goods.length === 0 ? (
               <p className="ui-muted">{t('economy.shop_empty')}</p>
             ) : (

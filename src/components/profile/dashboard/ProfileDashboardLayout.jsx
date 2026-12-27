@@ -12,7 +12,6 @@ import ProfileDisplayFiltersCard from './tabs/ProfileDisplayFiltersCard';
 import ProfileNotificationsCard from './tabs/ProfileNotificationsCard';
 import ProfileSecurityCard from './tabs/ProfileSecurityCard';
 import ProfileModerationCard from './tabs/ProfileModerationCard';
-import ProfileReputationTab from '../preview/tabs/ProfileReputationTab';
 import ProfileEconomyCard from './tabs/ProfileEconomyCard';
 import ProfileInventoryCard from './tabs/ProfileInventoryCard';
 import ProfileAchievementsCard from './tabs/ProfileAchievementsCard';
@@ -77,7 +76,7 @@ const ProfileDashboardLayout = ({
             aria-label={t('profile.nav.menuLabel')}
           >
             <Menu size={18} className="ui-mobile-toggle-icon" />
-            <span>{isOwn ? t('profile.nav.dashboardTitle') : t('profile.nav.moderationTitle')}</span>
+            <span>{t('profile.nav.dashboardTitle')}</span>
           </button>
           <span className="ui-mobile-toggle-current">
             {activeItem ? t(activeItem.title) : ''}
@@ -161,28 +160,6 @@ const ProfileDashboardLayout = ({
               <ProfileSecurityCard />
             )}
 
-            {activeTab === 'reputation' && !isOwn && (
-              <ProfileReputationTab
-                uid={targetUid}
-                viewedProfile={viewedProfile}
-                repLogs={reputationState.repLogs}
-                totalRepLogs={reputationState.totalRepLogs}
-                currentPageRep={reputationState.currentPageRep}
-                setCurrentPageRep={reputationState.setCurrentPageRep}
-                loadingRepLogs={reputationState.loadingRepLogs}
-                repPerPage={reputationState.REP_PER_PAGE}
-                highlightLogId={highlightLogId}
-                editingLogId={reputationState.editingLogId}
-                setEditingLogId={reputationState.setEditingLogId}
-                editLogComment={reputationState.editLogComment}
-                setEditLogComment={reputationState.setEditLogComment}
-                savingLogComment={reputationState.savingLogComment}
-                onUpdateLogComment={reputationState.handleUpdateLogComment}
-                onDeleteLogComment={reputationState.handleDeleteLogComment}
-                onDeleteRepLog={reputationState.handleDeleteRepLog}
-                moderationMode
-              />
-            )}
 
             {activeTab === 'balance' && isOwn && (
               <ProfileEconomyCard />

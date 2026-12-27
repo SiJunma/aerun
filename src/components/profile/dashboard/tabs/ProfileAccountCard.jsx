@@ -71,7 +71,7 @@ const ProfileAccountCard = ({
     <section className="ui-card profile-card">
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">
-          {isOwn ? t('profile.nav.account') : t('profile.nav.moderation_account')}
+          {t('profile.nav.account')}
         </h2>
         {isDirty && <span className="profile-dirty-badge">{t('profile.unsaved_changes')}</span>}
       </header>

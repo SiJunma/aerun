@@ -18,11 +18,11 @@ import { CustomSelect } from '../../common/CustomSelect';
 import { pbUrl, pb } from '../../../api/pocketbase';
 import AdminTabHeader from '../AdminTabHeader';
 import {
-  SystemToggleCard,
   economySettingsFormFrom,
   economySettingsPayload,
   useSystemToggle,
 } from './shared';
+import AdminListHead from '../AdminListHead';
 
 /**
  * EconomySection — the Economy section of the Gamification group:
@@ -53,7 +53,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
   const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState('');
-  const [filters, setFilters] = useState({ user_id: '', type: '', status: '', source: '' });
+  const [filters, setFilters] = useState({ nickname: '', type: '', status: '', source: '' });
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
 
@@ -67,12 +67,12 @@ const EconomySection = ({ subTab = 'currency' }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadLedger = useCallback(async (page = ledgerPage) => {
+  const loadLedger = useCallback(async (page = ledgerPage, overrides = null) => {
     if (!canViewLedger) return;
     setLedgerLoading(true);
     setLedgerError('');
     try {
-      const res = await fetchLedger({ page, limit: 50, ...filters });
+      const res = await fetchLedger({ page, limit: 50, ...(overrides || filters) });
       setLedgerItems(res?.items || []);
       setLedgerTotalPages(Math.max(1, res?.totalPages || 1));
     } catch (err) {
@@ -183,19 +183,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
       .catch(() => showToast(t('admin.economy_settings.ledger_load_error'), 'danger'));
   };
 
-  // The master toggle is configuration, so only the manage right sees
-  // it; a grant-only holder lands on requests/journal without it.
-  const toggleCard = canManage ? (
-    <SystemToggleCard
-      id="gamification-economy-toggle"
-      label={t('admin.gamification.economy_toggle')}
-      help={t('admin.gamification.economy_toggle_help')}
-      checked={economyToggle.enabled}
-      busy={economyToggle.busy}
-      onToggle={economyToggle.onToggle}
-      notice={!economyToggle.enabled ? t('admin.gamification.economy_disabled_note') : null}
-    />
-  ) : null;
+  const offInfo = economyToggle.enabled ? null : t('admin.gamification.economy_disabled_tooltip');
 
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const txt = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -212,7 +200,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
   if (!canManage) {
     return (
       <>
-        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
+        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} titleInfo={offInfo} description={t('admin.gamification.desc_currency')} />
         <p className="ui-notice ui-notice--warning">{t('economy.disabled_note')}</p>
       </>
     );
@@ -221,8 +209,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
   if (!form) {
     return (
       <>
-        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
-        {toggleCard}
+        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} titleInfo={offInfo} description={t('admin.gamification.desc_currency')} />
         <p className="ui-muted">{t('common.loading')}</p>
       </>
     );
@@ -250,8 +237,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
   function renderCurrency() {
     return (
       <>
-        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
-        {toggleCard}
+        <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} titleInfo={offInfo} description={t('admin.gamification.desc_currency')} />
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
@@ -330,43 +316,82 @@ const EconomySection = ({ subTab = 'currency' }) => {
   }
 
   function renderLedger() {
+    const typeOptions = ['welcome', 'grant', 'reversal', 'rule_grant', 'rule_clawback',
+      'shop_purchase', 'shop_sellback', 'shop_refund', 'transfer_offer', 'transfer',
+      'payment_request', 'accrual_request', 'donation', 'raffle_ticket', 'raffle_prize', 'redeem'];
+    const statusOptions = ['pending', 'completed', 'rejected', 'cancelled', 'expired', 'reversed'];
+    const sourceOptions = ['admin', 'transfer', 'shop', 'rule', 'award', 'gift', 'trade', 'achievement'];
+    const optLabel = (group, value) => t(`admin.economy_settings.ledger_${group}_${value}`);
+    const selectFilter = (key, labelKey, values, group) => (
+      <div className="ui-form__group">
+        <label className="ui-form__label" htmlFor={`eco-ledger-filter-${key}`}>{t(labelKey)}</label>
+        <CustomSelect
+          id={`eco-ledger-filter-${key}`}
+          value={filters[key]}
+          ariaLabel={t(labelKey)}
+          onChange={(next) => {
+            const nextFilters = { ...filters, [key]: next };
+            setFilters(nextFilters);
+            setLedgerPage(1);
+            loadLedger(1, nextFilters);
+          }}
+          options={[
+            { value: '', label: t('admin.economy_settings.ledger_filter_all') },
+            ...values.map((v) => ({ value: v, label: optLabel(group, v) })),
+          ]}
+        />
+      </div>
+    );
     return (
       <>
         <AdminTabHeader
           icon={ScrollText}
           title={t('admin.economy.subtab_ledger')}
+          titleInfo={offInfo}
+          description={t('admin.gamification.desc_ledger')}
           actions={(
             <button type="button" className="ui-btn ui-btn--secondary" onClick={exportCsv}>
               <Download size={16} aria-hidden="true" /> {t('admin.economy_settings.ledger_export_csv')}
             </button>
           )}
         />
-        {toggleCard}
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); setLedgerPage(1); loadLedger(1); }}>
-              <div className="ui-actions economy-admin__filters">
+              <div className="economy-admin__filters">
                 <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="eco-ledger-filter-user">{t('admin.economy_settings.ledger_filter_user')}</label>
-                  <input id="eco-ledger-filter-user" className="ui-form__control" value={filters.user_id} onChange={(e) => setFilters({ ...filters, user_id: e.target.value })} />
+                  <label className="ui-form__label" htmlFor="eco-ledger-filter-nickname">{t('admin.economy_settings.ledger_filter_nickname')}</label>
+                  <input
+                    id="eco-ledger-filter-nickname"
+                    className="ui-form__control"
+                    value={filters.nickname}
+                    placeholder={t('admin.economy_settings.ledger_filter_nickname_hint')}
+                    onChange={(e) => setFilters({ ...filters, nickname: e.target.value })}
+                  />
                 </div>
-                <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="eco-ledger-filter-type">{t('admin.economy_settings.ledger_filter_type')}</label>
-                  <input id="eco-ledger-filter-type" className="ui-form__control" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })} />
-                </div>
-                <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="eco-ledger-filter-status">{t('admin.economy_settings.ledger_filter_status')}</label>
-                  <input id="eco-ledger-filter-status" className="ui-form__control" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} />
-                </div>
-                <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="eco-ledger-filter-source">{t('admin.economy_settings.ledger_filter_source')}</label>
-                  <input id="eco-ledger-filter-source" className="ui-form__control" value={filters.source} onChange={(e) => setFilters({ ...filters, source: e.target.value })} />
-                </div>
-                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={ledgerLoading}>
-                  <RefreshCw size={14} aria-hidden="true" /> {t('admin.visits.refresh')}
+                {selectFilter('type', 'admin.economy_settings.ledger_filter_type', typeOptions, 'type')}
+                {selectFilter('status', 'admin.economy_settings.ledger_filter_status', statusOptions, 'status')}
+                {selectFilter('source', 'admin.economy_settings.ledger_filter_source', sourceOptions, 'source')}
+              </div>
+              <div className="ui-actions">
+                <button type="submit" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={ledgerLoading}>
+                  {t('admin.economy_settings.ledger_filter_apply')}
                 </button>
               </div>
             </form>
+            <AdminListHead
+              title={t('admin.economy_settings.ledger_list_title')}
+              actions={(
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--secondary ui-btn--sm"
+                  onClick={() => loadLedger(ledgerPage)}
+                  disabled={ledgerLoading}
+                >
+                  <RefreshCw size={14} aria-hidden="true" /> {t('admin.visits.refresh')}
+                </button>
+              )}
+            />
             {ledgerError && <p className="ui-notice ui-notice--danger">{ledgerError}</p>}
             {ledgerItems.length === 0 && !ledgerLoading ? (
               <p className="ui-muted">{t('admin.economy_settings.ledger_empty')}</p>
@@ -389,11 +414,11 @@ const EconomySection = ({ subTab = 'currency' }) => {
                   {ledgerItems.map((row) => (
                     <tr key={row.id} data-ledger-row="">
                       <td>{String(row.created || '').replace('T', ' ').slice(0, 19)}</td>
-                      <td>{row.type}</td>
-                      <td>{row.status}</td>
+                      <td>{optLabel('type', row.type)}</td>
+                      <td>{optLabel('status', row.status)}</td>
                       <td>{row.amount}</td>
                       <td>{row.balance_after}</td>
-                      <td>{row.source}</td>
+                      <td>{optLabel('source', row.source)}</td>
                       <td>{row.reason || ''}</td>
                       <td>
                         {row.status === 'completed' && (
@@ -408,7 +433,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
               </table>
               </div>
             )}
-            <ForumPagination currentPage={ledgerPage} totalPages={ledgerTotalPages} onPageChange={(p) => { setLedgerPage(p); loadLedger(p); }} />
+            <ForumPagination currentPage={ledgerPage} totalPages={ledgerTotalPages} onPageChange={(pg) => { setLedgerPage(pg); loadLedger(pg); }} />
           </div>
         </div>
       </>
@@ -418,8 +443,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
   function renderRequests() {
     return (
       <>
-        <AdminTabHeader icon={Inbox} title={t('admin.economy.subtab_requests')} />
-        {toggleCard}
+        <AdminTabHeader icon={Inbox} title={t('admin.economy.subtab_requests')} titleInfo={offInfo} description={t('admin.gamification.desc_requests')} />
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             {requestsLoading ? (

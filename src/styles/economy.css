@@ -187,8 +187,11 @@ img.currency-amount__icon {
 }
 
 /* Ledger filter buttons line up with the inputs, not with their labels. */
-.ui-actions.economy-admin__filters {
-  align-items: flex-end;
+.economy-admin__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+  align-items: end;
 }
 
 /* The journal table scrolls inside the card instead of widening it. */

@@ -103,7 +103,7 @@ const ProfileReputationTab = ({
     <section className="ui-card profile-card">
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">
-          {moderationMode ? t('profile.nav.moderation_reputation') : t('profile.tab_reputation')}
+          {t('profile.tab_reputation')}
         </h2>
       </header>
 

@@ -1906,12 +1906,15 @@
 }
 
 .admin-confirm__datetime .ui-form__control[type='date'] {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  width: auto;
 }
 
 .admin-confirm__datetime .ui-form__control[type='time'] {
-  flex: 0 0 auto;
+  flex: 0 1 9rem;
+  min-width: 0;
+  width: auto;
 }
 
 /* ── Blocked-delete list ──────────────────────────────────────────────────── */
@@ -2091,6 +2094,12 @@
 .admin-tab-header__icon {
   color: var(--primary-color);
   flex-shrink: 0;
+}
+
+.admin-tab-header__info {
+  display: inline-flex;
+  color: var(--secondary-color);
+  cursor: help;
 }
 
 .admin-tab-header__description,

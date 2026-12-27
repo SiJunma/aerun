@@ -1303,9 +1303,35 @@ func updateEconomySettingsHandler(e *core.RequestEvent) error {
 // ---- Journal (admin) and own history -------------------------------------
 
 // ledgerFilterWhere builds the shared WHERE for the admin journal and the
-// CSV export: user (either party), type, status, source, date range.
-func ledgerFilterWhere(query map[string][]string) []dbx.Expression {
+// CSV export: member (by nickname fragment — nobody looks up raw ids —
+// or by exact user_id), type, status, source, date range. A nickname
+// that matches nobody yields an empty journal, never the unfiltered one.
+func ledgerFilterWhere(app core.App, query map[string][]string) []dbx.Expression {
 	var where []dbx.Expression
+	if v := getParam(query, "nickname"); v != "" {
+		key := auth.NormalizeNickname(v)
+		var ids []any
+		if key != "" {
+			like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(key) + "%"
+			var rows []*core.Record
+			if err := app.RecordQuery(usersCollectionName).
+				AndWhere(dbx.NewExp(`nickname_normalized LIKE {:like} ESCAPE '\'`, dbx.Params{"like": like})).
+				Limit(50).All(&rows); err == nil {
+				for _, row := range rows {
+					ids = append(ids, row.Id)
+				}
+			}
+		}
+		if len(ids) == 0 {
+			where = append(where, dbx.NewExp("1 = 0"))
+		} else {
+			where = append(where, dbx.Or(
+				dbx.In("sender_id", ids...),
+				dbx.In("recipient_id", ids...),
+				dbx.In("initiator_id", ids...),
+			))
+		}
+	}
 	if v := getParam(query, "user_id"); v != "" {
 		where = append(where, dbx.Or(
 			dbx.HashExp{"sender_id": v},
@@ -1347,7 +1373,7 @@ func adminLedgerHandler(e *core.RequestEvent) error {
 	if page < 1 {
 		page = 1
 	}
-	where := ledgerFilterWhere(query)
+	where := ledgerFilterWhere(e.App, query)
 	total, err := e.App.CountRecords(economyLedgerCollection, where...)
 	if err != nil {
 		return internalError("failed to count ledger rows", err)
@@ -1385,7 +1411,7 @@ func adminLedgerHandler(e *core.RequestEvent) error {
 // report, not a dump of the whole journal.
 func adminLedgerCSVHandler(e *core.RequestEvent) error {
 	query := e.Request.URL.Query()
-	where := ledgerFilterWhere(query)
+	where := ledgerFilterWhere(e.App, query)
 	listQuery := e.App.RecordQuery(economyLedgerCollection)
 	for _, expr := range where {
 		listQuery.AndWhere(expr)

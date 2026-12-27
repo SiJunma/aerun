@@ -124,17 +124,20 @@ const economySection = read('src/components/admin/gamification/EconomySection.js
 const rewardsSection = read('src/components/admin/gamification/RewardsSection.jsx');
 const shopSection = read('src/components/admin/gamification/ShopSection.jsx');
 const rulesSection = read('src/components/admin/gamification/RulesSection.jsx');
-must(economySection.includes("useSystemToggle('enableEconomy')"),
-  'economy toggle must live in the Economy section header');
-must(rewardsSection.includes("useSystemToggle('enableRewards')"),
-  'rewards toggle must live in the Rewards section header');
-must(read('src/components/admin/gamification/AchievementsSection.jsx')
-  .includes("useSystemToggle('enableAchievements')"),
-  'achievements toggle must live in the Achievements section header');
+// Master toggles live ONLY in forum Settings -> Features (owner,
+// 2026-12-27): sub-tabs carry no repeated toggle card; a switched-off
+// system is an info icon beside the tab title instead.
+for (const [name, src] of [['economy', economySection], ['rewards', rewardsSection],
+  ['achievements', read('src/components/admin/gamification/AchievementsSection.jsx')]]) {
+  must(!src.includes('SystemToggleCard'),
+    `${name} section must not repeat the master toggle card`);
+  must(src.includes('titleInfo') && src.includes('_disabled_tooltip'),
+    `${name} section must mark a switched-off system by the title info icon`);
+}
 must(rulesSection.includes('enable_automation'),
   'automation switch must live in the Rules section');
-must(shopSection.includes('shop_requires_economy'),
-  'shop section must state that the shop requires the economy');
+must(shopSection.includes('desc_shop'),
+  'shop section description must state that the shop requires the economy');
 const adminPage = read('src/pages/AdminPage.jsx');
 must(adminPage.includes('economy-system-switch') && adminPage.includes('rewards-system-switch')
   && adminPage.includes('achievements-system-switch'),

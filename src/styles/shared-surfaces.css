@@ -453,7 +453,6 @@
 .confirm-modal__cancel {
   font-weight: 700;
   color: var(--secondary-color);
-  margin-right: 0.5rem;
 }
 
 .confirm-modal__cancel.ui-btn--link:hover,

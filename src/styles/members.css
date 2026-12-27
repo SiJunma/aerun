@@ -135,6 +135,7 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
 }
 
 /* The sort cluster is the shared .ui-actions row with the inline
@@ -199,7 +200,7 @@
 .members-role-filter {
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 .members-role-filter .ui-tabs__tab {
