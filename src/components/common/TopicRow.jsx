@@ -7,6 +7,7 @@ import TopicMiniPagination from './TopicMiniPagination';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { toMillis, unreadFloor } from '../../utils/dates';
+import { resolveField } from '../../utils/text';
 import Skeleton from './Skeleton';
 import { TooltipTrigger } from './Tooltip';
 import { useBlacklist } from '../../contexts/BlacklistProvider';
@@ -29,6 +30,10 @@ const TopicRow = ({
   highlightedTitle = '',
 }) => {
   const { t } = useI18n();
+  // Callers pass either a plain string or the raw multilingual
+  // {en, ru} category_name from the API (profile/search) — rendering
+  // the object crashed React. Resolve once here so every caller is safe.
+  const resolvedCategoryName = resolveField(categoryName, lang);
   const { readMap, profile } = useAuth();
   const blacklist = useBlacklist();
   const { showToast } = useToast();
@@ -238,9 +243,9 @@ const TopicRow = ({
           <span><MessageSquare size={12} /> {Math.max(0, (topic.posts_count || 1) - 1)}</span>
           {/* Mobile-only category line: the dedicated .topic-category column
               is hidden on mobile, so the name lives next to the post count. */}
-          {showCategory && categoryName && (
+          {showCategory && resolvedCategoryName && (
             <Link to={`/category/${topic.category_id}`} className="topic-mobile-category">
-              {categoryName}
+              {resolvedCategoryName}
             </Link>
           )}
         </div>
@@ -251,7 +256,7 @@ const TopicRow = ({
           data-label={t('topic_row.category')}
         >
           <Link to={`/category/${topic.category_id}`}>
-            {categoryName}
+            {resolvedCategoryName}
           </Link>
         </div>
       )}

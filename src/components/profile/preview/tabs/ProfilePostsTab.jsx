@@ -86,7 +86,7 @@ const ProfilePostsTab = ({
     <section className="ui-card profile-card">
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">{t('profile.tab_posts')}</h2>
-        <div className="profile-posts-mode-switch" role="tablist" aria-label={t('profile.tab_posts')}>
+        <div className="ui-actions profile-posts-mode-switch" role="tablist" aria-label={t('profile.tab_posts')}>
           <button
             type="button"
             role="tab"
