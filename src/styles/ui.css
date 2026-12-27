@@ -34,6 +34,20 @@
   color: var(--secondary-color);
 }
 
+/* Neutral label chip: a small bordered tag next to a title. */
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background-color: var(--block-bg, transparent);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
 /* ── Container (`.ui-container`) ─────────────────────────────────────────── */
 /* Universal centered page container, copied 1:1 from the actually rendered
    Bootstrap .container as overridden by this project (index.css): 100% width,

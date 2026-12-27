@@ -99,9 +99,10 @@ const ProfileDisplayFiltersCard = ({ section }) => {
     }
   };
 
-  // Picked-but-unsaved users/topics. Saving moves them into the saved
-  // list below; a refused pick (staff, deleted) stays selected so the
-  // member sees exactly what did not land.
+  // Picking a user/topic saves it to the server at once and it lands
+  // in the list below — no extra Save button for a one-click pick.
+  // A refused pick (staff, deleted) stays as a chip so the member
+  // sees exactly what did not land, and can drop it with its cross.
   const [pickedUsers, setPickedUsers] = useState([]);
   const [pickedTopics, setPickedTopics] = useState([]);
   const [savingPicks, setSavingPicks] = useState(null);
@@ -128,6 +129,15 @@ const ProfileDisplayFiltersCard = ({ section }) => {
     } else {
       showToast(firstError?.message || t('blacklist.error'), 'danger');
     }
+  };
+
+  const handlePickedUsers = (next) => {
+    setPickedUsers(next);
+    if (next.length > pickedUsers.length) savePicks('user', next, setPickedUsers);
+  };
+  const handlePickedTopics = (next) => {
+    setPickedTopics(next);
+    if (next.length > pickedTopics.length) savePicks('topic', next, setPickedTopics);
   };
 
   const searchUsers = async (query) => {
@@ -345,9 +355,6 @@ const ProfileDisplayFiltersCard = ({ section }) => {
           <h2 className="ui-card__title">
             <UserX size={18} aria-hidden="true" /> {t('blacklist.section_users')} ({users.length})
           </h2>
-          {pickedUsers.length > 0 && (
-            <span className="profile-dirty-badge">{t('profile.unsaved_changes')}</span>
-          )}
         </header>
         <div className="ui-card__body ui-form">
           <div className="ui-form__group">
@@ -356,7 +363,7 @@ const ProfileDisplayFiltersCard = ({ section }) => {
             </label>
             <UserMultiSelect
               selectedUsers={pickedUsers}
-              onChange={setPickedUsers}
+              onChange={handlePickedUsers}
               placeholder={t('blacklist.pick_users_placeholder')}
               inputId="blacklist-pick-users"
               disabled={savingPicks !== null}
@@ -364,11 +371,6 @@ const ProfileDisplayFiltersCard = ({ section }) => {
               t={t}
             />
           </div>
-          {saveButton(
-            () => savePicks('user', pickedUsers, setPickedUsers),
-            pickedUsers.length === 0 || savingPicks !== null,
-            savingPicks === 'user',
-          )}
 
           {users.length === 0 ? (
             <p className="ui-muted blacklist-empty">{t('blacklist.empty_users')}</p>
@@ -420,9 +422,6 @@ const ProfileDisplayFiltersCard = ({ section }) => {
           <h2 className="ui-card__title">
             <FileText size={18} aria-hidden="true" /> {t('blacklist.section_topics')} ({topics.length})
           </h2>
-          {pickedTopics.length > 0 && (
-            <span className="profile-dirty-badge">{t('profile.unsaved_changes')}</span>
-          )}
         </header>
         <div className="ui-card__body ui-form">
           <div className="ui-form__group">
@@ -431,7 +430,7 @@ const ProfileDisplayFiltersCard = ({ section }) => {
             </label>
             <TopicMultiSelect
               selectedTopics={pickedTopics}
-              onChange={setPickedTopics}
+              onChange={handlePickedTopics}
               excludeIds={topics.map((i) => i.target_id)}
               placeholder={t('blacklist.pick_topics_placeholder')}
               inputId="blacklist-pick-topics"
@@ -440,11 +439,6 @@ const ProfileDisplayFiltersCard = ({ section }) => {
               t={t}
             />
           </div>
-          {saveButton(
-            () => savePicks('topic', pickedTopics, setPickedTopics),
-            pickedTopics.length === 0 || savingPicks !== null,
-            savingPicks === 'topic',
-          )}
 
           {topics.length === 0 ? (
             <p className="ui-muted blacklist-empty">{t('blacklist.empty_topics')}</p>
@@ -458,13 +452,15 @@ const ProfileDisplayFiltersCard = ({ section }) => {
                         {item.title
                           ? <Link to={`/topic/${item.target_id}`}>{item.title}</Link>
                           : t('blacklist.unavailable_topic')}
+                        {resolveField(item.category_title, lang) && (
+                          <span className="ui-chip blacklist-category-chip">
+                            {resolveField(item.category_title, lang)}
+                          </span>
+                        )}
                       </span>
-                      {(resolveField(item.category_title, lang) || item.author_nickname) && (
+                      {item.author_nickname && (
                         <span className="ui-muted">
-                          {resolveField(item.category_title, lang)}
-                          {item.author_nickname
-                            ? `${resolveField(item.category_title, lang) ? ' · ' : ''}${t('blacklist.author_label')}: ${item.author_nickname}`
-                            : ''}
+                          {t('blacklist.author_label')}: {item.author_nickname}
                         </span>
                       )}
                     </div>

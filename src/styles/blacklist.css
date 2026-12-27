@@ -46,6 +46,10 @@
 }
 
 .blacklist-row__title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
