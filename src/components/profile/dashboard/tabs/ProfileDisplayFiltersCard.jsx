@@ -372,6 +372,7 @@ const ProfileDisplayFiltersCard = ({ section }) => {
             />
           </div>
 
+          <h3 className="blacklist-list-heading">{t('blacklist.list_users_heading')}</h3>
           {users.length === 0 ? (
             <p className="ui-muted blacklist-empty">{t('blacklist.empty_users')}</p>
           ) : (
@@ -440,6 +441,7 @@ const ProfileDisplayFiltersCard = ({ section }) => {
             />
           </div>
 
+          <h3 className="blacklist-list-heading">{t('blacklist.list_topics_heading')}</h3>
           {topics.length === 0 ? (
             <p className="ui-muted blacklist-empty">{t('blacklist.empty_topics')}</p>
           ) : (
@@ -505,7 +507,7 @@ const ProfileDisplayFiltersCard = ({ section }) => {
               return (
                 <div key={section.id} className="blacklist-category-group">
                   <div className="blacklist-category-group__header">
-                    <label className="ui-switch" htmlFor={`blacklist-group-${section.id}`}>
+                    <label className="ui-switch ui-switch--sm" htmlFor={`blacklist-group-${section.id}`}>
                       <input
                         id={`blacklist-group-${section.id}`}
                         type="checkbox"
@@ -528,7 +530,7 @@ const ProfileDisplayFiltersCard = ({ section }) => {
                         <span className="blacklist-row__title">
                           <Link to={`/category/${cat.id}`}>{resolveField(cat.title, lang)}</Link>
                         </span>
-                        <label className="ui-switch" htmlFor={`blacklist-category-${cat.id}`}>
+                        <label className="ui-switch ui-switch--sm" htmlFor={`blacklist-category-${cat.id}`}>
                           <input
                             id={`blacklist-category-${cat.id}`}
                             type="checkbox"

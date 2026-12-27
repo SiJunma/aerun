@@ -758,6 +758,25 @@
   user-select: none;
 }
 
+/* Small switch for dense lists (category visibility rows). */
+.ui-switch--sm {
+  gap: 0.5rem;
+}
+
+.ui-switch--sm .ui-switch__input {
+  width: 34px;
+  height: 20px;
+}
+
+.ui-switch--sm .ui-switch__input::after {
+  width: 14px;
+  height: 14px;
+}
+
+.ui-switch--sm .ui-switch__input:checked::after {
+  transform: translateX(14px);
+}
+
 .ui-switch--disabled {
   cursor: not-allowed;
   opacity: 0.65;

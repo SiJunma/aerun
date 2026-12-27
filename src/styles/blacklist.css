@@ -54,15 +54,27 @@
   overflow-wrap: anywhere;
 }
 
+.blacklist-list-heading {
+  margin: 1.25rem 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
 .blacklist-empty {
   margin: 1rem 0 0;
   font-size: 14px;
 }
 
-/* Category visibility list: one block per group, the group switch in
-   its header, category rows under it with their own switches. */
+/* Category visibility list: one card per group, a highlighted header
+   band with the group switch, category rows under it. */
 .blacklist-category-group {
   margin-top: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--card-radius);
+  overflow: hidden;
 }
 
 .blacklist-category-group__header {
@@ -71,16 +83,24 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background-color: var(--block-bg);
+  border-bottom: 1px solid var(--border-color);
   font-weight: 700;
   font-size: 14px;
 }
 
 .blacklist-category-list {
-  margin-top: 0.25rem;
+  margin: 0;
+  padding: 0 1rem;
 }
 
 .blacklist-category-row {
-  padding: 0.55rem 0 0.55rem 1rem;
+  padding: 0.55rem 0;
+}
+
+.blacklist-category-row:last-child {
+  border-bottom: none;
 }
 
 /* Yellow plate on a hidden topic/category the member landed on. */
