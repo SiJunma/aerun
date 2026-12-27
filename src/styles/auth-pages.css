@@ -169,6 +169,16 @@
   min-width: min(300px, 100%);
 }
 
+/* Without the side image there is no split, and in the modal the form
+ * column is a direct block child of the dialog body: it stretched to the
+ * full dialog width (720/960px), so the inputs ran edge to edge. Cap it
+ * at the same width the page card gives a form-only surface and centre
+ * it. With an image the split owns the width and this rule stays off. */
+.gate-form-shell--in-modal:not(:has(> .gate-form-shell__split)) > .gate-form-shell__form {
+  max-width: 440px;
+  margin-inline: auto;
+}
+
 .gate-form-shell__custom-html {
   margin-top: 1.5rem;
 }
