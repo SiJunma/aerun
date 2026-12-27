@@ -1176,7 +1176,6 @@
   display: inline-flex;
   max-width: 100%;
   margin-bottom: 1rem;
-  padding: 0.3rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.55);
   border: 1px solid rgba(var(--primary-rgb), 0.14);
@@ -1185,6 +1184,17 @@
   backdrop-filter: blur(10px);
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+/* Compact view toggle sitting in a list head: no wrap padding or
+   margin of its own, shorter tabs. */
+.ui-tabs-wrap--sm {
+  margin-bottom: 0;
+}
+
+.ui-tabs-wrap--sm .ui-tabs__tab {
+  padding: 0.25rem 0.8rem;
+  font-size: 14px;
 }
 
 .ui-tabs-wrap::-webkit-scrollbar {

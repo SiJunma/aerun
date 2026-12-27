@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import AdminSidebar from '../components/admin/AdminSidebar';
 import AdminTabHeader from '../components/admin/AdminTabHeader';
+import AdminListHead from '../components/admin/AdminListHead';
 import {
   ADMIN_NAV_GROUPS,
   filterNavByPermissions,
@@ -124,7 +125,7 @@ function useAdminView(section) {
 const AdminViewToggle = ({ view, onChange }) => {
   const { t } = useI18n();
   return (
-    <div className="ui-tabs-wrap admin-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
+    <div className="ui-tabs-wrap ui-tabs-wrap--sm admin-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
       <button
         type="button"
         className={`ui-tabs__tab${view === 'table' ? ' is-active' : ''}`}
@@ -2667,14 +2668,11 @@ const AdminPage = () => {
 
     return (
       <div className="ui-stack ui-stack--md admin-users-tab">
-        <AdminTabHeader icon={User} title={t('admin.tabs.users')} />
         <div className="ui-card">
           <div className="ui-card__header">
-            <div className="admin-list__head">
-              <div className="admin-section__controls">
-                <AdminViewToggle view={usersView} onChange={setUsersView} />
-              </div>
-            </div>
+            <AdminListHead title={t('admin.tabs.users')}>
+              <AdminViewToggle view={usersView} onChange={setUsersView} />
+            </AdminListHead>
           </div>
           {selectedUserIds.size > 0 && (
             <div className="ui-card__header">
@@ -2969,20 +2967,16 @@ const AdminPage = () => {
 
   const renderRoles = () => (
     <div className="ui-stack ui-stack--md admin-roles-tab">
-      <AdminTabHeader
-        icon={Shield}
-        title={t('admin.tabs.roles')}
-        actions={hasPermission(PERMISSIONS.MANAGE_ROLES) ? (
-          <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
-        ) : null}
-      />
       <div className="ui-card">
-        <div className="ui-card__body">
-        <div className="admin-roles__head admin-list__head">
-          <div className="admin-section__controls">
-            <AdminViewToggle view={rolesView} onChange={setRolesView} />
-          </div>
-        </div>
+        <div className="ui-card__body ui-stack ui-stack--md">
+        <AdminListHead
+          title={t('admin.tabs.roles')}
+          action={hasPermission(PERMISSIONS.MANAGE_ROLES) ? (
+            <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => handleOpenRoleModal()}>{t('admin.roles.create_btn')}</button>
+          ) : null}
+        >
+          <AdminViewToggle view={rolesView} onChange={setRolesView} />
+        </AdminListHead>
         <div className="admin-grid admin-grid--roles" data-view={rolesView}>
           <div className="admin-grid__head">
             <span className="admin-grid__cell">{t('admin.roles.table_name')}</span>
@@ -3099,25 +3093,19 @@ const AdminPage = () => {
 
     return (
       <div className="ui-stack ui-stack--md admin-categories-tab">
-        <AdminTabHeader
-          icon={FolderTree}
-          title={t('admin.tabs.categories')}
-          actions={hasPermission(PERMISSIONS.MANAGE_CATEGORIES) ? (
-            <button type="button" className="ui-btn ui-btn--primary" onClick={() => handleOpenGroupModal()}>
-              {t('admin.categories.add_group')}
-            </button>
-          ) : null}
-        />
+        <AdminTabHeader icon={FolderTree} title={t('admin.tabs.categories')} />
         <div className="ui-card">
-          <div className="ui-card__body">
-            <div className="admin-categories__head admin-list__head">
-              <div className="admin-list__head-left">
-                <h5 className="admin-categories__title admin-list__title">{t('admin.categories.groups_title')}</h5>
-              </div>
-              <div className="admin-section__controls">
-                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
-              </div>
-            </div>
+          <div className="ui-card__body ui-stack ui-stack--md">
+            <AdminListHead
+              title={t('admin.categories.groups_title')}
+              action={hasPermission(PERMISSIONS.MANAGE_CATEGORIES) ? (
+                <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => handleOpenGroupModal()}>
+                  {t('admin.categories.add_group')}
+                </button>
+              ) : null}
+            >
+              <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+            </AdminListHead>
             {/* An empty <Table> still paints its header row, so a groups table
               with nothing in it read as a populated table whose content failed
               to load. Swapping the table for a block removes that. */}
@@ -3170,12 +3158,10 @@ const AdminPage = () => {
         </div>
 
         <div className="ui-card">
-          <div className="ui-card__body">
-            <div className="admin-categories__head admin-list__head">
-              <div className="admin-section__controls">
-                <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
-              </div>
-            </div>
+          <div className="ui-card__body ui-stack ui-stack--md">
+            <AdminListHead title={t('admin.categories.list_title')}>
+              <AdminViewToggle view={categoriesView} onChange={setCategoriesView} />
+            </AdminListHead>
             {showEmptyState ? (
               <div className="admin-empty-state">
                 <FolderTree size={40} strokeWidth={1} className="admin-empty-state__icon" />

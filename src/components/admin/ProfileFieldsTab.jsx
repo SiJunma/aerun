@@ -15,6 +15,7 @@ import ConfirmModal from '../common/ConfirmModal';
 import { CustomSelect } from '../common/CustomSelect';
 import { TooltipTrigger } from '../common/Tooltip';
 import AdminTabHeader from './AdminTabHeader';
+import AdminListHead from './AdminListHead';
 import './ProfileFieldsTab.css';
 
 // Custom profile field definitions (CONCEPT_CUSTOM_PROFILE_FIELDS.md §8):
@@ -277,8 +278,12 @@ export default function ProfileFieldsTab() {
         icon={ListPlus}
         title={t('admin.tabs.profile_fields')}
         description={t('admin.profile_fields.desc')}
-        actions={(
-          <button type="button" className="ui-btn ui-btn--primary" onClick={openCreate}>
+      />
+
+      <AdminListHead
+        title={t('admin.profile_fields.list_title')}
+        action={(
+          <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={openCreate}>
             <Plus size={16} aria-hidden="true" />
             <span>{t('admin.profile_fields.create_btn')}</span>
           </button>

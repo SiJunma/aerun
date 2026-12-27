@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Admin tab header contract (owner decision, 2026-12-17): every admin tab
-// surface opens with the shared AdminTabHeader — header card (title + at
-// most one description), optional actions card ("what you can do here" +
-// primary buttons), description in exactly ONE of the two cards, view
-// switchers in the list card header. Per-tab ad-hoc header markup (bare
-// titles, titles embedded in list cards, buttons/switchers next to the
-// title) is the bug this gate keeps from creeping back.
+// Admin tab header contract (owner decisions, 2026-12-17 + 2026-12-27):
+// a tab surface opens with the shared AdminTabHeader — header card
+// (title + at most one description), optional actions card, description
+// in exactly ONE of the two cards, view switchers in the list card
+// header. A tab that is one list with no description (users, roles)
+// carries its title as the list title via AdminListHead instead of a
+// duplicate header card, and a list's create action sits opposite the
+// list title, never alone in an actions card.
 //
 // Allowlist (genuine non-tab headers, not checked as tab surfaces):
 //   - AdminSidebar (navigation chrome, not a tab)
@@ -42,14 +43,15 @@ check('AdminTabHeader carries no view switcher',
   !header.includes('AdminViewToggle'));
 
 // Every tab surface renders the shared header (minimum render sites:
-// AdminPage = features/security/users/roles/categories/audit;
+// AdminPage = features/security/categories/audit (users/roles are
+// single lists titled by AdminListHead);
 // DesignsTab = defaults/custom/builtin; gamification sections =
 // economy 5 (currency/requests/journal + loading/no-permission),
 // rewards 2 (awards/items), shop/rules/achievements 1 each;
 // ReactionsManager = main +
 // loading/error; backups local/cloud are separate files).
 const surfaces = [
-  ['../src/pages/AdminPage.jsx', 6],
+  ['../src/pages/AdminPage.jsx', 4],
   ['../src/components/admin/DesignsTab.jsx', 1],
   ['../src/components/admin/AssetsTab.jsx', 1],
   ['../src/components/admin/ProfileFieldsTab.jsx', 1],
@@ -108,4 +110,9 @@ if (failures > 0) {
   console.error(`check-admin-tab-headers: ${failures} failure(s)`);
   process.exit(1);
 }
-console.log('admin-tab-headers OK - every admin tab opens with AdminTabHeader, description in one card, switchers in list cards');
+const adminPage = read('../src/pages/AdminPage.jsx');
+check('AdminPage lists carry AdminListHead titles',
+  (adminPage.match(/<AdminListHead/g) || []).length >= 4);
+check('view toggle is the compact strip', adminPage.includes('ui-tabs-wrap--sm'));
+
+console.log('admin-tab-headers OK - tab headers shared, single lists titled by AdminListHead, switchers in list heads');

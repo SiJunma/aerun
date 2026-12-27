@@ -2079,6 +2079,7 @@ export const translations = {
       profile_fields: {
         title: "Profile Fields",
         desc: "Admin-defined fields shown on profiles and, optionally, under posts. A field stores one raw value per account; how it looks is up to the theme (the pf-<key> class). The key never changes after creation.",
+        list_title: "Fields List",
         create_btn: "New Field",
         edit_btn: "Edit",
         save_btn: "Save Field",
@@ -3014,6 +3015,7 @@ export const translations = {
         perm_allowed_roles: "Allowed roles:",
         role_guest: "Guest (unauthenticated)",
         groups_title: "Category Groups",
+        list_title: "Categories",
         add_group: "Add Group",
         group_order: "Order",
         group_title_en: "Title (EN)",
@@ -6121,6 +6123,7 @@ export const translations = {
       profile_fields: {
         title: "Поля профиля",
         desc: "Поля, которые администратор добавит в профиль; при желании поле показывается и под постами. Поле хранит одно сырое значение на аккаунт, а вид ему придаёт тема (класс pf-<key>). Ключ после создания не меняется.",
+        list_title: "Список полей",
         create_btn: "Новое поле",
         edit_btn: "Изменить",
         save_btn: "Сохранить поле",
@@ -7056,6 +7059,7 @@ export const translations = {
         perm_allowed_roles: "Роли с доступом:",
         role_guest: "Гость (не авторизован)",
         groups_title: "Группы разделов",
+        list_title: "Разделы",
         add_group: "Добавить группу",
         group_order: "Порядок",
         group_title_en: "Заголовок (EN)",

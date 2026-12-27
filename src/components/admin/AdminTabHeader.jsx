@@ -16,7 +16,11 @@
  *      A tab whose purpose is obvious from its title gets no description
  *      at all; descriptions are never duplicated for the sake of having one.
  *   3. View switchers (list/grid/table mode toggles) belong to the LIST
- *      card's header area, never to this component.
+ *      card's header area, never to this component. Where a tab is one
+ *      list with no description, the tab title becomes the list title
+ *      (AdminListHead) instead of duplicating it in a header card, and
+ *      the create action sits opposite the list title — never alone in
+ *      an actions card (owner, 2026-12-27).
  *
  * Forms keep their own submit rows inside their cards; this component is
  * header/layout only and changes no routing, permissions or data flow.
