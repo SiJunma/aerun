@@ -253,6 +253,7 @@ func TestTopsPageMatrix(t *testing.T) {
 		row.Set("sender_id", fixPlayerID)
 		row.Set("recipient_id", fixPlayerID)
 		row.Set("wallet_id", fixPlayerID)
+		row.Set("owner_id", fixPlayerID)
 		row.Set("amount", leg.amount)
 		row.Set("source", leg.source)
 		row.Set("status", economyLedgerStatusCompleted)
