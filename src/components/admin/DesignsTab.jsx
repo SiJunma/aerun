@@ -981,7 +981,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
       title: t('admin.tabs.designs_defaults'),
       description: t('admin.designs.defaults_desc'),
     },
-    custom: { icon: Palette, title: t('admin.tabs.designs_custom') },
+    custom: {
+      icon: Palette,
+      title: t('admin.tabs.designs_custom'),
+      description: t('admin.designs.custom_desc'),
+    },
     builtin: {
       icon: Layers,
       title: t('admin.tabs.designs_builtin'),

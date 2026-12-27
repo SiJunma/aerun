@@ -244,13 +244,13 @@ const MassMailingTab = () => {
           <h3 className="ui-title">{t('admin.mailing.compose_title')}</h3>
 
           <label className="ui-form__label" htmlFor="mailing-subject">{t('admin.mailing.subject')}</label>
+          <p className="ui-form__hint">{t('admin.mailing.subject_hint')}</p>
           <input
             id="mailing-subject"
             className="ui-form__control"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
           />
-          <p className="ui-form__hint">{t('admin.mailing.subject_hint')}</p>
 
           <label className="ui-form__label" htmlFor="mailing-body">{t('admin.mailing.body')}</label>
           <textarea

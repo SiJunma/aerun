@@ -33,7 +33,7 @@
 }
 
 .assets-bar__track {
-  fill: var(--hover-bg, rgba(255, 255, 255, 0.08));
+  fill: color-mix(in srgb, var(--secondary-color) 28%, var(--card-bg));
 }
 
 .assets-bar__fill {

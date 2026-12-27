@@ -557,7 +557,14 @@
   color: var(--text-color);
 }
 
-/* Spacing contract (strict) — ONE source per axis, never both:
+/* Vertical rhythm: the 1rem gap separates FIELDS. Inside one field —
+   label, hint, control — the spacing is tighter (0.4rem, same as
+   .ui-form__group), so a label visibly belongs to its control instead of
+   floating midway between two fields (owner, 2026-12-27). Flat forms
+   (label/hint/control as direct children) get this from the rules below;
+   grouped forms get it from the group gap.
+
+   Spacing contract (strict) — ONE source per axis, never both:
    - default: the .ui-form gap (1rem) is the only spacing between children;
    - .ui-form--no-gap: gap 0, the children carry their own margins
      (the auth pages, whose old Bootstrap groups owned mb-3/mb-4);
@@ -566,6 +573,27 @@
      inside .ui-form__group below. */
 .ui-form--no-gap {
   gap: 0;
+}
+
+.ui-form:not(.ui-form--no-gap) > .ui-form__label {
+  margin-bottom: -0.6rem;
+}
+
+.ui-form:not(.ui-form--no-gap) > .ui-form__hint:has(
+  + .ui-form__control,
+  + .ui-form__select,
+  + .ui-form__textarea,
+  + .custom-select
+) {
+  margin-bottom: -0.6rem;
+}
+
+.ui-form:not(.ui-form--no-gap) > .ui-form__control + .ui-form__hint,
+.ui-form:not(.ui-form--no-gap) > .ui-form__select + .ui-form__hint,
+.ui-form:not(.ui-form--no-gap) > .ui-form__textarea + .ui-form__hint,
+.ui-form:not(.ui-form--no-gap) > .custom-select + .ui-form__hint,
+.ui-form:not(.ui-form--no-gap) > .ui-switch + .ui-form__hint {
+  margin-top: -0.6rem;
 }
 
 .ui-form__group {
@@ -1008,7 +1036,7 @@
   flex-direction: column;
 }
 
-.ui-stack>* {
+.ui-stack > * {
   min-width: 0;
 }
 
@@ -1070,7 +1098,7 @@
 
 .ui-card__body,
 .ui-card-body {
-  padding: 1rem;
+  padding: 1.5rem;
 }
 
 .ui-card__footer,

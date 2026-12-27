@@ -6,15 +6,12 @@
  * (bare title on the page background here, title embedded in the list card
  * there, action button or view switcher crammed next to the title elsewhere):
  *
- *   1. Header card: the tab title and, where a description genuinely helps,
- *      ONE description line. Nothing else lives here — no action buttons,
- *      no view switchers.
- *   2. Actions card (only when the tab has primary actions): a short
- *      "what you can do here" line plus the action buttons. The description
- *      lives in exactly ONE of the two cards — if the header card already
- *      carries it, the actions card does not repeat it, and vice versa.
- *      A tab whose purpose is obvious from its title gets no description
- *      at all; descriptions are never duplicated for the sake of having one.
+ *   1. ONE header card: the tab title, where a description genuinely
+ *      helps ONE description line, and the tab's primary action buttons
+ *      under it. The title never sits orphaned in its own card when a
+ *      description and an action attach to it naturally (owner,
+ *      2026-12-27). A tab whose purpose is obvious from its title gets
+ *      no description at all.
  *   3. View switchers (list/grid/table mode toggles) belong to the LIST
  *      card's header area, never to this component. Where a tab is one
  *      list with no description, the tab title becomes the list title
@@ -45,30 +42,20 @@ export default function AdminTabHeader({
   actions,
   headerAction,
 }) {
+  const text = description || actionsDescription;
   return (
-    <>
-      <div className="ui-card admin-tab-header">
-        <div className="ui-card__body ui-stack ui-stack--xs admin-tab-header__body">
-          <div className="admin-list__head">
-            <h2 className="ui-title admin-tab-header__title">
-              {Icon ? <Icon size={20} aria-hidden="true" className="admin-tab-header__icon" /> : null}
-              <span>{title}</span>
-            </h2>
-            {headerAction}
-          </div>
-          {description ? <p className="ui-muted admin-tab-header__description">{description}</p> : null}
+    <div className="ui-card admin-tab-header">
+      <div className="ui-card__body ui-stack ui-stack--xs admin-tab-header__body">
+        <div className="admin-list__head">
+          <h2 className="ui-title admin-tab-header__title">
+            {Icon ? <Icon size={20} aria-hidden="true" className="admin-tab-header__icon" /> : null}
+            <span>{title}</span>
+          </h2>
+          {headerAction}
         </div>
+        {text ? <p className="ui-muted admin-tab-header__description">{text}</p> : null}
+        {actions ? <div className="ui-actions admin-tab-actions__buttons">{actions}</div> : null}
       </div>
-      {actions ? (
-        <div className="ui-card admin-tab-actions">
-          <div className="ui-card__body ui-stack admin-tab-actions__body">
-            {actionsDescription ? (
-              <p className="ui-muted admin-tab-actions__description">{actionsDescription}</p>
-            ) : null}
-            <div className="ui-actions admin-tab-actions__buttons">{actions}</div>
-          </div>
-        </div>
-      ) : null}
-    </>
+    </div>
   );
 }

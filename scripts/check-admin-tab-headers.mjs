@@ -37,8 +37,9 @@ const check = (label, ok) => {
 // switcher, description rendered in one place per card.
 const header = read('../src/components/admin/AdminTabHeader.jsx');
 check('AdminTabHeader renders header card', header.includes('admin-tab-header'));
-check('AdminTabHeader renders optional actions card',
-  header.includes('actions ?') && header.includes('admin-tab-actions'));
+check('AdminTabHeader renders actions inside the header card',
+  header.includes('actions ?') && header.includes('admin-tab-actions__buttons')
+  && !header.includes('ui-card admin-tab-actions'));
 check('AdminTabHeader carries no view switcher',
   !header.includes('AdminViewToggle'));
 
