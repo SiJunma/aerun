@@ -80,7 +80,7 @@ const TopPageSettings = () => {
   };
 
   return (
-    <div className="ui-stack ui-stack--xl admin-settings-tab">
+    <div className="ui-stack ui-stack--md admin-settings-tab">
       <AdminTabHeader icon={Trophy} title={t('admin.settings.subtab_tops')} />
       <div className="ui-card">
         <div className="ui-card__body">

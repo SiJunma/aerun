@@ -161,7 +161,7 @@ export default function AssetsTab() {
     : 0;
 
   return (
-    <div className="ui-stack ui-stack--lg assets-tab">
+    <div className="ui-stack ui-stack--md assets-tab">
       <AdminTabHeader
         icon={ImageIcon}
         title={t('admin.tabs.designs_assets')}

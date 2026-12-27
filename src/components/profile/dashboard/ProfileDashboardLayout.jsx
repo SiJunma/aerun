@@ -92,7 +92,7 @@ const ProfileDashboardLayout = ({
             onExitEditMode={onExitEditMode}
           />
 
-          <div className="ui-stack ui-stack--lg profile-tab" data-tab={activeTab}>
+          <div className="ui-stack ui-stack--md profile-tab" data-tab={activeTab}>
             {activeTab === 'preview' && (
               <ProfilePreviewTabContent
                 targetUid={targetUid}

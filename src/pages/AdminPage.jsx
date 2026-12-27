@@ -2179,7 +2179,7 @@ const AdminPage = () => {
   ];
 
   const renderSettingsFeatures = () => (
-    <div className="ui-stack ui-stack--xl admin-settings-tab">
+    <div className="ui-stack ui-stack--md admin-settings-tab">
       <AdminTabHeader icon={ToggleLeft} title={t('admin.settings.subtab_features')} />
       <div className="ui-card">
         <div className="ui-card__body">
@@ -2405,7 +2405,7 @@ const AdminPage = () => {
   );
 
   const renderSettingsSecurity = () => (
-    <div className="ui-stack ui-stack--xl admin-settings-tab">
+    <div className="ui-stack ui-stack--md admin-settings-tab">
       <AdminTabHeader icon={Shield} title={t('admin.settings.subtab_security')} />
       <div className="ui-card">
         <div className="ui-card__body">
@@ -2622,21 +2622,21 @@ const AdminPage = () => {
     if (activeSubTab === 'security') return renderSettingsSecurity();
     if (activeSubTab === 'secrets') {
       return (
-        <div className="ui-stack ui-stack--xl admin-settings-tab">
+        <div className="ui-stack ui-stack--md admin-settings-tab">
           <AdminSecretsSettings />
         </div>
       );
     }
     if (activeSubTab === 'email') {
       return (
-        <div className="ui-stack ui-stack--xl admin-settings-tab">
+        <div className="ui-stack ui-stack--md admin-settings-tab">
           <EmailTemplatesSettings forumName={settings.forumName || 'Aerun'} />
         </div>
       );
     }
     if (activeSubTab === 'mailing') {
       return (
-        <div className="ui-stack ui-stack--xl admin-settings-tab">
+        <div className="ui-stack ui-stack--md admin-settings-tab">
           <MassMailingTab />
         </div>
       );
@@ -2646,7 +2646,7 @@ const AdminPage = () => {
     }
     if (activeSubTab === 'providers') {
       return (
-        <div className="ui-stack ui-stack--xl admin-settings-tab">
+        <div className="ui-stack ui-stack--md admin-settings-tab">
           <AdminAuthProvidersSettings />
         </div>
       );
@@ -2666,7 +2666,7 @@ const AdminPage = () => {
     const filteredUsers = users;
 
     return (
-      <div className="ui-stack ui-stack--xl admin-users-tab">
+      <div className="ui-stack ui-stack--md admin-users-tab">
         <AdminTabHeader icon={User} title={t('admin.tabs.users')} />
         <div className="ui-card">
           <div className="ui-card__header">
@@ -2968,7 +2968,7 @@ const AdminPage = () => {
   };
 
   const renderRoles = () => (
-    <div className="ui-stack ui-stack--xl admin-roles-tab">
+    <div className="ui-stack ui-stack--md admin-roles-tab">
       <AdminTabHeader
         icon={Shield}
         title={t('admin.tabs.roles')}
@@ -3098,7 +3098,7 @@ const AdminPage = () => {
     const showGroupScaffold = groups.length > 0 && categories.length === 0;
 
     return (
-      <div className="ui-stack ui-stack--xl admin-categories-tab">
+      <div className="ui-stack ui-stack--md admin-categories-tab">
         <AdminTabHeader
           icon={FolderTree}
           title={t('admin.tabs.categories')}
@@ -3339,7 +3339,7 @@ const AdminPage = () => {
     const pageItems = auditLogs;
 
     return (
-      <div className="ui-stack ui-stack--xl admin-audit-tab">
+      <div className="ui-stack ui-stack--md admin-audit-tab">
         <AdminTabHeader
           icon={FileText}
           title={t('admin.tabs.audit')}
@@ -3531,7 +3531,7 @@ const AdminPage = () => {
           {/* Per-tab scope for shared UI classes: the same element
               everywhere is .ui-btn, one element in one place is
               .admin-tab[data-tab="<tab-id>"] .ui-btn ... */}
-          <div className="ui-stack ui-stack--xl admin-tab" data-tab={activeTab}>
+          <div className="ui-stack ui-stack--md admin-tab" data-tab={activeTab}>
             {activeTab === 'settings' && renderSettings()}
           {activeTab === 'push' && <PushSettingsTab />}
           {activeTab === 'designs-defaults' && (

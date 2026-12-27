@@ -257,7 +257,7 @@ export default function VisitsTab() {
   };
 
   return (
-    <div className="ui-stack ui-stack--xl visits-dashboard">
+    <div className="ui-stack ui-stack--md visits-dashboard">
       <AdminTabHeader
         icon={BarChart3}
         title={t('admin.tabs.visits')}
@@ -510,7 +510,7 @@ export default function VisitsTab() {
 
       {/* 4. Two-Column Grid: Left (Hourly, Weekly & Entry Paths), Right (Countries, Devices, Browsers, OS) */}
       <div className="visits-two-column-grid">
-        <div className="ui-stack ui-stack--xl">
+        <div className="ui-stack ui-stack--md">
           <div className="ui-card">
             <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
@@ -558,7 +558,7 @@ export default function VisitsTab() {
           </div>
         </div>
 
-        <div className="ui-stack ui-stack--xl">
+        <div className="ui-stack ui-stack--md">
           <div className="ui-card">
             <div className="ui-card__header">
               <h3 className="visits-card-title visits-card-title--sm">
@@ -587,7 +587,7 @@ export default function VisitsTab() {
                 {t('admin.visits.sections.top_devices', 'Devices')} & {t('admin.visits.sections.top_browsers', 'Browsers')}
               </h3>
             </div>
-            <div className="ui-card__body ui-stack ui-stack--lg">
+            <div className="ui-card__body ui-stack ui-stack--md">
               <div>
                 <h4 className="visits-sub-heading">
                   {t('admin.visits.sections.top_devices', 'Devices')}

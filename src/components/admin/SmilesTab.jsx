@@ -824,7 +824,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
   };
 
   return (
-    <div className="ui-stack ui-stack--lg smiles-admin-tab">
+    <div className="ui-stack ui-stack--md smiles-admin-tab">
       <AdminTabHeader
         icon={Smile}
         title={t('admin.reactions.subtab_smiles')}

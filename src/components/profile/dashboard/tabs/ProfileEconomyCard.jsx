@@ -47,7 +47,7 @@ const ProfileEconomyCard = () => {
   if (!settings?.enableEconomy) return null;
 
   return (
-    <div className="ui-stack ui-stack--xl">
+    <div className="ui-stack ui-stack--md">
       <section className="ui-card" aria-label={t('economy.history_title')}>
         <div className="ui-card__body">
           <h3 className="ui-title">

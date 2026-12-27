@@ -122,7 +122,7 @@ export default function AdminIPModal({
       ) : error ? (
         <ErrorCard error={error} onRetry={loadDossier} />
       ) : dossier ? (
-        <div className="ui-stack ui-stack--lg">
+        <div className="ui-stack ui-stack--md">
           {/* Header Status */}
           <div className="visits-dossier-header">
             <div>

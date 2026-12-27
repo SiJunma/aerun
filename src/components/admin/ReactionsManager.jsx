@@ -1033,7 +1033,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   if (loading && groups.length === 0) {
     return (
-      <div className="ui-stack ui-stack--lg smiles-admin-tab">
+      <div className="ui-stack ui-stack--md smiles-admin-tab">
         <AdminTabHeader icon={SmilePlus} title={t('admin.reactions.subtab_reactions')} />
         <div className="ui-card">
           <div className="ui-card__body">
@@ -1046,7 +1046,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
 
   if (error && groups.length === 0) {
     return (
-      <div className="ui-stack ui-stack--lg smiles-admin-tab">
+      <div className="ui-stack ui-stack--md smiles-admin-tab">
         <AdminTabHeader icon={SmilePlus} title={t('admin.reactions.subtab_reactions')} />
         <div className="ui-card">
           <div className="ui-card__body ui-stack ui-stack--xs">
@@ -1064,7 +1064,7 @@ export default function ReactionsManager({ canManageSmiles = false }) {
   }
 
   return (
-    <div className="ui-stack ui-stack--lg smiles-admin-tab">
+    <div className="ui-stack ui-stack--md smiles-admin-tab">
       <AdminTabHeader
         icon={SmilePlus}
         title={t('admin.reactions.subtab_reactions')}

@@ -991,7 +991,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   }[surface] || { icon: Palette, title: t('admin.designs.title') };
 
   return (
-    <div className="ui-stack ui-stack--xl designs-tab">
+    <div className="ui-stack ui-stack--md designs-tab">
       {!showDetail && (
       <>
       <AdminTabHeader

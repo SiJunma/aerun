@@ -1031,14 +1031,6 @@
   gap: 1rem;
 }
 
-.ui-stack--lg {
-  gap: 1.25rem;
-}
-
-.ui-stack--xl {
-  gap: 1.5rem;
-}
-
 
 .ui-truncate {
   overflow: hidden;

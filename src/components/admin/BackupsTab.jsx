@@ -337,7 +337,7 @@ export default function BackupsTab({ subTab = null }) {
   }
 
   return (
-    <div className="ui-stack ui-stack--lg backups-tab">
+    <div className="ui-stack ui-stack--md backups-tab">
       <AdminTabHeader
         icon={DatabaseBackup}
         title={t('admin.backups.title')}
