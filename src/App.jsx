@@ -228,7 +228,7 @@ const App = () => {
         <Route path="/drafts" element={<ProtectedRoute><Layout><DraftsPage /></Layout></ProtectedRoute>} />
         {/* The filters moved into the profile Display tab; the old
             standalone route stays as a redirect for bookmarks. */}
-        <Route path="/blacklist" element={<ProtectedRoute><Navigate to="/profile/me?mode=edit&tab=preferences" replace /></ProtectedRoute>} />
+        <Route path="/blacklist" element={<ProtectedRoute><Navigate to="/profile/me?mode=edit&tab=blacklist" replace /></ProtectedRoute>} />
         {/* Economy shop (§6): readable by anyone while the shop
             sub-toggle is on; purchases require an account (the server
             refuses guests — §11). */}

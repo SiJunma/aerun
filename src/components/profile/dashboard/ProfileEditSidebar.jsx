@@ -15,6 +15,10 @@ import {
   Coins,
   Package,
   Medal,
+  Shield,
+  UserX,
+  FileText,
+  Folder,
   ChevronDown,
   Menu,
   X,
@@ -37,6 +41,10 @@ const ICON_MAP = {
   Coins,
   Package,
   Medal,
+  Shield,
+  UserX,
+  FileText,
+  Folder,
 };
 
 const NavIcon = ({ name, size = 18, className = '' }) => {

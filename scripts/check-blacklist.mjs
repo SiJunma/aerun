@@ -74,11 +74,9 @@ must('src/main.jsx', 'BlacklistProvider', 'provider is mounted');
 must('src/api/blacklist.js', '/api/aerun/me/blacklist', 'api module targets the endpoints');
 
 // ── 3. UI entry points exist only with the toggle on ─────────────────────
-must('src/components/layout/Navbar.jsx', "t('nav.display')", 'account menu entry is Display');
-must('src/components/layout/Navbar.jsx', 'tab=preferences', 'Display entry targets the profile Display tab');
 mustNot('src/components/layout/Navbar.jsx', 'to="/blacklist"', 'no standalone blacklist page link');
 must('src/App.jsx', 'path="/blacklist"', 'old route stays as a redirect');
-must('src/App.jsx', 'Navigate to="/profile/me?mode=edit&tab=preferences"', 'old route redirects into profile Display');
+must('src/App.jsx', 'Navigate to="/profile/me?mode=edit&tab=blacklist"', 'old route redirects into profile Display');
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', "settings?.enableBlacklist === true", 'filter sections render only with the toggle on');
 must('src/components/profile/dashboard/ProfileDashboardLayout.jsx', 'ProfileDisplayFiltersCard', 'filter sections live in the Display tab');
 mustNot('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'role="tab"', 'no second level of tabs in Display');
@@ -91,7 +89,7 @@ must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'Top
 must('src/components/common/TopicMultiSelect.jsx', "in: 'title'", 'topic picker searches titles');
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'blacklist-category-group', 'categories render as the full grouped list');
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'setGroupVisible', 'a whole group toggles at once');
-must('src/components/layout/Navbar.jsx', 'tab=preferences', 'display link present');
+mustNot('src/components/layout/Navbar.jsx', 'nav.display', 'no Display item in the navbar menu');
 must('src/pages/AdminPage.jsx', 'enableBlacklist', 'admin settings expose the toggle');
 must('src/pages/AdminPage.jsx', "t('admin.settings.enable_blacklist')", 'admin toggle is labelled from the dictionary');
 
@@ -118,7 +116,9 @@ must('src/pages/TopicPage.jsx', 'HiddenFilterBanner kind="topic"', 'hidden topic
 must('src/pages/CategoryPage.jsx', 'HiddenFilterBanner kind="category"', 'hidden category page carries the yellow plate');
 must('src/components/common/HiddenFilterBanner.jsx', 'ui-notice--warning', 'the plate is the warning notice');
 must('src/components/common/HiddenFilterBanner.jsx', 'blacklist.show_back_btn', 'the plate can show it again');
-must('src/components/common/HiddenFilterBanner.jsx', 'tab=preferences#blacklist-', 'the plate links to the matching Display section');
+must('src/components/common/HiddenFilterBanner.jsx', "tab=${kind === 'topic' ? 'hidden-topics' : 'hidden-categories'}", 'the plate links to the matching Display tab');
+must('src/config/profileNavigation.js', "id: 'profileDisplay'", 'Display is a sidebar category with its own tabs');
+must('src/config/profileNavigation.js', "requiresFeature: 'blacklist'", 'filter tabs follow the forum toggle');
 must('src/pages/MainPage.jsx', 'blacklist.isCategoryHidden', 'index filters hidden categories');
 
 if (failures.length > 0) {

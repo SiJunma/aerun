@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { MessageSquare, X } from 'lucide-react';
+import { FileText, X } from 'lucide-react';
 import { TooltipTrigger } from './Tooltip';
 import { searchForum } from '../../api/search';
 import { resolveField } from '../../utils/text';
@@ -96,7 +96,7 @@ export default function TopicMultiSelect({
               className="ui-user-multi__option"
               onClick={() => handleAddTopic(topic)}
             >
-              <MessageSquare size={16} aria-hidden="true" />
+              <FileText size={16} aria-hidden="true" />
               <span className="ui-user-multi__option-name">
                 {topic.title}
                 {resolveField(topic.category_name, lang) && (
@@ -111,7 +111,7 @@ export default function TopicMultiSelect({
         <div className="ui-user-multi__chips">
           {selectedTopics.map((topic) => (
             <span key={topic.id} className="ui-user-multi__chip">
-              <MessageSquare size={14} aria-hidden="true" />
+              <FileText size={14} aria-hidden="true" />
               <span className="ui-user-multi__chip-name">{topic.title}</span>
               {!disabled && (
                 <TooltipTrigger content={t?.('common.remove') || 'Remove'}>

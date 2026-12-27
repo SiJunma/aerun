@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Folder, MessageSquare, Save, Shield, UserX, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Eye, EyeOff, FileText, Folder, Save, Shield, UserX, X } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import { useBlacklist } from '../../../../contexts/BlacklistProvider';
@@ -14,10 +14,10 @@ import TopicMultiSelect from '../../../common/TopicMultiSelect';
 import { resolveField } from '../../../../utils/text';
 
 /**
- * ProfileDisplayFiltersCard — the personal content filters inside the
- * profile Display tab (CONCEPT_Blacklist.md): filter settings, the
- * blacklist, hidden topics and hidden categories as plain stacked
- * sections, no second level of tabs. This is the ONLY place the
+ * ProfileDisplayFiltersCard — one tab of the profile Display category
+ * (CONCEPT_Blacklist.md): filter settings, the blacklist, hidden
+ * topics or hidden categories, chosen by the `section` prop. This is
+ * the ONLY place the
  * filters are managed: forum pages carry no hide/show buttons, the
  * feature is set once and forgotten. Users and topics are picked with
  * the multi-select search (the hide picker's pattern) and land in the
@@ -25,22 +25,14 @@ import { resolveField } from '../../../../utils/text';
  * grouped list with a visibility switch per category and per group.
  * Rendered only while the enable_blacklist forum toggle is on.
  */
-const ProfileDisplayFiltersCard = () => {
+const ProfileDisplayFiltersCard = ({ section }) => {
   const { t, lang } = useI18n();
-  const location = useLocation();
   const { user, settings, categories, categoryGroups } = useAuth();
   const blacklist = useBlacklist();
   const { showToast } = useToast();
   const [busyId, setBusyId] = useState(null);
 
   const enabled = Boolean(user) && settings?.enableBlacklist === true;
-
-  // The hidden-topic/category banner links here with a section hash.
-  useEffect(() => {
-    if (!blacklist?.loaded || !location.hash) return;
-    document.getElementById(location.hash.slice(1))
-      ?.scrollIntoView({ block: 'start' });
-  }, [blacklist?.loaded, location.hash]);
 
   useEffect(() => {
     if (enabled) blacklist?.refresh();
@@ -257,7 +249,8 @@ const ProfileDisplayFiltersCard = () => {
 
   return (
     <>
-      <section className="ui-card profile-card" id="blacklist-settings">
+      {section === 'settings' && (
+      <section className="ui-card profile-card">
         <header className="ui-card__header profile-card__header">
           <h2 className="ui-card__title">
             <Shield size={18} aria-hidden="true" /> {t('blacklist.section_settings')}
@@ -343,8 +336,10 @@ const ProfileDisplayFiltersCard = () => {
           </form>
         </div>
       </section>
+      )}
 
-      <section className="ui-card profile-card" id="blacklist-users">
+      {section === 'users' && (
+      <section className="ui-card profile-card">
         <header className="ui-card__header profile-card__header">
           <h2 className="ui-card__title">
             <UserX size={18} aria-hidden="true" /> {t('blacklist.section_users')} ({users.length})
@@ -416,11 +411,13 @@ const ProfileDisplayFiltersCard = () => {
           )}
         </div>
       </section>
+      )}
 
-      <section className="ui-card profile-card" id="blacklist-topics">
+      {section === 'topics' && (
+      <section className="ui-card profile-card">
         <header className="ui-card__header profile-card__header">
           <h2 className="ui-card__title">
-            <MessageSquare size={18} aria-hidden="true" /> {t('blacklist.section_topics')} ({topics.length})
+            <FileText size={18} aria-hidden="true" /> {t('blacklist.section_topics')} ({topics.length})
           </h2>
           {pickedTopics.length > 0 && (
             <span className="profile-dirty-badge">{t('profile.unsaved_changes')}</span>
@@ -484,8 +481,10 @@ const ProfileDisplayFiltersCard = () => {
           )}
         </div>
       </section>
+      )}
 
-      <section className="ui-card profile-card" id="blacklist-categories">
+      {section === 'categories' && (
+      <section className="ui-card profile-card">
         <header className="ui-card__header profile-card__header">
           <h2 className="ui-card__title">
             <Folder size={18} aria-hidden="true" /> {t('blacklist.section_categories')} ({hiddenIds.size})
@@ -549,6 +548,7 @@ const ProfileDisplayFiltersCard = () => {
           {saveButton(saveCategories, !categoriesDirty || savingCategories, savingCategories)}
         </div>
       </section>
+      )}
     </>
   );
 };

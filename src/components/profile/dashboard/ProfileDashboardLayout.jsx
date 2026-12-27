@@ -131,13 +131,26 @@ const ProfileDashboardLayout = ({
             )}
 
             {activeTab === 'preferences' && isOwn && (
-              <>
-                <ProfilePreferencesCard
-                  profileData={profileData}
-                  formState={formState}
-                />
-                <ProfileDisplayFiltersCard />
-              </>
+              <ProfilePreferencesCard
+                profileData={profileData}
+                formState={formState}
+              />
+            )}
+
+            {activeTab === 'filter-settings' && isOwn && (
+              <ProfileDisplayFiltersCard section="settings" />
+            )}
+
+            {activeTab === 'blacklist' && isOwn && (
+              <ProfileDisplayFiltersCard section="users" />
+            )}
+
+            {activeTab === 'hidden-topics' && isOwn && (
+              <ProfileDisplayFiltersCard section="topics" />
+            )}
+
+            {activeTab === 'hidden-categories' && isOwn && (
+              <ProfileDisplayFiltersCard section="categories" />
             )}
 
             {activeTab === 'notifications' && isOwn && (

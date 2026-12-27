@@ -13,7 +13,7 @@ import { useToast } from '../../contexts/ToastProvider';
  * Display; this plate is the one exception on a forum page, because
  * without it the member cannot tell why the topic is missing from
  * every list. «Show again» unhides in place; the second button goes
- * to the matching Display section.
+ * to the matching Display tab.
  */
 const HiddenFilterBanner = ({ kind, targetId }) => {
   const { t } = useI18n();
@@ -61,7 +61,7 @@ const HiddenFilterBanner = ({ kind, targetId }) => {
           <Eye size={16} aria-hidden="true" /> {t('blacklist.show_back_btn')}
         </button>
         <Link
-          to={`/profile/${user?.uid}?mode=edit&tab=preferences#blacklist-${kind === 'topic' ? 'topics' : 'categories'}`}
+          to={`/profile/${user?.uid}?mode=edit&tab=${kind === 'topic' ? 'hidden-topics' : 'hidden-categories'}`}
           className="ui-btn ui-btn--ghost ui-btn--sm"
         >
           <Settings size={16} aria-hidden="true" /> {t('blacklist.open_filter_settings')}

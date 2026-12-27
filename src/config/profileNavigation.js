@@ -14,7 +14,7 @@ import { PERMISSIONS } from '../constants/permissions.js';
  * @property {string} icon
  * @property {boolean} [hideIfDeleted]
  * @property {boolean} [hideIfLimited]
- * @property {'characters' | 'reputation' | 'economy' | 'rewards' | 'achievements'} [requiresFeature]
+ * @property {'characters' | 'reputation' | 'economy' | 'rewards' | 'achievements' | 'blacklist'} [requiresFeature]
  * @property {string[]} [anyOf]
  * @property {string[][]} [anyOfGroups]
  * @property {string[]} [deletedOnlyRequires]
@@ -94,9 +94,12 @@ export const OWNER_PROFILE_NAV_GROUPS = [
     ],
   },
   {
-    id: 'profileSettings',
-    title: 'profile.nav.groupSettings',
-    icon: 'Settings',
+    // Display is a category of its own, not one tab with stacked
+    // sections: language/theme plus one tab per filter list. The
+    // filter tabs follow the enable_blacklist forum toggle.
+    id: 'profileDisplay',
+    title: 'profile.nav.groupDisplay',
+    icon: 'Palette',
     children: [
       {
         id: 'preferences',
@@ -104,6 +107,41 @@ export const OWNER_PROFILE_NAV_GROUPS = [
         title: 'profile.nav.preferences',
         icon: 'Palette',
       },
+      {
+        id: 'filter-settings',
+        path: 'filter-settings',
+        title: 'profile.nav.filter_settings',
+        icon: 'Shield',
+        requiresFeature: 'blacklist',
+      },
+      {
+        id: 'blacklist',
+        path: 'blacklist',
+        title: 'profile.nav.blacklist',
+        icon: 'UserX',
+        requiresFeature: 'blacklist',
+      },
+      {
+        id: 'hidden-topics',
+        path: 'hidden-topics',
+        title: 'profile.nav.hidden_topics',
+        icon: 'FileText',
+        requiresFeature: 'blacklist',
+      },
+      {
+        id: 'hidden-categories',
+        path: 'hidden-categories',
+        title: 'profile.nav.hidden_categories',
+        icon: 'Folder',
+        requiresFeature: 'blacklist',
+      },
+    ],
+  },
+  {
+    id: 'profileSettings',
+    title: 'profile.nav.groupSettings',
+    icon: 'Settings',
+    children: [
       {
         id: 'notifications',
         path: 'notifications',
@@ -219,6 +257,10 @@ export const LEGACY_PROFILE_TAB_MAP = {
   characters: 'characters',
   reputation: 'reputation',
   preferences: 'preferences',
+  'filter-settings': 'filter-settings',
+  blacklist: 'blacklist',
+  'hidden-topics': 'hidden-topics',
+  'hidden-categories': 'hidden-categories',
   notifications: 'notifications',
   security: 'security',
   moderation: 'moderation',
@@ -238,7 +280,7 @@ export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];
  *
  * @param {ProfileNavGroup[]} groups
  * @param {(permission: string) => boolean} hasPerm
- * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean, enableEconomy?: boolean, enableRewards?: boolean, enableAchievements?: boolean }} [ctx]
+ * @param {{ isDeletedProfile?: boolean, isLimitedProfile?: boolean, enableCharacters?: boolean, enableReputation?: boolean, enableEconomy?: boolean, enableRewards?: boolean, enableAchievements?: boolean, enableBlacklist?: boolean }} [ctx]
  * @returns {ProfileNavGroup[]}
  */
 export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
@@ -251,6 +293,7 @@ export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
     enableEconomy = false,
     enableRewards = false,
     enableAchievements = false,
+    enableBlacklist = false,
   } = ctx;
 
   return groups
@@ -264,6 +307,7 @@ export const filterProfileNav = (groups, hasPerm, ctx = {}) => {
         if (item.requiresFeature === 'economy' && !enableEconomy) return false;
         if (item.requiresFeature === 'rewards' && !enableRewards) return false;
         if (item.requiresFeature === 'achievements' && !enableAchievements) return false;
+        if (item.requiresFeature === 'blacklist' && !enableBlacklist) return false;
 
         if (isDeletedProfile && Array.isArray(item.deletedOnlyRequires) && item.deletedOnlyRequires.length > 0) {
           return item.deletedOnlyRequires.some((perm) => hasPerm(perm));

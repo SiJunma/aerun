@@ -6,7 +6,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useTheme } from '../../contexts/ThemeProvider';
 import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
-import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House, Eye } from 'lucide-react';
+import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House } from 'lucide-react';
 import { fetchModerationQueue } from '../../api/forum';
 import { subscribeToForumMutations } from '../../api/cross-tab';
 import { subscribeToDmUnread } from '../../api/dms';
@@ -525,18 +525,6 @@ const Navigation = () => {
                 >
                   <FilePen size={16} />
                   {t('nav.drafts')}
-                </Link>
-                {/* Display: the profile tab that holds language/theme
-                    plus the personal filters (blacklist, hidden topics
-                    and categories) while that system is on. */}
-                <Link
-                  to={`/profile/${user.uid}?mode=edit&tab=preferences`}
-                  onClick={() => { setExpanded(false); closeAllDropdowns(); }}
-                  className="ui-dropdown__item"
-                  role="menuitem"
-                >
-                  <Eye size={16} />
-                  {t('nav.display')}
                 </Link>
                 <div className="ui-dropdown__divider" role="separator" />
                 <button
