@@ -256,6 +256,9 @@
 .forum-nav a.ui-nav-item[data-nav='admin'] {
   color: var(--nav-admin-color);
   font-weight: 600;
+  /* The pending counter is part of this link, not a separate item: the
+   * base .ui-nav-item gap (0.75rem, sized for icon+label) detached it. */
+  gap: 0.375rem;
 }
 
 #forum-nav a.ui-nav-item[data-nav='admin']:hover,

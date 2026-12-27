@@ -1,6 +1,6 @@
 // Sprint 6 integration gate (PLAN_SEARCH_PAGE_SPRINTS.md): /search route,
 // navbar link for guests and members, search-in-topic button, deep-link
-// highlight wiring, profile mode switch — and no forbidden patterns in
+// highlight wiring — and no forbidden patterns in
 // the new files.
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -43,11 +43,12 @@ must(topicViewCss.includes('.topic-post--search-target'), 'topic-view.css must s
 must(topicViewCss.includes('searchTargetFade'), 'topic-view.css must define the target fade animation');
 must(topicViewCss.includes('var(--search-target-pulse-border)'), 'target styling must use the pulse token');
 
+// The profile posts/topics mode switch was removed by owner decision
+// (2026-12-27): author topics may return elsewhere later, but the
+// profile posts tab must not grow the switch back silently.
 const profileTab = read('src/components/profile/preview/tabs/ProfilePostsTab.jsx');
-must(profileTab.includes('author_posts_tab') && profileTab.includes('author_topics_tab'),
-  'ProfilePostsTab must offer the posts/topics mode switch');
-must(profileTab.includes('searchForum'), 'ProfilePostsTab topics mode must read through the search API');
-must(profileTab.includes("as: 'topics'"), 'ProfilePostsTab topics mode must request as=topics');
+must(!profileTab.includes('author_topics_tab'),
+  'ProfilePostsTab must not offer the removed author-topics switch');
 
 const dict = read('src/i18n/dictionary.js');
 for (const key of ['search:', 'search_in_topic', 'author_posts_tab', 'author_topics_tab', 'results_posts']) {
@@ -77,4 +78,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log('OK  search integration contract: route, navbar, in-topic search, deep-link, profile switch');
+console.log('OK  search integration contract: route, navbar, in-topic search, deep-link');
