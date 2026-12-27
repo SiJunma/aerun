@@ -93,7 +93,6 @@ const SearchForm = ({
               name="q"
               value={values.q || ''}
               onChange={(e) => set('q', e.target.value)}
-              placeholder={t('search.keywords_placeholder')}
             />
           </div>
           <div className="ui-form__group">
@@ -107,7 +106,6 @@ const SearchForm = ({
               name="author"
               value={values.author || ''}
               onChange={(e) => set('author', e.target.value)}
-              placeholder={t('search.author_placeholder')}
             />
             <label className="search-check" htmlFor="search-exact-author">
               <input
