@@ -78,7 +78,7 @@ const ShopSection = () => {
           description={t('admin.gamification.shop_requires_economy')}
           actions={<CreateActionButton label={t('admin.economy_settings.shop_admin_create')} clearForm={setGoodForm} fieldId="good-title-en" />}
         />
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             {!economyEnabled && (
               <p className="ui-notice ui-notice--warning">{t('admin.gamification.economy_disabled_note')}</p>

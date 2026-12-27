@@ -153,7 +153,7 @@ const TopsPage = () => {
               <section
                 key={block.id}
                 id={`top-${block.id}`}
-                className="ui-card ui-card--spacing tops-card"
+                className="ui-card tops-card"
                 data-top={block.id}
               >
                 <div className="ui-card__body">

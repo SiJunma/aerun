@@ -805,7 +805,7 @@ const handlePreview = (designId) => {
 
 return (
   <>
-<div className="designs-detail">
+<div className="ui-stack ui-stack--xl designs-detail">
   <div className="designs-detail__header">
     <button
       type="button"

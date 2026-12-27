@@ -590,7 +590,7 @@ export default function PremoderationTab({ t, showToast, onCountChange, user, pr
   };
 
   return (
-    <div className="admin-premoderation-tab">
+    <div className="ui-stack ui-stack--md admin-premoderation-tab">
       <AdminTabHeader icon={ShieldCheck} title={t('admin.tabs.premoderation')} />
       <div className="ui-card">
         <div className="ui-card__header">

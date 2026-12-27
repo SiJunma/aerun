@@ -168,7 +168,7 @@ export default function GatePagesSettings() {
         title={t('gate_pages_settings.tab_title')}
         description={t('gate_pages_settings.preview_hint')}
       />
-      <div className="ui-card ui-card--spacing gate-pages-settings">
+      <div className="ui-card gate-pages-settings">
         <div className="ui-card__body">
         <div className="ui-stack ui-stack--cards">
           <GatePageCard

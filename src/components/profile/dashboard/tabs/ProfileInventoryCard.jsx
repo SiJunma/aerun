@@ -103,7 +103,7 @@ const ProfileInventoryCard = () => {
   const itemName = (item) => resolveField(item.def?.name, lang) || item.item_def_id || '';
 
   return (
-    <section className="ui-card ui-card--spacing" aria-label={t('economy.inventory_title')}>
+    <section className="ui-card" aria-label={t('economy.inventory_title')}>
       <div className="ui-card__body">
         <h3 className="ui-title">
           <Package size={18} aria-hidden="true" /> {t('economy.inventory_title')}

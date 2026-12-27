@@ -3,9 +3,6 @@
    grid and the asset card bits live here. */
 
 .assets-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
   min-width: 0;
 }
 

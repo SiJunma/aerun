@@ -156,7 +156,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
     return (
       <>
         {tabHeader}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body">
             <ForumSpinner variant="block" labelKey="common.loading" />
           </div>
@@ -169,7 +169,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
     return (
       <>
         {tabHeader}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
         <div className="ui-card__body">
           <div className="ui-notice ui-notice--danger admin-email__error">
             <div className="admin-email__error-text">
@@ -189,7 +189,7 @@ const EmailTemplatesSettings = ({ forumName }) => {
   return (
     <>
       {tabHeader}
-      <div className="ui-card ui-card--spacing">
+      <div className="ui-card">
         <div className="ui-card__body">
         <div className="admin-email__head">
           <div>

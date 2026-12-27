@@ -202,7 +202,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
           actions={<CreateActionButton label={t('admin.economy_settings.item_admin_create')} clearForm={setItemForm} fieldId="item-name-en" />}
         />
         {toggleCard}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             {itemDefs.length === 0 ? (
               <p className="ui-muted">{t('admin.economy_settings.item_defs_empty')}</p>
@@ -349,7 +349,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
           actions={<CreateActionButton label={t('admin.economy_settings.awards_admin_create')} clearForm={setAwardForm} fieldId="award-title-en" />}
         />
         {toggleCard}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             {awardDefs.length === 0 ? (
               <p className="ui-muted">{t('economy.awards_empty')}</p>

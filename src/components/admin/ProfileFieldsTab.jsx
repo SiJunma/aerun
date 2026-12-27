@@ -272,7 +272,7 @@ export default function ProfileFieldsTab() {
   );
 
   return (
-    <div className="profile-fields-tab">
+    <div className="ui-stack ui-stack--lg profile-fields-tab">
       <AdminTabHeader
         icon={ListPlus}
         title={t('admin.tabs.profile_fields')}

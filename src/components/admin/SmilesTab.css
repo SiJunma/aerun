@@ -3,7 +3,6 @@
    src/styles/ui.css; only the two-column layout, group list and smile cards live here. */
 
 .smiles-admin-tab {
-  gap: 1.25rem;
   min-width: 0;
 }
 

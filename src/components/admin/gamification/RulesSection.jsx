@@ -160,7 +160,7 @@ const RulesSection = () => {
           actions={<CreateActionButton label={t('admin.economy_settings.rules_admin_create')} clearForm={setRuleForm} fieldId="rule-title-en" />}
         />
         {toggleCard}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             {rules.length === 0 ? (
               <p className="ui-muted">{t('admin.economy_settings.rules_empty')}</p>

@@ -139,7 +139,7 @@ const ProfileAchievementsCard = () => {
   );
 
   return (
-    <section className="ui-card ui-card--spacing" aria-label={t('achievements.title')}>
+    <section className="ui-card" aria-label={t('achievements.title')}>
       <div className="ui-card__body ui-form">
         <h3 className="ui-title">
           <Medal size={18} aria-hidden="true" /> {t('achievements.title')}

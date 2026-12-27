@@ -467,7 +467,7 @@ export default function BackupCloudTab() {
     const title = detailDest?.label || providerName(form.provider);
     const consoleUrl = detailDest?.console_url || '';
     return (
-      <div className="backup-cloud-detail">
+      <div className="ui-stack ui-stack--lg backup-cloud-detail">
         <div className="backup-cloud-detail__header">
           <button type="button" className="ui-btn ui-btn--outlined" onClick={closeDetail}>
             <ArrowLeft size={18} aria-hidden="true" />
@@ -697,7 +697,7 @@ export default function BackupCloudTab() {
   }
 
   return (
-    <div className="backup-cloud-tab">
+    <div className="ui-stack ui-stack--lg backup-cloud-tab">
       <AdminTabHeader
         icon={CloudUpload}
         title={t('admin.backups.cloud_title')}

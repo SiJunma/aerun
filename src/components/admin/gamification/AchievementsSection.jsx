@@ -341,7 +341,7 @@ const AchievementsSection = () => {
           notice={!achievementsToggle.enabled ? t('admin.gamification.achievements_disabled_note') : null}
         />
       )}
-      <div className="ui-card ui-card--spacing">
+      <div className="ui-card">
         <div className="ui-card__body ui-form">
           {defs.length === 0 ? (
             <p className="ui-muted">{t('admin.achievements.empty')}</p>
@@ -514,7 +514,7 @@ const AchievementsSection = () => {
                     </h4>
                     <div className="ui-form__hint">{t('admin.achievements.levels_hint')}</div>
                     {f.levels.map((level, index) => (
-                      <div className="ui-card ui-card--spacing" key={index}>
+                      <div className="ui-card" key={index}>
                         <div className="ui-card__body ui-form">
                           <div className="ui-actions economy-admin__row">
                             <span className="ui-subtitle">

@@ -10,21 +10,11 @@
  * colours from theme tokens only. */
 
 .backups-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
   width: 100%;
 }
 
 .backups-tab > * {
   min-width: 0;
-}
-
-/* The tab column already spaces its cards with gap; the shared header
-   cards' own bottom margin would double it. */
-.backups-tab > .admin-tab-header,
-.backups-tab > .admin-tab-actions {
-  margin-bottom: 0;
 }
 
 /* KPI strip: count / total size / free space (plan §3.2 header). */

@@ -5,9 +5,6 @@
    (.post-footer/.footer-link in topic-view.css) verbatim, so this file
    only carries the delta that puts it inside the queue card. */
 .admin-premoderation-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
 }
 
 .admin-premoderation__empty {
@@ -38,10 +35,6 @@
   margin: 0;
   padding-left: 1.25rem;
   font-size: 14px;
-}
-
-.admin-premoderation__group {
-  margin-bottom: 1.5rem;
 }
 
 /* Section bar: a filled strip of its own, clearly separated from the

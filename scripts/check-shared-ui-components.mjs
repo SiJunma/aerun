@@ -268,6 +268,9 @@ const DENYLIST = [
   '.favicon-uploader__btn', '.favicon-uploader__help', '.favicon-uploader__error',
   '.favicon-uploader__actions',
   '.push-',
+  // Card spacing is owned by the parent stack's gap, never by a
+  // margin modifier on the card itself.
+  '.ui-card--spacing', '.ui-card-spacing',
 ];
 const DENYLIST_EXCEPTIONS = new Set(['.designs-form__row']);
 for (const file of CSS_FILES.slice(1)) {

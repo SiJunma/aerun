@@ -117,7 +117,7 @@ export default function AdminSecretsSettings() {
         title={t('admin.settings.secrets_section', 'Secrets & Integrations')}
         description={t('admin.settings.secrets_help', 'API keys and credentials are stored securely in the database (admin-only). They are never exposed in public settings or env files.')}
       />
-      <div className="ui-card ui-card--spacing">
+      <div className="ui-card">
         <div className="ui-card__body">
 
         {loading ? (

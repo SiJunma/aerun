@@ -233,7 +233,7 @@ const MassMailingTab = () => {
     });
 
   return (
-    <div className="ui-stack mailing-tab">
+    <div className="ui-stack ui-stack--md mailing-tab">
       <AdminTabHeader
         icon={Send}
         title={t('admin.mailing.title')}

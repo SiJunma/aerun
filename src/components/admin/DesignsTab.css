@@ -5,9 +5,6 @@
  */
 
 .designs-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
   width: 100%;
   font-size: 14px;
 }
@@ -291,9 +288,6 @@
    button, and the form gets the full width of the tab. */
 
 .designs-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
   width: 100%;
   /* Lets the code editors inside shrink instead of overflowing the tab. */
   min-width: 0;
@@ -347,13 +341,11 @@
   flex-direction: column;
   gap: 1rem;
   padding-bottom: 1.25rem;
-  margin-bottom: 1.25rem;
   border-bottom: 1px solid var(--border-color);
 }
 
 .designs-detail-section:last-child {
   padding-bottom: 0;
-  margin-bottom: 0;
   border-bottom: none;
 }
 

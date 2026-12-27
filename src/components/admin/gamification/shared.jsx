@@ -141,7 +141,7 @@ export const useSystemToggle = (key) => {
 // (while the system is off) the notice that configuration below stays
 // editable. Same card rhythm as the rest of the admin.
 export const SystemToggleCard = ({ id, label, help, checked, busy = false, onToggle, notice }) => (
-  <div className="ui-card ui-card--spacing">
+  <div className="ui-card">
     <div className="ui-card__body ui-form">
       <div className="ui-form__group">
         <label className="ui-switch" htmlFor={id}>

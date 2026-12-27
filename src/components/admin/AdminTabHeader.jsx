@@ -42,7 +42,7 @@ export default function AdminTabHeader({
 }) {
   return (
     <>
-      <div className="ui-card ui-card--spacing admin-tab-header">
+      <div className="ui-card admin-tab-header">
         <div className="ui-card__body ui-stack ui-stack--xs admin-tab-header__body">
           <h2 className="ui-title admin-tab-header__title">
             {Icon ? <Icon size={20} aria-hidden="true" className="admin-tab-header__icon" /> : null}
@@ -52,7 +52,7 @@ export default function AdminTabHeader({
         </div>
       </div>
       {actions ? (
-        <div className="ui-card ui-card--spacing admin-tab-actions">
+        <div className="ui-card admin-tab-actions">
           <div className="ui-card__body ui-stack admin-tab-actions__body">
             {actionsDescription ? (
               <p className="ui-muted admin-tab-actions__description">{actionsDescription}</p>

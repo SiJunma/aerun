@@ -252,7 +252,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
       <>
         <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} />
         {toggleCard}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
               {textRow('eco-name-ru-one', 'admin.economy_settings.currency_name_ru_one', 'name_ru_one')}
@@ -342,7 +342,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
           )}
         />
         {toggleCard}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); setLedgerPage(1); loadLedger(1); }}>
               <div className="ui-actions economy-admin__filters">
@@ -420,7 +420,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
       <>
         <AdminTabHeader icon={Inbox} title={t('admin.economy.subtab_requests')} />
         {toggleCard}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <div className="ui-card__body ui-form">
             {requestsLoading ? (
               <p className="ui-muted">{t('common.loading')}</p>

@@ -80,9 +80,9 @@ const TopPageSettings = () => {
   };
 
   return (
-    <div className="admin-settings-tab">
+    <div className="ui-stack ui-stack--xl admin-settings-tab">
       <AdminTabHeader icon={Trophy} title={t('admin.settings.subtab_tops')} />
-      <div className="ui-card ui-card--spacing">
+      <div className="ui-card">
         <div className="ui-card__body">
           <form className="ui-form" onSubmit={(e) => e.preventDefault()}>
             <div className="ui-settings-list">

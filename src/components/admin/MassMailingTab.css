@@ -1,14 +1,6 @@
 /* Mass mailing tab: context deltas over the shared .ui-* base only. */
 
 .mailing-tab {
-  gap: 1rem;
-}
-
-/* The tab stack already spaces its cards with gap; the shared header
-   cards' own bottom margin would double it. */
-.mailing-tab > .admin-tab-header,
-.mailing-tab > .admin-tab-actions {
-  margin-bottom: 0;
 }
 
 .mailing-body {

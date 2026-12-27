@@ -6,9 +6,6 @@
    Colours come from theme variables only; no [data-theme] rules here. */
 
 .profile-fields-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
   min-width: 0;
 }
 

@@ -8,9 +8,6 @@
  * never a modal. */
 
 .backup-cloud-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
   width: 100%;
 }
 
@@ -90,9 +87,6 @@
 
 /* Detail surface: same rhythm as .designs-detail. */
 .backup-cloud-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
   width: 100%;
   min-width: 0;
 }

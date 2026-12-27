@@ -824,7 +824,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
   };
 
   return (
-    <div className="ui-stack smiles-admin-tab">
+    <div className="ui-stack ui-stack--lg smiles-admin-tab">
       <AdminTabHeader
         icon={Smile}
         title={t('admin.reactions.subtab_smiles')}
@@ -955,7 +955,7 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
 
           {selectedGroup && (
             <div className="ui-stack ui-stack--xs">
-              <section className="ui-card ui-card--spacing">
+              <section className="ui-card">
                 <div className="ui-card__header">
                   <div className="ui-actions smiles-admin-header">
                     <h4 className="ui-subtitle">

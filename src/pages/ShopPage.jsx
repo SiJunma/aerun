@@ -123,7 +123,7 @@ const ShopPage = () => {
       ) : (
         <div className="economy-shop-grid">
           {items.map((good) => (
-            <article key={good.id} className="ui-card ui-card--spacing economy-good" data-good-id={good.id}>
+            <article key={good.id} className="ui-card economy-good" data-good-id={good.id}>
               {good.image_url && (
                 <img src={good.image_url} alt="" className="economy-good__image" referrerPolicy="no-referrer" loading="lazy" />
               )}

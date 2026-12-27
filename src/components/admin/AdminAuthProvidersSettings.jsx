@@ -234,7 +234,7 @@ export default function AdminAuthProvidersSettings() {
     return (
       <>
         {tabHeader()}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <ForumSpinner variant="block" labelKey="common.loading" />
         </div>
       </>
@@ -244,7 +244,7 @@ export default function AdminAuthProvidersSettings() {
     return (
       <>
         {tabHeader()}
-        <div className="ui-card ui-card--spacing">
+        <div className="ui-card">
           <ErrorCard error={fetchError} onRetry={load} />
         </div>
       </>
@@ -275,7 +275,7 @@ export default function AdminAuthProvidersSettings() {
           </div>
         </div>,
       )}
-      <div className="ui-card ui-card--spacing auth-providers">
+      <div className="ui-card auth-providers">
         <div className="ui-card__body">
         {redirectUrl && (
           <div className="ui-notice ui-notice--info auth-providers__notice">

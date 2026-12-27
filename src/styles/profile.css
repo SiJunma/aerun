@@ -1493,12 +1493,6 @@
   margin-bottom: 1.25rem;
 }
 
-/* Stacked cards in one dashboard tab (Display: appearance + filter
-   sections) keep the same rhythm as the preview stack. */
-#profile-dashboard .profile-tab > .ui-card.profile-card + .ui-card.profile-card {
-  margin-top: 1.25rem;
-}
-
 .profile-dashboard-header__row {
   display: flex;
   align-items: center;
