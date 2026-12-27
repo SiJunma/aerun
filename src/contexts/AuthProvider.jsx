@@ -424,7 +424,7 @@ export const AuthProvider = ({ children }) => {
           }
           // Dead session: tokenKey rotated or account deleted. Never re-send a
           // stale token; clear so subsequent /me reads land as an honest guest.
-          console.warn('[AuthProvider] session refresh failed; clearing stale store', refreshErr);
+          console.log('[AuthProvider] session refresh failed; clearing stale store', refreshErr);
           pb.authStore.clear();
         }
       }
