@@ -1008,7 +1008,7 @@
   flex-direction: column;
 }
 
-.ui-stack > * {
+.ui-stack>* {
   min-width: 0;
 }
 
@@ -1070,7 +1070,7 @@
 
 .ui-card__body,
 .ui-card-body {
-  padding: 1.5rem;
+  padding: 1rem;
 }
 
 .ui-card__footer,
