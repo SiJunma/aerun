@@ -372,6 +372,16 @@ const ProfileDisplayFiltersCard = ({ section }) => {
             />
           </div>
 
+          <div className="blacklist-effects-note">
+            <span className="ui-muted">{t('blacklist.effects')}</span>
+            <Link
+              to={`/profile/${user?.uid}?mode=edit&tab=filter-settings`}
+              className="ui-btn ui-btn--ghost ui-btn--sm"
+            >
+              <Shield size={16} aria-hidden="true" /> {t('blacklist.open_filter_settings')}
+            </Link>
+          </div>
+
           <h3 className="blacklist-list-heading">{t('blacklist.list_users_heading')}</h3>
           {users.length === 0 ? (
             <p className="ui-muted blacklist-empty">{t('blacklist.empty_users')}</p>
@@ -398,7 +408,6 @@ const ProfileDisplayFiltersCard = ({ section }) => {
                       {item.reason && (
                         <span className="ui-muted">{t('blacklist.note_label')}: {item.reason}</span>
                       )}
-                      <span className="ui-muted">{t('blacklist.effects')}</span>
                     </div>
                   </div>
                   <button
