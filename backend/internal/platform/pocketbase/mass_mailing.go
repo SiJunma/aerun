@@ -570,7 +570,7 @@ func campaignCounters(app core.App, campaign *core.Record) mailingCounters {
 			}
 		case "failed":
 			counters.Failed++
-		case "pending":
+		case "pending", "sending", "uncertain":
 			counters.Pending++
 		case "cancelled":
 			counters.Cancelled++
@@ -628,17 +628,17 @@ func campaignPayload(app core.App, campaign *core.Record) map[string]any {
 // refreshCampaignStatus derives queued/sending/done from the queue
 // after worker activity. Paused/cancelled/draft are operator states
 // and are never overwritten here.
-func refreshCampaignStatus(app core.App, campaignID string) {
+func refreshCampaignStatus(app core.App, campaignID string) error {
 	if campaignID == "" {
-		return
+		return nil
 	}
 	campaign, err := app.FindRecordById(mailCampaignsCollectionName, campaignID)
-	if err != nil || campaign == nil {
-		return
+	if err != nil {
+		return err
 	}
 	status := campaign.GetString("status")
 	if status != "queued" && status != "sending" {
-		return
+		return nil
 	}
 	counters := campaignCounters(app, campaign)
 	next := "sending"
@@ -648,8 +648,9 @@ func refreshCampaignStatus(app core.App, campaignID string) {
 	}
 	if next != status || next == "done" {
 		campaign.Set("status", next)
-		_ = app.Save(campaign)
+		return app.Save(campaign)
 	}
+	return nil
 }
 
 // campaignSkipReason re-checks the recipient at send time: opt-out,
@@ -851,7 +852,9 @@ func listMailCampaignsHandler(e *core.RequestEvent) error {
 	}
 	items := make([]map[string]any, 0, len(campaigns))
 	for _, campaign := range campaigns {
-		refreshCampaignStatus(e.App, campaign.Id)
+		if err := refreshCampaignStatus(e.App, campaign.Id); err != nil {
+			return err
+		}
 		fresh, err := e.App.FindRecordById(mailCampaignsCollectionName, campaign.Id)
 		if err == nil && fresh != nil {
 			campaign = fresh

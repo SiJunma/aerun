@@ -110,7 +110,7 @@ assert.match(
 );
 assert.match(
   handler,
-  /deleteTopicPosts\(txApp, topic\)/,
+  /deleteTopicPosts\(txApp, topic, e\.Auth\.Id\)/,
   'the posts must be removed by the delete command itself'
 );
 assert.match(

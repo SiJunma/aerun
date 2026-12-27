@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
+	github.com/domodwyer/mailyak/v3 v3.6.2
 	github.com/oschwald/geoip2-golang v1.11.0
 	github.com/pocketbase/dbx v1.12.0
 	github.com/pocketbase/pocketbase v0.40.4
@@ -14,7 +15,6 @@ require (
 require (
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/disintegration/imaging v1.6.2 // indirect
-	github.com/domodwyer/mailyak/v3 v3.6.2 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect

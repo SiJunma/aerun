@@ -646,21 +646,13 @@ func repackUploadedArchive(srcPath, stageDir string) (string, error) {
 	}
 	man.CreatedBy = backupSourceUploaded
 	outPath := filepath.Join(stageDir, "repacked.tgz")
-	for pass := 0; pass < 4; pass++ {
-		if err := writeBackupArchive(extractDir, &man, outPath); err != nil {
-			return "", err
-		}
-		info, err := os.Stat(outPath)
-		if err != nil {
-			return "", err
-		}
-		if man.SizeBytes == info.Size() {
-			break
-		}
-		man.SizeBytes = info.Size()
-		if pass == 3 {
-			return "", fmt.Errorf("backup size did not converge")
-		}
+	// Changing created_by or the size digits can make the compressed
+	// length oscillate. Use the same bounded writer and verifier as creation.
+	if err := writeBackupArchiveConverged(extractDir, &man, outPath); err != nil {
+		return "", err
+	}
+	if err := verifyBackupArchive(outPath); err != nil {
+		return "", err
 	}
 	return outPath, nil
 }

@@ -82,28 +82,35 @@ func awardPayload(row *core.Record, def *core.Record) map[string]any {
 // repeatables bump the level counter on the newest active row instead
 // of piling rows (the counter IS the repeatable model, §9).
 func grantAward(txApp core.App, userID, awardDefID, source, sourceID, reason string) error {
+	_, err := grantAwardToUser(txApp, userID, awardDefID, source, sourceID, reason)
+	return err
+}
+
+func grantAwardToUser(txApp core.App, userID, awardDefID, source, sourceID, reason string) (string, error) {
 	def, err := txApp.FindRecordById(economyAwardDefsCollection, awardDefID)
 	if err != nil || def == nil {
-		return validationError("unknown award definition")
+		return "", validationError("unknown award definition")
 	}
 	if !def.GetBool("enabled") {
-		return validationError("award definition is disabled")
+		return "", validationError("award definition is disabled")
 	}
 	var existing []*core.Record
-	_ = txApp.RecordQuery(economyAwardsCollection).
+	if err := txApp.RecordQuery(economyAwardsCollection).
 		AndWhere(dbx.HashExp{"user_id": userID, "award_def_id": awardDefID, "revoked": false}).
-		OrderBy("created ASC", "id ASC").All(&existing)
+		OrderBy("created ASC", "id ASC").All(&existing); err != nil {
+		return "", err
+	}
 	if len(existing) > 0 {
 		if !def.GetBool("repeatable") {
-			return nil
+			return "", nil
 		}
 		latest := existing[len(existing)-1]
 		latest.Set("level", latest.GetInt("level")+1)
-		return txApp.Save(latest)
+		return latest.Id, txApp.Save(latest)
 	}
 	col, err := txApp.FindCollectionByNameOrId(economyAwardsCollection)
 	if err != nil {
-		return internalError("awards collection unavailable", err)
+		return "", internalError("awards collection unavailable", err)
 	}
 	row := core.NewRecord(col)
 	row.Set("user_id", userID)
@@ -113,19 +120,36 @@ func grantAward(txApp core.App, userID, awardDefID, source, sourceID, reason str
 	row.Set("reason", strings.TrimSpace(reason))
 	row.Set("level", 1)
 	if err := txApp.Save(row); err != nil {
-		return internalError("failed to grant award", err)
+		return "", internalError("failed to grant award", err)
 	}
-	return nil
+	return row.Id, nil
 }
 
-// revokeAward marks the newest active grant revoked (shop refund /
-// sell-back, §6) — the row stays as journal history (§9).
+// Repeatable awards share an instance. A receipt owns one level only.
+func revokeAwardFromUser(tx core.App, userID, awardID string) error {
+	row, err := tx.FindRecordById(economyAwardsCollection, awardID)
+	if err != nil || row.GetString("user_id") != userID || row.GetBool("revoked") {
+		return conflictError("delivered award is no longer active")
+	}
+	if level := row.GetInt("level"); level > 1 {
+		row.Set("level", level-1)
+	} else {
+		row.Set("revoked", true)
+	}
+	return tx.Save(row)
+}
+
+// Staff revoke the active award by definition. Order and rule receipts
+// instead identify a specific instance and one level.
 func revokeAward(txApp core.App, userID, awardDefID, source, sourceID string) error {
 	var rows []*core.Record
 	if err := txApp.RecordQuery(economyAwardsCollection).
 		AndWhere(dbx.HashExp{"user_id": userID, "award_def_id": awardDefID, "revoked": false}).
-		OrderBy("created DESC", "id DESC").Limit(1).All(&rows); err != nil || len(rows) == 0 {
-		return nil
+		OrderBy("created DESC", "id DESC").Limit(1).All(&rows); err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return conflictError("no active award")
 	}
 	rows[0].Set("revoked", true)
 	return txApp.Save(rows[0])

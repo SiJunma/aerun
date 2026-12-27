@@ -191,3 +191,97 @@ func TestAnonymousGiftOrders(t *testing.T) {
 		t.Errorf("sell-back exposed buyer: %d %v", code, resp)
 	}
 }
+
+func TestShopDeliveryOriginAndGuestRestock(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	enableEconomy(t, app, 0)
+	catCol, _ := app.FindCollectionByNameOrId(economyCategoriesCollection)
+	cat := core.NewRecord(catCol)
+	cat.Set("slug", "vendor")
+	cat.Set("beneficiary_id", fixModeratorID)
+	if err := app.Save(cat); err != nil {
+		t.Fatal(err)
+	}
+	item := seedItemDef(t, app, "Shield", false, true, false, "")
+	goodID := seedItemGood(t, app, item, 20)
+	good, _ := app.FindRecordById(economyGoodsCollection, goodID)
+	good.Set("category_id", cat.Id)
+	good.Set("unlimited_stock", false)
+	good.Set("stock", 0)
+	good.Set("restock_amount", 3)
+	good.Set("restock_interval_hours", 24)
+	if err := app.Save(good); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"", tokens["player"]} {
+		st, body := doJSON(t, server.URL, "GET", "/api/aerun/shop", token, "", "")
+		if st != 200 || len(body["items"].([]any)) == 0 || body["items"].([]any)[0].(map[string]any)["stock"] != float64(3) {
+			t.Fatalf("catalog %d %v", st, body)
+		}
+		row, _ := app.FindRecordById(economyGoodsCollection, goodID)
+		if row.GetInt("stock") != 0 || !row.GetDateTime("last_restocked_at").IsZero() {
+			t.Error("read persisted restock")
+		}
+	}
+	st, body := doJSON(t, server.URL, "POST", "/api/aerun/admin/economy/grant", tokens["root"], "shop-seed-test", `{"user_id":"`+fixPlayerID+`","amount":100,"reason":"seed"}`)
+	if st != 200 {
+		t.Fatalf("seed %v", body)
+	}
+	buy := func(key string) string {
+		st, result := doJSON(t, server.URL, "POST", "/api/aerun/shop/buy", tokens["player"], key, `{"good_id":"`+goodID+`"}`)
+		if st != 201 {
+			t.Fatalf("buy %d %v", st, result)
+		}
+		return result["order"].(map[string]any)["id"].(string)
+	}
+	first := buy("sale-one")
+	second := buy("sale-two")
+	good, _ = app.FindRecordById(economyGoodsCollection, goodID)
+	if good.GetInt("stock") != 1 {
+		t.Errorf("stock %d", good.GetInt("stock"))
+	}
+	cat.Set("beneficiary_id", "")
+	if err := app.Save(cat); err != nil {
+		t.Fatal(err)
+	}
+	good.Set("kind", economyGoodNicknameToken)
+	if err := app.Save(good); err != nil {
+		t.Fatal(err)
+	}
+	refund := func(id string) int {
+		st, _ := doJSON(t, server.URL, "POST", "/api/aerun/admin/shop/orders/"+id+"/refund", tokens["root"], "undo-"+id, `{"reason":"wrong size"}`)
+		return st
+	}
+	// A delivery without the matching original ledger must fail closed.
+	ord, err := app.FindRecordById(economyOrdersCollection, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledgerID := ord.GetString("ledger_id")
+	payoutSQL(t, app, "UPDATE economy_ledger SET status='reversed' WHERE id='"+ledgerID+"'")
+	st, _ = doJSON(t, server.URL, "POST", "/api/aerun/admin/shop/orders/"+first+"/refund", tokens["root"], "already-undone", `{"reason":"check double reversal"}`)
+	if st != 409 {
+		t.Errorf("refunded an already reversed payment: %d", st)
+	}
+	payoutSQL(t, app, "UPDATE economy_ledger SET status='completed' WHERE id='"+ledgerID+"'")
+	if st := refund(first); st != 200 {
+		t.Errorf("refund %d", st)
+	}
+	if bal, _ := economyBalanceOf(t, app, fixModeratorID); bal != 20 {
+		t.Errorf("seller balance %d", bal)
+	}
+	if items := ownedItems(t, app, fixPlayerID); len(items) != 1 || items[0].GetString("origin_id") != second {
+		t.Errorf("wrong instance revoked: %d", len(items))
+	}
+	payoutSQL(t, app, "UPDATE economy_items SET destroyed=1 WHERE origin_id='"+second+"'")
+	if st := refund(second); st != 409 {
+		t.Errorf("refund without original item: %d", st)
+	}
+	if bal, earned := economyBalanceOf(t, app, fixPlayerID); bal != 80 || earned != 100 {
+		t.Errorf("buyer wallet %d/%d", bal, earned)
+	}
+}

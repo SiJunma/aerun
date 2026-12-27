@@ -755,7 +755,9 @@ func createTopicHandler(e *core.RequestEvent) error {
 		// (economy×premoderation seam): a topic born pending enqueues
 		// nothing — approvePostTx owes the side effects on approval.
 		if !pending && e.Auth != nil {
-			enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id)
+			if err := enqueuePostCreatedSideEffects(txApp, post, topic, e.Auth.Id, true); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		// The author display fields are resolved BEFORE the transaction commits,
@@ -1935,7 +1937,7 @@ func deleteTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 
-		if err := deleteTopicPosts(txApp, topic); err != nil {
+		if err := deleteTopicPosts(txApp, topic, e.Auth.Id); err != nil {
 			return 0, nil, err
 		}
 		if err := txApp.Delete(topic); err != nil {
@@ -1970,7 +1972,7 @@ func deleteTopicHandler(e *core.RequestEvent) error {
 // DRAFTS SURVIVE, and they were never counted anyway — an unsent draft moves no
 // counter, so the per-author aggregation above (which counts only published
 // posts) is unaffected by leaving them behind.
-func deleteTopicPosts(txApp core.App, topic *core.Record) error {
+func deleteTopicPosts(txApp core.App, topic *core.Record, initiatorID string) error {
 	type authorCount struct {
 		AuthorID string `db:"author_id"`
 		Cnt      int    `db:"cnt"`
@@ -2032,9 +2034,7 @@ func deleteTopicPosts(txApp core.App, topic *core.Record) error {
 		if post.GetBool("is_draft") {
 			continue
 		}
-		// Economy (§5): pending widgets on the doomed post cancel with
-		// their holds returned, in this same transaction.
-		if err := cancelWidgetsForPost(txApp, post.Id); err != nil {
+		if err := clawbackPostGrants(txApp, post.Id, initiatorID); err != nil {
 			return err
 		}
 		if err := txApp.Delete(post); err != nil {

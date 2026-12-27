@@ -332,9 +332,30 @@ func applyLedgerLeg(txApp core.App, leg ledgerLeg) (*core.Record, error) {
 	// may chain further currency_earned rungs — finite, because each
 	// rung's unlock row is inserted before its payload pays.
 	if leg.Amount > 0 && leg.CountsAsEarned && loadForumSettings(txApp).EnableAchievements {
-		evaluateAchievementsBestEffort(txApp, leg.WalletID, achievementTypes("currency_earned"))
+		if err := evaluateAchievementsBestEffort(txApp, leg.WalletID, achievementChanges{"currency_earned": {delta: earnedNext - earnedBefore}}); err != nil {
+			return nil, err
+		}
 	}
 	return row, nil
+}
+
+// Compensation must match the original wallet, source and amount. A prior
+// manual reversal must not be repeated by a refund or post deletion.
+func requireReversibleLeg(tx core.App, id, owner, source, sourceID string, amount int) error {
+	row, err := tx.FindRecordById(economyLedgerCollection, id)
+	if err != nil || row.GetString("status") != economyLedgerStatusCompleted ||
+		row.GetString("owner_id") != owner || row.GetString("source") != source ||
+		row.GetString("source_id") != sourceID || row.GetInt("amount") != amount {
+		return conflictError("original ledger entry is missing, changed or reversed")
+	}
+	n, err := tx.CountRecords(economyLedgerCollection, dbx.HashExp{"reverses_id": id})
+	if err != nil {
+		return err
+	}
+	if n != 0 {
+		return conflictError("original ledger entry was already reversed")
+	}
+	return nil
 }
 
 // findLedgerByIdempotencyKey loads the row a domain key already minted.

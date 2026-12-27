@@ -1,9 +1,11 @@
 package pocketbase
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -603,6 +605,10 @@ func maybeEnqueuePushNotification(txApp core.App, recipientID string, eventType 
 const pushRecordSize = 4000
 
 func sendPushToSubscription(app core.App, rec *core.Record, title, body, url string, badgeCount int) error {
+	return sendPushDelivery(context.Background(), app, rec, title, body, url, badgeCount, "")
+}
+
+func sendPushDelivery(ctx context.Context, app core.App, rec *core.Record, title, body, url string, badgeCount int, eventID string) error {
 	if !validPushEndpoint(rec.GetString("endpoint")) {
 		return fmt.Errorf("invalid push service endpoint")
 	}
@@ -625,6 +631,10 @@ func sendPushToSubscription(app core.App, rec *core.Record, title, body, url str
 		"url":   url,
 		"tag":   "aerun-notification",
 	}
+	if eventID != "" {
+		payload["event_id"] = eventID
+		payload["tag"] = "aerun-" + eventID
+	}
 	// badge_count is sent only when it means something: a 0 would clear the
 	// badge on the device, and the dispatcher passes 0 when it could not
 	// compute the unread count — not when the count is actually zero.
@@ -645,9 +655,9 @@ func sendPushToSubscription(app core.App, rec *core.Record, title, body, url str
 		RecordSize:      pushRecordSize,
 	}
 
-	resp, err := webpush.SendNotification(payloadBytes, subscription, options)
+	resp, err := webpush.SendNotificationWithContext(ctx, payloadBytes, subscription, options)
 	if err != nil {
-		return err
+		return errors.Join(errDeliveryUncertain, err)
 	}
 	defer resp.Body.Close()
 

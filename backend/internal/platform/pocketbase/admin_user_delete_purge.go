@@ -50,7 +50,7 @@ func purgeUserContent(txApp core.App, userID string, adminPerformerID string, in
 		if err := ftsRemoveTopic(txApp, topic.Id); err != nil {
 			return err
 		}
-		if err := deleteTopicPosts(txApp, topic); err != nil {
+		if err := deleteTopicPosts(txApp, topic, adminPerformerID); err != nil {
 			return err
 		}
 		if err := txApp.Delete(topic); err != nil {

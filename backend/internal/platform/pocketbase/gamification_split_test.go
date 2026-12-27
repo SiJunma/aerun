@@ -363,11 +363,14 @@ func TestGamificationSplitGateMatrix(t *testing.T) {
 	// the outbox first: earlier phases' posts enqueued events that
 	// must not fire the new rule retroactively.
 	processEvents(t, app)
+	// The first award was already granted manually. Use a fresh one-time
+	// definition so this grant actually issues the award it records.
+	ruleAward := seedAwardDef(t, app, "Split Rule Award", false, false)
 	ruleID := seedRule(t, app, "post_created", map[string]any{},
 		map[string]any{
 			"currency_fixed": 40,
 			"item_defs":      []string{itemDef},
-			"award_def_id":   awardDef,
+			"award_def_id":   ruleAward,
 		}, 0)
 	postTopic := func(key string) {
 		code, body := call(http.MethodPost, "/api/aerun/topics",
@@ -415,12 +418,16 @@ func TestGamificationSplitGateMatrix(t *testing.T) {
 		t.Fatalf("rule item leg must pay with rewards on: items %d -> %d", itemsBefore, got)
 	}
 	grant = latestGrant()
-	if grant.GetInt("amount") != 0 || grant.GetString("item_def_id") != itemDef || grant.GetString("award_def_id") != awardDef {
+	if grant.GetInt("amount") != 0 || grant.GetString("item_def_id") != itemDef || grant.GetString("award_def_id") != ruleAward {
 		t.Fatalf("grant row must name only issued legs: amount=%d item=%q award=%q",
 			grant.GetInt("amount"), grant.GetString("item_def_id"), grant.GetString("award_def_id"))
 	}
 	if skipped := grant.GetString("skipped_legs"); !strings.Contains(skipped, `"currency"`) {
 		t.Fatalf("skipped_legs = %q, want currency recorded", skipped)
+	}
+
+	if rows := activeAwards(t, app, fixPlayerID, ruleAward); len(rows) != 1 || rows[0].GetString("source_id") != grant.Id {
+		t.Fatal("the recorded award must be issued by the rule grant")
 	}
 
 	// Phase F: a mixed raffle created with both systems on freezes

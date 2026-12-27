@@ -10,7 +10,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -890,5 +892,108 @@ func TestWriteBackupArchiveConvergedNeverFails(t *testing.T) {
 		if status != "ok" || got == nil || got.SizeBytes != man.SizeBytes {
 			t.Fatalf("iteration %d: in-archive manifest claim mismatch (status %q)", i, status)
 		}
+	}
+}
+
+func TestBackupUploadRestoreSQLite(t *testing.T) {
+	catalog := withBackupCatalog(t)
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	stage := t.TempDir()
+	data := filepath.Join(stage, "pb_data")
+	if err := os.MkdirAll(data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(data, "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE probe(value TEXT); INSERT INTO probe VALUES ('restored')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Keep a fixed historical migration head. A newer binary must not
+	// accidentally make the gzip oscillation fixture disappear.
+	const name = "pb_data-backup-20261210-031200.tgz"
+	for i := 0; i < 16; i++ {
+		if err := os.WriteFile(filepath.Join(data, "note.txt"), []byte(strings.Repeat("x", i*137)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		hash, size, err := contentHashDir(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		man := &backupManifest{ForumID: "upload-probe", CreatedAt: fmt.Sprintf("2026-12-10T03:12:%02dZ", i), CreatedBy: backupSourceManual, SHA256: hash, PBDataSizeBytes: size, MigrationHead: 1800900000}
+		source := filepath.Join(stage, "source.tgz")
+		if err := writeBackupArchiveConverged(stage, man, source); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, body := uploadBackupCall(t, server.URL+"/api/aerun/admin/backups/upload", tokens["root"], name, raw, i > 0)
+		if st != 200 {
+			t.Fatalf("upload %d: %d %s", i, st, body)
+		}
+		if err := verifyBackupArchive(filepath.Join(catalog, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, body, _ := categoryCall(t, "POST", server.URL+"/api/aerun/admin/backups/"+name+"/restore", `{"confirm_foreign":true,"confirm_no_manifest":true}`, tokens["root"], "restore-upload")
+	if st != 200 {
+		t.Fatalf("restore %d %s", st, body)
+	}
+	taskRaw, err := os.ReadFile(restoreTaskPath(app))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task restoreTask
+	if err := json.Unmarshal(taskRaw, &task); err != nil || task.Path != filepath.Join(catalog, name) {
+		t.Fatalf("restore task: %v %v", task, err)
+	}
+	// Consume the queued file in isolation. Never swap the live database.
+	file, err := os.Open(task.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	gz, err := gzip.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	target := filepath.Join(t.TempDir(), "data.db")
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.Name != "pb_data/data.db" {
+			continue
+		}
+		raw, err := io.ReadAll(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		break
+	}
+	restored, err := sql.Open("sqlite", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	var value string
+	if err := restored.QueryRow("SELECT value FROM probe").Scan(&value); err != nil || value != "restored" {
+		t.Fatalf("restored value %q %v", value, err)
 	}
 }

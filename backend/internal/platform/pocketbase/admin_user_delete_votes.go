@@ -83,6 +83,9 @@ func purgeSinglePostForUserDeletion(txApp core.App, post *core.Record, adminPerf
 	if err := cleanupReactionsForPost(txApp, post.Id); err != nil {
 		return err
 	}
+	if err := clawbackPostGrants(txApp, post.Id, adminPerformerID); err != nil {
+		return err
+	}
 	if err := txApp.Delete(post); err != nil {
 		return internalError("failed to delete post for user deletion", err)
 	}

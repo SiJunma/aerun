@@ -678,7 +678,9 @@ func publishDraftRowTx(txApp core.App, acc AccessContext, authorID string, post 
 		// metrics + outbox events as a direct reply. Inside the
 		// !pending guard: a pending publication enqueues nothing,
 		// approval owes the side effects (economy×premoderation seam).
-		enqueuePostCreatedSideEffects(txApp, post, topic, authorID)
+		if err := enqueuePostCreatedSideEffects(txApp, post, topic, authorID, false); err != nil {
+			return nil, false, err
+		}
 
 		// The nudge for the topic itself, in the same transaction as the
 		// publication — the same call createPostHandler makes. Without it a

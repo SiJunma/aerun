@@ -274,7 +274,9 @@ func votePostHandler(e *core.RequestEvent) error {
 		// ACHIEVEMENTS SEAM: reputation moved up — evaluate the
 		// reputation condition for the target (best-effort).
 		if scoreDelta > 0 && targetUser != nil {
-			evaluateAchievementsBestEffort(txApp, targetUser.Id, achievementTypes("reputation"))
+			if err := evaluateAchievementsBestEffort(txApp, targetUser.Id, achievementChanges{"reputation": {delta: scoreDelta}}); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		// The score moved through a post: the post author (when there is an
@@ -477,7 +479,9 @@ func voteUserHandler(e *core.RequestEvent) error {
 		// ACHIEVEMENTS SEAM: reputation moved up — evaluate the
 		// reputation condition for the target (best-effort).
 		if profileDelta > 0 {
-			evaluateAchievementsBestEffort(txApp, targetUser.Id, achievementTypes("reputation"))
+			if err := evaluateAchievementsBestEffort(txApp, targetUser.Id, achievementChanges{"reputation": {delta: profileDelta}}); err != nil {
+				return 0, nil, err
+			}
 		}
 
 		// The profile score moved: tell the member, unless they switched the
@@ -660,7 +664,9 @@ func editReputationHandler(e *core.RequestEvent) error {
 			vote.Set("value", *form.Value)
 			// ACHIEVEMENTS SEAM: an upward edit is a reputation event.
 			if delta > 0 {
-				evaluateAchievementsBestEffort(txApp, targetID, achievementTypes("reputation"))
+				if err := evaluateAchievementsBestEffort(txApp, targetID, achievementChanges{"reputation": {delta: delta}}); err != nil {
+					return 0, nil, err
+				}
 			}
 		}
 

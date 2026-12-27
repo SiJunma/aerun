@@ -13,6 +13,7 @@ import {
   runRetroactive,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
+import { ruleDraft, ruleRequest } from './ruleForm';
 import AdminTabHeader from '../AdminTabHeader';
 import {
   CreateActionButton,
@@ -71,25 +72,10 @@ const RulesSection = () => {
 
   const submitRule = async () => {
     if (!ruleForm) return;
-    const payload = {
-      title: { en: ruleForm.titleEn, ru: ruleForm.titleRu },
-      trigger: ruleForm.trigger || 'post_created',
-      conditions: { min_signs: Number(ruleForm.minSigns) || 0 },
-      rewards: { currency_fixed: Number(ruleForm.reward) || 0 },
-      cap_total_per_user: Number(ruleForm.cap) || 0,
-      cap_per_day_per_user: Number(ruleForm.capPerDay) || 0,
-      cooldown_hours: Number(ruleForm.cooldown) || 0,
-      chance_bps: Number(ruleForm.chance) || 0,
-      frequency_every: Number(ruleForm.frequency) || 0,
-      once_per: ruleForm.oncePer || '',
-      mode: ruleForm.mode || 'all',
-      moderated: Boolean(ruleForm.moderated),
-      enabled: ruleForm.enabled !== false,
-      sort_order: Number(ruleForm.sortOrder) || 0,
-    };
+    const payload = ruleRequest(ruleForm);
     try {
       if (ruleForm.id) {
-        await updateRule({ id: ruleForm.id, ...payload });
+        await updateRule(payload);
       } else {
         await createRule(payload);
       }
@@ -159,7 +145,7 @@ const RulesSection = () => {
     const f = ruleForm || {};
     const set = (key) => (e) =>
       setRuleForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
-    const triggers = ['post_created', 'topic_created', 'topic_replies', 'post_count_milestone', 'game_post_milestone', 'account_age', 'daily_visit', 'streak_milestone', 'post_in_topic', 'first_post_of'];
+    const triggers = ['post_created', 'topic_created'];
     const numField = (id, labelKey, key) => (
       <div className="ui-form__group" key={id}>
         <label className="ui-form__label" htmlFor={id}>{t(labelKey)}</label>
@@ -182,24 +168,18 @@ const RulesSection = () => {
               <ul className="ui-stack economy-admin__list">
                 {rules.map((r) => {
                   const retro = retroByRule[r.id];
+                  const unavailable = r.moderated || !triggers.includes(r.trigger);
                   return (
                     <li key={r.id} data-rule-row="" className="ui-stack economy-admin__list">
                       <div className="ui-actions economy-admin__row">
                         <span>{localized(r.title) || r.id} · {triggerLabel(t, r.trigger)} · v{r.version}{r.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}</span>
                         <span className="ui-actions">
-                          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setRuleForm({
-                            id: r.id, titleEn: r.title?.en || '', titleRu: r.title?.ru || '', trigger: r.trigger,
-                            minSigns: r.conditions?.min_signs ?? 0, reward: r.rewards?.currency_fixed ?? 0,
-                            cap: r.cap_total_per_user ?? 0, capPerDay: r.cap_per_day_per_user ?? 0,
-                            cooldown: r.cooldown_hours ?? 0, chance: r.chance_bps ?? 0,
-                            frequency: r.frequency_every ?? 0, oncePer: r.once_per || '',
-                            mode: r.mode || 'all', moderated: Boolean(r.moderated),
-                            enabled: Boolean(r.enabled), sortOrder: r.sort_order ?? 0,
-                          })}>{t('common.edit')}</button>
-                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => previewRetro(r.id)}>{t('economy.rules_retro_preview')}</button>
-                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => runRetro(r.id)}>{t('economy.rules_retro_run')}</button>
+                          <button type="button" disabled={unavailable} className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setRuleForm(ruleDraft(r))}>{t('common.edit')}</button>
+                          <button type="button" disabled={unavailable} className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => previewRetro(r.id)}>{t('economy.rules_retro_preview')}</button>
+                          <button type="button" disabled={unavailable} className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => runRetro(r.id)}>{t('economy.rules_retro_run')}</button>
                         </span>
                       </div>
+                      {unavailable && <p className="ui-muted">{t('admin.economy_settings.rule_unavailable')}</p>}
                       {retro && (
                         <p className="ui-muted">{t('economy.rules_retro_users')}: {retro.users ?? retro.paid ?? 0} · {t('economy.rules_retro_emission')}: {retro.emission ?? 0}</p>
                       )}
@@ -231,12 +211,6 @@ const RulesSection = () => {
               {numField('rule-min-signs', 'economy.rules_min_signs', 'minSigns')}
               {numField('rule-reward', 'economy.rules_reward', 'reward')}
               {numField('rule-cap', 'economy.rules_cap', 'cap')}
-              <div className="ui-form__group">
-                <label className="ui-switch" htmlFor="rule-moderated">
-                  <input type="checkbox" id="rule-moderated" className="ui-switch__input" checked={Boolean(f.moderated)} onChange={set('moderated')} />
-                  {t('admin.economy_settings.rule_moderated')}
-                </label>
-              </div>
               <div className="ui-form__group">
                 <label className="ui-switch" htmlFor="rule-enabled">
                   <input type="checkbox" id="rule-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />

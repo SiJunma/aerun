@@ -3,6 +3,7 @@ package pocketbase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -145,7 +146,7 @@ func NewOutboxWorker() *OutboxWorker {
 
 // ProcessBatch processes a single batch of pending outbox events.
 // Invariant (DoD): restarting the worker never resends an already successful ('sent') event.
-func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender MailSender, batchSize int) (int, error) {
+func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender MailSender, batchSize int) (processed int, batchErr error) {
 	if batchSize <= 0 {
 		batchSize = defaultOutboxBatchSize
 	}
@@ -154,6 +155,17 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 	nowISO := now.Format(time.RFC3339)
 	eligible := "status = 'pending' && (next_attempt_at = '' || next_attempt_at <= {:now})"
 
+	// A process may have died after the provider accepted the message.
+	// Stale claims are never made eligible by an automatic retry.
+	if _, err := app.DB().NewQuery(`UPDATE outbox_events SET status='uncertain'
+		WHERE status='sending' AND updated < {:cutoff}`).Bind(dbx.Params{
+		"cutoff": now.Add(-2 * outboxDispatchTimeout).Format("2006-01-02 15:04:05.000Z"),
+	}).Execute(); err != nil {
+		return 0, err
+	}
+	if sender == nil {
+		eligible += " && (event_type='push:dm' || event_type='push:notification')"
+	}
 	// Transactional events first, campaign letters fill the rest of
 	// the batch within the hourly/daily caps (CONCEPT_MASS_MAILING.md
 	// §7): a campaign can never starve verifications and password
@@ -196,31 +208,40 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 	touchedCampaigns := map[string]bool{}
 	defer func() {
 		for campaignID := range touchedCampaigns {
-			refreshCampaignStatus(app, campaignID)
+			batchErr = errors.Join(batchErr, refreshCampaignStatus(app, campaignID))
 		}
 	}()
 
-	processed := 0
 	for _, rec := range records {
 		if ctx.Err() != nil {
 			break
 		}
 
-		// Double-check status: skip if already sent or failed
-		if rec.GetString("status") != "pending" {
-			continue
-		}
-
-		// No mail transport (SMTP hard-disabled, dispatchOutboxOnce passes a
-		// nil sender): mail events stay pending, untouched (ADR-6) — but push
-		// events have no mail transport and must still flow. The old
-		// top-of-loop skip starved them too.
 		eventType := rec.GetString("event_type")
-		isPushEvent := eventType == "push:notification" || eventType == "push:dm"
-		if sender == nil && !isPushEvent {
+		isPush := eventType == "push:notification" || eventType == "push:dm"
+		// Acquire the row once across workers. The attempt is committed
+		// before any transport code or externally visible side effect.
+		claimed := false
+		err := app.RunInTransaction(func(tx core.App) error {
+			fresh, err := tx.FindRecordById(outboxEventsCollectionName, rec.Id)
+			if err != nil {
+				return err
+			}
+			if fresh.GetString("status") != "pending" || fresh.GetString("next_attempt_at") > nowISO || fresh.GetInt("attempts") != rec.GetInt("attempts") {
+				return nil
+			}
+			rec = fresh
+			rec.Set("status", "sending")
+			rec.Set("attempts", rec.GetInt("attempts")+1)
+			claimed = true
+			return tx.Save(rec)
+		})
+		if err != nil {
+			return processed, err
+		}
+		if !claimed {
 			continue
 		}
-
 		var payload MailPayload
 		rawPayload := rec.Get("payload")
 		if rawPayload != nil {
@@ -239,100 +260,71 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context, app core.App, sender Ma
 		// minute passes between queue and send, and the recipient's state
 		// may have changed in between (Firebase parity: DM mail only while
 		// offline with unread mail; topic mail only while still readable).
-		switch rec.GetString("event_type") {
+		var skip string
+		switch eventType {
 		case "email:dm_unread":
-			if skipReason := dmEmailSkipReason(app, rec); skipReason != "" {
-				rec.Set("status", "sent")
-				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
-				rec.Set("last_error", "skipped: "+skipReason)
-				_ = app.Save(rec)
-				processed++
-				continue
-			}
+			skip = dmEmailSkipReason(app, rec)
 		case "email:topic_reply":
-			var skipReason string
-			payload, skipReason = topicReplyMail(app, payload.RecipientID, payload.TopicID, payload.PostID)
-			if skipReason != "" {
-				rec.Set("status", "sent")
-				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
-				rec.Set("last_error", "skipped: "+skipReason)
-				_ = app.Save(rec)
-				processed++
-				continue
-			}
+			payload, skip = topicReplyMail(app, payload.RecipientID, payload.TopicID, payload.PostID)
 		case mailCampaignEventType:
 			touchedCampaigns[rec.GetString("campaign_id")] = true
-			if skipReason := campaignSkipReason(app, rec); skipReason != "" {
-				rec.Set("status", "sent")
-				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
-				rec.Set("last_error", "skipped: "+skipReason)
-				_ = app.Save(rec)
-				processed++
-				continue
-			}
-		case "push:notification", "push:dm":
-			if err := processPushEvent(app, rec); err != nil {
-				app.Logger().Warn("push dispatch failed",
-					"event_id", rec.Id,
-					"event_type", rec.GetString("event_type"),
-					"error", err,
-				)
-				// A failed push is retried with the same backoff as a failed
-				// mail — but it must NOT fall through to sender.Send below:
-				// the payload is not a mail, and the send would burn the
-				// retry budget on an "outbox event has no recipient address"
-				// error.
-				w.failOutboxEvent(app, rec, err)
-				processed++
-				continue
-			}
-			rec.Set("status", "sent")
-			rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
-			rec.Set("last_error", "")
-			_ = app.Save(rec)
-			processed++
-			continue
+			skip = campaignSkipReason(app, rec)
 		}
-
-		sendErr := sender.Send(ctx, payload)
+		var sendErr error
+		if skip == "" {
+			sendCtx, cancel := context.WithTimeout(ctx, outboxDispatchTimeout)
+			if isPush {
+				sendErr = dispatchPushEvent(sendCtx, app, rec)
+			} else {
+				if payload.Headers == nil {
+					payload.Headers = map[string]string{}
+				}
+				payload.Headers["Message-ID"] = "<" + rec.Id + "@outbox.aerun>"
+				sendErr = sender.Send(sendCtx, payload)
+			}
+			cancel()
+		}
+		rec.Set("next_attempt_at", "")
+		rec.Set("last_error", "")
 		if sendErr == nil {
-			// Successful delivery: mark sent
 			rec.Set("status", "sent")
 			rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
-			rec.Set("last_error", "")
-			_ = app.Save(rec)
-			processed++
+			if skip != "" {
+				rec.Set("last_error", "skipped: "+skip)
+			}
 		} else {
-			w.failOutboxEvent(app, rec, sendErr)
-			processed++
+			w.failOutboxEvent(rec, sendErr)
 		}
+		if err := app.Save(rec); err != nil {
+			// If even this write fails the durable sending claim still
+			// prevents resending and will age into reconciliation.
+			_, markErr := app.DB().NewQuery("UPDATE outbox_events SET status='uncertain' WHERE id={:id} AND status='sending'").Bind(dbx.Params{"id": rec.Id}).Execute()
+			return processed, errors.Join(err, markErr)
+		}
+		processed++
 	}
-
 	return processed, nil
 }
 
-// failOutboxEvent records a failed delivery attempt with exponential backoff:
-// attempts climb, the error is kept for the audit trail, and the row either
-// fails outright at max_attempts or waits for its next attempt.
-func (w *OutboxWorker) failOutboxEvent(app core.App, rec *core.Record, sendErr error) {
-	attempts := rec.GetInt("attempts") + 1
+var errDeliveryUncertain = errors.New("delivery requires reconciliation")
+
+func (w *OutboxWorker) failOutboxEvent(rec *core.Record, sendErr error) {
+	attempts := rec.GetInt("attempts")
 	maxAttempts := rec.GetInt("max_attempts")
 	if maxAttempts <= 0 {
 		maxAttempts = messaging.MaxOutboxAttempts
 	}
-
-	rec.Set("attempts", attempts)
-	rec.Set("last_error", sendErr.Error())
-
-	if attempts >= maxAttempts {
+	rec.Set("last_error", truncateStr(sendErr.Error(), 4096))
+	switch {
+	case errors.Is(sendErr, errDeliveryUncertain), errors.Is(sendErr, context.DeadlineExceeded), errors.Is(sendErr, context.Canceled):
+		rec.Set("status", "uncertain")
+	case attempts >= maxAttempts:
 		rec.Set("status", "failed")
-	} else {
-		backoffMultiplier := math.Pow(2, float64(attempts-1))
-		delay := time.Duration(float64(w.BaseDelay) * backoffMultiplier)
-		nextAttempt := time.Now().UTC().Add(delay).Format(time.RFC3339)
-		rec.Set("next_attempt_at", nextAttempt)
+	default:
+		rec.Set("status", "pending")
+		delay := time.Duration(float64(w.BaseDelay) * math.Pow(2, float64(attempts-1)))
+		rec.Set("next_attempt_at", time.Now().UTC().Add(delay).Format(time.RFC3339))
 	}
-	_ = app.Save(rec)
 }
 
 // dmEmailSkipReason reports why a queued DM email must NOT be sent, or ""
@@ -443,32 +435,69 @@ func adminListOutboxEventsHandler(e *core.RequestEvent) error {
 	})
 }
 
-// adminRetryOutboxEventHandler resets a failed outbox event back to pending.
+// Retry definite failures. For uncertain sends require the operator to
+// confirm the provider result and the exact attempt they inspected.
 func adminRetryOutboxEventHandler(e *core.RequestEvent) error {
 	claim, err := claimFrom(e)
 	if err != nil {
 		return err
 	}
 	id := e.Request.PathValue("id")
+	var form struct {
+		Resolution string `json:"resolution"`
+		Attempt    int    `json:"attempt"`
+	}
+	raw, err := readBodyLimited(e, 4096)
+	if err != nil {
+		return err
+	}
+	if len(raw) > 0 && json.Unmarshal(raw, &form) != nil {
+		return validationError("invalid reconciliation body")
+	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		rec, err := txApp.FindRecordById(outboxEventsCollectionName, id)
 		if err != nil || rec == nil {
 			return 0, nil, notFoundError("outbox event not found")
 		}
-		if rec.GetString("status") != "failed" {
-			return 0, nil, conflictError("only failed outbox events can be retried")
+		switch rec.GetString("status") {
+		case "failed":
+			if form.Resolution != "" {
+				return 0, nil, conflictError("event is no longer uncertain")
+			}
+			rec.Set("attempts", 0)
+			rec.Set("status", "pending")
+		case "uncertain":
+			if form.Attempt != rec.GetInt("attempts") || (form.Resolution != "delivered" && form.Resolution != "not_delivered") {
+				return 0, nil, conflictError("verify provider delivery and supply attempt and resolution")
+			}
+			if form.Resolution == "delivered" {
+				rec.Set("status", "sent")
+				rec.Set("sent_at", time.Now().UTC().Format(time.RFC3339))
+			} else {
+				rec.Set("status", "pending")
+			}
+		default:
+			return 0, nil, conflictError("only failed or reconciled events can be retried")
 		}
-		rec.Set("status", "pending")
-		rec.Set("attempts", 0)
 		rec.Set("next_attempt_at", "")
 		rec.Set("last_error", "")
 		if err := txApp.Save(rec); err != nil {
 			return 0, nil, internalError("failed to update outbox event", err)
 		}
-		if err := recordAuditLog(txApp, "outbox_retry", e.Auth.Id, map[string]any{"event_id": id, "event_type": rec.GetString("event_type")}); err != nil {
-			return 0, nil, internalError("failed to audit outbox retry", err)
+		if form.Resolution != "" {
+			err = recordAuditLog(txApp, "outbox_reconciled", e.Auth.Id, map[string]any{
+				"event_id": id, "event_type": rec.GetString("event_type"),
+				"resolution": form.Resolution, "attempt": form.Attempt,
+			})
+		} else {
+			err = recordAuditLog(txApp, "outbox_retry", e.Auth.Id, map[string]any{
+				"event_id": id, "event_type": rec.GetString("event_type"),
+			})
 		}
-		return http.StatusOK, map[string]any{"retried": true, "event": outboxEventPayload(rec), "request_id": requestIDFrom(e)}, nil
+		if err != nil {
+			return 0, nil, internalError("failed to audit outbox decision", err)
+		}
+		return http.StatusOK, map[string]any{"retried": rec.GetString("status") == "pending", "event": outboxEventPayload(rec), "request_id": requestIDFrom(e)}, nil
 	})
 	return writeCommandResult(e, outcome, err)
 }
@@ -520,6 +549,10 @@ func parsePushPayload(raw any) (recipientID, title, body, url string, badgeCount
 //   - badge_count: unread badge number, 0 when the enqueue side could not
 //     compute one (then no badge value is sent at all)
 func processPushEvent(app core.App, rec *core.Record) error {
+	return dispatchPushEvent(context.Background(), app, rec)
+}
+
+func dispatchPushEvent(ctx context.Context, app core.App, rec *core.Record) error {
 	recipientID, title, body, url, badgeCount, err := parsePushPayload(rec.Get("payload"))
 	if err != nil {
 		return err
@@ -558,10 +591,16 @@ func processPushEvent(app core.App, rec *core.Record) error {
 	}
 
 	var lastErr error
+	delivered := false
 	for _, sub := range subscriptions {
-		if err := sendPushToSubscription(app, sub, title, body, url, badgeCount); err != nil {
-			lastErr = err
+		if err := sendPushDelivery(ctx, app, sub, title, body, url, badgeCount, rec.Id); err != nil {
+			lastErr = errors.Join(lastErr, err)
+		} else {
+			delivered = true
 		}
+	}
+	if delivered && lastErr != nil {
+		return errors.Join(errDeliveryUncertain, lastErr)
 	}
 
 	return lastErr

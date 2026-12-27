@@ -565,3 +565,49 @@ func TestAchievementsPremoderationSeam(t *testing.T) {
 		t.Fatalf("metrics posts_count after approval = %v, want 2", m)
 	}
 }
+
+func TestAutoOnlyNewThresholds(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	enableEconomy(t, app, 0)
+	cat := getGeneralCategoryID(t, app)
+	st, body := doJSON(t, server.URL, "POST", "/api/aerun/topics", tokens["player"], "before-enabled", `{"category_id":"`+cat+`","title":"Previous topic","content":"opening post"}`)
+	if st != 201 {
+		t.Fatalf("%d %v", st, body)
+	}
+	topic := body["topic_id"].(string)
+	backdateUser(t, app, fixPlayerID, 30)
+	setAchievements(t, app, true)
+	var old []string
+	for _, kind := range []string{"registered", "account_age_days", "posts", "topics", "post_in_category", "post_in_topic", "streak_days"} {
+		old = append(old, seedAchievementDef(t, app, kind, kind, 1, func(r *core.Record) {
+			if kind == "post_in_category" {
+				r.Set("condition_target", cat)
+			}
+			if kind == "post_in_topic" {
+				r.Set("condition_target", topic)
+			}
+		}))
+	}
+	fresh := seedAchievementDef(t, app, "New", "posts", 2, nil)
+	recordVisitDay(app, fixPlayerID)
+	st, body = doJSON(t, server.URL, "POST", "/api/aerun/topics/"+topic+"/posts", tokens["player"], "after-enabled", `{"content":"one more post"}`)
+	if st != 201 {
+		t.Fatalf("%d %v", st, body)
+	}
+	if len(achievementUnlockRows(t, app, fixPlayerID, fresh)) != 1 {
+		t.Error("missed new threshold")
+	}
+	for _, id := range old {
+		if len(achievementUnlockRows(t, app, fixPlayerID, id)) != 0 {
+			t.Errorf("old threshold %s auto-unlocked", id)
+		}
+	}
+	code, unlocked := achievementCheck(t, server.URL, tokens["player"], "claim-old")
+	if code != 200 || len(unlocked) != len(old) {
+		t.Errorf("claim: %d, %d", code, len(unlocked))
+	}
+}

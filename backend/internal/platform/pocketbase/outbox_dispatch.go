@@ -168,12 +168,21 @@ func (s pocketBaseMailSender) Send(ctx context.Context, payload MailPayload) err
 	// were rendered before renderEmailFromTemplate sanitised, and a payload
 	// that arrives by another path than that renderer would otherwise
 	// cross the transport with its newlines intact.
-	return client.Send(&mailer.Message{
+	message := &mailer.Message{
 		From:    mail.Address{Name: s.app.Settings().Meta.SenderName, Address: sender},
 		To:      []mail.Address{{Address: to}},
 		Subject: sanitizeMailSubject(payload.Subject),
 		Text:    payload.BodyText,
 		HTML:    payload.BodyHTML,
 		Headers: headers,
+	}
+	relay, ok := client.(*mailer.SMTPClient)
+	if !ok {
+		return errors.New("SMTP transport is disabled")
+	}
+	// Preserve PocketBase's hooks (including the hard-disable guard) while
+	// replacing the unbounded final SMTP dial and exchange.
+	return relay.OnSend().Trigger(&mailer.SendEvent{Message: message}, func(e *mailer.SendEvent) error {
+		return sendOutboxSMTP(ctx, relay, e.Message)
 	})
 }

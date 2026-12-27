@@ -400,7 +400,9 @@ func createPostHandler(e *core.RequestEvent) error {
 			if e.Auth != nil {
 				economyActorID = e.Auth.Id
 			}
-			enqueuePostCreatedSideEffects(txApp, post, topic, economyActorID)
+			if err := enqueuePostCreatedSideEffects(txApp, post, topic, economyActorID, false); err != nil {
+				return 0, nil, err
+			}
 
 			// Notifications are a CONSEQUENCE of the post, written in the same
 			// transaction: topic subscribers, quoted authors and mentions. A
@@ -1413,17 +1415,7 @@ func deletePostHandler(e *core.RequestEvent) error {
 		if err := cleanupReactionsForPost(txApp, post.Id); err != nil {
 			return 0, nil, err
 		}
-		// Economy (§5): deleting a post cancels its pending widgets and
-		// returns their holds in the same transaction; completed widgets
-		// stay in the journal as history.
-		if err := cancelWidgetsForPost(txApp, post.Id); err != nil {
-			return 0, nil, err
-		}
-		// Economy automation (§8, §13 п.16): the post's rule grants are
-		// taken back in the same transaction — by the author automatically
-		// (no dialog), by staff as part of the moderation delete. The
-		// clawback is a compensating ledger leg, never an edit.
-		if _, err := clawbackPostGrants(txApp, post.Id, e.Auth.Id, "post deleted"); err != nil {
+		if err := clawbackPostGrants(txApp, post.Id, e.Auth.Id); err != nil {
 			return 0, nil, err
 		}
 		if err := txApp.Delete(post); err != nil {

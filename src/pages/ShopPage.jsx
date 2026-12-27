@@ -72,7 +72,7 @@ const ShopPage = () => {
     }
     setBusyId(good.id);
     try {
-      const payload = { goodId: good.id };
+      const payload = { buyerId: user.uid, goodId: good.id };
       if (gift) {
         const recipient = window.prompt(t('economy.gift_to_label'));
         if (!recipient) { setBusyId(''); return; }

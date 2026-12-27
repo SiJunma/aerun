@@ -5,6 +5,8 @@
 // Behavioural half:
 // backend/internal/platform/pocketbase/economy_rules_test.go.
 
+import assert from 'node:assert/strict';
+import { ruleDraft, ruleRequest } from '../src/components/admin/gamification/ruleForm.js';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +44,22 @@ must(rules.includes('oncePerFired'), 'once-per scope gate is missing');
 must(rules.includes('cap_total_per_user'), 'per-user cap gate is missing');
 must(rules.includes('cooldown_hours'), 'cooldown gate is missing');
 must(rules.includes('func triggerMatches'), 'condition evaluation is missing');
+
+const editor = read('src/components/admin/gamification/RulesSection.jsx');
+must(editor.includes('ruleDraft(r)') && editor.includes('ruleRequest(ruleForm)'),
+  'the editor must retain the original model and submit versioned changes');
+must(!editor.includes('rule-moderated') && editor.includes('rule_unavailable'),
+  'unavailable rules must be explained, moderation must not be offered');
+
+const original = {
+  id: 'complex', version: 4, trigger: 'post_created', enabled: true, cap_total_per_user: 3,
+  title: { en: 'Old', ru: 'Заголовок' }, conditions: { min_signs: 5, threshold: 10 },
+  rewards: { currency_fixed: 2, item_defs: ['a', 'b'], award_def_id: 'c' },
+};
+const draft = ruleDraft(original);
+assert.deepEqual(ruleRequest({ ...draft, titleEn: 'New' }), { id: 'complex', version: 4, title: { en: 'New' } });
+assert.deepEqual(ruleRequest({ ...draft, reward: '0' }), { id: 'complex', version: 4, rewards: { currency_fixed: 0 } });
+assert.equal(original.title.en, 'Old');
 
 // Version snapshot + idempotent grants.
 must(rules.includes('rule_version'), 'grants must snapshot the rule version');

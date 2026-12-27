@@ -179,38 +179,55 @@ func grantInventoryItem(txApp core.App, userID, itemDefID, origin, originID stri
 	return appendItemHistory(txApp, row, "", userID, 1, origin, originID)
 }
 
-// revokeInventoryItem removes one unit (shop refund / sell-back):
-// stackables decrement (row destroyed at zero), uniques are destroyed.
-// A destroyed item is never deleted — history stays (§7).
-func revokeInventoryItem(txApp core.App, userID, itemDefID, orderID string) error {
-	var rows []*core.Record
-	if err := txApp.RecordQuery(economyItemsCollection).
-		AndWhere(dbx.HashExp{"owner_id": userID, "item_def_id": itemDefID, "destroyed": false}).
-		OrderBy("created ASC", "id ASC").All(&rows); err != nil || len(rows) == 0 {
-		return nil
+// One origin can issue several items, including multiple units of the
+// same stack. The history records the actual instance even for top-ups.
+func deliveredItems(tx core.App, userID, origin, originID string) ([]string, error) {
+	rows, err := tx.FindAllRecords(economyItemHistoryCollection, dbx.HashExp{"origin_id": originID, "reason": origin, "to_user_id": userID})
+	if err != nil {
+		return nil, err
 	}
-	item := rows[len(rows)-1]
-	def := loadItemDef(txApp, itemDefID)
-	if def != nil && def.GetBool("stackable") {
-		left := item.GetInt("quantity") - 1
-		if left <= 0 {
-			item.Set("destroyed", true)
-			item.Set("quantity", 0)
-			item.Set("equipped_slot", "")
-		} else {
-			item.Set("quantity", left)
+	var ids []string
+	for _, row := range rows {
+		ids = append(ids, row.GetString("item_id"))
+	}
+	return ids, nil
+}
+
+func revokeInventoryItems(tx core.App, userID, origin, originID string, ids []string) error {
+	history, err := deliveredItems(tx, userID, origin, originID)
+	if err != nil {
+		return err
+	}
+	remaining := map[string]int{}
+	for _, id := range history {
+		remaining[id]++
+	}
+	if len(ids) == 0 || len(ids) != len(history) {
+		return conflictError("missing item delivery history")
+	}
+	for _, id := range ids {
+		if remaining[id] == 0 {
+			return conflictError("item delivery does not match its origin")
 		}
-	} else {
-		item.Set("destroyed", true)
-		item.Set("equipped_slot", "")
+		remaining[id]--
+		item, err := tx.FindRecordById(economyItemsCollection, id)
+		if err != nil || item.GetString("owner_id") != userID || item.GetBool("destroyed") || item.GetInt("quantity") < 1 {
+			return conflictError("delivered item is no longer owned")
+		}
+		left := item.GetInt("quantity") - 1
+		item.Set("quantity", left)
+		if left == 0 {
+			item.Set("destroyed", true)
+			item.Set("equipped_slot", "")
+		}
+		if err := tx.Save(item); err != nil {
+			return err
+		}
+		if err := appendItemHistory(tx, item, userID, userID, 1, "revoke", originID); err != nil {
+			return err
+		}
 	}
-	if err := txApp.Save(item); err != nil {
-		return internalError("failed to revoke item", err)
-	}
-	// to_user_id is Required in the schema, so the revoke row is
-	// recorded against the owner it was taken from (reason "revoke"
-	// carries the direction).
-	return appendItemHistory(txApp, item, userID, userID, 1, "revoke", orderID)
+	return nil
 }
 
 // ---- Inventory reads -------------------------------------------------------

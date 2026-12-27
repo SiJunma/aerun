@@ -42,3 +42,20 @@
 - Back up before any manual database operations.
 - Do not run migrations by hand without an explicit request from the owner.
 - Do not put secrets in chat/logs; `.env` and `pb_data` stay out of the repository and public backups.
+
+### Reconciling outbox delivery
+
+Use `GET /api/aerun/admin/outbox-events?status=uncertain` with audit access.
+The worker excludes these rows from delivery. A worker interrupted during
+`sending` leaves a claim that becomes uncertain after 60 seconds on the next sweep.
+
+Check the relay logs for `Message-ID: <EVENT_ID@outbox.aerun>` or the push
+payload's `event_id` for every subscription. A stable ID helps correlate
+attempts. SMTP does not guarantee deduplication. Leave missing or mixed
+evidence unresolved until each recipient device has been checked.
+
+With forum management permission, POST to
+`/api/aerun/admin/outbox-events/{id}/retry` with a fresh `Idempotency-Key`.
+Supply the observed attempt number in `{"attempt":1,"resolution":"delivered"}`
+to close a confirmed delivery. Use `"not_delivered"` only when the provider
+confirms no delivery, to queue one retry. Both decisions are audited.

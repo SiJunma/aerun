@@ -163,6 +163,36 @@ func TestSearchFTSBackfillAndCyrillic(t *testing.T) {
 	}
 }
 
+func TestSearchTopicScopeHTTP(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	cat := getGeneralCategoryID(t, app)
+	player, err := app.FindRecordById(usersCollectionName, fixPlayerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scope, want string
+	for _, title := range []string{"Other", "Target"} {
+		scope = seedSearchTopic(t, app, cat, title)
+		want = seedSearchPost(t, app, scope, fixPlayerID, "кентавр", moderationApproved, false)
+		post, _ := app.FindRecordById(postsCollectionName, want)
+		topic, _ := app.FindRecordById(topicsCollectionName, scope)
+		if err := ftsIndexPost(app, post, topic); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, value := range map[string]string{"q": "кентавр", "author": player.GetString("nickname")} {
+		st, payload := searchGET(t, server.URL, searchQuery("topic_id", scope, key, value), tokens["spectator"])
+		items := searchItems(t, payload)
+		if st != http.StatusOK || searchTotal(t, payload) != 1 || len(items) != 1 || items[0]["id"] != want {
+			t.Errorf("%s in topic: %d %v", key, st, payload)
+		}
+	}
+}
+
 // TestSearchAuthorOnlyBrowse: with only the author filter filled (no
 // keywords), the search must list that author's approved posts instead of
 // failing. This is the profile «Сообщения автора» path and the MyBB-style

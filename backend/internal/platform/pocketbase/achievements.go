@@ -238,6 +238,16 @@ func (p *achievementProgress) streak() int {
 // the premoderation seam: a pending post moves nothing until approval
 // publishes it (the same predicate the feed and counters use).
 func (p *achievementProgress) value(def *core.Record) int {
+	v := p.count(def)
+	switch def.GetString("condition_type") {
+	case "post_in_topic", "post_in_category", "first_purchase":
+		return min(v, 1)
+	}
+	return v
+}
+
+// Keep exact counts for the automatic 0 -> 1 transition.
+func (p *achievementProgress) count(def *core.Record) int {
 	switch def.GetString("condition_type") {
 	case "registered":
 		return 1
@@ -273,10 +283,7 @@ func (p *achievementProgress) value(def *core.Record) int {
 		if err != nil {
 			return 0
 		}
-		if n > 0 {
-			return 1
-		}
-		return 0
+		return int(n)
 	case "post_in_category":
 		target := def.GetString("condition_target")
 		if target == "" {
@@ -294,10 +301,10 @@ func (p *achievementProgress) value(def *core.Record) int {
 		).Bind(dbx.Params{
 			"user": p.user.Id, "cat": target, "no": false, "approved": moderationApproved,
 		}).One(&row)
-		if err != nil || row.Cnt == 0 {
+		if err != nil {
 			return 0
 		}
-		return 1
+		return row.Cnt
 	case "first_purchase":
 		// Any shop order where the user is the buyer counts. Orders
 		// are born "completed"; a later refund/sell-back changes the
@@ -305,10 +312,10 @@ func (p *achievementProgress) value(def *core.Record) int {
 		// so status is deliberately not filtered here.
 		n, err := p.app.CountRecords(economyOrdersCollection,
 			dbx.HashExp{"buyer_id": p.user.Id})
-		if err != nil || n == 0 {
+		if err != nil {
 			return 0
 		}
-		return 1
+		return int(n)
 	}
 	return 0
 }
@@ -461,12 +468,12 @@ func notifyAchievementsUnlocked(txApp core.App, userID string, unlocked []achiev
 }
 
 // evaluateAchievements unlocks every enabled definition rung the
-// account currently satisfies. conditionTypes nil means all types
+// account currently satisfies. changes nil means all types
 // (the claim button); event seams pass only the types their event can
 // move, keeping evaluation cheap. Disabled definitions never unlock.
 // While the system is off this is a no-op — enabling later grants
 // nothing retroactively; the claim button is the catch-up path.
-func evaluateAchievements(txApp core.App, userID, source string, conditionTypes map[string]bool, notify bool) ([]achievementUnlocked, error) {
+func evaluateAchievements(txApp core.App, userID, source string, changes achievementChanges, notify bool) ([]achievementUnlocked, error) {
 	settings := loadEconomySettings(txApp)
 	if !settings.AchievementsEnabled || userID == "" {
 		return nil, nil
@@ -477,9 +484,9 @@ func evaluateAchievements(txApp core.App, userID, source string, conditionTypes 
 	}
 	query := txApp.RecordQuery(achievementDefsCollection).
 		AndWhere(dbx.HashExp{"enabled": true})
-	if conditionTypes != nil {
-		args := make([]any, 0, len(conditionTypes))
-		for conditionType := range conditionTypes {
+	if changes != nil {
+		args := make([]any, 0, len(changes))
+		for conditionType := range changes {
 			args = append(args, conditionType)
 		}
 		query = query.AndWhere(dbx.In("condition_type", args...))
@@ -492,16 +499,30 @@ func evaluateAchievements(txApp core.App, userID, source string, conditionTypes 
 	progress := newAchievementProgress(txApp, user)
 	var unlocked []achievementUnlocked
 	for _, def := range defs {
-		if conditionTypes != nil && !conditionTypes[def.GetString("condition_type")] {
+		kind := def.GetString("condition_type")
+		change, changed := changes[kind]
+		if source == achievementSourceAuto && (!changed || (change.target != "" && change.target != def.GetString("condition_target"))) {
 			continue
 		}
 		have := map[int]bool{}
 		for _, row := range existing[def.Id] {
 			have[row.GetInt("level")] = true
 		}
-		value := progress.value(def)
+		value := progress.count(def)
+		before := value - change.delta
+		switch kind {
+		case "first_purchase", "post_in_topic", "post_in_category":
+			before, value = min(before, 1), min(value, 1)
+		case "account_age_days":
+			// A visit can only mark today's anniversary, and only for
+			// definitions that were already live when the threshold passed.
+			crossed := user.GetDateTime("created").Time().Add(time.Duration(value) * 24 * time.Hour)
+			if crossed.After(change.since) && crossed.After(def.GetDateTime("updated").Time()) {
+				before = value - 1
+			}
+		}
 		for _, target := range achievementTargets(def) {
-			if have[target.Level] || value < target.Threshold {
+			if have[target.Level] || value < target.Threshold || (source == achievementSourceAuto && !economy.MilestoneReached(before, value, target.Threshold)) {
 				continue
 			}
 			fresh, err := unlockAchievementRung(txApp, settings, userID, def, target, source)
@@ -523,19 +544,30 @@ func evaluateAchievements(txApp core.App, userID, source string, conditionTypes 
 // failure must never roll back the post/vote/purchase that triggered
 // it (the same rule the automation outbox lives by). The claim button
 // remains the repair path for anything skipped here.
-func evaluateAchievementsBestEffort(txApp core.App, userID string, conditionTypes map[string]bool) {
-	if _, err := evaluateAchievements(txApp, userID, achievementSourceAuto, conditionTypes, true); err != nil {
+func evaluateAchievementsBestEffort(txApp core.App, userID string, changes achievementChanges) error {
+	// PocketBase reuses the outer transaction for nested RunInTransaction.
+	// A SQLite savepoint keeps badge and payload atomic without cancelling
+	// the triggering action. Nested earned-currency evaluations get their own
+	// innermost savepoint with the same name.
+	if _, err := txApp.DB().NewQuery("SAVEPOINT achievement_event").Execute(); err != nil {
+		return err
+	}
+	if _, err := evaluateAchievements(txApp, userID, achievementSourceAuto, changes, true); err != nil {
+		if _, rollbackErr := txApp.DB().NewQuery("ROLLBACK TO achievement_event").Execute(); rollbackErr != nil {
+			return rollbackErr
+		}
 		txApp.Logger().Warn("achievement evaluation failed", "error", err, "user_id", userID)
 	}
+	_, err := txApp.DB().NewQuery("RELEASE achievement_event").Execute()
+	return err
 }
 
-func achievementTypes(types ...string) map[string]bool {
-	out := make(map[string]bool, len(types))
-	for _, t := range types {
-		out[t] = true
-	}
-	return out
+type achievementChange struct {
+	delta  int
+	target string
+	since  time.Time
 }
+type achievementChanges map[string]achievementChange
 
 // achievementsFeatureOff is the frozen-system refusal, the twin of
 // economyFeatureOff / rewardsFeatureOff.
@@ -1231,8 +1263,7 @@ func maybeRegisteredAchievements(app core.App, userID string) {
 		return
 	}
 	_ = app.RunInTransaction(func(txApp core.App) error {
-		evaluateAchievementsBestEffort(txApp, userID, achievementTypes("registered", "account_age_days"))
-		return nil
+		return evaluateAchievementsBestEffort(txApp, userID, achievementChanges{"registered": {delta: 1}})
 	})
 }
 
@@ -1263,14 +1294,15 @@ func recordVisitDay(app core.App, userID string) {
 		if m == nil || m.GetString("last_active_day") == today {
 			return nil
 		}
+		before := m.GetInt("current_streak")
+		last := m.GetDateTime("updated").Time()
 		_, streak := advanceStreak(txApp, m, today, settings)
 		m.Set("current_streak", streak)
 		if err := txApp.Save(m); err != nil {
 			return err
 		}
 		if settings.AchievementsEnabled {
-			evaluateAchievementsBestEffort(txApp, userID, achievementTypes(
-				"registered", "streak_days", "account_age_days"))
+			return evaluateAchievementsBestEffort(txApp, userID, achievementChanges{"streak_days": {delta: streak - before}, "account_age_days": {since: last}})
 		}
 		return nil
 	})

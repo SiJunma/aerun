@@ -143,26 +143,59 @@ func orderPayload(row *core.Record, viewerID string) map[string]any {
 	}
 }
 
-// restockIfDue tops up a limited good when its interval passed (§6/§15.1:
-// пополнение остатка по интервалу). Called inside the purchase
-// transaction BEFORE the stock check, so a restock and its first sale
-// are one atomic act.
-func restockIfDue(txApp core.App, good *core.Record, now time.Time) error {
-	if good.GetBool("unlimited_stock") {
-		return nil
-	}
-	interval := good.GetInt("restock_interval_hours")
-	amount := good.GetInt("restock_amount")
-	if interval <= 0 || amount <= 0 {
-		return nil
+// restockIfDue projects the single due refill without changing the row.
+func restockIfDue(good *core.Record, now time.Time) int {
+	interval, amount := good.GetInt("restock_interval_hours"), good.GetInt("restock_amount")
+	if good.GetBool("unlimited_stock") || interval <= 0 || amount <= 0 {
+		return 0
 	}
 	last := good.GetDateTime("last_restocked_at")
 	if !last.IsZero() && now.Before(last.Time().Add(time.Duration(interval)*time.Hour)) {
+		return 0
+	}
+	return amount
+}
+
+// Consume one unit and any due refill in a single conditional write.
+// A stale observation must never overwrite another sale.
+func consumeStock(tx core.App, good *core.Record, now time.Time) error {
+	if good.GetBool("unlimited_stock") {
 		return nil
 	}
-	good.Set("stock", good.GetInt("stock")+amount)
-	good.Set("last_restocked_at", now)
-	return txApp.Save(good)
+	result, err := tx.DB().NewQuery(`UPDATE economy_goods
+		SET stock=stock+{:add}-1, updated={:now},
+			last_restocked_at=CASE WHEN {:add}>0 THEN {:now} ELSE last_restocked_at END
+		WHERE id={:id} AND unlimited_stock=0 AND stock+{:add}>0
+			AND COALESCE(last_restocked_at,'')={:last}`).Bind(dbx.Params{
+		"id": good.Id, "add": restockIfDue(good, now), "last": good.GetDateTime("last_restocked_at").String(),
+		"now": now.UTC().Format("2006-01-02 15:04:05.000Z"),
+	}).Execute()
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return conflictError("stock changed or sold out")
+	}
+	return nil
+}
+
+func returnStock(tx core.App, order *core.Record) error {
+	result, err := tx.DB().NewQuery("UPDATE economy_goods SET stock=stock+1 WHERE id={:id} AND unlimited_stock=0").Bind(dbx.Params{"id": order.GetString("good_id")}).Execute()
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return conflictError("cannot restore the original limited stock")
+	}
+	return nil
 }
 
 // goodAvailableAt reports whether the good is purchasable right now
@@ -284,7 +317,7 @@ func deactivateEntitlement(txApp core.App, userID, kind, key string) error {
 // purchase transaction. Entitlement kinds write rights (and wear the
 // profile-field value server-side, §6); item/award kinds delegate to
 // their phase granters when those tables exist.
-func deliverGood(txApp core.App, good *core.Record, order *core.Record, recipientID string) error {
+func deliverGood(txApp core.App, good *core.Record, order *core.Record, recipientID string, receipt *shopReceipt) error {
 	kind := good.GetString("kind")
 	switch kind {
 	case economyGoodProfileField:
@@ -323,7 +356,15 @@ func deliverGood(txApp core.App, good *core.Record, order *core.Record, recipien
 	case economyGoodItem:
 		return grantItemToUser(txApp, recipientID, good.GetString("item_def_id"), order.Id)
 	case economyGoodAward:
-		return grantAwardToUser(txApp, recipientID, good.GetString("award_def_id"), "shop", order.Id, "")
+		id, err := grantAwardToUser(txApp, recipientID, good.GetString("award_def_id"), economyAwardSourceShop, order.Id, "")
+		if err != nil {
+			return err
+		}
+		if id == "" {
+			return conflictError("award already owned")
+		}
+		receipt.AwardID = id
+		return nil
 	default:
 		return validationError("unknown good kind")
 	}
@@ -434,11 +475,11 @@ func listShopGoodsHandler(e *core.RequestEvent) error {
 		if !isStaff && !goodVisibleToRole(row, viewerRole) {
 			continue
 		}
-		_ = restockIfDue(e.App, row, now)
 		if !goodAvailableAt(row, now) {
 			continue
 		}
 		payload := goodsPayload(row)
+		payload["stock"] = row.GetInt("stock") + restockIfDue(row, now)
 		if e.Auth != nil {
 			payload["owned"] = ownsGood(e.App, e.Auth.Id, row)
 		}
@@ -554,9 +595,6 @@ func buyGoodHandler(e *core.RequestEvent) error {
 			return 0, nil, rewardsFeatureOff()
 		}
 		now := time.Now()
-		if err := restockIfDue(txApp, good, now); err != nil {
-			return 0, nil, err
-		}
 		if !goodAvailableAt(good, now) {
 			return 0, nil, conflictError("this good is not available")
 		}
@@ -584,7 +622,7 @@ func buyGoodHandler(e *core.RequestEvent) error {
 		if recipient.GetString("status") == string(auth.StatusBanned) {
 			return 0, nil, forbiddenError("a banned account cannot receive goods")
 		}
-		if !good.GetBool("unlimited_stock") && good.GetInt("stock") < 1 {
+		if !good.GetBool("unlimited_stock") && good.GetInt("stock")+restockIfDue(good, now) < 1 {
 			return 0, nil, conflictError("out of stock")
 		}
 		if limit := good.GetInt("per_user_limit"); limit > 0 {
@@ -612,6 +650,7 @@ func buyGoodHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to create order", err)
 		}
 		beneficiary := shopBeneficiary(txApp, good)
+		receipt := shopReceipt{Kind: good.GetString("kind"), Beneficiary: beneficiary, Limited: !good.GetBool("unlimited_stock")}
 		var debitLeg *core.Record
 		if price > 0 {
 			var err error
@@ -625,35 +664,56 @@ func buyGoodHandler(e *core.RequestEvent) error {
 				return 0, nil, err
 			}
 			if beneficiary != "" {
-				if _, err := applyLedgerLeg(txApp, ledgerLeg{
+				sale, err := applyLedgerLeg(txApp, ledgerLeg{
 					Type: "shop_purchase", InitiatorID: e.Auth.Id, SenderID: e.Auth.Id,
 					RecipientID: beneficiary, WalletID: beneficiary, Amount: price,
 					CountsAsEarned: true, Source: economySourceShop, SourceID: order.Id, Reason: "shop sale",
 					IdempotencyKey: fmt.Sprintf("shop-sale:%s", claim.Key),
-				}); err != nil {
+				})
+				if err != nil {
 					return 0, nil, err
 				}
+				receipt.SaleLedgerID = sale.Id
 			}
 		}
-		if err := deliverGood(txApp, good, order, recipientID); err != nil {
+		if err := consumeStock(txApp, good, now); err != nil {
 			return 0, nil, err
 		}
-		if !good.GetBool("unlimited_stock") {
-			good.Set("stock", good.GetInt("stock")-1)
-			if err := txApp.Save(good); err != nil {
-				return 0, nil, internalError("failed to decrement stock", err)
+		if err := deliverGood(txApp, good, order, recipientID, &receipt); err != nil {
+			return 0, nil, err
+		}
+		switch receipt.Kind {
+		case economyGoodItem:
+			receipt.ItemIDs, err = deliveredItems(txApp, recipientID, economyItemOriginShop, order.Id)
+			if err != nil {
+				return 0, nil, err
 			}
+			if len(receipt.ItemIDs) != 1 {
+				return 0, nil, conflictError("missing item receipt")
+			}
+		case economyGoodAward:
+			// deliverGood captured the exact instance (also for repeatables).
+		default:
+			right, err := txApp.FindFirstRecordByData(economyEntitlementsCollection, "order_id", order.Id)
+			if err != nil {
+				return 0, nil, err
+			}
+			receipt.EntitlementID = right.Id
+			receipt.Key, receipt.Value = right.GetString("key"), right.GetString("value")
 		}
 		if debitLeg != nil {
 			order.Set("ledger_id", debitLeg.Id)
-			if err := txApp.Save(order); err != nil {
-				return 0, nil, internalError("failed to link order ledger", err)
-			}
+		}
+		order.Set("delivery", receipt)
+		if err := txApp.Save(order); err != nil {
+			return 0, nil, internalError("failed to save delivery receipt", err)
 		}
 		// ACHIEVEMENTS SEAM: the buyer just made a purchase — evaluate
 		// first_purchase for the BUYER (a gift counts for its payer).
 		if settings.AchievementsEnabled {
-			evaluateAchievementsBestEffort(txApp, e.Auth.Id, achievementTypes("first_purchase"))
+			if err := evaluateAchievementsBestEffort(txApp, e.Auth.Id, achievementChanges{"first_purchase": {delta: 1}}); err != nil {
+				return 0, nil, err
+			}
 		}
 		if recipientID != e.Auth.Id {
 			sender := e.Auth.Id
@@ -717,7 +777,8 @@ func sellBackGoodHandler(e *core.RequestEvent) error {
 		if until := good.GetDateTime("sellback_until"); !until.IsZero() && time.Now().After(until.Time()) {
 			return 0, nil, conflictError("the sell-back window has closed")
 		}
-		if err := revokeGoodDelivery(txApp, good, order); err != nil {
+		receipt, err := revokeGoodDelivery(txApp, order)
+		if err != nil {
 			return 0, nil, err
 		}
 		leg, err := applyLedgerLeg(txApp, ledgerLeg{
@@ -734,9 +795,10 @@ func sellBackGoodHandler(e *core.RequestEvent) error {
 		if err := txApp.Save(order); err != nil {
 			return 0, nil, internalError("failed to close order", err)
 		}
-		if !good.GetBool("unlimited_stock") {
-			good.Set("stock", good.GetInt("stock")+1)
-			_ = txApp.Save(good)
+		if receipt.Limited {
+			if err := returnStock(txApp, order); err != nil {
+				return 0, nil, err
+			}
 		}
 		return http.StatusOK, map[string]any{
 			"order":      orderPayload(order, e.Auth.Id),
@@ -784,31 +846,35 @@ func refundOrderHandler(e *core.RequestEvent) error {
 		if order.GetString("status") != economyOrderCompleted {
 			return 0, nil, conflictError("only a completed order can be refunded")
 		}
-		good, err := txApp.FindRecordById(economyGoodsCollection, order.GetString("good_id"))
-		if err != nil || good == nil {
-			return 0, nil, notFoundError("good not found")
-		}
-		if err := revokeGoodDelivery(txApp, good, order); err != nil {
+		receipt, err := revokeGoodDelivery(txApp, order)
+		if err != nil {
 			return 0, nil, err
 		}
 		price := order.GetInt("price")
 		buyerID := order.GetString("buyer_id")
 		var credit *core.Record
 		if price > 0 {
-			var err error
+			if err := requireReversibleLeg(txApp, order.GetString("ledger_id"), buyerID, economySourceShop, order.Id, -price); err != nil {
+				return 0, nil, err
+			}
+			if receipt.Beneficiary != "" {
+				if err := requireReversibleLeg(txApp, receipt.SaleLedgerID, receipt.Beneficiary, economySourceShop, order.Id, price); err != nil {
+					return 0, nil, err
+				}
+			}
 			credit, err = applyLedgerLeg(txApp, ledgerLeg{
 				Type: "shop_refund", InitiatorID: e.Auth.Id, RecipientID: buyerID,
-				WalletID: buyerID, Amount: price, CountsAsEarned: true,
+				WalletID: buyerID, Amount: price, ReversesID: order.GetString("ledger_id"),
 				Source: economySourceShop, SourceID: order.Id, Reason: reason,
 				IdempotencyKey: fmt.Sprintf("refund:%s", claim.Key),
 			})
 			if err != nil {
 				return 0, nil, err
 			}
-			if beneficiary := shopBeneficiary(txApp, good); beneficiary != "" {
+			if beneficiary := receipt.Beneficiary; beneficiary != "" {
 				if _, err := applyLedgerLeg(txApp, ledgerLeg{
 					Type: "shop_refund", InitiatorID: e.Auth.Id, SenderID: beneficiary,
-					WalletID: beneficiary, Amount: -price, Source: economySourceShop,
+					WalletID: beneficiary, Amount: -price, Source: economySourceShop, ReversesID: receipt.SaleLedgerID,
 					SourceID: order.Id, Reason: reason,
 					IdempotencyKey: fmt.Sprintf("refund-beneficiary:%s", claim.Key),
 				}); err != nil {
@@ -823,9 +889,10 @@ func refundOrderHandler(e *core.RequestEvent) error {
 		if err := txApp.Save(order); err != nil {
 			return 0, nil, internalError("failed to close refunded order", err)
 		}
-		if !good.GetBool("unlimited_stock") {
-			good.Set("stock", good.GetInt("stock")+1)
-			_ = txApp.Save(good)
+		if receipt.Limited {
+			if err := returnStock(txApp, order); err != nil {
+				return 0, nil, err
+			}
 		}
 		return http.StatusOK, map[string]any{
 			"order":      orderPayload(order, e.Auth.Id),
@@ -835,46 +902,49 @@ func refundOrderHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
-// revokeGoodDelivery undoes a delivery: entitlement deactivated and the
-// worn profile-field value cleared (only when it still matches the
-// purchased value — a later re-wear by another purchase must survive).
-func revokeGoodDelivery(txApp core.App, good *core.Record, order *core.Record) error {
-	recipientID := order.GetString("recipient_id")
-	kind := good.GetString("kind")
-	switch kind {
-	case economyGoodProfileField:
-		fieldKey := good.GetString("profile_field_key")
-		if err := deactivateEntitlement(txApp, recipientID, kind, fieldKey); err != nil {
-			return err
-		}
-		defs := loadProfileFieldDefinitions(txApp)
+type shopReceipt struct {
+	deliveryReceipt
+	Kind          string `json:"kind"`
+	Beneficiary   string `json:"beneficiary_id"`
+	SaleLedgerID  string `json:"sale_ledger_id"`
+	Limited       bool   `json:"limited"`
+	EntitlementID string `json:"entitlement_id,omitempty"`
+	Key           string `json:"key,omitempty"`
+	Value         string `json:"value,omitempty"`
+}
+
+// Never substitute today's catalogue data or an unrelated active right.
+func revokeGoodDelivery(tx core.App, order *core.Record) (shopReceipt, error) {
+	var r shopReceipt
+	if err := json.Unmarshal([]byte(order.GetString("delivery")), &r); err != nil || r.Kind == "" {
+		return r, conflictError("legacy order requires delivery reconciliation")
+	}
+	uid := order.GetString("recipient_id")
+	switch r.Kind {
+	case economyGoodItem:
+		return r, revokeInventoryItems(tx, uid, economyItemOriginShop, order.Id, r.ItemIDs)
+	case economyGoodAward:
+		return r, revokeAwardFromUser(tx, uid, r.AwardID)
+	}
+	right, err := tx.FindRecordById(economyEntitlementsCollection, r.EntitlementID)
+	if err != nil || !right.GetBool("active") || right.GetString("order_id") != order.Id || right.GetString("user_id") != uid ||
+		right.GetString("kind") != r.Kind || right.GetString("key") != r.Key || right.GetString("value") != r.Value {
+		return r, conflictError("original entitlement is no longer active")
+	}
+	right.Set("active", false)
+	if err := tx.Save(right); err != nil {
+		return r, err
+	}
+	if r.Kind == economyGoodProfileField {
+		defs := loadProfileFieldDefinitions(tx)
 		for _, def := range defs {
-			if def.Key == fieldKey {
-				current := profileFieldValuesForUser(txApp, recipientID, defs)[def.ID]
-				if current == good.GetString("profile_field_value") {
-					if _, err := applyProfileFieldValue(txApp, recipientID, def, ""); err != nil {
-						return err
-					}
-				}
-				return nil
+			if def.Key == r.Key && profileFieldValuesForUser(tx, uid, defs)[def.ID] == r.Value {
+				_, err := applyProfileFieldValue(tx, uid, def, "")
+				return r, err
 			}
 		}
-		return nil
-	case economyGoodNicknameColor:
-		return deactivateEntitlement(txApp, recipientID, kind, "nickname_color")
-	case economyGoodMaskSlot, economyGoodNicknameToken, economyGoodStatusStyle:
-		key := strings.TrimSpace(good.GetString("token_key"))
-		if key == "" {
-			key = kind
-		}
-		return deactivateEntitlement(txApp, recipientID, kind, key)
-	case economyGoodItem:
-		return revokeItemFromUser(txApp, recipientID, good.GetString("item_def_id"), order.Id)
-	case economyGoodAward:
-		return revokeAwardFromUser(txApp, recipientID, good.GetString("award_def_id"), order.Id)
-	default:
-		return nil
 	}
+	return r, nil
 }
 
 // ---- Admin CRUD: categories & goods --------------------------------------
@@ -1021,12 +1091,6 @@ func listAdminGoodsHandler(e *core.RequestEvent) error {
 	}
 	return e.JSON(http.StatusOK, map[string]any{"items": items, "request_id": requestIDFrom(e)})
 }
-
-// grantItemToUser / revokeItemFromUser and grantAwardToUser /
-// revokeAwardFromUser are the phase-4/6 seams. Until those tables land
-// they are no-ops returning an error only when a delivery was actually
-// requested against a missing definition — a shop good configured
-// before its phase must not silently eat money.
 
 // createCategoryHandler serves POST /api/aerun/admin/shop/categories.
 func createShopCategoryHandler(e *core.RequestEvent) error {
@@ -1195,19 +1259,4 @@ func ownsProfileFieldValue(txApp core.App, userID, fieldKey, value string) bool 
 // Implemented inside economy_inventory.go once item definitions exist.
 func grantItemToUser(txApp core.App, userID, itemDefID, orderID string) error {
 	return grantInventoryItem(txApp, userID, itemDefID, "shop", orderID)
-}
-
-// revokeItemFromUser is the phase-4 seam for sell-back/refund.
-func revokeItemFromUser(txApp core.App, userID, itemDefID, orderID string) error {
-	return revokeInventoryItem(txApp, userID, itemDefID, orderID)
-}
-
-// grantAwardToUser is the phase-6 seam.
-func grantAwardToUser(txApp core.App, userID, awardDefID, source, sourceID, reason string) error {
-	return grantAward(txApp, userID, awardDefID, source, sourceID, reason)
-}
-
-// revokeAwardFromUser is the phase-6 seam.
-func revokeAwardFromUser(txApp core.App, userID, awardDefID, orderID string) error {
-	return revokeAward(txApp, userID, awardDefID, "shop_refund", orderID)
 }

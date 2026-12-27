@@ -724,7 +724,9 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevSt
 	// premoderated post. Enqueue metrics/outbox exactly once — the
 	// creation paths skip pending posts, and this function returns
 	// before any side effect on a repeated approval.
-	enqueuePostCreatedSideEffects(txApp, post, topic, authorID)
+	if err := enqueuePostCreatedSideEffects(txApp, post, topic, authorID, isOpening); err != nil {
+		return false, err
+	}
 
 	// Notifications fire on approval, not on creation (§2).
 	dispatchPostNotifications(txApp, authorID, post, topic.GetString("title"))

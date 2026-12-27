@@ -94,7 +94,7 @@ img.currency-amount__icon {
 
 .economy-widget__progress-fill {
   height: 100%;
-  background: var(--accent-color, var(--primary));
+  background: var(--primary-color);
 }
 
 .economy-shop-grid {
@@ -214,12 +214,12 @@ progress.achievements-progress::-webkit-progress-bar {
 
 progress.achievements-progress::-webkit-progress-value {
   border-radius: 999px;
-  background: var(--accent-color, var(--primary));
+  background: var(--primary-color);
 }
 
 progress.achievements-progress::-moz-progress-bar {
   border-radius: 999px;
-  background: var(--accent-color, var(--primary));
+  background: var(--primary-color);
 }
 
 img.achievements-badge__image {

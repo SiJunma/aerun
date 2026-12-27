@@ -10,7 +10,9 @@ package pocketbase
 // clawbacks reuse the same grant rows with domain idempotency keys.
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -32,9 +34,8 @@ const (
 	economyEventDone    = "done"
 	economyEventFailed  = "failed"
 
-	economyGrantActive    = "active"
-	economyGrantClawed    = "clawed_back"
-	economyGrantModerated = "moderated"
+	economyGrantActive = "active"
+	economyGrantClawed = "clawed_back"
 
 	economyEventDailyVisit = "daily_visit"
 )
@@ -125,17 +126,27 @@ type economyEvent struct {
 	Payload    map[string]any `json:"payload,omitempty"`
 }
 
-// enqueueEconomyEvent writes one outbox row inside the caller's
-// transaction. Post-commit application happens in the worker, so this
-// can never fail the publishing command (§8) — a missing collection
-// degrades to a no-op rather than a rollback.
-func enqueueEconomyEvent(txApp core.App, ev economyEvent) {
-	if ev.UserID == "" && ev.PostID == "" {
-		return
+// Record exactly the directions and enabled rule revisions available at
+// publication. An edited or newly enabled rule cannot pay for a past event.
+func enqueueEconomyEvent(txApp core.App, ev economyEvent) error {
+	settings := loadEconomySettings(txApp)
+	rules, err := enabledRulesFor(txApp, ev.Type)
+	if err != nil {
+		return err
 	}
+	versions := map[string]int{}
+	for _, rule := range rules {
+		versions[rule.Id] = rule.GetInt("version")
+	}
+	if ev.Payload == nil {
+		ev.Payload = map[string]any{}
+	}
+	ev.Payload["currency_enabled"] = settings.Enabled && settings.EnableAutomation
+	ev.Payload["rewards_enabled"] = settings.RewardsEnabled && settings.EnableAutomation
+	ev.Payload["rule_versions"] = versions
 	col, err := txApp.FindCollectionByNameOrId(economyEventsCollection)
 	if err != nil {
-		return
+		return err
 	}
 	row := core.NewRecord(col)
 	row.Set("type", ev.Type)
@@ -143,17 +154,15 @@ func enqueueEconomyEvent(txApp core.App, ev economyEvent) {
 	row.Set("post_id", ev.PostID)
 	row.Set("topic_id", ev.TopicID)
 	row.Set("category_id", ev.CategoryID)
-	if ev.Payload != nil {
-		row.Set("payload", ev.Payload)
-	}
+	row.Set("payload", ev.Payload)
 	row.Set("status", economyEventPending)
-	_ = txApp.Save(row)
+	return txApp.Save(row)
 }
 
 // postCreatedEvent builds the event for a freshly published post:
 // sign count (the §8 raw trimmed count), game flag, and the counts
 // AFTER this post (milestone checks read the post-increment metrics).
-func postCreatedEvent(txApp core.App, post *core.Record, topic *core.Record, authorID string) economyEvent {
+func postCreatedEvent(m, post, topic *core.Record, authorID string, opening bool) economyEvent {
 	content := post.GetString("content")
 	signs := economy.SignCount(content)
 	ev := economyEvent{
@@ -165,17 +174,12 @@ func postCreatedEvent(txApp core.App, post *core.Record, topic *core.Record, aut
 		Payload: map[string]any{
 			"signs":         signs,
 			"is_game_topic": topic.GetBool("is_game_topic"),
-			"is_opening":    false,
+			"is_opening":    opening,
 			"exclude_game":  post.GetBool("exclude_from_game_count"),
-			"posts_count":   0,
-			"game_posts":    0,
-			"topics_count":  0,
+			"posts_count":   m.GetInt("posts_count"),
+			"game_posts":    m.GetInt("game_posts_count"),
+			"topics_count":  m.GetInt("topics_count"),
 		},
-	}
-	if m := loadOrCreateMetrics(txApp, authorID); m != nil {
-		ev.Payload["posts_count"] = m.GetInt("posts_count")
-		ev.Payload["game_posts"] = m.GetInt("game_posts_count")
-		ev.Payload["topics_count"] = m.GetInt("topics_count")
 	}
 	return ev
 }
@@ -207,10 +211,9 @@ func loadOrCreateMetrics(app core.App, userID string) *core.Record {
 
 // recordPostActivity folds one published post into the metrics: posts,
 // game posts, signs, active forum day and streak advance (§8).
-func recordPostActivity(txApp core.App, settings economySettings, userID string, signs int, isGame bool, now time.Time) {
-	m := loadOrCreateMetrics(txApp, userID)
-	if m == nil {
-		return
+func recordPostActivity(txApp core.App, settings economySettings, m *core.Record, signs int, isGame, opening bool, now time.Time) error {
+	if opening {
+		m.Set("topics_count", m.GetInt("topics_count")+1)
 	}
 	loc := settings.forumLocation()
 	today := economy.ForumDayOf(now, loc)
@@ -223,7 +226,7 @@ func recordPostActivity(txApp core.App, settings economySettings, userID string,
 		m.Set("total_signs", m.GetInt("total_signs")+signs)
 	}
 	m.Set("current_streak", streak)
-	_ = txApp.Save(m)
+	return txApp.Save(m)
 }
 
 // advanceStreak moves the streak for `today` (forum day): same day =
@@ -272,48 +275,45 @@ func rulePayload(row *core.Record) map[string]any {
 }
 
 // enabledRulesFor loads every enabled rule for a trigger (one query).
-func enabledRulesFor(app core.App, trigger string) []*core.Record {
+func enabledRulesFor(app core.App, trigger string) ([]*core.Record, error) {
 	var rows []*core.Record
 	if err := app.RecordQuery(economyRulesCollection).
-		AndWhere(dbx.HashExp{"trigger": trigger, "enabled": true}).
-		OrderBy("sort_order ASC", "created ASC").All(&rows); err != nil {
-		return nil
+		AndWhere(dbx.HashExp{"trigger": trigger, "enabled": true, "moderated": false}).
+		OrderBy("sort_order ASC", "created ASC", "id ASC").All(&rows); err != nil {
+		return nil, err
 	}
-	return rows
+	return rows, nil
 }
 
 // grantCountFor counts a rule's ACTIVE grants for one user (caps read
 // it; clawed-back grants no longer count against the cap — the common
 // reading of «сбросить триггер» in §13 п.7).
-func grantCountFor(txApp core.App, ruleID, userID string, since *time.Time) int {
+func grantCountFor(txApp core.App, ruleID, userID string, since *time.Time) (int, error) {
 	wheres := []dbx.Expression{dbx.HashExp{"rule_id": ruleID, "user_id": userID, "status": economyGrantActive}}
 	if since != nil {
 		wheres = append(wheres, dbx.NewExp("created >= {:from}", dbx.Params{"from": since.UTC().Format("2006-01-02 15:04:05.000Z")}))
 	}
 	n, err := txApp.CountRecords(economyRuleGrantsCollection, wheres...)
-	if err != nil {
-		return 0
-	}
-	return int(n)
+	return int(n), err
 }
 
 // lastGrantAt returns the newest active grant time for cooldown checks.
-func lastGrantAt(txApp core.App, ruleID, userID string) time.Time {
+func lastGrantAt(txApp core.App, ruleID, userID string) (time.Time, error) {
 	var rows []*core.Record
 	if err := txApp.RecordQuery(economyRuleGrantsCollection).
 		AndWhere(dbx.HashExp{"rule_id": ruleID, "user_id": userID, "status": economyGrantActive}).
 		OrderBy("created DESC").Limit(1).All(&rows); err != nil || len(rows) == 0 {
-		return time.Time{}
+		return time.Time{}, err
 	}
-	return rows[0].GetDateTime("created").Time()
+	return rows[0].GetDateTime("created").Time(), nil
 }
 
 // oncePerFired reports whether the once-per scope already consumed
 // this rule for the user (same topic / forum day / week / ever).
-func oncePerFired(txApp core.App, rule *core.Record, ev economyEvent, now time.Time) bool {
+func oncePerFired(txApp core.App, rule *core.Record, ev economyEvent, now time.Time) (bool, error) {
 	scope := rule.GetString("once_per")
 	if scope == "" {
-		return false
+		return false, nil
 	}
 	wheres := []dbx.Expression{
 		dbx.HashExp{"rule_id": rule.Id, "user_id": ev.UserID, "status": economyGrantActive},
@@ -336,7 +336,7 @@ func oncePerFired(txApp core.App, rule *core.Record, ev economyEvent, now time.T
 		// any active grant ever (the base query already states it)
 	}
 	n, err := txApp.CountRecords(economyRuleGrantsCollection, wheres...)
-	return err == nil && n > 0
+	return n > 0, err
 }
 
 // triggerMatches applies the место/рубеж/тип conditions of one rule to
@@ -425,18 +425,32 @@ func rewardAmount(rewards *ruleRewards, ev economyEvent, payload map[string]any,
 	return rewards.CurrencyFixed
 }
 
-// applyRuleToEvent evaluates ONE rule against ONE event and pays out
-// when every gate passes: conditions → Nth frequency → once-per →
-// caps → cooldown → chance. A moderated rule lands in the accrual
-// queue instead of paying (§8 moderation = the phase-2 queue). The
-// grant row snapshots the rule version (§8 механика).
-func applyRuleToEvent(txApp core.App, settings economySettings, rule *core.Record, ev economyEvent, evRow *core.Record, payload map[string]any) error {
+// A nil plan is an ineligible or already paid grant. A real event ID is
+// optional and never doubles as a synthetic retry key.
+type rulePayment struct {
+	rule         *core.Record
+	event        economyEvent
+	eventID, key string
+	amount       int
+	items        []string
+	award        string
+	skipped      []string
+}
+
+func planRule(txApp core.App, settings economySettings, rule *core.Record, ev economyEvent, eventID, key string) (*rulePayment, error) {
 	user, err := txApp.FindRecordById(usersCollectionName, ev.UserID)
-	if err != nil || user == nil || isUserDeleted(user) {
-		return nil
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	if isUserDeleted(user) {
+		return nil, nil
+	}
+	payload := ev.Payload
 	if !triggerMatches(rule, ev, user, payload) {
-		return nil
+		return nil, nil
 	}
 	now := time.Now()
 	// Frequency: every Nth action of the relevant counter.
@@ -446,115 +460,123 @@ func applyRuleToEvent(txApp core.App, settings economySettings, rule *core.Recor
 			count = intPayload(payload, "topics_count")
 		}
 		if !economy.NthMatches(count, every) {
-			return nil
+			return nil, nil
 		}
 	}
-	if oncePerFired(txApp, rule, ev, now) {
-		return nil
+	if fired, err := oncePerFired(txApp, rule, ev, now); err != nil || fired {
+		return nil, err
 	}
-	if cap := rule.GetInt("cap_total_per_user"); cap > 0 && grantCountFor(txApp, rule.Id, ev.UserID, nil) >= cap {
-		return nil
+	if cap := rule.GetInt("cap_total_per_user"); cap > 0 {
+		if n, err := grantCountFor(txApp, rule.Id, ev.UserID, nil); err != nil || n >= cap {
+			return nil, err
+		}
 	}
 	if cap := rule.GetInt("cap_per_day_per_user"); cap > 0 {
-		dayStart := time.Now().In(settings.forumLocation())
-		dayStart = time.Date(dayStart.Year(), dayStart.Month(), dayStart.Day(), 0, 0, 0, 0, dayStart.Location())
-		if grantCountFor(txApp, rule.Id, ev.UserID, &dayStart) >= cap {
-			return nil
+		today := now.In(settings.forumLocation())
+		dayStart := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
+		if n, err := grantCountFor(txApp, rule.Id, ev.UserID, &dayStart); err != nil || n >= cap {
+			return nil, err
 		}
 	}
 	if cd := rule.GetInt("cooldown_hours"); cd > 0 {
-		if last := lastGrantAt(txApp, rule.Id, ev.UserID); !last.IsZero() && now.Before(last.Add(time.Duration(cd)*time.Hour)) {
-			return nil
+		last, err := lastGrantAt(txApp, rule.Id, ev.UserID)
+		if err != nil || (!last.IsZero() && now.Before(last.Add(time.Duration(cd)*time.Hour))) {
+			return nil, err
 		}
 	}
-	domainKey := fmt.Sprintf("rule:%s:%s:%s", rule.Id, ev.PostID, ev.UserID)
-	if evRow != nil {
-		domainKey = fmt.Sprintf("rule:%s:%s:%s", rule.Id, evRow.Id, ev.UserID)
+	if !economy.ChancePassed(key, rule.GetInt("chance_bps")) {
+		return nil, nil
 	}
-	if !economy.ChancePassed(domainKey, rule.GetInt("chance_bps")) {
-		return nil
+	if _, err := txApp.FindFirstRecordByData(economyRuleGrantsCollection, "idempotency_key", key); err == nil {
+		return nil, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
-	// Idempotency: a grant with this domain key already exists → done.
-	if existing, ferr := txApp.FindFirstRecordByData(economyRuleGrantsCollection, "idempotency_key", domainKey); ferr == nil && existing != nil {
-		return nil
+	rewards := decodeRuleRewards(rule.Get("rewards"))
+	plan := &rulePayment{rule: rule, event: ev, eventID: eventID, key: key, skipped: []string{}}
+	if amount := rewardAmount(rewards, ev, payload, rule.Id); amount > 0 {
+		if settings.Enabled {
+			plan.amount = amount
+		} else {
+			plan.skipped = append(plan.skipped, "currency")
+		}
 	}
-	return payRuleRewards(txApp, settings, rule, ev, evRow, payload, domainKey, now)
+	if len(rewards.ItemDefs) > 0 {
+		if settings.RewardsEnabled {
+			plan.items = rewards.ItemDefs
+		} else {
+			plan.skipped = append(plan.skipped, "item")
+		}
+	}
+	if rewards.AwardDefID != "" {
+		if settings.RewardsEnabled {
+			def, err := txApp.FindRecordById(economyAwardDefsCollection, rewards.AwardDefID)
+			if err != nil {
+				return nil, err
+			}
+			owned := false
+			if !def.GetBool("repeatable") {
+				n, err := txApp.CountRecords(economyAwardsCollection, dbx.HashExp{"user_id": ev.UserID, "award_def_id": def.Id, "revoked": false})
+				if err != nil {
+					return nil, err
+				}
+				owned = n > 0
+			}
+			if owned {
+				plan.skipped = append(plan.skipped, "award")
+			} else {
+				plan.award = def.Id
+			}
+		} else {
+			plan.skipped = append(plan.skipped, "award")
+		}
+	}
+	if plan.amount == 0 && len(plan.items) == 0 && plan.award == "" {
+		return nil, nil
+	}
+	return plan, nil
 }
 
-// payRuleRewards writes the grant row and pays the legs whose system
-// is enabled: currency (economy), item instances and award (rewards).
-// The rules engine is shared gamification infrastructure: a rule fires
-// while automation is on and at least one leg's system is on; a leg of
-// a disabled system is SKIPPED — not deferred, not topped up when the
-// system returns — and the skip is recorded on the grant row
-// (skipped_legs), whose amount/item/award fields then name only what
-// was actually issued (or, for a moderated rule, what approval would
-// issue). When every leg is skipped the rule does not fire at all: no
-// grant row, no cap/once-per consumption. Notifications fire only for
-// issued legs. A moderated rule records the grant as pending approval
-// instead of paying (§5.4 queue), with the same leg filtering applied
-// at fire time.
-func payRuleRewards(txApp core.App, settings economySettings, rule *core.Record, ev economyEvent, evRow *core.Record, payload map[string]any, domainKey string, now time.Time) error {
-	rewards := decodeRuleRewards(rule.Get("rewards"))
-	amount := rewardAmount(rewards, ev, payload, rule.Id)
-	moderated := rule.GetBool("moderated")
+type deliveryReceipt struct {
+	ItemIDs []string `json:"item_ids,omitempty"`
+	AwardID string   `json:"award_id,omitempty"`
+}
 
-	payCurrency := amount > 0 && settings.Enabled
-	payItems := len(rewards.ItemDefs) > 0 && settings.RewardsEnabled
-	payAward := rewards.AwardDefID != "" && settings.RewardsEnabled
-	skipped := []string{}
-	if amount > 0 && !settings.Enabled {
-		skipped = append(skipped, "currency")
-	}
-	if len(rewards.ItemDefs) > 0 && !settings.RewardsEnabled {
-		skipped = append(skipped, "item")
-	}
-	if rewards.AwardDefID != "" && !settings.RewardsEnabled {
-		skipped = append(skipped, "award")
-	}
-	legsPresent := amount > 0 || len(rewards.ItemDefs) > 0 || rewards.AwardDefID != ""
-	if legsPresent && !payCurrency && !payItems && !payAward {
-		return nil
-	}
+type ruleOutcome struct {
+	paid   bool
+	amount int
+}
 
+func payRuleRewards(txApp core.App, plan *rulePayment) (ruleOutcome, error) {
+	var skipped ruleOutcome
+	rule, ev, domainKey, amount := plan.rule, plan.event, plan.key, plan.amount
 	grantCol, err := txApp.FindCollectionByNameOrId(economyRuleGrantsCollection)
 	if err != nil {
-		return internalError("rule grants collection unavailable", err)
+		return skipped, internalError("rule grants collection unavailable", err)
 	}
 	grant := core.NewRecord(grantCol)
 	grant.Set("rule_id", rule.Id)
 	grant.Set("rule_version", rule.GetInt("version"))
-	if evRow != nil {
-		grant.Set("event_id", evRow.Id)
-	}
+	grant.Set("event_id", plan.eventID)
 	grant.Set("user_id", ev.UserID)
 	grant.Set("post_id", ev.PostID)
 	grant.Set("topic_id", ev.TopicID)
-	if payCurrency {
-		grant.Set("amount", amount)
+	grant.Set("amount", amount)
+	if len(plan.items) > 0 {
+		grant.Set("item_def_id", plan.items[0])
 	}
-	if payItems {
-		grant.Set("item_def_id", rewards.ItemDefs[0])
-	}
-	if payAward {
-		grant.Set("award_def_id", rewards.AwardDefID)
-	}
-	if skippedJSON, err := json.Marshal(skipped); err == nil {
-		grant.Set("skipped_legs", string(skippedJSON))
-	}
+	grant.Set("award_def_id", plan.award)
+	skippedJSON, _ := json.Marshal(plan.skipped)
+	grant.Set("skipped_legs", string(skippedJSON))
 	grant.Set("idempotency_key", domainKey)
 	grant.Set("status", economyGrantActive)
-	if moderated {
-		grant.Set("status", economyGrantModerated)
-	}
 	if err := txApp.Save(grant); err != nil {
-		// Unique key race: the winner's grant is the answer.
-		return nil
+		if existing, lookupErr := txApp.FindFirstRecordByData(economyRuleGrantsCollection, "idempotency_key", domainKey); lookupErr == nil && existing != nil {
+			return skipped, nil
+		}
+		return skipped, internalError("failed to save rule grant", err)
 	}
-	if moderated {
-		return nil
-	}
-	if payCurrency {
+	if amount > 0 {
 		leg, err := applyLedgerLeg(txApp, ledgerLeg{
 			Type: "rule_grant", InitiatorID: ev.UserID, RecipientID: ev.UserID,
 			WalletID: ev.UserID, Amount: amount, CountsAsEarned: true,
@@ -562,27 +584,48 @@ func payRuleRewards(txApp core.App, settings economySettings, rule *core.Record,
 			IdempotencyKey: fmt.Sprintf("rule-ledger:%s", domainKey),
 		})
 		if err != nil {
-			return err
+			return skipped, err
 		}
 		grant.Set("ledger_id", leg.Id)
 		if err := txApp.Save(grant); err != nil {
-			return internalError("failed to link rule grant ledger", err)
+			return skipped, internalError("failed to link rule grant ledger", err)
 		}
 		notifyEconomyGrant(txApp, "", ev.UserID, ledgerLeg{Amount: amount, Source: economySourceRule, SourceID: grant.Id, Reason: "rule reward"}, leg)
 	}
-	if payItems {
-		for _, defID := range rewards.ItemDefs {
-			if err := grantInventoryItem(txApp, ev.UserID, defID, economyItemOriginRule, grant.Id); err != nil {
-				return err
+	receipt := deliveryReceipt{}
+	for _, defID := range plan.items {
+		if err := grantInventoryItem(txApp, ev.UserID, defID, economyItemOriginRule, grant.Id); err != nil {
+			return skipped, err
+		}
+	}
+	if len(plan.items) > 0 {
+		receipt.ItemIDs, err = deliveredItems(txApp, ev.UserID, economyItemOriginRule, grant.Id)
+		if err != nil {
+			return skipped, err
+		}
+		if len(receipt.ItemIDs) != len(plan.items) {
+			return skipped, conflictError("incomplete rule item history")
+		}
+	}
+	if plan.award != "" {
+		receipt.AwardID, err = grantAwardToUser(txApp, ev.UserID, plan.award, economyAwardSourceRule, grant.Id, "")
+		if err != nil {
+			return skipped, err
+		}
+		if receipt.AwardID == "" {
+			grant.Set("award_def_id", "")
+			if amount == 0 && len(plan.items) == 0 {
+				return skipped, txApp.Delete(grant)
 			}
 		}
 	}
-	if payAward {
-		if err := grantAwardToUser(txApp, ev.UserID, rewards.AwardDefID, "rule", grant.Id, ""); err != nil {
-			return err
+	if len(plan.items) > 0 || plan.award != "" {
+		grant.Set("delivery", receipt)
+		if err := txApp.Save(grant); err != nil {
+			return skipped, err
 		}
 	}
-	return nil
+	return ruleOutcome{paid: true, amount: amount}, nil
 }
 
 // ---- Event processing (worker) ----------------------------------------------
@@ -612,51 +655,55 @@ func eventFromRow(row *core.Record) economyEvent {
 	return ev
 }
 
-// processEconomyEvent applies every enabled rule of the event's trigger
-// to one outbox row and advances the metrics it carries. Mode «best»
+// processEconomyEvent applies eligible rule revisions from the event snapshot. Mode «best»
 // pays only the single highest-amount matching rule (§15.8 п.3); «all»
 // pays each — decided per event by the rules' own mode field combined:
 // if ANY matching rule is best-mode, only the biggest reward fires.
 func processEconomyEvent(txApp core.App, settings economySettings, row *core.Record) error {
 	ev := eventFromRow(row)
-	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) || ev.UserID == "" {
+	currency, _ := ev.Payload["currency_enabled"].(bool)
+	rewards, _ := ev.Payload["rewards_enabled"].(bool)
+	settings.Enabled = settings.Enabled && currency
+	settings.RewardsEnabled = settings.RewardsEnabled && rewards
+	versions, _ := ev.Payload["rule_versions"].(map[string]any)
+	// Pre-snapshot events have no provable eligibility. Finish them just
+	// like a disabled queue so later toggles never top them up.
+	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) || ev.UserID == "" || versions == nil || ruleAvailability(ev.Type, false) != nil {
+		row.Set("status", "skipped")
 		return nil
 	}
-	rules := enabledRulesFor(txApp, ev.Type)
-	if len(rules) == 0 {
-		return nil
+	rules, err := enabledRulesFor(txApp, ev.Type)
+	if err != nil {
+		return err
 	}
-	user, err := txApp.FindRecordById(usersCollectionName, ev.UserID)
-	if err != nil || user == nil {
-		return nil
-	}
-	type candidate struct {
-		rule   *core.Record
-		amount int
-	}
-	var matched []candidate
+	var matched []*rulePayment
 	bestMode := false
 	for _, rule := range rules {
-		if rule.GetString("mode") == economy.RuleModeBest {
-			bestMode = true
-		}
-		if !triggerMatches(rule, ev, user, ev.Payload) {
+		if _, exists := versions[rule.Id]; !exists || intPayload(versions, rule.Id) != rule.GetInt("version") {
 			continue
 		}
-		amt := rewardAmount(decodeRuleRewards(rule.Get("rewards")), ev, ev.Payload, rule.Id)
-		matched = append(matched, candidate{rule: rule, amount: amt})
+		key := fmt.Sprintf("rule:%s:%s:%s", rule.Id, row.Id, ev.UserID)
+		plan, err := planRule(txApp, settings, rule, ev, row.Id, key)
+		if err != nil {
+			return err
+		}
+		if plan == nil {
+			continue
+		}
+		bestMode = bestMode || rule.GetString("mode") == economy.RuleModeBest
+		matched = append(matched, plan)
 	}
-	if bestMode && len(matched) > 1 {
+	if bestMode {
 		best := matched[0]
-		for _, c := range matched[1:] {
-			if c.amount > best.amount {
-				best = c
+		for _, candidate := range matched[1:] {
+			if candidate.amount > best.amount {
+				best = candidate
 			}
 		}
-		matched = []candidate{best}
+		matched = []*rulePayment{best}
 	}
-	for _, c := range matched {
-		if err := applyRuleToEvent(txApp, settings, c.rule, ev, row, ev.Payload); err != nil {
+	for _, plan := range matched {
+		if _, err := payRuleRewards(txApp, plan); err != nil {
 			return err
 		}
 	}
@@ -670,10 +717,6 @@ func processPendingEconomyEvents(txApp core.App, batch int) (int, error) {
 	if batch <= 0 {
 		batch = 50
 	}
-	settings := loadEconomySettings(txApp)
-	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) {
-		return 0, nil
-	}
 	var rows []*core.Record
 	if err := txApp.RecordQuery(economyEventsCollection).
 		AndWhere(dbx.HashExp{"status": economyEventPending}).
@@ -681,21 +724,44 @@ func processPendingEconomyEvents(txApp core.App, batch int) (int, error) {
 		return 0, internalError("failed to list pending economy events", err)
 	}
 	done := 0
-	for _, row := range rows {
-		if err := processEconomyEvent(txApp, settings, row); err != nil {
+	for _, pending := range rows {
+		processed := false
+		err := txApp.RunInTransaction(func(tx core.App) error {
+			row, err := tx.FindRecordById(economyEventsCollection, pending.Id)
+			if err != nil || row.GetString("status") != economyEventPending {
+				return err
+			}
+			if err := processEconomyEvent(tx, loadEconomySettings(tx), row); err != nil {
+				return err
+			}
+			if row.GetString("status") == economyEventPending {
+				row.Set("status", economyEventDone)
+			}
+			row.Set("last_error", "")
+			processed = true
+			return tx.Save(row)
+		})
+		if err == nil {
+			if processed {
+				done++
+			}
+			continue
+		}
+		// Reload after rollback: deletion or another worker may have finished it.
+		if saveErr := txApp.RunInTransaction(func(tx core.App) error {
+			row, readErr := tx.FindRecordById(economyEventsCollection, pending.Id)
+			if readErr != nil || row.GetString("status") != economyEventPending {
+				return readErr
+			}
 			row.Set("attempts", row.GetInt("attempts")+1)
 			row.Set("last_error", truncateStr(err.Error(), 512))
 			if row.GetInt("attempts") >= 5 {
 				row.Set("status", economyEventFailed)
 			}
-			_ = txApp.Save(row)
-			continue
+			return tx.Save(row)
+		}); saveErr != nil {
+			return done, errors.Join(err, saveErr)
 		}
-		row.Set("status", economyEventDone)
-		if err := txApp.Save(row); err != nil {
-			return done, internalError("failed to mark economy event done", err)
-		}
-		done++
 	}
 	return done, nil
 }
@@ -712,237 +778,117 @@ func truncateStr(s string, max int) string {
 func registerEconomyAutomationCron(app core.App) error {
 	const jobID = "__aerunEconomyAutomation__"
 	return app.Cron().Add(jobID, "* * * * *", func() {
-		_ = app.RunInTransaction(func(txApp core.App) error {
-			_, err := processPendingEconomyEvents(txApp, 50)
-			return err
-		})
+		if _, err := processPendingEconomyEvents(app, 50); err != nil {
+			app.Logger().Error("economy worker failed", "error", err)
+		}
 	})
 }
 
-// ---- Retroactive preview & run (§8) -----------------------------------------
-
-// retroPreview computes, WITHOUT writing anything, how many accounts
-// the rule would pay retroactively and the total emission: users whose
-// CURRENT metrics already satisfy the trigger conditions (milestones
-// passed, min signs on any post, Nth counts). The admin sees the shape
-// before committing (§8: «с превью (сколько пользователей и какая
-// эмиссия) до запуска»).
-func retroPreview(txApp core.App, settings economySettings, rule *core.Record) (map[string]any, error) {
-	rewards := decodeRuleRewards(rule.Get("rewards"))
-	cond := decodeRuleConditions(rule.Get("conditions"))
+// Retroactive runs pay once per account from cumulative metrics. Preview
+// uses exactly the same gates and filtered legs without writing anything.
+func retroPayments(app core.App, settings economySettings, rule *core.Record, execute bool) (int, int, error) {
 	trigger := rule.GetString("trigger")
-	var metrics []*core.Record
-	if err := txApp.RecordQuery(economyUserMetricsCollection).All(&metrics); err != nil {
-		return nil, internalError("failed to read metrics", err)
+	if err := ruleAvailability(trigger, rule.GetBool("moderated")); err != nil {
+		return 0, 0, err
 	}
-	users := 0
-	emission := 0
-	for _, m := range metrics {
-		uid := m.GetString("user_id")
-		u, err := txApp.FindRecordById(usersCollectionName, uid)
-		if err != nil || u == nil || isUserDeleted(u) {
-			continue
-		}
-		if grantCountFor(txApp, rule.Id, uid, nil) > 0 && rule.GetString("once_per") == economy.OncePerAccount {
-			continue
-		}
-		if cap := rule.GetInt("cap_total_per_user"); cap > 0 && grantCountFor(txApp, rule.Id, uid, nil) >= cap {
-			continue
-		}
-		posts := m.GetInt("posts_count")
-		game := m.GetInt("game_posts_count")
-		ok := false
-		switch trigger {
-		case economy.TriggerPostCountMilestone:
-			ok = cond.Threshold > 0 && posts >= cond.Threshold
-		case economy.TriggerGamePostMilestone:
-			ok = cond.Threshold > 0 && game >= cond.Threshold
-		case economy.TriggerPostCreated, economy.TriggerTopicCreated:
-			ok = posts > 0
-		case economy.TriggerDailyVisit, economy.TriggerStreakMilestone:
-			ok = m.GetInt("active_days") > 0
-		default:
-			ok = posts > 0
-		}
-		if cond.MinPosts > 0 && posts < cond.MinPosts {
-			ok = false
-		}
-		if cond.MinSigns > 0 && m.GetInt("total_signs") < cond.MinSigns {
-			ok = false
-		}
-		if !ok {
-			continue
-		}
-		amt := rewardAmount(rewards, economyEvent{UserID: uid}, map[string]any{
-			"signs": m.GetInt("total_signs"),
-		}, rule.Id)
-		users++
-		// Emission is the currency leg only, and only while the
-		// economy is on — with it off that leg would be skipped.
-		if settings.Enabled {
-			emission += amt
-		}
-	}
-	return map[string]any{
-		"rule_id":  rule.Id,
-		"users":    users,
-		"emission": emission,
-	}, nil
-}
-
-// retroRun pays every eligible account once, idempotently keyed
-// `retro:{rule}:{user}` — a second run mints nothing (§8).
-func retroRun(txApp core.App, settings economySettings, rule *core.Record) (int, int, error) {
-	rewards := decodeRuleRewards(rule.Get("rewards"))
-	cond := decodeRuleConditions(rule.Get("conditions"))
-	trigger := rule.GetString("trigger")
 	var metrics []*core.Record
-	if err := txApp.RecordQuery(economyUserMetricsCollection).All(&metrics); err != nil {
-		return 0, 0, internalError("failed to read metrics", err)
+	if err := app.RecordQuery(economyUserMetricsCollection).All(&metrics); err != nil {
+		return 0, 0, err
 	}
 	paid, emission := 0, 0
 	for _, m := range metrics {
 		uid := m.GetString("user_id")
-		u, err := txApp.FindRecordById(usersCollectionName, uid)
-		if err != nil || u == nil || isUserDeleted(u) {
+		if m.GetInt("posts_count") == 0 || (trigger == economy.TriggerTopicCreated && m.GetInt("topics_count") == 0) {
 			continue
 		}
-		posts := m.GetInt("posts_count")
-		game := m.GetInt("game_posts_count")
-		ok := false
-		switch trigger {
-		case economy.TriggerPostCountMilestone:
-			ok = cond.Threshold > 0 && posts >= cond.Threshold
-		case economy.TriggerGamePostMilestone:
-			ok = cond.Threshold > 0 && game >= cond.Threshold
-		default:
-			ok = posts > 0
+		ev := economyEvent{Type: trigger, UserID: uid, Payload: map[string]any{
+			"signs": m.GetInt("total_signs"), "posts_count": m.GetInt("posts_count"),
+			"game_posts": m.GetInt("game_posts_count"), "topics_count": m.GetInt("topics_count"),
+		}}
+		plan, err := planRule(app, settings, rule, ev, "", "retro:"+rule.Id+":"+uid)
+		if err != nil {
+			return 0, 0, err
 		}
-		if !ok || (cond.MinPosts > 0 && posts < cond.MinPosts) {
+		if plan == nil {
 			continue
 		}
-		amount := rewardAmount(rewards, economyEvent{UserID: uid}, map[string]any{"signs": m.GetInt("total_signs")}, rule.Id)
-		ev := economyEvent{Type: trigger, UserID: uid, Payload: map[string]any{"signs": m.GetInt("total_signs")}}
-		// Reuse the engine: a synthetic (unsaved) event row keeps one
-		// code path; its id keys the retro idempotency domain.
-		evCol, cerr := txApp.FindCollectionByNameOrId(economyEventsCollection)
-		if cerr != nil {
-			return paid, emission, internalError("events collection unavailable", cerr)
+		result := ruleOutcome{paid: true, amount: plan.amount}
+		if execute {
+			result, err = payRuleRewards(app, plan)
+			if err != nil {
+				return 0, 0, err
+			}
 		}
-		evRow := core.NewRecord(evCol)
-		evRow.Id = "retro-" + rule.Id + "-" + uid
-		payload := map[string]any{
-			"signs":         m.GetInt("total_signs"),
-			"posts_count":   posts,
-			"game_posts":    game,
-			"topics_count":  m.GetInt("topics_count"),
-			"is_game_topic": false,
-			"forum_day":     economy.ForumDayOf(time.Now(), settings.forumLocation()),
-		}
-		// Bypass triggerMatches thresholds by feeding final counts:
-		// milestone rules need before<threshold<=after; set posts so it
-		// holds exactly once (the retro domain key dedupes re-runs).
-		if trigger == economy.TriggerPostCountMilestone {
-			payload["posts_count"] = cond.Threshold
-		}
-		if trigger == economy.TriggerGamePostMilestone {
-			payload["game_posts"] = cond.Threshold
-		}
-		if err := applyRuleToEvent(txApp, settings, rule, ev, evRow, payload); err != nil {
-			return paid, emission, err
-		}
-		paid++
-		if settings.Enabled {
-			emission += amount
+		if result.paid {
+			paid++
+			emission += result.amount
 		}
 	}
 	return paid, emission, nil
 }
 
-// enqueuePostCreatedSideEffects is the single seam every post-publishing
-// path calls after the author's counters moved: metrics fold + the
-// outbox event the worker evaluates. Opening posts additionally emit
-// topic_created. All failures degrade silently — the post stands (§8).
-func enqueuePostCreatedSideEffects(txApp core.App, post *core.Record, topic *core.Record, authorID string) {
+// The publisher already knows whether it just counted an opening post.
+// Persist the counters before capturing either event, including on approval.
+func enqueuePostCreatedSideEffects(txApp core.App, post, topic *core.Record, authorID string, opening bool) error {
 	settings := loadEconomySettings(txApp)
 	automation := settings.EnableAutomation && (settings.Enabled || settings.RewardsEnabled)
 	if authorID == "" || (!automation && !settings.AchievementsEnabled) {
-		return
+		return nil
 	}
-	signs := economy.SignCount(post.GetString("content"))
-	isGame := topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count")
-	// Metrics fold exactly once per published post, whichever system
-	// asked: achievements read the streak from here, so the fold must
-	// not depend on the economy/rewards toggles any more.
-	recordPostActivity(txApp, settings, authorID, signs, isGame, time.Now())
+	m := loadOrCreateMetrics(txApp, authorID)
+	if m == nil {
+		return internalError("cannot load post metrics", nil)
+	}
+	beforeStreak := m.GetInt("current_streak")
+	now := time.Now()
+	game := !opening && topic.GetBool("is_game_topic") && !post.GetBool("exclude_from_game_count")
+	if err := recordPostActivity(txApp, settings, m, economy.SignCount(post.GetString("content")), game, opening, now); err != nil {
+		return err
+	}
 	if automation {
-		ev := postCreatedEvent(txApp, post, topic, authorID)
-		ev.Payload["forum_day"] = economy.ForumDayOf(time.Now(), settings.forumLocation())
+		ev := postCreatedEvent(m, post, topic, authorID, opening)
+		ev.Payload["forum_day"] = economy.ForumDayOf(now, settings.forumLocation())
 		ev.Payload["topic_posts_count"] = topic.GetInt("posts_count")
-		enqueueEconomyEvent(txApp, ev)
-		// topic_created fires for the opening post of a brand-new topic.
-		if isTopicOpeningPostID(txApp, topic.Id, post.Id) {
-			topicEv := ev
-			topicEv.Type = economy.TriggerTopicCreated
-			enqueueEconomyEvent(txApp, topicEv)
+		if err := enqueueEconomyEvent(txApp, ev); err != nil {
+			return err
+		}
+		if opening {
+			ev.Type = economy.TriggerTopicCreated
+			if err := enqueueEconomyEvent(txApp, ev); err != nil {
+				return err
+			}
 		}
 	}
-	if m := loadOrCreateMetrics(txApp, authorID); m != nil {
-		if err := bumpTopicCountOnce(txApp, topic, authorID, post, m); err != nil {
-			_ = err
-		}
-	}
-	// ACHIEVEMENTS SEAM: publication (creation, draft publish, or
-	// premoderation approval — every path lands here exactly once,
-	// after the author's counters moved) evaluates the conditions a
-	// post can move. Pending posts never reach this function, so
-	// premoderation cannot advance a condition before approval.
 	if settings.AchievementsEnabled {
-		evaluateAchievementsBestEffort(txApp, authorID, achievementTypes(
-			"registered", "posts", "game_posts", "topics", "streak_days",
-			"account_age_days", "post_in_topic", "post_in_category"))
+		changes := achievementChanges{
+			"posts":            {delta: 1},
+			"post_in_topic":    {delta: 1, target: topic.Id},
+			"post_in_category": {delta: 1, target: topic.GetString("category_id")},
+			"streak_days":      {delta: m.GetInt("current_streak") - beforeStreak},
+		}
+		if game {
+			changes["game_posts"] = achievementChange{delta: 1}
+		}
+		if opening {
+			changes["topics"] = achievementChange{delta: 1}
+		}
+		return evaluateAchievementsBestEffort(txApp, authorID, changes)
 	}
-}
-
-// isTopicOpeningPostID reports whether post is the topic's earliest
-// published post (same total order the feed uses).
-func isTopicOpeningPostID(app core.App, topicID, postID string) bool {
-	var rows []*core.Record
-	if err := app.RecordQuery(postsCollectionName).
-		AndWhere(dbx.HashExp{"topic_id": topicID}).
-		AndWhere(dbx.NewExp("(is_draft = {:no} OR is_draft IS NULL)", dbx.Params{"no": false})).
-		OrderBy("created ASC", "id ASC").Limit(1).All(&rows); err != nil {
-		return false
-	}
-	return len(rows) > 0 && rows[0].Id == postID
-}
-
-// openerAlreadyCounted guards the topics_count metric: only the opening
-// post of a topic increments it, and only once per topic (the metrics
-// row has no per-topic ledger — the opening-post check IS the guard).
-func bumpTopicCountOnce(txApp core.App, topic *core.Record, authorID string, post *core.Record, m *core.Record) error {
-	if !isTopicOpeningPostID(txApp, topic.Id, post.Id) {
-		return nil
-	}
-	if topic.GetString("author_id") != authorID {
-		return nil
-	}
-	m.Set("topics_count", m.GetInt("topics_count")+1)
-	return txApp.Save(m)
+	return nil
 }
 
 // ---- Clawback (§8, §13 п.7/п.16) ----------------------------------------------
 
 // grantsForPost lists the ACTIVE rule grants a post earned (the
 // deletion/edit preview enumerates exactly these).
-func grantsForPost(txApp core.App, postID string) []*core.Record {
+func grantsForPost(txApp core.App, postID string) ([]*core.Record, error) {
 	var rows []*core.Record
 	if err := txApp.RecordQuery(economyRuleGrantsCollection).
 		AndWhere(dbx.HashExp{"post_id": postID, "status": economyGrantActive}).
 		OrderBy("created ASC").All(&rows); err != nil {
-		return nil
+		return nil, err
 	}
-	return rows
+	return rows, nil
 }
 
 // clawbackGrant reverses one grant: currency leg reversed (compensating
@@ -957,7 +903,10 @@ func clawbackGrant(txApp core.App, grant *core.Record, initiatorID, reason strin
 	}
 	amount := grant.GetInt("amount")
 	userID := grant.GetString("user_id")
-	if amount > 0 && grant.GetString("ledger_id") != "" {
+	if amount > 0 {
+		if err := requireReversibleLeg(txApp, grant.GetString("ledger_id"), userID, economySourceRule, grant.Id, amount); err != nil {
+			return err
+		}
 		if _, err := applyLedgerLeg(txApp, ledgerLeg{
 			Type: "rule_clawback", InitiatorID: initiatorID, SenderID: userID,
 			RecipientID: userID, WalletID: userID, Amount: -amount,
@@ -968,26 +917,60 @@ func clawbackGrant(txApp core.App, grant *core.Record, initiatorID, reason strin
 			return err
 		}
 	}
-	if defID := grant.GetString("item_def_id"); defID != "" {
-		_ = revokeInventoryItem(txApp, userID, defID, grant.Id)
+	var receipt deliveryReceipt
+	if raw := grant.GetString("delivery"); raw != "" && raw != "null" {
+		if err := json.Unmarshal([]byte(raw), &receipt); err != nil {
+			return err
+		}
+	} else {
+		// Legacy grants recorded only the first definition. Look up all
+		// original instances, never the current rule or newest item.
+		var err error
+		receipt.ItemIDs, err = deliveredItems(txApp, userID, economyItemOriginRule, grant.Id)
+		if err != nil {
+			return err
+		}
+		if grant.GetString("award_def_id") != "" {
+			award, err := txApp.FindFirstRecordByFilter(economyAwardsCollection, "source='rule' && source_id={:id}", dbx.Params{"id": grant.Id})
+			if err != nil {
+				return conflictError("cannot identify original award")
+			}
+			receipt.AwardID = award.Id
+		}
+	}
+	if grant.GetString("item_def_id") != "" {
+		if err := revokeInventoryItems(txApp, userID, economyItemOriginRule, grant.Id, receipt.ItemIDs); err != nil {
+			return err
+		}
+	}
+	if grant.GetString("award_def_id") != "" {
+		if err := revokeAwardFromUser(txApp, userID, receipt.AwardID); err != nil {
+			return err
+		}
 	}
 	grant.Set("status", economyGrantClawed)
 	return txApp.Save(grant)
 }
 
-// clawbackPostGrants settles every active grant of one post — used by
-// the author-delete path (automatic, §13 п.16) and by the staff dialog
-// path after preview. resetTrigger=false keeps the once-per/cap
-// consumption (the grant row still records the clawback either way;
-// only the ACTIVE counting changes — see grantCountFor).
-func clawbackPostGrants(txApp core.App, postID, initiatorID, reason string) (int, error) {
-	grants := grantsForPost(txApp, postID)
+// All publication deletion paths settle widgets, pending events and
+// delivered grants in the same transaction as the post removal.
+func clawbackPostGrants(txApp core.App, postID, initiatorID string) error {
+	if err := cancelWidgetsForPost(txApp, postID); err != nil {
+		return err
+	}
+	if _, err := txApp.DB().NewQuery("UPDATE economy_events SET status='cancelled' WHERE post_id={:post} AND status='pending'").Bind(dbx.Params{"post": postID}).Execute(); err != nil {
+		return err
+	}
+	grants, err := grantsForPost(txApp, postID)
+	if err != nil {
+		return err
+	}
 	for _, g := range grants {
-		if err := clawbackGrant(txApp, g, initiatorID, reason, true); err != nil {
-			return 0, err
+		if err := clawbackGrant(txApp, g, initiatorID, "post deleted", true); err != nil {
+			return err
 		}
 	}
-	return len(grants), nil
+	return nil
 }
 
 // ---- Admin CRUD: rules, retroactive, clawback preview -----------------------
@@ -1009,12 +992,22 @@ type ruleForm struct {
 	SortOrder        int            `json:"sort_order"`
 }
 
+func ruleAvailability(trigger string, moderated bool) error {
+	if trigger != economy.TriggerPostCreated && trigger != economy.TriggerTopicCreated {
+		return validationError("only post_created and topic_created have event sources")
+	}
+	if moderated {
+		return validationError("moderated payouts are unavailable until an approval queue exists")
+	}
+	return nil
+}
+
 func validateRuleForm(f *ruleForm) error {
 	if len(f.Title) == 0 {
 		return validationError("title is required")
 	}
-	if !economy.TriggerIsValid(f.Trigger) {
-		return validationError("unknown trigger")
+	if err := ruleAvailability(f.Trigger, f.Moderated); err != nil {
+		return err
 	}
 	if !economy.IsValidOncePer(f.OncePer) {
 		return validationError("once_per must be topic, day, week, account or empty")
@@ -1105,6 +1098,50 @@ func createRuleHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// Merge a PATCH over the current revision. Nested objects are patched
+// one key at a time, including explicit zeroes and empty arrays.
+func mergeRuleChanges(row *core.Record, patch map[string]json.RawMessage) (ruleForm, error) {
+	var form ruleForm
+	model := rulePayload(row)
+	for key, raw := range patch {
+		if _, known := model[key]; !known || key == "id" || key == "created" || key == "version" {
+			return form, validationError("unknown rule field")
+		}
+		switch key {
+		case "title", "conditions", "rewards":
+			var changes map[string]json.RawMessage
+			if json.Unmarshal(raw, &changes) != nil || changes == nil {
+				return form, validationError("expected a rule object")
+			}
+			original, err := json.Marshal(model[key])
+			if err != nil {
+				return form, err
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(original, &fields); err != nil {
+				return form, err
+			}
+			if fields == nil {
+				fields = map[string]json.RawMessage{}
+			}
+			for field, value := range changes {
+				fields[field] = value
+			}
+			model[key] = fields
+		default:
+			model[key] = raw
+		}
+	}
+	full, err := json.Marshal(model)
+	if err != nil {
+		return form, err
+	}
+	if err := json.Unmarshal(full, &form); err != nil {
+		return form, validationError("invalid rule changes")
+	}
+	return form, validateRuleForm(&form)
+}
+
 // updateRuleHandler serves PATCH /api/aerun/admin/economy/rules/{id}:
 // every edit bumps the version — past grants keep the version they
 // fired under (§8: «правка правила историю не переписывает»).
@@ -1116,15 +1153,28 @@ func updateRuleHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	f, err := readRuleForm(e)
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
 	if err != nil {
 		return err
 	}
+	var patch map[string]json.RawMessage
+	var version int
+	if json.Unmarshal(raw, &patch) != nil || json.Unmarshal(patch["version"], &version) != nil || version < 1 {
+		return validationError("the original rule version is required")
+	}
+	delete(patch, "version")
 	id := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		row, err := txApp.FindRecordById(economyRulesCollection, id)
 		if err != nil || row == nil {
 			return 0, nil, notFoundError("rule not found")
+		}
+		if row.GetInt("version") != version {
+			return 0, nil, conflictError("rule changed, reload before editing")
+		}
+		f, err := mergeRuleChanges(row, patch)
+		if err != nil {
+			return 0, nil, err
 		}
 		applyRuleForm(row, &f)
 		row.Set("version", row.GetInt("version")+1)
@@ -1161,11 +1211,11 @@ func retroPreviewHandler(e *core.RequestEvent) error {
 	if err != nil || rule == nil {
 		return notFoundError("rule not found")
 	}
-	preview, err := retroPreview(e.App, loadEconomySettings(e.App), rule)
+	users, emission, err := retroPayments(e.App, loadEconomySettings(e.App), rule, false)
 	if err != nil {
 		return err
 	}
-	preview["request_id"] = requestIDFrom(e)
+	preview := map[string]any{"rule_id": rule.Id, "users": users, "emission": emission, "request_id": requestIDFrom(e)}
 	return e.JSON(http.StatusOK, preview)
 }
 
@@ -1191,13 +1241,15 @@ func retroRunHandler(e *core.RequestEvent) error {
 		if err != nil || rule == nil {
 			return 0, nil, notFoundError("rule not found")
 		}
-		paid, emission, err := retroRun(txApp, settings, rule)
+		paid, emission, err := retroPayments(txApp, settings, rule, true)
 		if err != nil {
 			return 0, nil, err
 		}
-		_ = recordAuditLog(txApp, "economy_rule_retroactive", e.Auth.Id, map[string]any{
+		if err := recordAuditLog(txApp, "economy_rule_retroactive", e.Auth.Id, map[string]any{
 			"rule_id": rule.Id, "paid": paid, "emission": emission,
-		})
+		}); err != nil {
+			return 0, nil, err
+		}
 		return http.StatusOK, map[string]any{
 			"paid": paid, "emission": emission, "request_id": requestIDFrom(e),
 		}, nil
@@ -1215,8 +1267,9 @@ func postClawbackPreviewHandler(e *core.RequestEvent) error {
 		if economyPost(txApp, e, postID) == nil {
 			return notFoundError("post not found")
 		}
-		grants = grantsForPost(txApp, postID)
-		return nil
+		var err error
+		grants, err = grantsForPost(txApp, postID)
+		return err
 	}); err != nil {
 		return err
 	}

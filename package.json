@@ -101,7 +101,7 @@
     "test:no-bootstrap": "node scripts/check-no-bootstrap.mjs",
     "test:economy-core": "node scripts/check-economy-core.mjs",
     "test:economy-widgets": "node scripts/check-economy-widgets.mjs",
-    "test:economy-shop": "node scripts/check-economy-shop.mjs",
+    "test:economy-shop": "node scripts/check-economy-shop.mjs && node --test scripts/test-shop-purchase.mjs",
     "test:economy-inventory": "node scripts/check-economy-inventory.mjs",
     "test:economy-automation": "node scripts/check-economy-automation.mjs",
     "test:economy-awards": "node scripts/check-economy-awards.mjs",

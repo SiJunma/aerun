@@ -43,8 +43,10 @@ must(drafts.includes('economy_widget_spec'), 'drafts must store the widget spec'
 must(drafts.includes('activateWidgetSpec'), 'publishing must activate the draft widget spec');
 
 // Delete settlement (§5): post and topic deletes cancel pending widgets.
-must(posts.includes('cancelWidgetsForPost'), 'post delete must cancel pending widgets');
-must(topics.includes('cancelWidgetsForPost'), 'topic delete must cancel pending widgets');
+const settlement = read('backend/internal/platform/pocketbase/economy_rules.go').split('func clawbackPostGrants(')[1]?.split('\n}')[0];
+must(settlement?.includes('cancelWidgetsForPost(txApp, postID)'), 'shared settlement must cancel widgets');
+must(posts.includes('clawbackPostGrants(txApp, post.Id,'), 'post delete must cancel pending widgets');
+must(topics.includes('clawbackPostGrants(txApp, post.Id,'), 'topic delete must cancel pending widgets');
 
 // Post DTO decoration on every post read path.
 must(widgets.includes('func attachPostWidgets'), 'attachPostWidgets decorator is missing');
@@ -63,6 +65,14 @@ must(card.includes('economy_widgets'), 'post card must render economy widgets');
 must(card.includes('EconomyWidget'), 'post card must use the EconomyWidget component');
 const composer = read('src/components/topic/WidgetComposer.jsx');
 must(composer.includes('onSpec'), 'widget composer must emit a spec');
+
+const styles = read('src/styles/economy.css');
+const theme = read('src/styles/theme-variables.css');
+for (const selector of ['.economy-widget__progress-fill', 'progress.achievements-progress::-webkit-progress-value', 'progress.achievements-progress::-moz-progress-bar']) {
+  const block = styles.split(selector + ' {')[1]?.split('}')[0] || '';
+  const token = block.match(/background:\s*var\((--[\w-]+)/)?.[1];
+  must(token && theme.includes(token + ':'), selector + ' needs a defined theme color');
+}
 
 if (failures.length > 0) {
   console.error(`economy widgets contract (${failures.length}):\n`);
