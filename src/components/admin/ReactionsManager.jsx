@@ -9,7 +9,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Smile,
   SmilePlus,
   Sparkles,
   Trash2,
@@ -41,32 +40,6 @@ import UnsavedChangesActions from '../common/UnsavedChangesButton';
 import AdminTabHeader from './AdminTabHeader';
 import './ReactionsManager.css';
 
-const PRESET_UNICODE_EMOJIS = [
-  { emoji: '👍', en: 'Thumbs Up', ru: 'Класс', keywords: 'like yes ok лайк да' },
-  { emoji: '👎', en: 'Thumbs Down', ru: 'Дизлайк', keywords: 'dislike no дизлайк нет' },
-  { emoji: '❤️', en: 'Red Heart', ru: 'Сердце', keywords: 'heart love сердце любовь' },
-  { emoji: '🔥', en: 'Fire', ru: 'Огонь', keywords: 'fire lit огонь жара' },
-  { emoji: '😂', en: 'Joy', ru: 'Смех', keywords: 'lol haha смех хаха' },
-  { emoji: '😭', en: 'Sob', ru: 'Рыдаю', keywords: 'cry sad плач грусть' },
-  { emoji: '😍', en: 'Heart Eyes', ru: 'Восторг', keywords: 'love adore восторг' },
-  { emoji: '🤯', en: 'Mind Blown', ru: 'Шок', keywords: 'wow shocked шок' },
-  { emoji: '🤔', en: 'Thinking', ru: 'Задумался', keywords: 'think hmm думаю' },
-  { emoji: '👀', en: 'Eyes', ru: 'Глаза', keywords: 'eyes watch смотрю' },
-  { emoji: '🎉', en: 'Party', ru: 'Праздник', keywords: 'party ура праздник' },
-  { emoji: '💯', en: '100', ru: 'Сотка', keywords: '100 perfect сотка' },
-  { emoji: '🙏', en: 'Pray', ru: 'Спасибо', keywords: 'thanks please спасибо' },
-  { emoji: '💀', en: 'Skull', ru: 'Череп', keywords: 'skull rip череп' },
-  { emoji: '✨', en: 'Sparkles', ru: 'Искры', keywords: 'magic shine магия' },
-  { emoji: '⚔️', en: 'Swords', ru: 'Мечи', keywords: 'fight battle бой мечи' },
-  { emoji: '🎲', en: 'Dice', ru: 'Кубик', keywords: 'dice rpg кубик' },
-  { emoji: '👑', en: 'Crown', ru: 'Корона', keywords: 'crown king корона' },
-  { emoji: '🥶', en: 'Cold Face', ru: 'Мороз', keywords: 'cold freeze холод' },
-  { emoji: '😈', en: 'Smiling Imp', ru: 'Чёртик', keywords: 'devil evil чёртик' },
-  { emoji: '🫶', en: 'Heart Hands', ru: 'Сердечко руками', keywords: 'love care сердце' },
-  { emoji: '🫡', en: 'Salute', ru: 'Честь', keywords: 'salute yes sir честь' },
-  { emoji: '🤡', en: 'Clown', ru: 'Клоун', keywords: 'clown circus клоун' },
-  { emoji: '☕', en: 'Coffee', ru: 'Кофе', keywords: 'coffee tea кофе' },
-];
 
 const MAX_REACTION_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_REACTION_PACK_BYTES = 100 * 1024 * 1024;
@@ -131,13 +104,6 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     icon: '✨',
   });
 
-  const [emojiModal, setEmojiModal] = useState({
-    show: false,
-    emoji: '🔥',
-    nameEn: 'Fire',
-    nameRu: 'Огонь',
-    keywords: 'fire lit огонь',
-  });
 
   const [imageModal, setImageModal] = useState({
     show: false,
@@ -378,38 +344,6 @@ export default function ReactionsManager({ canManageSmiles = false }) {
     });
   };
 
-  const handleCreateEmoji = (e) => {
-    e.preventDefault();
-    if (!selectedGroup) return;
-    const emoji = emojiModal.emoji.trim();
-    if (!emoji) return;
-    const newItem = {
-      id: `local-item-${Date.now()}`,
-      group_id: selectedGroup.id,
-      kind: 'unicode',
-      emoji,
-      label: {
-        en: emojiModal.nameEn.trim() || emoji,
-        ru: emojiModal.nameRu.trim() || emojiModal.nameEn.trim() || emoji,
-      },
-      keywords: emojiModal.keywords.trim(),
-      image_url: '',
-      enabled: true,
-      usage_count: 0,
-      sort_order: (selectedGroup.items?.length || 0),
-      _local: true,
-    };
-    setGroups((prev) =>
-      prev.map((g) =>
-        g.id === selectedGroup.id
-          ? { ...g, items: [...(g.items || []), newItem] }
-          : g
-      )
-    );
-    setEmojiModal((prev) => ({ ...prev, show: false }));
-    setPendingChanges((c) => c + 1);
-    showToast(t('admin.reactions.toast_item_created'), 'success');
-  };
 
   const handlePickImageFile = (e) => {
     const file = e.target.files?.[0];
@@ -1068,15 +1002,16 @@ export default function ReactionsManager({ canManageSmiles = false }) {
       <AdminTabHeader
         icon={SmilePlus}
         title={t('admin.reactions.subtab_reactions')}
-        actions={(
+        description={t('admin.reactions.desc')}
+        headerAction={(
           <button
             type="button"
-            className="ui-btn ui-btn--primary"
-            onClick={openCreateGroup}
+            className="ui-btn ui-btn--secondary ui-btn--sm"
+            onClick={openPackModal}
             disabled={busy}
           >
-            <Plus size={16} aria-hidden="true" />
-            <span>{t('admin.reactions.create_group_btn')}</span>
+            <PackagePlus size={15} aria-hidden="true" />
+            <span>{t('admin.reactions.import_pack_btn')}</span>
           </button>
         )}
       />
@@ -1093,7 +1028,20 @@ export default function ReactionsManager({ canManageSmiles = false }) {
       <div className="smiles-admin-layout">
         <section className="ui-card">
           <div className="ui-card__header">
-            <h4 className="ui-subtitle">{t('admin.reactions.groups_title')}</h4>
+            <div className="admin-list__head">
+              <h4 className="ui-subtitle">{t('admin.reactions.groups_title')}</h4>
+              <TooltipTrigger content={t('admin.reactions.create_group_btn')}>
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--primary ui-btn--icon"
+                  onClick={openCreateGroup}
+                  disabled={busy}
+                  aria-label={t('admin.reactions.create_group_btn')}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+            </div>
           </div>
           <div className="ui-card__body">
             <div className="smiles-admin-groups">
@@ -1181,23 +1129,24 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         </section>
 
         {selectedGroup && (
-          <div className="ui-stack ui-stack--xs">
-            <section className="ui-card">
-              <div className="ui-card__header">
-                <div className="ui-actions smiles-admin-header">
-                  <h4 className="ui-subtitle">
-                    {t('admin.reactions.upload_title')} — {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug}
-                  </h4>
+          <section className="ui-card">
+            <div className="ui-card__header">
+              <h3 className="ui-title">
+                {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
+              </h3>
+            </div>
+            <div className="ui-card__body ui-stack ui-stack--md">
+              <form className="smiles-admin-upload-box" onSubmit={handleBulkUploadSubmit}>
+                  <input
+                    id="reactions-bulk-file-input"
+                    ref={bulkFileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    hidden
+                    onChange={handleBulkFilePick}
+                  />
                   <div className="ui-actions">
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary ui-btn--sm"
-                      onClick={() => setEmojiModal((prev) => ({ ...prev, show: true }))}
-                      disabled={busy}
-                    >
-                      <Smile size={15} aria-hidden="true" />
-                      <span>{t('admin.reactions.add_emoji_btn')}</span>
-                    </button>
                     <button
                       type="button"
                       className="ui-btn ui-btn--secondary ui-btn--sm"
@@ -1210,11 +1159,11 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                     <button
                       type="button"
                       className="ui-btn ui-btn--secondary ui-btn--sm"
-                      onClick={openPackModal}
+                      onClick={() => bulkFileInputRef.current?.click()}
                       disabled={busy}
                     >
-                      <PackagePlus size={15} aria-hidden="true" />
-                      <span>{t('admin.reactions.import_pack_btn')}</span>
+                      <Upload size={15} aria-hidden="true" />
+                      <span>{t('admin.reactions.upload_file_btn')}</span>
                     </button>
                     <button
                       type="button"
@@ -1226,28 +1175,6 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                       <span>{t('admin.reactions.add_from_smiles_btn')}</span>
                     </button>
                   </div>
-                </div>
-              </div>
-              <div className="ui-card__body">
-                <form className="smiles-admin-upload-box" onSubmit={handleBulkUploadSubmit}>
-                  <input
-                    id="reactions-bulk-file-input"
-                    ref={bulkFileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    multiple
-                    hidden
-                    onChange={handleBulkFilePick}
-                  />
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary"
-                    onClick={() => bulkFileInputRef.current?.click()}
-                    disabled={busy}
-                  >
-                    <Upload size={16} aria-hidden="true" />
-                    <span>{t('admin.reactions.upload_file_btn')}</span>
-                  </button>
 
                   {bulkPreviews.length > 0 && (
                     <div className="smiles-admin-upload-selected">
@@ -1303,18 +1230,10 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                       </button>
                     </div>
                   )}
-                </form>
-              </div>
-            </section>
+              </form>
 
-            <section className="ui-card">
-            <div className="ui-card__header">
-              <h4 className="ui-subtitle">
-                {selectedGroup.icon || '✨'} {localizedLabel(selectedGroup.name, lang) || selectedGroup.slug} ({selectedGroup.items?.length || 0})
-              </h4>
-            </div>
-
-            <div className="ui-card__body">
+              <h4 className="ui-subtitle">{t('admin.reactions.contents_title')}</h4>
+              <div>
               {!selectedGroup.items || selectedGroup.items.length === 0 ? (
                 <p className="ui-muted">{t('admin.reactions.empty_items')}</p>
               ) : (
@@ -1409,9 +1328,9 @@ export default function ReactionsManager({ canManageSmiles = false }) {
                   )}
                 </>
               )}
+              </div>
             </div>
-            </section>
-          </div>
+          </section>
         )}
       </div>
 
@@ -1497,103 +1416,6 @@ export default function ReactionsManager({ canManageSmiles = false }) {
         </form>
       </ForumModal>
 
-      {/* Add Unicode Emoji Modal */}
-      <ForumModal
-        show={emojiModal.show}
-        onHide={() => setEmojiModal((prev) => ({ ...prev, show: false }))}
-        title={t('admin.reactions.add_emoji_btn')}
-      >
-        <form className="ui-form" onSubmit={handleCreateEmoji}>
-          <div className="ui-form__group">
-            <span className="ui-form__label">{t('admin.reactions.emoji_presets')}</span>
-            <div className="reactions-admin-preset-grid">
-              {PRESET_UNICODE_EMOJIS.map((preset) => (
-                <TooltipTrigger content={preset[lang] || preset.en}><button
- key={preset.emoji}
- type="button"
- className={`reactions-admin-preset-btn${emojiModal.emoji === preset.emoji ? ' is-selected' : ''}`}
- onClick={() => setEmojiModal((prev) => ({
- ...prev,
- emoji: preset.emoji,
- nameEn: preset.en,
- nameRu: preset.ru,
- keywords: preset.keywords,
- }))}>
-                  {preset.emoji}
-                </button></TooltipTrigger>
-              ))}
-            </div>
-          </div>
-
-          <div className="ui-form__group">
-            <label className="ui-form__label" htmlFor="rx-emoji-char">
-              {t('admin.reactions.emoji_char_label')}
-            </label>
-            <input
-              id="rx-emoji-char"
-              type="text"
-              className="ui-form__control"
-              value={emojiModal.emoji}
-              onChange={(e) => setEmojiModal((prev) => ({ ...prev, emoji: e.target.value }))}
-              maxLength={16}
-              required
-            />
-          </div>
-
-          <div className="reactions-admin-two-col">
-            <div className="ui-form__group">
-              <label className="ui-form__label" htmlFor="rx-emoji-en">
-                {t('admin.reactions.label_en')}
-              </label>
-              <input
-                id="rx-emoji-en"
-                type="text"
-                className="ui-form__control"
-                value={emojiModal.nameEn}
-                onChange={(e) => setEmojiModal((prev) => ({ ...prev, nameEn: e.target.value }))}
-              />
-            </div>
-            <div className="ui-form__group">
-              <label className="ui-form__label" htmlFor="rx-emoji-ru">
-                {t('admin.reactions.label_ru')}
-              </label>
-              <input
-                id="rx-emoji-ru"
-                type="text"
-                className="ui-form__control"
-                value={emojiModal.nameRu}
-                onChange={(e) => setEmojiModal((prev) => ({ ...prev, nameRu: e.target.value }))}
-              />
-            </div>
-          </div>
-
-          <div className="ui-form__group">
-            <label className="ui-form__label" htmlFor="rx-emoji-kw">
-              {t('admin.reactions.keywords_label')}
-            </label>
-            <input
-              id="rx-emoji-kw"
-              type="text"
-              className="ui-form__control"
-              value={emojiModal.keywords}
-              onChange={(e) => setEmojiModal((prev) => ({ ...prev, keywords: e.target.value }))}
-            />
-          </div>
-
-          <div className="smiles-admin-modal-actions">
-            <button
-              type="button"
-              className="ui-btn ui-btn--secondary"
-              onClick={() => setEmojiModal((prev) => ({ ...prev, show: false }))}
-            >
-              {t('common.cancel')}
-            </button>
-            <button type="submit" className="ui-btn ui-btn--primary" disabled={busy || !emojiModal.emoji.trim()}>
-              {t('common.save')}
-            </button>
-          </div>
-        </form>
-      </ForumModal>
 
       {/* Upload Custom Image Modal */}
       <ForumModal

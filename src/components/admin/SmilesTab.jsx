@@ -828,28 +828,17 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
       <AdminTabHeader
         icon={Smile}
         title={t('admin.reactions.subtab_smiles')}
-        actionsDescription={t('admin.smiles.desc')}
-        actions={(
-          <>
-            <button
-              type="button"
-              className="ui-btn ui-btn--primary"
-              onClick={handleOpenCreateGroup}
-              disabled={busy}
-            >
-              <Plus size={16} aria-hidden="true" />
-              <span>{t('admin.smiles.create_group_btn')}</span>
-            </button>
-            <button
-              type="button"
-              className="ui-btn ui-btn--secondary"
-              onClick={openPackModal}
-              disabled={busy}
-            >
-              <PackagePlus size={15} aria-hidden="true" />
-              <span>{t('admin.smiles.import_pack_btn')}</span>
-            </button>
-          </>
+        description={t('admin.smiles.desc')}
+        headerAction={(
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary ui-btn--sm"
+            onClick={openPackModal}
+            disabled={busy}
+          >
+            <PackagePlus size={15} aria-hidden="true" />
+            <span>{t('admin.smiles.import_pack_btn')}</span>
+          </button>
         )}
       />
       {/* Staged whole-tab changes: save/discard is the tab form's submit
@@ -872,7 +861,20 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
         <div className="smiles-admin-layout">
           <section className="ui-card">
             <div className="ui-card__header">
-              <h4 className="ui-subtitle">{t('admin.smiles.groups_title')}</h4>
+              <div className="admin-list__head">
+                <h4 className="ui-subtitle">{t('admin.smiles.groups_title')}</h4>
+                <TooltipTrigger content={t('admin.smiles.create_group_btn')}>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--primary ui-btn--icon"
+                    onClick={handleOpenCreateGroup}
+                    disabled={busy}
+                    aria-label={t('admin.smiles.create_group_btn')}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+              </div>
             </div>
             <div className="ui-card__body smiles-admin-groups">
               {groups.map((group, idx) => {
@@ -954,17 +956,14 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
           </section>
 
           {selectedGroup && (
-            <div className="ui-stack ui-stack--xs">
-              <section className="ui-card">
-                <div className="ui-card__header">
-                  <div className="ui-actions smiles-admin-header">
-                    <h4 className="ui-subtitle">
-                      {t('admin.smiles.upload_title')} — {selectedGroup.name}
-                    </h4>
-                  </div>
-                </div>
-                <div className="ui-card__body">
-                  <form className="smiles-admin-upload-box" onSubmit={handleUploadSubmit}>
+            <section className="ui-card">
+              <div className="ui-card__header">
+                <h3 className="ui-title">
+                  {selectedGroup.name} ({selectedGroup.items?.length || 0})
+                </h3>
+              </div>
+              <div className="ui-card__body ui-stack ui-stack--md">
+                <form className="smiles-admin-upload-box" onSubmit={handleUploadSubmit}>
                     <input
                       id="smiles-file-input"
                       ref={fileInputRef}
@@ -974,15 +973,17 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                       hidden
                       onChange={handleFilePick}
                     />
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploading}
-                    >
-                      <Upload size={16} aria-hidden="true" />
-                      <span>{t('admin.smiles.upload_file_btn')}</span>
-                    </button>
+                    <div className="ui-actions">
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploading}
+                      >
+                        <Upload size={15} aria-hidden="true" />
+                        <span>{t('admin.smiles.upload_file_btn')}</span>
+                      </button>
+                    </div>
 
                     {pendingPreviews.length > 0 && (
                       <div className="smiles-admin-upload-selected">
@@ -1038,17 +1039,10 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                         </button>
                       </div>
                     )}
-                  </form>
-                </div>
-              </section>
+                </form>
 
-              <section className="ui-card">
-                <div className="ui-card__header">
-                  <h4 className="ui-subtitle">
-                    {selectedGroup.name} ({selectedGroup.items?.length || 0})
-                  </h4>
-                </div>
-                <div className="ui-card__body">
+                <h4 className="ui-subtitle">{t('admin.smiles.contents_title')}</h4>
+                <div>
                   {!selectedGroup.items || selectedGroup.items.length === 0 ? (
                     <p className="ui-muted">{t('admin.smiles.empty_items')}</p>
                   ) : (
@@ -1128,8 +1122,8 @@ export default function SmilesTab({ onAddSmileToReactions = null }) {
                     </div>
                   )}
                 </div>
-              </section>
-            </div>
+              </div>
+            </section>
           )}
         </div>
       )}

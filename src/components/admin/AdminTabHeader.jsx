@@ -43,15 +43,19 @@ export default function AdminTabHeader({
   description,
   actionsDescription,
   actions,
+  headerAction,
 }) {
   return (
     <>
       <div className="ui-card admin-tab-header">
         <div className="ui-card__body ui-stack ui-stack--xs admin-tab-header__body">
-          <h2 className="ui-title admin-tab-header__title">
-            {Icon ? <Icon size={20} aria-hidden="true" className="admin-tab-header__icon" /> : null}
-            <span>{title}</span>
-          </h2>
+          <div className="admin-list__head">
+            <h2 className="ui-title admin-tab-header__title">
+              {Icon ? <Icon size={20} aria-hidden="true" className="admin-tab-header__icon" /> : null}
+              <span>{title}</span>
+            </h2>
+            {headerAction}
+          </div>
           {description ? <p className="ui-muted admin-tab-header__description">{description}</p> : null}
         </div>
       </div>

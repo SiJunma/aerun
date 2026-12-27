@@ -545,7 +545,6 @@ const BUTTON_PRIMITIVE_EXCEPTIONS = new Map([
   ['smile-item', 'smiles picker emoji cell'],
   ['smile-delete-btn', 'smiles picker delete badge overlapping the cell'],
   ['smiles-admin-group-select', 'admin smiles group row-button (two-line row trigger)'],
-  ['reactions-admin-preset-btn', 'reactions admin emoji preset cell'],
   ['reactions-admin-smile-pick-btn', 'reactions admin smile-pick card'],
   ['ui-user-multi__option', 'user-multi-select dropdown option row'],
   ['ui-user-multi__chip-remove', 'user-multi-select chip remove glyph'],
