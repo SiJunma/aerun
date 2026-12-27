@@ -94,12 +94,12 @@ export default function UserMultiSelect({
         autoComplete="off"
         disabled={disabled}
       />
-      {searching && (
+      {searching && visibleResults.length === 0 && (
         <div className="ui-form__hint ui-user-multi__hint">
           {t?.('editor.hide_searching') || 'Searching...'}
         </div>
       )}
-      {!searching && visibleResults.length > 0 && (
+      {visibleResults.length > 0 && (
         <div className="ui-user-multi__dropdown" role="listbox">
           {visibleResults.map((u) => (
             <button

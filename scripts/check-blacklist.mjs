@@ -87,6 +87,7 @@ mustNot('src/pages/MainPage.jsx', 'data-blacklist-hide-category', 'no hide butto
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'UserMultiSelect', 'users are picked with the multi-select');
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'TopicMultiSelect', 'topics are picked with the multi-select');
 must('src/components/common/TopicMultiSelect.jsx', "in: 'title'", 'topic picker searches titles');
+must('src/components/common/TopicMultiSelect.jsx', 'prefixQuery', 'topic picker searches by word prefix, not whole words');
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'blacklist-category-group', 'categories render as the full grouped list');
 must('src/components/profile/dashboard/tabs/ProfileDisplayFiltersCard.jsx', 'setGroupVisible', 'a whole group toggles at once');
 mustNot('src/components/layout/Navbar.jsx', 'nav.display', 'no Display item in the navbar menu');

@@ -40,8 +40,13 @@ export default function TopicMultiSelect({
     }
     setSearching(true);
     try {
+      // The FTS index matches whole words; a picker types prefixes,
+      // so every term gets the trailing-* prefix marker.
+      const prefixQuery = trimmed.split(/\s+/)
+        .map((word) => `${word.replace(/\*+$/, '')}*`)
+        .join(' ');
       const res = await searchForum({
-        q: trimmed, in: 'title', as: 'topics', limit: 8, sort: 'relevance',
+        q: prefixQuery, in: 'title', as: 'topics', limit: 8, sort: 'relevance',
       });
       if (searchTokenRef.current !== token) return;
       setResults(Array.isArray(res?.items) ? res.items : []);
@@ -82,12 +87,12 @@ export default function TopicMultiSelect({
         autoComplete="off"
         disabled={disabled}
       />
-      {searching && (
+      {searching && visibleResults.length === 0 && (
         <div className="ui-form__hint ui-user-multi__hint">
           {t?.('editor.hide_searching') || 'Searching...'}
         </div>
       )}
-      {!searching && visibleResults.length > 0 && (
+      {visibleResults.length > 0 && (
         <div className="ui-user-multi__dropdown" role="listbox">
           {visibleResults.map((topic) => (
             <button

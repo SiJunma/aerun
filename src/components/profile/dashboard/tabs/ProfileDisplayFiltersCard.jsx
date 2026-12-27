@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff, FileText, Folder, Save, Shield, UserX, X } from 'lucide-react';
+import { FileText, Folder, Save, Shield, UserX, X } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import { useBlacklist } from '../../../../contexts/BlacklistProvider';
@@ -11,6 +11,7 @@ import ForumSpinner from '../../../common/ForumSpinner';
 import Timestamp from '../../../common/Timestamp';
 import UserMultiSelect from '../../../common/UserMultiSelect';
 import TopicMultiSelect from '../../../common/TopicMultiSelect';
+import { TooltipTrigger } from '../../../common/Tooltip';
 import { resolveField } from '../../../../utils/text';
 
 /**
@@ -452,7 +453,6 @@ const ProfileDisplayFiltersCard = ({ section }) => {
               {topics.map((item) => (
                 <li key={item.id} className="blacklist-row">
                   <div className="blacklist-row__main">
-                    <EyeOff size={18} aria-hidden="true" className="blacklist-row__icon" />
                     <div className="blacklist-row__text">
                       <span className="blacklist-row__title">
                         {item.title
@@ -462,19 +462,24 @@ const ProfileDisplayFiltersCard = ({ section }) => {
                       {(resolveField(item.category_title, lang) || item.author_nickname) && (
                         <span className="ui-muted">
                           {resolveField(item.category_title, lang)}
-                          {item.author_nickname ? ` · ${item.author_nickname}` : ''}
+                          {item.author_nickname
+                            ? `${resolveField(item.category_title, lang) ? ' · ' : ''}${t('blacklist.author_label')}: ${item.author_nickname}`
+                            : ''}
                         </span>
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    disabled={busyId !== null}
-                    onClick={() => run(item.id, () => blacklist.remove('topic', item.target_id), 'blacklist.unhide_success')}
-                  >
-                    <Eye size={16} aria-hidden="true" /> {t('blacklist.unhide_topic_btn')}
-                  </button>
+                  <TooltipTrigger content={t('blacklist.remove_from_list')}>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--ghost ui-btn--icon"
+                      disabled={busyId !== null}
+                      aria-label={t('blacklist.remove_from_list')}
+                      onClick={() => run(item.id, () => blacklist.remove('topic', item.target_id), 'blacklist.unhide_success')}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
                 </li>
               ))}
             </ul>
