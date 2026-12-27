@@ -410,14 +410,17 @@ const ProfileDisplayFiltersCard = ({ section }) => {
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    disabled={busyId !== null}
-                    onClick={() => run(item.id, () => blacklist.remove('user', item.target_id), 'blacklist.remove_success')}
-                  >
-                    <X size={16} aria-hidden="true" /> {t('blacklist.remove_btn')}
-                  </button>
+                  <TooltipTrigger content={t('blacklist.remove_from_list')}>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--ghost ui-btn--icon"
+                      disabled={busyId !== null}
+                      aria-label={t('blacklist.remove_from_list')}
+                      onClick={() => run(item.id, () => blacklist.remove('user', item.target_id), 'blacklist.remove_success')}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
                 </li>
               ))}
             </ul>
