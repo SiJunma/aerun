@@ -20,7 +20,8 @@
 | `topics` | темы | `category_id`, `author_id`, `title` (без CRLF), `slug`, `description`, `locked`, `pinned`, `first_post_pinned`, `posts_count`, `last_post_id`, `last_post_created`, `last_post_author_id`, настройки отображения (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`) и особые настройки (`allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) |
 | `posts` | посты И черновики | `topic_id`, `author_id`, `content`, `sequence` (порядковый номер в теме), `is_draft` (черновик = пост с этим флагом), `publish_at`/`scheduled_status`/`scheduled_error` (отложенный пост = драфт с непустым `publish_at`), `edited`, `editor_id`, автор-маска (`author_ref`), `rolls`, гостевой `nickname` |
 | `characters` | маски/персонажи | владелец, имя, аватар, статус/подпись; лимит масок — настройка |
-| `designs` | темы оформления | CSS/настройки темы, `default_design_id` |
+| `designs` | темы оформления | настройки, CSS, JS, HTML, `default_design_id`, список `assigned_user_ids`, флаги `is_active` и `show_in_list` |
+| `economy_ledger` | журнал движений кошельков | `owner_id` определяет кошелёк для `amount`, `balance_after` и `earned_after`. Участники операции записаны в `sender_id` и `recipient_id`, ссылка на отменённую проводку в `reverses_id` |
 | `topic_subscriptions` | подписки на темы | `user_id`, `topic_id` (уник.) |
 | `topic_read_states` | прочитанность | `user_id`, `topic_id`, `last_read_post_id`, курсор |
 | `reputation_votes` | голоса репутации | `voter_id`, цель (post/profile), guest-цель поддержана |
@@ -75,7 +76,6 @@
 > Причина/срок бана аккаунта (`ban_reason`/`ban_until`, миграция `1798200000`) пишутся админ-командами бана (single PATCH + bulk; разбан чистит), отдаются ТОЛЬКО в собственном `/me` и только когда `status=banned`. Срок обязательности не имеет: пустой = бессрочно («Эта блокировка бессрочная» в модалке/`/banned`).
 
 ## 2. RBAC — модель доступа
-## 2. RBAC — модель доступа
 
 - Права задаются **ключами-строками** (см. `backend/internal/auth/permission.go`, реестр `allPermissions`). Каждая роль несёт список ключей; проверка — `RequirePermission(...)` на маршруте или в хендлере.
 - **Ранг-матрица:** операции над другой ролью разрешены, только если ранг вызывающего выше; проверяется в хендлерах (например, смена никнейма).
@@ -111,7 +111,9 @@
 
 ### 3.4 Справочники
 - `GET /roles` публикует данные бейджей. Для `GET /admin/roles` и `POST|PATCH|DELETE /roles[...]` нужен `manage_roles`. Системные роли редактирует root или admin в пределах своего ранга. Для всех, кроме root, текущая и новая роли должны быть строго ниже по рангу, выдавать можно только собственные права. При удалении роли проверяется и роль, которую получат её участники. Назначать root таким образом нельзя.
-- Дизайны: `GET /designs`, `GET /designs/{id}`, `POST|PATCH|DELETE /designs[...]` (manage_designs), `PUT /designs/{id}/favicon` — загрузка favicon дизайна (multipart, без idempotency, manage_designs).
+- **Доверие в песочнице дизайнов.** Назначенный дизайнер — доверенный автор исполняемого кода своей карточки. Он может публиковать `js`, `header_html` и `custom_footer_html`, активировать дизайн и показывать его в списке. Код исполняется в браузерах пользователей этого дизайна. Предпросмотр работает на том же origin. Отдельного согласования публикации нет.
+- `GET /designs` и `GET /designs/{id}` отдают карточки. Создание, удаление и назначение дизайнеров требуют `manage_designs`. Для `PATCH /designs/{id}` и вложенных загрузок favicon, спиннера, логотипа, фона и заглушек достаточно назначения на эту карточку или `manage_designs`. Бан блокирует оба пути и снимает все назначения в транзакции бана. После разбана назначить дизайнера можно вручную.
+- При сохранении изменения карточки в той же транзакции пишется `design_updated`. Аудит хранит исполнителя, карточку, признак назначения, названия изменённых полей кода и итоговые флаги активности и показа. Исходный код в журнал не копируется.
 - Группы категорий: `GET|POST|PATCH|DELETE /category-groups[...]` (manage_categories на запись).
 - Смайлы: `GET /smiles` (публично, только `enabled`), `GET /admin/smiles`, `POST|PATCH|DELETE /admin/smiles/groups[...]`, `PUT /admin/smiles/groups/reorder`, `POST /admin/smiles/items` (multipart, до 5 МБ, без idempotency), `PATCH|DELETE /admin/smiles/items/{id}`, `PUT /admin/smiles/items/reorder` (`manage_forum`); пользовательские смайлы по URL (до 10000 всего / 10000 в группе): `GET|POST /me/smiles`, `PATCH|DELETE /me/smiles/{id}`, `PATCH /me/smiles/groups/rename`, `DELETE /me/smiles/groups`.
 - Реакции на посты: `GET /reactions/catalog` (публично: активные группы/элементы + `recent_keys` пользователя), `GET /admin/reactions` (`manage_reactions`, с `usage_count`), `POST|PATCH|DELETE /admin/reaction-groups[...]`, `POST /admin/reaction-groups/reorder`, `POST|PATCH /admin/reaction-items[...]` (поддерживает JSON и multipart до 5 МБ без idempotency), `POST /admin/reaction-items/import` (multipart ZIP-пак до 100 МБ с `reactions.json` в корне, до 500 элементов, без idempotency; спецификация: `markdowns/REACTIONS_PACK_FORMAT.md`), `DELETE /admin/reaction-items/{id}`, `POST /admin/reaction-items/reorder` (`manage_reactions`, все мутации с `audit_logs`).
@@ -121,7 +123,8 @@
 - `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — totals (при включённом `enableGameTopics` включает `totalGamePosts`).
 
 ### 3.6 Пользователи и маски
-- `GET /users`, `GET /users/search`, `GET /nicknames/check`, `GET /users/{id}` — публичный DTO профиля (без `settings`).
+- `GET /users`, `GET /users/search`, `GET /nicknames/check`, `GET /users/{id}`. В профиле другим читателям доступны только публичные настройки подписи и репутации. Допущенные авторизованные читатели, включая `pending`, видят личные поля. Гостю эти ключи не передаются.
+- При одиночном и массовом удалении аккаунта сервер очищает в записи `bio`, `location`, `birthday`, `occupation`, `interests` и `contacts`. Статус `pending` поля не очищает. Публичные активность, роль и статистика сохраняют прежние правила отображения.
 - `GET /users/{id}/characters`, `GET /users/{id}/posts` — вкладки профиля.
 - Маски: `GET /characters/{id}`, `POST /me/characters`, `POST /users/{id}/characters` (create_others_mask), `PATCH|DELETE /characters/{id}`, `PUT /characters/{id}/avatar` (multipart).
 
@@ -130,6 +133,7 @@
 - `POST /guest/principal` — выдача/подтверждение гостевой cookie-идентичности (`aerun_guest_cap`, с флагом `Secure` при HTTPS).
 
 ### 3.8 Темы и посты
+- `GET /search` применяет полное выражение FTS5 к доступному тексту в выбранной области (`content`, `title` или обе). Поиск учитывает текущую категорию и видимость темы. Содержимое закрытых для читателя блоков `[hide]` исключается до вычисления релевантности, ограничения в 500 совпадений, группировки по темам и подсчёта `total`.
 - `POST|GET /topics`, `GET /topics/{id}`, `GET /topics/{id}/stats`, `GET /topics/{id}/context`, `PATCH|DELETE /topics/{id}`, `POST /topics/{id}/move` (move_topics). Расширенные настройки темы (`show_char_count_chips`, `show_edited_note`, `show_profile_fields`, `forbid_mask_posts`, `forbid_dice`, а также особые: `allowed_posters_enabled`, `allowed_posters`, `is_game_topic`, `reply_min_chars`, `reply_max_chars`, `forbid_delete_posts`) редактируются через `PATCH /topics/{id}`: display-поля доступны любому с правом редактирования первого поста (`edit_self_topic`/`edit_others_topics`/`moderate_content`), special-поля — модераторам/админам всегда и автору темы при `category.show_special_settings=true` (кроме `reply_min_chars`/`reply_max_chars` для первого поста).
 - `POST|GET /topics/{id}/posts`, `GET|PATCH|DELETE /posts/{id}`, `POST /topics/{id}/posts/move` (move_topics).
 - `getPostHandler` проверяет `canViewTopic`, возвращая 404 для недоступных постов; `listUserPostsHandler` фильтрует сообщения по `allowedCategoryIDs`. Все read/return-пути постов прогоняют тело поста через серверное редактирование `[hide]`/`[hide_secured]` (`redactPostHides` по текущему читателю), а адресация `@uid1,@uid2` рассылает уведомления `post_hide_addressed` (при создании и при первом добавлении адресата в редактировании).
@@ -146,6 +150,7 @@
 - Воркер: тик каждую минуту, grace period 15 минут; позже — stale без автопубликации. Залоченная/удалённая/скрытая тема, лимит сообщений, отозванное право — пост остаётся отложенным с флагом причины, автор получает уведомление (`scheduled_post_failed`); успех — `scheduled_post_published` со ссылкой на пост.
 
 ### 3.10 Подписки, прочитанность, репутация, аудит
+- В `GET /users/{id}/reputation` голос за недоступный пост сохраняет значение, строку в журнале, место при `seek` и вклад в итог. Ответ содержит `is_allowed=false`, пустое название, `null` вместо ссылок на тему и пост, без номера поста. Профильный голос остаётся самостоятельной записью. Действуют настройки истории и комментариев владельца профиля, приватность голосующего и прежние исключения для владельца и персонала. Для списка голосовавших нужен доступ к посту, действуют те же настройки. В `GET /me/votes` недоступные ссылки скрыты, при фильтрации по теме такие голоса пропускаются.
 - `POST /topics/{id}/subscribe`, `POST|DELETE /topics/{id}/unsubscribe` (+ `DELETE /topics/{id}/subscription`), `GET /topics/{id}/subscription`, `GET /me/subscriptions`.
 - `POST /topics/{id}/read`, `POST /me/topics/read-all` (без idempotency — идемпотентны по построению).
 - Голоса: `POST|DELETE /posts/{id}/vote`, `POST|DELETE /users/{id}/vote`, `PUT|DELETE /reputation/{id}` (use_reputation; владелец записи проверяется в хендлере), `GET /posts/{id}/voters`, `GET /users/{id}/reputation`, `GET /me/votes`.
@@ -158,6 +163,7 @@
 - `PATCH|DELETE /dm-messages/{id}` — авторство/membership проверяются в хендлере.
 
 ### 3.12 Уведомления и outbox
+- Сервер проверяет активный статус получателя и текущую доступность источника при создании, чтении, подсчёте непрочитанных и доставке push. Для поста проверяются также категория и видимость темы. Уведомление о возврате в черновики доступно автору при сохранении доступа к теме. Уведомления без темы, например о профильном голосе, требуют только допустимого получателя. Фильтрация предшествует вычислению курсора и `has_more`. Воркер находит исходное уведомление по `push:notification:<id>` и пропускает отправку, если проверка невозможна.
 - `GET /me/notifications`; `PATCH /me/notifications/{id}/read`; `POST /me/notifications/read-all`; `POST /me/notifications/archive-all`; `PATCH /me/notifications/{id}/archive`; `GET /me/unread-counts`.
 - `GET /admin/outbox-events` требует `view_audit_log`. Список и ответ на повтор не содержат payload, текста ошибки и ключа дедупликации. `POST /admin/outbox-events/{id}/retry` требует `manage_forum` и `Idempotency-Key`. Допускается только переход failed → pending с записью в аудит.
 - Чтение и запись `/admin/email-templates` и отправка пробы через `POST /admin/email-templates/test` требуют `manage_forum`.
@@ -174,6 +180,8 @@
 - `POST /admin/ip-bans`, `POST /admin/ip-bans/{id}/unban`, `GET /admin/ip-bans`: управление банами по IP/подсети (`manage_ip_bans`, запись в `audit_logs`).
 
 ### 3.14 Геймификация: экономика, магазин, награды, достижения
+- `GET /me/economy/history` выбирает строки и считает итог по `owner_id` текущего пользователя при любом режиме видимости баланса. Отмена проводки действует на кошелёк её владельца. Миграция `1801200000` восстанавливает владельцев старых строк по виду операции, направлению движения и исходной записи возврата, сохраняя исторические балансы.
+- Создание, отмена и ответы на виджеты, пожертвования, билеты розыгрыша, выдача валюты и награды по посту, а также `GET /posts/{id}/economy-clawback-preview` проверяют доступ к категории, теме и посту внутри транзакции. При отказе ответ совпадает с отсутствующим объектом (404), экономическое состояние не меняется.
 - Три отдельные системы с отдельными мастер-тогглами в `forum_settings`: экономика (`enable_economy`/`enableEconomy` — валюта, кошелёк, журнал, переводы/виджеты, redeem-коды) и награды (`enable_rewards`/`enableRewards` — награды и инвентарь: ручная выдача, подарки, экипировка, витрина профиля). Каждая работает при выключенной другой; выключение замораживает и прячет поверхности и мутации своей системы, данные не трогает, админ-раздел остаётся доступен для настройки до включения.
 - Магазин — поднастройка экономики (`economy_settings.enable_shop`): активен только при включённой экономике. Товары-предметы, товары-награды и товары с `required_award_id` при выключенных наградах скрыты и не продаются; украшения продаются как раньше. Sell-back и админский refund работают при включённых экономике+магазине и отзывают доставку независимо от тоггла наград.
 - Под-тогглы экономики: `enable_transfers`, `enable_shop`; `enable_automation` — общий движок правил геймификации: правило срабатывает при включённой автоматике, если хотя бы одна нога награды (валюта/предмет/награда) принадлежит включённой системе; ноги выключенных систем пропускаются без доплаты при включении, пропуск записан в гранте (`economy_rule_grants.skipped_legs`). Розыгрыш: приз-валюта и платный билет требуют экономики, приз-предмет/награда — наград; создание с недоступной ногой запрещается валидацией, а розыгрыш, созданный до выключения системы, замораживается целиком (pull отклоняется до списания билета и слота).

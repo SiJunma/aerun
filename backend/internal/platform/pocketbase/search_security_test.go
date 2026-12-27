@@ -260,3 +260,119 @@ func TestSearchPremoderationSeam(t *testing.T) {
 		t.Fatalf("rejected reply must stay out of the index: total=%d", got)
 	}
 }
+
+func TestSearchVisibleExpression(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	cat := getGeneralCategoryID(t, app)
+	var posts, topics []string
+	for _, secret := range []string{"quartz quartz quartz crimson raven", "other"} {
+		tid := seedSearchTopic(t, app, cat, "Crown castle")
+		id := seedSearchPost(t, app, tid, fixPlayerID, "silver forest raven [hide]"+secret+"[/hide]", moderationApproved, false)
+		post, _ := app.FindRecordById(postsCollectionName, id)
+		topic, _ := app.FindRecordById(topicsCollectionName, tid)
+		if err := ftsIndexPost(app, post, topic); err != nil {
+			t.Fatal(err)
+		}
+		posts = append(posts, id)
+		topics = append(topics, tid)
+	}
+	for _, as := range []string{"posts", "topics"} {
+		ids := posts
+		if as == "topics" {
+			ids = topics
+		}
+		for _, tc := range []struct {
+			q, scope string
+			want     int
+		}{
+			{"silver AND quartz", "both", 0}, {"silver quartz", "content", 0},
+			{"silver OR quartz", "content", 2}, {"missing OR quartz", "content", 0},
+			{"silver NOT quartz", "content", 2}, {"silver NOT raven", "content", 0},
+			{`"crimson raven"`, "both", 0}, {`"silver forest"`, "both", 2},
+			{"silver AND qua*", "content", 0}, {"sil* AND for*", "content", 2},
+			{"crown OR quartz", "content", 0}, {"silver AND crown", "content", 0},
+			{"crown AND silver", "title", 0}, {"crown NOT silver", "title", 2},
+			{"crown AND silver", "both", 2}, {"silver OR quartz AND raven", "content", 2},
+			{"forest AND rave", "content", 0},
+		} {
+			code, p := searchGET(t, ts.URL, searchQuery("q", tc.q, "in", tc.scope, "as", as, "sort", "relevance"), tokens["spectator"])
+			rows := searchItems(t, p)
+			if code != 200 || searchTotal(t, p) != tc.want || len(rows) != tc.want {
+				t.Errorf("%s %s %q = %d total=%d items=%d want %d", as, tc.scope, tc.q, code, searchTotal(t, p), len(rows), tc.want)
+				continue
+			}
+			for _, row := range rows {
+				if row["id"] != ids[0] && row["id"] != ids[1] || strings.Contains(fmt.Sprint(row["snippet"]), "quartz") {
+					t.Errorf("unexpected hit: %v", row)
+				}
+			}
+		}
+		query := searchQuery("q", "silver OR quartz", "as", as, "sort", "relevance", "limit", "1")
+		_, before := searchGET(t, ts.URL, query, tokens["spectator"])
+		for j, id := range posts {
+			post, _ := app.FindRecordById(postsCollectionName, id)
+			topic, _ := app.FindRecordById(topicsCollectionName, topics[j])
+			secret := "other"
+			if (as == "posts" && j == 1) || (as == "topics" && j == 0) {
+				secret = strings.Repeat("quartz ", 100) + "crimson raven"
+			}
+			post.Set("content", "silver forest raven [hide]"+secret+"[/hide]")
+			if err := app.Save(post); err != nil {
+				t.Fatal(err)
+			}
+			if err := ftsIndexPost(app, post, topic); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, after := searchGET(t, ts.URL, query, tokens["spectator"])
+		if searchTotal(t, after) != 2 || searchItems(t, before)[0]["id"] != searchItems(t, after)[0]["id"] {
+			t.Errorf("%s rank changed", as)
+		}
+	}
+}
+
+func TestSearchHiddenMatchesCannotExhaustLimit(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	tid := seedSearchTopic(t, app, getGeneralCategoryID(t, app), "Older match")
+	topic, _ := app.FindRecordById(topicsCollectionName, tid)
+	var first string
+	if err := app.RunInTransaction(func(tx core.App) error {
+		col, err := tx.FindCollectionByNameOrId(postsCollectionName)
+		if err != nil {
+			return err
+		}
+		for i := 0; i <= maxSearchCandidates; i++ {
+			p := core.NewRecord(col)
+			p.Set("topic_id", tid)
+			p.Set("author_id", fixPlayerID)
+			p.Set("content", "forest [hide]quartz[/hide]")
+			if i == 0 {
+				p.Set("content", "forest quartz")
+			}
+			if err := tx.Save(p); err != nil {
+				return err
+			}
+			if i == 0 {
+				first = p.Id
+			}
+			if err := ftsIndexPost(tx, p, topic); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, p := searchGET(t, ts.URL, searchQuery("q", "forest AND quartz"), tokens["spectator"])
+	if searchTotal(t, p) != 1 || searchItems(t, p)[0]["id"] != first {
+		t.Errorf("visible match crowded out, total %d", searchTotal(t, p))
+	}
+}

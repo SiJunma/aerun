@@ -362,6 +362,9 @@ func adminUpdateUserHandler(e *core.RequestEvent) error {
 			// stores what the interstitial will say; an unban clears it,
 			// so a later re-ban never resurrects a stale reason.
 			if status == string(auth.StatusBanned) {
+				if err := revokeDesignAssignments(txApp, targetUser.Id); err != nil {
+					return 0, nil, err
+				}
 				targetUser.Set("ban_reason", strings.TrimSpace(ptrString(form.BanReason)))
 				targetUser.Set("ban_until", strings.TrimSpace(ptrString(form.BanUntil)))
 			}
@@ -674,8 +677,7 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 			}
 		}
 
-		targetUser.Set(userIsDeletedField, true)
-		targetUser.Set("status", string(auth.StatusDeleted))
+		markAccountDeleted(targetUser)
 		// nickname_normalized is cleared through the RECORD, not through a raw
 		// UPDATE.
 		//
@@ -1136,6 +1138,9 @@ func adminBulkUpdateUsersHandler(e *core.RequestEvent) error {
 				targetUser.Set("status", status)
 			}
 			if status == string(auth.StatusBanned) {
+				if err := revokeDesignAssignments(txApp, targetUser.Id); err != nil {
+					return 0, nil, err
+				}
 				targetUser.Set("ban_reason", strings.TrimSpace(ptrString(form.BanReason)))
 				targetUser.Set("ban_until", strings.TrimSpace(ptrString(form.BanUntil)))
 			}
@@ -1323,8 +1328,7 @@ func adminBulkDeleteUsersHandler(e *core.RequestEvent) error {
 				}
 			}
 
-			targetUser.Set(userIsDeletedField, true)
-			targetUser.Set("status", string(auth.StatusDeleted))
+			markAccountDeleted(targetUser)
 			targetUser.Set("nickname_normalized", "")
 			targetUser.Set("email", "")
 			targetUser.RefreshTokenKey()

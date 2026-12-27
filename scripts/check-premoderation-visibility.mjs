@@ -117,7 +117,10 @@ const READ_PATHS = [
   ['post_reactions.go', /togglePostReactionHandler/, ['postVisibleTo', 'isPostApproved', 'hiddenTopicGate']],
   ['reputation.go', /votePostHandler/, ['postVisibleTo', 'isPostApproved', 'hiddenTopicGate']],
   ['reputation.go', /getPostVotersHandler/, ['postVisibleTo', 'hiddenTopicGate']],
-  ['reputation.go', /getUserReputationLogsHandler/, ['hiddenTopicGate']],
+  ['category_access.go', /visiblePostSource/, ['canViewTopic', 'hiddenTopicGate', 'postVisibleTo', 'is_draft']],
+  ['reputation.go', /getUserReputationLogsHandler/, ['visiblePostSource']],
+  ['reputation.go', /listMyVotesHandler/, ['visiblePostSource']],
+  ['economy_widgets.go', /economyPost/, ['visiblePostSource']],
   ['drafts.go', /upsertDraftHandler/, ['hiddenTopicGate']],
   // The publish transition is publishDraftRowTx since scheduled posts
   // (manual handler + worker share it); the gate pins the core.

@@ -10,6 +10,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/types"
 
+	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/messaging"
 )
 
@@ -317,6 +318,84 @@ func markAllTopicsReadHandler(e *core.RequestEvent) error {
 	})
 }
 
+// Resolve once per feed/count, and afresh in the writer and push worker.
+// The queued title and link are never evidence of current access.
+type notificationReader struct {
+	app core.App
+	id  string
+	acc AccessContext
+}
+
+func newNotificationReader(app core.App, id string) notificationReader {
+	user, err := app.FindRecordById(usersCollectionName, id)
+	if err != nil || user == nil || isUserDeleted(user) || user.GetString("status") != string(auth.StatusActive) {
+		return notificationReader{}
+	}
+	return notificationReader{app: app, id: id, acc: accessForUser(app, user)}
+}
+
+func (r notificationReader) visible(n *core.Record) bool {
+	if r.id == "" || n == nil || n.GetString("recipient_id") != r.id {
+		return false
+	}
+	payload := decodeNotificationPayload(n)
+	topicID, _ := payload["topic_id"].(string)
+	postID, _ := payload["post_id"].(string)
+	kind := n.GetString("type")
+	switch kind {
+	case "topic_reply", "post_quoted", "post_mentioned", "POST_MENTIONED", "post_hide_addressed", "post_reaction", "post_approved", "post_rejected", "scheduled_post_published":
+		if topicID == "" || postID == "" {
+			return false
+		}
+	case "scheduled_post_failed":
+		if topicID == "" {
+			return false
+		}
+	}
+	if postID != "" {
+		// Rejection returns the post to its owner's draft slot. The receipt
+		// belongs to that author only, still subject to topic access.
+		if kind == "post_rejected" {
+			post, err := r.app.FindRecordById(postsCollectionName, postID)
+			if err != nil || post == nil || post.GetString("author_id") != r.id || post.GetString("topic_id") != topicID {
+				return false
+			}
+		} else {
+			post, _ := visiblePostSource(r.app, r.acc, r.id, postID, topicID)
+			return post != nil
+		}
+	}
+	if topicID != "" {
+		allowed, topic, err := canViewTopic(r.app, r.acc, topicID)
+		return err == nil && allowed && hiddenTopicGate(r.app, r.acc, r.id, topic)
+	}
+	return true
+}
+
+// Apply visibility before counting or constructing a cursor. Keep the scan
+// bounded in memory even when many old notifications have become private.
+func (r notificationReader) scan(query *dbx.SelectQuery, visit func(*core.Record) bool) error {
+	if r.id == "" {
+		return nil
+	}
+	const batch = 100
+	query.OrderBy("created DESC", "id DESC").Limit(batch)
+	for offset := int64(0); ; offset += batch {
+		var rows []*core.Record
+		if err := query.Offset(offset).All(&rows); err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if r.visible(row) && !visit(row) {
+				return nil
+			}
+		}
+		if len(rows) < batch {
+			return nil
+		}
+	}
+}
+
 // createNotification inserts an in-app notification within a transaction.
 //
 // Direct messages never come through here: DMs are signalled only by the DM
@@ -347,6 +426,9 @@ func createNotification(txApp core.App, recipientID, senderID, notifType, title 
 		record.Set("payload", types.JSONRaw(raw))
 	}
 
+	if !newNotificationReader(txApp, recipientID).visible(record) {
+		return nil, nil
+	}
 	if err := txApp.Save(record); err != nil {
 		return nil, internalError("failed to save notification", err)
 	}
@@ -557,10 +639,11 @@ func listUserNotificationsHandler(e *core.RequestEvent) error {
 		}
 	}
 
-	query = query.OrderBy("created DESC", "id DESC").Limit(int64(limit + 1))
-
-	records := []*core.Record{}
-	if err := query.All(&records); err != nil {
+	records := make([]*core.Record, 0, limit+1)
+	if err := newNotificationReader(e.App, e.Auth.Id).scan(query, func(n *core.Record) bool {
+		records = append(records, n)
+		return len(records) <= limit
+	}); err != nil {
 		return internalError("failed to query notifications", err)
 	}
 
@@ -606,6 +689,9 @@ func markNotificationReadHandler(e *core.RequestEvent) error {
 
 	if rec.GetString("recipient_id") != e.Auth.Id {
 		return forbiddenError("you do not own this notification")
+	}
+	if !newNotificationReader(e.App, e.Auth.Id).visible(rec) {
+		return notFoundError("notification not found")
 	}
 
 	rec.Set("read", true)
@@ -654,6 +740,9 @@ func archiveNotificationHandler(e *core.RequestEvent) error {
 
 	if rec.GetString("recipient_id") != e.Auth.Id {
 		return forbiddenError("you do not own this notification")
+	}
+	if !newNotificationReader(e.App, e.Auth.Id).visible(rec) {
+		return notFoundError("notification not found")
 	}
 
 	rec.Set("archived", true)
@@ -729,15 +818,14 @@ func getUnreadCountsHandler(e *core.RequestEvent) error {
 	}
 
 	// 1. Unread notifications
-	var notifCount struct {
-		Count int `db:"count"`
-	}
-	err := e.App.DB().Select("COUNT(*) as count").
-		From(notificationsCollectionName).
-		Where(dbx.HashExp{"recipient_id": e.Auth.Id, "read": false, "archived": false}).
-		AndWhere(dbx.NewExp("type != {:t}", dbx.Params{"t": "dm"})).
-		One(&notifCount)
-	if err != nil {
+	notifCount := 0
+	unread := e.App.RecordQuery(notificationsCollectionName).
+		AndWhere(dbx.HashExp{"recipient_id": e.Auth.Id, "read": false, "archived": false}).
+		AndWhere(dbx.NewExp("type != {:t}", dbx.Params{"t": "dm"}))
+	if err := newNotificationReader(e.App, e.Auth.Id).scan(unread, func(*core.Record) bool {
+		notifCount++
+		return true
+	}); err != nil {
 		return internalError("failed to count unread notifications", err)
 	}
 
@@ -789,7 +877,7 @@ func getUnreadCountsHandler(e *core.RequestEvent) error {
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
-		"unread_notifications":  notifCount.Count,
+		"unread_notifications":  notifCount,
 		"unread_conversations":  dmSummary.UnreadConversations,
 		"total_unread_messages": dmSummary.TotalUnreadMessages,
 		"unread_topics":         unreadTopics,

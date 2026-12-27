@@ -798,7 +798,7 @@ func getPostVotersHandler(e *core.RequestEvent) error {
 
 	acc := AccessFrom(e)
 	// PREMODERATION (§2): the voter list of an invisible post is invisible.
-	if !postVisibleTo(post, viewerIDFromEvent(e), acc) {
+	if post.GetBool("is_draft") || !postVisibleTo(post, viewerIDFromEvent(e), acc) {
 		return notFoundError("post not found")
 	}
 	allowed, topic, err := canViewTopic(e.App, acc, post.GetString("topic_id"))
@@ -827,7 +827,16 @@ func getPostVotersHandler(e *core.RequestEvent) error {
 		requesterID = e.Auth.Id
 	}
 
+	// Guest posts have no profile preferences.
+	showHistory, showComments := true, requesterID != ""
+	if authorID := post.GetString("author_id"); authorID != "" {
+		target, _ := e.App.FindRecordById(usersCollectionName, authorID)
+		showHistory, showComments = reputationVisibility(target, requesterID, isCallerStaff)
+	}
 	items := make([]map[string]any, 0, len(records))
+	if !showHistory {
+		records = nil
+	}
 	for _, rec := range records {
 		voterID := rec.GetString("voter_id")
 		voterUser, _ := e.App.FindRecordById(usersCollectionName, voterID)
@@ -851,6 +860,9 @@ func getPostVotersHandler(e *core.RequestEvent) error {
 			"created_at": rec.GetDateTime("created").String(),
 		}
 
+		if !showComments && voterID != requesterID {
+			item["comment"] = ""
+		}
 		if isPrivate {
 			item["voter_id"] = nil
 			item["voter_nickname"] = "Anonymous"
@@ -904,7 +916,8 @@ func listMyVotesHandler(e *core.RequestEvent) error {
 
 	query := e.App.RecordQuery(reputationVotesCollectionName).
 		AndWhere(dbx.HashExp{"voter_id": e.Auth.Id})
-	if topicID := strings.TrimSpace(e.Request.URL.Query().Get("topic_id")); topicID != "" {
+	topicID := strings.TrimSpace(e.Request.URL.Query().Get("topic_id"))
+	if topicID != "" {
 		query = query.AndWhere(dbx.HashExp{"topic_id": topicID})
 	}
 
@@ -918,20 +931,40 @@ func listMyVotesHandler(e *core.RequestEvent) error {
 
 	items := make([]map[string]any, 0, len(records))
 	for _, rec := range records {
-		items = append(items, map[string]any{
+		item := map[string]any{
 			"id":        rec.Id,
 			"post_id":   rec.GetString("post_id"),
 			"topic_id":  rec.GetString("topic_id"),
 			"target_id": rec.GetString("target_id"),
 			"value":     rec.GetInt("value"),
 			"comment":   rec.GetString("comment"),
-		})
+		}
+		if id := rec.GetString("post_id"); id != "" {
+			if post, _ := visiblePostSource(e.App, AccessFrom(e), e.Auth.Id, id, rec.GetString("topic_id")); post == nil {
+				if topicID != "" {
+					continue
+				}
+				item["post_id"], item["topic_id"] = nil, nil
+				item["is_allowed"] = false
+			}
+		}
+		items = append(items, item)
 	}
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"items":      items,
 		"request_id": requestIDFrom(e),
 	})
+}
+
+func reputationVisibility(target *core.Record, viewerID string, staff bool) (history, comments bool) {
+	if target == nil {
+		return false, false
+	}
+	if staff || viewerID == target.Id {
+		return true, true
+	}
+	return getUserSettingBool(target, "rep_show_history", true), viewerID != "" && getUserSettingBool(target, "rep_show_comments", true)
 }
 
 // getUserReputationLogsHandler returns reputation history for a user profile,
@@ -949,11 +982,8 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 		requesterID = e.Auth.Id
 	}
 	isCallerStaff := isStaff(acc)
-	isTargetUser := requesterID == targetUserID
-
-	// Privacy check: rep_show_history
-	repShowHistory := getUserSettingBool(targetUser, "rep_show_history", true)
-	if !repShowHistory && !isTargetUser && !isCallerStaff {
+	showHistory, showComments := reputationVisibility(targetUser, requesterID, isCallerStaff)
+	if !showHistory {
 		return e.JSON(http.StatusOK, map[string]any{
 			"hidden":     true,
 			"items":      []any{},
@@ -961,10 +991,6 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 			"request_id": requestIDFrom(e),
 		})
 	}
-
-	// Comment privacy check
-	repShowComments := getUserSettingBool(targetUser, "rep_show_comments", true)
-	shouldHideComments := (e.Auth == nil || !repShowComments) && !isTargetUser && !isCallerStaff
 
 	limit := forum.ClampLimit(parseIntParam(e.Request.URL.Query().Get("limit"), forum.DefaultPageLimit), forum.DefaultPageLimit)
 	page := parseIntParam(e.Request.URL.Query().Get("page"), 1)
@@ -1042,7 +1068,7 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 		voterIsPrivate := !voterShowHistory && voterID != requesterID && !isCallerStaff
 
 		comment := rec.GetString("comment")
-		if shouldHideComments && voterID != requesterID {
+		if !showComments && voterID != requesterID {
 			comment = ""
 		}
 
@@ -1065,16 +1091,8 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 		}
 
 		if postID != "" {
-			// Enforce hidden-category protection:
-			// A hidden-category post/topic must NEVER leak through profile endpoints!
-			allowed, topic, _ := canViewTopic(e.App, acc, topicID)
-			// PREMODERATION (§1/§6): a still-hidden topic's title is
-			// hidden-category information too — the same suppressed shape
-			// below, so neither the vote's post nor its topic is named here.
-			if allowed && topic != nil && !hiddenTopicGate(e.App, acc, viewerIDFromEvent(e), topic) {
-				allowed = false
-			}
-			if !allowed || topic == nil {
+			post, topic := visiblePostSource(e.App, acc, requesterID, postID, topicID)
+			if post == nil {
 				item["is_allowed"] = false
 				item["post_id"] = nil
 				item["topic_id"] = nil
@@ -1091,20 +1109,19 @@ func getUserReputationLogsHandler(e *core.RequestEvent) error {
 				// created ASC, id ASC, which is exactly how the topic feed numbers
 				// its posts. A post the topic no longer has (hard delete) resolves
 				// to 0, and the tooltip drops the number rather than inventing one.
-				if post, perr := e.App.FindRecordById(postsCollectionName, postID); perr == nil && post != nil {
-					if n, cerr := e.App.CountRecords(postsCollectionName,
-						dbx.HashExp{"topic_id": topicID},
-						// The public numbering: approved posts only (§2).
-						countablePostsExpr(),
-						dbx.NewExp("(created < {:created}) OR (created = {:created} AND id <= {:id})",
-							dbx.Params{
-								"created": post.GetDateTime("created").String(),
-								"id":      postID,
-							},
-						),
-					); cerr == nil {
-						item["post_number"] = int(n)
-					}
+
+				if n, cerr := e.App.CountRecords(postsCollectionName,
+					dbx.HashExp{"topic_id": topicID},
+					// The public numbering: approved posts only (§2).
+					countablePostsExpr(),
+					dbx.NewExp("(created < {:created}) OR (created = {:created} AND id <= {:id})",
+						dbx.Params{
+							"created": post.GetDateTime("created").String(),
+							"id":      postID,
+						},
+					),
+				); cerr == nil {
+					item["post_number"] = int(n)
 				}
 			}
 		}

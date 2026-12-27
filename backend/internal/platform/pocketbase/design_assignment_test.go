@@ -351,3 +351,81 @@ func TestDesignListAssignedToMe(t *testing.T) {
 		t.Fatalf("list must never carry assigned_users: %s", rootBody)
 	}
 }
+
+func TestDesignerPublicationAndBan(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	token := seedDesignerAccount(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	mine := createTestDesign(t, ts.URL, tokens["root"], "Published")
+	other := createTestDesign(t, ts.URL, tokens["root"], "Shared")
+	url := ts.URL + "/api/aerun/designs/"
+	assignDesignTo(t, app, mine, designerUserID)
+	if got := patchStatus(t, url+mine, token, `{"js":"void 0","header_html":"hello","is_active":true,"show_in_list":true}`, "design-publish"); got != 200 {
+		t.Fatal(got)
+	}
+	entry, err := app.FindFirstRecordByFilter(auditLogsCollectionName, "action_type='design_updated' && performer_id='fixdesigner0001'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	details := parseRecordDetails(entry).(map[string]any)
+	if details["code_fields"] != "js, header_html" || bytes.Contains([]byte(entry.GetString("details")), []byte("void 0")) {
+		t.Errorf("audit should identify the published fields without their contents: %v", details)
+	}
+	if details["target_id"] != mine || details["assigned_designer"] != true || details["is_active"] != true || details["show_in_list"] != true {
+		t.Errorf("publication audit: %v", details)
+	}
+	for i, path := range []string{designerUserID, "bulk"} {
+		for j, id := range []string{mine, other} {
+			if got := patchStatus(t, url+id, tokens["root"], `{"assigned_user_ids":["fixdesigner0001","userplayer00001"]}`, idemKey("design-before-ban", 2*i+j)); got != 200 {
+				t.Fatal(got)
+			}
+		}
+		setStatus := func(status string) {
+			body := `{"status":"` + status + `"}`
+			if path == "bulk" {
+				body = `{"ids":["fixdesigner0001"],"status":"` + status + `"}`
+			}
+			if got := patchStatus(t, ts.URL+"/api/aerun/admin/users/"+path, tokens["root"], body, idemKey("design-"+status, i)); got != 200 {
+				t.Fatal(got)
+			}
+		}
+		setStatus("banned")
+		for _, id := range []string{mine, other} {
+			rec, _ := app.FindRecordById(designsCollectionName, id)
+			if ids := assignedUserIDs(rec); len(ids) != 1 || ids[0] != fixPlayerID {
+				t.Errorf("%s ban left %v", path, ids)
+			}
+		}
+		setStatus("active")
+		if hasAssignedDesigns(app, designerUserID) {
+			t.Errorf("%s unban restored assignment", path)
+		}
+	}
+	// A stale assignment must not be usable with a still-valid token.
+	for i, who := range []string{"designer", "root"} {
+		uid, tok := designerUserID, token
+		if who == "root" {
+			uid, tok = fixRootID, tokens["root"]
+		}
+		user, _ := app.FindRecordById(usersCollectionName, uid)
+		user.Set("status", "banned")
+		if err := app.Save(user); err != nil {
+			t.Fatal(err)
+		}
+		assignDesignTo(t, app, mine, uid)
+		assignDesignTo(t, app, other, fixPlayerID)
+		for j, id := range []string{mine, other} {
+			if got := patchStatus(t, url+id, tok, `{"js":"alert(1)"}`, idemKey("denied-design", 2*i+j)); got != 403 {
+				t.Errorf("%s PATCH %d = %d", who, j, got)
+			}
+			for _, suffix := range []string{"/background/default", "/placeholder/guest", "/favicon", "/spinner", "/navbar-logo"} {
+				if st, _ := putFaviconMultipart(t, url+id+suffix, tok, "image.png", uploadPNGBytes); st != 403 {
+					t.Errorf("%s %d %s = %d", who, j, suffix, st)
+				}
+			}
+		}
+	}
+}

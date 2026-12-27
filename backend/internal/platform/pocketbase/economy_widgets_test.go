@@ -338,3 +338,219 @@ func TestRedeemCountsDistinctMembers(t *testing.T) {
 		}
 	}
 }
+
+func TestEconomyWalletHistory(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	settings, _ := app.FindRecordById(economySettingsCollection, economySettingsRowID)
+	settings.Set("balance_visibility", "owner_staff")
+	if err := app.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	_, post := seedTopicAndPost(t, app, fixPlayerID)
+	seq := 0
+	call := func(who, path, body string) map[string]any {
+		seq++
+		code, p := doJSON(t, ts.URL, "POST", "/api/aerun/"+path, tokens[who], fmt.Sprintf("history-test-%d", seq), body)
+		if code != 200 && code != 201 {
+			t.Fatalf("%s %d %v", path, code, p)
+		}
+		return p
+	}
+	call("root", "admin/economy/grant", `{"user_id":"`+fixPlayerID+`","amount":300,"reason":"seed"}`)
+	call("root", "admin/economy/grant", `{"user_id":"`+fixSpectatorID+`","amount":900,"reason":"seed"}`)
+	for _, tc := range []struct {
+		kind, action, body string
+		amount             int
+	}{
+		{"offer", "respond", `{"action":"accept"}`, 50},
+		{"request", "respond", `{"action":"pay"}`, 20},
+		{"donation", "donate", `{"amount":10}`, 10},
+	} {
+		p := call("player", "posts/"+post+"/economy-widgets", fmt.Sprintf(`{"kind":"%s","amount":%d,"recipient_id":"%s"}`, tc.kind, tc.amount, fixSpectatorID))
+		id := p["widget"].(map[string]any)["id"].(string)
+		call("spectator", "economy-widgets/"+id+"/"+tc.action, tc.body)
+	}
+	// Check each snapshot, independent of the order of rows in the same millisecond.
+	type snapshot struct{ amount, balance, earned int }
+	check := func(who, uid string, expected map[string]snapshot, bal, earned int) {
+		t.Helper()
+		n := len(expected)
+		for page := 1; page <= n+1; page++ {
+			code, p := doJSON(t, ts.URL, "GET", fmt.Sprintf("/api/aerun/me/economy/history?limit=1&page=%d", page), tokens[who], "", "")
+			if code != 200 || p["total"] != float64(n) || p["totalPages"] != float64(max(n, 1)) {
+				t.Errorf("%s total: %v", who, p)
+				break
+			}
+			rows := p["items"].([]any)
+			if page > n {
+				if len(rows) != 0 {
+					t.Error(rows)
+				}
+				break
+			}
+			if len(rows) != 1 {
+				t.Fatal(p)
+			}
+			row := rows[0].(map[string]any)
+			key := row["type"].(string)
+			want, ok := expected[key]
+			if !ok || row["amount"] != float64(want.amount) || row["balance_after"] != float64(want.balance) || row["earned_after"] != float64(want.earned) {
+				t.Errorf("%s %v want %v", who, row, want)
+			}
+			delete(expected, key)
+		}
+		if b, e := economyBalanceOf(t, app, uid); b != bal || e != earned {
+			t.Errorf("%s wallet %d/%d want %d/%d", who, b, e, bal, earned)
+		}
+	}
+	sender := func() map[string]snapshot {
+		return map[string]snapshot{
+			"grant":           {300, 300, 300},
+			"transfer_offer":  {0, 300, 300},
+			"transfer":        {-50, 250, 300},
+			"payment_request": {20, 270, 320},
+			"donation":        {10, 280, 330},
+		}
+	}
+	check("player", fixPlayerID, sender(), 280, 330)
+	debit, err := app.FindFirstRecordByFilter(economyLedgerCollection, "type='transfer' && amount<0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("root", "admin/economy/ledger/"+debit.Id+"/reverse", `{"reason":"undo debit"}`)
+	after := sender()
+	after["reversal"] = snapshot{50, 330, 330}
+	check("player", fixPlayerID, after, 330, 330)
+	check("spectator", fixSpectatorID, map[string]snapshot{
+		"grant":           {900, 900, 900},
+		"transfer":        {50, 950, 950},
+		"payment_request": {-20, 930, 950},
+		"donation":        {-10, 920, 950},
+	}, 920, 950)
+	check("root", fixRootID, map[string]snapshot{}, 0, 0)
+}
+
+func TestEconomyPostSourceVisibility(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	role, err := findRoleRecord(app, "player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	role.Set("permissions", []string{"view_forum", "manage_economy", "economy_grant"})
+	if err := app.Save(role); err != nil {
+		t.Fatal(err)
+	}
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	award := seedAwardDef(t, app, "Small prize", true, false)
+	for _, uid := range []string{fixPlayerID, fixSpectatorID} {
+		if _, err := applyLedgerLeg(app, ledgerLeg{Type: "grant", RecipientID: uid, WalletID: uid, Source: economySourceAdmin, Amount: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cat, _ := app.FindRecordById(categoriesCollectionName, getGeneralCategoryID(t, app))
+	for i, reason := range []string{"category", "opener", "reply"} {
+		cat.Set("allowed_roles", []string{"player", "spectator"})
+		if err := app.Save(cat); err != nil {
+			t.Fatal(err)
+		}
+		topic, opener := seedTopicAndPost(t, app, fixSpectatorID)
+		// Ensure a stable opener even when both records were created in one millisecond.
+		reply := seedSearchPost(t, app, topic, fixSpectatorID, "reply", moderationApproved, false)
+		if _, err := app.DB().NewQuery("UPDATE posts SET created='2020-01-01 00:00:00.000Z' WHERE id={:id}").Bind(dbx.Params{"id": opener}).Execute(); err != nil {
+			t.Fatal(err)
+		}
+		post, _ := app.FindRecordById(postsCollectionName, reply)
+		widget := func(spec widgetSpec) string {
+			row, err := activateWidgetSpec(app, loadEconomySettings(app), post, &spec, fixSpectatorID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return row.Id
+		}
+		offer := widget(widgetSpec{Kind: "offer", Amount: 5, RecipientID: fixPlayerID})
+		request := widget(widgetSpec{Kind: "request", Amount: 6, RecipientID: fixPlayerID})
+		donate := widget(widgetSpec{Kind: "donation"})
+		raffle := widget(widgetSpec{Kind: "raffle", TicketPrice: 1, PullsPerUser: 1, Pool: []rafflePrizeSpec{{Kind: "currency", Amount: 12, Count: 1}}})
+		if reason == "category" {
+			cat.Set("allowed_roles", []string{"spectator"})
+			if err := app.Save(cat); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			id := opener
+			if reason == "reply" {
+				id = reply
+			}
+			r, _ := app.FindRecordById(postsCollectionName, id)
+			r.Set("moderation_state", moderationPending)
+			if err := app.Save(r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := map[string]int64{}
+		for _, name := range []string{economyWidgetsCollection, economyLedgerCollection, economyTicketsCollection, economyAwardsCollection, economyDonationsCollection, economyHoldsCollection} {
+			n, err := app.CountRecords(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before[name] = n
+		}
+		for j, tc := range []struct{ resource, id, suffix, body string }{
+			{"posts", reply, "economy-widgets", `{"kind":"offer","amount":3,"recipient_id":"` + fixSpectatorID + `"}`},
+			{"posts", reply, "economy/grant", `{"amount":2,"reason":"reward"}`},
+			{"posts", reply, "economy/grant-award", `{"award_def_id":"` + award + `","reason":"reward"}`},
+			{"posts", reply, "economy-clawback-preview", ""},
+			{"economy-widgets", offer, "respond", `{"action":"accept"}`},
+			{"economy-widgets", request, "respond", `{"action":"pay"}`},
+			{"economy-widgets", donate, "donate", `{"amount":4}`},
+			{"economy-widgets", raffle, "pull", "{}"},
+			{"economy-widgets", offer, "cancel", "{}"},
+		} {
+			call := func(id string) (int, map[string]any) {
+				method := "POST"
+				if tc.body == "" {
+					method = "GET"
+				}
+				return doJSON(t, ts.URL, method, "/api/aerun/"+tc.resource+"/"+id+"/"+tc.suffix, tokens["player"], fmt.Sprintf("hidden-%d-%d-%s", i, j, id), tc.body)
+			}
+			want, absent := call("missing00000001")
+			code, p := call(tc.id)
+			if want != 404 || code != want || p["message"] != absent["message"] {
+				t.Errorf("%s %s got %d %v want %d %v", reason, tc.suffix, code, p, want, absent)
+			}
+		}
+		for name, n := range before {
+			if got, err := app.CountRecords(name); err != nil || got != n {
+				t.Errorf("%s %s count %d -> %d (%v)", reason, name, n, got, err)
+			}
+		}
+		for _, id := range []string{offer, request, donate, raffle} {
+			w, _ := app.FindRecordById(economyWidgetsCollection, id)
+			if w.GetString("status") != "pending" || w.GetInt("collected_amount") != 0 {
+				t.Errorf("mutated widget %s", id)
+			}
+		}
+		if held, err := activeHoldsTotal(app, fixSpectatorID); err != nil || held != 5*(i+1) {
+			t.Errorf("%s reserved balance=%d: %v", reason, held, err)
+		}
+		limits := loadEconomySettings(app)
+		limits.DailyTransferLimit = 3
+		if err := checkDailyTransferLimit(app, limits, fixPlayerID, 3); err != nil {
+			t.Errorf("daily limit consumed: %v", err)
+		}
+		for _, uid := range []string{fixPlayerID, fixSpectatorID} {
+			if b, _ := economyBalanceOf(t, app, uid); b != 100 {
+				t.Errorf("%s changed wallet %s=%d", reason, uid, b)
+			}
+		}
+	}
+}

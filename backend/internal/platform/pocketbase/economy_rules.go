@@ -1210,7 +1210,16 @@ func retroRunHandler(e *core.RequestEvent) error {
 // the post earned, with amounts, before anyone confirms.
 func postClawbackPreviewHandler(e *core.RequestEvent) error {
 	postID := e.Request.PathValue("id")
-	grants := grantsForPost(e.App, postID)
+	var grants []*core.Record
+	if err := e.App.RunInTransaction(func(txApp core.App) error {
+		if economyPost(txApp, e, postID) == nil {
+			return notFoundError("post not found")
+		}
+		grants = grantsForPost(txApp, postID)
+		return nil
+	}); err != nil {
+		return err
+	}
 	items := make([]map[string]any, 0, len(grants))
 	total := 0
 	for _, g := range grants {

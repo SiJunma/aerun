@@ -52,7 +52,10 @@ func TestNotificationsListCarriesSenderProjection(t *testing.T) {
 		if err != nil {
 			t.Fatalf("notifications collection missing: %v", err)
 		}
+		topicID, postID := seedTopicAndPost(t, app, fixModeratorID)
+		source := map[string]any{"topic_id": topicID, "post_id": postID}
 		withSender := core.NewRecord(col)
+		withSender.Set("payload", source)
 		withSender.Set("recipient_id", fixPlayerID)
 		withSender.Set("sender_id", fixModeratorID)
 		withSender.Set("type", "post_quoted")
@@ -64,6 +67,7 @@ func TestNotificationsListCarriesSenderProjection(t *testing.T) {
 		}
 
 		withoutSender := core.NewRecord(col)
+		withoutSender.Set("payload", source)
 		withoutSender.Set("recipient_id", fixPlayerID)
 		withoutSender.Set("sender_id", "")
 		withoutSender.Set("type", "topic_reply")

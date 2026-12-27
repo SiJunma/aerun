@@ -184,8 +184,6 @@ func ftsRefilePost(txApp core.App, postID string, target *core.Record) error {
 type searchCandidate struct {
 	PostID     string  `db:"post_id"`
 	TopicID    string  `db:"topic_id"`
-	CategoryID string  `db:"category_id"`
-	Title      string  `db:"title"`
 	AuthorName string  `db:"author_name"`
 	Rank       float64 `db:"rank"`
 	Created    string  `db:"created"`
@@ -307,15 +305,11 @@ func searchHandler(e *core.RequestEvent) error {
 
 	params := dbx.Params{}
 	var where []string
-	if matchExpr != "" {
-		where = append(where, searchFtsTable+" MATCH {:match}")
-		params["match"] = matchExpr
-	}
 	if p.TopicID != "" {
-		where = append(where, "topic_id = {:scope_topic}")
+		where = append(where, "p.topic_id = {:scope_topic}")
 		params["scope_topic"] = p.TopicID
 	} else if p.CategoryID != "" {
-		where = append(where, "category_id = {:scope_cat}")
+		where = append(where, "t.category_id = {:scope_cat}")
 		params["scope_cat"] = p.CategoryID
 	} else {
 		ph := make([]string, 0, len(scopeCatIDs))
@@ -324,7 +318,7 @@ func searchHandler(e *core.RequestEvent) error {
 			ph = append(ph, "{:"+key+"}")
 			params[key] = id
 		}
-		where = append(where, "category_id IN ("+strings.Join(ph, ",")+")")
+		where = append(where, "t.category_id IN ("+strings.Join(ph, ",")+")")
 	}
 	if hasAuthor {
 		cond, bindErr := searchAuthorCondition(params, authorIDs, charIDs, guestPattern)
@@ -337,34 +331,41 @@ func searchHandler(e *core.RequestEvent) error {
 		where = append(where, cond)
 	}
 
-	orderBy := "ORDER BY p.created DESC, p.id DESC"
-	if p.Sort == "relevance" && matchExpr != "" {
-		orderBy = "ORDER BY rank ASC, p.created DESC, p.id DESC"
-	} else if p.Sort == "created" && p.Order == "asc" {
-		orderBy = "ORDER BY p.created ASC, p.id ASC"
+	where = append(where, "COALESCE(p.is_draft,0)=0 AND COALESCE(p.moderation_state,'') IN ('','approved')")
+	if !canModerateContent(acc) {
+		visible := publiclyVisibleTopicsExpr()
+		if viewerID != "" {
+			visible += " OR t.author_id={:viewer}"
+			params["viewer"] = viewerID
+		}
+		if acc.GuestPrincipalID != "" {
+			visible += " OR t.guest_principal_id={:guest}"
+			params["guest"] = acc.GuestPrincipalID
+		}
+		where = append(where, "("+visible+")")
 	}
-	params["cand_limit"] = maxSearchCandidates
-
-	// FTS5 exposes the auxiliary `rank` column only for MATCH scans; an
-	// author-only browse has no MATCH clause, so selecting f.rank there
-	// fails the whole query (500). Without keywords every candidate ranks
-	// equally, so the constant 0 keeps the scan shape identical.
-	rankExpr := "0 AS rank"
-	if matchExpr != "" {
-		rankExpr = "f.rank AS rank"
+	from := "FROM " + searchFtsTable + " f JOIN posts p ON p.id=f.post_id JOIN topics t ON t.id=p.topic_id WHERE " + strings.Join(where, " AND ")
+	order := "ORDER BY created DESC, post_id DESC"
+	if p.Sort == "created" && p.Order == "asc" {
+		order = "ORDER BY created ASC, post_id ASC"
 	}
-
-	query := "SELECT f.post_id AS post_id, f.topic_id AS topic_id, f.category_id AS category_id, " +
-		"f.title AS title, f.author_name AS author_name, " + rankExpr + ", p.created AS created " +
-		"FROM " + searchFtsTable + " f JOIN posts p ON p.id = f.post_id " +
-		"WHERE " + strings.Join(where, " AND ") + " " + orderBy + " LIMIT {:cand_limit}"
-
 	var candidates []searchCandidate
-	if err := e.App.DB().NewQuery(query).Bind(params).All(&candidates); err != nil {
+	var err error
+	if matchExpr != "" {
+		if p.Sort == "relevance" {
+			order = "ORDER BY rank, created DESC, post_id DESC"
+		}
+		candidates, err = visibleSearchCandidates(e.App, from, params, matchExpr, order, acc, viewerID)
+	} else {
+		params["cand_limit"] = maxSearchCandidates
+		query := "SELECT p.id AS post_id,p.topic_id AS topic_id,f.author_name AS author_name,p.created AS created " + from + " " + order + " LIMIT {:cand_limit}"
+		err = e.App.DB().NewQuery(query).Bind(params).All(&candidates)
+	}
+	if err != nil {
 		return internalError("search query failed", err)
 	}
 
-	hits, err := filterSearchCandidates(e.App, candidates, p, terms, acc, viewerID)
+	hits, err := filterSearchCandidates(e.App, candidates, acc, viewerID)
 	if err != nil {
 		return internalError("failed to filter search results", err)
 	}
@@ -378,9 +379,8 @@ func searchHandler(e *core.RequestEvent) error {
 // filterSearchCandidates re-checks every FTS candidate against the LIVE
 // rows: draft/pending/rejected posts are gone from the public feed even if
 // a stale index row survived, and a hit inside a still-hidden topic is kept
-// only for its author and moderate_content holders. The [hide] Zero
-// Leakage re-check (searchMatchesVisible) runs last, per candidate.
-func filterSearchCandidates(app core.App, candidates []searchCandidate, p searchParams, terms []string, acc AccessContext, viewerID string) ([]searchHit, error) {
+// only for its author and moderate_content holders.
+func filterSearchCandidates(app core.App, candidates []searchCandidate, acc AccessContext, viewerID string) ([]searchHit, error) {
 	postsByID := make(map[string]*core.Record, len(candidates))
 	topicIDs := make([]string, 0)
 	seenTopic := map[string]bool{}
@@ -419,7 +419,7 @@ func filterSearchCandidates(app core.App, candidates []searchCandidate, p search
 		if !publicVisible[c.TopicID] && !topicVisibleToReader(app, acc, viewerID, topic) {
 			continue
 		}
-		if !searchMatchesVisible(app, post, topic, p, terms, acc, viewerID) {
+		if post.GetString("topic_id") != topic.Id {
 			continue
 		}
 		hits = append(hits, searchHit{cand: c, candAuthor: c.AuthorName, post: post, topic: topic})
@@ -495,6 +495,9 @@ func sortSearchHits(hits []searchHit, p searchParams) {
 	}
 	asc := p.Order == "asc"
 	sort.SliceStable(hits, func(i, j int) bool {
+		if p.Sort == "relevance" && hits[i].cand.Rank != hits[j].cand.Rank {
+			return hits[i].cand.Rank < hits[j].cand.Rank
+		}
 		if c := primary(hits[i], hits[j]); c != 0 {
 			if asc {
 				return c < 0

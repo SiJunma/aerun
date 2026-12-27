@@ -578,10 +578,11 @@ func TestSprint5NotificationsEndpoints(t *testing.T) {
 	defer ts.Close()
 
 	// Seed 2 notifications for Player 2 (topic_reply: DMs never create rows).
+	topicID, postID := seedTopicAndPost(t, app, fixPlayerID)
 	var notif1ID, notif2ID string
 	_ = app.RunInTransaction(func(txApp core.App) error {
-		n1, _ := createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply 1", map[string]any{"text": "one"})
-		n2, _ := createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply 2", map[string]any{"text": "two"})
+		n1, _ := createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply 1", map[string]any{"topic_id": topicID, "post_id": postID, "text": "one"})
+		n2, _ := createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply 2", map[string]any{"topic_id": topicID, "post_id": postID, "text": "two"})
 		notif1ID = n1.Id
 		notif2ID = n2.Id
 		return nil
@@ -730,11 +731,11 @@ func TestTopicNotificationsFilterIncludesReactions(t *testing.T) {
 	ts := newTestServer(t, app)
 	defer ts.Close()
 
-	const topicID = "topic123"
+	topicID, postID := seedTopicAndPost(t, app, fixPlayerID)
 	_ = app.RunInTransaction(func(txApp core.App) error {
-		_, _ = createNotification(txApp, player2ID, fixPlayerID, "post_quoted", "Quote", map[string]any{"topic_id": topicID, "post_id": "post1"})
-		_, _ = createNotification(txApp, player2ID, fixPlayerID, "post_reaction", "Reaction", map[string]any{"topic_id": topicID, "post_id": "post1"})
-		_, _ = createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply", map[string]any{"topic_id": topicID, "post_id": "post1"})
+		_, _ = createNotification(txApp, player2ID, fixPlayerID, "post_quoted", "Quote", map[string]any{"topic_id": topicID, "post_id": postID})
+		_, _ = createNotification(txApp, player2ID, fixPlayerID, "post_reaction", "Reaction", map[string]any{"topic_id": topicID, "post_id": postID})
+		_, _ = createNotification(txApp, player2ID, fixPlayerID, "topic_reply", "Reply", map[string]any{"topic_id": topicID, "post_id": postID})
 		return nil
 	})
 

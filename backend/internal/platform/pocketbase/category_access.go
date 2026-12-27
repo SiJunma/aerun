@@ -881,3 +881,20 @@ func categoryWriteAllowed(app core.App, acc AccessContext, categoryID string, pe
 	}
 	return slices.Contains(override, string(acc.Role)), nil
 }
+
+// visiblePostSource follows the current parent, never a cached category or
+// title. A stale topic reference must not expose a post after a move.
+func visiblePostSource(app core.App, acc AccessContext, viewerID, postID, topicID string) (*core.Record, *core.Record) {
+	post, err := app.FindRecordById(postsCollectionName, postID)
+	if err != nil || post == nil || post.GetBool("is_draft") || !postVisibleTo(post, viewerID, acc) {
+		return nil, nil
+	}
+	if topicID != "" && topicID != post.GetString("topic_id") {
+		return nil, nil
+	}
+	allowed, topic, err := canViewTopic(app, acc, post.GetString("topic_id"))
+	if err != nil || !allowed || !hiddenTopicGate(app, acc, viewerID, topic) {
+		return nil, nil
+	}
+	return post, topic
+}

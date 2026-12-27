@@ -607,17 +607,11 @@ func cancelWidgetsForPost(txApp core.App, postID string) error {
 
 // ---- Handlers ------------------------------------------------------------
 
-// requireWidgetPostApproved is the economy×premoderation seam gate for every
-// widget mutation: the widget's post must be readable by the caller under
-// premoderation rules. A pending post answers exactly like a missing post
-// to outsiders; its author and moderate_content holders keep their normal
-// rights (the author may still cancel their own pending widget).
-func requireWidgetPostApproved(txApp core.App, e *core.RequestEvent, postID string) error {
-	post, err := txApp.FindRecordById(postsCollectionName, postID)
-	if err != nil || post == nil || post.GetBool("is_draft") || !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
-		return notFoundError("post not found")
-	}
-	return nil
+// Use the caller's normal premoderation audience, including a pending
+// post's author. Check the parent topic and category in the same transaction.
+func economyPost(txApp core.App, e *core.RequestEvent, postID string) *core.Record {
+	post, _ := visiblePostSource(txApp, AccessFrom(e), viewerIDFromEvent(e), postID, "")
+	return post
 }
 
 // createWidgetOnPostHandler serves POST /api/aerun/posts/{id}/economy-widgets:
@@ -646,8 +640,8 @@ func createWidgetOnPostHandler(e *core.RequestEvent) error {
 		// (currency widgets economy+transfers; a raffle per pool leg),
 		// so a rewards-only raffle can be created with the economy off.
 		settings := loadEconomySettings(txApp)
-		post, err := txApp.FindRecordById(postsCollectionName, postID)
-		if err != nil || post == nil || post.GetBool("is_draft") || !postVisibleTo(post, viewerIDFromEvent(e), AccessFrom(e)) {
+		post := economyPost(txApp, e, postID)
+		if post == nil {
 			return 0, nil, notFoundError("post not found")
 		}
 		creatorID := e.Auth.Id
@@ -688,11 +682,8 @@ func cancelWidgetHandler(e *core.RequestEvent) error {
 		// releases holds — blocking it while a system is frozen would
 		// trap reserved funds until the toggle returns.
 		widget, err := txApp.FindRecordById(economyWidgetsCollection, widgetID)
-		if err != nil || widget == nil {
+		if err != nil || widget == nil || economyPost(txApp, e, widget.GetString("post_id")) == nil {
 			return 0, nil, notFoundError("widget not found")
-		}
-		if err := requireWidgetPostApproved(txApp, e, widget.GetString("post_id")); err != nil {
-			return 0, nil, err
 		}
 		acc := AccessFrom(e)
 		isStaff := auth.Has(acc.Permissions, auth.PermManageEconomy) || auth.Has(acc.Permissions, auth.PermEconomyGrant)
@@ -738,11 +729,8 @@ func respondWidgetHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 		widget, err := txApp.FindRecordById(economyWidgetsCollection, widgetID)
-		if err != nil || widget == nil {
+		if err != nil || widget == nil || economyPost(txApp, e, widget.GetString("post_id")) == nil {
 			return 0, nil, notFoundError("widget not found")
-		}
-		if err := requireWidgetPostApproved(txApp, e, widget.GetString("post_id")); err != nil {
-			return 0, nil, err
 		}
 		if widget.GetString("status") != economyLedgerStatusPending {
 			return 0, nil, conflictError("widget is no longer pending")
@@ -881,11 +869,8 @@ func donateHandler(e *core.RequestEvent) error {
 			return 0, nil, forbiddenError("transfers are disabled")
 		}
 		widget, err := txApp.FindRecordById(economyWidgetsCollection, widgetID)
-		if err != nil || widget == nil || widget.GetString("kind") != economyWidgetDonation {
+		if err != nil || widget == nil || widget.GetString("kind") != economyWidgetDonation || economyPost(txApp, e, widget.GetString("post_id")) == nil {
 			return 0, nil, notFoundError("donation widget not found")
-		}
-		if err := requireWidgetPostApproved(txApp, e, widget.GetString("post_id")); err != nil {
-			return 0, nil, err
 		}
 		if widget.GetString("status") != economyLedgerStatusPending {
 			return 0, nil, conflictError("this collection is closed")
@@ -1021,11 +1006,8 @@ func pullRaffleTicketHandler(e *core.RequestEvent) error {
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		settings := loadEconomySettings(txApp)
 		widget, err := txApp.FindRecordById(economyWidgetsCollection, widgetID)
-		if err != nil || widget == nil || widget.GetString("kind") != economyWidgetRaffle {
+		if err != nil || widget == nil || widget.GetString("kind") != economyWidgetRaffle || economyPost(txApp, e, widget.GetString("post_id")) == nil {
 			return 0, nil, notFoundError("raffle not found")
-		}
-		if err := requireWidgetPostApproved(txApp, e, widget.GetString("post_id")); err != nil {
-			return 0, nil, err
 		}
 		if widget.GetString("status") != economyLedgerStatusPending {
 			return 0, nil, conflictError("this raffle is closed")

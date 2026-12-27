@@ -7,19 +7,11 @@ package pocketbase
 // right, computed exactly as redactPostHides computes them (bypass holders
 // and the author see everything; everyone else loses the blocks their
 // post count / addressee does not unlock).
-//
-// Zero Leakage (the brief's hard invariant): when keywords were searched,
-// a candidate survives ONLY if at least one of its query terms is present
-// in what THIS viewer may see — the sanitized content or the topic title.
-// A match that exists solely inside an inaccessible hide block means the
-// post is dropped before counting: neither `items` nor `total` ever learn
-// it existed, and its hidden text never reaches a snippet. With no keyword
-// search (author-only browsing) there is no match to leak, so the post
-// survives and its snippet is built from sanitized text only.
 
 import (
-	"strings"
+	"database/sql"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
@@ -50,35 +42,67 @@ func sanitizeContentForViewer(app core.App, post *core.Record, acc AccessContext
 	return forum.RedactHides(post.GetString("content"), viewerID, post.GetString("author_id"), viewerPosts, canBypass)
 }
 
-// containsSearchTerm reports whether any query term occurs in text
-// (case-insensitive substring — the FTS prefix/phrase nuance is irrelevant
-// here: a term that only matched inside a removed hide block is absent
-// from the sanitized text by construction).
-func containsSearchTerm(text string, terms []string) bool {
-	if len(terms) == 0 {
-		return true
+// A raw MATCH can both add hits (AND) and remove them (NOT). Include
+// every hide-bearing candidate independently of its hidden words, then run
+// the exact same FTS5 expression and tokenizer over the visible projection.
+// Never use the shared index's rank, even for plain posts: its corpus
+// statistics include private text. The scratch index is request-local.
+func visibleSearchCandidates(app core.App, from string, params dbx.Params, match, order string, acc AccessContext, viewerID string) ([]searchCandidate, error) {
+	bypass, count := searchViewerHideParams(app, acc, viewerID)
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return nil, err
 	}
-	lower := strings.ToLower(text)
-	for _, term := range terms {
-		if strings.Contains(lower, strings.ToLower(term)) {
-			return true
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`CREATE VIRTUAL TABLE visible USING fts5(
+		post_id UNINDEXED, topic_id UNINDEXED, author_name UNINDEXED, created UNINDEXED,
+		title, content, tokenize='unicode61 remove_diacritics 2')`); err != nil {
+		return nil, err
+	}
+	insert, err := tx.Prepare("INSERT INTO visible VALUES (?,?,?,?,?,?)")
+	if err != nil {
+		return nil, err
+	}
+	defer insert.Close()
+
+	params["candidates"] = "(" + match + `) OR content : "hide"*`
+	rows, err := app.DB().NewQuery("SELECT p.id,p.topic_id,f.author_name,p.created,t.title,p.content,p.author_id " + from +
+		" AND " + searchFtsTable + " MATCH {:candidates}").Bind(params).Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, topic, author, created, title, content, uid string
+		if err := rows.Scan(&id, &topic, &author, &created, &title, &content, &uid); err != nil {
+			return nil, err
+		}
+		body := forum.RedactHides(content, viewerID, uid, count, bypass)
+		if _, err := insert.Exec(id, topic, author, created, title, body); err != nil {
+			return nil, err
 		}
 	}
-	return false
-}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
-// searchMatchesVisible is the Zero-Leakage gate for one candidate. With no
-// keyword terms the post always passes (author-only browse); with terms,
-// at least one must be visible in the sanitized body or the title.
-func searchMatchesVisible(app core.App, post *core.Record, topic *core.Record, p searchParams, terms []string, acc AccessContext, viewerID string) bool {
-	if len(terms) == 0 {
-		return true
+	result, err := tx.Query("SELECT post_id,topic_id,author_name,created,rank FROM visible WHERE visible MATCH ? "+order+" LIMIT ?", match, maxSearchCandidates)
+	if err != nil {
+		return nil, err
 	}
-	// Title matches are never inside a hide block (the title is a topic
-	// column, not post content), so a title hit is always safe to surface
-	// — subject to the topic-visibility filter the caller already ran.
-	if topic != nil && containsSearchTerm(topic.GetString("title"), terms) {
-		return true
+	defer result.Close()
+	var candidates []searchCandidate
+	for result.Next() {
+		var c searchCandidate
+		if err := result.Scan(&c.PostID, &c.TopicID, &c.AuthorName, &c.Created, &c.Rank); err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, c)
 	}
-	return containsSearchTerm(sanitizeContentForViewer(app, post, acc, viewerID), terms)
+	return candidates, result.Err()
 }

@@ -640,3 +640,45 @@ func TestUserSearchIsCapped(t *testing.T) {
 		t.Errorf("a one-character query must match nothing: %s", body)
 	}
 }
+
+func TestDeleteClearsPersonalProfile(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	for _, id := range []string{fixPlayerID, fixSpectatorID, fixPendingID} {
+		seedPrivateProfile(t, app, id)
+	}
+	for _, id := range []string{fixPlayerID, fixPendingID} {
+		code, p := doJSON(t, ts.URL, "GET", "/api/aerun/users/"+id, tokens["pending"], "", "")
+		if code != 200 || p["bio"] == nil || p["bio"] == "" {
+			t.Fatalf("pending reading %s: %d %v", id, code, p)
+		}
+	}
+	for i, id := range []string{fixPlayerID, fixSpectatorID} {
+		path, body := id, `{}`
+		if i == 1 {
+			path, body = "bulk", `{"ids":["`+id+`"]}`
+		}
+		before, _ := app.FindRecordById(usersCollectionName, id)
+		code, p := doJSON(t, ts.URL, "DELETE", "/api/aerun/admin/users/"+path, tokens["root"], "clear-personal-"+id, body)
+		if code != 200 {
+			t.Fatalf("%d %v", code, p)
+		}
+		after, _ := app.FindRecordById(usersCollectionName, id)
+		if !isUserDeleted(after) {
+			t.Fatal("not deleted")
+		}
+		for _, key := range []string{"bio", "location", "birthday", "occupation", "interests", "contacts"} {
+			if before.GetString(key) == "" || after.GetString(key) != "" {
+				t.Errorf("%s %s: %q -> %q", path, key, before.GetString(key), after.GetString(key))
+			}
+		}
+		for _, key := range []string{"role", "last_seen", "posts_count", "topics_count", "reputation"} {
+			if after.GetString(key) != before.GetString(key) {
+				t.Errorf("changed %s", key)
+			}
+		}
+	}
+}

@@ -621,48 +621,7 @@ func TestPushTestEndpointReportsDeadSubscription(t *testing.T) {
 	tokens := seedIdentityFixtures(t, app)
 	enablePushInSettings(t, app)
 
-	// Real VAPID keys, so the send gets past signing to the push service.
-	privateKey, publicKey, err := webpush.GenerateVAPIDKeys()
-	if err != nil {
-		t.Fatalf("failed to generate VAPID keys: %v", err)
-	}
-	settings, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
-	if err != nil || settings == nil {
-		t.Fatalf("forum settings row missing: %v", err)
-	}
-	settings.Set("vapid_public_key", publicKey)
-	settings.Set("vapid_private_key", privateKey)
-	if err := app.Save(settings); err != nil {
-		t.Fatalf("failed to store VAPID keys: %v", err)
-	}
-
-	mockPushService(t, func(*http.Request) int { return http.StatusGone })
-
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("failed to generate subscription keys: %v", err)
-	}
-	p256dh := base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), priv.PublicKey.X, priv.PublicKey.Y))
-	authBytes := make([]byte, 16)
-	if _, err := rand.Read(authBytes); err != nil {
-		t.Fatalf("failed to generate auth secret: %v", err)
-	}
-	auth := base64.RawURLEncoding.EncodeToString(authBytes)
-
-	col, err := app.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
-	if err != nil {
-		t.Fatalf("push_subscriptions collection missing: %v", err)
-	}
-	sub := core.NewRecord(col)
-	sub.Set("user_id", fixPlayerID)
-	sub.Set("endpoint", "https://fcm.googleapis.com/fcm/send/dead")
-	sub.Set("p256dh", p256dh)
-	sub.Set("auth_key", auth)
-	sub.Set("user_agent", "test")
-	if err := app.Save(sub); err != nil {
-		t.Fatalf("failed to seed a subscription: %v", err)
-	}
-	subID := sub.Id
+	subID := seedPushDelivery(t, app, func(*http.Request) int { return http.StatusGone })
 
 	ts := newTestServer(t, app)
 	defer ts.Close()
@@ -774,5 +733,161 @@ func TestPushBodyFitsAutopushLimit(t *testing.T) {
 	sub.Set("endpoint", "https://example.org/legacy")
 	if err := sendPushToSubscription(app, sub, "test", "test", "/", 0); err == nil || gotSize != 0 {
 		t.Error("stored endpoint must be checked before delivery")
+	}
+}
+
+func seedPushDelivery(t *testing.T, app *tests.TestApp, transport pushTestTransport) string {
+	t.Helper()
+	// Real VAPID keys, so the send gets past signing to the push service.
+	privateKey, publicKey, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatalf("failed to generate VAPID keys: %v", err)
+	}
+	settings, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)
+	if err != nil || settings == nil {
+		t.Fatalf("forum settings row missing: %v", err)
+	}
+	settings.Set("vapid_public_key", publicKey)
+	settings.Set("vapid_private_key", privateKey)
+	if err := app.Save(settings); err != nil {
+		t.Fatalf("failed to store VAPID keys: %v", err)
+	}
+
+	mockPushService(t, transport)
+
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate subscription keys: %v", err)
+	}
+	p256dh := base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), priv.PublicKey.X, priv.PublicKey.Y))
+	authBytes := make([]byte, 16)
+	if _, err := rand.Read(authBytes); err != nil {
+		t.Fatalf("failed to generate auth secret: %v", err)
+	}
+	auth := base64.RawURLEncoding.EncodeToString(authBytes)
+
+	col, err := app.FindCollectionByNameOrId(pushSubscriptionsCollectionName)
+	if err != nil {
+		t.Fatalf("push_subscriptions collection missing: %v", err)
+	}
+	sub := core.NewRecord(col)
+	sub.Set("user_id", fixPlayerID)
+	sub.Set("endpoint", "https://fcm.googleapis.com/fcm/send/dead")
+	sub.Set("p256dh", p256dh)
+	sub.Set("auth_key", auth)
+	sub.Set("user_agent", "test")
+	if err := app.Save(sub); err != nil {
+		t.Fatalf("failed to seed a subscription: %v", err)
+	}
+	return sub.Id
+}
+
+func TestNotificationSourceRechecked(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+	sent := 0
+	seedPushDelivery(t, app, func(*http.Request) int { sent++; return http.StatusCreated })
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	notice := func(kind string, p map[string]any) *core.Record {
+		r, err := createNotification(app, fixPlayerID, fixRootID, kind, "notice", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	profile := notice("reputation_change", map[string]any{"voter_id": fixRootID})
+	topic, post := seedTopicAndPost(t, app, fixRootID)
+	source := map[string]any{"topic_id": topic, "post_id": post}
+	var rows []*core.Record
+	for _, kind := range []string{"topic_reply", "post_quoted", "post_mentioned", "post_hide_addressed", "post_reaction", "reputation_change"} {
+		n := notice(kind, source)
+		if n == nil {
+			t.Fatalf("missing %s", kind)
+		}
+		rows = append(rows, n)
+	}
+	push := func(n *core.Record) {
+		ev, err := app.FindFirstRecordByData(outboxEventsCollectionName, "dedupe_key", "push:notification:"+n.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := processPushEvent(app, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(path string) map[string]any {
+		code, p := doJSON(t, ts.URL, "GET", "/api/aerun/me/"+path, tokens["player"], "", "")
+		if code != 200 {
+			t.Fatalf("%s %d %v", path, code, p)
+		}
+		return p
+	}
+	check := func(count int) {
+		if got := get("unread-counts")["unread_notifications"]; got != float64(count) {
+			t.Errorf("unread %v want %d", got, count)
+		}
+		p := get("notifications?limit=1&unread=true")
+		items := p["items"].([]any)
+		if len(items) != min(1, count) || p["has_more"] != (count > 1) || (count == 1 && (items[0].(map[string]any)["id"] != profile.Id || p["next_cursor"] != "")) {
+			t.Errorf("page for %d: %v", count, p)
+		}
+	}
+	check(7)
+	push(rows[0])
+	if sent != 1 {
+		t.Fatalf("positive push: %d", sent)
+	}
+	opener, _ := app.FindRecordById(postsCollectionName, post)
+	opener.Set("moderation_state", moderationPending)
+	if err := app.Save(opener); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	opener.Set("moderation_state", moderationApproved)
+	if err := app.Save(opener); err != nil {
+		t.Fatal(err)
+	}
+	cat, _ := app.FindRecordById(categoriesCollectionName, getGeneralCategoryID(t, app))
+	cat.Set("allowed_roles", []string{"root"})
+	if err := app.Save(cat); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	for _, n := range rows {
+		push(n)
+	}
+	if sent != 1 {
+		t.Errorf("push after revocation: %d", sent)
+	}
+	push(profile)
+	if sent != 2 {
+		t.Errorf("topicless push: %d", sent)
+	}
+	for _, action := range []string{"read", "archive"} {
+		code, _ := doJSON(t, ts.URL, "PATCH", "/api/aerun/me/notifications/"+rows[0].Id+"/"+action, tokens["player"], "", "")
+		if code != 404 {
+			t.Errorf("%s returned %d", action, code)
+		}
+	}
+	if n := notice("topic_reply", source); n != nil {
+		t.Errorf("created after revocation: %s", n.Id)
+	}
+	if n := notice("post_quoted", nil); n != nil {
+		t.Error("unverifiable quote")
+	}
+	user, _ := app.FindRecordById(usersCollectionName, fixPlayerID)
+	user.Set("status", "banned")
+	if err := app.Save(user); err != nil {
+		t.Fatal(err)
+	}
+	push(profile)
+	if sent != 2 {
+		t.Errorf("push after ban: %d", sent)
+	}
+	if n := notice("role_change", nil); n != nil {
+		t.Error("notified banned recipient")
 	}
 }

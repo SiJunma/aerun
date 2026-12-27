@@ -271,8 +271,8 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 		if _, err := requireRewardsEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
-		post, err := txApp.FindRecordById(postsCollectionName, postID)
-		if err != nil || post == nil || post.GetBool("is_draft") {
+		post := economyPost(txApp, e, postID)
+		if post == nil {
 			return 0, nil, notFoundError("post not found")
 		}
 		recipientID := post.GetString("author_id")

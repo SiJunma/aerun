@@ -291,6 +291,7 @@ func applyLedgerLeg(txApp core.App, leg ledgerLeg) (*core.Record, error) {
 		return nil, internalError("economy_ledger collection unavailable", err)
 	}
 	row := core.NewRecord(col)
+	row.Set("owner_id", leg.WalletID)
 	row.Set("type", leg.Type)
 	row.Set("status", leg.Status)
 	row.Set("currency_id", economy.CurrencyIDMain)
@@ -893,8 +894,8 @@ func postManualGrantHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 		_ = settings
-		post, err := txApp.FindRecordById(postsCollectionName, postID)
-		if err != nil || post == nil || post.GetBool("is_draft") {
+		post := economyPost(txApp, e, postID)
+		if post == nil {
 			return 0, nil, notFoundError("post not found")
 		}
 		recipientID := post.GetString("author_id")
@@ -1061,16 +1062,13 @@ func adminReverseLedgerHandler(e *core.RequestEvent) error {
 			return 0, nil, conflictError("this ledger row has already been reversed")
 		}
 		// The wallet that was credited is debited back (and vice versa).
-		walletID := original.GetString("recipient_id")
-		if walletID == "" {
-			walletID = original.GetString("sender_id")
-		}
+		walletID := original.GetString("owner_id")
 		amount := -original.GetInt("amount")
 		leg := ledgerLeg{
 			Type:           "reversal",
 			InitiatorID:    e.Auth.Id,
 			SenderID:       e.Auth.Id,
-			RecipientID:    original.GetString("recipient_id"),
+			RecipientID:    walletID,
 			WalletID:       walletID,
 			Amount:         amount,
 			CountsAsEarned: false,
@@ -1433,20 +1431,12 @@ func myEconomyHistoryHandler(e *core.RequestEvent) error {
 	if page < 1 {
 		page = 1
 	}
-	where := []dbx.Expression{
-		dbx.Or(
-			dbx.HashExp{"recipient_id": e.Auth.Id},
-			dbx.HashExp{"sender_id": e.Auth.Id},
-		),
-	}
-	total, err := e.App.CountRecords(economyLedgerCollection, where...)
+	where := dbx.HashExp{"owner_id": e.Auth.Id}
+	total, err := e.App.CountRecords(economyLedgerCollection, where)
 	if err != nil {
 		return internalError("failed to count economy history", err)
 	}
-	listQuery := e.App.RecordQuery(economyLedgerCollection)
-	for _, expr := range where {
-		listQuery.AndWhere(expr)
-	}
+	listQuery := e.App.RecordQuery(economyLedgerCollection).AndWhere(where)
 	listQuery.OrderBy("created DESC", "id DESC").
 		Limit(int64(limit)).
 		Offset(int64((page - 1) * limit))

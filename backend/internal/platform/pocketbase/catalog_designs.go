@@ -3,6 +3,7 @@ package pocketbase
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -99,6 +100,25 @@ func isAssignedTo(r *core.Record, actorID string) bool {
 	return false
 }
 
+// Drop only this account, keeping the order of the other designers.
+// Called inside the same transaction as the ban.
+func revokeDesignAssignments(app core.App, userID string) error {
+	cards, err := app.FindAllRecords(designsCollectionName)
+	if err != nil {
+		return internalError("failed to load design assignments", err)
+	}
+	for _, card := range cards {
+		ids := assignedUserIDs(card)
+		if i := slices.Index(ids, userID); i >= 0 {
+			card.Set("assigned_user_ids", slices.Delete(ids, i, i+1))
+			if err := app.Save(card); err != nil {
+				return internalError("failed to revoke design assignment", err)
+			}
+		}
+	}
+	return nil
+}
+
 // hasAssignedDesigns reports whether any card lists the account. It
 // rides the caller's own /me payload so the navbar can offer the
 // designer hub (/themes) exactly to the accounts that have cards
@@ -146,10 +166,13 @@ func designRecordPayloadForActor(r *core.Record, actorID string, canManage bool)
 }
 
 // canMutateCustomDesign reports whether the caller may mutate this custom
-// card: a manage_designs holder always; otherwise an account on the
+// card: outside a ban, a manage_designs holder always; otherwise an account on the
 // card's assigned-user list, and only on that card.
 func canMutateCustomDesign(e *core.RequestEvent, rec *core.Record) bool {
 	acc := AccessFrom(e)
+	if acc.Status == auth.StatusBanned {
+		return false
+	}
 	if auth.Has(acc.Permissions, auth.PermManageDesigns) {
 		return true
 	}
@@ -599,14 +622,28 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		applyCardImageClears(rec, form)
 		rec.Set("updated_at", now)
 
+		// Record which executable fields actually changed, never their bodies.
+		original := rec.Original()
+		var codeFields []string
+		for _, key := range []string{"js", "header_html", "custom_footer_html"} {
+			if rec.GetString(key) != original.GetString(key) {
+				codeFields = append(codeFields, key)
+			}
+		}
 		if err := txApp.Save(rec); err != nil {
 			return 0, nil, internalError("failed to update design", err)
 		}
 
-		_ = recordAuditLog(txApp, "design_updated", e.Auth.Id, map[string]any{
-			"target_id": rec.Id,
-			"name":      rec.GetString("name"),
-		})
+		if err := recordAuditLog(txApp, "design_updated", e.Auth.Id, map[string]any{
+			"target_id":         rec.Id,
+			"name":              rec.GetString("name"),
+			"assigned_designer": isAssignedTo(rec, e.Auth.Id),
+			"code_fields":       strings.Join(codeFields, ", "),
+			"is_active":         rec.GetBool("is_active"),
+			"show_in_list":      rec.GetBool("show_in_list"),
+		}); err != nil {
+			return 0, nil, err
+		}
 
 		return http.StatusOK, actorDesignPayload(e, rec), nil
 	})

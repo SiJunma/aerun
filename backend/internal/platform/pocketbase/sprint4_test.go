@@ -734,8 +734,10 @@ func TestSprint4DoDHiddenCategoryLeakPrevention(t *testing.T) {
 			// If item represents the vote on secret post
 			isAllowed := item["is_allowed"].(bool)
 			if !isAllowed {
-				// Must be stripped/masked!
-				if item["post_id"] != nil {
+				if item["voter_id"] != fixRootID || item["comment"] != "Staff commendation" || item["value"] != float64(1) {
+					t.Fatalf("lost vote details: %v", item)
+				}
+				if item["topic_id"] != nil || item["post_id"] != nil {
 					t.Fatalf("LEAK DETECTED: post_id of secret post leaked: %v", item["post_id"])
 				}
 				if title, _ := item["topic_title"].(string); title != "" {
@@ -1095,5 +1097,122 @@ func TestSprint4ConcurrentVotesAndSubscriptionsDoD(t *testing.T) {
 	subs, err := app.FindAllRecords(topicSubscriptionsCollectionName, nil)
 	if err != nil || len(subs) != 1 {
 		t.Fatalf("expected exactly 1 subscription in database, got %d", len(subs))
+	}
+}
+
+func TestReputationSourcePrivacy(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	target, _ := seedTargetUser(t, app)
+	topic, opener := seedTopicAndPost(t, app, target)
+	if _, err := app.DB().NewQuery("UPDATE posts SET created='2020-01-01 00:00:00.000Z' WHERE id={:id}").Bind(dbx.Params{"id": opener}).Execute(); err != nil {
+		t.Fatal(err)
+	}
+	hidden := seedSearchPost(t, app, topic, target, "private reply", moderationPending, false)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	for _, id := range []string{hidden, opener, ""} {
+		tid := topic
+		if id == "" {
+			tid = ""
+		}
+		castPostVote(t, app, fixPlayerID, target, id, tid, 1)
+	}
+	votes, err := app.FindAllRecords(reputationVotesCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seek string
+	for _, vote := range votes {
+		vote.Set("comment", "Thanks")
+		if vote.GetString("post_id") == hidden {
+			seek = vote.Id
+		}
+		if err := app.Save(vote); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(path, who string) map[string]any {
+		code, p := doJSON(t, ts.URL, "GET", "/api/aerun/"+path, tokens[who], "", "")
+		if code != 200 {
+			t.Fatalf("%s %d %v", path, code, p)
+		}
+		return p
+	}
+	history := "users/" + target + "/reputation"
+	p := get(history, "spectator")
+	if p["total"] != float64(3) || len(p["items"].([]any)) != 3 || get("users/"+target, "spectator")["reputation"] != float64(3) {
+		t.Fatalf("totals: %v", p)
+	}
+	for _, raw := range p["items"].([]any) {
+		row := raw.(map[string]any)
+		if row["comment"] != "Thanks" || row["voter_id"] != fixPlayerID {
+			t.Errorf("vote identity: %v", row)
+		}
+		if row["id"] != seek && row["is_allowed"] != true {
+			t.Errorf("visible/profile vote: %v", row)
+		}
+	}
+	p = get(history+"?limit=1&seek="+seek, "spectator")
+	row := p["items"].([]any)[0].(map[string]any)
+	if row["id"] != seek || row["is_allowed"] != false || row["topic_title"] != "" || row["topic_id"] != nil || row["post_id"] != nil || row["post_number"] != nil {
+		t.Errorf("hidden reply: %v", row)
+	}
+	if code, _ := doJSON(t, ts.URL, "GET", "/api/aerun/posts/"+hidden+"/voters", tokens["player"], "", ""); code != 404 {
+		t.Errorf("hidden voters: %d", code)
+	}
+	for _, path := range []string{"me/votes", "me/votes?topic_id=" + topic} {
+		items := get(path, "player")["items"].([]any)
+		if path == "me/votes" && len(items) != 3 || path != "me/votes" && len(items) != 1 {
+			t.Errorf("unexpected own vote selection: %v", items)
+		}
+		for _, raw := range items {
+			r := raw.(map[string]any)
+			if r["id"] == seek && (r["post_id"] != nil || r["topic_id"] != nil || r["comment"] != "Thanks" || path != "me/votes") {
+				t.Errorf("own vote %s: %v", path, r)
+			}
+		}
+	}
+	// A guest post has no profile settings. Its visible voters still exist.
+	guest := postInTopic(t, app, topic, "", "guest post")
+	setGuestAuthorRef(guest, "Visitor")
+	if err := app.Save(guest); err != nil {
+		t.Fatal(err)
+	}
+	col, _ := app.FindCollectionByNameOrId(reputationVotesCollectionName)
+	vote := core.NewRecord(col)
+	vote.Set("voter_id", fixPlayerID)
+	vote.Set("post_id", guest.Id)
+	vote.Set("topic_id", topic)
+	vote.Set("target_id", "guest0000000001")
+	vote.Set("value", 1)
+	if err := app.Save(vote); err != nil {
+		t.Fatal(err)
+	}
+	if got := get("posts/"+guest.Id+"/voters", "spectator")["voters"].([]any); len(got) != 1 {
+		t.Errorf("guest post voters: %v", got)
+	}
+	u, _ := app.FindRecordById(usersCollectionName, target)
+	for _, show := range []bool{true, false} {
+		u.Set("settings", map[string]any{"rep_show_comments": false, "rep_show_history": show})
+		if err := app.Save(u); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{history, "posts/" + opener + "/voters"} {
+			key := "items"
+			if path != history {
+				key = "voters"
+			}
+			items := get(path, "spectator")[key].([]any)
+			if !show && len(items) != 0 {
+				t.Errorf("private history %s: %v", path, items)
+			}
+			for _, raw := range items {
+				if raw.(map[string]any)["comment"] != "" {
+					t.Errorf("private comment: %v", raw)
+				}
+			}
+		}
 	}
 }

@@ -525,6 +525,21 @@ func processPushEvent(app core.App, rec *core.Record) error {
 		return err
 	}
 
+	reader := newNotificationReader(app, recipientID)
+	if reader.id == "" {
+		return nil
+	}
+	if rec.GetString("event_type") == "push:notification" {
+		id, ok := strings.CutPrefix(rec.GetString("dedupe_key"), "push:notification:")
+		if !ok || id == "" {
+			return nil
+		}
+		n, err := app.FindRecordById(notificationsCollectionName, id)
+		if err != nil || !reader.visible(n) {
+			return nil
+		}
+	}
+
 	// Load all active subscriptions for the recipient.
 	subscriptions, err := app.FindRecordsByFilter(
 		pushSubscriptionsCollectionName,
@@ -540,11 +555,6 @@ func processPushEvent(app core.App, rec *core.Record) error {
 	if len(subscriptions) == 0 {
 		// No subscriptions — nothing to deliver, mark as done.
 		return nil
-	}
-
-	// Best-effort: badge count could be derived from unread counts here.
-	if _, err := app.FindRecordById(usersCollectionName, recipientID); err != nil {
-		app.Logger().Debug("push event recipient not found", "recipient_id", recipientID)
 	}
 
 	var lastErr error

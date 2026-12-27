@@ -123,3 +123,11 @@ func verifyDeletedUserSchema(app core.App) error {
 	}
 	return nil
 }
+
+func markAccountDeleted(user *core.Record) {
+	user.Set(userIsDeletedField, true)
+	user.Set("status", string(auth.StatusDeleted))
+	for _, key := range []string{"bio", "location", "birthday", "occupation", "interests", "contacts"} {
+		user.Set(key, "")
+	}
+}

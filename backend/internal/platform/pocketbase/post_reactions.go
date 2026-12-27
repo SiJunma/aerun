@@ -840,6 +840,15 @@ func maybeNotifyPostReaction(txApp core.App, post, topic, actor *core.Record, it
 		return
 	}
 
+	// A grouped update bypasses createNotification. Check before it can
+	// consume the dedupe key or make an old notification unread again.
+	reader := newNotificationReader(txApp, authorID)
+	if reader.id == "" {
+		return
+	}
+	if visible, _ := visiblePostSource(txApp, reader.acc, authorID, post.Id, topic.Id); visible == nil {
+		return
+	}
 	reactionKey := itemRec.GetString("key")
 	dedupeID := security.RandomString(15)
 	res, err := txApp.DB().NewQuery(

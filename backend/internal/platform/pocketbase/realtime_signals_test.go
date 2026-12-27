@@ -197,6 +197,8 @@ func TestRealtimeSignalIsDeliveredToItsRecipient(t *testing.T) {
 	defer app.Cleanup()
 
 	seedIdentityFixtures(t, app)
+	topicID, postID := seedTopicAndPost(t, app, fixModeratorID)
+	source := map[string]any{"topic_id": topicID, "post_id": postID}
 	// The server is not optional here. Building the PocketBase router is what
 	// BINDS the broadcast hooks — without it the record is written and nothing
 	// ever looks at the broker, so this test would fail for a reason that has
@@ -210,7 +212,7 @@ func TestRealtimeSignalIsDeliveredToItsRecipient(t *testing.T) {
 	// The real write path, not a hand-built row: createNotification is the one
 	// place a notification is born, so testing it is what proves the signal is
 	// published in production rather than only when something calls the helper.
-	if _, err := createNotification(app, fixPlayerID, fixModeratorID, "topic_reply", "New reply", nil); err != nil {
+	if _, err := createNotification(app, fixPlayerID, fixModeratorID, "topic_reply", "New reply", source); err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
 
@@ -243,6 +245,8 @@ func TestRealtimeSignalIsNotDeliveredToAStranger(t *testing.T) {
 	defer app.Cleanup()
 
 	seedIdentityFixtures(t, app)
+	topicID, postID := seedTopicAndPost(t, app, fixModeratorID)
+	source := map[string]any{"topic_id": topicID, "post_id": postID}
 	// The server binds the broadcast hooks; see the delivery test for why that
 	// is not incidental.
 	ts := newTestServer(t, app)
@@ -251,14 +255,14 @@ func TestRealtimeSignalIsNotDeliveredToAStranger(t *testing.T) {
 	// The moderator is subscribed; the FIRST notification is for the PLAYER.
 	client := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
 
-	if _, err := createNotification(app, fixPlayerID, fixModeratorID, "topic_reply", "Player only", nil); err != nil {
+	if _, err := createNotification(app, fixPlayerID, fixModeratorID, "topic_reply", "Player only", source); err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
 	// The moderator is written to too, so the negative claim has to be about the
 	// PLAYER's signal specifically rather than "nothing at all arrived" —
 	// otherwise this test would pass for the wrong reason the moment a moderator
 	// ever receives one of their own.
-	if _, err := createNotification(app, fixModeratorID, fixPlayerID, "topic_reply", "Moderator's own", nil); err != nil {
+	if _, err := createNotification(app, fixModeratorID, fixPlayerID, "topic_reply", "Moderator's own", source); err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
 

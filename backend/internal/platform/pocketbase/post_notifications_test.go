@@ -179,12 +179,12 @@ func TestTopicSubscribersAreNotifiedOfAReply(t *testing.T) {
 	}
 	sub := core.NewRecord(subCol)
 	sub.Set("topic_id", topicID)
-	sub.Set("user_id", fixBannedID)
+	sub.Set("user_id", fixSpectatorID)
 	if err := app.Save(sub); err != nil {
 		t.Fatal(err)
 	}
 
-	// fixModeratorID replies to the SAME topic fixBannedID follows.
+	// fixModeratorID replies to the SAME topic fixSpectatorID follows.
 	reply := postInTopic(t, app, topicID, fixModeratorID, "мой ответ")
 
 	if err := app.RunInTransaction(func(txApp core.App) error {
@@ -194,7 +194,7 @@ func TestTopicSubscribersAreNotifiedOfAReply(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n := notificationCount(t, app, fixBannedID); n != 1 {
+	if n := notificationCount(t, app, fixSpectatorID); n != 1 {
 		t.Errorf("the subscriber received %d notifications for the reply, want 1", n)
 	}
 	if n := notificationCount(t, app, fixPlayerID); n != 0 {
@@ -392,7 +392,7 @@ func TestGuestReplyNotifiesSubscribers(t *testing.T) {
 	}
 	sub := core.NewRecord(subCol)
 	sub.Set("topic_id", topicID)
-	sub.Set("user_id", fixBannedID)
+	sub.Set("user_id", fixSpectatorID)
 	if err := app.Save(sub); err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +418,7 @@ func TestGuestReplyNotifiesSubscribers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n := notificationCount(t, app, fixBannedID); n != 1 {
+	if n := notificationCount(t, app, fixSpectatorID); n != 1 {
 		t.Errorf("subscriber received %d notifications for guest reply, want 1", n)
 	}
 }
@@ -449,5 +449,63 @@ func TestQuoteRegexMatchesVariants(t *testing.T) {
 				t.Errorf("quotePostIDs(%q)[%d] = %q, want %q", tc.input, i, got[i], tc.want[i])
 			}
 		}
+	}
+}
+
+func TestNotificationAudienceAtCreation(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	enablePushInSettings(t, app)
+	gone, _ := app.FindRecordById(usersCollectionName, fixSpectatorID)
+	gone.Set(userIsDeletedField, true)
+	if err := app.Save(gone); err != nil {
+		t.Fatal(err)
+	}
+	quoted, topicID := seedNotificationPost(t, app, fixPlayerID, "quoted")
+	subscribeUserToTopic(t, app, fixPlayerID, topicID)
+	subscribeUserToTopic(t, app, fixBannedID, topicID)
+	reply := postInTopic(t, app, topicID, fixRootID, `@All [b]PlayerOne[/b] [quote="#p`+quoted.Id+`,t`+fixPlayerID+`,PlayerOne"]text[/quote] [hide=@`+fixPlayerID+`]hello[/hide]`)
+	topic, _ := app.FindRecordById(topicsCollectionName, topicID)
+	actor, _ := app.FindRecordById(usersCollectionName, fixRootID)
+	react := func(key string) {
+		item := loadReactionItemsByKeys(app, []string{key})[key]
+		if item == nil {
+			t.Fatal("reaction missing")
+		}
+		maybeNotifyPostReaction(app, quoted, topic, actor, item)
+	}
+	fire := func() {
+		dispatchPostNotifications(app, fixRootID, reply, "secret")
+		notifyReputationChange(app, fixPlayerID, fixRootID, 1, 1, "nice", quoted.Id, topicID, "secret", "Root")
+	}
+	fire()
+	react("u_1f525")
+	for _, id := range []string{fixBannedID, fixSpectatorID} {
+		if notificationCount(t, app, id) != 0 {
+			t.Errorf("broadcast to %s", id)
+		}
+	}
+	for _, kind := range []string{"post_quoted", "post_mentioned", "post_hide_addressed", "topic_reply", "reputation_change", "post_reaction"} {
+		if n := notificationsFor(t, app, fixPlayerID, kind); n != 1 {
+			t.Fatalf("%s: %d", kind, n)
+		}
+	}
+	cat, _ := app.FindRecordById(categoriesCollectionName, topic.GetString("category_id"))
+	cat.Set("allowed_roles", []string{"root"})
+	if err := app.Save(cat); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := app.CountRecords(outboxEventsCollectionName, dbx.HashExp{"event_type": "push:notification"})
+	fire()
+	react("u_2764")
+	if got := notificationCount(t, app, fixPlayerID); got != 6 {
+		t.Errorf("after revocation: %d", got)
+	}
+	if got := postReactionNotificationPayloads(t, app, fixPlayerID); len(got) != 1 || len(got[0]["reactions"].([]any)) != 1 {
+		t.Errorf("inaccessible reaction group: %v", got)
+	}
+	if after, _ := app.CountRecords(outboxEventsCollectionName, dbx.HashExp{"event_type": "push:notification"}); after != before {
+		t.Errorf("push rows %d -> %d", before, after)
 	}
 }

@@ -123,10 +123,9 @@ func quoteFtsString(s string) string {
 // emitSearchMatch renders the token stream as an FTS5 MATCH expression with
 // explicit operators between every operand, so SQLite's implicit-AND
 // default never has to guess. Leading/trailing/dangling operators are
-// dropped (a query of pure operators yields ""). Column scoping follows
-// the plan: content-only and title-only wrap the whole expression in
-// FTS5's column-filter syntax, which binds tighter than the boolean
-// operators, exactly as intended.
+// dropped (a query of pure operators yields "").
+// A column filter binds to just the next phrase unless the entire
+// expression is parenthesized. Author search has its own parameter.
 func emitSearchMatch(tokens []searchToken, inScope string) string {
 	var parts []string
 	pendingOp := ""
@@ -171,11 +170,11 @@ func emitSearchMatch(tokens []searchToken, inScope string) string {
 	expr := strings.Join(parts, " ")
 	switch inScope {
 	case "content":
-		return "{content} : " + expr
+		return "{content} : (" + expr + ")"
 	case "title":
-		return "{title} : " + expr
+		return "{title} : (" + expr + ")"
 	default:
-		return expr
+		return "{title content} : (" + expr + ")"
 	}
 }
 
