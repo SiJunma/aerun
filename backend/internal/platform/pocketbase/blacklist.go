@@ -48,10 +48,10 @@ func blacklistEnabled(app core.App) bool {
 // topics collapse to a stub inside their category, the hidden-
 // categories footer line shows on the index.
 type blacklistPrefs struct {
-	BlockDMs                bool   `json:"block_dms"`
-	MuteNotifications       bool   `json:"mute_notifications"`
-	HiddenTopicsInCategory  string `json:"hidden_topics_in_category"` // "stub" | "exclude"
-	HiddenCategoriesFooter  bool   `json:"hidden_categories_footer"`
+	BlockDMs               bool   `json:"block_dms"`
+	MuteNotifications      bool   `json:"mute_notifications"`
+	HiddenTopicsInCategory string `json:"hidden_topics_in_category"` // "stub" | "exclude"
+	HiddenCategoriesFooter bool   `json:"hidden_categories_footer"`
 }
 
 func defaultBlacklistPrefs() blacklistPrefs {

@@ -2,8 +2,8 @@ package pocketbase
 
 import (
 	"fmt"
-	"sort"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -219,7 +219,7 @@ func adminAnalyticsDashboardHandler(e *core.RequestEvent) error {
 	}
 	var stamps []visitStamp
 	_ = e.App.DB().NewQuery(
-		"SELECT occurred_at, is_bot, COALESCE(user_id, '') AS user_id, COALESCE(guest_id, '') AS guest_id FROM visits "+
+		"SELECT occurred_at, is_bot, COALESCE(user_id, '') AS user_id, COALESCE(guest_id, '') AS guest_id FROM visits " +
 			"WHERE occurred_at >= {:start} AND occurred_at <= {:end}",
 	).Bind(dbx.Params{"start": curStart, "end": curEnd}).All(&stamps)
 
