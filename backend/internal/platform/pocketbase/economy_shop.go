@@ -124,11 +124,15 @@ func categoryPayload(row *core.Record) map[string]any {
 	}
 }
 
-func orderPayload(row *core.Record) map[string]any {
+func orderPayload(row *core.Record, viewerID string) map[string]any {
+	var buyer any = row.GetString("buyer_id")
+	if row.GetBool("anonymous") && row.GetString("buyer_id") != viewerID {
+		buyer = nil
+	}
 	return map[string]any{
 		"id":           row.Id,
 		"good_id":      row.GetString("good_id"),
-		"buyer_id":     row.GetString("buyer_id"),
+		"buyer_id":     buyer,
 		"recipient_id": row.GetString("recipient_id"),
 		"anonymous":    row.GetBool("anonymous"),
 		"gift_message": row.GetString("gift_message"),
@@ -660,7 +664,7 @@ func buyGoodHandler(e *core.RequestEvent) error {
 				map[string]any{"order_id": order.Id, "good_id": good.Id, "message": strings.TrimSpace(form.GiftMessage), "anonymous": form.Anonymous})
 		}
 		return http.StatusCreated, map[string]any{
-			"order":      orderPayload(order),
+			"order":      orderPayload(order, e.Auth.Id),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -735,7 +739,7 @@ func sellBackGoodHandler(e *core.RequestEvent) error {
 			_ = txApp.Save(good)
 		}
 		return http.StatusOK, map[string]any{
-			"order":      orderPayload(order),
+			"order":      orderPayload(order, e.Auth.Id),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -824,7 +828,7 @@ func refundOrderHandler(e *core.RequestEvent) error {
 			_ = txApp.Save(good)
 		}
 		return http.StatusOK, map[string]any{
-			"order":      orderPayload(order),
+			"order":      orderPayload(order, e.Auth.Id),
 			"request_id": requestIDFrom(e),
 		}, nil
 	})
@@ -1116,11 +1120,7 @@ func myOrdersHandler(e *core.RequestEvent) error {
 	}
 	items := make([]map[string]any, len(rows))
 	for i, row := range rows {
-		payload := orderPayload(row)
-		if row.GetString("recipient_id") != e.Auth.Id && row.GetBool("anonymous") {
-			payload["buyer_id"] = nil
-		}
-		items[i] = payload
+		items[i] = orderPayload(row, e.Auth.Id)
 	}
 	return e.JSON(http.StatusOK, map[string]any{"items": items, "enabled": true, "request_id": requestIDFrom(e)})
 }

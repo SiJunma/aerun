@@ -24,8 +24,8 @@ import (
 // The rule, in priority order:
 //
 //   - banned (and deleted) accounts are never admitted, in either mode;
-//   - maintenance closes the forum to every signed-in account without
-//     ADMIN_ACCESS, regardless of the whitelist — admins always pass.
+//   - maintenance closes the forum to every signed-in account except
+//     admin and root, regardless of the whitelist.
 //     A GUEST is the one exception the owner ruled in 2026-12-10:
 //     maintenance without the white wall leaves the PUBLIC part of the
 //     forum readable by guests (spectating a maintenance forum is the
@@ -55,7 +55,7 @@ func isAdmitted(acc AccessContext, settings forumSettings) bool {
 		return false
 	}
 	if settings.MaintenanceMode {
-		return auth.Has(acc.Permissions, auth.PermAdminAccess)
+		return acc.Role == auth.RoleAdmin || acc.Role == auth.RoleRoot
 	}
 	if !settings.WhitelistMode {
 		return true

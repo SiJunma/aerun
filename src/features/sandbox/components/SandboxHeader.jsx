@@ -56,9 +56,8 @@ const SandboxHeader = ({
   liveAppliedAt = null,
 }) => {
   const { t } = useI18n();
-  const { hasPermission, PERMISSIONS } = useAuth();
+  const { canEnterAdmin: canGoAdmin } = useAuth();
 
-  const canGoAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS) || hasPermission(PERMISSIONS.MANAGE_DESIGNS);
   // S10: an assigned account returns to the hub (/themes), deferred
   // since S0. Shown only on a card assigned to the caller who is not
   // going to the admin (a manage_designs holder sees the admin link).

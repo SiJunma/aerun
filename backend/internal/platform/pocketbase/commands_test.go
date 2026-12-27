@@ -452,9 +452,7 @@ func TestSettingsUpdateValidation(t *testing.T) {
 // GET /api/aerun/admin/users (Sprint 2 task 5: staff-only admin read model)
 // ---------------------------------------------------------------------------
 
-// TestAdminUsersListAccessMatrix pins the permission gate: admin_access is
-// held by root and admin only, so every other actor — including moderators —
-// gets 403, and guests get 401.
+// Any user-tab permission grants access to this list.
 func TestAdminUsersListAccessMatrix(t *testing.T) {
 	cases := []struct {
 		name         string
@@ -487,7 +485,7 @@ func TestAdminUsersListAccessMatrix(t *testing.T) {
 			expect:       []string{"You are not allowed"},
 		},
 		{
-			name:         "moderator has no admin_access",
+			name:         "moderator has no user-tab permission",
 			actor:        "moderator",
 			expectStatus: http.StatusForbidden,
 			expect:       []string{"You are not allowed"},
@@ -646,10 +644,7 @@ func queryValue(query, key string) string {
 // PATCH/DELETE /api/aerun/admin/users/bulk (bulk user management)
 // ------------------------------------------------------------------------
 
-// TestAdminBulkAccessMatrix pins the route gate: bulk endpoints require
-// admin_access (root + admin). Moderators holding ban/delete rights still
-// cannot reach them — the same gate as the single /admin/users/{id}
-// endpoints (§2 of the spec).
+// Bulk actions additionally require their own permission.
 func TestAdminBulkAccessMatrix(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -726,7 +721,7 @@ func TestAdminBulkAccessMatrix(t *testing.T) {
 				if tc.makeAdminActor {
 					seedIdentityFixtures(t, app)
 					// `admin` is not in the standard fixture matrix; create one
-					// inline so the admin_access gate can be probed.
+					// inline so the user-tab permission gate can be probed.
 					headers["Authorization"] = createTestUser(t, app, fixAdminID, "admin@example.com", "AdminOne", auth.RoleAdmin, auth.StatusActive)
 				} else if tc.actor != "" {
 					headers["Authorization"] = seedIdentityFixtures(t, app)[tc.actor]

@@ -120,15 +120,15 @@ if (canStaffModerateProfile(() => false, { enableCharacters: true, enableReputat
   fail('viewer without staff permissions must not see staff moderation entry');
 }
 
-// Moderator with CHANGE_ROLES but without ADMIN_ACCESS cannot reach PATCH /admin/users/{id}
+// Each user action stands on its own.
 const modWithoutAdmin = collectProfileTabPaths(
   filterProfileNav(STAFF_PROFILE_NAV_GROUPS, (p) => p === PERMISSIONS.CHANGE_ROLES, {
     enableCharacters: true,
     enableReputation: true,
   })
 );
-if (modWithoutAdmin.includes('moderation')) {
-  fail('moderation tab requires ADMIN_ACCESS alongside CHANGE_ROLES/BAN_USERS/APPROVE_USERS');
+if (!modWithoutAdmin.includes('moderation')) {
+  fail('change_roles alone must open moderation');
 }
 
 // Balance belongs to the economy, Inventory to the rewards system:

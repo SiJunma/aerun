@@ -1,6 +1,5 @@
 export const PERMISSIONS = {
   // Admin & System
-  ADMIN_ACCESS: 'admin_access',
   VIEW_VISITS_DASHBOARD: 'view_visits_dashboard',
   VIEW_RAW_IP: 'view_raw_ip',
   MANAGE_IP_BANS: 'manage_ip_bans',
@@ -146,7 +145,6 @@ export const rankOfRole = (roleId, roles = []) => {
 };
 
 export const PERMISSION_LABELS = {
-  [PERMISSIONS.ADMIN_ACCESS]: { en: 'Admin Panel Access', ru: 'Доступ к админке' },
   [PERMISSIONS.MANAGE_FORUM]: { en: 'Manage Forum Settings', ru: 'Настройки форума' },
   [PERMISSIONS.MANAGE_DESIGNS]: { en: 'Manage Custom Designs', ru: 'Управление дизайнами' },
   [PERMISSIONS.MANAGE_REACTIONS]: { en: 'Manage Reactions & Smiles', ru: 'Управление реакциями и смайлами' },
@@ -231,7 +229,6 @@ export const PERMISSION_GROUPS = [
     id: 'admin',
     name: { en: 'Administrative Permissions', ru: 'Административные права' },
     permissions: [
-      PERMISSIONS.ADMIN_ACCESS,
       PERMISSIONS.MANAGE_FORUM,
       PERMISSIONS.MANAGE_DESIGNS,
       PERMISSIONS.MANAGE_REACTIONS,
@@ -531,7 +528,6 @@ export const MAX_ROLE_PERMISSIONS = {
     PERMISSIONS.MENTION_ALL,
   ],
   moderator: [
-    PERMISSIONS.ADMIN_ACCESS,
     PERMISSIONS.VIEW_AUDIT_LOG,
     PERMISSIONS.APPROVE_USERS,
     PERMISSIONS.BAN_USERS,

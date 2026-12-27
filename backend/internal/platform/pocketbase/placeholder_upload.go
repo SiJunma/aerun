@@ -9,7 +9,7 @@ package pocketbase
 // for an account. Until an image is uploaded the reference stays empty and the
 // frontend falls back to its neutral default (src/utils/identity.js).
 //
-// The route is gated on PermAdminAccess (see run.go) and, like the user-avatar
+// The route is gated on PermManageForum (see run.go) and, like the user-avatar
 // command, is deliberately NOT bound to enforceIdempotency: that middleware
 // buffers the whole body and caps it at 512 KB, which a multipart image can
 // never satisfy. The write is safe without the envelope because it is a REPLACE
@@ -54,11 +54,11 @@ func uploadIdentityPlaceholderHandler(e *core.RequestEvent) error {
 		return validationError("placeholder kind must be \"no-avatar\" or \"guest\"")
 	}
 
-	// Defence in depth: the route already requires admin_access, but the handler
+	// Defence in depth: the route already requires manage_forum, but the handler
 	// re-checks so the command is safe wherever it is mounted.
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
-		return router.NewForbiddenError("only an administrator may change placeholder images", nil)
+	if !auth.Has(acc.Permissions, auth.PermManageForum) {
+		return router.NewForbiddenError("only forum managers may change placeholder images", nil)
 	}
 
 	record, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)

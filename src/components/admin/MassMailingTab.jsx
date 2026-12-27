@@ -610,7 +610,7 @@ const MassMailingTab = () => {
         onHide={() => setPreviewHtml(null)}
         title={t('admin.mailing.preview')}
       >
-        <iframe className="mailing-preview-frame" title={t('admin.mailing.preview')} srcDoc={previewHtml || ''} />
+        <iframe className="mailing-preview-frame" title={t('admin.mailing.preview')} sandbox="allow-same-origin" srcDoc={previewHtml || ''} />
       </ForumModal>
     </div>
   );

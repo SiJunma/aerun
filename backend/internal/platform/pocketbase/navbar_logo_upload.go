@@ -90,8 +90,8 @@ func storeNavbarLogo(e *core.RequestEvent, record *core.Record, touchUpdatedAt b
 // uploadSettingsNavbarLogoHandler serves PUT /api/aerun/admin/settings/navbar-logo.
 func uploadSettingsNavbarLogoHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
-		return router.NewForbiddenError("only an administrator may change the navbar logo", nil)
+	if !auth.Has(acc.Permissions, auth.PermManageForum) {
+		return router.NewForbiddenError("only forum managers may change the navbar logo", nil)
 	}
 
 	record, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)

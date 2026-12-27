@@ -541,6 +541,7 @@ func TestSprint5AdminOutboxVisibilityAndRetry(t *testing.T) {
 	// 3. Staff retries event: POST /api/aerun/admin/outbox-events/{id}/retry
 	{
 		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/admin/outbox-events/"+event.Id+"/retry", nil)
+		req.Header.Set("Idempotency-Key", "retry-failed")
 		req.Header.Set("Authorization", rootToken)
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -771,5 +772,79 @@ func TestTopicNotificationsFilterIncludesReactions(t *testing.T) {
 	quoteItems := list("?unread=true&type=quote&topic_id=" + topicID)
 	if len(quoteItems) != 1 || quoteItems[0]["type"] != "post_quoted" {
 		t.Fatalf("expected only the quote in quote filter, got %v", quoteItems)
+	}
+}
+
+func TestOutboxRetryPermissionAndProjection(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	col, err := app.FindCollectionByNameOrId(outboxEventsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := func(state string) *core.Record {
+		r := core.NewRecord(col)
+		r.Set("event_type", "email:test")
+		r.Set("dedupe_key", "probe:"+state)
+		r.Set("status", state)
+		r.Set("payload", map[string]any{"body_html": "PRIVATE_BODY", "to_email": "personal@example.org"})
+		r.Set("last_error", "personal@example.org")
+		if err := app.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	const path = "/api/aerun/admin/outbox-events"
+	failed := seed("failed")
+	check := func(method, suffix, actor, key string, want int) {
+		t.Helper()
+		code, body, _ := categoryCall(t, method, ts.URL+path+suffix, "", tokens[actor], key)
+		if code != want || strings.Contains(string(body), "PRIVATE_BODY") || strings.Contains(string(body), "personal@example.org") || strings.Contains(string(body), `"payload"`) {
+			t.Errorf("%s %s: status %d, want %d and no private data, got %s", actor, suffix, code, want, body)
+		}
+	}
+	check("GET", "", "moderator", "", 200)
+	check("POST", "/"+failed.Id+"/retry", "moderator", "mod-retry", 403)
+	for _, state := range []string{"pending", "sent"} {
+		check("POST", "/"+seed(state).Id+"/retry", "root", "retry-"+state, 409)
+	}
+	for range 2 {
+		check("POST", "/"+failed.Id+"/retry", "root", "retry-once", 200)
+	}
+	check("POST", "/"+failed.Id+"/retry", "root", "retry-twice", 409)
+	logs := auditLogsFor(t, app, "outbox_retry")
+	if len(logs) != 1 || logs[0]["performer"] != fixRootID {
+		t.Errorf("retry audit: %v", logs)
+	}
+	// Different command keys must still allow a single failed -> pending transition.
+	failed.Set("status", "failed")
+	if err := app.Save(failed); err != nil {
+		t.Fatal(err)
+	}
+	statuses := make(chan int, 2)
+	for i := range 2 {
+		go func() {
+			req, err := http.NewRequest("POST", ts.URL+path+"/"+failed.Id+"/retry", nil)
+			if err != nil {
+				statuses <- 0
+				return
+			}
+			req.Header.Set("Authorization", tokens["root"])
+			req.Header.Set("Idempotency-Key", fmt.Sprintf("retry-concurrent-%d", i))
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				statuses <- 0
+				return
+			}
+			res.Body.Close()
+			statuses <- res.StatusCode
+		}()
+	}
+	a, b := <-statuses, <-statuses
+	if !(a == 200 && b == 409 || a == 409 && b == 200) || len(auditLogsFor(t, app, "outbox_retry")) != 2 {
+		t.Errorf("concurrent retry status codes %d, %d", a, b)
 	}
 }

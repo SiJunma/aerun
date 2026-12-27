@@ -41,8 +41,7 @@ const ProfileReputationTab = ({
   const { tooltip: typeTooltip, show: showTypeTooltip, showHover: showTypeTooltipHover, hide: hideTypeTooltip } = useChartTooltip();
 
   const isGuest = !profile?.uid;
-  const canOverride = hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION)
-    || hasPermission(PERMISSIONS.ADMIN_ACCESS);
+  const canOverride = hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION);
 
   const canDeleteRepLog = (log) => {
     if (!log) return false;

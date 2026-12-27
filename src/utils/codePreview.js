@@ -32,12 +32,31 @@ function getChannel() {
   return channel;
 }
 
+let accountUID = null;
+
+// AuthProvider invokes this before publishing the new identity, including
+// auth-store clears and changes from another tab. A cold reload may keep
+// previews only for the same authenticated owner.
+export function syncPreviewAccount(uid) {
+  const next = uid || null;
+  const changed = next !== accountUID;
+  accountUID = next;
+  try {
+    const raw = localStorage.getItem(CODE_PREVIEW_STORAGE_KEY);
+    if (raw && (!next || JSON.parse(raw)?.uid !== next)) writeStore({});
+  } catch {
+    writeStore({});
+  }
+  if (changed) notify(null);
+}
+
 function readStore() {
+  if (!accountUID) return {};
   try {
     const raw = localStorage.getItem(CODE_PREVIEW_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed?.uid === accountUID && parsed.entries && typeof parsed.entries === 'object' ? parsed.entries : {};
   } catch {
     return {};
   }
@@ -48,7 +67,7 @@ function writeStore(store) {
     if (Object.keys(store).length === 0) {
       localStorage.removeItem(CODE_PREVIEW_STORAGE_KEY);
     } else {
-      localStorage.setItem(CODE_PREVIEW_STORAGE_KEY, JSON.stringify(store));
+      localStorage.setItem(CODE_PREVIEW_STORAGE_KEY, JSON.stringify({ uid: accountUID, entries: store }));
     }
   } catch {
     // Storage недоступен — событие и канал ниже всё равно разлетятся.
@@ -83,7 +102,7 @@ export function readCodePreview(target) {
  * для design-целей обязателен для применения на клиенте.
  */
 export function publishCodePreview(target, value, owner = null) {
-  if (!target) return;
+  if (!target || !accountUID) return;
   const store = readStore();
   if (value) {
     store[target] = owner ? { value, owner } : { value };

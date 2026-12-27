@@ -473,7 +473,7 @@ func TestGamificationSplitGateMatrix(t *testing.T) {
 
 	// The section-header toggles PATCH global settings as the
 	// manage_economy holder: toggles-only bodies pass, anything else
-	// still needs admin_access.
+	// still needs manage_forum.
 	code, body = call(http.MethodPatch, "/api/aerun/admin/settings",
 		`{"enableRewards":false}`, withIdem(mgrToken, "split-mgr-toggle-off"))
 	want("manage-only enableRewards PATCH", code, http.StatusOK, body)

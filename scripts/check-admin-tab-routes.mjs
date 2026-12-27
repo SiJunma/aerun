@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
 const hook = read('../src/hooks/useAdminTabRoute.js');
-const adminPage = read('../src/pages/AdminPage.jsx');
+const adminPage = read('../src/pages/AdminPage.jsx').replaceAll('\r\n', '\n');
 const designsTab = read('../src/components/admin/DesignsTab.jsx');
 const themesPage = read('../src/pages/ThemesPage.jsx');
 const sandboxPage = read('../src/features/sandbox/SandboxPage.jsx');
@@ -47,7 +47,7 @@ check('hook preserves unrelated params', hook.includes('new URLSearchParams(sear
 check('hook no-ops unchanged updates', hook.includes('if (!changed) return;'));
 
 // AdminPage: section/sub switches push and drop scoped params; the
-// canonicalization effect and the permission fallback replace.
+// canonicalization effect replaces, including the permission fallback.
 check('AdminPage uses the shared hook', adminPage.includes('useAdminTabRoute()'));
 check('section switch drops scoped sub/design',
   adminPage.includes('{ tab: k, sub: null, design: null }'));
@@ -57,12 +57,13 @@ check('sub switch pushes with tab pinned',
   adminPage.includes('{ tab: activeTab, sub, design: null }'));
 check('normalization replaces', adminPage.includes(
   "design: activeTab.startsWith('designs-') ? searchParams.get('design') : null,\n      },\n      { replace: true }"));
-check('permission fallback replaces',
-  adminPage.includes('setActiveTab(firstAvailable, { replace: true })'));
-// Exactly two replace sites in AdminPage: canonicalization + permission
-// fallback. A third one is a tab switch that stopped pushing history.
+check('permission fallback uses the same normalization and first visible section',
+  adminPage.includes('visibleTabPaths.includes(normalizedTab)') &&
+  adminPage.includes("visibleTabPaths[0] ?? ''") &&
+  adminPage.includes('tab: activeTab,') && adminPage.includes('sub: activeSubTab,'));
+// The permission fallback now feeds the same canonicalization effect.
 check('no other replace writes in AdminPage',
-  adminPage.split('{ replace: true }').length - 1 === 2);
+  adminPage.split('{ replace: true }').length - 1 === 1);
 check('no replace writes in DesignsTab',
   !designsTab.includes('{ replace: true }'));
 check('legacy bookmarks still resolve',

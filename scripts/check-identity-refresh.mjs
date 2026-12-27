@@ -220,7 +220,7 @@ check(
 );
 check(
   /effectivePermissions\.uid !== user\.uid/.test(authProvider) &&
-    /permissionsKnown/.test(authProvider),
+    /roleKnown/.test(authProvider),
   'the maintenance eviction must judge only a projection tagged with the CURRENT user (a stale guest ' +
     'poll answer once signed ADMINS out at sign-in), and a failed /me read must count as UNKNOWN, ' +
     'not as "no admin rights"'

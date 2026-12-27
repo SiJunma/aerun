@@ -124,14 +124,14 @@ const AdminSidebar = ({
   // distinct waiting items. Null/0 renders no badge.
   premoderationBadge = 0,
 }) => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, meRole } = useAuth();
   const { t } = useI18n();
 
   // Navigation tree filtered by the viewer's permissions
   const navGroups = useMemo(() => {
-    if (groups && groups.length > 0) return groups;
-    return filterNavByPermissions(ADMIN_NAV_GROUPS, hasPermission);
-  }, [groups, hasPermission]);
+    if (groups) return groups;
+    return filterNavByPermissions(ADMIN_NAV_GROUPS, hasPermission, meRole === 'root');
+  }, [groups, hasPermission, meRole]);
 
   // Groups the viewer has folded away, keyed by group id
   const [collapsedGroups, setCollapsedGroups] = useState({});

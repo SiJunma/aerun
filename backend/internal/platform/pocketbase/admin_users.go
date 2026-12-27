@@ -16,9 +16,7 @@ import (
 )
 
 // Sprint 2 command (plan §4 Sprint 2 task 5): GET /api/aerun/admin/users —
-// the staff-only admin read model. It is gated by the admin_access
-// permission (root and admin roles only: moderators deliberately do not have
-// it).
+// the staff-only admin read model. It requires a user-tab permission.
 //
 // The response is assembled field by field, never by serialising the record,
 // and that whitelist is the whole security property of this endpoint:
@@ -491,7 +489,10 @@ func checkRoleChange(txApp core.App, acc AccessContext, currentRole, newRole str
 	actor := acc.Role
 	newAuthRole := auth.Role(newRole)
 
-	// Nobody writes `root` through this path. Transfer is the only way in.
+	// Assignment and removal both belong to transferRootHandler.
+	if auth.Role(currentRole) == auth.RoleRoot {
+		return forbiddenError("only a transfer can change the chief administrator role")
+	}
 	if newAuthRole == auth.RoleRoot {
 		return forbiddenError(
 			"the root admin role cannot be assigned directly; it is transferred through a separate procedure",
@@ -765,15 +766,12 @@ func adminDeleteUserHandler(e *core.RequestEvent) error {
 // this endpoint: they survive in place (see purgeUserContent), and the
 // counts below do not include them.
 //
-// ACCESS. The gate is `delete_users`, checked in the handler — not
-// `admin_access` on the route, because the handler is the authority for
-// this endpoint and the route carries no permission gate. A moderator holds
+// ACCESS. The handler requires delete_users in addition to the user-tab gate.
+// A moderator holds
 // `delete_others_posts` but not `delete_users`, so the moderator key does
 // not open this endpoint. There is deliberately NO rank check on the target
 // here: the rank matrix governs profile and role editing only, so an admin
-// may purge a peer admin's posts with the `delete_users` key alone. Root as
-// a target is not a case: root cannot be deleted, so no deleted root profile
-// exists for this endpoint to name. Self-targeting is
+// may purge a peer admin's posts with the `delete_users` key alone. Root is always protected. Self-targeting is
 // refused outright (403), like the avatar delete and the account delete:
 // the button this serves only ever names somebody else. The target's STATUS
 // is never checked: a soft-deleted, pending or banned target is purged by
@@ -817,10 +815,6 @@ func adminDeleteUserPostsHandler(e *core.RequestEvent) error {
 	}
 
 	userID := e.Request.PathValue("id")
-	target, err := e.App.FindRecordById(usersCollectionName, userID)
-	if err != nil || target == nil {
-		return notFoundError("user not found")
-	}
 	// One's own posts are never a staff-path target: the `delete_users` gate
 	// alone would pass an admin or root naming their own id, so the
 	// self-target ban is what refuses it. Use the ordinary post delete for
@@ -828,10 +822,17 @@ func adminDeleteUserPostsHandler(e *core.RequestEvent) error {
 	if userID == record.Id {
 		return forbiddenError("you cannot delete your own posts here")
 	}
-	targetNickname := target.GetString("nickname")
-
+	var targetNickname string
 	var deletedTopics, deletedPosts int
 	if err := e.App.RunInTransaction(func(txApp core.App) error {
+		target, err := txApp.FindRecordById(usersCollectionName, userID)
+		if err != nil || target == nil {
+			return notFoundError("user not found")
+		}
+		if target.GetString("role") == string(auth.RoleRoot) {
+			return forbiddenError("the chief administrator's posts are protected")
+		}
+		targetNickname = target.GetString("nickname")
 		deletedTopics, deletedPosts, err = countUserContentForPurge(txApp, userID)
 		if err != nil {
 			return err
@@ -994,7 +995,7 @@ func bulkIDsFromForm(ids []string) ([]string, error) {
 // Every target is checked independently: a refused target is reported in
 // `items` with a machine-readable code and does not abort the rest. HTTP is
 // 200 even on partial failure; only a bad body (400) or a missing actor-level
-// right (403) fails the whole request. Gate: PermAdminAccess (§2 of spec).
+// right (403) fails the whole request. Gate: user tab (§2 of spec).
 func adminBulkUpdateUsersHandler(e *core.RequestEvent) error {
 	claim, err := claimFrom(e)
 	if err != nil {

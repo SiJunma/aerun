@@ -836,7 +836,7 @@ func loadQueuedPosts(app core.App, acc AccessContext, viewerID, topicID string) 
 	for i, r := range records {
 		items[i] = postPayload(r)
 	}
-	decoratePostAuthors(app, items, readerFromAccess(acc, viewerID != ""))
+	decoratePostAuthors(app, items, readerFromAccess(acc, viewerID != "", viewerID))
 	decoratePostReactions(app, items, viewerID)
 	attachPostWidgets(app, items, viewerID, isEconomyAdmin(acc))
 	redactPostRolls(items, acc)
@@ -880,7 +880,7 @@ func loadTopicFirstPost(app core.App, topicID string, acc AccessContext, viewerU
 		return nil
 	}
 	payload := postPayload(records[0])
-	decoratePostAuthors(app, []map[string]any{payload}, readerFromAccess(acc, viewerUserID != ""))
+	decoratePostAuthors(app, []map[string]any{payload}, readerFromAccess(acc, viewerUserID != "", viewerUserID))
 	decoratePostReactions(app, []map[string]any{payload}, viewerUserID)
 	redactPostRolls([]map[string]any{payload}, acc)
 	redactPostHides(app, []map[string]any{payload}, acc, viewerUserID)

@@ -54,7 +54,7 @@
 
 ### 3.3 Настройки аккаунта
 - `PUT /me/settings` — полная замена `users.settings` владельцем: JSON-объект ≤256 KiB, ≤8 уровней вложенности. Banned → `403`; pending сохраняет legacy self-service права.
-- `GET /admin/users` — `admin_access` (root/admin; модератор получает `403`). Фильтры `page`, `perPage`, `status`. Payload — явный whitelist (`id`, `nickname`, `role`, `status`, `verified`, `avatar_url`, `created`, `updated`, `post_count`, …), без приватных полей.
+- `GET /admin/users` — любой ключ вкладки пользователей (`approve_users`, `ban_users`, `change_roles`, `delete_users`). Фильтры `page`, `perPage`, `status`. Payload — явный whitelist (`id`, `nickname`, `role`, `status`, `verified`, `avatar_url`, `created`, `updated`, `post_count`, …), без приватных полей.
 - `POST /admin/transfer-root` — единственный способ передать root-роль: требуется root-роль вызывающего **и его пароль**; обычная запись роли root отклоняется для всех.
 
 ### 3.4 Прочее

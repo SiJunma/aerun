@@ -1,3 +1,4 @@
+import { passesMaintenance } from '../api/gate';
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
@@ -10,7 +11,7 @@ import { usePageTitle } from '../contexts/TitleProvider';
 import { sanitizeHtml } from '../utils/text';
 
 const LoginPage = () => {
-  const { user, profile, settings, loading, gate, gateMode, hasPermission, PERMISSIONS } = useAuth();
+  const { user, profile, settings, loading, gate, gateMode, meRole } = useAuth();
   // login | forgot_password — the same mode switch AuthModal performs;
   // the page owns it so "Forgot password?" works from /login itself
   // (Sprint 3 step 5), not only from the modal.
@@ -78,7 +79,7 @@ const LoginPage = () => {
     if (profile.status === 'banned') return null;
 
     // Default redirect for other logged-in users
-    const isAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS);
+    const isAdmin = passesMaintenance(meRole);
     // Maintenance (owner ruling 2026-12-10): a signed-in non-admin never
     // lands on the forum from here. Behind the wall the /maintenance page
     // is the landing (ProtectedRoute gate 2 agrees); without the wall the

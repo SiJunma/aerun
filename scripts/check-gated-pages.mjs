@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 // Maintenance has its OWN page since Sprint 3 (/maintenance, inside
 // GateShell): ProtectedRoute gate 2 sends a signed-in non-admin there
 // (and, with the wall off, a guest too), the server predicate refuses
-// everyone but ADMIN_ACCESS holders, and AuthProvider evicts mid-session
+// everyone but admin and root, and AuthProvider evicts mid-session
 // when an admin switches it on. /login keeps its notice as the fallback
 // text source, but the PAGE is /maintenance now — the old "no page of
 // its own" assertion below was replaced in Sprint 3, together with the
@@ -53,6 +53,20 @@ const failures = [];
 const check = (ok, message) => {
   if (!ok) failures.push(message);
 };
+
+// Import the pure admission rules without the browser API transport.
+const gateModule = read('../src/api/gate.js').replace(/^import .*$/m, '');
+const { isAdmittedClient } = await import('data:text/javascript,' + encodeURIComponent(gateModule));
+for (const whitelistMode of [false, true]) {
+  const gate = { whitelistMode, maintenanceMode: true };
+  check(isAdmittedClient({ gate }) === !whitelistMode, 'guest must follow the white wall during maintenance');
+  for (const role of ['admin', 'root', 'moderator', 'delegate']) {
+    const active = { status: 'active', role, permissions: ['manage_forum'] };
+    check(isAdmittedClient({ gate, ...active }) === ['admin', 'root'].includes(role), 'maintenance role ' + role);
+    check(isAdmittedClient({ gate: { whitelistMode }, ...active }), 'normal access for ' + role);
+    check(!isAdmittedClient({ gate, ...active, status: 'banned' }), 'ban must override role');
+  }
+}
 
 const stripComments = (src) =>
   src
@@ -230,7 +244,7 @@ check(
   // non-admin is routed to /maintenance; without the wall routing does
   // NOT bounce them — AuthProvider's eviction signs them out with the
   // modal flag instead (one owner of the sign-out, not two).
-  /maintenanceOn && !isAdminAccess && whitelistOn/.test(protectedRoute) && /<Navigate to="\/maintenance" replace \/>/.test(protectedRoute),
+  /maintenanceOn && !maintenanceAllowed && whitelistOn/.test(protectedRoute) && /<Navigate to="\/maintenance" replace \/>/.test(protectedRoute),
   'ProtectedRoute gate 2 must send a signed-in non-admin to /maintenance behind the wall while maintenance runs',
 );
 check(
@@ -272,7 +286,7 @@ check(
 // banned (1) → maintenance (2) → pending-wall (3) → guest-wall (4).
 // The shadow logout still precedes the banned branch (pinned above).
 const guestBranchIdx = protectedRoute.indexOf('if (!user) {');
-const maintenanceGateIdx = protectedRoute.indexOf('!isAdminAccess');
+const maintenanceGateIdx = protectedRoute.indexOf('!maintenanceAllowed');
 check(
   maintenanceGateIdx >= 0 && guestBranchIdx > maintenanceGateIdx,
   'gate 2 (maintenance) must be decided before the guest branch (gate 4) — first match wins, top to bottom',

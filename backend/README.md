@@ -208,7 +208,7 @@ confirm it before posting or messaging".
   `users.settings` JSON object (≤256 KiB, ≤8 nesting levels). Banned accounts
   get `403`; pending accounts keep their legacy self-service rights.
 - `GET /api/aerun/admin/users` — staff-only account list
-  (`admin_access` permission: root/admin only; moderators get `403`).
+  (any of `approve_users`, `ban_users`, `change_roles` or `delete_users`).
   Supports `page`, `perPage` (default and cap both `30`) and `status` filters.
   The payload is an explicit whitelist: it carries `id`, `nickname`, `role`,
   `status`, `verified`, `avatar_url`, `created`, `updated`, `post_count`,
@@ -396,8 +396,8 @@ passes against a stream that is open and permanently silent.
   having not looked at all. Neither read route takes an idempotency key — they
   write exactly one row keyed (user, topic) and repeat to the same value, so a key
   would only add a way for "I opened a topic" to fail.
-- `GET /api/aerun/admin/outbox-events` — keyset-paginated outbox events for staff visibility (`view_audit_log` permission: root/admin).
-- `POST /api/aerun/admin/outbox-events/:id/retry` — reset failed outbox event to pending (`view_audit_log` permission).
+- `GET /api/aerun/admin/outbox-events` — outbox metadata without message content (`view_audit_log`).
+- `POST /api/aerun/admin/outbox-events/:id/retry` — reset a failed event to pending with an audit entry (`manage_forum` and `Idempotency-Key`).
 
 `AERUN_MAIL_MODE`: `dashboard` (default) leaves mail control to the PocketBase
 admin UI (Settings > Mail settings), which is the source of truth for both the

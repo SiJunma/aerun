@@ -17,7 +17,7 @@ import { PERMISSIONS } from '../constants/permissions.js';
  * WHY `anyOf` AND NOT `permission`.
  *
  * A section is not always guarded by a single right. The users section is
- * reachable by an approver, by a banner or by a role changer, and each of
+ * reachable by an approver, by a banner, role changer or account remover, and each of
  * those is a different right. A single `permission` key could only ever
  * express one of them, so the tab would have to be hidden from the two
  * admins who hold the other rights — and, worse, the section would stop
@@ -78,6 +78,7 @@ export const ADMIN_NAV_GROUPS = [
           PERMISSIONS.APPROVE_USERS,
           PERMISSIONS.BAN_USERS,
           PERMISSIONS.CHANGE_ROLES,
+          PERMISSIONS.DELETE_USERS,
         ],
       },
       {
@@ -264,27 +265,19 @@ export const ADMIN_NAV_GROUPS = [
         path: 'backups',
         title: 'admin.tabs.backups',
         icon: 'DatabaseBackup',
-        // Chief-admin only (PLAN_Admin_Backups.md). Gated on
-        // `view_raw_ip` so the section is visible to whoever holds the
-        // key. The SERVER is the real prohibition: every backup route
-        // refuses non-root callers with 403 (requireRoot in run.go), so
-        // visibility here is only the front-end half — an administrator
-        // may see the section, but the routes still refuse them.
-        anyOf: [PERMISSIONS.VIEW_RAW_IP],
+        rootOnly: true,
         children: [
           {
             id: 'backups-local',
             sub: 'local',
             title: 'admin.backups.subtab_local',
             icon: 'DatabaseBackup',
-            anyOf: [PERMISSIONS.VIEW_RAW_IP],
           },
           {
             id: 'backups-cloud',
             sub: 'cloud',
             title: 'admin.backups.subtab_cloud',
             icon: 'CloudUpload',
-            anyOf: [PERMISSIONS.VIEW_RAW_IP],
           },
         ],
       },
@@ -393,6 +386,12 @@ export const ADMIN_NAV_GROUPS = [
   },
 ];
 
+export const canOpenSection = (item, hasPerm, isRoot = false) =>
+  item.rootOnly ? isRoot : item.anyOf?.some((key) => hasPerm(key)) === true;
+
+export const canOpenAdmin = (hasPerm, isRoot = false) =>
+  ADMIN_NAV_GROUPS.some((group) => group.children.some((item) => canOpenSection(item, hasPerm, isRoot)));
+
 /**
  * Drop every section the viewer may not open, and every group that is left
  * without a section.
@@ -405,7 +404,7 @@ export const ADMIN_NAV_GROUPS = [
  * @param {(permission: string) => boolean} hasPerm
  * @returns {AdminNavGroup[]}
  */
-export const filterNavByPermissions = (groups, hasPerm) => {
+export const filterNavByPermissions = (groups, hasPerm, isRoot = false) => {
   if (!Array.isArray(groups) || typeof hasPerm !== 'function') return [];
 
   return groups
@@ -413,8 +412,7 @@ export const filterNavByPermissions = (groups, hasPerm) => {
       ...group,
       children: (group.children || [])
         .filter((child) => {
-          if (!child.anyOf || child.anyOf.length === 0) return true;
-          return child.anyOf.some((permission) => hasPerm(permission));
+          return canOpenSection(child, hasPerm, isRoot);
         })
         // A third-level tab is filtered by its own rights, independently of
         // its section: a section the viewer may open can still hide a child

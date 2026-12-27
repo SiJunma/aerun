@@ -40,6 +40,33 @@ const check = (label, ok) => {
   }
 };
 
+// Two module instances model tabs with separate in-memory identity and shared storage.
+const records = new Map();
+globalThis.localStorage = {
+  getItem: (key) => records.get(key) ?? null,
+  setItem: (key, value) => records.set(key, value),
+  removeItem: (key) => records.delete(key),
+};
+globalThis.BroadcastChannel = undefined;
+const a = await import('../src/utils/codePreview.js?tab=a');
+const b = await import('../src/utils/codePreview.js?tab=b');
+const target = 'design:css';
+a.syncPreviewAccount?.('A');
+b.syncPreviewAccount?.('A');
+a.publishCodePreview(target, 'sample', 'card');
+check('own preview survives reload and reaches second tab', b.readCodePreview(target)?.value === 'sample');
+b.syncPreviewAccount?.('A');
+check('a refresh of the same session preserves preview', b.readCodePreview(target)?.value === 'sample');
+b.syncPreviewAccount?.('B');
+check('account switch invalidates previous code in both tabs', !b.readCodePreview(target) && !a.readCodePreview(target));
+b.publishCodePreview(target, 'second', 'card');
+check('stale account cannot apply another account preview', !a.readCodePreview(target));
+b.syncPreviewAccount?.(null);
+check('expired session removes stored code', !records.has(a.CODE_PREVIEW_STORAGE_KEY));
+b.publishCodePreview(target, 'guest');
+check('guests cannot publish', !b.readCodePreview(target));
+check('auth sync handles store loss and identity changes', authProvider.includes('syncPreviewAccount('));
+
 // ── Стор ────────────────────────────────────────────────────────────────────
 check('store persists in localStorage under a scoped key', store.includes("CODE_PREVIEW_STORAGE_KEY = 'aerun:code-preview'") && store.includes('localStorage.setItem'));
 check('store notifies its own tab via a CustomEvent', store.includes("CODE_PREVIEW_EVENT = 'aerun:code-preview-changed'") && store.includes('window.dispatchEvent(new CustomEvent(CODE_PREVIEW_EVENT'));

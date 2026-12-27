@@ -147,7 +147,7 @@ export const useProfileData = (targetUid) => {
   const isRootActor = myRoleId === CHIEF_ADMIN_ID;
 
   const canChangeRoleOf = useCallback((targetRoleId) => {
-    if (!hasPermission(PERMISSIONS.ADMIN_ACCESS) || !hasPermission(PERMISSIONS.CHANGE_ROLES)) return false;
+    if (!hasPermission(PERMISSIONS.CHANGE_ROLES) || targetRoleId === CHIEF_ADMIN_ID) return false;
     if (isRootActor) return true;
     if (myRoleId !== ADMIN_ROLE_ID) return false;
     const myRank = rankOfRole(myRoleId, roles);
@@ -157,7 +157,7 @@ export const useProfileData = (targetUid) => {
   }, [hasPermission, PERMISSIONS, isRootActor, myRoleId, roles]);
 
   const canSanctionTarget = useCallback((targetRoleId) => {
-    if (!hasPermission(PERMISSIONS.ADMIN_ACCESS)) return false;
+    if (!hasPermission(PERMISSIONS.APPROVE_USERS) && !hasPermission(PERMISSIONS.BAN_USERS)) return false;
     if (isRootActor) return true;
     if (myRoleId !== ADMIN_ROLE_ID) return false;
     const myRank = rankOfRole(myRoleId, roles);

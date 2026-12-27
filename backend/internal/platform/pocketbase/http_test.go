@@ -282,7 +282,7 @@ func TestMeMatrix(t *testing.T) {
 			expect: []string{
 				`"role":"root"`,
 				`"status":"active"`,
-				`"admin_access"`,
+				`"manage_forum"`,
 				`"change_roles"`,
 				`"delete_users"`,
 				`"bypass_hide_tags"`,

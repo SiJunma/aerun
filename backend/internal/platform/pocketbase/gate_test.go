@@ -30,7 +30,7 @@ func gateSettings(whitelist, maintenance bool) forumSettings {
 }
 
 func TestIsAdmittedMatrix(t *testing.T) {
-	adminPerms := []auth.Permission{auth.PermAdminAccess, auth.PermViewForum}
+	adminPerms := []auth.Permission{auth.PermViewForum}
 	playerPerms := []auth.Permission{auth.PermViewForum}
 	callers := map[string]AccessContext{
 		"guest":   guestAccess(),
@@ -311,5 +311,19 @@ func TestRegistrationClosedServerSide(t *testing.T) {
 	status, body, _ := categoryCall(t, http.MethodPost, ts.URL+"/api/aerun/auth/register", payload, "", "gate-reg-open")
 	if status != http.StatusCreated {
 		t.Fatalf("register on open registration (wall up): status %d, want 201 (body: %s)", status, body)
+	}
+}
+
+func TestMaintenanceUsesRoleOnly(t *testing.T) {
+	for _, wall := range []bool{true, false} {
+		for _, role := range []auth.Role{auth.RoleRoot, auth.RoleAdmin, auth.RoleModerator, "delegate"} {
+			acc := AccessContext{Status: auth.StatusActive, Role: role, Permissions: []auth.Permission{auth.PermManageForum}}
+			if got := isAdmitted(acc, forumSettings{MaintenanceMode: true, WhitelistMode: wall}); got != (role == auth.RoleRoot || role == auth.RoleAdmin) {
+				t.Errorf("role %s wall %v: admitted %v", role, wall, got)
+			}
+			if !isAdmitted(acc, forumSettings{WhitelistMode: wall}) {
+				t.Errorf("active %s blocked", role)
+			}
+		}
 	}
 }

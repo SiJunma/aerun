@@ -807,7 +807,7 @@ func createDMHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
-// findPairConversationID returns the id of the conversation that contains BOTH
+// findPairConversationID returns the id of the conversation that contains ONLY
 // `user` and `peer`, or "" when there is none. It is the same query
 // findConversationWithPeerHandler answers over the wire, extracted so the
 // read-only endpoint and the create-time race re-check can never diverge on
@@ -825,6 +825,10 @@ func findPairConversationID(app core.App, user, peer string) (string, error) {
 			ON mine.conversation_id = c.id AND mine.user_id = {:user}
 		JOIN ` + dmMembersCollectionName + ` theirs
 			ON theirs.conversation_id = c.id AND theirs.user_id = {:peer}
+        WHERE mine.user_id <> theirs.user_id AND NOT EXISTS (
+          SELECT 1 FROM ` + dmMembersCollectionName + ` other
+          WHERE other.conversation_id = c.id AND other.user_id NOT IN ({:user}, {:peer})
+        )
 		ORDER BY c.last_message_at DESC, c.id DESC
 		LIMIT 1
 	`

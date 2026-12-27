@@ -36,7 +36,7 @@ func TestAdminSingleUserRequiresActionPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin.Set("permissions", []string{"admin_access"})
+	admin.Set("permissions", []string{"approve_users"})
 	if err := app.Save(admin); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestAdminSingleUserRequiresActionPermission(t *testing.T) {
 	} {
 		status, _, _ := categoryCall(t, tc.method, ts.URL+"/api/aerun/admin/users/"+fixPlayerID, tc.body, token, "single-denied-"+tc.name)
 		if status != http.StatusForbidden {
-			t.Errorf("%s with admin_access alone: got %d, want 403", tc.name, status)
+			t.Errorf("%s with approve_users alone: got %d, want 403", tc.name, status)
 		}
 	}
 	player, err := app.FindRecordById(usersCollectionName, fixPlayerID)
@@ -71,7 +71,7 @@ func TestAdminActionPermissions(t *testing.T) {
 	defer ts.Close()
 	set := func(keys ...string) {
 		t.Helper()
-		role.Set("permissions", append([]string{"admin_access"}, keys...))
+		role.Set("permissions", keys)
 		if err := app.Save(role); err != nil {
 			t.Fatal(err)
 		}
@@ -328,4 +328,59 @@ func idempotencyKeyFromName(name string) string {
 		}
 		return '-'
 	}, strings.ReplaceAll(name, " ", "-"))
+}
+
+func TestUserTabAndUploadPermissions(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	mustCreateRole(t, app, "delegate", []auth.Permission{auth.PermDeleteUsers})
+	token := createTestUser(t, app, "tabdelegate0001", "tab@example.com", "Delegate", "delegate", auth.StatusActive)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	role, err := findRoleRecord(app, "delegate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"delete_users", "approve_users", "change_roles", "ban_users", "manage_forum", "view_forum"} {
+		role.Set("permissions", []string{key})
+		if err := app.Save(role); err != nil {
+			t.Fatal(err)
+		}
+		want := 200
+		if key == "manage_forum" || key == "view_forum" {
+			want = 403
+		}
+		for method, url := range map[string]string{"GET": "admin/users", "POST": "admin/users/content-counts"} {
+			body := ""
+			if method == "POST" {
+				body = `{"ids":["` + fixPlayerID + `"]}`
+			}
+			if code, _ := doJSON(t, ts.URL, method, "/api/aerun/"+url, token, key+method, body); code != want {
+				t.Errorf("%s %s: got %d want %d", key, url, code, want)
+			}
+		}
+		for _, url := range []string{"favicon", "spinner", "navbar-logo", "placeholder/no-avatar", "gate-image", "pwa-icon/192"} {
+			code, _ := doJSON(t, ts.URL, "PUT", "/api/aerun/admin/settings/"+url, token, key+url, "")
+			// Empty upload reaches validation only with manage_forum.
+			if (key == "manage_forum" && code != 400) || (key != "manage_forum" && code != 403) {
+				t.Errorf("%s %s: %d", key, url, code)
+			}
+		}
+	}
+}
+
+func TestRootCannotDemoteSelf(t *testing.T) {
+	for _, body := range []string{`{"role":"admin"}`, `{"role":"player","status":"active"}`} {
+		app := newAerunTestApp(t)
+		tokens := seedIdentityFixtures(t, app)
+		ts := newTestServer(t, app)
+		code, _ := doJSON(t, ts.URL, "PATCH", "/api/aerun/admin/users/"+fixRootID, tokens["root"], "no-demotion", body)
+		rec, err := app.FindRecordById(usersCollectionName, fixRootID)
+		if code != 403 || err != nil || rec.GetString("role") != "root" {
+			t.Errorf("root PATCH %s returned %d, must preserve root", body, code)
+		}
+		ts.Close()
+		app.Cleanup()
+	}
 }

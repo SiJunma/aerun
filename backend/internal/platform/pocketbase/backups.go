@@ -48,6 +48,7 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
 	_ "modernc.org/sqlite"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
@@ -1067,17 +1068,14 @@ const backupUploadMaxBytes int64 = 2 << 30
 // repacking. A var, not a const, so tests can lower it.
 var backupUploadMaxUnpackedBytes int64 = backupUploadMaxBytes
 
-// requireRoot is the backup gate: chief admin only, server-side.
-// Non-root authenticated callers get 403 with the standard contract
-// envelope; guests get 401 through RequirePermission upstream, and
-// this middleware still refuses them here if bound alone.
+// requireRoot admits only an active chief administrator.
 func requireRoot(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if acc.Role != auth.RoleRoot {
-		if acc.Role == auth.RoleGuest {
-			return forbiddenError("backups are available to the chief administrator only")
-		}
-		return forbiddenError("backups are available to the chief administrator only")
+	if acc.Role == auth.RoleGuest {
+		return router.NewUnauthorizedError("authentication is required for this action", nil)
+	}
+	if acc.Role != auth.RoleRoot || acc.Status != auth.StatusActive {
+		return forbiddenError("only the chief administrator may perform this action")
 	}
 	return e.Next()
 }

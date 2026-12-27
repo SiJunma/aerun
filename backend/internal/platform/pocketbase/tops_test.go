@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SiJunma/aerun/backend/internal/auth"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -89,7 +91,7 @@ func seedTopPost(t *testing.T, app core.App, topicID, authorID, state string, cr
 		moderated = moderatedAt.UTC().Format(pbDateFormat)
 	}
 	if _, err := app.DB().NewQuery(
-		"UPDATE "+postsCollectionName+" SET created = {:created}, moderated_at = {:moderated} WHERE id = {:id}",
+		"UPDATE " + postsCollectionName + " SET created = {:created}, moderated_at = {:moderated} WHERE id = {:id}",
 	).Bind(dbx.Params{
 		"created":   created.UTC().Format(pbDateFormat),
 		"moderated": moderated,
@@ -215,7 +217,7 @@ func TestTopsPageMatrix(t *testing.T) {
 	topicID := seedTopTopic(t, app, fixPlayerID, "SECRET HIDDEN TITLE", true)
 	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-3*time.Hour), time.Time{}, false) // opener
 	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-2*time.Hour), time.Time{}, false) // game +1
-	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-time.Hour), time.Time{}, true)   // excluded
+	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-time.Hour), time.Time{}, true)    // excluded
 	seedTopPost(t, app, topicID, fixModeratorID, "approved", now.Add(-30*time.Minute), time.Time{}, false)
 	seedTopPost(t, app, topicID, fixPlayerID, "pending", now, time.Time{}, false)
 	// Written 40 days ago, approved now: counts in the current
@@ -363,6 +365,47 @@ func TestTopsPageMatrix(t *testing.T) {
 	mine, _ := topBlockByID(payload, "month-game")["mine"].(map[string]any)
 	if mine == nil || mine["rank"].(float64) != 1 || mine["value"].(float64) != 2 {
 		t.Fatalf("player mine = %v, want rank 1 value 2", mine)
+	}
+
+	wallet, err := app.FindRecordById(economySettingsCollection, economySettingsRowID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wallet.Set("balance_visibility", "owner_staff")
+	wallet.Set("show_in_posts", true)
+	if err := app.Save(wallet); err != nil {
+		t.Fatal(err)
+	}
+	_, private, _ := getTops(t, server.URL, player)
+	block := topBlockByID(private, "money-balance")
+	personal, _ := block["mine"].(map[string]any)
+	if personal["value"] != float64(500) || personal["rank"] == nil || personal["to_next"] != nil || block["entries"] == nil || len(block["entries"].([]any)) != 0 {
+		t.Errorf("private ranking must contain only my place: %v", block)
+	}
+	_, guest, _ := getTops(t, server.URL, "")
+	if topBlockByID(guest, "money-balance") != nil {
+		t.Error("guest sees private ranking")
+	}
+	for _, tc := range []struct {
+		role  auth.Role
+		key   auth.Permission
+		staff bool
+	}{
+		{auth.RoleModerator, auth.PermViewAuditLog, false},
+		{auth.RoleAdmin, auth.PermManageForum, false},
+		{"delegate", auth.PermEconomyGrant, true},
+		{"delegate", auth.PermManageEconomy, true},
+	} {
+		acc := AccessContext{Role: tc.role, Permissions: []auth.Permission{tc.key}}
+		displays := map[string]authorDisplay{fixPlayerID: {}, fixModeratorID: {}}
+		attachAuthorEconomy(app, displays, readerFromAccess(acc, true, fixPlayerID))
+		if !displays[fixPlayerID].EconomyVisible || displays[fixModeratorID].EconomyVisible != tc.staff || economyReaderOf(acc, fixPlayerID, fixModeratorID).IsStaff != tc.staff {
+			t.Errorf("wallet visibility for %s/%s", tc.role, tc.key)
+		}
+	}
+	wallet.Set("balance_visibility", "members")
+	if err := app.Save(wallet); err != nil {
+		t.Fatal(err)
 	}
 
 	// System gate: game topics off hides the game tops even though

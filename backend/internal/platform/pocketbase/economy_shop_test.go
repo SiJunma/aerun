@@ -156,3 +156,38 @@ func TestEconomyShopPhase3(t *testing.T) {
 		t.Fatalf("balance after stock drain = %d, want 0 (200 − 2×100)", bal)
 	}
 }
+
+func TestAnonymousGiftOrders(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	recipient, other := seedSecondPlayer(t, app)
+	enableEconomy(t, app, 0)
+	seedLockedProfileField(t, app)
+	good := seedShopGood(t, app, 100, 2, economyGoodProfileField)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	if code, resp := doJSON(t, ts.URL, "POST", "/api/aerun/admin/economy/grant", tokens["root"], "fund", `{"user_id":"`+fixPlayerID+`","amount":250,"reason":"seed"}`); code != 200 {
+		t.Fatal(code, resp)
+	}
+	code, resp := doJSON(t, ts.URL, "POST", "/api/aerun/shop/buy", tokens["player"], "gift", `{"good_id":"`+good+`","recipient_id":"`+recipient+`","anonymous":true}`)
+	if code != 201 {
+		t.Fatal(code, resp)
+	}
+	for _, tc := range []struct {
+		token string
+		want  any
+		count int
+	}{{tokens["player"], fixPlayerID, 1}, {other, nil, 1}, {tokens["root"], nil, 0}} {
+		code, resp := doJSON(t, ts.URL, "GET", "/api/aerun/me/shop/orders", tc.token, "", "")
+		items, _ := resp["items"].([]any)
+		if code != 200 || len(items) != tc.count || tc.count == 1 && items[0].(map[string]any)["buyer_id"] != tc.want {
+			t.Errorf("want %d orders, buyer %v, got %d %v", tc.count, tc.want, code, resp)
+		}
+	}
+	orderID := resp["order"].(map[string]any)["id"].(string)
+	code, resp = doJSON(t, ts.URL, "POST", "/api/aerun/shop/sell-back", other, "sell-gift", `{"order_id":"`+orderID+`"}`)
+	if code != 200 || resp["order"].(map[string]any)["buyer_id"] != nil {
+		t.Errorf("sell-back exposed buyer: %d %v", code, resp)
+	}
+}

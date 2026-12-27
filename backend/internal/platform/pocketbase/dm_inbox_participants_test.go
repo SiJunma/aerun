@@ -530,3 +530,41 @@ func TestDMEditAndDeleteSignalTheOtherSide(t *testing.T) {
 		t.Fatal("deleting a DM did not reach the other participant in realtime")
 	}
 }
+
+func TestPairExcludesGroups(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	other, _ := seedSecondPlayer(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	create := func(ids, key string) string {
+		code, resp := doJSON(t, ts.URL, "POST", "/api/aerun/dms", tokens["player"], key, `{"recipient_ids":[`+ids+`],"text":"hello"}`)
+		id, _ := resp["conversation_id"].(string)
+		if code != 200 || id == "" {
+			t.Fatalf("create %s: %d %v", key, code, resp)
+		}
+		return id
+	}
+	peer := `"` + other + `"`
+	group := create(peer+`,"`+fixRootID+`"`, "group")
+	if id, err := findPairConversationID(app, fixPlayerID, other); err != nil || id != "" {
+		t.Errorf("only group: %s %v", id, err)
+	}
+	pair := create(peer, "pair")
+	if pair == group {
+		t.Error("group reused for pair")
+	}
+	newer := create(peer+`,"`+fixModeratorID+`"`, "new-group")
+	rec, err := app.FindRecordById(dmConversationsCollectionName, newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Set("last_message_at", "2099-01-01 00:00:00.000Z")
+	if err := app.Save(rec); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := findPairConversationID(app, fixPlayerID, other); err != nil || id != pair {
+		t.Errorf("older pair: got %s want %s (%v)", id, pair, err)
+	}
+}

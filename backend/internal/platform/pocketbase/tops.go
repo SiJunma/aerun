@@ -31,7 +31,6 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
-	"github.com/SiJunma/aerun/backend/internal/auth"
 	"github.com/SiJunma/aerun/backend/internal/economy"
 )
 
@@ -461,12 +460,7 @@ func topsHandler(e *core.RequestEvent) error {
 		callerID = e.Auth.Id
 	}
 	acc := AccessFrom(e)
-	reader := economy.Reader{
-		Authenticated: callerID != "",
-		IsStaff: auth.Has(acc.Permissions, auth.PermManageEconomy) ||
-			auth.Has(acc.Permissions, auth.PermEconomyGrant) ||
-			auth.Has(acc.Permissions, auth.PermAdminAccess),
-	}
+	reader := economyReaderOf(acc, callerID, "")
 	cfg := normalizeTopPageConfig(forum.TopPageConfig)
 	disabled := map[string]bool{}
 	for _, id := range cfg.Disabled {
@@ -529,7 +523,10 @@ func topsHandler(e *core.RequestEvent) error {
 	displayIDs := []string{}
 	for _, id := range cfg.Order {
 		entry := byID[id]
-		if disabled[id] || !topSystemEnabled(entry, forum, eco, reader) {
+		// Private rankings expose only the caller's own result, never
+		// another balance or the gap from which it could be inferred.
+		ownOnly := entry.System == "economy" && eco.Enabled && reader.Authenticated && !reader.IsStaff && eco.BalanceVisibility == economy.BalanceVisibilityOwnerStaff
+		if disabled[id] || (!ownOnly && !topSystemEnabled(entry, forum, eco, reader)) {
 			continue
 		}
 		block := map[string]any{"id": id}
@@ -550,6 +547,10 @@ func topsHandler(e *core.RequestEvent) error {
 				return internalError("failed to compute top "+id, err)
 			}
 			top, mine := rankTopValues(values, callerID)
+			if ownOnly {
+				top = []map[string]any{}
+				delete(mine, "to_next")
+			}
 			block["entries"] = top
 			if label != nil {
 				block["period"] = label

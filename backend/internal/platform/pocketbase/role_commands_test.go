@@ -378,7 +378,7 @@ func TestRoleAssignmentCeiling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin.Set("permissions", []string{"admin_access", "change_roles", "view_forum"})
+	admin.Set("permissions", []string{"change_roles", "view_forum"})
 	if err := app.Save(admin); err != nil {
 		t.Fatal(err)
 	}

@@ -45,8 +45,8 @@ var pwaIconSpecs = map[string]pwaIconSpec{
 // uploadPWAIconHandler serves PUT /api/aerun/admin/settings/pwa-icon/{kind}.
 func uploadPWAIconHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
-		return router.NewForbiddenError("only an administrator may change the PWA icons", nil)
+	if !auth.Has(acc.Permissions, auth.PermManageForum) {
+		return router.NewForbiddenError("only forum managers may change the PWA icons", nil)
 	}
 
 	kind := strings.TrimSpace(e.Request.PathValue("kind"))

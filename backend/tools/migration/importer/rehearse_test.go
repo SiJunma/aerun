@@ -18,9 +18,9 @@ import (
 func testSystemRoles() []RoleRow {
 	return []RoleRow{
 		{RoleID: "root", Name: "Root", Rank: 1000, Color: "danger", IsSystem: true,
-			Permissions: []string{"admin_access", "moderate_content", "view_forum"}},
+			Permissions: []string{"manage_forum", "moderate_content", "view_forum"}},
 		{RoleID: "admin", Name: "Admin", Rank: 800, Color: "danger", IsSystem: true,
-			Permissions: []string{"admin_access", "moderate_content", "view_forum"}},
+			Permissions: []string{"manage_forum", "moderate_content", "view_forum"}},
 		{RoleID: "moderator", Name: "Moderator", Rank: 600, Color: "info", IsSystem: true,
 			Permissions: []string{"moderate_content", "view_forum"}},
 		{RoleID: "player", Name: "Player", Rank: 400, Color: "primary", IsSystem: true,

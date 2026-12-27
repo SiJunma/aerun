@@ -1,3 +1,4 @@
+import { passesMaintenance } from '../../api/gate';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthProvider';
 import { makeStorageKey } from '../../utils/storageScope';
@@ -6,7 +7,7 @@ import BannedLogoutModal from '../modals/BannedLogoutModal';
 import DeletedLogoutModal from '../modals/DeletedLogoutModal';
 
 const GlobalModals = () => {
-  const { hasPermission, PERMISSIONS } = useAuth();
+  const { meRole } = useAuth();
   const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
   const [showBannedModal, setShowBannedModal] = useState(false);
   const [showDeletedModal, setShowDeletedModal] = useState(false);
@@ -16,7 +17,7 @@ const GlobalModals = () => {
     // Every flag here is ONE-SHOT, armed by a sign-in attempt (or a
     // mid-session eviction) and consumed on first read — a plain reload
     // never re-arms them, so the modal cannot resurrect after F5.
-    const isAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS);
+    const isAdmin = passesMaintenance(meRole);
     // maintenance_logout: maintenance without the wall evicted a member
     // (sign-in interstitial or mid-session) — the modal IS the explanation.
     // maintenance_wall: the same eviction behind the wall, where routing
@@ -46,7 +47,7 @@ const GlobalModals = () => {
     if (isDeletedRedirect) {
       setTimeout(() => setShowDeletedModal(true), 0);
     }
-  }, [hasPermission, PERMISSIONS.ADMIN_ACCESS]);
+  }, [meRole]);
 
   return (
     <>

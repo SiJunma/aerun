@@ -100,8 +100,8 @@ func storeOwnedFavicon(e *core.RequestEvent, record *core.Record, touchUpdatedAt
 // uploadSettingsFaviconHandler serves PUT /api/aerun/admin/settings/favicon.
 func uploadSettingsFaviconHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
-		return router.NewForbiddenError("only an administrator may change the forum favicon", nil)
+	if !auth.Has(acc.Permissions, auth.PermManageForum) {
+		return router.NewForbiddenError("only forum managers may change the forum favicon", nil)
 	}
 
 	record, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)

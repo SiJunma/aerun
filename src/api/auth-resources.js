@@ -696,9 +696,7 @@ export const fetchMembers = async ({ page = 1, search = '', role = '', sort = ''
  *
  * THE FAILURE THIS REMOVES. This used to try `GET /api/aerun/admin/users` FIRST
  * and fall back to a direct `pb.collection('users').getFullList()` when it threw.
- * `/admin/users` is gated by `admin_access` (run.go binds it to
- * `RequirePermission(auth.PermAdminAccess)`), so for a signed-out visitor — and
- * for every ordinary member, since `admin_access` is root+admin only — that first
+ * The users tab requires a management permission, so for guests that first
  * call could not succeed under any circumstances. Opening /members as a guest
  * logged a guaranteed `401 Authentication is required for this action` in the
  * network tab and the console on every visit, and the list still rendered from
@@ -829,7 +827,7 @@ export const subscribeToAllUsers = (callback, { staff = false } = {}) => {
   // calls with no backend route — exactly the signal it exists to raise. The URLs
   // therefore stay literal at their call sites below.
   const load = async () => {
-    // A guest, and every member without `admin_access`, must not issue the staff
+    // A guest, and every member without `a user-tab permission`, must not issue the staff
     // call at all: it is refused before it is sent, so trying it only to catch
     // the rejection is a guaranteed red entry in the network tab.
     // (MembersPage, the only current caller, always takes the public branch:

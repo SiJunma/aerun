@@ -30,7 +30,7 @@ func mergeHeaders(a, b map[string]string) map[string]string {
 }
 
 // TestAdminEmailTemplatesGetAccessMatrix pins the permission gate for the
-// GET /api/aerun/admin/email-templates endpoint: only admin_access holders
+// GET /api/aerun/admin/email-templates endpoint: only manage_forum holders
 // (root, admin) may read the wrapper; every other actor is refused.
 func TestAdminEmailTemplatesGetAccessMatrix(t *testing.T) {
 	cases := []struct {

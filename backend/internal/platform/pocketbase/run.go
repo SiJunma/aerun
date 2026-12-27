@@ -419,62 +419,61 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 		BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 
 	// Admin backups (PLAN_Admin_Backups.md phases 1-2). Chief admin
-	// ONLY: PermAdminAccess is the cheap first gate, requireRoot is
-	// the prohibition -- a non-root admin gets 403 on every route.
+	// ONLY: requireRoot refuses every other role.
 	// Create/delete/upload/settings carry enforceIdempotency like
 	// every other mutation; upload is multipart and instead relies on
 	// the staging+rename atomicity (same deviation as the image
 	// uploads above). The write-lock guard exempts this prefix
 	// itself -- these handlers own the lock.
 	group.GET("/admin/backups", listBackupsHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(requireRoot)
 	group.POST("/admin/backups", createBackupHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.GET("/admin/backups/{name}/download", downloadBackupHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(requireRoot)
 	group.DELETE("/admin/backups/{name}", deleteBackupHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.POST("/admin/backups/upload", uploadBackupHandler).
 		Bind(apis.BodyLimit(backupUploadMaxBytes)).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(requireRoot)
 	group.PATCH("/admin/backups/settings", updateBackupSettingsHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.POST("/admin/backups/run-now", runNowBackupHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	// Restore (phase 4): the endpoint verifies and queues; the swap
 	// itself runs in the external helper while the service is stopped.
 	group.POST("/admin/backups/{name}/restore", requestRestoreHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.POST("/admin/backups/restore-status/clear", clearRestoreStatusHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 
 	// Offsite cloud destinations (phase 6). Same gate as every backup
-	// route: PermAdminAccess first, requireRoot is the prohibition.
+	// route: requireRoot.
 	// Destinations carry cloud credentials, so they are root-only too --
 	// an ordinary admin must never see (or rotate) them.
 	group.GET("/admin/backups/cloud", listCloudDestinationsHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(requireRoot)
 	group.POST("/admin/backups/cloud", createCloudDestinationHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/backups/cloud/encryption", updateCloudEncryptionHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/backups/cloud/{id}", updateCloudDestinationHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/backups/cloud/{id}", deleteCloudDestinationHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.POST("/admin/backups/cloud/{id}/test", testCloudDestinationHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(requireRoot)
 	group.POST("/admin/backups/cloud/{id}/upload-latest", uploadLatestToCloudHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 	group.POST("/admin/backups/cloud/{id}/oauth/start", startCloudOAuthHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot)
+		BindFunc(requireRoot)
 	// OAuth exchange (phase-6 fix P0-2): the provider redirects the
 	// BROWSER to a frontend page (/auth/backup-cloud-oauth), which
 	// forwards code+state here with the root's own session header —
 	// the old GET callback behind requireRoot was unreachable because
 	// a provider redirect carries no Authorization header.
 	group.POST("/admin/backups/cloud/oauth/exchange", cloudOAuthExchangeHandler).
-		BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(requireRoot).BindFunc(enforceIdempotency)
+		BindFunc(requireRoot).BindFunc(enforceIdempotency)
 
 	// Sign-in providers (Sprint 7): the catalog the admin panel renders
 	// cards from, and the one-card save with live-apply. PermManageForum,
@@ -585,26 +584,26 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/auth/register", registerHandler)
 	group.POST("/auth/registration-message", registrationMessageHandler).BindFunc(enforceIdempotency)
 	group.POST("/auth/resend-verification", resendVerificationHandler).BindFunc(enforceIdempotency)
-	group.GET("/admin/users", adminListUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
-	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
-	group.DELETE("/admin/users/{id}", adminDeleteUserHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	userTab := RequireAnyPermission(auth.AdminTabPermissions["users"]...)
+	group.GET("/admin/users", adminListUsersHandler).BindFunc(userTab)
+	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(userTab).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/users/{id}", adminDeleteUserHandler).BindFunc(userTab).BindFunc(enforceIdempotency)
 	// DELETE /admin/users/{id}/posts is the standalone "delete all posts"
 	// half of the user delete (see adminDeleteUserPostsHandler). It carries
-	// neither RequirePermission nor enforceIdempotency: the gate is
+	// the same user-tab gate. The action also requires
 	// `delete_users`, checked in the handler — a moderator holds
 	// `delete_others_posts` but not `delete_users`, so the moderator key
 	// does not open it — and a repeat call converges to 200 with zeros,
 	// like the avatar delete, so there is nothing for an idempotency
 	// envelope to protect.
-	group.DELETE("/admin/users/{id}/posts", adminDeleteUserPostsHandler)
-	group.PATCH("/admin/users/bulk", adminBulkUpdateUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
-	group.DELETE("/admin/users/bulk", adminBulkDeleteUsersHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
-	group.POST("/admin/users/content-counts", adminUsersContentCountsHandler).BindFunc(RequirePermission(auth.PermAdminAccess))
+	group.DELETE("/admin/users/{id}/posts", adminDeleteUserPostsHandler).BindFunc(userTab)
+	group.PATCH("/admin/users/bulk", adminBulkUpdateUsersHandler).BindFunc(userTab).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/users/bulk", adminBulkDeleteUsersHandler).BindFunc(userTab).BindFunc(enforceIdempotency)
+	group.POST("/admin/users/content-counts", adminUsersContentCountsHandler).BindFunc(userTab)
 	// The root role changes hands only through this command; a plain role write
-	// refuses it for every caller (see checkRoleChange). Gated on admin_access
-	// as a cheap first gate, but the handler demands the root role AND the
+	// refuses it for every caller (see checkRoleChange). The handler demands the root role AND the
 	// caller's password — see root_transfer.go.
-	group.POST("/admin/transfer-root", transferRootHandler).BindFunc(RequirePermission(auth.PermAdminAccess)).BindFunc(enforceIdempotency)
+	group.POST("/admin/transfer-root", transferRootHandler).BindFunc(requireRoot).BindFunc(enforceIdempotency)
 
 	// Catalog & metadata commands (public read + permissioned CRUD)
 	group.GET("/roles", listRolesHandler).BindFunc(requireAdmitted)
@@ -918,7 +917,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/me/push/test", testPushHandler)
 
 	group.GET("/admin/outbox-events", adminListOutboxEventsHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
-	group.POST("/admin/outbox-events/{id}/retry", adminRetryOutboxEventHandler).BindFunc(RequirePermission(auth.PermViewAuditLog))
+	group.POST("/admin/outbox-events/{id}/retry", adminRetryOutboxEventHandler).BindFunc(RequirePermission(auth.PermManageForum)).BindFunc(enforceIdempotency)
 
 	// Admin email template management (plan step 5).
 	group.GET("/admin/email-templates", getEmailTemplatesHandler).BindFunc(RequirePermission(auth.PermManageForum))

@@ -206,14 +206,12 @@ func loadEconomySettings(app core.App) economySettings {
 
 // economyReaderOf builds the visibility reader for one wallet owner from
 // the caller's access context. IsStaff is the gamification-staff
-// question (either of the pair of keys, or full admin access); owner compares
+// question (either of the pair of keys); owner compares
 // the caller id to the wallet owner. A guest answers false everywhere
 // except visibility=all, which CanViewBalance handles itself.
 func economyReaderOf(acc AccessContext, callerID, ownerID string) economy.Reader {
 	isOwner := callerID != "" && ownerID != "" && callerID == ownerID
-	isStaff := auth.Has(acc.Permissions, auth.PermManageEconomy) ||
-		auth.Has(acc.Permissions, auth.PermEconomyGrant) ||
-		auth.Has(acc.Permissions, auth.PermAdminAccess)
+	isStaff := isEconomyAdmin(acc)
 	return economy.Reader{
 		Authenticated: callerID != "",
 		IsOwner:       isOwner,
@@ -510,7 +508,7 @@ func attachAuthorEconomy(app core.App, displays map[string]authorDisplay, reader
 		ecoReader := economy.Reader{
 			Authenticated: reader.Authenticated,
 			IsOwner:       reader.UserID != "" && reader.UserID == userID,
-			IsStaff:       reader.Role == "root" || reader.Role == "admin" || reader.Role == "moderator",
+			IsStaff:       reader.EconomyStaff,
 		}
 		if !economy.CanViewBalance(settings.BalanceVisibility, ecoReader) {
 			continue

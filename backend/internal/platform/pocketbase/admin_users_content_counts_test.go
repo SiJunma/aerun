@@ -5,7 +5,7 @@ package pocketbase
 // the owned topics and published posts the standalone delete-posts purge
 // (purgeUserContent with includeDrafts=false) would remove (§9.6 of
 // SPEC_BULK_USER_MANAGEMENT.md). Drafts are counted nowhere, so the preview
-// and the endpoint agree. The route is admin-only — the same PermAdminAccess
+// and the endpoint agree. The route is admin-only — the same user-tab
 // gate as the list.
 
 import (

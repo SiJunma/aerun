@@ -30,10 +30,11 @@ import { makeStorageKey, migrateLegacyGuestStorage } from '../utils/storageScope
 import { isEligibleCarriedTheme } from '../utils/carriedTheme';
 import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
-import { fetchGateBootstrap, isAdmittedClient } from '../api/gate';
+import { canOpenAdmin } from '../config/adminNavigation';
+import { fetchGateBootstrap, isAdmittedClient, passesMaintenance } from '../api/gate';
 import { DESIGN_READY_EVENT, DesignProvider, adoptGuestTheme } from './DesignProvider';
 import { planGuestThemeAdoption } from '../utils/designForce';
-import { clearAllCodePreviews } from '../utils/codePreview';
+import { clearAllCodePreviews, syncPreviewAccount } from '../utils/codePreview';
 import { CHIEF_ADMIN_ID, PERMISSIONS, DEFAULT_ROLES, normalizePermissions, isChiefAdmin } from '../constants/permissions';
 
 export const AuthContext = createContext();
@@ -193,17 +194,17 @@ export const AuthProvider = ({ children }) => {
   // /roles payload carries no permissions), so gating on the fallback
   // bounced a legitimate designer off a cold deep link to /themes
   // (and the sandbox) before /me landed. See check-themes-hub.
-  const [permissionsReady, setPermissionsReady] = useState(false);
+  const permissionsReady = effectivePermissions.uid === (user?.uid || null) && effectivePermissions.ready === true;
   const applyEffectivePermissions = useCallback((uid, permissions) => {
-    setEffectivePermissions({ uid: uid || null, permissions: permissions || [] });
-    setPermissionsReady(true);
+    setEffectivePermissions({ uid: uid || null, permissions: permissions || [], ready: true });
   }, []);
   // The STORED role, from the same /me projection the permissions above ride
   // on — one poll, both halves of "who is this caller". The profile row is a
   // server read too, but a boot-time one: a role a moderator changed in
   // another session arrives here within the poll's interval, which the
   // profile alone cannot do.
-  const [meRole, setMeRole] = useState('');
+  const [projectedRole, setMeRole] = useState('');
+  const meRole = permissionsReady ? projectedRole : '';
   // Whether any design card is assigned to this account, from the same
   // /me projection: the navbar offers the designer hub (/themes) only
   // then — the route alone is undiscoverable for a hired designer.
@@ -352,7 +353,8 @@ export const AuthProvider = ({ children }) => {
   // Initialize Auth State from PocketBase authStore
   const syncUserFromAuthStore = useCallback(() => {
     const rec = pb.authStore.record;
-    const signature = rec
+    syncPreviewAccount(pb.authStore.isValid ? rec?.id : null);
+    const signature = pb.authStore.isValid && rec
       ? [
           rec.id,
           rec.verified,
@@ -440,7 +442,7 @@ export const AuthProvider = ({ children }) => {
     // member after the account had been signed out of the browser (or kept
     // beating as a guest after a login), until it was reloaded (§1 п.4).
     const onStorage = (event) => {
-      if (event.key === 'pocketbase_auth') {
+      if (!event.key || event.key === 'pocketbase_auth') {
         syncUserFromAuthStore();
       }
     };
@@ -524,7 +526,7 @@ export const AuthProvider = ({ children }) => {
           admitted = isAdmittedClient({
             gate: boot,
             status: me?.status || rec.status || '',
-            permissions: me?.permissions || [],
+            role: me?.role || '',
           });
           if (me) {
             applyEffectivePermissions(rec.id, me.permissions || []);
@@ -641,17 +643,12 @@ export const AuthProvider = ({ children }) => {
     const admitted = isAdmittedClient({
       gate: boot,
       status: profile?.status || '',
-      // Only THIS user's projection answers admission; a stale one (guest
-      // poll from before the sign-in) must not decide an admin out.
-      permissions:
-        effectivePermissions.uid === user?.uid && effectivePermissions.permissions.length
-          ? effectivePermissions.permissions
-          : undefined,
+      role: meRole,
     });
     if (!admitted) return;
     setGateMode(false);
     startFullInitRef.current?.();
-  }, [gateMode, user?.uid, profile?.status, effectivePermissions]);
+  }, [gateMode, user?.uid, profile?.status, meRole]);
 
   // Legacy guest-storage migration: once the session has settled, copy any
   // values left under the old unscoped keys (guest_id, guest_theme, language,
@@ -979,7 +976,7 @@ export const AuthProvider = ({ children }) => {
   //                      logout + maintenance_wall flag (the page, which
   //                      already carries the explanation; the flag arms
   //                      the one-shot modal on top of it).
-  // Admins (ADMIN_ACCESS) pass everywhere; guests never reach this (no
+  // Admins and root pass everywhere; guests never reach this (no
   // session). The /me read is the authority — the auth-store snapshot can
   // be stale about a ban that landed elsewhere — and it is the ONLY read:
   // every forum endpoint stays untouched until admission is decided.
@@ -1015,9 +1012,7 @@ export const AuthProvider = ({ children }) => {
     // reported ejection). Only an answered read may judge admin-ness; an
     // unanswered one leaves the decision to the poll that follows, whose
     // owner-tagged projection the eviction effect waits for.
-    const permissionsKnown = me !== null && Array.isArray(me.permissions);
-    const permissions = permissionsKnown ? me.permissions : [];
-    const isAdminAccess = Array.isArray(permissions) && permissions.includes(PERMISSIONS.ADMIN_ACCESS);
+    const roleKnown = Boolean(me?.role);
     // Publish the projection NOW, in the login tick, tagged with THIS
     // user's uid: the mid-session maintenance effect below reads it, and
     // until the poll subscription answers it must say whose answer it is —
@@ -1046,7 +1041,7 @@ export const AuthProvider = ({ children }) => {
     // The ban above judges from the snapshot status too, so a failed /me
     // cannot hide it; the maintenance branch judges ADMIN-ness, which only
     // /me can answer — an unanswered read must not evict (see above).
-    if (maintenanceOn && permissionsKnown && !isAdminAccess) {
+    if (maintenanceOn && roleKnown && !passesMaintenance(me.role)) {
       try {
         if (whitelistOn) {
           sessionStorage.setItem(makeStorageKey('maintenance_wall', 'guest'), 'true');
@@ -1356,7 +1351,7 @@ export const AuthProvider = ({ children }) => {
   // non-admin is signed OUT (the account is not punished — the forum is
   // closed to members) with the one-shot maintenance modal flag; behind
   // the wall the membership lands on /maintenance (flag maintenance_wall,
-  // which still arms the modal once). Admins (ADMIN_ACCESS) stay. A GUEST
+  // which still arms the modal once). Admins and root stay. A GUEST
   // is untouched: with the wall off they keep spectating the public part
   // (the server admits guest reads — gate.go), with the wall on they are
   // already on a gate page by routing. ProtectedRoute's gate 2 mirrors
@@ -1369,25 +1364,9 @@ export const AuthProvider = ({ children }) => {
       maintenanceEvictedRef.current = false;
       return;
     }
-    // ADMIN_ACCESS is read from the effective-permissions projection
-    // directly, NOT via hasPermission(): that callback is declared far
-    // below this effect (line ~1756), and referencing it here — even only
-    // in the deps array — hits the temporal dead zone on render. The
-    // projection is the same server answer hasPermission reads, so the
-    // check means exactly the same thing.
-    //
-    // The projection must belong to THIS user before it may judge them.
-    // Two shapes of "not answered yet" both wait here: an empty list (the
-    // one-shot /me answered with no permissions, or nothing has answered
-    // at all), and a list tagged with a DIFFERENT uid (the guest poll's
-    // answer, still in state from before this sign-in — evicting on it is
-    // what signed ADMINS out: the admin's own answer had not landed, but
-    // the guest's non-empty one had, and read as "signed in, not admin").
-    // Wait for this user's own non-empty answer; the interstitial already
-    // evicts a genuine non-admin in the login tick.
+    // Only an answered /me projection belonging to this account may evict it.
     if (effectivePermissions.uid !== user.uid) return;
-    if (effectivePermissions.permissions.length === 0) return;
-    if (effectivePermissions.permissions.includes(PERMISSIONS.ADMIN_ACCESS)) return;
+    if (!meRole || passesMaintenance(meRole)) return;
     if (maintenanceEvictedRef.current) return;
     maintenanceEvictedRef.current = true;
     try {
@@ -1406,7 +1385,7 @@ export const AuthProvider = ({ children }) => {
     // ungated for exactly that caller, and skipping it left the evicted
     // member in "online now" for a full presenceTTL.
     logout();
-  }, [user, profile, loading, gate, settings.maintenanceMode, settings.whitelistMode, effectivePermissions, logout]);
+  }, [user, profile, loading, gate, settings.maintenanceMode, settings.whitelistMode, effectivePermissions, meRole, logout]);
 
   // THE DELETED-MEMBER EVICTION.
   //
@@ -1486,7 +1465,7 @@ export const AuthProvider = ({ children }) => {
   // It used to merge everything into local state and call nothing for your own
   // account, so a changed status line, bio or nickname looked saved and vanished
   // on reload. Editing somebody ELSE went to the admin endpoint, which requires
-  // admin_access and whose body only carries role and status — a moderator got a
+  // user management rights and whose body only carries role and status — a moderator got a
   // 403 and an admin got a 200 that silently dropped every field.
   //
   // Each group now goes to the command that actually owns it:
@@ -2170,7 +2149,7 @@ export const AuthProvider = ({ children }) => {
     const ownPermissions = effectivePermissions.uid === (user?.uid || null)
       ? effectivePermissions.permissions
       : [];
-    if (ownPermissions.length > 0) {
+    if (permissionsReady) {
       return ownPermissions.includes(perm);
     }
 
@@ -2184,13 +2163,14 @@ export const AuthProvider = ({ children }) => {
 
     const userRole = roles.find(r => r.id === effectiveRoleId) || DEFAULT_ROLES.find(r => r.id === effectiveRoleId);
     return !!normalizePermissions(userRole?.permissions).includes(perm);
-  }, [user, profile, roles, effectivePermissions, categories, canPostGlobally, settings?.enableDice]);
+  }, [user, profile, roles, effectivePermissions, permissionsReady, categories, canPostGlobally, settings?.enableDice]);
 
   const isUserOnline = useCallback((uid) => {
     if (!uid) return false;
     return activeUserIds.has(uid);
   }, [activeUserIds]);
 
+  const canEnterAdmin = Boolean(user && permissionsReady && canOpenAdmin(hasPermission, meRole === CHIEF_ADMIN_ID));
   const isRootAdmin = isChiefAdmin(user?.email, profile?.role);
 
   const value = useMemo(() => ({
@@ -2201,6 +2181,7 @@ export const AuthProvider = ({ children }) => {
     setProfile,
     authError,
     isRootAdmin,
+    canEnterAdmin,
     settings,
     loading,
     readMap,
@@ -2252,7 +2233,7 @@ export const AuthProvider = ({ children }) => {
     PERMISSIONS,
     DEFAULT_ROLES
   }), [
-    user, profile, meRole, hasAssignedDesigns, authError, isRootAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
+    user, profile, meRole, hasAssignedDesigns, authError, isRootAdmin, canEnterAdmin, settings, loading, gateMode, gate, readMap, readMapReady, categories, categoryGroups, forumStateLoading, forumStateError,
     unreadTopicsCount, dmUnread, activeDmConvId, setActiveDmConvId, isMarkingAllRead, markTopicRead, markAllRead,
     loginWithGoogle, loginWithProvider, loginWithTelegram, registerWithEmail, loginWithEmail, resetPassword,
     resendVerificationEmail, checkVerificationStatus, emailUnverified, pendingEmail, isPendingApproval, canPostGlobally, logout,

@@ -9,7 +9,6 @@ type Permission string
 
 // All legacy permission keys, grouped like the legacy constants file.
 const (
-	PermAdminAccess          Permission = "admin_access"
 	PermManageForum          Permission = "manage_forum"
 	PermManageDesigns        Permission = "manage_designs"
 	PermApproveUsers         Permission = "approve_users"
@@ -184,7 +183,6 @@ const (
 // allPermissions is the sorted registry of every known permission key.
 var allPermissions = func() []Permission {
 	return []Permission{
-		PermAdminAccess,
 		PermApproveUsers,
 		PermBanUsers,
 		PermBypassHideTags,

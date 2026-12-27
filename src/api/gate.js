@@ -23,12 +23,12 @@ export async function fetchGateBootstrap() {
 
 // Client mirror of the server's isAdmitted (gate.go), over the SAME inputs
 // the server predicate reads: the bootstrap flags plus the caller's own
-// snapshot (/me projection style: role/status/permissions). Kept as a pure
+// snapshot (/me projection style: role/status). Kept as a pure
 // function of its arguments so the decision can be unit-tested without a
 // provider mount — and so the two predicates are compared in one place.
 //
 //   - banned/deleted accounts are never admitted, in either mode;
-//   - maintenance admits only ADMIN_ACCESS holders (admins always pass),
+//   - maintenance admits only the admin and root roles,
 //     EXCEPT a guest with the wall off, who keeps spectating the public
 //     part (owner ruling 2026-12-10, mirrored in gate.go);
 //   - wall off: everyone else admitted (pending spectates, as on the
@@ -36,13 +36,15 @@ export async function fetchGateBootstrap() {
 //   - wall on: only an authenticated ACTIVE account.
 //
 // `verified` never gates admission — it gates writing (canPostGlobally).
-export function isAdmittedClient({ gate, status = '', permissions = [] } = {}) {
+export const passesMaintenance = (role) => role === 'admin' || role === 'root';
+
+export function isAdmittedClient({ gate, status = '', role = '' } = {}) {
   if (!gate) return false;
   const isGuest = !status;
   if (isGuest) return !gate.whitelistMode;
   if (status === 'banned' || status === 'deleted') return false;
   if (gate.maintenanceMode) {
-    return Array.isArray(permissions) && permissions.includes('admin_access');
+    return passesMaintenance(role);
   }
   if (!gate.whitelistMode) return true;
   return status === 'active';

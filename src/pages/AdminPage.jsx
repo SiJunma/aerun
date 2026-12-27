@@ -199,6 +199,7 @@ const AUDIT_ACTION_REGISTRY = [
       'geoip_database_updated',
       'email_template_updated',
       'email_template_test_sent',
+      'outbox_retry',
       'backup_cloud_destination_created',
       'backup_cloud_destination_updated',
       'backup_cloud_destination_deleted',
@@ -271,8 +272,8 @@ const AdminPage = () => {
   const { setPageTitle } = usePageTitle();
   const { searchParams, navigateAdminParams } = useAdminTabRoute();
   const visibleNavGroups = useMemo(
-    () => filterNavByPermissions(ADMIN_NAV_GROUPS, hasPermission),
-    [hasPermission]
+    () => filterNavByPermissions(ADMIN_NAV_GROUPS, hasPermission, meRole === CHIEF_ADMIN_ID),
+    [hasPermission, meRole]
   );
   const visibleTabPaths = useMemo(
     () => collectVisibleTabPaths(visibleNavGroups),
@@ -293,7 +294,7 @@ const AdminPage = () => {
   const effectiveRequestedSub = legacyEconomyTab ? legacyEconomyTab.sub : requestedSub;
   const activeTab = visibleTabPaths.includes(normalizedTab)
     ? normalizedTab
-    : (visibleTabPaths[0] ?? 'settings');
+    : (visibleTabPaths[0] ?? '');
   // A user-initiated section switch PUSHES history (Back/Forward walks tab
   // history, reload restores the section); unrelated params survive, the
   // scoped ones (sub, design) belong to the section being left and are
@@ -729,33 +730,6 @@ const AdminPage = () => {
     return index;
   }, [auditLogs, users]);
 
-  // Tab permissions check
-  const canAccessTab = useCallback((tab) => {
-    switch (tab) {
-      case 'settings': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_MASS_MAILING);
-      case 'push': return hasPermission(PERMISSIONS.MANAGE_FORUM);
-      case 'designs-defaults':
-      case 'designs-custom':
-      case 'designs-builtin':
-      case 'designs-assets': return hasPermission(PERMISSIONS.MANAGE_DESIGNS);
-      case 'users': return hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES);
-      case 'roles': return hasPermission(PERMISSIONS.MANAGE_ROLES);
-      case 'profile-fields': return hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS);
-      case 'categories': return hasPermission(PERMISSIONS.MANAGE_CATEGORIES);
-      case 'premoderation': return hasPermission(PERMISSIONS.MODERATE_CONTENT);
-      case 'smiles': return hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS);
-      case 'visits': return hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD);
-      case 'backups': return hasPermission(PERMISSIONS.VIEW_RAW_IP);
-      case 'audit': return hasPermission(PERMISSIONS.VIEW_AUDIT_LOG);
-      case 'gamification-economy':
-      case 'gamification-achievements': return hasPermission(PERMISSIONS.MANAGE_ECONOMY) || hasPermission(PERMISSIONS.ECONOMY_GRANT);
-      case 'gamification-shop':
-      case 'gamification-rules':
-      case 'gamification-rewards': return hasPermission(PERMISSIONS.MANAGE_ECONOMY);
-      default: return false;
-    }
-  }, [hasPermission]);
-
   // Match the server's rank check against the current registry.
   const canEditRole = useCallback((targetRole) => {
     if (!hasPermission(PERMISSIONS.MANAGE_ROLES)) return false;
@@ -771,7 +745,7 @@ const AdminPage = () => {
   // `checkRoleChange` (backend/internal/platform/pocketbase/admin_users.go) is
   // the authority, and the panel has to offer exactly what it accepts:
   //
-  //   root  → may change the role of ANY account;
+  //   root  → may change the role of any other account;
   //   admin → only of accounts ranked STRICTLY below their own, and may not
   //           appoint another administrator;
   //   other → may not change roles at all.
@@ -784,7 +758,7 @@ const AdminPage = () => {
   const isRootActor = myRoleId === CHIEF_ADMIN_ID;
 
   const canChangeRoleOf = (targetRoleId) => {
-    if (!hasPermission(PERMISSIONS.CHANGE_ROLES)) return false;
+    if (!hasPermission(PERMISSIONS.CHANGE_ROLES) || targetRoleId === CHIEF_ADMIN_ID) return false;
     if (isRootActor) return true;
     if (myRoleId !== ADMIN_ROLE_ID) return false;
     const myRank = rankOfRole(myRoleId, roles);
@@ -1085,16 +1059,6 @@ const AdminPage = () => {
       });
     return () => { alive = false; };
   }, [bulkAction, bulkDeletePosts, bulkCountKey]);
-
-  useEffect(() => {
-    if (!canAccessTab(activeTab)) {
-      const tabs = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards', 'gamification-achievements'];
-      const firstAvailable = tabs.find(t => canAccessTab(t));
-      if (firstAvailable) {
-        setActiveTab(firstAvailable, { replace: true });
-      }
-    }
-  }, [activeTab, canAccessTab, setActiveTab]);
 
   // Initial settings state
   const [settings, setSettings] = useState({
@@ -3566,9 +3530,9 @@ const AdminPage = () => {
               everywhere is .ui-btn, one element in one place is
               .admin-tab[data-tab="<tab-id>"] .ui-btn ... */}
           <div className="admin-tab" data-tab={activeTab}>
-            {activeTab === 'settings' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_MASS_MAILING)) && renderSettings()}
-          {activeTab === 'push' && hasPermission(PERMISSIONS.MANAGE_FORUM) && <PushSettingsTab />}
-          {activeTab === 'designs-defaults' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+            {activeTab === 'settings' && renderSettings()}
+          {activeTab === 'push' && <PushSettingsTab />}
+          {activeTab === 'designs-defaults' && (
             <DesignsTab
               surface="defaults"
               designs={designs}
@@ -3579,7 +3543,7 @@ const AdminPage = () => {
               userId={user.uid}
             />
           )}
-          {activeTab === 'designs-custom' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+          {activeTab === 'designs-custom' && (
             <DesignsTab
               surface="custom"
               designs={designs}
@@ -3590,7 +3554,7 @@ const AdminPage = () => {
               userId={user.uid}
             />
           )}
-          {activeTab === 'designs-builtin' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+          {activeTab === 'designs-builtin' && (
             <DesignsTab
               surface="builtin"
               designs={designs}
@@ -3601,13 +3565,13 @@ const AdminPage = () => {
               userId={user.uid}
             />
           )}
-          {activeTab === 'designs-assets' && hasPermission(PERMISSIONS.MANAGE_DESIGNS) && (
+          {activeTab === 'designs-assets' && (
             <AssetsTab />
           )}
-          {activeTab === 'users' && (hasPermission(PERMISSIONS.APPROVE_USERS) || hasPermission(PERMISSIONS.BAN_USERS) || hasPermission(PERMISSIONS.CHANGE_ROLES)) && renderUsers()}
-          {activeTab === 'roles' && hasPermission(PERMISSIONS.MANAGE_ROLES) && renderRoles()}
-          {activeTab === 'profile-fields' && hasPermission(PERMISSIONS.MANAGE_PROFILE_FIELDS) && <ProfileFieldsTab />}
-          {activeTab === 'premoderation' && hasPermission(PERMISSIONS.MODERATE_CONTENT) && (
+          {activeTab === 'users' && renderUsers()}
+          {activeTab === 'roles' && renderRoles()}
+          {activeTab === 'profile-fields' && <ProfileFieldsTab />}
+          {activeTab === 'premoderation' && (
             <PremoderationTab
               t={t}
               showToast={showToast}
@@ -3619,17 +3583,17 @@ const AdminPage = () => {
               PERMISSIONS={PERMISSIONS}
             />
           )}
-          {activeTab === 'categories' && hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && renderCategories()}
-          {activeTab === 'smiles' && (hasPermission(PERMISSIONS.MANAGE_FORUM) || hasPermission(PERMISSIONS.MANAGE_REACTIONS)) && (
+          {activeTab === 'categories' && renderCategories()}
+          {activeTab === 'smiles' && (
             <SmilesReactionsTab
               canManageSmiles={hasPermission(PERMISSIONS.MANAGE_FORUM)}
               canManageReactions={hasPermission(PERMISSIONS.MANAGE_REACTIONS)}
               subTab={activeSubTab}
             />
           )}
-          {activeTab === 'visits' && hasPermission(PERMISSIONS.VIEW_VISITS_DASHBOARD) && <VisitsTab />}
-          {activeTab === 'backups' && isSelfRoot && <BackupsTab subTab={activeSubTab} />}
-          {activeTab === 'audit' && hasPermission(PERMISSIONS.VIEW_AUDIT_LOG) && renderAuditLog()}
+          {activeTab === 'visits' && <VisitsTab />}
+          {activeTab === 'backups' && <BackupsTab subTab={activeSubTab} />}
+          {activeTab === 'audit' && renderAuditLog()}
           {activeTab === 'gamification-economy' && (
             <EconomySection subTab={activeSubTab} />
           )}

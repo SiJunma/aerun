@@ -193,11 +193,11 @@ export const STAFF_PROFILE_NAV_GROUPS = [
         path: 'moderation',
         title: 'profile.nav.moderation',
         icon: 'ShieldAlert',
-        anyOfGroups: [
-          [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.CHANGE_ROLES],
-          [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.BAN_USERS],
-          [PERMISSIONS.ADMIN_ACCESS, PERMISSIONS.APPROVE_USERS],
-          [PERMISSIONS.DELETE_USERS],
+        anyOf: [
+          PERMISSIONS.CHANGE_ROLES,
+          PERMISSIONS.BAN_USERS,
+          PERMISSIONS.APPROVE_USERS,
+          PERMISSIONS.DELETE_USERS,
         ],
         deletedOnlyRequires: [PERMISSIONS.DELETE_USERS],
       },

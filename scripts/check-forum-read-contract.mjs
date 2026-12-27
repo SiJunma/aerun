@@ -65,8 +65,8 @@ const forbid = (source, label, pattern, why = '') => {
 //
 // THE FAILURE. `subscribeToAllUsers` tried `GET /api/aerun/admin/users` first and
 // fell back to a direct collection read when it threw. That route is bound to
-// `RequirePermission(auth.PermAdminAccess)` (run.go), so for a guest — and for
-// every member without admin_access, which is every ordinary member — the call
+// `userTab` (run.go), so for a guest — and for
+// every member without a user-tab permission, which is every ordinary member — the call
 // could never succeed under any circumstances. Opening /members as a guest logged
 // a guaranteed 401 and then rendered the list from the fallback anyway.
 //

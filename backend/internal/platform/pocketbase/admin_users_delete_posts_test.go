@@ -285,8 +285,7 @@ func TestAdminDeleteUserPostsNotFound(t *testing.T) {
 // alone: there is no rank check on the target, because the rank matrix
 // governs profile and role editing only. A moderator never reaches any
 // target — the `delete_users` gate refuses them first. An admin may purge a
-// peer admin. Root as a target is not a case: root cannot be deleted, so the
-// endpoint never names root, and no root-target case is asserted here.
+// peer admin. The caller and root remain protected.
 // Root may purge an admin. Refused calls leave the content untouched, and
 // each allowed purge writes one audit row.
 func TestAdminDeleteUserPostsNoRankCheck(t *testing.T) {
@@ -308,6 +307,17 @@ func TestAdminDeleteUserPostsNoRankCheck(t *testing.T) {
 
 	server := newTestServer(t, app)
 	defer server.Close()
+
+	rootTopic, _, _ := seedResidueFixture(t, app, fixRootID, fixPendingID)
+	if st, _ := deleteUserPostsOnce(t, server.URL, fixRootID, adminToken); st != 403 {
+		t.Errorf("purge root: got %d", st)
+	}
+	if _, err := app.FindRecordById(topicsCollectionName, rootTopic); err != nil {
+		t.Error("removed root topic")
+	}
+	if st, _ := deleteUserPostsOnce(t, server.URL, fixAdminID, adminToken); st != 403 {
+		t.Errorf("purge self: got %d", st)
+	}
 
 	// Moderator on an admin: the gate refuses before any target check.
 	status, _ := deleteUserPostsOnce(t, server.URL, fixAdminID, tokens["moderator"])

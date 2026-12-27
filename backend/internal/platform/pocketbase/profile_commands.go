@@ -17,7 +17,7 @@ package pocketbase
 //     else into local React state, so a changed status line, bio or nickname
 //     looked saved and vanished on reload.
 //   - Editing SOMEONE ELSE'S profile went to the admin route, which requires
-//     `admin_access` and whose body only carries role and status. A moderator
+//     `user-tab permission` and whose body only carries role and status. A moderator
 //     editing a player's bio got a 403; an admin got a 200 that discarded every
 //     field they had just submitted.
 //
@@ -91,7 +91,7 @@ type profileForm struct {
 	// It is NOT a profile field a member may see or staff may change, so it is
 	// excluded from applyProfile's allowlist and accepted ONLY on the self path.
 	// It needs a route of its own anyway: the legacy UI saved it through the
-	// admin endpoint, which requires admin_access and only carries role and
+	// admin endpoint, which requires user-tab permission and only carries role and
 	// status — so picking a character answered 403 for every ordinary member.
 	// The Firestore rules allowed exactly this one key on a user's own record
 	// (PROJECT_CONTEXT.md, users.allow update), which is why it exists.

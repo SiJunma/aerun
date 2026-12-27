@@ -307,3 +307,34 @@ func TestEconomyRaffleAndPostDelete(t *testing.T) {
 		t.Fatal("raffle pool leaked to a non-admin reader")
 	}
 }
+
+func TestRedeemCountsDistinctMembers(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	other, b := seedSecondPlayer(t, app)
+	enableEconomy(t, app, 0)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	code, resp := doJSON(t, ts.URL, "POST", "/api/aerun/admin/economy/redeem-codes", tokens["root"], "create-code", `{"code":"TWOUSERS","amount":25,"max_redemptions":2,"reason":"test"}`)
+	if code != 201 {
+		t.Fatal(code, resp)
+	}
+	id := resp["code_id"].(string)
+	for _, tc := range []struct {
+		token, key string
+		want       int
+	}{{tokens["player"], "first", 1}, {tokens["player"], "repeat", 1}, {b, "second", 2}, {b, "repeat-after-limit", 2}} {
+		code, resp := doJSON(t, ts.URL, "POST", "/api/aerun/me/economy/redeem", tc.token, tc.key, `{"code":"TWOUSERS"}`)
+		row, err := app.FindRecordById(economyRedeemCollection, id)
+		if code != 200 || err != nil || row.GetInt("redemptions") != tc.want {
+			t.Errorf("%s status %d body %v, want count %d", tc.key, code, resp, tc.want)
+		}
+	}
+	for _, uid := range []string{fixPlayerID, other} {
+		r, err := app.FindRecordById(usersCollectionName, uid)
+		if err != nil || r.GetInt("economy_balance") != 25 {
+			t.Errorf("expected one grant to %s", uid)
+		}
+	}
+}

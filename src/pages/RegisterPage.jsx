@@ -1,3 +1,4 @@
+import { passesMaintenance } from '../api/gate';
 import React from 'react';
 import { useAuth } from '../contexts/AuthProvider';
 import { Navigate, useLocation, Link } from 'react-router-dom';
@@ -8,7 +9,7 @@ import { useI18n } from '../contexts/I18nProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 
 const RegisterPage = () => {
-  const { user, settings, loading, gate, gateMode, hasPermission, PERMISSIONS } = useAuth();
+  const { user, settings, loading, gate, gateMode, meRole } = useAuth();
   const { t, lang } = useI18n();
   const { setPageTitle } = usePageTitle();
   const location = useLocation();
@@ -20,7 +21,7 @@ const RegisterPage = () => {
   
   if (user) {
     // If admin logs in/registers, don't send them back to the maintenance/pending page
-    const isAdmin = hasPermission(PERMISSIONS.ADMIN_ACCESS);
+    const isAdmin = passesMaintenance(meRole);
     const target = (isAdmin && (from === '/pending' || from === '/banned')) ? '/' : from;
     return <Navigate to={target} replace />;
   }

@@ -79,6 +79,12 @@ has('src/components/profile/dashboard/tabs/ProfileNotificationsCard.jsx', 'email
 has('src/i18n/dictionary.js', 'email_notif_announcements: "Forum announcements"');
 has('src/i18n/dictionary.js', 'email_notif_announcements: "Анонсы форума"');
 
+for (const file of ['MassMailingTab', 'EmailTemplatesSettings']) {
+  const frames = read('src/components/admin/' + file + '.jsx').match(/<iframe\b[^>]*\bsrcDoc=[^>]*>/g) || [];
+  check(frames.length === 1 && frames.every((frame) => /\bsandbox="allow-same-origin"/.test(frame)),
+    file + ' must sandbox preview documents without scripts');
+}
+
 // Admin tab wiring.
 has('src/config/adminNavigation.js', "sub: 'mailing'");
 has('src/config/adminNavigation.js', 'PERMISSIONS.MANAGE_MASS_MAILING');

@@ -117,28 +117,13 @@ func enqueueOutboxEventCampaign(txApp core.App, dedupeKey, eventType, campaignID
 }
 
 func outboxEventPayload(rec *core.Record) map[string]any {
-	var payload any
-	raw := rec.Get("payload")
-	if raw != nil {
-		switch p := raw.(type) {
-		case types.JSONRaw:
-			_ = json.Unmarshal([]byte(p), &payload)
-		case string:
-			_ = json.Unmarshal([]byte(p), &payload)
-		default:
-			payload = p
-		}
-	}
-
+	// Errors may quote recipients or message content. Expose operational fields only.
 	return map[string]any{
 		"id":              rec.Id,
-		"dedupe_key":      rec.GetString("dedupe_key"),
 		"event_type":      rec.GetString("event_type"),
-		"payload":         payload,
 		"status":          rec.GetString("status"),
 		"attempts":        rec.GetInt("attempts"),
 		"max_attempts":    rec.GetInt("max_attempts"),
-		"last_error":      rec.GetString("last_error"),
 		"next_attempt_at": rec.GetString("next_attempt_at"),
 		"sent_at":         rec.GetString("sent_at"),
 		"created":         rec.GetDateTime("created").String(),
@@ -460,26 +445,32 @@ func adminListOutboxEventsHandler(e *core.RequestEvent) error {
 
 // adminRetryOutboxEventHandler resets a failed outbox event back to pending.
 func adminRetryOutboxEventHandler(e *core.RequestEvent) error {
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
 	id := e.Request.PathValue("id")
-	rec, err := e.App.FindRecordById(outboxEventsCollectionName, id)
-	if err != nil || rec == nil {
-		return notFoundError("outbox event not found")
-	}
-
-	rec.Set("status", "pending")
-	rec.Set("attempts", 0)
-	rec.Set("next_attempt_at", "")
-	rec.Set("last_error", "")
-
-	if err := e.App.Save(rec); err != nil {
-		return internalError("failed to update outbox event", err)
-	}
-
-	return e.JSON(http.StatusOK, map[string]any{
-		"retried":    true,
-		"event":      outboxEventPayload(rec),
-		"request_id": requestIDFrom(e),
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		rec, err := txApp.FindRecordById(outboxEventsCollectionName, id)
+		if err != nil || rec == nil {
+			return 0, nil, notFoundError("outbox event not found")
+		}
+		if rec.GetString("status") != "failed" {
+			return 0, nil, conflictError("only failed outbox events can be retried")
+		}
+		rec.Set("status", "pending")
+		rec.Set("attempts", 0)
+		rec.Set("next_attempt_at", "")
+		rec.Set("last_error", "")
+		if err := txApp.Save(rec); err != nil {
+			return 0, nil, internalError("failed to update outbox event", err)
+		}
+		if err := recordAuditLog(txApp, "outbox_retry", e.Auth.Id, map[string]any{"event_id": id, "event_type": rec.GetString("event_type")}); err != nil {
+			return 0, nil, internalError("failed to audit outbox retry", err)
+		}
+		return http.StatusOK, map[string]any{"retried": true, "event": outboxEventPayload(rec), "request_id": requestIDFrom(e)}, nil
 	})
+	return writeCommandResult(e, outcome, err)
 }
 
 // parsePushPayload reads the flat JSON maybeEnqueuePushNotification stores

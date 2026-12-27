@@ -584,11 +584,8 @@ func TestGateActivationEvictsNonAdminsFromOnline(t *testing.T) {
 	}
 }
 
-// TestMeReportsAdminAccessUnderMaintenance pins the client-side race's
-// server half: /me must answer the admin's admin_access even while
-// maintenance is on (the route is ungated by design), or the sign-in
-// interstitial has nothing true to judge by and ejects the admin.
-func TestMeReportsAdminAccessUnderMaintenance(t *testing.T) {
+// The client learns the role from /me even during maintenance.
+func TestMeReportsRoleUnderMaintenance(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	ts := newTestServer(t, app)
@@ -602,19 +599,13 @@ func TestMeReportsAdminAccessUnderMaintenance(t *testing.T) {
 		t.Fatalf("/me as root under maintenance: expected 200, got %d: %s", status, body)
 	}
 	var me struct {
-		Permissions []string `json:"permissions"`
+		Role string `json:"role"`
 	}
 	if err := json.Unmarshal(body, &me); err != nil {
 		t.Fatalf("decode /me: %v (%s)", err, body)
 	}
-	found := false
-	for _, p := range me.Permissions {
-		if p == "admin_access" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("/me must carry admin_access for the root under maintenance, got %v", me.Permissions)
+	if me.Role != "root" {
+		t.Fatalf("expected root role under maintenance: %s", body)
 	}
 }
 

@@ -79,8 +79,8 @@ func storeOwnedSpinner(e *core.RequestEvent, record *core.Record, touchUpdatedAt
 // uploadSettingsSpinnerHandler serves PUT /api/aerun/admin/settings/spinner.
 func uploadSettingsSpinnerHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
-		return router.NewForbiddenError("only an administrator may change the forum spinner", nil)
+	if !auth.Has(acc.Permissions, auth.PermManageForum) {
+		return router.NewForbiddenError("only forum managers may change the forum spinner", nil)
 	}
 
 	record, err := e.App.FindRecordById(forumSettingsCollectionName, forumSettingsID)

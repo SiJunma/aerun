@@ -248,8 +248,8 @@ func isGateFilePath(value string) bool {
 // replace).
 func uploadGateImageHandler(e *core.RequestEvent) error {
 	acc := AccessFrom(e)
-	if !auth.Has(acc.Permissions, auth.PermAdminAccess) {
-		return router.NewForbiddenError("only an administrator may upload gate images", nil)
+	if !auth.Has(acc.Permissions, auth.PermManageForum) {
+		return router.NewForbiddenError("only forum managers may upload gate images", nil)
 	}
 
 	page := strings.TrimSpace(e.Request.FormValue("page"))

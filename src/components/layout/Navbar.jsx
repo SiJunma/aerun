@@ -24,7 +24,7 @@ import { fetchMyEconomy } from '../../api/economy';
 import { Coins } from 'lucide-react';
 
 const Navigation = () => {
-  const { user, profile, settings, logout, unreadTopicsCount, hasPermission, PERMISSIONS, hasAssignedDesigns, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
+  const { user, profile, settings, logout, unreadTopicsCount, canEnterAdmin, hasPermission, PERMISSIONS, hasAssignedDesigns, _activeDmConvId, dmUnread: unreadCounts } = useAuth();
   const { t, lang } = useI18n();
   const { changeGuestTheme } = useTheme();
   const forumTitle = useForumTitle();
@@ -201,7 +201,6 @@ const Navigation = () => {
     </>
   );
 
-  const isAdmin = (profile?.role === 'admin' || profile?.role === 'root') && hasPermission(PERMISSIONS.ADMIN_ACCESS);
 
   // The Admin link carries ONE counter for everything waiting on an admin,
   // however many kinds of admin notifications exist later: each source
@@ -627,7 +626,7 @@ const Navigation = () => {
                 {t('themes.title')}
               </Link>
             )}
-            {isAdmin && (
+            {canEnterAdmin && (
               <Link
                 to="/admin"
                 data-nav="admin"

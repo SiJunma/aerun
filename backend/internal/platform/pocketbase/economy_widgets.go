@@ -352,8 +352,7 @@ func checkDailyTransferLimit(txApp core.App, settings economySettings, senderID 
 // full results (§5.1: the pool is hidden from participants; staff see it).
 func isEconomyAdmin(acc AccessContext) bool {
 	return auth.Has(acc.Permissions, auth.PermManageEconomy) ||
-		auth.Has(acc.Permissions, auth.PermEconomyGrant) ||
-		auth.Has(acc.Permissions, auth.PermAdminAccess)
+		auth.Has(acc.Permissions, auth.PermEconomyGrant)
 }
 
 // widgetPayload renders one widget for the post DTO. Visibility is
@@ -1318,28 +1317,29 @@ func redeemCodeHandler(e *core.RequestEvent) error {
 		if exp := row.GetDateTime("expires_at"); !exp.IsZero() && time.Now().After(exp.Time()) {
 			return 0, nil, conflictError("this code has expired")
 		}
+		userID := e.Auth.Id
+		key := fmt.Sprintf("redeem:%s:%s", row.Id, userID)
+		// The command key may change between requests. A domain replay
+		// returns the member's original grant even after the last slot is used.
+		if prior, _ := findLedgerByIdempotencyKey(txApp, key); prior != nil {
+			return http.StatusOK, map[string]any{"ledger": ledgerPayload(prior), "request_id": requestIDFrom(e)}, nil
+		}
 		if max := row.GetInt("max_redemptions"); max > 0 && row.GetInt("redemptions") >= max {
 			return 0, nil, conflictError("this code has been fully redeemed")
 		}
-		userID := e.Auth.Id
 		amount := row.GetInt("amount")
 		leg, err := applyLedgerLeg(txApp, ledgerLeg{
 			Type: "redeem", InitiatorID: userID, RecipientID: userID,
 			WalletID: userID, Amount: amount, CountsAsEarned: true,
 			Source: economySourceAdmin, SourceID: row.Id, Reason: "redeem code",
-			IdempotencyKey: fmt.Sprintf("redeem:%s:%s", row.Id, userID),
+			IdempotencyKey: key,
 		})
 		if err != nil {
 			return 0, nil, err
 		}
-		// Count the redemption only when this member's key actually minted
-		// (a replayed key returns the original row — counting again would
-		// burn the code's limit without a second grant).
-		if leg.GetString("recipient_id") == userID {
-			row.Set("redemptions", row.GetInt("redemptions")+1)
-			if err := txApp.Save(row); err != nil {
-				return 0, nil, internalError("failed to record redemption", err)
-			}
+		row.Set("redemptions", row.GetInt("redemptions")+1)
+		if err := txApp.Save(row); err != nil {
+			return 0, nil, internalError("failed to record redemption", err)
 		}
 		return http.StatusOK, map[string]any{
 			"ledger":     ledgerPayload(leg),

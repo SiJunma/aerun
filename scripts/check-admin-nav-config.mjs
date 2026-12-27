@@ -34,13 +34,7 @@
 //      languages, because a missing key renders the raw key path;
 //   6. the themeable DOM contract the sidebar promises is really there
 //      (`#admin-sidebar`, `data-tab`, `data-group`, the state classes);
-//   7. every section the navigation offers is one the page lets the viewer
-//      OPEN: the access switch and the redirect fallback list in AdminPage
-//      must name it, or the section bounces straight back to the previous
-//      tab — the sidebar shows it, the page renders it, and still nobody
-//      can get in (this is how the visits tab and then the assets tab
-//      broke: the tree, the render branch and the TABS list below were all
-//      updated, and the two guard lists were not).
+//   7. the backend and frontend agree on every tab and permission.
 //
 // Run: node scripts/check-admin-nav-config.mjs
 import { readFileSync } from 'node:fs';
@@ -48,6 +42,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   ADMIN_NAV_GROUPS,
+  canOpenAdmin,
   filterNavByPermissions,
   findGroupForTab,
   collectVisibleTabPaths,
@@ -153,7 +148,7 @@ if (!collectVisibleTabPaths(grantOnly).includes('gamification-achievements')) {
 
 // -- 2. The filter hides forbidden sections AND the groups left empty --------
 
-const everything = filterNavByPermissions(ADMIN_NAV_GROUPS, () => true);
+const everything = filterNavByPermissions(ADMIN_NAV_GROUPS, () => true, true);
 if (everything.length !== ADMIN_NAV_GROUPS.length) {
   fail('a viewer holding every permission must see every group');
 }
@@ -210,15 +205,12 @@ if (!settingsOnlyForum || settingsOnlyForum.children?.length !== 7) {
 
 // -- 3. The users section keeps its three rights, one at a time --------------
 //
-// The users section is the one place where a single right is not enough: an
-// approver, a banner and a role changer each reach it through a different
-// permission. Dropping any of the three would lock that kind of staff member
-// out of the very list they have to work in.
-
+// Each user action independently opens the section.
 for (const permission of [
   PERMISSIONS.APPROVE_USERS,
   PERMISSIONS.BAN_USERS,
   PERMISSIONS.CHANGE_ROLES,
+  PERMISSIONS.DELETE_USERS,
 ]) {
   const visible = filterNavByPermissions(ADMIN_NAV_GROUPS, (p) => p === permission);
   if (!collectVisibleTabPaths(visible).includes('users')) {
@@ -231,10 +223,11 @@ const withoutUserRights = filterNavByPermissions(
   (permission) =>
     permission !== PERMISSIONS.APPROVE_USERS &&
     permission !== PERMISSIONS.BAN_USERS &&
-    permission !== PERMISSIONS.CHANGE_ROLES
+    permission !== PERMISSIONS.CHANGE_ROLES &&
+    permission !== PERMISSIONS.DELETE_USERS
 );
 if (collectVisibleTabPaths(withoutUserRights).includes('users')) {
-  fail('a viewer holding none of the three user rights must not see the users section');
+  fail('a viewer holding none of the four user rights must not see the users section');
 }
 
 // -- 4. The tree and the page agree on the sections -------------------------
@@ -268,37 +261,35 @@ if (findGroupForTab(ADMIN_NAV_GROUPS, 'nonexistent') !== null) {
   fail('an unknown section must not be attributed to a group');
 }
 
-// -- 5. Every section is one the page lets the viewer open -----------------
-//
-// The navigation tree decides which sections the sidebar DRAWS; two more
-// lists in AdminPage decide which sections the viewer may OPEN. The first
-// is the access switch (`canAccessTab`): a section with no case falls into
-// `default: return false`, so the redirect below fires the moment the tab
-// is clicked and the viewer lands back on the previous tab. The second is
-// the redirect's own fallback list: a section missing from it can never be
-// landed on, even when the viewer holds the right permission.
-
-for (const path of TABS) {
-  if (!adminPageSource.includes(`case '${path}':`)) {
-    fail(`canAccessTab has no case for the section "${path}" - clicking it bounces back to the previous tab`);
+// -- 5. One source for navigation, route entry and the Go mirror.
+const goKeys = new Map([...read('../backend/internal/auth/permission.go')
+  .matchAll(/(Perm\w+)\s+Permission\s*=\s*"([^"]+)"/g)].map(([, name, key]) => [name, key]));
+const mirror = new Map([...read('../backend/internal/auth/admin_tabs.go')
+  .matchAll(/^\s*"([^"]+)":\s*(nil|\{[^}]*\}),/gm)].map(([, path, keys]) => [
+    path, keys === 'nil' ? null : [...keys.matchAll(/Perm\w+/g)].map(([id]) => goKeys.get(id)).sort(),
+  ]));
+const sections = ADMIN_NAV_GROUPS.flatMap((group) => group.children);
+if (mirror.size !== sections.length) fail('Go and JS must expose the same set of tabs');
+for (const item of sections) {
+  const expected = item.rootOnly ? null : [...item.anyOf].sort();
+  if (JSON.stringify(mirror.get(item.path)) !== JSON.stringify(expected)) {
+    fail('Go permissions differ for ' + item.path);
   }
 }
-const fallbackMatch = adminPageSource.match(/const tabs = \[([^\]]+)\]/);
-if (!fallbackMatch) {
-  fail('the redirect fallback list (const tabs = [...]) is missing from AdminPage.jsx');
-} else {
-  const fallbackTabs = [...fallbackMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  for (const path of TABS) {
-    if (!fallbackTabs.includes(path)) {
-      fail(`the redirect fallback list has no "${path}" - the section can never be landed on`);
-    }
-  }
-  for (const path of fallbackTabs) {
-    if (!TABS.includes(path)) {
-      fail(`the redirect fallback list names "${path}", which the navigation does not offer`);
-    }
-  }
+for (const key of [null, ...knownPermissions]) {
+  const has = (permission) => key === permission;
+  const paths = collectVisibleTabPaths(filterNavByPermissions(ADMIN_NAV_GROUPS, has));
+  if (canOpenAdmin(has) !== Boolean(paths.length)) fail('route and sidebar disagree for ' + key);
+  if (paths.includes('backups')) fail('backups require root');
+  if ((!key || key === PERMISSIONS.VIEW_RAW_IP) && paths.length) fail('unrelated key opened admin');
+  if (key === PERMISSIONS.DELETE_USERS && paths.join() !== 'users') fail('delete_users must open only users');
 }
+if (!canOpenAdmin(() => false, true) || !collectVisibleTabPaths(
+  filterNavByPermissions(ADMIN_NAV_GROUPS, () => false, true)
+).includes('backups')) fail('root must see backups');
+if (!adminPageSource.includes('visibleTabPaths.includes(normalizedTab)') ||
+    !read('../src/components/common/ProtectedRoute.jsx').includes('requireAdmin && !canEnterAdmin') ||
+    !read('../src/components/layout/Navbar.jsx').includes('canEnterAdmin &&')) fail('use derived panel entry everywhere');
 
 // -- 6. Every label exists, in both languages --------------------------------
 //

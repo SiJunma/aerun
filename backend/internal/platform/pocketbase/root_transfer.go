@@ -123,7 +123,7 @@ func transferRootHandler(e *core.RequestEvent) error {
 	}
 	acc := AccessFrom(e)
 
-	// Only the CURRENT root may transfer. Not "anyone with admin_access": the
+	// Only the CURRENT root may transfer. Not "anyone with user-tab permission": the
 	// point of the procedure is that handing over the forum is a distinct,
 	// harder-to-fake act than ordinary administration.
 	if acc.Role != auth.RoleRoot {

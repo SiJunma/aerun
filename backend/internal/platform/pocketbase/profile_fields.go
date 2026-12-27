@@ -123,6 +123,7 @@ type profileFieldDef struct {
 // and threaded through the projections, so a page of posts never re-derives
 // it per author.
 type profileFieldReader struct {
+	EconomyStaff  bool
 	Authenticated bool
 	Role          string
 	// UserID is the caller's account id ("" for a guest). Profile-field
@@ -142,7 +143,7 @@ func readerFromAccess(acc AccessContext, authenticated bool, userID ...string) p
 	if role == "" {
 		role = string(auth.RoleGuest)
 	}
-	reader := profileFieldReader{Authenticated: authenticated, Role: role}
+	reader := profileFieldReader{Authenticated: authenticated, Role: role, EconomyStaff: isEconomyAdmin(acc)}
 	if len(userID) > 0 {
 		reader.UserID = userID[0]
 	}

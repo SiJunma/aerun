@@ -1,3 +1,4 @@
+import { passesMaintenance } from '../../api/gate';
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthProvider';
@@ -7,14 +8,14 @@ import { useAuth } from '../../contexts/AuthProvider';
  *
  * Props:
  *  requireActive   {boolean} – if true, pending/banned users are bounced (default: true)
- *  requireAdmin    {boolean} – if true, only role_id='admin' may enter (default: false)
+ *  requireAdmin    {boolean} – if true, requires a visible panel section (default: false)
  *  requireRootAdmin{boolean} – if true, only root/chief-admin may enter (default: false)
  *  requirePosting  {boolean} – if true, spectators are bounced (cannot post/create, default: false)
  *  requireDm       {boolean} – if true, requires USE_DIRECT_MESSAGES permission (default: false)
  *  requirePermission {string|string[]|null} – permission key (or array where any grants access)
  */
 const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, requireRootAdmin = false, requirePosting = false, requireDm = false, requirePermission = null, allowGuest = false }) => {
-  const { user: firebaseUser, profile, settings, loading, hasPermission, permissionsReady, PERMISSIONS, isRootAdmin, gate } = useAuth();
+  const { user: firebaseUser, profile, settings, loading, hasPermission, permissionsReady, PERMISSIONS, canEnterAdmin, meRole, isRootAdmin, gate } = useAuth();
   const location = useLocation();
 
   if (loading || !settings) {
@@ -47,7 +48,7 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // landed (gateMode !== null proves the decision was made on real
   // flags, not on the whitelistMode:false initials); before that, this
   // component already returned null above via the settings hold-off.
-  const isAdminAccess = Boolean(firebaseUser) && hasPermission(PERMISSIONS.ADMIN_ACCESS);
+  const maintenanceAllowed = passesMaintenance(meRole || profile?.role);
   const maintenanceOn = gate?.maintenanceMode ?? settings.maintenanceMode;
   // The wall flag comes from the bootstrap too — behind the wall the full
   // snapshot never arrives, so settings.whitelistMode keeps its initial
@@ -65,7 +66,7 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
   // spectating the public part (allowGuest below, maintenance included);
   // with the wall on they sit on gate pages (/login, /maintenance) and
   // never reach forum routes.
-  if (user && maintenanceOn && !isAdminAccess && whitelistOn) {
+  if (user && maintenanceOn && !maintenanceAllowed && whitelistOn) {
     if (location.pathname !== '/maintenance') {
       return <Navigate to="/maintenance" replace />;
     }
@@ -143,8 +144,8 @@ const ProtectedRoute = ({ children, requireActive = true, requireAdmin = false, 
     return <Navigate to="/" replace />;
   }
 
-  // Admin-only route: kick non-admins back home
-  if (requireAdmin && !hasPermission(PERMISSIONS.ADMIN_ACCESS)) {
+  if (requireAdmin && !permissionsReady) return null;
+  if (requireAdmin && !canEnterAdmin) {
     return <Navigate to="/" replace />;
   }
 
