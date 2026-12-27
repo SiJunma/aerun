@@ -575,24 +575,22 @@
   gap: 0;
 }
 
-.ui-form:not(.ui-form--no-gap) > .ui-form__label {
+.ui-form:not(.ui-form--no-gap)>.ui-form__label {
   margin-bottom: -0.6rem;
 }
 
-.ui-form:not(.ui-form--no-gap) > .ui-form__hint:has(
-  + .ui-form__control,
+.ui-form:not(.ui-form--no-gap)>.ui-form__hint:has(+ .ui-form__control,
   + .ui-form__select,
   + .ui-form__textarea,
-  + .custom-select
-) {
+  + .custom-select) {
   margin-bottom: -0.6rem;
 }
 
-.ui-form:not(.ui-form--no-gap) > .ui-form__control + .ui-form__hint,
-.ui-form:not(.ui-form--no-gap) > .ui-form__select + .ui-form__hint,
-.ui-form:not(.ui-form--no-gap) > .ui-form__textarea + .ui-form__hint,
-.ui-form:not(.ui-form--no-gap) > .custom-select + .ui-form__hint,
-.ui-form:not(.ui-form--no-gap) > .ui-switch + .ui-form__hint {
+.ui-form:not(.ui-form--no-gap)>.ui-form__control+.ui-form__hint,
+.ui-form:not(.ui-form--no-gap)>.ui-form__select+.ui-form__hint,
+.ui-form:not(.ui-form--no-gap)>.ui-form__textarea+.ui-form__hint,
+.ui-form:not(.ui-form--no-gap)>.custom-select+.ui-form__hint,
+.ui-form:not(.ui-form--no-gap)>.ui-switch+.ui-form__hint {
   margin-top: -0.6rem;
 }
 
@@ -1036,7 +1034,7 @@
   flex-direction: column;
 }
 
-.ui-stack > * {
+.ui-stack>* {
   min-width: 0;
 }
 
@@ -1098,7 +1096,7 @@
 
 .ui-card__body,
 .ui-card-body {
-  padding: 1.5rem;
+  padding: 1rem;
 }
 
 .ui-card__footer,
