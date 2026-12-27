@@ -1193,8 +1193,19 @@
 }
 
 .ui-tabs-wrap--sm .ui-tabs__tab {
-  padding: 0.25rem 0.8rem;
+  padding: 0.25rem 0.55rem;
   font-size: 14px;
+  color: var(--text-muted) !important;
+  border: 1px solid transparent;
+}
+
+/* The view toggle is not a primary action: its active state is a
+   secondary outline, so it never reads as a dark primary button
+   next to the real one. */
+.ui-tabs-wrap--sm .ui-tabs__tab.is-active {
+  color: var(--secondary-color) !important;
+  background-color: transparent !important;
+  border-color: var(--secondary-color);
 }
 
 .ui-tabs-wrap::-webkit-scrollbar {

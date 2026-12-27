@@ -126,24 +126,28 @@ const AdminViewToggle = ({ view, onChange }) => {
   const { t } = useI18n();
   return (
     <div className="ui-tabs-wrap ui-tabs-wrap--sm admin-view-toggle" role="group" aria-label={t('forum.stacked_view')}>
-      <button
-        type="button"
-        className={`ui-tabs__tab${view === 'table' ? ' is-active' : ''}`}
-        onClick={() => onChange('table')}
-        aria-pressed={view === 'table'}
-      >
-        <Table2 size={16} aria-hidden="true" />
-        <span>{t('forum.table_view')}</span>
-      </button>
-      <button
-        type="button"
-        className={`ui-tabs__tab${view === 'list' ? ' is-active' : ''}`}
-        onClick={() => onChange('list')}
-        aria-pressed={view === 'list'}
-      >
-        <List size={16} aria-hidden="true" />
-        <span>{t('forum.view_list')}</span>
-      </button>
+      <TooltipTrigger content={t('forum.table_view_short')}>
+        <button
+          type="button"
+          className={`ui-tabs__tab${view === 'table' ? ' is-active' : ''}`}
+          onClick={() => onChange('table')}
+          aria-pressed={view === 'table'}
+          aria-label={t('forum.table_view_short')}
+        >
+          <Table2 size={16} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipTrigger content={t('forum.view_list')}>
+        <button
+          type="button"
+          className={`ui-tabs__tab${view === 'list' ? ' is-active' : ''}`}
+          onClick={() => onChange('list')}
+          aria-pressed={view === 'list'}
+          aria-label={t('forum.view_list')}
+        >
+          <List size={16} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
     </div>
   );
 };
