@@ -47,6 +47,7 @@ const emptyForm = () => ({
   showInProfile: true,
   showInPosts: false,
   hideLabelInPosts: false,
+  cssOnlyInPosts: false,
   visibility: 'all',
   visibleRoles: [],
   ownerCanEdit: true,
@@ -65,6 +66,7 @@ const formFromDefinition = (def) => ({
   showInProfile: def.show_in_profile !== false,
   showInPosts: def.show_in_posts === true,
   hideLabelInPosts: def.hide_label_in_posts === true,
+  cssOnlyInPosts: def.css_only_in_posts === true,
   visibility: def.visibility || 'all',
   visibleRoles: Array.isArray(def.visible_roles) ? def.visible_roles : [],
   ownerCanEdit: def.owner_can_edit !== false,
@@ -188,6 +190,7 @@ export default function ProfileFieldsTab() {
       show_in_profile: form.showInProfile,
       show_in_posts: form.showInPosts,
       hide_label_in_posts: form.hideLabelInPosts,
+      css_only_in_posts: form.type === 'image_url' && form.cssOnlyInPosts,
       visibility: form.visibility,
       visible_roles: form.visibility === 'roles' ? form.visibleRoles : [],
       owner_can_edit: form.ownerCanEdit,
@@ -523,7 +526,11 @@ export default function ProfileFieldsTab() {
             {switchRow('profile-field-active', 'admin.profile_fields.form_is_active', 'admin.profile_fields.form_is_active_hint', form.isActive, (v) => setField('isActive', v))}
             {switchRow('profile-field-show-profile', 'admin.profile_fields.form_show_in_profile', null, form.showInProfile, (v) => setField('showInProfile', v))}
             {switchRow('profile-field-show-posts', 'admin.profile_fields.form_show_in_posts', 'admin.profile_fields.form_show_in_posts_hint', form.showInPosts, (v) => setField('showInPosts', v))}
-            {switchRow('profile-field-hide-label-posts', 'admin.profile_fields.form_hide_label_in_posts', 'admin.profile_fields.form_hide_label_in_posts_hint', form.hideLabelInPosts, (v) => setField('hideLabelInPosts', v), { sub: true, disabled: !form.showInPosts })}
+            {form.type === 'image_url' && switchRow(
+              'profile-field-css-only', 'admin.profile_fields.form_css_only', 'admin.profile_fields.form_css_only_hint',
+              form.cssOnlyInPosts, (v) => setField('cssOnlyInPosts', v), { sub: true, disabled: !form.showInPosts },
+            )}
+            {(form.type !== 'image_url' || !form.cssOnlyInPosts) && switchRow('profile-field-hide-label-posts', 'admin.profile_fields.form_hide_label_in_posts', 'admin.profile_fields.form_hide_label_in_posts_hint', form.hideLabelInPosts, (v) => setField('hideLabelInPosts', v), { sub: true, disabled: !form.showInPosts })}
             {switchRow('profile-field-owner-edit', 'admin.profile_fields.form_owner_can_edit', 'admin.profile_fields.form_owner_can_edit_hint', form.ownerCanEdit, (v) => setField('ownerCanEdit', v))}
           </div>
 

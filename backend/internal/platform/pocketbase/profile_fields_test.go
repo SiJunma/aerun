@@ -164,6 +164,24 @@ func TestProfileFieldDefinitionLifecycle(t *testing.T) {
 		t.Fatal("created field has no id")
 	}
 
+	if field["css_only_in_posts"] != false {
+		t.Fatal("ordinary fields should have an inline row")
+	}
+	status, payload = post("/api/aerun/admin/profile-fields",
+		`{"key":"scene_42","label":{"en":"Scene"},"type":"image_url","show_in_posts":true,"css_only_in_posts":true}`, "idem-pf-image")
+	scene, _ := payload["field"].(map[string]any)
+	if status != http.StatusCreated || scene["css_only_in_posts"] != true {
+		t.Fatalf("CSS-only image creation = %d: %v", status, payload)
+	}
+	rec, err := app.FindRecordById("profile_field_definitions", scene["id"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dto := profileFieldDTO(profileFieldDefFromRecord(rec), "https://example.org/image.png")
+	if dto["css_only_in_posts"] != true || dto["value"] != "https://example.org/image.png" {
+		t.Fatalf("CSS-only image lost its value or mode: %v", dto)
+	}
+
 	// Duplicate key is a conflict, not a silent overwrite.
 	status, _ = post("/api/aerun/admin/profile-fields",
 		`{"key":"discord","label":{"en":"Again"},"type":"text"}`, "idem-pf-create-2")

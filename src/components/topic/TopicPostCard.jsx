@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { postProfileImageVars } from '../../utils/profileFieldImages';
 import { Link } from 'react-router-dom';
-import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical, Ban, Eye, EyeOff, CalendarClock } from 'lucide-react';
+import { Pin, Edit, Award, Send, FilePen, Dices, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical, Ban, Eye, EyeOff, CalendarClock } from 'lucide-react';
 import { approvePost, rejectPost } from '../../api/forum';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import ForumAuthorName from '../common/ForumAuthorName';
@@ -553,7 +553,6 @@ export const TopicPostCard = ({
                     <span className="post-author__meta-label--full">{t('forum.posts_count_label')}:</span>
                     <span className="post-author__meta-label--short">{t('forum.posts_short')}:</span>
                   </dt>
-                  <Mail className="post-author__meta-icon" aria-hidden="true" size={15} />
                   <dd>{postCount}{gameCounter}</dd>
                 </div>
 
@@ -562,7 +561,6 @@ export const TopicPostCard = ({
                     <span className="post-author__meta-label--full">{t('forum.reputation_label')}:</span>
                     <span className="post-author__meta-label--short">{t('forum.rep_short')}:</span>
                   </dt>
-                  <Heart className="post-author__meta-icon" aria-hidden="true" size={15} />
                   <dd>{reputation}</dd>
                 </div>
 
@@ -590,7 +588,7 @@ export const TopicPostCard = ({
                     pf-<key> + data-profile-field are the theme
                     contract, layered UNDER the meta-row base. */}
                 {post.author?.custom_fields && Object.values(post.author.custom_fields)
-                  .filter((field) => field?.value)
+                  .filter((field) => field?.value && !(field.type === 'image_url' && field.css_only_in_posts))
                   .map((field) => {
                     const label = resolveField(field.label, lang) || field.key;
 

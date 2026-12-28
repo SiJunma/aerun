@@ -5,7 +5,7 @@ import Navigation from './Navbar';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useDesign } from '../../contexts/DesignProvider';
-import { useLocation } from 'react-router-dom';
+import { matchPath, useLocation } from 'react-router-dom';
 import ConnectionStatusBanner from '../common/ConnectionStatusBanner';
 import EmailVerificationBanner from '../common/EmailVerificationBanner';
 import ScrollButtons from '../common/ScrollButtons';
@@ -100,9 +100,13 @@ const Layout = ({ children }) => {
   // header banner), on every other page it is the first breadcrumb crumb.
   const forumTitle = useForumTitle();
   const isHomeRoute = location.pathname === '/';
+  // Stable styling hook. Never expose route parameters or query strings.
+  const page = matchPath('/category/:categoryId/new-topic', location.pathname)
+    ? 'new-topic'
+    : location.pathname.split('/')[1].toLowerCase() || 'home';
 
   return (
-    <div id="forum-wrapper" className="forum-wrapper">
+    <div id="forum-wrapper" className="forum-wrapper" data-page={page}>
       <div id="forum" className="forum">
         <div className="app-wrapper">
           <ConnectionStatusBanner />

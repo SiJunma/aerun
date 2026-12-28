@@ -250,6 +250,7 @@ const { showToast } = useToast();
 const { updateSettings: updateMySettings } = useAuth();
 const [detailLoading, setModalLoading] = useState(false);
 const openNonceRef = useRef(0);
+const savedFieldsRef = useRef({});
 const [form, setForm] = useState(DEFAULT_FORM);
 const [nameAttempted, setNameAttempted] = useState(false);
 const [fieldValidity, setFieldValidity] = useState({});
@@ -347,7 +348,7 @@ useEffect(() => {
   const nonce = ++openNonceRef.current;
   setModalLoading(true);
   setForm({ ...DEFAULT_FORM, baseTheme: resolveDesignBaseTheme(target.card || summary, settings) });
-  loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id, { summary: target.card || summary })
+  loadDesignForEdit(target.kind, target.kind === 'default' ? target.key : target.id, { summary: target.card || summary, fresh: target.kind !== 'default' })
     .then(({ design }) => {
       if (nonce !== openNonceRef.current) return;
       if (!design) {
@@ -355,7 +356,9 @@ useEffect(() => {
         onClose?.();
         return;
       }
-      setForm(formFromCard(design));
+      const initial = formFromCard(design);
+      savedFieldsRef.current = initial;
+      setForm(initial);
     })
     .catch((err) => {
       console.error(err);
@@ -421,7 +424,7 @@ const previewOwner = editingTarget ? (isDefaultTarget ? editingTarget.key : edit
 
 // The LIVE list card is the activation authority: the list summaries are
 // re-fetched after every mutation, while the form's isActive comes from
-// the session-cached FULL record (loadDesignForEdit), which a card-level
+// the full record at open (loadDesignForEdit), which a card-level
 // activate/deactivate does not necessarily refresh. Reading the gates off
 // the form let an activated card's edit surface keep "show in user
 // selection list" disabled ("will be available after the design is
@@ -575,6 +578,7 @@ const handleApplyCode = (field) => async (text) => {
       await updateDefaultDesign(editingTarget.key, payload);
     } else {
       await updateDesign(editingTarget.id, payload);
+      savedFieldsRef.current = { ...savedFieldsRef.current, ...payload };
     }
     showToast(t('admin.designs.toast_saved'), 'success');
   } catch (err) {
@@ -624,7 +628,13 @@ const handleSave = async () => {
       if (isDesignerMode) {
         delete savePayload.assignedUserIds;
       }
+      // Leave untouched code and switches alone on a PATCH from a long-lived tab.
+      for (const key of ['css', 'js', 'headerHtml', 'customFooterHtml',
+        'overwriteCss', 'overwriteJs', 'overwriteHeader', 'overwriteFooter']) {
+        if (savePayload[key] === savedFieldsRef.current[key]) delete savePayload[key];
+      }
       await updateDesign(editingTarget.id, savePayload);
+      savedFieldsRef.current = form;
     } else {
       // Staged uploads carry blob: preview URLs — never send those to the
       // server. The payload starts empty for staged fields; the real URLs

@@ -500,6 +500,16 @@ describe('edit-modal session cache (loadDesignForEdit)', () => {
     assert.deepEqual(sendApiCalls, [], 'a cached open must not refetch');
   });
 
+  it('refreshes the editor after another tab saved new code', async () => {
+    const storage = makeFakeStorage();
+    writeDesignCache('custom', 'custom-1', { css: 'old' }, { storage });
+    const result = await loadDesignForEdit('custom', 'custom-1', { storage, fresh: true });
+    assert.equal(result.fromCache, false);
+    assert.equal(result.design.css, '.x { color: red; }');
+    const cached = await loadDesignForEdit('custom', 'custom-1', { storage });
+    assert.equal(cached.design.css, result.design.css);
+  });
+
   it('namespaces custom and default designs apart', async () => {
     const storage = makeFakeStorage();
     sendApiCalls.length = 0;

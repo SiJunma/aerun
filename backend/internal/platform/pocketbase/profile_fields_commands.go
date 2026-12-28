@@ -44,6 +44,7 @@ type profileFieldForm struct {
 	ShowInProfile    *bool           `json:"show_in_profile"`
 	ShowInPosts      *bool           `json:"show_in_posts"`
 	HideLabelInPosts *bool           `json:"hide_label_in_posts"`
+	CSSOnlyInPosts   *bool           `json:"css_only_in_posts"`
 	Visibility       *string         `json:"visibility"`
 	VisibleRoles     *[]string       `json:"visible_roles"`
 	OwnerCanEdit     *bool           `json:"owner_can_edit"`
@@ -179,6 +180,11 @@ func applyProfileFieldForm(app core.App, record *core.Record, form profileFieldF
 	}
 	if form.HideLabelInPosts != nil {
 		record.Set("hide_label_in_posts", *form.HideLabelInPosts)
+	}
+	if fieldType != "image_url" {
+		record.Set("css_only_in_posts", false)
+	} else if form.CSSOnlyInPosts != nil {
+		record.Set("css_only_in_posts", *form.CSSOnlyInPosts)
 	}
 	if form.OwnerCanEdit != nil {
 		record.Set("owner_can_edit", *form.OwnerCanEdit)

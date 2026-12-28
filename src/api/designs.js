@@ -728,7 +728,8 @@ function cachedAssignmentStale(cached) {
 // disagreed with that summary is reconciled (and the corrected copy written
 // back) instead of being handed out stale. Returns { design, fromCache }.
 export async function loadDesignForEdit(kind, identifier, options = {}) {
-  const cached = readDesignCache(kind, identifier, options);
+  // The editor needs the latest code even if another tab saved this card.
+  const cached = options.fresh ? null : readDesignCache(kind, identifier, options);
   if (cached && !(kind !== 'default' && cachedAssignmentStale(cached))) {
     const reconciled = reconcileDesignCacheFlags(cached, options.summary);
     if (reconciled) {

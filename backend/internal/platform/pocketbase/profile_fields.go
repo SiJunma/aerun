@@ -112,6 +112,7 @@ type profileFieldDef struct {
 	ShowInProfile    bool
 	ShowInPosts      bool
 	HideLabelInPosts bool
+	CSSOnlyInPosts   bool
 	Visibility       string
 	VisibleRoles     []string
 	OwnerCanEdit     bool
@@ -224,6 +225,7 @@ func profileFieldDefFromRecord(record *core.Record) profileFieldDef {
 		ShowInProfile:    record.GetBool("show_in_profile"),
 		ShowInPosts:      record.GetBool("show_in_posts"),
 		HideLabelInPosts: record.GetBool("hide_label_in_posts"),
+		CSSOnlyInPosts:   record.GetString("type") == "image_url" && record.GetBool("css_only_in_posts"),
 		Visibility:       record.GetString("visibility"),
 		OwnerCanEdit:     record.GetBool("owner_can_edit"),
 	}
@@ -347,6 +349,7 @@ func profileFieldDTO(def profileFieldDef, value string) map[string]any {
 		"value":               value,
 		"sort_order":          def.SortOrder,
 		"hide_label_in_posts": def.HideLabelInPosts,
+		"css_only_in_posts":   def.CSSOnlyInPosts,
 	}
 }
 
@@ -452,6 +455,7 @@ func profileFieldDefinitionDTO(def profileFieldDef, filledCount int) map[string]
 		"show_in_profile":     def.ShowInProfile,
 		"show_in_posts":       def.ShowInPosts,
 		"hide_label_in_posts": def.HideLabelInPosts,
+		"css_only_in_posts":   def.CSSOnlyInPosts,
 		"visibility":          def.Visibility,
 		"visible_roles":       roles,
 		"owner_can_edit":      def.OwnerCanEdit,

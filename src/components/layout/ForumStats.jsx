@@ -91,7 +91,7 @@ const ForumStats = () => {
               <div className="stats-item stat-topics">
                 <FileText size={14} className="stats-item-icon" />
                 <div className="stats-item-text-group">
-                  <span className="stat-count">{totalTopics.toLocaleString()}</span>
+                  <span className="stat-count">{totalTopics}</span>
                   <span className="stat-label">{t('stats.topics')}</span>
                 </div>
               </div>
@@ -99,7 +99,7 @@ const ForumStats = () => {
               <div className="stats-item stat-posts">
                 <MessageSquare size={14} className="stats-item-icon" />
                 <div className="stats-item-text-group">
-                  <span className="stat-count">{totalPosts.toLocaleString()}</span>
+                  <span className="stat-count">{totalPosts}</span>
                   <span className="stat-label">{t('stats.posts')}</span>
                 </div>
               </div>
@@ -108,7 +108,7 @@ const ForumStats = () => {
                 <div className="stats-item stat-game-posts">
                   <Gamepad2 size={14} className="stats-item-icon" />
                   <div className="stats-item-text-group">
-                    <span className="stat-count">{(forumStats?.totalGamePosts ?? 0).toLocaleString()}</span>
+                    <span className="stat-count">{forumStats?.totalGamePosts ?? 0}</span>
                     <span className="stat-label">{t('stats.game_posts')}</span>
                   </div>
                 </div>
@@ -117,7 +117,7 @@ const ForumStats = () => {
               <div className="stats-item stat-members">
                 <Users size={14} className="stats-item-icon" />
                 <div className="stats-item-text-group">
-                  <span className="stat-count">{totalUsers.toLocaleString()}</span>
+                  <span className="stat-count">{totalUsers}</span>
                   <span className="stat-label">{t('stats.members')}</span>
                 </div>
               </div>
