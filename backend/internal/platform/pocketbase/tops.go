@@ -43,6 +43,8 @@ type topCatalogEntry struct {
 }
 
 var topCatalog = []topCatalogEntry{
+	{ID: "prev-week-game", System: "game_topics"},
+	{ID: "prev-week-all"},
 	{ID: "week-game", System: "game_topics"},
 	{ID: "week-all"},
 	{ID: "month-game", System: "game_topics"},
@@ -472,10 +474,17 @@ func topsHandler(e *core.RequestEvent) error {
 	}
 
 	weekStart, weekEnd, weekLabel := topPeriodBounds(now, loc, "week")
+	prevWeekStart, prevWeekEnd, prevWeekLabel := topPeriodBounds(now.AddDate(0, 0, -7), loc, "week")
 	monthStart, monthEnd, monthLabel := topPeriodBounds(now, loc, "month")
 
 	valuesFor := func(id string) ([]topValue, map[string]any, error) {
 		switch id {
+		case "prev-week-game":
+			v, err := postTopValues(e.App, true, prevWeekStart, prevWeekEnd)
+			return v, prevWeekLabel, err
+		case "prev-week-all":
+			v, err := postTopValues(e.App, false, prevWeekStart, prevWeekEnd)
+			return v, prevWeekLabel, err
 		case "week-game":
 			v, err := postTopValues(e.App, true, weekStart, weekEnd)
 			return v, weekLabel, err

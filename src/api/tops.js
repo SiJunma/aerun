@@ -13,6 +13,8 @@ export const fetchTops = () => sendApi('/api/aerun/tops');
 // server owns the same list and refuses unknown ids on write; this
 // copy only names the rows and their gate systems.
 export const TOP_CATALOG = [
+  { id: 'prev-week-game', system: 'game_topics' },
+  { id: 'prev-week-all', system: null },
   { id: 'week-game', system: 'game_topics' },
   { id: 'week-all', system: null },
   { id: 'month-game', system: 'game_topics' },

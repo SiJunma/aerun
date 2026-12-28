@@ -121,9 +121,11 @@ const TopsPage = () => {
   // not three cards. Families keep the position of their first block in
   // the server order; the admin configurator still toggles each range.
   const FAMILIES = {
+    'prev-week-game': { family: 'game-posts', period: 'prev-week' },
     'week-game': { family: 'game-posts', period: 'week' },
     'month-game': { family: 'game-posts', period: 'month' },
     'alltime-game': { family: 'game-posts', period: 'alltime' },
+    'prev-week-all': { family: 'posts', period: 'prev-week' },
     'week-all': { family: 'posts', period: 'week' },
     'month-all': { family: 'posts', period: 'month' },
     'alltime-all': { family: 'posts', period: 'alltime' },
@@ -149,7 +151,7 @@ const TopsPage = () => {
     card.variants.push({ ...block, periodKey: fam.period });
   }
   for (const card of cards) {
-    const order = { week: 0, month: 1, alltime: 2 };
+    const order = { 'prev-week': 0, week: 1, month: 2, alltime: 3 };
     card.variants.sort((a, b) => (order[a.periodKey] ?? 0) - (order[b.periodKey] ?? 0));
   }
 
@@ -210,7 +212,7 @@ const TopsPage = () => {
                           className={`ui-btn ui-btn--sm ${variant.id === block.id ? 'ui-btn--primary' : 'ui-btn--ghost'}`}
                           onClick={() => setPeriodByFamily((prev) => ({ ...prev, [card.key]: variant.periodKey }))}
                         >
-                          {t(`tops.period_${variant.periodKey}`)}
+                          {t(`tops.period_${variant.periodKey.replace('-', '_')}`)}
                         </button>
                       ))}
                     </div>
