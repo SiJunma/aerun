@@ -474,6 +474,10 @@ export const DesignProvider = ({ children }) => {
       const liveCss = previewValueFor(previewCss, activeIdentity);
       if (liveCss != null && activeDesign.overwriteCss) styleEl.innerHTML = liveCss;
       const liveJs = previewValueFor(previewJs, activeIdentity);
+      // Expose forum-scoped keys only while a design runs its own JS.
+      if (activeDesign.overwriteJs && (liveJs ?? activeDesign.js)) {
+        window.makeStorageKey = makeStorageKey;
+      }
       if (liveJs != null && activeDesign.overwriteJs) {
         const liveScriptEl = document.createElement('script');
         liveScriptEl.id = 'custom-design-script';
@@ -499,7 +503,10 @@ export const DesignProvider = ({ children }) => {
     }
 
     void announceReady();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (window.makeStorageKey === makeStorageKey) delete window.makeStorageKey;
+    };
   }, [activeDesign, settingsReady, gateMode, previewCss, previewJs, activeIdentity]);
 
   return (
