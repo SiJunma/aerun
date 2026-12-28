@@ -498,6 +498,19 @@ func TestCategoryLabelsRoundTripBothLanguages(t *testing.T) {
 		if !bytesContains(payload, `"ru":"Эхо зверя"`) {
 			t.Fatalf("an EN-only edit must not wipe RU: %s", payload)
 		}
+
+		// Clearing the description entirely is a real instruction: both
+		// languages empty must persist, not resurrect on the next load.
+		status, payload, _ = categoryCall(t, http.MethodPatch,
+			ts.URL+"/api/aerun/categories/"+created.ID,
+			`{"description":{"en":"","ru":""}}`,
+			tokens["root"], "test-idem-bilingual-cat-clear-desc")
+		if status != http.StatusOK {
+			t.Fatalf("clear description: got %d: %s", status, payload)
+		}
+		if bytesContains(payload, "EN description") || bytesContains(payload, "RU description") {
+			t.Fatalf("a cleared description must not come back: %s", payload)
+		}
 	})
 
 	t.Run("a row written before bilingual storage serves its string in both languages", func(t *testing.T) {

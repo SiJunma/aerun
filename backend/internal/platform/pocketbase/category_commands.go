@@ -447,8 +447,7 @@ func updateCategoryHandler(e *core.RequestEvent) error {
 		// Labels follow the same PATCH rule as the group title: an absent field
 		// is left alone, a present one replaces the languages it names, and a
 		// language the object omits keeps its stored text — editing EN cannot
-		// wipe RU. Both languages empty means nothing to write (the collapsed
-		// contract also refused to blank a label with an empty string).
+		// wipe RU. The name refuses to blank entirely; the description may.
 		if form.Name.set {
 			en, ru := labelPair(rec, "name_i18n", "name")
 			en, ru = mergeLabel(en, ru, form.Name)
@@ -464,12 +463,14 @@ func updateCategoryHandler(e *core.RequestEvent) error {
 		if form.Description.set {
 			en, ru := labelPair(rec, "description_i18n", "description")
 			en, ru = mergeLabel(en, ru, form.Description)
-			if en != "" || ru != "" {
-				if len(en) > categoryDescriptionMaxLen || len(ru) > categoryDescriptionMaxLen {
-					return 0, nil, validationError("category description must not exceed 1024 characters")
-				}
-				applyLabel(rec, "description_i18n", "description", en, ru)
+			// Unlike the name, the description may be cleared entirely:
+			// both languages empty is a real instruction, not "nothing
+			// to write" — skipping it made a cleared description
+			// resurrect on the next load.
+			if len(en) > categoryDescriptionMaxLen || len(ru) > categoryDescriptionMaxLen {
+				return 0, nil, validationError("category description must not exceed 1024 characters")
 			}
+			applyLabel(rec, "description_i18n", "description", en, ru)
 		}
 		if form.GroupID != nil {
 			groupID, err := normalizeGroupReference(txApp, form.GroupID)
