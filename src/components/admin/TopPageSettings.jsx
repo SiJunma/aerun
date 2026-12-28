@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Trophy } from 'lucide-react';
+import { GripVertical, Trophy } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useToast } from '../../contexts/ToastProvider';
@@ -45,6 +45,8 @@ const TopPageSettings = () => {
   const [order, setOrder] = useState(() => TOP_CATALOG.map((entry) => entry.id));
   const [disabled, setDisabled] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [draggingId, setDraggingId] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
 
   useEffect(() => {
     setEnabled(Boolean(settings?.enableTopPage));
@@ -52,12 +54,35 @@ const TopPageSettings = () => {
     setDisabled(settings?.topPageConfig?.disabled || []);
   }, [settings?.enableTopPage, settings?.topPageConfig]);
 
-  const move = (index, delta) => {
-    const next = [...order];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    setOrder(next);
+  // Drag & drop reorder, same pattern as the sticker groups in SmilesTab.
+  const handleDragStart = (e, id) => {
+    setDraggingId(id);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOver = (e, index) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverIndex(index);
+  };
+
+  const handleDrop = (e, targetIndex) => {
+    e.preventDefault();
+    if (draggingId === null) return;
+    const sourceIndex = order.indexOf(draggingId);
+    if (sourceIndex !== -1 && sourceIndex !== targetIndex) {
+      const next = [...order];
+      const [moved] = next.splice(sourceIndex, 1);
+      next.splice(targetIndex, 0, moved);
+      setOrder(next);
+    }
+    setDraggingId(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggingId(null);
+    setDragOverIndex(null);
   };
 
   const toggleTop = (id, on) => {
@@ -81,26 +106,29 @@ const TopPageSettings = () => {
 
   return (
     <div className="ui-stack ui-stack--md admin-settings-tab">
-      <AdminTabHeader icon={Trophy} title={t('admin.settings.subtab_tops')} />
+      <AdminTabHeader
+        icon={Trophy}
+        title={t('admin.settings.subtab_tops')}
+        description={t('admin.settings.tops_enable_help')}
+        actions={(
+          <label className="ui-switch" htmlFor="top-page-switch">
+            <input
+              type="checkbox"
+              id="top-page-switch"
+              className="ui-switch__input"
+              checked={enabled}
+              onChange={(e) => setEnabled(e.target.checked)}
+            />
+            {t('admin.settings.tops_enable')}
+          </label>
+        )}
+      />
       <div className="ui-card">
         <div className="ui-card__body">
           <form className="ui-form" onSubmit={(e) => e.preventDefault()}>
             <div className="ui-settings-list">
               <div className="ui-setting">
-                <label className="ui-switch" htmlFor="top-page-switch">
-                  <input
-                    type="checkbox"
-                    id="top-page-switch"
-                    className="ui-switch__input"
-                    checked={enabled}
-                    onChange={(e) => setEnabled(e.target.checked)}
-                  />
-                  {t('admin.settings.tops_enable')}
-                </label>
-                <div className="ui-setting__hint">{t('admin.settings.tops_enable_help')}</div>
-              </div>
-              <div className="ui-setting">
-                <div className="ui-form__label">{t('admin.settings.tops_configurator')}</div>
+                <h3 className="ui-subtitle">{t('admin.settings.tops_configurator')}</h3>
                 <div className="ui-setting__hint">{t('admin.settings.tops_configurator_help')}</div>
                 <div className="ui-stack tops-admin__list">
                   {order.map((id, index) => {
@@ -108,7 +136,20 @@ const TopPageSettings = () => {
                     const systemOff = entry?.system
                       && !settings?.[SYSTEM_SETTING[entry.system]];
                     return (
-                      <div key={id} className="tops-admin__row" data-top={id}>
+                      <div
+                        key={id}
+                        className={`tops-admin__row${draggingId === id ? ' tops-admin__row--dragging' : ''}${dragOverIndex === index && draggingId !== id ? ' tops-admin__row--drag-over' : ''}`}
+                        data-top={id}
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, id)}
+                        onDragOver={(e) => handleDragOver(e, index)}
+                        onDragLeave={() => setDragOverIndex(null)}
+                        onDrop={(e) => handleDrop(e, index)}
+                        onDragEnd={handleDragEnd}
+                      >
+                        <span className="tops-admin__grip" aria-hidden="true">
+                          <GripVertical size={16} />
+                        </span>
                         <label className="ui-switch" htmlFor={`top-switch-${id}`}>
                           <input
                             type="checkbox"
@@ -126,26 +167,6 @@ const TopPageSettings = () => {
                             })}
                           </span>
                         )}
-                        <span className="tops-admin__moves">
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm"
-                            aria-label={t('admin.settings.tops_move_up')}
-                            disabled={index === 0}
-                            onClick={() => move(index, -1)}
-                          >
-                            <ArrowUp size={16} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm"
-                            aria-label={t('admin.settings.tops_move_down')}
-                            disabled={index === order.length - 1}
-                            onClick={() => move(index, 1)}
-                          >
-                            <ArrowDown size={16} aria-hidden="true" />
-                          </button>
-                        </span>
                       </div>
                     );
                   })}

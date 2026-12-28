@@ -61,7 +61,7 @@ must('backend/internal/platform/pocketbase/backups_scheduler.go', 'loadAutoBacku
 must('src/App.jsx', 'path="/tops"', 'page route exists');
 must('src/components/layout/ForumStats.jsx', 'settings?.enableTopPage', 'footer link is switch-gated');
 must('src/components/layout/ForumStats.jsx', 'to="/tops"', 'footer link targets the page');
-must('src/pages/TopsPage.jsx', 'data-top={block.id}', 'custom-design hook per block');
+must('src/pages/TopsPage.jsx', 'data-top={card.key}', 'custom-design hook per card');
 must('src/pages/TopsPage.jsx', 'tops-anchors', 'anchor strip rendered');
 must('src/components/admin/TopPageSettings.jsx', 'TOP_CATALOG', 'configurator renders the catalog');
 must('src/config/adminNavigation.js', "sub: 'tops'", 'admin subtab registered');

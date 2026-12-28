@@ -8,14 +8,13 @@
   top: 64px;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.375rem;
-  overflow-x: auto;
-  padding: 0.5rem 0.25rem;
+  padding: 0.5rem;
   margin-bottom: 1rem;
   background: var(--card-bg);
   border: 1px solid var(--border-color);
   border-radius: 0.75rem;
-  scrollbar-width: thin;
 }
 
 .tops-anchors__link {
@@ -98,10 +97,6 @@
   margin-top: 1rem;
 }
 
-.tops-staff-group__title {
-  margin-bottom: 0.5rem;
-}
-
 @media (max-width: 640px) {
   .tops-grid {
     grid-template-columns: 1fr;
@@ -115,6 +110,10 @@
 /* Admin configurator rows (TopPageSettings). */
 .tops-admin__list {
   margin-top: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+  align-items: start;
 }
 
 .tops-admin__row {
@@ -122,6 +121,27 @@
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  background: var(--card-bg);
+  cursor: grab;
+}
+
+.tops-admin__row--dragging {
+  opacity: 0.5;
+}
+
+.tops-admin__row--drag-over {
+  border-color: var(--primary-color);
+  box-shadow: inset 0 2px 0 var(--primary-color);
+}
+
+.tops-admin__grip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--text-muted, inherit);
+  opacity: 0.6;
 }
 
 .tops-admin__row .ui-switch {
@@ -132,10 +152,13 @@
 
 .tops-admin__system-off {
   flex: 0 1 auto;
+  font-size: 0.875rem;
 }
 
-.tops-admin__moves {
-  flex: 0 0 auto;
-  display: inline-flex;
-  gap: 0.25rem;
+
+.tops-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
 }

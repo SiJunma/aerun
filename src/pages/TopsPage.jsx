@@ -27,6 +27,7 @@ const TopsPage = () => {
   const [blocks, setBlocks] = useState(null);
   const [error, setError] = useState(null);
   const [disabled, setDisabled] = useState(false);
+  const [periodByFamily, setPeriodByFamily] = useState({});
 
   useEffect(() => {
     setPageTitle(t('tops.title'));
@@ -116,6 +117,42 @@ const TopsPage = () => {
     );
   };
 
+  // Week/month/all-time of one metric are one card with a period switcher,
+  // not three cards. Families keep the position of their first block in
+  // the server order; the admin configurator still toggles each range.
+  const FAMILIES = {
+    'week-game': { family: 'game-posts', period: 'week' },
+    'month-game': { family: 'game-posts', period: 'month' },
+    'alltime-game': { family: 'game-posts', period: 'alltime' },
+    'week-all': { family: 'posts', period: 'week' },
+    'month-all': { family: 'posts', period: 'month' },
+    'alltime-all': { family: 'posts', period: 'alltime' },
+  };
+  const cards = [];
+  const familyCards = new Map();
+  for (const block of blocks || []) {
+    const fam = FAMILIES[block.id];
+    if (!fam) {
+      cards.push({ key: block.id, title: t(topTitleKey(block.id)), variants: [block] });
+      continue;
+    }
+    let card = familyCards.get(fam.family);
+    if (!card) {
+      card = {
+        key: fam.family,
+        title: t(fam.family === 'game-posts' ? 'tops.game_posts' : 'tops.posts'),
+        variants: [],
+      };
+      familyCards.set(fam.family, card);
+      cards.push(card);
+    }
+    card.variants.push({ ...block, periodKey: fam.period });
+  }
+  for (const card of cards) {
+    const order = { week: 0, month: 1, alltime: 2 };
+    card.variants.sort((a, b) => (order[a.periodKey] ?? 0) - (order[b.periodKey] ?? 0));
+  }
+
   return (
     <main id="forum-view" className="forum-view tops-page" data-forum-id="tops">
       <nav id="topic-breadcrumbs-top" className="forum-view-breadcrumbs" aria-label="breadcrumb">
@@ -142,31 +179,48 @@ const TopsPage = () => {
       ) : (
         <>
           <nav className="tops-anchors" aria-label={t('tops.title')}>
-            {blocks.map((block) => (
-              <a key={block.id} href={`#top-${block.id}`} className="ui-btn ui-btn--ghost ui-btn--sm tops-anchors__link">
-                {t(topTitleKey(block.id))}
+            {cards.map((card) => (
+              <a key={card.key} href={`#top-${card.key}`} className="ui-btn ui-btn--ghost ui-btn--sm tops-anchors__link">
+                {card.title}
               </a>
             ))}
           </nav>
           <div className="tops-grid">
-            {blocks.map((block) => (
+            {cards.map((card) => {
+              const active = card.variants.find((v) => v.periodKey === periodByFamily[card.key])
+                || card.variants[0];
+              const block = active;
+              return (
               <section
-                key={block.id}
-                id={`top-${block.id}`}
+                key={card.key}
+                id={`top-${card.key}`}
                 className="ui-card tops-card"
-                data-top={block.id}
+                data-top={card.key}
               >
                 <div className="ui-card__body">
-                  <h2 className="ui-title tops-card__title">{t(topTitleKey(block.id))}</h2>
+                  <h2 className="ui-title tops-card__title">{card.title}</h2>
+                  {card.variants.length > 1 && (
+                    <div className="tops-periods" role="tablist" aria-label={card.title}>
+                      {card.variants.map((variant) => (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={variant.id === block.id}
+                          className={`ui-btn ui-btn--sm ${variant.id === block.id ? 'ui-btn--primary' : 'ui-btn--ghost'}`}
+                          onClick={() => setPeriodByFamily((prev) => ({ ...prev, [card.key]: variant.periodKey }))}
+                        >
+                          {t(`tops.period_${variant.periodKey}`)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {periodLabel(block.period) && (
                     <p className="ui-muted tops-card__period">{periodLabel(block.period)}</p>
                   )}
                   {block.groups ? (
                     block.groups.map((group) => (
                       <div key={group.group} className="tops-staff-group" data-group={group.group}>
-                        <h3 className="ui-subtitle tops-staff-group__title">
-                          {t(group.group === 'moderators' ? 'tops.staff_moderators' : 'tops.staff_admins')}
-                        </h3>
                         <ul className="tops-list">
                           {group.members.map((member) => (
                             <li key={member.user_id} className="tops-row">
@@ -199,7 +253,8 @@ const TopsPage = () => {
                   )}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
         </>
       )}
