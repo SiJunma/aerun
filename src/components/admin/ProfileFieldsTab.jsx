@@ -312,7 +312,7 @@ export default function ProfileFieldsTab() {
                 <div className="ui-card__body profile-fields-card__body">
                   <div className="profile-fields-card__head">
                     <span className="profile-fields-card__title">{label}</span>
-                    <span className={`ui-badge ${isActive ? 'ui-badge--inline' : ''}`}>
+                    <span className={`ui-badge ui-badge--inline${isActive ? '' : ' ui-badge--secondary'}`}>
                       {isActive ? t('admin.profile_fields.on') : t('admin.profile_fields.off')}
                     </span>
                   </div>
