@@ -5,8 +5,7 @@ import {
   Bold, Italic, Underline, Strikethrough, Link as LinkIcon, Image as ImageIcon,
   Quote, Undo, Redo, Palette, ALargeSmall, Columns, Dices, Clapperboard,
   Youtube, EyeOff, Minus, Smile, AlignLeft, AlignCenter, AlignRight,
-  AlignJustify, Keyboard, MoreHorizontal, Superscript, Subscript, HelpCircle, Code, CodeXml, Table as TableIcon,
-  ChevronDown
+  AlignJustify, Keyboard, MoreHorizontal, Superscript, Subscript, HelpCircle, Code, CodeXml, Table as TableIcon
 } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import SmilesPicker from './SmilesPicker';
@@ -14,6 +13,30 @@ import { sendApi } from '../../api/pocketbase';
 import Button from './Button';
 import { CustomSelect } from './CustomSelect';
 import UserMultiSelect from './UserMultiSelect';
+
+const typographyOptions = {
+  size: [
+    { value: 'xx-small', label: 'editor.size_xx_small' },
+    { value: 'x-small', label: 'editor.size_x_small' },
+    { value: 'small', label: 'editor.size_small' },
+    { value: 'medium', label: 'editor.size_medium' },
+    { value: 'large', label: 'editor.size_large' },
+    { value: 'x-large', label: 'editor.size_x_large' },
+    { value: 'xx-large', label: 'editor.size_xx_large' },
+  ],
+  color: [
+    { value: '#e03e3e', label: 'editor.color_red' },
+    { value: '#dd6b20', label: 'editor.color_orange' },
+    { value: '#f6ad55', label: 'editor.color_yellow' },
+    { value: '#38a169', label: 'editor.color_green' },
+    { value: '#3182ce', label: 'editor.color_blue' },
+    { value: '#805ad5', label: 'editor.color_purple' },
+    { value: '#d53f8c', label: 'editor.color_pink' },
+    { value: '#1a202c', label: 'editor.color_black' },
+    { value: '#718096', label: 'editor.color_gray' },
+    { value: '#ffffff', label: 'editor.color_white' },
+  ],
+};
 
 const RichEditor = forwardRef(({
   value, onChange, placeholder, rows = 6, minHeight, maxHeight, id = 'rich-editor',
@@ -56,11 +79,13 @@ const RichEditor = forwardRef(({
   const desktopOverflowRef = useRef(null);
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 992);
 
-  // Custom pickers state
-  const [showSizePicker, setShowSizePicker] = useState(false);
-  const [showColorPicker, setShowColorPicker] = useState(false);
-  const sizePickerRef = useRef(null);
-  const colorPickerRef = useRef(null);
+  const [typographyModal, setTypographyModal] = useState(null);
+
+  const closeTypography = useCallback(() => {
+    setTypographyModal(null);
+    // ForumModal restores focus to its trigger during cleanup.
+    requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+  }, []);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 992);
@@ -68,33 +93,15 @@ const RichEditor = forwardRef(({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Click outside handler for pickers and desktop overflow
+  // Close the desktop overflow when clicking outside the toolbar.
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (sizePickerRef.current && !sizePickerRef.current.contains(event.target)) {
-        setShowSizePicker(false);
-      }
-      if (colorPickerRef.current && !colorPickerRef.current.contains(event.target)) {
-        setShowColorPicker(false);
-      }
       if (desktopOverflowRef.current && !desktopOverflowRef.current.contains(event.target)) {
         setShowDesktopOverflow(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // Escape key handler for pickers
-  useEffect(() => {
-    const handleEscape = (event) => {
-      if (event.key === 'Escape') {
-        setShowSizePicker(false);
-        setShowColorPicker(false);
-      }
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -163,7 +170,7 @@ const RichEditor = forwardRef(({
     // history: 2 buttons = 2*38 - 4 = 72px
     // smiles: 1 button = 34px
     // links: 1 button = 34px
-    // typography: 2 pickers (each ~38px) = 72px
+    // typography: 2 buttons (each ~38px) = 72px
     // align: 3 buttons = 3*38 - 4 = 110px
     // inserts: 5 buttons = 5*38 - 4 = 186px
     // media: 2 buttons = 2*38 - 4 = 72px
@@ -654,157 +661,27 @@ const RichEditor = forwardRef(({
         );
 
       case 'typography': {
-        // Size picker options (defined here to avoid useCallback dependency issues)
-        const sizeOptions = [
-          { value: 'xx-small', label: t('editor.size_xx_small') },
-          { value: 'x-small', label: t('editor.size_x_small') },
-          { value: 'small', label: t('editor.size_small') },
-          { value: 'medium', label: t('editor.size_medium') },
-          { value: 'large', label: t('editor.size_large') },
-          { value: 'x-large', label: t('editor.size_x_large') },
-          { value: 'xx-large', label: t('editor.size_xx_large') }
-        ];
-        // Color picker options
-        const colorOptions = [
-          { value: '#e03e3e', label: t('editor.color_red') },
-          { value: '#dd6b20', label: t('editor.color_orange') },
-          { value: '#f6ad55', label: t('editor.color_yellow') },
-          { value: '#38a169', label: t('editor.color_green') },
-          { value: '#3182ce', label: t('editor.color_blue') },
-          { value: '#805ad5', label: t('editor.color_purple') },
-          { value: '#d53f8c', label: t('editor.color_pink') },
-          { value: '#1a202c', label: t('editor.color_black') },
-          { value: '#718096', label: t('editor.color_gray') },
-          { value: '#ffffff', label: t('editor.color_white') }
-        ];
-        if (isOverflow) {
-          return (
-            <>
-              <div className="editor-picker" ref={sizePickerRef}>
-                <TooltipTrigger content={t('editor.font_size')}><button
- type="button"
- className="editor-picker__toggle"
- onClick={() => setShowSizePicker(!showSizePicker)}
- aria-haspopup="listbox"
- aria-expanded={showSizePicker}>
-                  <ALargeSmall size={16} />
-                  <span className="editor-picker__toggle-label">{t('editor.large_text')}</span>
-                </button></TooltipTrigger>
-                {showSizePicker && (
-                  <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
-                    {sizeOptions.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className="editor-picker__item"
-                        role="option"
-                        onClick={() => {
-                          insertText(`[size=${opt.value}]`, '[/size]');
-                          setShowSizePicker(false);
-                        }}
-                      >
-                        <span style={{ fontSize: opt.value }}>{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="editor-picker" ref={colorPickerRef}>
-                <TooltipTrigger content={t('editor.font_color')}><button
- type="button"
- className="editor-picker__toggle"
- onClick={() => setShowColorPicker(!showColorPicker)}
- aria-haspopup="listbox"
- aria-expanded={showColorPicker}>
-                  <Palette size={16} />
-                  <span className="editor-picker__toggle-label">{t('editor.text_color')}</span>
-                </button></TooltipTrigger>
-                {showColorPicker && (
-                  <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
-                    {colorOptions.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className="editor-picker__item"
-                        role="option"
-                        onClick={() => {
-                          insertText(`[color=${opt.value}]`, '[/color]');
-                          setShowColorPicker(false);
-                        }}
-                      >
-                        <span className="editor-color-swatch" style={{ backgroundColor: opt.value }}></span>
-                        <span>{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          );
-        }
-        return (
-          <div className="editor-toolbar-group">
-            <div className="editor-picker" ref={sizePickerRef}>
-              <TooltipTrigger content={t('editor.font_size')}><button
- type="button"
- className="editor-picker__toggle"
- onClick={() => setShowSizePicker(!showSizePicker)}
- aria-haspopup="listbox"
- aria-expanded={showSizePicker}>
-                <ALargeSmall size={16} />
-              </button></TooltipTrigger>
-              {showSizePicker && (
-                <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
-                  {sizeOptions.map(opt => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className="editor-picker__item"
-                      role="option"
-                      onClick={() => {
-                        insertText(`[size=${opt.value}]`, '[/size]');
-                        setShowSizePicker(false);
-                      }}
-                    >
-                      <span style={{ fontSize: opt.value }}>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="editor-picker" ref={colorPickerRef}>
-              <TooltipTrigger content={t('editor.font_color')}><button
- type="button"
- className="editor-picker__toggle"
- onClick={() => setShowColorPicker(!showColorPicker)}
- aria-haspopup="listbox"
- aria-expanded={showColorPicker}>
-                <Palette size={16} />
-              </button></TooltipTrigger>
-              {showColorPicker && (
-                <div className="editor-picker__menu editor-picker__menu--right" role="listbox">
-                  {colorOptions.map(opt => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className="editor-picker__item"
-                      role="option"
-                      onClick={() => {
-                        insertText(`[color=${opt.value}]`, '[/color]');
-                        setShowColorPicker(false);
-                      }}
-                    >
-                      <span className="editor-color-swatch" style={{ backgroundColor: opt.value }}></span>
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+        const controls = (
+          <>
+            {['size', 'color'].map(kind => {
+              const label = t(kind === 'size' ? 'editor.font_size' : 'editor.font_color');
+              const icon = kind === 'size' ? <ALargeSmall size={16} /> : <Palette size={16} />;
+              const open = () => setTypographyModal(kind);
+              return isOverflow ? (
+                <button key={kind} type="button" className="editor-overflow-item" aria-haspopup="dialog" onClick={open}>
+                  {icon} {label}
+                </button>
+              ) : (
+                <Button key={kind} variant="ghost" iconOnly className="editor-toolbar-btn"
+                  tooltip={label} aria-label={label} aria-haspopup="dialog" onClick={open}>
+                  {icon}
+                </Button>
+              );
+            })}
+          </>
         );
-
-      } // end case 'typography'
+        return isOverflow ? controls : <div className="editor-toolbar-group">{controls}</div>;
+      }
 
       case 'align':
         if (isOverflow) {
@@ -955,7 +832,7 @@ const RichEditor = forwardRef(({
       default:
         return null;
     }
-  }, [t, insertText, handleUndo, handleRedo, showHide, showDice, isEdit, openAbbrModal, openSpoilerModal, openTableModal, openHideModal, showSizePicker, showColorPicker]);
+  }, [t, insertText, handleUndo, handleRedo, showHide, showDice, isEdit, openAbbrModal, openSpoilerModal, openTableModal, openHideModal]);
   // Hotkey groups for the hotkeys modal (restored from main: the migration
   // renamed the group titles to keys that do not exist in the dictionary,
   // dropped the spaces from the key labels and listed bindings that do not
@@ -1062,9 +939,6 @@ const RichEditor = forwardRef(({
                     className="editor-overflow-menu"
                     role="listbox"
                     onClick={(event) => {
-                      // Close after choosing a formatting action. Picker
-                      // toggles inside the menu are not .editor-overflow-item,
-                      // so opening a size/color picker does not close the menu.
                       if (event.target.closest('.editor-overflow-item')) {
                         setShowDesktopOverflow(false);
                       }
@@ -1606,6 +1480,34 @@ const RichEditor = forwardRef(({
         </div>
       </ForumModal>
 
+      <ForumModal
+        show={!!typographyModal}
+        onHide={closeTypography}
+        title={t(typographyModal === 'size' ? 'editor.font_size' : 'editor.font_color')}
+        size="sm"
+      >
+        <div className="editor-typography-options">
+          {typographyOptions[typographyModal]?.map(({ value: option, label }) => (
+            <Button
+              key={option}
+              variant="ghost"
+              fullWidth
+              onClick={() => {
+                insertText(`[${typographyModal}=${option}]`, `[/${typographyModal}]`);
+                closeTypography();
+              }}
+            >
+              {typographyModal === 'size' ? (
+                <span className="editor-size-sample" style={{ fontSize: option }} aria-hidden="true">Aa</span>
+              ) : (
+                <span className="editor-color-swatch" style={{ backgroundColor: option }} aria-hidden="true" />
+              )}
+              {t(label)}
+            </Button>
+          ))}
+        </div>
+      </ForumModal>
+
       {/* More Tools Modal (Mobile) */}
       <ForumModal
         show={showMoreToolsModal}
@@ -1614,10 +1516,7 @@ const RichEditor = forwardRef(({
         size="md"
       >
         <div className="editor-more-tools-modal" onClick={(e) => {
-          // Close after choosing a formatting action or a picker value.
-          // Picker toggles are not matched, so opening a size/color picker
-          // does not close the modal.
-          if (e.target.closest('.editor-overflow-item, .editor-picker__item')) {
+          if (e.target.closest('.editor-overflow-item')) {
             setShowMoreToolsModal(false);
           }
         }}>

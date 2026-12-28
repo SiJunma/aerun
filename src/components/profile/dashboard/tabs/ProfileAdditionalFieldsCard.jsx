@@ -53,6 +53,8 @@ const ProfileAdditionalFieldsCard = ({ isOwn, formState }) => {
         <form className="ui-form" onSubmit={handleSubmit}>
           {customFieldDefs.map((def) => {
             const label = resolveField(def.label, lang) || def.key;
+            const placeholder = resolveField(def.placeholder, lang)
+              || t(`profile.field_placeholders.${def.type}`);
             const value = customFieldValues?.[def.key] ?? '';
             const editable = def.can_edit !== false && !saving;
             const hintKey =
@@ -84,7 +86,7 @@ const ProfileAdditionalFieldsCard = ({ isOwn, formState }) => {
                     className="ui-form__textarea"
                     value={value}
                     disabled={!editable}
-                    placeholder={resolveField(def.placeholder, lang) || undefined}
+                    placeholder={placeholder}
                     onChange={(e) => updateCustomFieldValue(def.key, e.target.value)}
                   />
                 ) : (
@@ -94,7 +96,7 @@ const ProfileAdditionalFieldsCard = ({ isOwn, formState }) => {
                     className="ui-form__control"
                     value={value}
                     disabled={!editable}
-                    placeholder={resolveField(def.placeholder, lang) || undefined}
+                    placeholder={placeholder}
                     maxLength={def.max_length > 0 ? def.max_length : undefined}
                     onChange={(e) => updateCustomFieldValue(def.key, e.target.value)}
                   />

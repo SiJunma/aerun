@@ -159,15 +159,14 @@ if (!/func authorCustomFieldsForReader[\s\S]*?attachAuthorCustomFields\(app, dis
   fail('forum_authors.go: authorCustomFieldsForReader must reuse attachAuthorCustomFields so draft and post projections cannot drift');
 }
 
-// The post card's custom rows follow the meta rows and never join the
-// mobile icon-only stats row (§6: that row stays posts/reputation only).
+// Custom fields belong in the shared author stats list on every viewport.
 const postCard = read('src/components/topic/TopicPostCard.jsx');
-const mobileStats = postCard.slice(postCard.indexOf('post-author__stats-mobile'));
-if (mobileStats.includes('custom_fields')) {
-  fail('TopicPostCard.jsx: custom fields leaked into the mobile icon-only stats row');
+const authorMeta = postCard.match(/<dl className="post-author__meta">[\s\S]*?<\/dl>/g) ?? [];
+if (!authorMeta.some(list => list.includes('post-author__meta-row--custom-field'))) {
+  fail('TopicPostCard.jsx: custom rows must be inside the shared author meta list');
 }
-if (!postCard.includes('post-author__meta-row--custom-field')) {
-  fail('TopicPostCard.jsx: custom rows must ride the post-author__meta-row base');
+if (postCard.split('{gameCounter}').length !== 2) {
+  fail('TopicPostCard.jsx: render the game counter once for all viewports');
 }
 
 // The edit card renders nothing without an editable set: ProfilePage never

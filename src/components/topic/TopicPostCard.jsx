@@ -545,105 +545,91 @@ export const TopicPostCard = ({
               />
             </div>
 
-            {/* 4. Stats — desktop: text labels in <dl>; mobile: icons + numbers */}
+            {/* 4. Author statistics and profile fields */}
             {post.author?.user_id && (
-              <>
-                <dl className="post-author__meta">
-                  <div className="post-author__meta-row">
-                    <dt className="post-author__meta-label">
-                      <span className="post-author__meta-label--full">{t('forum.posts_count_label')}:</span>
-                      <span className="post-author__meta-label--short">{t('forum.posts_short')}:</span>
-                    </dt>
-                    <Mail className="post-author__meta-icon" aria-hidden="true" size={15} />
-                    <dd>{postCount}{gameCounter}</dd>
-                  </div>
-
-                  <div className="post-author__meta-row">
-                    <dt className="post-author__meta-label">
-                      <span className="post-author__meta-label--full">{t('forum.reputation_label')}:</span>
-                      <span className="post-author__meta-label--short">{t('forum.rep_short')}:</span>
-                    </dt>
-                    <Heart className="post-author__meta-icon" aria-hidden="true" size={15} />
-                    <dd>{reputation}</dd>
-                  </div>
-
-                  {/* Economy (§3): the ACCOUNT wallet next to reputation —
-                      the server only sends the key when the posts surface
-                      is on AND this reader may see the balance, so an
-                      absent key renders nothing (never a fake zero).
-                      Mask posts show the owner's wallet (§1). */}
-                  {settings?.enableEconomy && post.author?.economy_balance !== undefined && (
-                    <div className="post-author__meta-row post-author__meta-row--economy" data-economy-balance="">
-                      <dt className="post-author__meta-label">{t('economy.balance_label')}:</dt>
-                      <dd><CurrencyAmount amount={post.author.economy_balance} currency={settings?.economyCurrency} lang={lang} /></dd>
-                    </div>
-                  )}
-                  {/* Earned-total is a PROFILE-page stat (§15.8 п.1), not a
-                      post-card row: the sidebar keeps the balance only. */}
-
-                  {/* Custom profile fields (§6): after reputation, in
-                      sort order (the DTO object preserves the server's
-                      order by key insertion — the backend built it in
-                      definition order). Only fields the admin opted into
-                      posts AND this reader may see arrive here; the
-                      owner is not an exception. The mobile icon-only
-                      row below deliberately does NOT grow.
-                      pf-<key> + data-profile-field are the theme
-                      contract, layered UNDER the meta-row base. */}
-                  {post.author?.custom_fields && Object.values(post.author.custom_fields)
-                    .filter((field) => field?.value)
-                    .map((field) => {
-                      const label = resolveField(field.label, lang) || field.key;
-
-                      return (
-                        <div
-                          key={field.key}
-                          className={`post-author__meta-row post-author__meta-row--custom-field pf-${field.key}`}
-                          data-profile-field={field.key}
-                          data-profile-field-type={field.type}
-                        >
-                          {!field.hide_label_in_posts && (
-                            <dt className="post-author__meta-label">{label}:</dt>
-                          )}
-                          <dd>
-                            <ProfileFieldValue field={{ ...field, label }} />
-                          </dd>
-                        </div>
-                      );
-                    })}
-
-                  {/* Equipped inventory (§7, phase 4): the server sends
-                      equipped_items ONLY when the author opted into
-                      showing them in posts — an absent key renders
-                      nothing, exactly like a hidden balance. */}
-                  {settings?.enableRewards && Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="post-author__meta-row post-author__meta-row--equipped"
-                      data-equipped-item=""
-                    >
-                      <dt className="post-author__meta-label">{resolveField(item.def?.name, lang) || item.item_def_id}:</dt>
-                      <dd>
-                        {item.def?.icon ? `${item.def.icon} ` : ''}
-                        {item.def?.rarity_tier || ''}
-                        {item.quantity > 1 ? ` ×${item.quantity}` : ''}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-
-                {/* Mobile: icon-only stats */}
-                <div className="post-author__stats-mobile">
-                  <div className="post-author__stat">
-                    <Mail size={20} />
-                    <span>{postCount}{gameCounter}</span>
-                  </div>
-                  <div className="post-author__stat">
-                    <Heart size={20} />
-                    <span>{reputation}</span>
-                  </div>
+              <dl className="post-author__meta">
+                <div className="post-author__meta-row">
+                  <dt className="post-author__meta-label">
+                    <span className="post-author__meta-label--full">{t('forum.posts_count_label')}:</span>
+                    <span className="post-author__meta-label--short">{t('forum.posts_short')}:</span>
+                  </dt>
+                  <Mail className="post-author__meta-icon" aria-hidden="true" size={15} />
+                  <dd>{postCount}{gameCounter}</dd>
                 </div>
-              </>
+
+                <div className="post-author__meta-row">
+                  <dt className="post-author__meta-label">
+                    <span className="post-author__meta-label--full">{t('forum.reputation_label')}:</span>
+                    <span className="post-author__meta-label--short">{t('forum.rep_short')}:</span>
+                  </dt>
+                  <Heart className="post-author__meta-icon" aria-hidden="true" size={15} />
+                  <dd>{reputation}</dd>
+                </div>
+
+                {/* Economy (§3): the ACCOUNT wallet next to reputation —
+                    the server only sends the key when the posts surface
+                    is on AND this reader may see the balance, so an
+                    absent key renders nothing (never a fake zero).
+                    Mask posts show the owner's wallet (§1). */}
+                {settings?.enableEconomy && post.author?.economy_balance !== undefined && (
+                  <div className="post-author__meta-row post-author__meta-row--economy" data-economy-balance="">
+                    <dt className="post-author__meta-label">{t('economy.balance_label')}:</dt>
+                    <dd><CurrencyAmount amount={post.author.economy_balance} currency={settings?.economyCurrency} lang={lang} /></dd>
+                  </div>
+                )}
+                {/* Earned-total is a PROFILE-page stat (§15.8 п.1), not a
+                    post-card row: the sidebar keeps the balance only. */}
+
+                {/* Custom profile fields (§6): after reputation, in
+                    sort order (the DTO object preserves the server's
+                    order by key insertion — the backend built it in
+                    definition order). Only fields the admin opted into
+                    posts AND this reader may see arrive here; the
+                    owner is not an exception. The mobile icon-only
+                    row below deliberately does NOT grow.
+                    pf-<key> + data-profile-field are the theme
+                    contract, layered UNDER the meta-row base. */}
+                {post.author?.custom_fields && Object.values(post.author.custom_fields)
+                  .filter((field) => field?.value)
+                  .map((field) => {
+                    const label = resolveField(field.label, lang) || field.key;
+
+                    return (
+                      <div
+                        key={field.key}
+                        className={`post-author__meta-row post-author__meta-row--custom-field pf-${field.key}`}
+                        data-profile-field={field.key}
+                        data-profile-field-type={field.type}
+                      >
+                        {!field.hide_label_in_posts && (
+                          <dt className="post-author__meta-label">{label}:</dt>
+                        )}
+                        <dd>
+                          <ProfileFieldValue field={{ ...field, label }} />
+                        </dd>
+                      </div>
+                    );
+                  })}
+
+                {/* Equipped inventory (§7, phase 4): the server sends
+                    equipped_items ONLY when the author opted into
+                    showing them in posts — an absent key renders
+                    nothing, exactly like a hidden balance. */}
+                {settings?.enableRewards && Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="post-author__meta-row post-author__meta-row--equipped"
+                    data-equipped-item=""
+                  >
+                    <dt className="post-author__meta-label">{resolveField(item.def?.name, lang) || item.item_def_id}:</dt>
+                    <dd>
+                      {item.def?.icon ? `${item.def.icon} ` : ''}
+                      {item.def?.rarity_tier || ''}
+                      {item.quantity > 1 ? ` ×${item.quantity}` : ''}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             )}
 
             {/* 6. Role/Mask */}

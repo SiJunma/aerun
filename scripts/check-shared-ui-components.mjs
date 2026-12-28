@@ -516,8 +516,6 @@ const BUTTON_PRIMITIVE_EXCEPTIONS = new Map([
   // token -> reason (the token itself is the primitive; .ui-btn would
   // repaint the composite control's geometry/role)
   ['editor-overflow-item', 'RichEditor overflow-menu row: full-width menu item inside the editor popover'],
-  ['editor-picker__toggle', 'RichEditor size/colour picker trigger: 34px icon toggle of a custom picker'],
-  ['editor-picker__item', 'RichEditor picker menu row'],
   ['editor-overflow-toggle', 'RichEditor more-tools overflow trigger'],
   ['editor-more-tools-btn', 'RichEditor mobile more-tools trigger (34px toolbar chip)'],
   ['ui-dropdown__item', 'shared dropdown menu item (ui.css primitive)'],
