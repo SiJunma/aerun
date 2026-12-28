@@ -450,22 +450,19 @@ type heartbeatForm struct {
 
 // parseLastActiveAt resolves a heartbeat's last_active_at against now.
 //
-// A client timestamp is a claim, not a fact, so it is clamped on both ends:
-// a future value (clock skew, a forged field) must not keep a member online
-// forever, and a value older than the online window must not be RESURRECTED
-// into a fresh online presence by a new beat. Both clamps move the value to
-// the nearest edge of the honest range — future to now, stale to the window
-// edge (now - presenceTTL) — never to now, which would fabricate a click
-// the client never reported. Anything unparseable, and an absent field on an
-// old client, falls back to now: the beat itself is the only trustworthy
+// A client timestamp is a claim, not a fact: a future value (clock skew, a
+// forged field) is clamped to now so it cannot keep a member online
+// forever. A stale value is kept AS IS — clamping it up to the window edge
+// (now - presenceTTL) looked honest but resurrected it on every beat: each
+// transport tick rewrote last_seen to the moving edge, so an idle open tab
+// counted as online forever (the stuck guest). Kept stale, it simply ages
+// out of the window. Anything unparseable, and an absent field on an old
+// client, falls back to now: the beat itself is the only trustworthy
 // signal on that path, and that is the pre-existing meaning of a beat.
 func parseLastActiveAt(raw json.RawMessage, now time.Time) time.Time {
 	clamp := func(t time.Time) time.Time {
 		if t.After(now) {
 			return now
-		}
-		if t.Before(now.Add(-presenceTTL)) {
-			return now.Add(-presenceTTL)
 		}
 		return t
 	}

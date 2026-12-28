@@ -224,20 +224,19 @@ func TestGuestHeartbeatStoresTheClickMoment(t *testing.T) {
 	}
 
 	// A guest whose last click is already outside the window must not be
-	// resurrected into a FRESH online presence by beating. The server clamps
-	// the claim to the window edge (the oldest moment that still counts as
-	// "just inside"), so the stored moment must be old — never "now".
+	// resurrected by beating. The stale claim is stored AS IS: clamping it
+	// up to the window edge rewrote last_seen to the moving edge on every
+	// beat, so an idle open tab counted as online forever (stuck guest).
 	staleClick := time.Now().Add(-guestPresenceWindow - 10*time.Minute).UTC().Truncate(time.Millisecond)
 	guestBeatAt(t, ts.URL, "gueststale00001", staleClick)
 	got := findGuest(t, app, "gueststale00001").GetDateTime("last_seen").Time()
-	// The clamped value is the window edge itself (now - presenceTTL): it must
-	// be far from "now" and near the edge, i.e. older than the window allows
-	// a fresh resurrection to be.
-	if got.After(time.Now().Add(-presenceTTL + 2*time.Minute)) {
-		t.Fatalf("a stale click must be clamped to the window edge, got %s (claim was %s)", got, staleClick)
+	if !got.Equal(staleClick) {
+		t.Fatalf("a stale click must be stored as claimed (%s), got %s", staleClick, got)
 	}
-	if !got.Before(time.Now().Add(-presenceTTL + 5*time.Minute)) {
-		t.Fatalf("the clamped value must be near the window edge, got %s", got)
+	// And a second beat a minute later still must not move it.
+	guestBeatAt(t, ts.URL, "gueststale00001", staleClick)
+	if got := findGuest(t, app, "gueststale00001").GetDateTime("last_seen").Time(); !got.Equal(staleClick) {
+		t.Fatalf("repeated stale beats must not move last_seen (%s), got %s", staleClick, got)
 	}
 }
 
