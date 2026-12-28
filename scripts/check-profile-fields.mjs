@@ -24,6 +24,7 @@
 //      themes).
 //
 // Run: node scripts/check-profile-fields.mjs
+import { postProfileImageVars } from '../src/utils/profileFieldImages.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -277,6 +278,19 @@ for (const rel of [...NEW_CSS, 'src/styles/profile.css', 'src/styles/topic-view.
   const hexes = blockNoComments.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   if (hexes.length > 0) {
     fail(`${rel}: raw hex colour(s) ${[...new Set(hexes)].join(' ')} — use theme variables`);
+  }
+}
+
+const image = { type: 'image_url', key: 'cover', value: 'https://example.org/cover.png' };
+if (postProfileImageVars({ cover: image })?.['--pf-cover'] !== 'url("https://example.org/cover.png")') {
+  failures.push('Post images must expose a quoted CSS image scoped by field key');
+}
+for (const overrides of [
+  { value: '' }, { value: 'javascript:alert(1)' }, { value: 'https://example.org/api/files/a.png' },
+  { value: 'https://example.org/a.png");color:red' }, { key: 'a;--x' }, { type: 'text' },
+]) {
+  if (postProfileImageVars({ cover: { ...image, ...overrides } })) {
+    failures.push('Invalid or non-image fields must preserve the CSS fallback');
   }
 }
 

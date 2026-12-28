@@ -32,13 +32,14 @@ import (
 
 // authorDisplay is the public projection of one `users` row.
 type authorDisplay struct {
-	Nickname   string
-	AvatarURL  string
-	StatusLine string
-	Role       string
-	Reputation int
-	PostsCount int
-	Signature  string
+	Nickname      string
+	AvatarURL     string
+	StatusLine    string
+	Role          string
+	Reputation    int
+	PostsCount    int
+	GamePostCount int
+	Signature     string
 	// IsDeleted marks a soft-deleted account: the row survives with its baked
 	// nickname/avatar/counters, the role badge reads "Deleted", and the
 	// account may no longer act. Its MASKS still render: they are baked with
@@ -119,6 +120,7 @@ func loadAuthorDisplays(app core.App, userIDs []string) map[string]authorDisplay
 			Role:           role,
 			Reputation:     rec.GetInt("reputation"),
 			PostsCount:     rec.GetInt("posts_count"),
+			GamePostCount:  rec.GetInt("game_post_count"),
 			Signature:      signatureFromSettings(rec.Get("settings")),
 			IsDeleted:      deleted,
 			EconomyBalance: rec.GetInt("economy_balance"),
@@ -431,7 +433,7 @@ func applyMask(payload map[string]any, authorID string, masks map[string]charact
 // the reputation counters stay the human's. Ownership and credit are not
 // display settings, and letting a mask shadow them would let a member take
 // credit, or blame, for something the account did not write.
-func decoratePostAuthor(app core.App, payload map[string]any, displays map[string]authorDisplay, masks map[string]characterDisplay) {
+func decoratePostAuthor(settings forumSettings, payload map[string]any, displays map[string]authorDisplay, masks map[string]characterDisplay) {
 	dto, _ := payload["author"].(map[string]any)
 	if dto == nil {
 		return
@@ -440,8 +442,8 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 	if id == "" {
 		// Guest post: the display name already lives in the nested DTO.
 		if dto["kind"] == authorKindGuest {
-			if s := loadForumSettings(app); s.GuestAvatarURL != "" {
-				dto["avatar_url"] = s.GuestAvatarURL
+			if settings.GuestAvatarURL != "" {
+				dto["avatar_url"] = settings.GuestAvatarURL
 			}
 		}
 		return
@@ -463,6 +465,9 @@ func decoratePostAuthor(app core.App, payload map[string]any, displays map[strin
 	dto["avatar_url"] = display.AvatarURL
 	dto["reputation"] = display.Reputation
 	dto["posts_count"] = display.PostsCount
+	if !display.IsDeleted && settings.EnableGameTopics && settings.ShowGamePostCountInPosts {
+		dto["game_post_count"] = display.GamePostCount
+	}
 	dto["status_line"] = display.StatusLine
 	dto["signature"] = display.Signature
 	dto["role"] = display.Role
@@ -532,8 +537,9 @@ func decoratePostAuthors(app core.App, payloads []map[string]any, reader profile
 	attachAuthorEconomy(app, displays, reader)
 	attachAuthorEquipment(app, displays)
 	masks := loadCharacterDisplays(app, collectCharacterIDs(payloads, ""))
+	settings := loadForumSettings(app)
 	for _, payload := range payloads {
-		decoratePostAuthor(app, payload, displays, masks)
+		decoratePostAuthor(settings, payload, displays, masks)
 	}
 }
 

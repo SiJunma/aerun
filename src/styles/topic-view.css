@@ -3631,3 +3631,16 @@ button.ui-btn.footer-link.post-more__toggle {
   gap: 1rem;
   margin-top: 1rem;
 }
+
+.post-author__meta-icon { display: none; }
+.ui-btn.post-author__game-count {
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: help;
+}
+.post-author__game-count::before { content: " / "; white-space: pre; }

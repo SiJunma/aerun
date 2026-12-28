@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
+import { postProfileImageVars } from '../../utils/profileFieldImages';
 import { Link } from 'react-router-dom';
 import { Pin, Edit, Award, Send, FilePen, Dices, Mail, Heart, User, MessageCircle, Quote, Trash2, Share2, SmilePlus, Type, Coins, Clock, ShieldCheck, ShieldX, EllipsisVertical, Ban, Eye, EyeOff, CalendarClock } from 'lucide-react';
 import { approvePost, rejectPost } from '../../api/forum';
@@ -264,6 +265,17 @@ export const TopicPostCard = ({
     ? (authorData?.role || post.author?.role || post.author?.role_id || 'player')
     : 'guest';
   const postCount = authorData?.post_count ?? post.author?.posts_count ?? 0;
+  // Local drafts and optimistic replies may not have a server author yet.
+  const gameCount = settings?.enableGameTopics && settings?.showGamePostCountInPosts
+    ? post.author?.game_post_count ?? (authorId && authorId === user?.uid ? profile?.game_post_count : undefined)
+    : undefined;
+  const gameCounter = Number.isInteger(gameCount) && gameCount >= 0 && (
+    <TooltipTrigger content={t('profile.game_posts_count')}>
+      <button type="button" className="ui-btn ui-btn--link post-author__game-count" aria-label={`${t('profile.game_posts_count')}: ${gameCount}`}>
+        {gameCount}
+      </button>
+    </TooltipTrigger>
+  );
   const reputation = authorData?.reputation ?? post.author?.reputation ?? 0;
   const liveStatus = getLiveAuthorStatus?.(post);
   const liveSignature = getLiveAuthorSignature?.(post);
@@ -496,7 +508,7 @@ export const TopicPostCard = ({
 
       <div className="topic-post-inner">
         {/* Author Sidebar */}
-        <aside className="post-author">
+        <aside className="post-author" style={postProfileImageVars(post.author?.custom_fields)}>
           <div className="post-author__content">
             {/* 1. Name */}
             <div className="post-author__name">
@@ -542,7 +554,8 @@ export const TopicPostCard = ({
                       <span className="post-author__meta-label--full">{t('forum.posts_count_label')}:</span>
                       <span className="post-author__meta-label--short">{t('forum.posts_short')}:</span>
                     </dt>
-                    <dd>{postCount}</dd>
+                    <Mail className="post-author__meta-icon" aria-hidden="true" size={15} />
+                    <dd>{postCount}{gameCounter}</dd>
                   </div>
 
                   <div className="post-author__meta-row">
@@ -550,6 +563,7 @@ export const TopicPostCard = ({
                       <span className="post-author__meta-label--full">{t('forum.reputation_label')}:</span>
                       <span className="post-author__meta-label--short">{t('forum.rep_short')}:</span>
                     </dt>
+                    <Heart className="post-author__meta-icon" aria-hidden="true" size={15} />
                     <dd>{reputation}</dd>
                   </div>
 
@@ -586,6 +600,7 @@ export const TopicPostCard = ({
                           key={field.key}
                           className={`post-author__meta-row post-author__meta-row--custom-field pf-${field.key}`}
                           data-profile-field={field.key}
+                          data-profile-field-type={field.type}
                         >
                           {!field.hide_label_in_posts && (
                             <dt className="post-author__meta-label">{label}:</dt>
@@ -621,7 +636,7 @@ export const TopicPostCard = ({
                 <div className="post-author__stats-mobile">
                   <div className="post-author__stat">
                     <Mail size={20} />
-                    <span>{postCount}</span>
+                    <span>{postCount}{gameCounter}</span>
                   </div>
                   <div className="post-author__stat">
                     <Heart size={20} />

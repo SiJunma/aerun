@@ -578,6 +578,11 @@ export default function ProfileFieldsTab() {
           )}
 
           <div className="ui-form__hint">{exampleHint}</div>
+          {form.type === 'image_url' && (
+            <div className="ui-form__hint">
+              {t('admin.profile_fields.image_variable_hint', { key: KEY_PATTERN.test(form.key.trim()) ? form.key.trim() : 'key' })}
+            </div>
+          )}
         </div>
       </ForumModal>
 

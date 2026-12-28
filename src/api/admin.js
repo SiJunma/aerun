@@ -29,6 +29,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   enableCharacters: true,
   enableDice: true,
   enableReactions: true,
+  showGamePostCountInPosts: false,
   allowGifAvatars: true,
   allowGifInPosts: true,
   allowUserCustomDesign: true,

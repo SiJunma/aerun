@@ -17,6 +17,10 @@ import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
 import { TooltipTrigger } from '../components/common/Tooltip';
 import { useBlacklist } from '../contexts/BlacklistProvider';
 
+function notifyCategoryReady(section) {
+  section?.dispatchEvent(new Event('aerun:category-ready', { bubbles: true }));
+}
+
 const MainPage = () => {
   const { t, lang } = useI18n();
   // Categories AND groups come from ONE read, which AuthProvider already makes
@@ -259,6 +263,7 @@ const MainPage = () => {
         const renderCategoryGroup = (cats, key, groupTitle, groupId) => (
           <section
             key={key}
+            ref={notifyCategoryReady}
             id={groupId ? `forum-category-${groupId}` : 'forum-category-ungrouped'}
             className={`forum-category ${groupId ? ` category-${groupId}` : ' category-ungrouped'}`}
             data-category-id={groupId || 'ungrouped'}

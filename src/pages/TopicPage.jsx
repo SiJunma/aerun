@@ -1120,6 +1120,7 @@ export default function TopicPage() {
               // back to the account role the moment the publish answers (F-22).
               is_character: serverAuthor.is_character ?? pubAuthorDTO.is_character ?? false,
               role: serverAuthor.role || pubAuthorDTO.role || profile?.role || 'player',
+              game_post_count: serverAuthor.game_post_count,
               status_line: serverAuthor.status_line ?? pubAuthorDTO.status_line ?? '',
               signature: serverAuthor.signature ?? pubAuthorDTO.signature ?? '',
               ...(serverAuthor.owner_name || pubAuthorDTO.owner_name ? { owner_name: serverAuthor.owner_name || pubAuthorDTO.owner_name } : {}),

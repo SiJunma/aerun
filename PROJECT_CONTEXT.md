@@ -100,3 +100,9 @@
 | `markdowns/SPEC_*.md` | спеки фич (проверять актуальность по дате) |
 | `markdowns/Archive/` | закрытые планы/инциденты (`DONE_*`, `CLOSED_*`, `ARCHIVE_*`) |
 | `README.md` | публичное описание проекта и quick start |
+
+### Post author cards and custom designs
+
+Migration `1801400000` adds `forum_settings.show_game_post_count_in_posts` (default false). Settings GET and admin PATCH use `showGamePostCountInPosts`. With this flag and `enableGameTopics`, post responses include `author.game_post_count` for existing accounts, including zero. Disabling game topics preserves the preference.
+
+Each visible post `image_url` field supplies `--pf-<key>` as a quoted CSS image on the author aside. Use `background-image: var(--pf-post_cover, var(--default-cover))`. Missing, invalid and hidden fields leave the variable unset. Designs can listen for the bubbling `aerun:category-ready` event on category mount and `aerun:design-dispose` on their script element for cleanup.

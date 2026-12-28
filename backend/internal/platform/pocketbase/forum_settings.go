@@ -59,17 +59,18 @@ type forumSettings struct {
 	// than in a second struct so there is exactly one read of the settings row:
 	// the access guards, the API snapshot and the mail templates all take their
 	// answer from this one function.
-	RegistrationEnabled bool
-	RequireApproval     bool
-	WhitelistMode       bool
-	MaintenanceMode     bool
-	MaxCharsPerPost     int
-	EnableReputation    bool
-	ReputationStyle     string
-	EnableCharacters    bool
-	EnableDice          bool
-	EnableReactions     bool
-	EnableGameTopics    bool
+	RegistrationEnabled      bool
+	RequireApproval          bool
+	WhitelistMode            bool
+	MaintenanceMode          bool
+	MaxCharsPerPost          int
+	EnableReputation         bool
+	ReputationStyle          string
+	EnableCharacters         bool
+	EnableDice               bool
+	EnableReactions          bool
+	EnableGameTopics         bool
+	ShowGamePostCountInPosts bool
 	// EnableEconomy is the economy master toggle (migration 1799300000).
 	// The currency CONFIG lives in economy_settings; this one bit owns
 	// "feature on/off" and is written through the generic admin settings
@@ -364,6 +365,7 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.EnableDice = record.GetBool("enable_dice")
 	settings.EnableReactions = record.GetBool("enable_reactions")
 	settings.EnableGameTopics = record.GetBool("enable_game_topics")
+	settings.ShowGamePostCountInPosts = record.GetBool("show_game_post_count_in_posts")
 	settings.EnableEconomy = record.GetBool("enable_economy")
 	settings.EnableRewards = record.GetBool("enable_rewards")
 	settings.EnableAchievements = record.GetBool("enable_achievements")

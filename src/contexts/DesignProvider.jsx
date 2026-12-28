@@ -505,6 +505,7 @@ export const DesignProvider = ({ children }) => {
     void announceReady();
     return () => {
       cancelled = true;
+      document.getElementById('custom-design-script')?.dispatchEvent(new Event('aerun:design-dispose'));
       if (window.makeStorageKey === makeStorageKey) delete window.makeStorageKey;
     };
   }, [activeDesign, settingsReady, gateMode, previewCss, previewJs, activeIdentity]);

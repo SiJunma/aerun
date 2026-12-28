@@ -1072,6 +1072,7 @@ const AdminPage = () => {
     enableCharacters: true,
     enableDice: true,
     enableGameTopics: false,
+    showGamePostCountInPosts: false,
     enableEconomy: false,
     enableRewards: false,
     enableAchievements: false,
@@ -1139,6 +1140,7 @@ const AdminPage = () => {
           enableCharacters: data.enableCharacters ?? true,
           enableDice: data.enableDice ?? true,
           enableGameTopics: data.enableGameTopics ?? false,
+          showGamePostCountInPosts: data.showGamePostCountInPosts ?? false,
           enableEconomy: data.enableEconomy ?? false,
           enableRewards: data.enableRewards ?? false,
           enableAchievements: data.enableAchievements ?? false,
@@ -2175,7 +2177,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'enableEconomy', 'enableRewards', 'enableAchievements', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'showGamePostCountInPosts', 'enableEconomy', 'enableRewards', 'enableAchievements', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote', 'forumTimezone',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2248,6 +2250,20 @@ const AdminPage = () => {
               <div className="ui-setting__hint">
                 {t('admin.settings.enable_game_topics_help')}
               </div>
+              {settings.enableGameTopics && (
+                <div className="ui-setting__field">
+                  <label className="ui-switch ui-switch--sm" htmlFor="game-post-count-switch">
+                    <input
+                      id="game-post-count-switch"
+                      type="checkbox"
+                      className="ui-switch__input"
+                      checked={settings.showGamePostCountInPosts}
+                      onChange={(e) => setSettings({ ...settings, showGamePostCountInPosts: e.target.checked })}
+                    />
+                    {t('admin.settings.show_game_post_count_in_posts')}
+                  </label>
+                </div>
+              )}
             </div>
             <div className="ui-setting">
               <div className="ui-form__label">{t('admin.gamification.nav_group')}</div>
