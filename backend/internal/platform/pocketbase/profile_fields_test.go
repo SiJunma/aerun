@@ -700,3 +700,20 @@ func TestProfileFieldPermissionInMatrix(t *testing.T) {
 	}
 	_ = tests.NewTestApp
 }
+
+func TestProfileFieldURLAllowsForumFiles(t *testing.T) {
+	def := profileFieldDef{Key: "post_cover", Type: "image_url"}
+	for _, value := range []string{
+		"https://aerun-world.com/api/files/pbc_921045593/r1u7ul0mprjmzth/asset_qau4le76ok.png",
+		"https://example.com/image.png",
+	} {
+		if err := validateProfileFieldValue(def, value); err != nil {
+			t.Fatalf("value %q must be accepted: %v", value, err)
+		}
+	}
+	for _, value := range []string{"javascript:alert(1)", "data:image/png;base64,xx", "//example.com/x.png"} {
+		if err := validateProfileFieldValue(def, value); err == nil {
+			t.Fatalf("value %q must be refused", value)
+		}
+	}
+}

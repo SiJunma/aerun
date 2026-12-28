@@ -384,15 +384,15 @@ func validateProfileFieldValue(def profileFieldDef, value string) error {
 // validateProfileFieldURL refuses anything that is not an absolute http(s)
 // URL — `javascript:`, `data:`, scheme-relative and schemeless values all
 // fail here, so a stored link can never become an active-scheme href
-// (§4.1, §12). `image_url` additionally requires an image extension,
-// mirroring the avatar-by-URL rule in applyImageURL.
+// (§4.1, §12). The forum's own uploaded files (/api/files/...) are allowed:
+// members paste asset URLs from the forum itself into image fields, and
+// PocketBase file rules still govern who can read the file. `image_url`
+// additionally requires an image extension, mirroring the avatar-by-URL
+// rule in applyImageURL.
 func validateProfileFieldURL(def profileFieldDef, value string) error {
 	parsed, err := url.Parse(value)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return validationError(fmt.Sprintf("value for %q must be an http(s) URL", def.Key))
-	}
-	if strings.HasPrefix(parsed.Path, "/api/files/") {
-		return validationError(fmt.Sprintf("value for %q must be an external URL", def.Key))
 	}
 	if def.Type == "image_url" {
 		lower := strings.ToLower(parsed.Path)
