@@ -101,19 +101,20 @@ var profileFieldVisibilityValues = map[string]bool{
 // the client resolves the reader's language with the same fallback the
 // rest of the forum uses (resolveField).
 type profileFieldDef struct {
-	ID            string
-	Key           string
-	Label         json.RawMessage
-	Type          string
-	MaxLength     int
-	Placeholder   json.RawMessage
-	SortOrder     int
-	IsActive      bool
-	ShowInProfile bool
-	ShowInPosts   bool
-	Visibility    string
-	VisibleRoles  []string
-	OwnerCanEdit  bool
+	ID               string
+	Key              string
+	Label            json.RawMessage
+	Type             string
+	MaxLength        int
+	Placeholder      json.RawMessage
+	SortOrder        int
+	IsActive         bool
+	ShowInProfile    bool
+	ShowInPosts      bool
+	HideLabelInPosts bool
+	Visibility       string
+	VisibleRoles     []string
+	OwnerCanEdit     bool
 }
 
 // profileFieldReader is the per-request visibility snapshot: who is looking.
@@ -212,18 +213,19 @@ func decodeBilingualJSON(raw any) json.RawMessage {
 
 func profileFieldDefFromRecord(record *core.Record) profileFieldDef {
 	def := profileFieldDef{
-		ID:            record.Id,
-		Key:           record.GetString("key"),
-		Label:         decodeBilingualJSON(record.Get("label")),
-		Type:          record.GetString("type"),
-		MaxLength:     record.GetInt("max_length"),
-		Placeholder:   decodeBilingualJSON(record.Get("placeholder")),
-		SortOrder:     record.GetInt("sort_order"),
-		IsActive:      record.GetBool("is_active"),
-		ShowInProfile: record.GetBool("show_in_profile"),
-		ShowInPosts:   record.GetBool("show_in_posts"),
-		Visibility:    record.GetString("visibility"),
-		OwnerCanEdit:  record.GetBool("owner_can_edit"),
+		ID:               record.Id,
+		Key:              record.GetString("key"),
+		Label:            decodeBilingualJSON(record.Get("label")),
+		Type:             record.GetString("type"),
+		MaxLength:        record.GetInt("max_length"),
+		Placeholder:      decodeBilingualJSON(record.Get("placeholder")),
+		SortOrder:        record.GetInt("sort_order"),
+		IsActive:         record.GetBool("is_active"),
+		ShowInProfile:    record.GetBool("show_in_profile"),
+		ShowInPosts:      record.GetBool("show_in_posts"),
+		HideLabelInPosts: record.GetBool("hide_label_in_posts"),
+		Visibility:       record.GetString("visibility"),
+		OwnerCanEdit:     record.GetBool("owner_can_edit"),
 	}
 	if roles := record.GetStringSlice("visible_roles"); len(roles) > 0 {
 		def.VisibleRoles = roles
@@ -339,11 +341,12 @@ func profileFieldDTO(def profileFieldDef, value string) map[string]any {
 		label = json.RawMessage(def.Label)
 	}
 	return map[string]any{
-		"key":        def.Key,
-		"label":      label,
-		"type":       def.Type,
-		"value":      value,
-		"sort_order": def.SortOrder,
+		"key":                 def.Key,
+		"label":               label,
+		"type":                def.Type,
+		"value":               value,
+		"sort_order":          def.SortOrder,
+		"hide_label_in_posts": def.HideLabelInPosts,
 	}
 }
 
@@ -438,20 +441,21 @@ func profileFieldDefinitionDTO(def profileFieldDef, filledCount int) map[string]
 		roles = []string{}
 	}
 	return map[string]any{
-		"id":              def.ID,
-		"key":             def.Key,
-		"label":           label,
-		"type":            def.Type,
-		"max_length":      def.MaxLength,
-		"placeholder":     placeholder,
-		"sort_order":      def.SortOrder,
-		"is_active":       def.IsActive,
-		"show_in_profile": def.ShowInProfile,
-		"show_in_posts":   def.ShowInPosts,
-		"visibility":      def.Visibility,
-		"visible_roles":   roles,
-		"owner_can_edit":  def.OwnerCanEdit,
-		"filled_count":    filledCount,
+		"id":                  def.ID,
+		"key":                 def.Key,
+		"label":               label,
+		"type":                def.Type,
+		"max_length":          def.MaxLength,
+		"placeholder":         placeholder,
+		"sort_order":          def.SortOrder,
+		"is_active":           def.IsActive,
+		"show_in_profile":     def.ShowInProfile,
+		"show_in_posts":       def.ShowInPosts,
+		"hide_label_in_posts": def.HideLabelInPosts,
+		"visibility":          def.Visibility,
+		"visible_roles":       roles,
+		"owner_can_edit":      def.OwnerCanEdit,
+		"filled_count":        filledCount,
 	}
 }
 

@@ -46,6 +46,7 @@ const emptyForm = () => ({
   isActive: true,
   showInProfile: true,
   showInPosts: false,
+  hideLabelInPosts: false,
   visibility: 'all',
   visibleRoles: [],
   ownerCanEdit: true,
@@ -63,6 +64,7 @@ const formFromDefinition = (def) => ({
   isActive: def.is_active !== false,
   showInProfile: def.show_in_profile !== false,
   showInPosts: def.show_in_posts === true,
+  hideLabelInPosts: def.hide_label_in_posts === true,
   visibility: def.visibility || 'all',
   visibleRoles: Array.isArray(def.visible_roles) ? def.visible_roles : [],
   ownerCanEdit: def.owner_can_edit !== false,
@@ -185,6 +187,7 @@ export default function ProfileFieldsTab() {
       is_active: form.isActive,
       show_in_profile: form.showInProfile,
       show_in_posts: form.showInPosts,
+      hide_label_in_posts: form.hideLabelInPosts,
       visibility: form.visibility,
       visible_roles: form.visibility === 'roles' ? form.visibleRoles : [],
       owner_can_edit: form.ownerCanEdit,
@@ -255,15 +258,15 @@ export default function ProfileFieldsTab() {
     posts: t('admin.profile_fields.form_show_in_posts'),
   });
 
-  const switchRow = (id, labelKey, hintKey, checked, onChange) => (
-    <div className="ui-setting">
-      <label className="ui-switch" htmlFor={id}>
+  const switchRow = (id, labelKey, hintKey, checked, onChange, { sub = false, disabled = false } = {}) => (
+    <div className={`ui-setting${sub ? ' ui-setting--sub' : ''}`}>
+      <label className={`ui-switch${sub ? ' ui-switch--sm' : ''}${disabled ? ' ui-switch--disabled' : ''}`} htmlFor={id}>
         <input
           id={id}
           type="checkbox"
           className="ui-switch__input"
           checked={checked}
-          disabled={saving}
+          disabled={saving || disabled}
           onChange={(e) => onChange(e.target.checked)}
         />
         <span>{t(labelKey)}</span>
@@ -520,6 +523,7 @@ export default function ProfileFieldsTab() {
             {switchRow('profile-field-active', 'admin.profile_fields.form_is_active', 'admin.profile_fields.form_is_active_hint', form.isActive, (v) => setField('isActive', v))}
             {switchRow('profile-field-show-profile', 'admin.profile_fields.form_show_in_profile', null, form.showInProfile, (v) => setField('showInProfile', v))}
             {switchRow('profile-field-show-posts', 'admin.profile_fields.form_show_in_posts', 'admin.profile_fields.form_show_in_posts_hint', form.showInPosts, (v) => setField('showInPosts', v))}
+            {switchRow('profile-field-hide-label-posts', 'admin.profile_fields.form_hide_label_in_posts', 'admin.profile_fields.form_hide_label_in_posts_hint', form.hideLabelInPosts, (v) => setField('hideLabelInPosts', v), { sub: true, disabled: !form.showInPosts })}
             {switchRow('profile-field-owner-edit', 'admin.profile_fields.form_owner_can_edit', 'admin.profile_fields.form_owner_can_edit_hint', form.ownerCanEdit, (v) => setField('ownerCanEdit', v))}
           </div>
 

@@ -986,6 +986,16 @@
   border-top: 1px solid var(--border-color);
 }
 
+/* Sub-setting of the toggle above: indented, no divider of its own. */
+.ui-setting--sub {
+  padding-top: 0;
+  padding-left: 1.5rem;
+}
+
+.ui-setting + .ui-setting--sub {
+  border-top: none;
+}
+
 .ui-setting__hint {
   font-size: 0.875rem;
   line-height: 1.45;

@@ -587,7 +587,9 @@ export const TopicPostCard = ({
                           className={`post-author__meta-row post-author__meta-row--custom-field pf-${field.key}`}
                           data-profile-field={field.key}
                         >
-                          <dt className="post-author__meta-label">{label}:</dt>
+                          {!field.hide_label_in_posts && (
+                            <dt className="post-author__meta-label">{label}:</dt>
+                          )}
                           <dd>
                             <ProfileFieldValue field={{ ...field, label }} />
                           </dd>

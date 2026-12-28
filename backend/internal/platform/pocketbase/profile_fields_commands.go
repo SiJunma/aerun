@@ -34,18 +34,19 @@ import (
 // PATCH (the profileForm idiom): a caller that sends only `label` must not
 // silently deactivate the field.
 type profileFieldForm struct {
-	Key           *string         `json:"key"`
-	Label         json.RawMessage `json:"label"`
-	Type          *string         `json:"type"`
-	MaxLength     *int            `json:"max_length"`
-	Placeholder   json.RawMessage `json:"placeholder"`
-	SortOrder     *int            `json:"sort_order"`
-	IsActive      *bool           `json:"is_active"`
-	ShowInProfile *bool           `json:"show_in_profile"`
-	ShowInPosts   *bool           `json:"show_in_posts"`
-	Visibility    *string         `json:"visibility"`
-	VisibleRoles  *[]string       `json:"visible_roles"`
-	OwnerCanEdit  *bool           `json:"owner_can_edit"`
+	Key              *string         `json:"key"`
+	Label            json.RawMessage `json:"label"`
+	Type             *string         `json:"type"`
+	MaxLength        *int            `json:"max_length"`
+	Placeholder      json.RawMessage `json:"placeholder"`
+	SortOrder        *int            `json:"sort_order"`
+	IsActive         *bool           `json:"is_active"`
+	ShowInProfile    *bool           `json:"show_in_profile"`
+	ShowInPosts      *bool           `json:"show_in_posts"`
+	HideLabelInPosts *bool           `json:"hide_label_in_posts"`
+	Visibility       *string         `json:"visibility"`
+	VisibleRoles     *[]string       `json:"visible_roles"`
+	OwnerCanEdit     *bool           `json:"owner_can_edit"`
 }
 
 func decodeProfileFieldForm(raw []byte) (profileFieldForm, error) {
@@ -175,6 +176,9 @@ func applyProfileFieldForm(app core.App, record *core.Record, form profileFieldF
 	}
 	if form.ShowInPosts != nil {
 		record.Set("show_in_posts", *form.ShowInPosts)
+	}
+	if form.HideLabelInPosts != nil {
+		record.Set("hide_label_in_posts", *form.HideLabelInPosts)
 	}
 	if form.OwnerCanEdit != nil {
 		record.Set("owner_can_edit", *form.OwnerCanEdit)
