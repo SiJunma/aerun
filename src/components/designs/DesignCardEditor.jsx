@@ -550,6 +550,38 @@ const handlePlaceholderClear = (kind) => {
   setForm((prev) => ({ ...prev, [field]: '' }));
 };
 
+// «Применить» in the code editors saves the code into the card (partial
+// PATCH of just that field plus its overwrite flag, so a toggle flipped in
+// this form rides along) on top of the live preview CodeEditorField
+// publishes to open tabs. Owner decision 2026-12-27: Apply was read as
+// saving by everyone, so it saves. Other form fields stay unsaved until
+// the main Save.
+const handleApplyCode = (field) => async (text) => {
+  if (!editingTarget) return;
+  const language = field === 'js' ? 'javascript' : field === 'css' ? 'css' : 'html';
+  if (language !== 'css' && validateCode(language, text, t)) {
+    showToast(t('admin.designs.validation_save_blocked'), 'danger');
+    return;
+  }
+  const payload = {
+    css: { css: text, overwriteCss: form.overwriteCss },
+    js: { js: text, overwriteJs: form.overwriteJs },
+    header: { headerHtml: text, overwriteHeader: form.overwriteHeader },
+    footer: { customFooterHtml: text, overwriteFooter: form.overwriteFooter },
+  }[field];
+  try {
+    if (isDefaultTarget) {
+      await updateDefaultDesign(editingTarget.key, payload);
+    } else {
+      await updateDesign(editingTarget.id, payload);
+    }
+    showToast(t('admin.designs.toast_saved'), 'success');
+  } catch (err) {
+    console.error(err);
+    showToast(t('admin.designs.error_save'), 'danger');
+  }
+};
+
 const handleSave = async () => {
   setNameAttempted(true);
   const trimmedName = form.name.trim();
@@ -939,6 +971,7 @@ return (
         onValidityChange={setValidity('header')}
         previewTarget={editingTarget ? 'design:header' : undefined}
         previewOwner={previewOwner}
+        onApplySave={editingTarget ? handleApplyCode('header') : undefined}
         minHeight="120px"
       />
     </OverwriteField>
@@ -958,6 +991,7 @@ return (
         onValidityChange={setValidity('footer')}
         previewTarget={editingTarget ? 'design:footer' : undefined}
         previewOwner={previewOwner}
+        onApplySave={editingTarget ? handleApplyCode('footer') : undefined}
         minHeight="120px"
       />
     </OverwriteField>
@@ -1169,6 +1203,7 @@ return (
         onValidityChange={setValidity('css')}
         previewTarget={editingTarget ? 'design:css' : undefined}
         previewOwner={previewOwner}
+        onApplySave={editingTarget ? handleApplyCode('css') : undefined}
         minHeight="180px"
       />
     </OverwriteField>
@@ -1188,6 +1223,7 @@ return (
         onValidityChange={setValidity('js')}
         previewTarget={editingTarget ? 'design:js' : undefined}
         previewOwner={previewOwner}
+        onApplySave={editingTarget ? handleApplyCode('js') : undefined}
         minHeight="120px"
       />
       <div className="ui-form__hint">{t('admin.designs.js_existence_hint')}</div>

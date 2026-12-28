@@ -80,7 +80,7 @@ check('spent preview clears when saved code catches up', provider.includes('clea
 // ── Кнопка и проброс ────────────────────────────────────────────────────────
 check('CodeEditor renders Apply only with onApplyPreview', editor.includes('{onApplyPreview && (') && editor.includes("t('admin.designs.apply_preview')"));
 check('CodeEditorField publishes by previewTarget/owner', field.includes('publishCodePreview(previewTarget, text, previewOwner ?? null)'));
-check('Apply button shows a one-second applying state', editor.includes('const [applying, setApplying] = useState(false)') && editor.includes('setTimeout(() => setApplying(false), 1000)') && editor.includes('disabled={applying}') && editor.includes("t('admin.designs.apply_preview_applying')"));
+check('Apply button shows a one-second applying state', editor.includes('const [applying, setApplying] = useState(false)') && editor.includes('setTimeout(() => setApplying(false), wait)') && editor.includes('1000 - (Date.now() - started)') && editor.includes('disabled={applying}') && editor.includes("t('admin.designs.apply_preview_applying')"));
 
 // ── Поля с целями ───────────────────────────────────────────────────────────
 // H1 extraction: the per-card fields live in the shared editor; the
@@ -105,6 +105,10 @@ check('GateFormShell layers page → default → saved', gateShell.includes('pre
 
 // ── Beautify не липнет + словарь ────────────────────────────────────────────
 check('editor header lifts buttons off the editor', /\.designs-code-field__header \{[^}]*margin-bottom: 0\.5rem/.test(css) && css.includes('.designs-code-field__actions'));
+check('design card Apply saves css/js/header/footer into the card', cardEditor.includes("handleApplyCode('css')") && cardEditor.includes("handleApplyCode('js')") && cardEditor.includes("handleApplyCode('header')") && cardEditor.includes("handleApplyCode('footer')") && cardEditor.includes('updateDesign(editingTarget.id, payload)') && cardEditor.includes('updateDefaultDesign(editingTarget.key, payload)'));
+check('settings header/footer Apply saves via saveDefaultsCard', designsTab.includes('saveDefaultsCard({ headerHtml: text }') && designsTab.includes('saveDefaultsCard({ customFooterHtml: text }'));
+check('gate page Apply saves the single field', gateCard.includes("onApplyCode(page, 'customCss', text)") && gateCard.includes("onApplyCode(page, 'customJs', text)") && gateCard.includes("onApplyCode(page, 'customHtml', text)"));
+check('CodeEditor Apply persists via onApplySave when wired', editor.includes('await onApplySave(value') && field.includes('onApplySave={onApplySave}'));
 check('dictionary has apply_preview EN and RU', dictionary.includes('apply_preview: "Apply"') && dictionary.includes('apply_preview: "Применить"'));
 
 if (failures) {

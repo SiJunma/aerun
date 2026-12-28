@@ -4,6 +4,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { updateGlobalSettings, uploadGateImage } from '../../api/admin';
+import { validateCode } from './codeValidation';
 import ForumSpinner from '../common/ForumSpinner';
 import GatePageCard from './GatePageCard';
 import AdminTabHeader from './AdminTabHeader';
@@ -129,6 +130,28 @@ export default function GatePagesSettings() {
     }
   }, [current, drafts, settings?.gatePages, showToast, t, validity]);
 
+  // «Применить» in a code editor saves just that field into the saved
+  // config (other draft edits on the card stay unsaved), on top of the
+  // live preview CodeEditorField publishes to open tabs.
+  const handleApplyCode = useCallback(async (page, field, text) => {
+    const language = field === 'customJs' ? 'javascript' : field === 'customCss' ? 'css' : 'html';
+    if (language !== 'css' && validateCode(language, text, t)) {
+      showToast(t('gate_pages_settings.invalid_code'), 'danger');
+      return;
+    }
+    try {
+      const saved = settings?.gatePages || {};
+      const merged = {
+        ...saved,
+        [page]: { ...normalisePage(saved[page]), [field]: text },
+      };
+      await updateGlobalSettings({ gatePages: merged });
+      showToast(t('gate_pages_settings.saved'), 'success');
+    } catch (err) {
+      showToast(err?.message || t('gate_pages_settings.save_failed'), 'danger');
+    }
+  }, [settings?.gatePages, showToast, t]);
+
   const renderImageField = (page, field) => {
     const value = pages[page]?.[field] || '';
     const busy = uploading === `${page}:${field}`;
@@ -182,6 +205,7 @@ export default function GatePagesSettings() {
             saving={savingPage === GATE_DEFAULT_KEY}
             onFieldChange={setField}
             onValidityChange={handleValidity}
+            onApplyCode={handleApplyCode}
             renderImageField={renderImageField}
           />
           {GATE_PAGES.map((page) => (
@@ -195,6 +219,7 @@ export default function GatePagesSettings() {
               saving={savingPage === page}
               onFieldChange={setField}
               onValidityChange={handleValidity}
+              onApplyCode={handleApplyCode}
               renderImageField={renderImageField}
             />
           ))}

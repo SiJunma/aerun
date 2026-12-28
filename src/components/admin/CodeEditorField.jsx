@@ -36,6 +36,7 @@ const CodeEditorField = forwardRef(({
   minHeight,
   previewTarget,
   previewOwner,
+  onApplySave,
 }, ref) => {
   const { t } = useI18n();
   const [error, setError] = useState(null);
@@ -61,6 +62,8 @@ const CodeEditorField = forwardRef(({
         value={value}
         onChange={onChange}
         onApplyPreview={previewTarget ? (text) => publishCodePreview(previewTarget, text, previewOwner ?? null) : undefined}
+        onApplySave={onApplySave}
+        applyHintKey={onApplySave ? 'admin.designs.apply_save_hint' : undefined}
         onBeautify={(formatted) => {
           // Beautify flows through onChange, which re-validates via the
           // effect above; the explicit call covers a beautify that leaves

@@ -108,7 +108,7 @@ const button = read('../src/components/common/Button.jsx');
 check('Button routes hints through TooltipTrigger and drops native title', button.includes('TooltipTrigger') && /title:\s*_title/.test(button));
 
 const codeEditor = read('../src/components/admin/CodeEditor.jsx');
-check('CodeEditor Apply uses the custom tooltip', codeEditor.includes('<TooltipTrigger content={t(\'admin.designs.apply_preview_hint\')}') && !/(?<![\w-])title\s*=/.test(codeEditor.replace(/typeof\s+title\b/g, '')));
+check('CodeEditor Apply uses the custom tooltip', codeEditor.includes('<TooltipTrigger content={t(applyHintKey)}') && codeEditor.includes("applyHintKey = 'admin.designs.apply_preview_hint'") && !/(?<![\w-])title\s*=/.test(codeEditor.replace(/typeof\s+title\b/g, '')));
 
 if (failures) {
   console.error(`tooltip check FAILED (${failures})`);

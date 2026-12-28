@@ -532,14 +532,14 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
   // adds the HTML validation for the header/footer cards.
   const saveDefaultsCard = async (patch, { field } = {}) => {
     if (field === 'header') {
-      const headerError = validateCode('html', settings?.headerHtml || '', t);
+      const headerError = validateCode('html', patch.headerHtml ?? settings?.headerHtml ?? '', t);
       if (headerError || s1Validity.header === false) {
         showToast(t('admin.designs.validation_save_blocked'), 'danger');
         return;
       }
     }
     if (field === 'footer') {
-      const footerError = validateCode('html', settings?.customFooterHtml || '', t);
+      const footerError = validateCode('html', patch.customFooterHtml ?? settings?.customFooterHtml ?? '', t);
       if (footerError || s1Validity.footer === false) {
         showToast(t('admin.designs.validation_save_blocked'), 'danger');
         return;
@@ -813,6 +813,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           onChange={(val) => setSettings((prev) => ({ ...prev, headerHtml: val }))}
           onValidityChange={setS1ValidityFor('header')}
           previewTarget="settings:header"
+          onApplySave={(text) => saveDefaultsCard({ headerHtml: text }, { field: 'header' })}
           minHeight="120px"
         />
         <div className="ui-form__group">
@@ -842,6 +843,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
           onChange={(val) => setSettings((prev) => ({ ...prev, customFooterHtml: val }))}
           onValidityChange={setS1ValidityFor('footer')}
           previewTarget="settings:footer"
+          onApplySave={(text) => saveDefaultsCard({ customFooterHtml: text }, { field: 'footer' })}
           minHeight="120px"
         />
         <div className="ui-form__group">

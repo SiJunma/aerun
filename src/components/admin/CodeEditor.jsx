@@ -97,6 +97,8 @@ const CodeEditor = forwardRef(({
   label,
   onBeautify,
   onApplyPreview,
+  onApplySave,
+  applyHintKey = 'admin.designs.apply_preview_hint',
   error,
   placeholder = '',
   minHeight = '140px',
@@ -156,12 +158,21 @@ const CodeEditor = forwardRef(({
   useEffect(() => () => {
     if (applyTimerRef.current) clearTimeout(applyTimerRef.current);
   }, []);
-  const handleApplyClick = () => {
+  const handleApplyClick = async () => {
     if (applying) return;
     if (onApplyPreview) onApplyPreview(value || '');
     setApplying(true);
     if (applyTimerRef.current) clearTimeout(applyTimerRef.current);
-    applyTimerRef.current = setTimeout(() => setApplying(false), 1000);
+    // With onApplySave (design card css/js) Apply also persists the code
+    // into the card; the spinner holds until the save settles, at least
+    // the usual second so the click stays visibly confirmed.
+    const started = Date.now();
+    try {
+      if (onApplySave) await onApplySave(value || '');
+    } finally {
+      const wait = Math.max(0, 1000 - (Date.now() - started));
+      applyTimerRef.current = setTimeout(() => setApplying(false), wait);
+    }
   };
 
   const errorMessage = typeof error === 'string' ? error : error?.message;
@@ -179,7 +190,7 @@ const CodeEditor = forwardRef(({
         </label>
         <span className="designs-code-field__actions">
           {onApplyPreview && (
-            <TooltipTrigger content={t('admin.designs.apply_preview_hint')}><button
+            <TooltipTrigger content={t(applyHintKey)}><button
  type="button"
  className="ui-btn ui-btn--primary ui-btn--sm"
  onClick={handleApplyClick}
