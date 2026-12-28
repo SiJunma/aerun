@@ -284,8 +284,18 @@ const image = { type: 'image_url', key: 'cover', value: 'https://example.org/cov
 if (postProfileImageVars({ cover: image })?.['--pf-cover'] !== 'url("https://example.org/cover.png")') {
   failures.push('Post images must expose a quoted CSS image scoped by field key');
 }
+const forumCover = 'https://example.org/api/files/pbc_921045593/record/cover.png';
+const coverVars = postProfileImageVars({
+  post_cover: { ...image, key: 'post_cover', value: forumCover },
+  post_icon: { ...image, key: 'post_icon', value: '' },
+});
+if (coverVars?.['--pf-post_cover'] !== `url("${forumCover}")` || '--pf-post_icon' in coverVars) {
+  failures.push('Forum file URLs must override the cover without replacing an empty icon');
+}
 for (const overrides of [
-  { value: '' }, { value: 'javascript:alert(1)' }, { value: 'https://example.org/api/files/a.png' },
+  { value: '' }, { value: 'javascript:alert(1)' }, { value: 'https://example.org/api/files/a.txt' },
+  { value: 'data:image/png;base64,xx' }, { value: '//example.org/a.png' },
+  { value: 'https://user@example.org/a.png' },
   { value: 'https://example.org/a.png");color:red' }, { key: 'a;--x' }, { type: 'text' },
 ]) {
   if (postProfileImageVars({ cover: { ...image, ...overrides } })) {

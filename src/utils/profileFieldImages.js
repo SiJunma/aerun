@@ -7,7 +7,7 @@ export function postProfileImageVars(fields) {
     if (typeof field.value !== 'string' || !/^https?:\/\//i.test(field.value)) continue;
     try {
       const url = new URL(field.value);
-      if (url.username || url.password || url.pathname.startsWith('/api/files/')) continue;
+      if (url.username || url.password) continue;
       if (!/\.(png|jpe?g|webp|gif)$/i.test(url.pathname)) continue;
       vars[`--pf-${field.key}`] = `url(${JSON.stringify(url.href)})`;
     } catch {
