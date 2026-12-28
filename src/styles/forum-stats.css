@@ -142,16 +142,15 @@
   color: var(--stats-item-muted);
   font-size: 0.875rem;
   font-weight: 600;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: inline;
   margin-right: .35rem;
 }
 
 .online-indicator-blob {
   width: 7px;
   height: 7px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
   background-color: var(--stat-online-indicator);
   border-radius: 50%;
   display: inline-block;
