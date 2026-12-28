@@ -2207,7 +2207,8 @@ export default function TopicPage() {
     <main
       id="topic-page"
       data-topic-id={id}
-      className={`topic-page-container topic topic-${id} ${topicStateClasses}`}
+      data-category-id={topic.category_id}
+      className={`topic-page-container topic topic-${id} category-${topic.category_id} ${topicStateClasses}`}
     >
       <HiddenFilterBanner kind="topic" targetId={id} />
       <HiddenFilterBanner kind="category" targetId={topic.category_id} />

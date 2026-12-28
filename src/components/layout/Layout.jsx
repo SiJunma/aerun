@@ -104,9 +104,16 @@ const Layout = ({ children }) => {
   const page = matchPath('/category/:categoryId/new-topic', location.pathname)
     ? 'new-topic'
     : location.pathname.split('/')[1].toLowerCase() || 'home';
+  // Section hook for custom designs: on category routes the wrapper itself
+  // carries the category id, so a design can style one section (and its
+  // new-topic page) without touching the rest. Topic pages carry the same
+  // data-category-id on their <main>, where the topic's category is known.
+  const categoryMatch = matchPath('/category/:categoryId/*', location.pathname)
+    || matchPath('/category/:categoryId', location.pathname);
+  const routeCategoryId = categoryMatch?.params?.categoryId;
 
   return (
-    <div id="forum-wrapper" className="forum-wrapper" data-page={page}>
+    <div id="forum-wrapper" className="forum-wrapper" data-page={page} data-category-id={routeCategoryId}>
       <div id="forum" className="forum">
         <div className="app-wrapper">
           <ConnectionStatusBanner />
