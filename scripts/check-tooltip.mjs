@@ -97,6 +97,10 @@ if (domTitles.length) {
 const tooltipModule = read('../src/components/common/Tooltip.jsx');
 check('TooltipTrigger exists and portals the shared bubble', tooltipModule.includes('export function TooltipTrigger') && tooltipModule.includes('className="tooltip-bubble tooltip-bubble--fixed"') && tooltipModule.includes("createPortal"));
 check('TooltipTrigger never stamps a native title on the child', !/cloneElement[\s\S]{0,400}title\s*:/.test(tooltipModule) && !tooltipModule.includes('title={'));
+// Activation dismisses the bubble and keeps it down: a tap/click usually
+// opens a modal or dropdown, and the bubble sits above both (owner,
+// 2026-12-28, painful on mobile).
+check('TooltipTrigger dismisses on activation', tooltipModule.includes('onPointerDown={dismissForActivation}') && tooltipModule.includes('suppressedRef'));
 
 const indexCss = read('../src/index.css');
 check('bubble width is capped (max-width 260px)', /\.tooltip-bubble \{[^}]*max-width:\s*260px/.test(indexCss));

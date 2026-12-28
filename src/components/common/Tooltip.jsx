@@ -96,6 +96,12 @@ export default function Tooltip({ anchorEl, onClose, children, placement = 'top'
 export function TooltipTrigger({ content, placement = 'top', delay = 300, children }) {
   const hostRef = useRef(null);
   const timerRef = useRef(null);
+  // After a tap/click the tooltip stays down until the pointer leaves
+  // or focus moves on: the tap usually opens a modal or a dropdown,
+  // and the bubble (z-index above both) would cover it — on touch the
+  // focus event after pointerdown would otherwise re-open it right
+  // over the modal (owner, 2026-12-28).
+  const suppressedRef = useRef(false);
   const [anchorEl, setAnchorEl] = useState(null);
   const [open, setOpen] = useState(false);
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -109,7 +115,7 @@ export function TooltipTrigger({ content, placement = 'top', delay = 300, childr
   }, []);
 
   const show = useCallback(() => {
-    if (!content) return;
+    if (!content || suppressedRef.current) return;
     clearTimer();
     const openNow = () => {
       // Хост — display:contents (своего бокса нет), поэтому якорь — первый
@@ -130,6 +136,16 @@ export function TooltipTrigger({ content, placement = 'top', delay = 300, childr
     setOpen(false);
     setAnchorEl(null);
   }, [clearTimer]);
+
+  const dismissForActivation = useCallback(() => {
+    suppressedRef.current = true;
+    hide();
+  }, [hide]);
+
+  const releaseSuppression = useCallback(() => {
+    suppressedRef.current = false;
+    hide();
+  }, [hide]);
 
   useEffect(() => () => clearTimer(), [clearTimer]);
 
@@ -158,9 +174,13 @@ export function TooltipTrigger({ content, placement = 'top', delay = 300, childr
       data-tooltip-host=""
       aria-describedby={open && !React.isValidElement(children) ? tipId : undefined}
       onMouseEnter={show}
-      onMouseLeave={hide}
+      onMouseLeave={releaseSuppression}
       onFocus={show}
-      onBlur={hide}
+      onBlur={releaseSuppression}
+      onPointerDown={dismissForActivation}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') dismissForActivation();
+      }}
     >
       {describedChild}
       {open && anchorEl && (
