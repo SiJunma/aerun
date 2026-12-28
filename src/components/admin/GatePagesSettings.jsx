@@ -7,6 +7,7 @@ import { updateGlobalSettings, uploadGateImage } from '../../api/admin';
 import { validateCode } from './codeValidation';
 import ForumSpinner from '../common/ForumSpinner';
 import GatePageCard from './GatePageCard';
+import { clearCodePreview } from '../../utils/codePreview';
 import AdminTabHeader from './AdminTabHeader';
 
 // GatePagesSettings — the gate-page customisation editor (Sprint 4 step 4).
@@ -121,6 +122,8 @@ export default function GatePagesSettings() {
     try {
       const merged = { ...(settings?.gatePages || {}), [page]: draft };
       await updateGlobalSettings({ gatePages: merged });
+      // Saved code wins over a stale live preview (localStorage, survives F5).
+      for (const kind of ['css', 'js', 'html']) clearCodePreview(`gate:${page}:${kind}`);
       setDrafts(null);
       showToast(t('gate_pages_settings.saved'), 'success');
     } catch (err) {

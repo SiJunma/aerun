@@ -20,7 +20,8 @@ import {
   resolveDesignBaseTheme,
   loadDesignForEdit,
 } from '../../api/designs';
-import { getGlobalSettings } from '../../api/admin';
+import { getGlobalSettings, fetchGlobalSettings } from '../../api/admin';
+import { clearCodePreview } from '../../utils/codePreview';
 import { validateCode } from '../admin/codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
@@ -688,6 +689,15 @@ const handleSave = async () => {
         await updateDesign(newId, uploaded);
       }
     }
+    // A plain Save must win over any live preview left in localStorage:
+    // DesignProvider applies preview over saved code, and it survives F5,
+    // so without this the just-saved css/js never shows. Clearing also
+    // broadcasts to other tabs; refetching settings forces the fresh
+    // embedded activeDesign into this tab without a reload.
+    for (const target of ['design:css', 'design:js', 'design:header', 'design:footer']) {
+      clearCodePreview(target);
+    }
+    void fetchGlobalSettings();
     resetFaviconStaging();
     resetSpinnerStaging();
     resetNavbarLogoStaging();

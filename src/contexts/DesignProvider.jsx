@@ -399,9 +399,9 @@ export const DesignProvider = ({ children }) => {
   // preview redundant, and leaving it in localStorage would let it
   // resurrect over a LATER save. Clear each target whose preview now
   // equals the saved value; a preview that still differs stays live.
-  // (Saving text that was never Applied leaves the preview in place by
-  // design — it is still the admin's working copy — until logout clears
-  // all previews; see AuthProvider.)
+  // (A plain Save clears the previews itself — see DesignCardEditor /
+  // DesignsTab / GatePagesSettings — so saved code is never masked by a
+  // stale preview after F5.)
   useEffect(() => {
     const spent = [
       ['design:css', previewValueFor(previewCss, activeIdentity), activeDesign?.css],

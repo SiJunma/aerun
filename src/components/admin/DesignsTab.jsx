@@ -15,7 +15,8 @@ import {
   exportDesignZip,
   importDesignZip,
 } from '../../api/designs';
-import { uploadSettingsFavicon, uploadSettingsSpinner, uploadSettingsNavbarLogo, uploadIdentityPlaceholder, forceDesign, getGlobalSettings } from '../../api/admin';
+import { uploadSettingsFavicon, uploadSettingsSpinner, uploadSettingsNavbarLogo, uploadIdentityPlaceholder, forceDesign, getGlobalSettings, fetchGlobalSettings } from '../../api/admin';
+import { clearCodePreview } from '../../utils/codePreview';
 import { validateCode } from './codeValidation';
 import { resolveAvatarUrl } from '../../api/avatars';
 import { builtinThemeLabel as cardBuiltinThemeLabel } from '../../utils/defaultDesignPicker';
@@ -548,6 +549,11 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
     setS1Saving(true);
     try {
       await updateSettings(patch);
+      // Saved header/footer must win over a stale live preview (it lives
+      // in localStorage and survives F5); refetch forces fresh settings.
+      if ('headerHtml' in patch) clearCodePreview('settings:header');
+      if ('customFooterHtml' in patch) clearCodePreview('settings:footer');
+      void fetchGlobalSettings();
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       console.error(err);
