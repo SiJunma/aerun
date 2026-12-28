@@ -80,6 +80,7 @@ check('spent preview clears when saved code catches up', provider.includes('clea
 // ── Кнопка и проброс ────────────────────────────────────────────────────────
 check('CodeEditor renders Apply only with onApplyPreview', editor.includes('{onApplyPreview && (') && editor.includes("t('admin.designs.apply_preview')"));
 check('CodeEditorField publishes by previewTarget/owner', field.includes('publishCodePreview(previewTarget, text, previewOwner ?? null)'));
+check('CodeEditor passes a stable onChange to CodeMirror (reconfigure would drop the Ctrl+F panel)', editor.includes('const handleChange = useCallback((val) => onChangeRef.current(val), [])') && editor.includes('onChange={handleChange}') && !editor.includes('onChange={(val) =>'));
 check('Apply button shows a one-second applying state', editor.includes('const [applying, setApplying] = useState(false)') && editor.includes('setTimeout(() => setApplying(false), wait)') && editor.includes('1000 - (Date.now() - started)') && editor.includes('disabled={applying}') && editor.includes("t('admin.designs.apply_preview_applying')"));
 
 // ── Поля с целями ───────────────────────────────────────────────────────────

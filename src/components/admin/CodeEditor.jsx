@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef, forwardRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback, forwardRef } from 'react';
 import CodeMirror, { EditorState, EditorView } from '@uiw/react-codemirror';
 import { css } from '@codemirror/lang-css';
 import { javascript } from '@codemirror/lang-javascript';
@@ -105,6 +105,14 @@ const CodeEditor = forwardRef(({
 }, ref) => {
   const { t } = useI18n();
   const { theme } = useTheme();
+  // Stable onChange identity for CodeMirror: @uiw/react-codemirror
+  // reconfigures ALL extensions whenever onChange changes identity, and a
+  // reconfigure drops the search panel's state — Ctrl+F closed itself and
+  // stole focus on every parent re-render (presence/settings refreshes
+  // arrive every few seconds). The ref always holds the latest callback.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const handleChange = useCallback((val) => onChangeRef.current(val), []);
   const [bodyTheme, setBodyTheme] = useState(
     () => (typeof document !== 'undefined' ? document.body.getAttribute('data-theme') : null) || 'dark'
   );
@@ -219,7 +227,7 @@ const CodeEditor = forwardRef(({
         <CodeMirror
           ref={ref}
           value={value || ''}
-          onChange={(val) => onChange(val)}
+          onChange={handleChange}
           theme={isDark ? 'dark' : 'light'}
           extensions={extensions}
           basicSetup={BASIC_SETUP}
