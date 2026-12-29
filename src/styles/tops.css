@@ -4,17 +4,10 @@
    Colours come from theme variables, names wrap and never truncate. */
 
 .tops-anchors {
-  position: sticky;
-  top: 64px;
-  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
-  padding: 0.5rem;
   margin-bottom: 1rem;
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0.75rem;
 }
 
 .tops-anchors__link {
@@ -26,11 +19,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 1rem;
-  align-items: start;
+  align-items: stretch;
 }
 
 .tops-card {
   scroll-margin-top: 140px;
+  height: 100%;
 }
 
 .tops-card__title {
@@ -128,10 +122,6 @@
   .tops-grid {
     grid-template-columns: 1fr;
   }
-
-  .tops-anchors {
-    top: 56px;
-  }
 }
 
 /* Admin configurator rows (TopPageSettings). */
@@ -140,7 +130,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 1rem;
-  align-items: start;
+  align-items: stretch;
 }
 
 .tops-admin__row {
