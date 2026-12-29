@@ -2008,3 +2008,10 @@
 .profile-header-actions .ui-dropdown__menu.profile-more__menu {
   min-width: 220px;
 }
+
+.profile-signature-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

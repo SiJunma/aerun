@@ -178,15 +178,18 @@ const ProfileAccountCard = ({
                   <span>{t('profile.signature')}</span>
                   {!canEditSignature && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
                 </label>
-                <textarea
-                  id="profile-signature"
-                  rows={3}
-                  className="ui-form__textarea"
-                  value={accountFormData.signature}
-                  onChange={(e) => updateField('signature', e.target.value)}
-                  placeholder={t('profile.signature_help')}
-                  disabled={!canEditSignature || !isOwn}
-                />
+                <fieldset disabled={!canEditSignature || !isOwn} className="profile-signature-fieldset">
+                  <RichEditor
+                    id="profile-signature"
+                    value={accountFormData.signature}
+                    onChange={(e) => updateField('signature', e.target.value)}
+                    placeholder={t('profile.signature_help')}
+                    rows={3}
+                    minHeight="96px"
+                    showDice={false}
+                    hideHotkeysButton
+                  />
+                </fieldset>
               </div>
             </>
           )}

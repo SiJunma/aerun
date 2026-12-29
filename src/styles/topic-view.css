@@ -567,7 +567,6 @@
   color: var(--topic-post-muted-color);
   font-size: var(--topic-post-signature-size);
   opacity: 0.75;
-  font-style: italic;
 }
 
 .post-dice {
