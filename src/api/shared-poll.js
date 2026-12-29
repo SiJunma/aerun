@@ -23,10 +23,11 @@
  *   - Refetch triggers are COALESCED. Realtime events, connection restores and
  *     interval ticks all funnel through one debounced `requestRefresh()`, so a
  *     burst of five notifications costs one read instead of five.
- *   - Nothing polls a HIDDEN tab. A loop that keeps firing in the background
- *     spends the member's data allowance refreshing something nobody is looking
- *     at; one read on return is enough, because every consumer re-reads the
- *     value anyway.
+ *   - Nothing polls a HIDDEN tab, unless the resource opts into
+ *     `background`: a loop that keeps firing spends the member's data
+ *     allowance refreshing something nobody is looking at, and one read on
+ *     return is enough — except when the value renders on the hidden tab
+ *     itself, like the unread count in the tab title.
  *
  * ERROR HANDLING IS THE CALLER'S. Subscribers receive `(value, error)` so each
  * one keeps its own contract: TopicPage turns a failed topic read into an access
@@ -155,6 +156,10 @@ const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
  *   last successful read is younger than this many ms. 0 = always replay
  *   (still skipped while a read is in flight — its completion IS the
  *   catch-up, fresher than any staleness arithmetic).
+ * @param {boolean} [options.background] keep reading while the tab is hidden:
+ *   for resources whose value IS shown on the hidden tab itself (the unread
+ *   count in the tab title), where "nothing is rendered until return" is
+ *   false — the title is the render.
  * @param {number} [options.restartFreshMs] opt-in freshness window for RESTART:
  *   when > 0, a stop→start cycle (subscriber count 0→1) whose last successful
  *   read is younger than this delivers the cached value and skips the read.
@@ -169,6 +174,7 @@ export const createSharedPoll = ({
   name = 'resource',
   skipConnectReplayMs = 0,
   restartFreshMs = 0,
+  background = false,
   // A page that owns its initial request can share the transport and only
   // ask for revalidation on events, fallback ticks, return or reconnect.
   skipInitialRead = false,
@@ -235,7 +241,7 @@ export const createSharedPoll = ({
       inFlight = false;
       if (queued) {
         queued = false;
-        if (!tabIsHidden()) read();
+        if (background || !tabIsHidden()) read();
       }
     }
   };
@@ -244,7 +250,7 @@ export const createSharedPoll = ({
     if (coalesceTimer) return;
     coalesceTimer = setTimeout(() => {
       coalesceTimer = null;
-      if (!tabIsHidden()) read();
+      if (background || !tabIsHidden()) read();
     }, REFRESH_COALESCE_MS);
   };
 
@@ -256,7 +262,7 @@ export const createSharedPoll = ({
   const startTimer = () => {
     if (timer || intervalMs <= 0 || !running) return;
     timer = setInterval(() => {
-      if (!tabIsHidden()) read();
+      if (background || !tabIsHidden()) read();
     }, intervalMs);
   };
 

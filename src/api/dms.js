@@ -210,6 +210,10 @@ export const subscribeToUnreadCounts = (uid, callback) => {
       };
     },
     intervalMs: 15000,
+    // The count renders in the TAB TITLE, which is visible exactly when the
+    // tab is not — a hidden tab must keep reading or the badge only appears
+    // after the member returns (owner, 2026-12-29).
+    background: true,
     initialValue: { total: 0, conversations: {}, topics: 0, notifications: 0 },
     skipConnectReplayMs: 1000,
     // Only mutations that can change one of the three server counters.
