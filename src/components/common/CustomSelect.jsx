@@ -85,9 +85,14 @@ export const CustomSelect = forwardRef(function CustomSelect({
   const menuRef = useRef(null);
   useEffect(() => {
     if (!isOpen) return;
-    menuRef.current
-      ?.querySelector('.custom-select__item--active')
-      ?.scrollIntoView({ block: 'center' });
+    // Scroll the MENU only: scrollIntoView also scrolls the page, so
+    // opening a dropdown near the bottom yanked the whole screen up
+    // to centre the selected row (owner, 2026-12-28).
+    const menu = menuRef.current;
+    const active = menu?.querySelector('.custom-select__item--active');
+    if (menu && active) {
+      menu.scrollTop = active.offsetTop - menu.clientHeight / 2 + active.clientHeight / 2;
+    }
   }, [isOpen]);
 
   const handleSelect = (val) => {
