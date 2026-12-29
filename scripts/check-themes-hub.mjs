@@ -32,11 +32,12 @@ const themeCard = read('../src/components/themes/ThemeCard.jsx');
 const editor = read('../src/components/designs/DesignCardEditor.jsx');
 const navbar = read('../src/components/layout/Navbar.jsx');
 const authResources = read('../src/api/auth-resources.js');
+const meProjection = read('../src/api/me-projection.js');
 const sandboxHeader = read('../src/features/sandbox/components/SandboxHeader.jsx');
 const dictionary = read('../src/i18n/dictionary.js');
 
 let failures = 0;
-const check = (label, ok) => {
+const check = (ok, label) => {
   if (!ok) {
     failures += 1;
     console.error(`FAIL ${label}`);
@@ -47,7 +48,7 @@ const check = (label, ok) => {
 check(
   app.includes('path="/themes"')
     && !app.includes('EDIT_ASSIGNED_DESIGNS')
-    && /<Route path="\/themes"[^>]*><ProtectedRoute><Layout><ThemesPage \/>/.test(app),
+    && app.includes('<Route path="/themes" element={<ProtectedRoute><Layout><ThemesPage /></Layout></ProtectedRoute>} />'),
   '/themes admits signed-in accounts inside Layout, no designer permission',
 );
 // Cold deep-link race (found on the stand, H2): before the /me
@@ -134,7 +135,10 @@ check(
 // projection in auth-resources; if the projection drops the field, the
 // link silently never appears (the 2026-12-16 stand report).
 check(
-  authResources.includes('has_assigned_designs: me?.has_assigned_designs === true'),
+  meProjection.includes('has_assigned_designs: me?.has_assigned_designs === true')
+    && authResources.includes("import { projectEffectivePermissions } from './me-projection.js';")
+    && authResources.split('export const subscribeToEffectivePermissions =')[1]?.split('intervalMs:')[0]
+      .replace(/\s+/g, ' ').includes("const me = await sendApi('/api/aerun/me'); return projectEffectivePermissions(me);"),
   '/me poll projection carries has_assigned_designs to the navbar',
 );
 

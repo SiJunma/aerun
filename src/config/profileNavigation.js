@@ -231,6 +231,7 @@ export const STAFF_PROFILE_NAV_GROUPS = [
 /**
  * Legacy `?tab=` mapping to new Dashboard tabs (and preview sub-tabs).
  * Preserves bookmarked or notification-linked URLs.
+ * @type {Partial<Record<string, string>>}
  */
 export const LEGACY_PROFILE_TAB_MAP = {
   overview: 'preview',
@@ -353,7 +354,7 @@ export const canStaffModerateProfile = (hasPerm, ctx = {}) => {
  * @param {string | null} requestedTab
  * @param {string[]} visiblePaths
  * @param {{ isOwn?: boolean, isPendingProfile?: boolean }} [opts]
- * @returns {string}
+ * @returns {string | undefined} A sparse array can have length but no entry at index 0.
  */
 export const resolveDashboardTab = (requestedTab, visiblePaths, { isOwn = false, isPendingProfile = false } = {}) => {
   if (!Array.isArray(visiblePaths) || visiblePaths.length === 0) return 'preview';

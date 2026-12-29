@@ -11,6 +11,7 @@ import { sendApi, pbUrl } from './pocketbase.js';
 import { normalizeTopic } from './forum.js';
 import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars.js';
 import { sharedPoll } from './shared-poll.js';
+import { projectEffectivePermissions } from './me-projection.js';
 import { categoryRefresh, signalRefresh } from './realtime-signals.js';
 
 // ── User profile normalisation ──────────────────────────────────────────────
@@ -638,15 +639,7 @@ export const subscribeToEffectivePermissions = (uid, callback) => {
   const poll = sharedPoll(`me-projection:${key}`, {
     fetch: async () => {
       const me = await sendApi('/api/aerun/me');
-      return {
-        permissions: Array.isArray(me?.permissions) ? me.permissions : [],
-        role: me?.role || '',
-        status: me?.status || '',
-        // The navbar's Designs entry keys off this; dropping it here
-        // silently hid the designer hub from every assigned account on
-        // an open forum, where this poll is the only /me read.
-        has_assigned_designs: me?.has_assigned_designs === true,
-      };
+      return projectEffectivePermissions(me);
     },
     intervalMs: uid ? 30000 : 0,
     // null is NOT the same as "no permissions", and the two must not look

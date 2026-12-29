@@ -1,0 +1,34 @@
+{
+  "checked": [
+    "src/config/adminNavigation.js",
+    "src/config/profileNavigation.js",
+    "src/api/me-projection.js"
+  ],
+  "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts"],
+  "projections": [
+    {
+      "method": "GET",
+      "path": "/api/aerun/me",
+      "variants": ["guest", "assigned"],
+      "adapter": "src/api/me-projection.js",
+      "contract": "src/contracts/me.ts",
+      "typeTest": "scripts/contracts/me.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/design_assignment_test.go",
+      "goTest": "TestDesignDesignerAssignmentGates",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/me-poll.json",
+      "consumer": "src/api/auth-resources.js",
+      "fn": "projectEffectivePermissions",
+      "nodeTest": "scripts/test-realtime-hub.mjs",
+      "fnTest": "projects /me for guest"
+    }
+  ],
+  "exceptions": [
+    ["src/api/shared-poll.js", "createSharedPoll", "options.fetch", "any", "()=>Promise<any>"],
+    ["src/api/shared-poll.js", "createSharedPoll", "options.initialValue", "any", "any"],
+    ["src/api/shared-poll.js", "createSharedPoll", "options.onError", "any", "(err:any)=>void"],
+    ["src/api/unsent-replies.js", "isTopicUnavailableError", "err", "any", "any"],
+    ["src/utils/dates.js", "toMillis", "value", "*", "*"],
+    ["src/utils/dates.js", "unreadFloor", "lastVisitMs", "*", "*"],
+    ["src/utils/dates.js", "unreadFloor", "registrationAt", "*", "*"]
+  ]
+}

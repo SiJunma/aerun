@@ -41,6 +41,7 @@ import { PERMISSIONS } from '../constants/permissions.js';
  * @property {string} title       i18n key of the label.
  * @property {string} icon        Name of the lucide-react icon.
  * @property {string[]} [anyOf]   Visible when the viewer holds ANY of these.
+ * @property {boolean} [rootOnly] Only root can open this section, regardless of anyOf.
  * @property {AdminNavChild[]} [children]  Third-level tabs, rendered by the
  *   sidebar under this section (`.ui-subnav`) when it is open. A child is
  *   NOT a section of its own: it shares the parent's `?tab=` and only adds
@@ -386,9 +387,18 @@ export const ADMIN_NAV_GROUPS = [
   },
 ];
 
+/**
+ * @param {AdminNavItem} item
+ * @param {(permission: string) => boolean} hasPerm
+ * @param {boolean} [isRoot]
+ */
 export const canOpenSection = (item, hasPerm, isRoot = false) =>
   item.rootOnly ? isRoot : item.anyOf?.some((key) => hasPerm(key)) === true;
 
+/**
+ * @param {(permission: string) => boolean} hasPerm
+ * @param {boolean} [isRoot]
+ */
 export const canOpenAdmin = (hasPerm, isRoot = false) =>
   ADMIN_NAV_GROUPS.some((group) => group.children.some((item) => canOpenSection(item, hasPerm, isRoot)));
 
@@ -428,6 +438,17 @@ export const filterNavByPermissions = (groups, hasPerm, isRoot = false) => {
     .filter((group) => group.children.length > 0);
 };
 
+/** @type {Partial<Record<string, { tab: string, sub: string | null }>>} */
+const LEGACY_ECONOMY_TARGETS = {
+  currency: { tab: 'gamification-economy', sub: 'currency' },
+  requests: { tab: 'gamification-economy', sub: 'requests' },
+  ledger: { tab: 'gamification-economy', sub: 'ledger' },
+  shop: { tab: 'gamification-shop', sub: null },
+  rules: { tab: 'gamification-rules', sub: null },
+  awards: { tab: 'gamification-rewards', sub: 'awards' },
+  items: { tab: 'gamification-rewards', sub: 'items' },
+};
+
 /**
  * Where a legacy economy bookmark lands in the gamification group, or
  * null when the pair names no old economy surface. Both earlier shapes
@@ -449,16 +470,6 @@ export const filterNavByPermissions = (groups, hasPerm, isRoot = false) => {
  * @param {string | null} sub
  * @returns {{ tab: string, sub: string | null } | null}
  */
-const LEGACY_ECONOMY_TARGETS = {
-  currency: { tab: 'gamification-economy', sub: 'currency' },
-  requests: { tab: 'gamification-economy', sub: 'requests' },
-  ledger: { tab: 'gamification-economy', sub: 'ledger' },
-  shop: { tab: 'gamification-shop', sub: null },
-  rules: { tab: 'gamification-rules', sub: null },
-  awards: { tab: 'gamification-rewards', sub: 'awards' },
-  items: { tab: 'gamification-rewards', sub: 'items' },
-};
-
 export const resolveLegacyEconomyTab = (groups, tab, sub) => {
   let legacySub = null;
   if (tab === 'economy') {

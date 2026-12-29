@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it, mock } from 'node:test';
 
 // The realtime hub: ONE SDK subscription for the whole app.
@@ -524,6 +525,44 @@ it('filters DMs by recipient, conversation and mutation, polling only the peer c
     assert.deepEqual(apiCalls, [card]);
   } finally {
     stops.forEach((stop) => stop());
+  }
+});
+
+it('projects /me for guest, assigned player and guest again without leaking extra fields', async (t) => {
+  reset();
+  const { guest, assigned } = JSON.parse(readFileSync(new URL(
+    '../backend/internal/platform/pocketbase/testdata/contracts/me-poll.json', import.meta.url,
+  ), 'utf8'));
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  let stop;
+  const switchUser = async (uid, response, expected) => {
+    stop?.();
+    stubToken = uid ? 'member' : '';
+    const values = [];
+    apiResponse = () => response === null ? null : { ...response, extra: 'not for subscribers' };
+    stop = subscribeToEffectivePermissions(uid, (value) => values.push(value));
+    // No denial should be delivered while the first read is pending.
+    assert.deepEqual(values, []);
+    await settle();
+    assert.deepEqual(apiCalls.splice(0), ['/api/aerun/me']);
+    assert.deepEqual(values, [expected]);
+  };
+  try {
+    await switchUser(null, guest, guest);
+    await switchUser('me', assigned, assigned);
+    await switchUser(null, guest, guest);
+    await switchUser('me', { ...assigned, has_assigned_designs: 'true' },
+      { ...assigned, has_assigned_designs: false });
+    await switchUser(null, null, {
+      permissions: [], role: '', status: '', has_assigned_designs: false,
+    });
+    stop();
+    t.mock.timers.tick(60000);
+    await settle();
+    assert.deepEqual(apiCalls, []);
+  } finally {
+    stop?.();
+    reset();
   }
 });
 

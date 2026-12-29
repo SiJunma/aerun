@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/tests"
@@ -58,6 +60,43 @@ func deleteStatus(t testing.TB, url, token, idemKey string) int {
 	t.Helper()
 	status, _, _ := categoryCall(t, http.MethodDelete, url, "", token, idemKey)
 	return status
+}
+
+// The poll consumes only four fields. /me may have others, the shared
+// examples must not. A missing or null flag is different from false.
+type mePollFields struct {
+	Permissions []string `json:"permissions"`
+	Role        string   `json:"role"`
+	Status      string   `json:"status"`
+	Assigned    *bool    `json:"has_assigned_designs"`
+}
+
+func readMePollFields(t *testing.T, label string, data []byte, example bool) mePollFields {
+	t.Helper()
+	var fields mePollFields
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatalf("%s /me field type: %v", label, err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"permissions", "role", "status", "has_assigned_designs"} {
+		if _, ok := keys[k]; !ok {
+			t.Fatalf("%s /me missing %s", label, k)
+		}
+	}
+	if fields.Assigned == nil || fields.Role == "" || fields.Status == "" || fields.Permissions == nil {
+		t.Fatalf("%s /me missing or null poll value", label)
+	}
+	// encoding/json accepts null into a string as its zero value.
+	if slices.Contains(fields.Permissions, "") {
+		t.Fatalf("%s /me invalid permission", label)
+	}
+	if example && (len(keys) != 4 || len(fields.Permissions) == 0) {
+		t.Fatalf("%s example must have exactly four fields and a non-empty permission sample", label)
+	}
+	return fields
 }
 
 func TestDesignDesignerAssignmentGates(t *testing.T) {
@@ -180,23 +219,42 @@ func TestDesignDesignerAssignmentGates(t *testing.T) {
 	// The navbar's designer-hub link rides /me: true exactly for an
 	// account with an assigned card, false for root (none assigned to
 	// them) and for a guest.
+	data, err := os.ReadFile("testdata/contracts/me-poll.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var examples map[string]json.RawMessage
+	if err := json.Unmarshal(data, &examples); err != nil || len(examples) != 2 {
+		t.Fatalf("expected guest and assigned /me examples: %v", err)
+	}
 	for _, tc := range []struct {
-		name  string
-		token string
-		want  bool
+		name, token, role, example string
+		want                       bool
 	}{
-		{"designer", designerToken, true},
-		{"second assignee", tokens["player"], true},
-		{"root", tokens["root"], false},
-		{"guest", "", false},
+		{"designer", designerToken, "player", "assigned", true},
+		{"second assignee", tokens["player"], "player", "assigned", true},
+		{"root", tokens["root"], "root", "", false},
+		{"guest", "", "guest", "guest", false},
 	} {
-		_, meBody := getAerunAuthed(t, server.URL+"/api/aerun/me", tc.token)
-		var me map[string]any
-		if err := json.Unmarshal(meBody, &me); err != nil {
-			t.Fatal(err)
+		status, meBody := getAerunAuthed(t, server.URL+"/api/aerun/me", tc.token)
+		if status != http.StatusOK {
+			t.Fatalf("%s /me HTTP %d", tc.name, status)
 		}
-		if me["has_assigned_designs"] != tc.want {
-			t.Fatalf("%s /me has_assigned_designs = %v, want %v: %s", tc.name, me["has_assigned_designs"], tc.want, meBody)
+		me := readMePollFields(t, tc.name, meBody, false)
+		if *me.Assigned != tc.want || me.Role != tc.role || me.Status != "active" {
+			t.Fatalf("%s /me role=%s status=%s has_assigned_designs=%v", tc.name, me.Role, me.Status, *me.Assigned)
+		}
+		if tc.example == "" {
+			continue
+		}
+		sample := readMePollFields(t, tc.example, examples[tc.example], true)
+		if sample.Role != me.Role || sample.Status != me.Status || *sample.Assigned != *me.Assigned {
+			t.Fatalf("%s /me example does not match HTTP response", tc.name)
+		}
+		for _, permission := range sample.Permissions {
+			if !slices.Contains(me.Permissions, permission) {
+				t.Fatalf("%s /me missing example permission %q", tc.name, permission)
+			}
 		}
 	}
 

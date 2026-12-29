@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "rootDir": ".",
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "types": ["vite/client", "react", "react-dom"]
+  },
+  "files": ["src/config/adminNavigation.js", "src/config/profileNavigation.js", "src/api/me-projection.js"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
+}

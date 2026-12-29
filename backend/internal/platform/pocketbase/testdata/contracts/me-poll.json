@@ -1,0 +1,14 @@
+{
+  "guest": {
+    "permissions": ["view_forum"],
+    "role": "guest",
+    "status": "active",
+    "has_assigned_designs": false
+  },
+  "assigned": {
+    "permissions": ["create_topic"],
+    "role": "player",
+    "status": "active",
+    "has_assigned_designs": true
+  }
+}
