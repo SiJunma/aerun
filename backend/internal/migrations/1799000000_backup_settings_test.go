@@ -2,8 +2,6 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestBackupSettingsMigrationSeedsDefaults verifies the 1799000000
@@ -11,10 +9,7 @@ import (
 // across a re-run (minting a new identity would orphan every existing
 // backup as "foreign").
 func TestBackupSettingsMigrationSeedsDefaults(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

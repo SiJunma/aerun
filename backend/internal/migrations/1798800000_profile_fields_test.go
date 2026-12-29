@@ -17,10 +17,7 @@ import (
 )
 
 func TestProfileFieldsMigrationRestoresDictionaryRolesAndSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// Simulate a pre-migration database: no key in the dictionary, no key on

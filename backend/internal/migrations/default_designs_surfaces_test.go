@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestDefaultDesignsSurfacesSchema verifies the 1781000010–1781000013
@@ -13,10 +12,7 @@ import (
 // welcome_message, and forum_settings carries header_html /
 // custom_footer_html with the bg_* fields gone.
 func TestDefaultDesignsSurfacesSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
@@ -136,10 +132,7 @@ func TestDefaultDesignsSurfacesSchema(t *testing.T) {
 // value survives the rename as header_html instead of being dropped with
 // the old column.
 func TestDesignsSurfacesRenameCopiesValue(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
@@ -197,10 +190,7 @@ func TestDesignsSurfacesRenameCopiesValue(t *testing.T) {
 // migration, proving the ru variants survive as plain strings and the bg
 // fields are removed.
 func TestForumSettingsSurfacesConvertsBilingual(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

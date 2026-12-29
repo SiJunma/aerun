@@ -574,13 +574,7 @@ func TestDeletedAuthorDecoratesAsDeleted(t *testing.T) {
 // TestMigratedUsersCollectionHoldsIsDeleted pins that migration
 // 1770000009 adds users.is_deleted (fail-fast at boot — see verifyDeletedUserSchema).
 func TestMigratedUsersCollectionHoldsIsDeleted(t *testing.T) {
-	// tests.NewTestApp already runs the full migration chain
-	// (PocketBase tests/app.go); a second RunAllMigrations pass is
-	// redundant work that only stretches package runtime.
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 	users, err := app.FindCollectionByNameOrId(usersCollectionName)
 	if err != nil {

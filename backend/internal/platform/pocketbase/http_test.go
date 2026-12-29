@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,16 +40,12 @@ const (
 	fixSpectatorID = "userspect000001"
 )
 
-// newAerunTestApp is the TestAppFactory for the scenarios below. The fresh
-// empty data dir reproduces production: PocketBase system collections plus
-// our migrations, without the module's demo fixtures.
+// newAerunTestApp binds the scenarios to an isolated clone of the migrated
+// Aerun database, without PocketBase demo fixtures.
 func newAerunTestApp(t testing.TB) *tests.TestApp {
 	t.Helper()
 
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 
 	// The scenario cleanup in tests.ApiScenario calls app.Cleanup().
 	app.OnMailerSend().BindFunc(MailHardDisableGuard())
@@ -103,6 +100,30 @@ func seedIdentityFixtures(t testing.TB, app *tests.TestApp) map[string]string {
 	}
 }
 
+// Only createTestUser uses this fixed password. Keep the real PocketBase
+// bcrypt result per fixture ID and cost, never a mutable record or token.
+// Save validates Plain and clears it, so each record needs its own value.
+var fixturePasswordHashes sync.Map
+
+func setFixturePassword(record *core.Record) {
+	field := record.Collection().Fields.GetByName(core.FieldNamePassword).(*core.PasswordField)
+	key := struct {
+		id   string
+		cost int
+	}{record.Id, field.Cost}
+	if hash, ok := fixturePasswordHashes.Load(key); ok {
+		record.SetRaw(core.FieldNamePassword, &core.PasswordFieldValue{
+			Plain: testPassword,
+			Hash:  hash.(string),
+		})
+		return
+	}
+	record.SetPassword(testPassword)
+	if hash := record.GetString("password:hash"); hash != "" {
+		fixturePasswordHashes.Store(key, hash)
+	}
+}
+
 // createTestUser persists a users record and returns a fresh auth token.
 func createTestUser(t testing.TB, app *tests.TestApp, id, email, nickname string, role auth.Role, status auth.Status) string {
 	t.Helper()
@@ -114,7 +135,7 @@ func createTestUser(t testing.TB, app *tests.TestApp, id, email, nickname string
 	record.Set("id", id)
 	record.Set("email", email)
 	record.SetVerified(status == auth.StatusActive)
-	record.SetPassword(testPassword)
+	setFixturePassword(record)
 	record.Set("nickname", nickname)
 	record.Set("nickname_normalized", auth.NormalizeNickname(nickname))
 	record.Set("role", string(role))

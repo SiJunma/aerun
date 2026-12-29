@@ -2,8 +2,6 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestTopPageMigration pins migration 1801000000: the Top page seeds
@@ -11,10 +9,7 @@ import (
 // from the economy-era value on first add), and a re-apply never
 // overwrites an admin's later choices.
 func TestTopPageMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	fs, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)

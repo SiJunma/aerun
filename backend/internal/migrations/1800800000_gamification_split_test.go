@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestGamificationSplitMigration pins migration 1800800000: the
@@ -15,10 +14,7 @@ import (
 // skipped_legs column, and the view_economy_logs strip from every role
 // row and from the permissions dictionary.
 func TestGamificationSplitMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// Fresh database: the sub-toggles seed on but the economy master

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/types"
 )
 
@@ -13,10 +12,7 @@ import (
 // kept), displacing a pre-existing draft in the same slot; guest rejected
 // rows stay rejected and invisible; pending/approved rows are untouched.
 func TestRejectedPostsReturnAsDrafts(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

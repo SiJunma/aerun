@@ -23,6 +23,7 @@ func seedImportFixture(t testing.TB, app *tests.TestApp) (userID, categoryID str
 }
 
 func TestImportCategoryGroupsIdempotent(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 
@@ -71,6 +72,7 @@ func TestImportCategoryGroupsIdempotent(t *testing.T) {
 }
 
 func TestImportCategoriesWritesAllowedRolesAndGroup(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	seedImportFixture(t, app)
@@ -124,6 +126,7 @@ func TestImportCategoriesWritesAllowedRolesAndGroup(t *testing.T) {
 // a category pointing at nothing: the group batch and the category batch are
 // separate calls, and an operator can run them out of order.
 func TestImportCategoriesRefusesDanglingGroup(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	seedImportFixture(t, app)
@@ -146,6 +149,7 @@ func TestImportCategoriesRefusesDanglingGroup(t *testing.T) {
 // TestImportCategoriesRefusesSlugCollision pins the UNIQUE business key: two
 // categories cannot share a slug, and the refusal has to name both sides.
 func TestImportCategoriesRefusesSlugCollision(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	seedImportFixture(t, app)
@@ -163,6 +167,7 @@ func TestImportCategoriesRefusesSlugCollision(t *testing.T) {
 
 // TestImportCategoriesReportsExtraRows pins the "report, never delete" rule.
 func TestImportCategoriesReportsExtraRows(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	seedImportFixture(t, app)
@@ -188,6 +193,7 @@ func TestImportCategoriesReportsExtraRows(t *testing.T) {
 // happens before the transaction opens: a rejected batch must leave the
 // collection exactly as it was.
 func TestImportCategoryGroupsRejectsInvalidBatchBeforeWriting(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 
@@ -229,6 +235,7 @@ func TestImportCategoryGroupsRejectsInvalidBatchBeforeWriting(t *testing.T) {
 // a wrong stored value are equally wrong here, and only the first assertion on a
 // real value would have caught it earlier.
 func TestImportCategoriesPreservesHistoricalDate(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	seedImportFixture(t, app)

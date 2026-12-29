@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,12 @@ func TestBackupCatalogDirFor(t *testing.T) {
 		"/srv/forum/pb_data":                   "/srv/forum/backups",
 	}
 	for in, want := range cases {
-		if got := backupCatalogDirFor(in); got != filepath.FromSlash(want) {
+		// A rooted path on Windows also acquires the current drive.
+		want, err := filepath.Abs(filepath.FromSlash(want))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := backupCatalogDirFor(in); got != want {
 			t.Fatalf("backupCatalogDirFor(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -742,14 +748,32 @@ func TestBackupCatalogPermissionsHardened(t *testing.T) {
 	if err := os.WriteFile(archive, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Windows exposes only the read-only attribute through os.Chmod.
+	// Start read-only there so omitting either chmod is still observable.
+	dirMode, fileMode := os.FileMode(0o700), os.FileMode(0o600)
+	if runtime.GOOS == "windows" {
+		for _, path := range []string{archive, catalog} {
+			if err := os.Chmod(path, 0o400); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(path)
+			if err != nil || info.Mode().Perm()&0o200 != 0 {
+				t.Fatalf("could not make %s read-only: %v", path, err)
+			}
+		}
+		dirMode, fileMode = 0o777, 0o666
+	}
 	if _, err := listBackupEntries(app); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(catalog); err != nil || info.Mode().Perm() != 0o700 {
-		t.Fatalf("catalog mode = %v (err %v), want 0700", info.Mode().Perm(), err)
-	}
-	if info, err := os.Stat(archive); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("archive mode = %v (err %v), want 0600", info.Mode().Perm(), err)
+	for path, want := range map[string]os.FileMode{catalog: dirMode, archive: fileMode} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Fatalf("%s mode = %#o, want %#o", path, got, want)
+		}
 	}
 }
 

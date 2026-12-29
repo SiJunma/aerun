@@ -40,10 +40,7 @@ func statusOf(t testing.TB, app *tests.TestApp, id string) string {
 // pending when it is on. This is what stops a forum that turned approval OFF
 // from burying every new member behind /pending from the very first row.
 func TestInitialAccountStatusFollowsRequireApproval(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 
 	setRequireApproval(t, app, false)

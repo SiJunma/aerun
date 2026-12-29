@@ -16,14 +16,10 @@ import (
 // incomplete pair means the ADMIN UI owns the provider, so the reconcile must
 // not touch the collection at all.
 func TestConfigureOAuth2ReconcilesGoogleLogin(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 
-	// NewTestApp applies RunAllMigrations, so this is exactly the state the
-	// production process starts from.
+	// The template was migrated from an empty directory.
 	users, err := app.FindCollectionByNameOrId("users")
 	if err != nil {
 		t.Fatal(err)

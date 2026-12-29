@@ -9,8 +9,25 @@ import (
 	"time"
 )
 
+// These tests are serial: the process-wide visit caches outlive a cloned
+// database and otherwise deduplicate the next run's first visit (-count=2).
+func isolateVisitCaches(t *testing.T) {
+	t.Helper()
+	reset := func() {
+		sessionMu.Lock()
+		clear(sessionTouches)
+		sessionMu.Unlock()
+		topicVisitsMu.Lock()
+		clear(topicVisitsTouches)
+		topicVisitsMu.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
+}
+
 // TestTelemetryVisitHandler_Suite covers POST /api/aerun/telemetry/visit contract.
 func TestTelemetryVisitHandler_Suite(t *testing.T) {
+	isolateVisitCaches(t)
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	ts := newTestServer(t, app)
@@ -116,6 +133,7 @@ func TestTelemetryVisitHandler_Suite(t *testing.T) {
 
 // TestRecordTopicVisit covers topic_visits recording and session deduplication.
 func TestRecordTopicVisit(t *testing.T) {
+	isolateVisitCaches(t)
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 
@@ -166,6 +184,7 @@ func TestRecordTopicVisit(t *testing.T) {
 
 // TestTelemetryVisitValidation covers input validation for the telemetry endpoint.
 func TestTelemetryVisitValidation(t *testing.T) {
+	isolateVisitCaches(t)
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	ts := newTestServer(t, app)
@@ -270,6 +289,7 @@ func TestResolveLocationGeoIP(t *testing.T) {
 // must not create duplicate visit rows for the same session within 30 minutes,
 // and mid-session login upgrade also works across a restart.
 func TestTelemetryDurableDeduplicationAcrossRestart(t *testing.T) {
+	isolateVisitCaches(t)
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	ts := newTestServer(t, app)

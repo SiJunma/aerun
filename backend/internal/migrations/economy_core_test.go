@@ -3,8 +3,6 @@ package migrations
 import (
 	"slices"
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestEconomyCoreSchema pins the phase-1 economy schema (migration
@@ -13,10 +11,7 @@ import (
 // permission pair reconciled into the system roles (the third key,
 // view_economy_logs, was retired by 1800800000).
 func TestEconomyCoreSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 
 	for _, name := range []string{"economy_settings", "economy_ledger", "economy_holds"} {
 		col, err := app.FindCollectionByNameOrId(name)

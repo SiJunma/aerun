@@ -26,10 +26,7 @@ func adminRole(t testing.TB, app *tests.TestApp, roleID string) *core.Record {
 	return nil
 }
 func TestMentionAllPermissionRepairRestoresTheDictionaryAndSystemRoles(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// Deliberately strip mention_all to simulate a pre-migration database
@@ -40,8 +37,8 @@ func TestMentionAllPermissionRepairRestoresTheDictionaryAndSystemRoles(t *testin
 
 	// Remove mention_all from admin row
 	adminRecord := adminRole(t, app, string(auth.RoleAdmin))
-	if err != nil {
-		t.Fatalf("find admin role: %v", err)
+	if adminRecord == nil {
+		t.Fatal("missing admin role")
 	}
 	adminPerms := adminRecord.GetStringSlice("permissions")
 	strippedPerms := make([]string, 0, len(adminPerms))
@@ -67,8 +64,8 @@ func TestMentionAllPermissionRepairRestoresTheDictionaryAndSystemRoles(t *testin
 
 	// Verify admin role has mention_all
 	reloadedAdmin := adminRole(t, app, string(auth.RoleAdmin))
-	if err != nil {
-		t.Fatalf("reload admin role: %v", err)
+	if reloadedAdmin == nil {
+		t.Fatal("missing admin role after repair")
 	}
 	if !slices.Contains(reloadedAdmin.GetStringSlice("permissions"), string(auth.PermMentionAll)) {
 		t.Fatal("admin role still missing mention_all after repair")

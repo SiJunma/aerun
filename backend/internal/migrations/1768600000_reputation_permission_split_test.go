@@ -77,10 +77,7 @@ var legacySpectatorPermissions = []string{
 }
 
 func TestSpectatorRowIsNarrowedByTheReconciliation(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// Reproduce the state the panel was actually showing.
@@ -101,10 +98,7 @@ func TestSpectatorRowIsNarrowedByTheReconciliation(t *testing.T) {
 }
 
 func TestPlayerRowGainsTheReputationSelfKeys(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	if err := applyReputationPermissionSplit(app); err != nil {
@@ -128,10 +122,7 @@ func TestPlayerRowGainsTheReputationSelfKeys(t *testing.T) {
 // authority somebody deliberately removed — the one failure no later edit can
 // detect, because nothing would look wrong.
 func TestCustomRolePermissionsAreLeftAlone(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	col, err := app.FindCollectionByNameOrId("roles")

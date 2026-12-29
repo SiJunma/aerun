@@ -4,8 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pocketbase/pocketbase/tests"
-
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
@@ -20,10 +18,7 @@ func stripKeysFromSlice(perms []string, keys ...string) []string {
 }
 
 func TestVisitsPermissionRepairRestoresDictionaryAndSystemRoles(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	visitsKeys := []string{

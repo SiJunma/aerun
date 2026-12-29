@@ -89,10 +89,7 @@ func snapshotRoles(t testing.TB, app *tests.TestApp) (map[string][]string, []str
 // A correct row value would still fail SelectField validation without them,
 // so the vocabulary must be extended BEFORE any row is written.
 func TestProfilePermissionRepairRestoresTheDictionary(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	stripFromDictionary(t, app, "edit_self_profile", "edit_others_profile")
@@ -117,10 +114,7 @@ func TestProfilePermissionRepairRestoresTheDictionary(t *testing.T) {
 // A stale system row (no edit_self_profile) must be rewritten to exactly the
 // compiled spec — not merely "gain the key", or a later narrow could drift.
 func TestProfilePermissionRepairReconcilesStaleSystemRows(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	stale := stalePlayerPermissions()
@@ -146,10 +140,7 @@ func TestProfilePermissionRepairReconcilesStaleSystemRows(t *testing.T) {
 // A custom role is the operator's own work — reconciling it would restore
 // authority somebody deliberately removed (same argument as 1768600000).
 func TestProfilePermissionRepairLeavesCustomRolesAlone(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	col, err := app.FindCollectionByNameOrId("roles")
@@ -173,10 +164,7 @@ func TestProfilePermissionRepairLeavesCustomRolesAlone(t *testing.T) {
 }
 
 func TestProfilePermissionRepairIsIdempotent(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// Start from the broken state so the first run really repairs something.

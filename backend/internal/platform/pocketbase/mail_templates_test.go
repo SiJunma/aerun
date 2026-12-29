@@ -134,10 +134,7 @@ func TestConfigureAuthTemplatesIsIdempotent(t *testing.T) {
 
 func newAerunMailTestApp(t testing.TB) *tests.TestApp {
 	t.Helper()
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	return app
 }
 

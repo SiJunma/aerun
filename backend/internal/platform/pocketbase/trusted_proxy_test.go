@@ -15,6 +15,7 @@ import (
 // The cases use TEST-NET documentation addresses (RFC 5737), which never
 // belong to a real visitor.
 func TestConfigureTrustedProxy_RealIP(t *testing.T) {
+	isolateVisitCaches(t)
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	ts := newTestServer(t, app)

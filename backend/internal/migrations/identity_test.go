@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
@@ -15,14 +14,8 @@ import (
 // auth collection with locked mutations and a public profile read rule, and
 // the roles registry seeded from the compiled matrix in internal/auth.
 func TestIdentityRbacMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
-
-	// NewTestApp applies RunAllMigrations on a fresh (empty) data dir, so the
-	// collections below exist exactly as production would have them.
 
 	users, err := app.FindCollectionByNameOrId("users")
 	if err != nil {
@@ -184,10 +177,7 @@ func TestIdentityRbacMigration(t *testing.T) {
 // (PocketBase snapshots, Firebase records awaiting the Sprint 7 import) may
 // coexist without one instead of colliding on the empty string.
 func TestNicknameUniquenessIsEnforcedOnlyForRealNicknames(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	users, err := app.FindCollectionByNameOrId("users")

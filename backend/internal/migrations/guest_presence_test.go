@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestGuestPresenceMigration covers 1766800000: the collection that restores
@@ -14,10 +13,7 @@ import (
 // id must be shape-constrained and unique, and the up function must be able to
 // rebuild the collection after a rollback.
 func TestGuestPresenceMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	collection, err := app.FindCollectionByNameOrId(guestPresenceCollectionTable)

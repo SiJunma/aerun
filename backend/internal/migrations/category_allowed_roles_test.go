@@ -11,17 +11,13 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 // TestCategoryAllowedRolesBackfill proves both branches of the translation on a
 // database that still carries the legacy map.
 func TestCategoryAllowedRolesBackfill(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 
 	// The migration chain is applied in full (PocketBase exposes only
@@ -90,10 +86,7 @@ func TestCategoryAllowedRolesBackfill(t *testing.T) {
 // TestCategoryBackfillIsIdempotentAndDropsLegacyField pins the two properties the
 // next run of the chain depends on.
 func TestCategoryBackfillIsIdempotentAndDropsLegacyField(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

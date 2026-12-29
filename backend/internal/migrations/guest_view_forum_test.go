@@ -6,7 +6,6 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
@@ -16,10 +15,7 @@ import (
 // (empty guest permissions) must be repaired, and a database whose guest row
 // is missing must get it back from the compiled spec.
 func TestGuestViewForumMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// A fresh install satisfies the contract through the roles seed itself.

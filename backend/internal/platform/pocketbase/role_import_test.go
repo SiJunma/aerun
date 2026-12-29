@@ -14,10 +14,7 @@ import (
 // stand-in that could drift from it).
 func migratedApp(t *testing.T) *tests.TestApp {
 	t.Helper()
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
@@ -55,6 +52,7 @@ func clearRoleRows(t *testing.T, app core.App) {
 // seed exactly. If the two ever diverge, a rehearsal would rewrite the registry
 // on every run and the reported "unchanged" verdict would be worthless.
 func TestImportRoleRegistry_MatchesSeed(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	report, err := ImportRoleRegistry(app, SystemRoleUpserts())
@@ -77,6 +75,7 @@ func TestImportRoleRegistry_MatchesSeed(t *testing.T) {
 // pre-populates the registry, so without this the "unchanged" test above would
 // pass even if creation were broken.
 func TestImportRoleRegistry_CreatesMissingRows(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	clearRoleRows(t, app)
 
@@ -107,6 +106,7 @@ func TestImportRoleRegistry_CreatesMissingRows(t *testing.T) {
 // TestImportRoleRegistry_IsIdempotent is the Sprint 7 DoD for this writer: a
 // second import over its own output must report no change at all.
 func TestImportRoleRegistry_IsIdempotent(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	if _, err := ImportRoleRegistry(app, SystemRoleUpserts()); err != nil {
@@ -143,6 +143,7 @@ func TestImportRoleRegistry_IsIdempotent(t *testing.T) {
 // because every run would report it as "unchanged" only if comparison were
 // broken — so both the repair and the report must be checked.
 func TestImportRoleRegistry_RepairsDrift(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	rows := roleRows(t, app)
 
@@ -184,6 +185,7 @@ func TestImportRoleRegistry_RepairsDrift(t *testing.T) {
 // the policy: an unexpected row is surfaced for review, but never destroyed —
 // deletion is a separate, human-approved decision.
 func TestImportRoleRegistry_ReportsExtrasWithoutDeleting(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	col, err := app.FindCollectionByNameOrId(rolesCollectionName)
 	if err != nil {
@@ -213,6 +215,7 @@ func TestImportRoleRegistry_ReportsExtrasWithoutDeleting(t *testing.T) {
 
 // TestImportRoleRegistry_RejectsBadInput proves the transaction guard rails.
 func TestImportRoleRegistry_RejectsBadInput(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	if _, err := ImportRoleRegistry(app, []RoleUpsert{{Name: "no id"}}); err == nil {

@@ -68,6 +68,7 @@ func importedUsers(t *testing.T, app core.App) map[string]*core.Record {
 }
 
 func TestImportUsers_CreatesRowsPreservingRegistrationDate(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	report, err := ImportUsers(app, sampleUserUpserts())
@@ -149,6 +150,7 @@ func TestImportUsers_CreatesRowsPreservingRegistrationDate(t *testing.T) {
 }
 
 func TestImportUsers_IsIdempotent(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	upserts := sampleUserUpserts()
 	if _, err := ImportUsers(app, upserts); err != nil {
@@ -184,6 +186,7 @@ func TestImportUsers_IsIdempotent(t *testing.T) {
 }
 
 func TestImportUsers_RepairsDriftWithoutTouchingCreated(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	upserts := sampleUserUpserts()
 	if _, err := ImportUsers(app, upserts); err != nil {
@@ -232,6 +235,7 @@ func TestImportUsers_RepairsDriftWithoutTouchingCreated(t *testing.T) {
 }
 
 func TestImportUsers_ReportsExtrasWithoutDeleting(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	all := sampleUserUpserts()
 	if _, err := ImportUsers(app, all); err != nil {
@@ -253,6 +257,7 @@ func TestImportUsers_ReportsExtrasWithoutDeleting(t *testing.T) {
 }
 
 func TestImportUsers_PasswordPolicy(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	bootstrap := sampleUserUpserts()
@@ -301,6 +306,7 @@ func TestImportUsers_PasswordPolicy(t *testing.T) {
 // consulted inside the transaction (so an unknown role rolls the whole batch
 // back instead of writing unauthorised accounts).
 func TestImportUsers_RejectsInvalidBatchWithoutWriting(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	cases := []struct {

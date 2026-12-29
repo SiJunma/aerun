@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/types"
 )
 
@@ -16,10 +15,7 @@ import (
 // predates their approval moment — a post edited after approval keeps
 // its stamp.
 func TestPremoderationEditedStampCleanupClearsOnlyPrePublicationStamps(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

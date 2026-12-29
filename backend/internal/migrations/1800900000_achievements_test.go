@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestAchievementsMigration pins migration 1800900000: the
@@ -13,10 +12,7 @@ import (
 // duplicate (user, def, level), and a re-apply neither re-seeds the
 // toggle over an admin's choice nor disturbs the schema.
 func TestAchievementsMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	fs, err := app.FindRecordById(forumSettingsCollectionName, forumSettingsID)

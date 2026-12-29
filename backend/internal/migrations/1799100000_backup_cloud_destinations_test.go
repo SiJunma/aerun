@@ -2,8 +2,6 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestBackupCloudDestinationsMigration verifies the phase-6 schema:
@@ -11,10 +9,7 @@ import (
 // carries the fields the uploader uses, and the passphrase column lands
 // on forum_settings without disturbing existing backup defaults.
 func TestBackupCloudDestinationsMigration(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

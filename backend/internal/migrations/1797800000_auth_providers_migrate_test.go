@@ -17,10 +17,7 @@ import (
 // the new tab already saved.
 func seedProviderSources(t *testing.T, withTwitterRecord bool) *tests.TestApp {
 	t.Helper()
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatalf("failed to boot test app: %v", err)
-	}
+	app := testDB.NewApp(t)
 
 	users, err := app.FindCollectionByNameOrId(usersCollectionName)
 	if err != nil {

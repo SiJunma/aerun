@@ -4,17 +4,13 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestPendingEmailSchema verifies the 1796600000 contract on a fresh
 // database: the users collection carries the `pending_email` TextField the
 // email-change request sets and the confirm hook clears.
 func TestPendingEmailSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

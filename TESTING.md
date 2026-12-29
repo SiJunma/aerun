@@ -12,7 +12,9 @@
 - Новая проверка: создать `scripts/check-<topic>.mjs` / `scripts/test-<topic>.mjs`, добавить `test:<name>` в `package.json` **и** в цепочку `npm test`.
 
 ### Бэкенд (Go)
-- `cd backend && go test ./... -count=1` — юнит/интеграционные тесты рядом с кодом (`*_test.go`), включая миграции (`migrations_test.go`, спринт-тесты) и HTTP-контракты (httptest-серверы в `internal/platform/pocketbase/*_test.go`). Пакет `internal/platform/pocketbase` выполняется долго (~19 мин на медленной машине) — для него нужен `-timeout 30m` (таймаут Go по умолчанию — 10 мин).
+- `cd backend && go test ./... -count=1` запускает юнит- и интеграционные тесты. Для воспроизведения CI добавьте `-timeout 50m`.
+- В `internal/platform/pocketbase` и `internal/migrations` используйте `testDB.NewApp(t)` для отдельной копии базы с миграциями. Освобождайте её через `defer app.Cleanup()`, `t.Cleanup(app.Cleanup)` или штатную очистку `tests.ApiScenario`. Для HTTP-сценариев с маршрутами Aerun используйте `newAerunTestApp(t)`.
+- Если тест проверяет запуск с пустым каталогом или перенос демоданных, вызывайте `tests.NewTestApp(t.TempDir())` или `tests.NewTestApp()` напрямую. Изоляция базы не распространяется на глобальные переменные и таймеры. Проверки параллельных сценариев и результаты замеров приведены в [отчёте](markdowns/REPORT_Test_Suite_Speed.md).
 - Локально перед пушем: `gofmt -l .` (должно быть пусто), `go build ./...`, `go vet ./...`. На Windows-ворккрипте следить за CRLF — см. `.agent/rules/commands.md` §Local gofmt must see LF.
 
 ## CI — внешний арбитр

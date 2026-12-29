@@ -14,6 +14,7 @@ import (
 )
 
 func TestImportCharacters_CreatesThenIsIdempotent(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 
@@ -49,6 +50,7 @@ func TestImportCharacters_CreatesThenIsIdempotent(t *testing.T) {
 // TestImportCharacters_UpdatesInPlace pins that a fresher dump updates the SAME
 // row id rather than creating a second one.
 func TestImportCharacters_UpdatesInPlace(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 
@@ -84,6 +86,7 @@ func TestImportCharacters_UpdatesInPlace(t *testing.T) {
 // TestImportCharacters_RejectsMissingOwner proves a character can never be
 // written with a dangling owner, even if the plan and the database disagree.
 func TestImportCharacters_RejectsMissingOwner(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 
 	_, err := ImportCharacters(app, []CharacterUpsert{{
@@ -110,6 +113,7 @@ func TestImportCharacters_RejectsMissingOwner(t *testing.T) {
 // release day that turns every re-run into seven rewrites and a fresh random
 // file name each time.
 func TestImportCharacters_PreservesMigratedAvatar(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 
@@ -157,6 +161,7 @@ func TestImportCharacters_PreservesMigratedAvatar(t *testing.T) {
 // TestImportCharacters_PreservesHistoricalDates pins that the legacy dates
 // survive: characters.created_at is a plain datetime field, not autodate.
 func TestImportCharacters_PreservesHistoricalDates(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 
@@ -187,6 +192,7 @@ func TestImportCharacters_PreservesHistoricalDates(t *testing.T) {
 // TestImportCharacters_ReportsExtraRows pins that a row absent from the batch
 // is reported and never deleted.
 func TestImportCharacters_ReportsExtraRows(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 	if _, err := ImportCharacters(app, []CharacterUpsert{
@@ -213,6 +219,7 @@ func TestImportCharacters_ReportsExtraRows(t *testing.T) {
 // TestImportCharacters_ValidatesBatch pins that a batch which cannot be written
 // cleanly is refused before the transaction opens.
 func TestImportCharacters_ValidatesBatch(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 

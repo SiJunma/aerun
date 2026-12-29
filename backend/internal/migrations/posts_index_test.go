@@ -3,15 +3,10 @@ package migrations
 import (
 	"strings"
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 func TestPostsTopicCreatedIndexExists(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	if err := app.RunAllMigrations(); err != nil {

@@ -353,6 +353,7 @@ func TestAdminAnalyticsDashboardHandler(t *testing.T) {
 
 // TestAdminAnalyticsTopicsHandler tests the topics analytics endpoint.
 func TestAdminAnalyticsTopicsHandler(t *testing.T) {
+	isolateVisitCaches(t)
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	ts := newTestServer(t, app)

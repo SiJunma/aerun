@@ -3,15 +3,10 @@ package migrations
 import (
 	"strings"
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 func TestSprint5MigrationSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatalf("failed to boot test app: %v", err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	collections := []string{

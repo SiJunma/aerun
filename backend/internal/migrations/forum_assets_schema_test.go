@@ -2,18 +2,13 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestForumAssetsSchema verifies the 1796094907 contract on a fresh
 // database: forum_assets exists server-only with the upload fields
 // (name/file/url/size_bytes/created_at/updated_at) and no browser rules.
 func TestForumAssetsSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestNoHiddenTextFieldCaps is the guard against the recurring
@@ -16,10 +15,7 @@ import (
 // Max on every text field — a Max of 0 is a hidden cap that only surfaces
 // when a user saves something longer than 5000 characters.
 func TestNoHiddenTextFieldCaps(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
@@ -44,10 +40,7 @@ func TestNoHiddenTextFieldCaps(t *testing.T) {
 // 1799300000_raise_editable_zone_caps so a later migration cannot quietly
 // shrink an editable zone back under its transport/response limits.
 func TestEditableZoneCaps(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

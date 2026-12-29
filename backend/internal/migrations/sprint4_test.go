@@ -2,15 +2,10 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 func TestSprint4MigrationSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatalf("failed to boot test app: %v", err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	// 1. Check reputation field on users and posts

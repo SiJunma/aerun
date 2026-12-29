@@ -97,6 +97,7 @@ func seedAvatarUser(t *testing.T, app core.App, uid, nickname, avatarURL string)
 }
 
 func TestImportUserAvatars_MovesLegacyBucketIntoRecordFiles(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	seedAvatarUser(t, app, "fb-owner", "Owner", legacyAvatarURL("fb-owner"))
 	seedAvatarUser(t, app, "fb-guest", "Guest", legacyAvatarURL("fb-guest"))
@@ -151,6 +152,7 @@ func TestImportUserAvatars_MovesLegacyBucketIntoRecordFiles(t *testing.T) {
 }
 
 func TestImportUserAvatars_LeavesEverythingElseAlone(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	seedAvatarUser(t, app, "fb-dice", "Dice", "https://api.dicebear.com/9.x/shapes/svg?seed=Dice")
 	seedAvatarUser(t, app, "fb-ig", "Ig", "https://sun9-41.userapi.com/s/v1/ig2/abc.jpg")
@@ -192,6 +194,7 @@ func TestImportUserAvatars_LeavesEverythingElseAlone(t *testing.T) {
 }
 
 func TestImportUserAvatars_ReRunIsNoOpAndHealsHalfDoneRow(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	seedAvatarUser(t, app, "fb-owner", "Owner", legacyAvatarURL("fb-owner"))
 	root := avatarExportRoot(t, map[string][]byte{"fb-owner": pngBytes})
@@ -245,6 +248,7 @@ func TestImportUserAvatars_ReRunIsNoOpAndHealsHalfDoneRow(t *testing.T) {
 }
 
 func TestImportUserAvatars_DryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	seedAvatarUser(t, app, "fb-owner", "Owner", legacyAvatarURL("fb-owner"))
 	root := avatarExportRoot(t, map[string][]byte{"fb-owner": pngBytes})
@@ -269,6 +273,7 @@ func TestImportUserAvatars_DryRunWritesNothing(t *testing.T) {
 }
 
 func TestImportUserAvatars_ReportsMissingExportFile(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	seedAvatarUser(t, app, "fb-owner", "Owner", legacyAvatarURL("fb-owner"))
 	// The manifest knows the object, but the export has no bytes for it.
@@ -287,6 +292,7 @@ func TestImportUserAvatars_ReportsMissingExportFile(t *testing.T) {
 }
 
 func TestImportUserAvatars_RequiresStorageUnlessDownload(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	if _, err := ImportUserAvatars(app, AvatarImportOptions{}); err == nil {
 		t.Fatal("an import without a storage directory and without -download must be refused")

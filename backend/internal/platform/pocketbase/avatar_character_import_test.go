@@ -94,6 +94,7 @@ func seedCharacter(t *testing.T, app core.App, ownerID, name, avatarURL string) 
 }
 
 func TestImportCharacterAvatars_MovesLegacyObjectIntoRecordFile(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 	objectPath := "users/fb-owner/characters/char1_avatar"
@@ -135,6 +136,7 @@ func TestImportCharacterAvatars_MovesLegacyObjectIntoRecordFile(t *testing.T) {
 // characters/avatar object, and each must end up with its own file rather than
 // the first row winning and the rest pointing at nothing.
 func TestImportCharacterAvatars_SharesOneObjectAcrossCharacters(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 	objectPath := "users/fb-owner/characters/avatar"
@@ -173,6 +175,7 @@ func TestImportCharacterAvatars_SharesOneObjectAcrossCharacters(t *testing.T) {
 }
 
 func TestImportCharacterAvatars_DryRunThenIdempotent(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 	objectPath := "users/fb-owner/characters/char1_avatar"
@@ -215,6 +218,7 @@ func TestImportCharacterAvatars_DryRunThenIdempotent(t *testing.T) {
 // owner_id matches no account is counted rather than reported under a blank
 // label — a report line a reviewer can act on.
 func TestImportCharacterAvatars_ReportsUnresolvedOwner(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	objectPath := "users/fb-gone/characters/char1_avatar"
 	seedCharacter(t, app, "nobodyhere000001", "Orphan", legacyCharacterAvatarURL(objectPath))
@@ -237,6 +241,7 @@ func TestImportCharacterAvatars_ReportsUnresolvedOwner(t *testing.T) {
 // TestImportCharacterAvatars_SkipsExternalAndEmpty pins that a DiceBear or
 // third-party avatar is left alone with a reason rather than being copied.
 func TestImportCharacterAvatars_SkipsExternalAndEmpty(t *testing.T) {
+	t.Parallel()
 	app := migratedApp(t)
 	owner := seedAvatarUser(t, app, "fb-owner", "Owner", "")
 	seedCharacter(t, app, owner.Id, "Dice", "https://api.dicebear.com/9.x/initials/svg?seed=Dice")

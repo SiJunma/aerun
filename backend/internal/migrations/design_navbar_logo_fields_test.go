@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestDesignNavbarLogoFieldsSchema verifies the 1798400000 contract: both
@@ -14,10 +13,7 @@ import (
 // the settings row (1798300000) keeps its logo columns and gains NO toggle —
 // it has no surface to fall back to.
 func TestDesignNavbarLogoFieldsSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
@@ -90,10 +86,7 @@ func TestDesignNavbarLogoFieldsSchema(t *testing.T) {
 // fields from both design collections (and leave the settings-row logo from
 // 1798300000 alone).
 func TestDesignNavbarLogoFieldsApplyIsIdempotent(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

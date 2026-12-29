@@ -72,10 +72,7 @@ func TestUserLastSeenBackfill(t *testing.T) {
 // sets it explicitly, and an autodate would make it mean "when the row was
 // edited", which is the trap the whole change exists to avoid.
 func TestUserLastSeenIsNotAutodate(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 
 	if err := app.RunAllMigrations(); err != nil {

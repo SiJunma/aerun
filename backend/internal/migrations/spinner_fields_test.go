@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestSpinnerFieldsSchema verifies the 1796300001 contract on a fresh
@@ -14,10 +13,7 @@ import (
 // collections carry the `overwrite_spinner` toggle the settings row does
 // not need.
 func TestSpinnerFieldsSchema(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)
@@ -81,10 +77,7 @@ func TestSpinnerFieldsSchema(t *testing.T) {
 // migrated schema: the second run must be a no-op that neither errors nor
 // drops the fields — and the revert must remove exactly the spinner fields.
 func TestSpinnerFieldsApplyIsIdempotent(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

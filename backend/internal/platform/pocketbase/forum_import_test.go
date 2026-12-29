@@ -11,6 +11,7 @@ import (
 )
 
 func TestImportForumWritesSequenceAndProjections(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	_, categoryID := seedImportFixture(t, app)
@@ -92,6 +93,7 @@ func TestImportForumWritesSequenceAndProjections(t *testing.T) {
 // constraint rather than the two documents that collided.
 
 func TestImportForumRefusesUnresolvedReferences(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	_, categoryID := seedImportFixture(t, app)
@@ -125,6 +127,7 @@ func TestImportForumRefusesUnresolvedReferences(t *testing.T) {
 // TestImportForumWritesDraftWithoutSequence pins the draft contract at the
 // storage layer: is_draft=true, sequence 0, and its text preserved.
 func TestImportForumWritesDraftWithoutSequence(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	_, categoryID := seedImportFixture(t, app)
@@ -168,6 +171,7 @@ func TestImportForumWritesDraftWithoutSequence(t *testing.T) {
 // that Content is written verbatim, so a real post can never be imported empty
 // — the failure the tombstone path made indistinguishable from correct.
 func TestImportForumKeepsEveryPostsText(t *testing.T) {
+	t.Parallel()
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
 	_, categoryID := seedImportFixture(t, app)

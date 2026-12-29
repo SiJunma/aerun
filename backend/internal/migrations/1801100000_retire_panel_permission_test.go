@@ -2,16 +2,12 @@ package migrations
 
 import (
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 	"slices"
 	"testing"
 )
 
 func TestRetirePanelPermission(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	defer app.Cleanup()
 	col, err := app.FindCollectionByNameOrId("roles")
 	if err != nil {

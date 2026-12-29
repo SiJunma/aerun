@@ -5,7 +5,6 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // setLegacyFileValue writes a FileField value straight into its column,
@@ -29,10 +28,7 @@ func setLegacyFileValue(t *testing.T, app core.App, collection, id, field, filen
 // the values survive the rename under the no-avatar names instead of being
 // dropped with the old columns — and that the old fields are gone after it.
 func TestPlaceholderNoAvatarRenameCopiesValue(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

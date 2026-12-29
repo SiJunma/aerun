@@ -2,18 +2,13 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/pocketbase/pocketbase/tests"
 )
 
 // TestCharactersAndDesignsCollections verifies the 1766600000 contract: both
 // collections exist after the migrations, are server-only (all browser rules
 // nil) and preserve historical timestamps through plain datetime fields.
 func TestCharactersAndDesignsCollections(t *testing.T) {
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 	if err := app.RunAllMigrations(); err != nil {
 		t.Fatal(err)

@@ -330,10 +330,7 @@ func TestChangeEmailRules(t *testing.T) {
 // hook bound, and SMTP reported on.
 func newMailOnTestServer(t *testing.T) (*tests.TestApp, *httptest.Server, map[string]string) {
 	t.Helper()
-	app, err := tests.NewTestApp(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := testDB.NewApp(t)
 	t.Cleanup(app.Cleanup)
 
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
