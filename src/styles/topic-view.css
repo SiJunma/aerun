@@ -3345,23 +3345,6 @@ button.ui-btn.footer-link:disabled {
   display: none;
 }
 
-.post-char-chip__popover {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  z-index: 20;
-  min-width: 190px;
-  max-width: 260px;
-  padding: 0.45rem 0.65rem;
-  border-radius: 6px;
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  color: var(--text-color);
-  font-size: 14px;
-  line-height: 1.35;
-  text-align: left;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
-}
 
 @media (max-width: 768px) {
   .post-char-chip__label {

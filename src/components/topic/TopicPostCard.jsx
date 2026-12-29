@@ -81,7 +81,6 @@ export const TopicPostCard = ({
 }) => {
   // Reaction picker state (moved from PostReactionsBar) — must be before early returns
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [showCharTip, setShowCharTip] = useState(false);
   // Premoderation panel state (declared with the other hooks, above every
   // early return — rules-of-hooks).
   const [moreOpen, setMoreOpen] = useState(false);
@@ -937,16 +936,10 @@ export const TopicPostCard = ({
  type="button"
  className="ui-btn post-char-chip"
  aria-label={t('forum.char_count_tooltip')}
- onClick={() => setShowCharTip((prev) => !prev)}
- onBlur={() => setShowCharTip(false)}>
+>
                     <Type size={14} aria-hidden="true" className="post-char-chip__icon" />
                     <span className="post-char-chip__label">{t('forum.chars')}</span>
                     <span className="post-char-chip__value">{charCount}</span>
-                    {showCharTip && (
-                      <span className="post-char-chip__popover" role="tooltip">
-                        {t('forum.char_count_tooltip')}
-                      </span>
-                    )}
                   </button></TooltipTrigger>
                 )}
                 {canDelete && onDeletePost && (
