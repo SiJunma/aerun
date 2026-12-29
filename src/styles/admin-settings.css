@@ -2118,3 +2118,19 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* Category modal language spoilers (owner, 2026-12-29): Russian open,
+   English folded, instead of two squeezed columns. */
+.admin-lang-spoiler {
+  border: 1px solid var(--border-color, var(--bs-border-color));
+  border-radius: var(--radius-md, 0.5rem);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+.admin-lang-spoiler__summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.admin-lang-spoiler__body {
+  margin-top: 0.75rem;
+}

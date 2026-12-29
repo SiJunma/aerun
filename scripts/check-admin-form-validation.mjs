@@ -139,7 +139,7 @@ for (const { guard, name } of guards) {
 // prefix would also catch `order`, which no guard constrains.
 const GATED_FIELDS = [
   { paths: ['groupForm.title?.en', 'groupForm.title?.ru'], label: 'group title' },
-  { paths: ['catForm.title?.en', 'catForm.title?.ru'], label: 'category title' },
+  { paths: ['catForm.title?.[code]'], label: 'category title' },
   { paths: ['roleForm.name'], label: 'role name' },
   { paths: ['catForm.group_id'], label: 'category group select' },
 ];

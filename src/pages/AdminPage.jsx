@@ -20,6 +20,7 @@ import AuditDetailsModal from '../components/modals/AuditDetailsModal';
 import { transferRoot } from '../api/admin';
 import Timestamp from '../components/common/Timestamp';
 import ForumModal from '../components/common/ForumModal';
+import HtmlContent from '../components/common/HtmlContent';
 import {
   UserCheck, UserMinus, UserX, PlusCircle, Edit2, Trash2,
   Search, Award, Pin, Lock, Settings, MessageSquareOff,
@@ -3245,9 +3246,7 @@ const AdminPage = () => {
                             </span>
                             <span className="admin-grid__cell admin-cats__cell-title"><span className="admin-cats__title">
                                 {resolveTitle(cat.title)}
-                              </span><span className="admin-cats__desc">
-                                {typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description}
-                              </span></span>
+                              </span><HtmlContent className="admin-cats__desc" html={typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description} /></span>
                             <span className="admin-grid__cell admin-cats__cell-stats">
                               <span className="admin-grid__cell-label">{t('admin.categories.table_stats')}</span>
                               {t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}
@@ -3295,9 +3294,7 @@ const AdminPage = () => {
                           </span>
                           <span className="admin-grid__cell admin-cats__cell-title"><span className="admin-cats__title">
                               {resolveTitle(cat.title)}
-                            </span><span className="admin-cats__desc">
-                              {typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description}
-                            </span></span>
+                            </span><HtmlContent className="admin-cats__desc" html={typeof cat.description === 'object' ? (cat.description[currentLang] || cat.description.en || cat.description.ru || '') : cat.description} /></span>
                           <span className="admin-grid__cell admin-cats__cell-stats">
                             <span className="admin-grid__cell-label">{t('admin.categories.table_stats')}</span>
                             {t('admin.categories.table_stats_combined', { topics: cat.topics_count || 0, posts: cat.posts_count || 0 })}
@@ -3769,80 +3766,56 @@ const AdminPage = () => {
           </>
         }
         backdropClassName="confirm-modal-backdrop"
+        size="lg"
       >
         <form className="ui-form">
-          <div className="admin-form-grid">
-            <div className="admin-form-grid__half">
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="cat-title-en">{t('admin.categories.modal_title')} (EN)</label>
-                <input
-                  id="cat-title-en"
-                  className={`ui-form__control${showCatTitleError ? ' ui-form__control--invalid' : ''}`}
-                  ref={catTitleRef}
-                  type="text"
-                  value={catForm.title?.en || ''}
-                  onChange={(e) => setCatForm({ ...catForm, title: { ...catForm.title, en: e.target.value } })}
-                  maxLength={128}
-                />
+          {/* Languages as spoilers, Russian first and open: side-by-side
+              columns squeezed both fields (owner, 2026-12-29). */}
+          {[
+            { code: 'ru', label: t('admin.categories.lang_ru'), open: true },
+            { code: 'en', label: t('admin.categories.lang_en'), open: false },
+          ].map(({ code, label, open }) => (
+            <details key={code} className="admin-lang-spoiler" open={open}>
+              <summary className="admin-lang-spoiler__summary">{label}</summary>
+              <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor={`cat-title-${code}`}>{t('admin.categories.modal_title')}</label>
+                  <input
+                    id={`cat-title-${code}`}
+                    className={`ui-form__control${showCatTitleError ? ' ui-form__control--invalid' : ''}`}
+                    ref={code === 'ru' ? catTitleRef : undefined}
+                    type="text"
+                    value={catForm.title?.[code] || ''}
+                    onChange={(e) => setCatForm({ ...catForm, title: { ...catForm.title, [code]: e.target.value } })}
+                    maxLength={128}
+                  />
+                  {/* Either language alone is a valid title. */}
+                  {code === 'ru' && showCatTitleError && (
+                    <div className="ui-form__error">
+                      {t('admin.categories.title_one_required')}
+                    </div>
+                  )}
+                </div>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor={`cat-desc-${code}`}>{t('admin.categories.modal_desc')}</label>
+                  <textarea
+                    id={`cat-desc-${code}`}
+                    className={`ui-form__textarea${showCatDescError ? ' ui-form__control--invalid' : ''}`}
+                    rows={6}
+                    value={catForm.description?.[code] || ''}
+                    onChange={(e) => setCatForm({ ...catForm, description: { ...catForm.description, [code]: e.target.value } })}
+                  />
+                  <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
+                  {showCatDescError && (
+                    <div className="ui-form__error">
+                      {t('admin.categories.desc_too_long')}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="admin-form-grid__half">
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="cat-title-ru">{t('admin.categories.modal_title')} (RU)</label>
-                <input
-                  id="cat-title-ru"
-                  className={`ui-form__control${showCatTitleError ? ' ui-form__control--invalid' : ''}`}
-                  type="text"
-                  value={catForm.title?.ru || ''}
-                  onChange={(e) => setCatForm({ ...catForm, title: { ...catForm.title, ru: e.target.value } })}
-                  maxLength={128}
-                />
-                {/* See the group modal: either language alone is a valid title. */}
-                {showCatTitleError && (
-                  <div className="ui-form__error">
-                    {t('admin.categories.title_one_required')}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+            </details>
+          ))}
 
-          <div className="admin-form-grid">
-            <div className="admin-form-grid__half">
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="cat-desc-en">{t('admin.categories.modal_desc')} (EN)</label>
-                <textarea
-                  id="cat-desc-en"
-                  className={`ui-form__textarea${showCatDescError ? ' ui-form__control--invalid' : ''}`}
-                  rows={2}
-                  value={catForm.description?.en || ''}
-                  onChange={(e) => setCatForm({ ...catForm, description: { ...catForm.description, en: e.target.value } })}
-                />
-                {showCatDescError && (
-                  <div className="ui-form__error">
-                    {t('admin.categories.desc_too_long')}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="admin-form-grid__half">
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="cat-desc-ru">{t('admin.categories.modal_desc')} (RU)</label>
-                <textarea
-                  id="cat-desc-ru"
-                  className={`ui-form__textarea${showCatDescError ? ' ui-form__control--invalid' : ''}`}
-                  rows={2}
-                  value={catForm.description?.ru || ''}
-                  onChange={(e) => setCatForm({ ...catForm, description: { ...catForm.description, ru: e.target.value } })}
-                />
-                {showCatDescError && (
-                  <div className="ui-form__error">
-                    {t('admin.categories.desc_too_long')}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
           <div className="admin-form-grid">
             <div className="admin-form-grid__half">
               <div className="ui-form__group">
