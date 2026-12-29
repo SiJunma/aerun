@@ -2015,3 +2015,13 @@
   padding: 0;
   min-width: 0;
 }
+
+/* Profile post previews: quote needs breathing room below too —
+   in topic posts the surrounding flow already provides it. */
+.profile-post-item__excerpt .bbcode-quote {
+  margin-bottom: 1rem;
+}
+
+.profile-post-item__excerpt .bbcode-content > .bbcode-quote:last-child {
+  margin-bottom: 0;
+}
