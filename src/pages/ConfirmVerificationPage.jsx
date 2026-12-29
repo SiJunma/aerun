@@ -33,7 +33,7 @@ const ConfirmVerificationPage = () => {
       .catch((err) => {
         if (!alive) return;
         setSuccess(false);
-        setError(err?.message || t('forum.invalid_link'));
+        setError((err?.message || '').includes('sign in as this account') ? t('forum.verification_sign_in_first') : (err?.message || t('forum.invalid_link')));
       })
       .finally(() => {
         if (alive) setLoading(false);

@@ -14,6 +14,15 @@ import ForumSpinner from './ForumSpinner';
 // Success now renders ONLY after the honest resend command answers
 // mail_sent=true; a 503/502 (mail off, relay down) renders the error text
 // instead of a green checkmark.
+// Masked for display: the banner sits on shared screens, and the full
+// address is not needed to recognise which mailbox to check.
+const maskEmail = (email) => {
+  const [local, domain] = String(email || '').split('@');
+  if (!domain) return email || '';
+  const head = local.slice(0, 2);
+  return `${head}${'*'.repeat(Math.max(3, local.length - 2))}@${domain}`;
+};
+
 const EmailVerificationBanner = () => {
   const { user, emailUnverified, pendingEmail, resendVerificationEmail, checkVerificationStatus } = useAuth();
   const { t } = useI18n();
@@ -117,8 +126,8 @@ const EmailVerificationBanner = () => {
     ? (t('auth.email_change_pending_title') || 'New email not confirmed')
     : (t('auth.email_verification_required') || 'Email Verification Required');
   const bannerDesc = isPendingChange
-    ? (t('auth.email_change_pending_desc', { email: pendingEmail }) || `We sent a confirmation letter to ${pendingEmail}. Your current address stays in place until you follow the link.`)
-    : (t('auth.email_verification_desc', { email: user.email }) || `Please verify your email address (${user.email}) to unlock full forum permissions.`);
+    ? (t('auth.email_change_pending_desc', { email: maskEmail(pendingEmail) }) || `We sent a confirmation letter to ${pendingEmail}. Your current address stays in place until you follow the link.`)
+    : (t('auth.email_verification_desc', { email: maskEmail(user.email) }) || `Please verify your email address (${user.email}) to unlock full forum permissions.`);
   const bannerSent = isPendingChange ? sentChangeSuccess : sentSuccess;
   const bannerSentText = isPendingChange
     ? (t('auth.email_change_resent') || 'A new confirmation letter has been sent.')

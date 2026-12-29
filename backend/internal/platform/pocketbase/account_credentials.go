@@ -563,6 +563,20 @@ func resendEmailChangeHandler(e *core.RequestEvent) error {
 // effort: the confirm already succeeded, so a failure to clear must not turn
 // it into an error — it only leaves a stale banner until the next request
 // or admin edit clears it.
+// registerVerificationConfirmHook binds email verification to the signed-in
+// account: the link only works on a device already logged in as that same
+// user. A mistyped address means a stranger receives the letter — without
+// this, their click would verify an account they do not own (owner,
+// 2026-12-29).
+func registerVerificationConfirmHook(app core.App) {
+	app.OnRecordConfirmVerificationRequest().BindFunc(func(e *core.RecordConfirmVerificationRequestEvent) error {
+		if e.Auth == nil || e.Auth.Id != e.Record.Id {
+			return validationError("sign in as this account on this device, then open the verification link again")
+		}
+		return e.Next()
+	})
+}
+
 func registerEmailChangeConfirmHook(app core.App) {
 	app.OnRecordConfirmEmailChangeRequest().BindFunc(func(e *core.RecordConfirmEmailChangeRequestEvent) error {
 		if err := e.Next(); err != nil {

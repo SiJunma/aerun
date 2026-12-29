@@ -103,7 +103,7 @@ export const changeMyEmail = async ({ email, currentPassword }) => {
  * password from a hijacked session.
  */
 export const requestMyPasswordReset = async (email) => {
-  await pb.collection('users').requestPasswordReset(email);
+  await pb.collection('users').requestPasswordReset(email.trim().toLowerCase());
 };
 
 /**

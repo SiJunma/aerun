@@ -1086,7 +1086,10 @@ export const AuthProvider = ({ children }) => {
     return res;
   }, [finalizeProviderSignIn, enforceSignInInterstitial]);
 
-  const registerWithEmail = useCallback(async (email, password, nickname = '', adminMessage = '', initialSettings = {}) => {
+  const registerWithEmail = useCallback(async (rawEmail, password, nickname = '', adminMessage = '', initialSettings = {}) => {
+    // Emails are case-insensitive here: the server stores them lowercased,
+    // so every lookup must lowercase too (owner, 2026-12-29).
+    const email = rawEmail.trim().toLowerCase();
     const res = await sendApi('/api/aerun/auth/register', {
       method: 'POST',
       body: {
@@ -1113,8 +1116,8 @@ export const AuthProvider = ({ children }) => {
     return { ...authData, mailSent: res?.mail_sent === true, mailError: res?.mail_error || '' };
   }, [syncUserFromAuthStore]);
 
-  const loginWithEmail = useCallback(async (email, password) => {
-    const authData = await pb.collection('users').authWithPassword(email, password);
+  const loginWithEmail = useCallback(async (rawEmail, password) => {
+    const authData = await pb.collection('users').authWithPassword(rawEmail.trim().toLowerCase(), password);
     // Clean up any previous guest presence when a new user logs in
     const guestId = localStorage.getItem(makeStorageKey('guest_id', 'guest'));
     if (guestId) {
@@ -1133,7 +1136,7 @@ export const AuthProvider = ({ children }) => {
   }, [syncUserFromAuthStore, enforceSignInInterstitial]);
 
   const resetPassword = useCallback(async (email) => {
-    return await pb.collection('users').requestPasswordReset(email);
+    return await pb.collection('users').requestPasswordReset(email.trim().toLowerCase());
   }, []);
 
   // Sends (or re-sends) the verification mail through the honest server command

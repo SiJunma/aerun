@@ -158,6 +158,7 @@ func Run(cfg config.Config, logger *slog.Logger) error {
 		}
 		registerAuthMailHooks(se.App)
 		registerEmailChangeConfirmHook(se.App)
+		registerVerificationConfirmHook(se.App)
 		registerRoutes(se, cfg)
 		// Records every completed identity-provider sign-in, so the chief-admin
 		// handover can accept "sign in with Google again" as proof of identity

@@ -179,7 +179,7 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
   const handleEmailRegister = async (e) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) return;
-    if (password.length < 6) {
+    if (password.length < 8) {
       setAuthError(t('auth.password_too_weak'));
       return;
     }
@@ -205,6 +205,8 @@ const RegisterForm = ({ onSuccess, registerAs = 'page' }) => {
       const lowered = msg.toLowerCase();
       if (lowered.includes('nickname is already taken') || lowered.includes('this nickname is already taken')) {
         returnToStepOneWithNicknameError(t('auth.error_nickname_taken_at_registration'));
+      } else if (lowered.includes('password must be at least')) {
+        setAuthError(t('auth.password_too_weak'));
       } else if (msg.includes('email') || error?.code === 'validation_not_unique') {
         setAuthError(t('auth.email_already_in_use'));
       } else if (msg.includes('nickname')) {
