@@ -289,16 +289,11 @@
 
 /* The headline sentence (WHO → WHAT → WHERE) at the body's own text size
  * and weight — 14px regular, no caps, no tracking: it is a sentence, not
- * a label. Its children are laid out as a flex row so the sender identity
- * never rides up and down with the line box: the sender stays pinned to
- * the first line, the action wraps after it, the topic tail follows. */
+ * a label, so it flows as ordinary inline text and wraps by words. A flex
+ * row here made each phrase an indivisible block that broke the sentence
+ * into columns, worst with a large themed avatar. */
 .notification-item__summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: flex-start;
-  column-gap: 0.35rem;
-  row-gap: 0.15rem;
+  display: block;
   min-width: 0;
   font-size: 14px;
   font-weight: 400;
@@ -390,23 +385,15 @@
 }
 
 /* Who caused it: the shared author identity atom (author-meta.css —
- * avatar 20px + nickname, one indivisible flex block that wraps inside
- * itself but never splits) leading the headline. It is pinned to the
- * first line (align-self: flex-start) inside the flex headline of
- * .notification-item__summary, so no matter how many lines the sentence
- * wraps to, the sender never rides up or down with the line box — the
- * action and the topic tail flow after it. It also caps its own width:
- * the nickname wraps inside, the action drops to the next line whole.
- * Only the page deltas live here. */
+ * avatar + nickname, one indivisible unit) leading the headline as an
+ * inline-flex box inside the sentence flow, vertically centred on the
+ * text line. Only the page deltas live here. */
 .notification-item__sender {
-  /* The shared identity block grows (flex: 1 1 auto in author-meta.css)
-     because on the forum it owns its meta row. Inside the flex headline
-     that growth would stretch the sender across the whole line and crush
-     the action into a narrow right-hand column at tablet widths — so
-     here it only takes its content width and shrinks when it must. */
-  flex: 0 1 auto;
+  display: inline-flex;
   flex-wrap: nowrap;
-  align-self: flex-start;
+  align-items: center;
+  vertical-align: middle;
+  margin-right: 0.35rem;
   max-width: 100%;
   font-size: 14px;
   line-height: 1.45;

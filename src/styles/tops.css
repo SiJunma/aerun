@@ -29,6 +29,14 @@
   flex-direction: column;
 }
 
+/* The body owns the column so the "your place" footer pins to the card
+   bottom in a short list, matching the tallest card in the row. */
+.tops-card .ui-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
 .tops-card__title {
   margin-bottom: 0.25rem;
 }
@@ -45,7 +53,9 @@
 
 .tops-list {
   list-style: none;
-  margin: 0;
+  /* Minimum breathing room above the footer divider, even when the
+     list fills the card and margin-top: auto has nothing to give. */
+  margin: 0 0 0.75rem;
   padding: 0;
   display: flex;
   flex-direction: column;
