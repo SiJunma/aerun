@@ -1457,13 +1457,6 @@
   margin-right: 0.4rem;
 }
 
-.ui-mobile-toggle-current {
-  color: var(--secondary-color);
-  font-size: 0.875rem;
-  margin-left: auto;
-  font-weight: 500;
-}
-
 /* ── Desktop sticky sidebar (>= 992px) ───────────────────────────────────── */
 
 .ui-sidebar {

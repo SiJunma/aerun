@@ -78,9 +78,6 @@ const ProfileDashboardLayout = ({
             <Menu size={18} className="ui-mobile-toggle-icon" />
             <span>{t('profile.nav.dashboardTitle')}</span>
           </button>
-          <span className="ui-mobile-toggle-current">
-            {activeItem ? t(activeItem.title) : ''}
-          </span>
         </div>
 
         <div className="ui-dashboard-body">

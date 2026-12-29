@@ -517,7 +517,7 @@ body {
    --breadcrumb-gap: 0.25rem;
    --breadcrumb-color: var(--link-color);
    --breadcrumb-active-color: var(--text-color);
-   --breadcrumb-font-size: 1rem;
+   --breadcrumb-font-size: 14px;
 
    /* ── Management Toolbar (CategoryPage manage mode) ─────────── */
    --management-toolbar-bg: rgba(30, 41, 59, 0.9);

@@ -37,7 +37,6 @@ import {
   collectVisibleTabPaths,
   collectVisibleSubTabs,
   resolveLegacyEconomyTab,
-  findNavItem,
 } from '../config/adminNavigation';
 import { useAuth } from '../contexts/AuthProvider';
 import { useDesign } from '../contexts/DesignProvider';
@@ -333,10 +332,6 @@ const AdminPage = () => {
       { replace: true }
     );
   }, [navigateAdminParams, activeTab, activeSubTab, searchParams]);
-  // The section's own label, read from the navigation config: the mobile
-  // toggle bar names the open section, and the gamification paths
-  // (gamification-economy, …) have no `admin.tabs.<path>` key.
-  const activeTabLabel = t(findNavItem(visibleNavGroups, activeTab)?.title);
   // Same count and transport as the navbar. Queue actions also update it locally.
   const [premoderationCount, setPremoderationCount] = useState(0);
   useEffect(() => {
@@ -3523,9 +3518,6 @@ const AdminPage = () => {
             <Menu size={18} className="ui-mobile-toggle-icon" />
             <span>{t('admin.dashboard')}</span>
           </button>
-          <span className="ui-mobile-toggle-current">
-            {activeTabLabel}
-          </span>
         </div>
 
         <div className="ui-dashboard-body">
