@@ -103,6 +103,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [unreadBelowCount, setUnreadBelowCount] = useState(0);
   const [deleteConfirmConvId, setDeleteConfirmConvId] = useState(null);
+  const [deleteConfirmMsg, setDeleteConfirmMsg] = useState(null);
 
   const messagesEndRef = useRef(null);
   const editorRef = useRef(null);
@@ -762,7 +763,12 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
     }
   };
 
-  const handleDeleteDm = async (msg) => {
+  const handleAskDeleteDm = (msg) => setDeleteConfirmMsg(msg);
+
+  const handleDeleteDm = async () => {
+    const msg = deleteConfirmMsg;
+    setDeleteConfirmMsg(null);
+    if (!msg) return;
     try {
       const tombstone = await deleteDmMessage(msg.id);
       handleCancelDmEdit();
@@ -1108,7 +1114,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
         onStartEdit={handleStartDmEdit}
         onCancelEdit={handleCancelDmEdit}
         onSaveEdit={handleSaveDmEdit}
-        onDeleteMessage={handleDeleteDm}
+        onDeleteMessage={handleAskDeleteDm}
         editTextareaRef={dmEditTextareaRef}
         onAdjustEditHeight={adjustDmEditTextareaHeight}
         composer={(
@@ -1200,6 +1206,17 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
       confirmText={isDraftId(deleteConfirmConvId)
         ? t('common.delete')
         : t('dm.remove_for_me')}
+      cancelText={t('dm.cancel')}
+      variant="danger"
+    />
+
+    <ConfirmModal
+      show={!!deleteConfirmMsg}
+      onHide={() => setDeleteConfirmMsg(null)}
+      onConfirm={handleDeleteDm}
+      title={t('dm.delete_message_title')}
+      message={t('dm.delete_message_confirm')}
+      confirmText={t('common.delete')}
       cancelText={t('dm.cancel')}
       variant="danger"
     />
