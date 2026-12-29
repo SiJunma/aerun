@@ -23,7 +23,8 @@ import TopicRow from '../components/common/TopicRow';
 import CategoryHeaderSkeleton from '../components/common/CategoryHeaderSkeleton';
 import ErrorCard from '../components/common/ErrorCard';
 import HiddenFilterBanner from '../components/common/HiddenFilterBanner';
-import { resolveField, sanitizeHtml } from '../utils/text';
+import { resolveField } from '../utils/text';
+import HtmlContent from '../components/common/HtmlContent';
 import { useToast } from '../contexts/ToastProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
 
@@ -188,9 +189,9 @@ const CategoryPage = () => {
             <div className="category-header-heading">
               <h1 className="category-header-title">{resolveField(category.title, lang)}</h1>
               {resolveField(category.description, lang) && (
-                <div
+                <HtmlContent
                   className="category-header-description"
-                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(resolveField(category.description, lang), { forbidStyle: true }) }}
+                  html={resolveField(category.description, lang)}
                 />
               )}
             </div>

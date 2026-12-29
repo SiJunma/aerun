@@ -8,7 +8,8 @@ import ForumStats from '../components/layout/ForumStats';
 import Skeleton from '../components/common/Skeleton';
 import ErrorCard from '../components/common/ErrorCard';
 import ForumEmptyState from '../components/common/ForumEmptyState';
-import { resolveField, sanitizeHtml } from '../utils/text';
+import { resolveField } from '../utils/text';
+import HtmlContent from '../components/common/HtmlContent';
 import { toMillis, unreadFloor } from '../utils/dates';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { subscribeToForumMutations } from '../api/cross-tab';
@@ -127,9 +128,9 @@ const MainPage = () => {
             </Link>
           </h3>
           {cat.description && (
-            <div
+            <HtmlContent
               className="forum-description cat-desc"
-              dangerouslySetInnerHTML={{ __html: sanitizeHtml(resolveField(cat.description, lang), { forbidStyle: true }) }}
+              html={resolveField(cat.description, lang)}
             />
           )}
           {/* Mobile Stats Line */}
