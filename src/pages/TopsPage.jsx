@@ -241,7 +241,7 @@ const TopsPage = () => {
                       <ol className="tops-list">
                         {(block.entries || []).map((entry) => (
                           <li key={entry.user_id} className="tops-row">
-                            <span className="tops-row__rank">{entry.rank}</span>
+                            <span className={`tops-row__rank${entry.rank <= 3 ? ` tops-row__rank--${entry.rank}` : ''}`}>{entry.rank}</span>
                             {avatar(entry)}
                             <Link to={`/profile/${entry.user_id}`} className="tops-row__name">
                               {entry.nickname}

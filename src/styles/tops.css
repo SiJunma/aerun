@@ -64,10 +64,37 @@
 }
 
 .tops-row__rank {
-  flex: 0 0 1.75rem;
-  text-align: right;
-  font-weight: 600;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 700;
   color: var(--secondary-color);
+  background: color-mix(in srgb, var(--secondary-color) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--secondary-color) 30%, transparent);
+}
+
+/* Medal places: gold, silver, bronze. */
+.tops-row__rank--1 {
+  color: #3a2a00;
+  background: linear-gradient(145deg, #ffe9a8, #e8b93e);
+  border-color: #c99a2e;
+}
+
+.tops-row__rank--2 {
+  color: #2b3138;
+  background: linear-gradient(145deg, #f2f4f6, #b9c2cc);
+  border-color: #98a4b0;
+}
+
+.tops-row__rank--3 {
+  color: #3a1f08;
+  background: linear-gradient(145deg, #f3c39a, #c97e42);
+  border-color: #a86632;
 }
 
 .tops-row__avatar {
