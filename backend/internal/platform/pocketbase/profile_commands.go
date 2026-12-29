@@ -96,6 +96,11 @@ type profileForm struct {
 	// The Firestore rules allowed exactly this one key on a user's own record
 	// (PROJECT_CONTEXT.md, users.allow update), which is why it exists.
 	LastSelectedCharacterID *string `json:"last_selected_character_id"`
+	// Signature lives in users.settings, not a column. It travels here
+	// because the settings command serves only the owner: a staffer
+	// editing another member's signature had no save path at all, and
+	// the form silently rolled the edit back (2026-12-28).
+	Signature *string `json:"signature"`
 }
 
 // profileFieldNames is the ALLOWLIST. Fields are applied by iterating this list
@@ -177,6 +182,14 @@ func applyProfile(app core.App, record *core.Record, form profileForm) error {
 		if err := applyImageURL(record, *form.HeroURL, heroURLFieldName, heroFieldName, "hero_url"); err != nil {
 			return err
 		}
+	}
+	if form.Signature != nil {
+		settings, err := decodeSettings(record)
+		if err != nil || settings == nil {
+			settings = map[string]any{}
+		}
+		settings["signature"] = strings.TrimSpace(*form.Signature)
+		record.Set("settings", settings)
 	}
 	return nil
 }
@@ -321,10 +334,6 @@ func updateUserProfileHandler(e *core.RequestEvent) error {
 	// Default holder: admins only. Moderators have never held
 	// edit_others_avatars, _statuses or _signatures either, so this keeps the
 	// family consistent; a custom role can be granted the key per member.
-	if !auth.Has(acc.Permissions, auth.PermEditOthersProfile) {
-		return forbiddenError("you are not allowed to edit other members' profiles")
-	}
-
 	raw, err := readBodyLimited(e, profileBodyBytes)
 	if err != nil {
 		return err
@@ -334,6 +343,15 @@ func updateUserProfileHandler(e *core.RequestEvent) error {
 		return err
 	}
 
+	// A signature-only save needs only the signature key; any other
+	// field in the body brings back the profile key.
+	signatureOnly := form.Signature != nil && form.StatusLine == nil && form.Bio == nil &&
+		form.Location == nil && form.Birthday == nil && form.Occupation == nil &&
+		form.Interests == nil && form.Contacts == nil && form.AvatarURL == nil && form.HeroURL == nil
+	if !signatureOnly && !auth.Has(acc.Permissions, auth.PermEditOthersProfile) {
+		return forbiddenError("you are not allowed to edit other members' profiles")
+	}
+
 	// An avatar or hero URL is a PICTURE write, not a biographical one: the
 	// staff upload endpoints gate the same changes on `edit_others_avatars`,
 	// so this path must too — otherwise a staffer holding only
@@ -341,6 +359,9 @@ func updateUserProfileHandler(e *core.RequestEvent) error {
 	// field the upload would refuse them.
 	if (form.AvatarURL != nil || form.HeroURL != nil) && !auth.Has(acc.Permissions, auth.PermEditOthersAvatars) {
 		return forbiddenError("you are not allowed to change other members' avatars")
+	}
+	if form.Signature != nil && !auth.Has(acc.Permissions, auth.PermEditOthersSignatures) {
+		return forbiddenError("you are not allowed to change other members' signatures")
 	}
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {

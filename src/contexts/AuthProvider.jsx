@@ -1514,6 +1514,13 @@ export const AuthProvider = ({ children }) => {
 
     if (newData.settings && isOwn) {
       savedSettings = await updateSettings(newData.settings);
+    } else if (newData.settings?.signature !== undefined && !isOwn) {
+      // The settings command serves only the owner, so a foreign
+      // signature edit travels through the profile command instead.
+      await sendApi(`/api/aerun/users/${finalUid}/profile`, {
+        method: 'PATCH',
+        body: { signature: newData.settings.signature },
+      });
     }
 
     // Only AFTER the server confirmed, so a rejected save cannot leave the UI
