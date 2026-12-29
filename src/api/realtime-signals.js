@@ -57,8 +57,8 @@ const CONNECTION_POLL_MS = 5000;
  * PocketBase v0.40.4 has no SSE keepalive: an idle forum emits nothing, and
  * Cloudflare's edge idle-closes a stream that carries no bytes for ~100s.
  * Every idle open page would otherwise reconnect every few minutes — the
- * client sees one drop and then a reconnect storm. The server now publishes
- * a keepalive signal every 25s (see realtimeKeepaliveInterval in
+ * client sees one drop and then a reconnect storm. The server sends each connection
+ * a private keepalive frame every 25s (see realtimeKeepaliveInterval in
  * realtime_signals.go), which resets PocketBase's idle timer AND the edge's.
  * The client must NEVER treat keepalive as forum content, but it DOES prove
  * the stream is carrying bytes. If we see no keepalive AND no real signal
@@ -253,6 +253,10 @@ const ensureHub = (force = false) => {
       // forwarded as nudges.
       hubLastBytesAt = Date.now();
       if (record?.topic === 'presence.heartbeat-keepalive') return;
+      // Ignore private frames for a previous identity during account changes.
+      // PocketBase enforces audience access independently on the server.
+      const audience = record.audience_id;
+      if (audience && audience !== '*' && audience !== pb.authStore.record?.id) return;
       // The id is a nudge target, not a permission: the client still has to ask
       // `/api/aerun` for anything real, and that request is what enforces access.
       hubMembers.forEach((member) => {

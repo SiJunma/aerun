@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestDMListingCarriesParticipants pins the inbox contract.
@@ -468,6 +467,7 @@ func TestDMEditAndDeleteSignalTheOtherSide(t *testing.T) {
 	ts := newTestServer(t, app)
 	defer ts.Close()
 
+	player2 := subscribeAsSignalClient(t, app, authRecordFor(t, app, player2ID))
 	body := fmt.Sprintf(`{"recipient_ids":["%s"],"text":"original words"}`, player2ID)
 	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/dms", strings.NewReader(body))
 	req.Header.Set("Authorization", player1Token)
@@ -509,26 +509,18 @@ func TestDMEditAndDeleteSignalTheOtherSide(t *testing.T) {
 		}
 	}
 
-	player2 := subscribeAsSignalClient(t, app, authRecordFor(t, app, player2ID))
-
-	// Edit and delete live on /dm-messages/{id}, NOT under /dms/{id}/... — the
-	// message is addressed on its own, which is also why the signal is keyed by
-	// message id.
+	// Mutations address a message, but every nudge targets its conversation.
+	checkPost := func() {
+		t.Helper()
+		expectNudges(t, player2, map[string]string{realtimeSignalDMPost: created.ConversationID})
+	}
+	checkPost()
 	mutate(http.MethodPatch, "/api/aerun/dm-messages/"+msgID, `{"text":"corrected words"}`, "dm-signal-edit-op")
-
-	msg, ok := awaitSignal(t, player2, 3*time.Second)
-	if !ok {
-		t.Fatal("editing a DM did not reach the other participant in realtime")
-	}
-	if b := signalBody(t, msg); !strings.Contains(b, realtimeSignalDMPost) {
-		t.Errorf("the edit signal must be a dm.post signal: %s", b)
-	}
-
+	checkPost()
 	mutate(http.MethodDelete, "/api/aerun/dm-messages/"+msgID, "", "dm-signal-delete-op")
-
-	if _, ok := awaitSignal(t, player2, 3*time.Second); !ok {
-		t.Fatal("deleting a DM did not reach the other participant in realtime")
-	}
+	checkPost()
+	mutate(http.MethodPost, "/api/aerun/dms/"+created.ConversationID+"/messages", `{"text":"next"}`, "dm-signal-next")
+	checkPost()
 }
 
 func TestPairExcludesGroups(t *testing.T) {

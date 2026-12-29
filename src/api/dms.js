@@ -1,7 +1,7 @@
-import { sendApi } from './pocketbase';
-import { sharedPoll } from './shared-poll';
-import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signals';
-import { removeDraft, draftIdFor } from './dm-drafts';
+import { sendApi } from './pocketbase.js';
+import { sharedPoll } from './shared-poll.js';
+import { signalRefresh } from './realtime-signals.js';
+import { removeDraft, draftIdFor } from './dm-drafts.js';
 
 /**
  * Resolve the conversation with `theirUid` — WITHOUT ever creating one.
@@ -147,13 +147,9 @@ export const subscribeToDmList = (uid, callback, errorCallback) => {
     intervalMs: 10000,
     initialValue: [],
     onError: (err) => console.warn('[subscribeToDmList err]', err),
-    realtime: canReceiveSignals()
-      ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        () => onDelivered(),
-        () => onDead(),
-          onStateChange,
-      )
-      : null,
+    // The server addresses both signals to the affected member. A new
+    // conversation need not be in the current (paginated) list yet.
+    realtime: signalRefresh((kind) => kind === 'dm.post' || kind === 'dm.read'),
   });
 
   dmListPolls.set(dmListKey(uid), poll);
@@ -217,18 +213,10 @@ export const subscribeToUnreadCounts = (uid, callback) => {
     initialValue: { total: 0, conversations: {}, topics: 0, notifications: 0 },
     skipConnectReplayMs: 1000,
     // Only mutations that can change one of the three server counters.
-    realtime: canReceiveSignals()
-      ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        (kind) => {
-          if (['dm.post', 'dm.read', 'notification.new', 'notification.update',
-            'forum.category', 'topic.read'].includes(kind)) onDelivered();
-        },
-        () => onDead(),
-        // Without this a quiet DM thread abandons a perfectly healthy stream
-        // after the grace window and polls for the rest of the session.
-        onStateChange,
-      )
-      : null,
+    realtime: signalRefresh((kind) => [
+      'dm.post', 'dm.read', 'notification.new', 'notification.update',
+      'forum.category', 'topic.read',
+    ].includes(kind)),
   });
   if (uid) unreadCountsPolls.set(uid, poll);
 
@@ -310,23 +298,8 @@ export const fetchOlderDmMessages = async (conversationId, beforeSequence, batch
   }
 };
 
-/**
- * Subscribe to messages in a conversation.
- *
- * This was the LAST resource still polling on a 5-second timer, which made an
- * open thread cost twelve list reads a minute — the most expensive screen on the
- * forum to leave open, and the one whose whole purpose is showing that somebody
- * else is typing.
- *
- * It now rides the signal transport, like notifications do. `dm.post` is already
- * published on every send (dms.go, addressed to the recipient only), so the
- * thread learns there is something new and re-reads through /api/aerun.
- *
- * The topic is deliberately NOT filtered in the browser. Telling "this signal is
- * mine" from "that one is" on the client would mean trusting the payload, and the
- * payload is an id precisely because it is not to be trusted; one coalesced
- * re-read per burst is cheap, and the server decides what the member may see.
- */
+// dm.post targets a conversation on send, edit and delete. dm.read only
+// changes the reader's inbox and counters. The API still checks access.
 // The live poll behind each open conversation, so a change made IN this thread
 // can force one immediate read instead of waiting for a background tick.
 //
@@ -383,15 +356,7 @@ export const subscribeToDmMessages = (conversationId, limitCount, callback, erro
     intervalMs: 30000,
     initialValue: { items: [], hasMore: false },
     onError: (err) => console.error('[subscribeToDmMessages err]', err),
-    realtime: canReceiveSignals()
-      ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        () => onDelivered(),
-        () => onDead(),
-        // Without this an open conversation nobody is typing in gives up on
-        // realtime after ten seconds of silence — the reported failure.
-        onStateChange,
-      )
-      : null,
+    realtime: signalRefresh((kind, id) => kind === 'dm.post' && id === conversationId),
   });
 
   dmMessagePolls.set(conversationId, poll);
@@ -446,11 +411,8 @@ export const sendDmMessage = async (conversationId, _senderUid, text, _recipient
 // nothing more. Shared, like every other read here, so the header and the lock
 // cost ONE request between them instead of one each.
 //
-// It is a shared resource but NOT a realtime one, and the interval is long: a
-// nickname changes when somebody renames themselves, not on a 10-second clock,
-// and a conversation left open all evening must not cost a request every ten
-// seconds to re-read four fields. It re-reads when a DM signal arrives, because
-// a signal is proof something about this account moved.
+// No peer-specific event covers nickname, avatar, status and deletion.
+// Keep the two-minute refresh even when the message stream is healthy.
 export const subscribeToPeerCard = (uid, callback, errorCallback) => {
   if (!uid) {
     callback(null);
@@ -487,15 +449,6 @@ export const subscribeToPeerCard = (uid, callback, errorCallback) => {
     onError: (err) => {
       console.warn('[subscribeToPeerCard err]', err);
     },
-    realtime: canReceiveSignals()
-      ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-          () => onDelivered(),
-          () => onDead(),
-          // Without this the peer card keeps the old "first event proves the
-          // stream" rule, and an idle conversation abandons a healthy stream.
-          onStateChange,
-        )
-      : null,
   });
 
   return poll.subscribe((card, err) => {
@@ -550,11 +503,7 @@ export const deleteDmMessage = async (messageId) => {
 /**
  * Reset unread count for current user in conversation.
  *
- * The server row moves on POST, but nobody re-reads it: the unread-counts
- * poll has no timer while realtime is connected (shared-poll stops it), and
- * the server publishes no signal for a read — so without an explicit refresh
- * the navbar/tab badge keeps the last POLLED value. Same staleness the topic
- * reads already fix via refreshUnreadCounts in AuthProvider.
+ * Refresh immediately here. The reader's other sessions receive dm.read.
  *
  * Best effort: a missed refresh only delays the badge to the next tick, never
  * fails the read itself. `uid` scopes the shared resource per account, like

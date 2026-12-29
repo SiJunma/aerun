@@ -35,61 +35,63 @@ import (
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
 
-// TestRealtimeKeepaliveReachesAuthenticatedClient proves the complete
-// server-side path the browser relies on: an authenticated client whose
-// subscription is registered on the broker receives the exact keepalive
-// record, not merely a row that happens to exist in realtime_signals.
-// The client is registered manually because the test helper copies the
-// broker registration without driving a real EventSource transport;
-// the important part is that publishKeepalive's audience="*" row passes
-// realtimeBroadcastRecord's rule check for this authenticated client.
-func TestRealtimeKeepaliveReachesAuthenticatedClient(t *testing.T) {
+func nextSSEFrame(t *testing.T, scanner *bufio.Scanner) (string, map[string]any) {
+	t.Helper()
+	var name string
+	for scanner.Scan() {
+		line := scanner.Text()
+		if value, ok := strings.CutPrefix(line, "event:"); ok {
+			name = strings.TrimSpace(value)
+		}
+		if value, ok := strings.CutPrefix(line, "data:"); ok {
+			var data map[string]any
+			if err := json.Unmarshal([]byte(value), &data); err != nil {
+				t.Fatal(err)
+			}
+			return name, data
+		}
+	}
+	t.Fatalf("stream ended: %v", scanner.Err())
+	return "", nil
+}
+
+func TestRealtimeKeepaliveIsLocal(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
-
-	tokens := seedIdentityFixtures(t, app)
-	_ = tokens
+	seedIdentityFixtures(t, app)
+	if realtimeKeepaliveInterval >= 90*time.Second || realtimeKeepaliveInterval >= realtimeIdleTimeout {
+		t.Fatal("heartbeat must precede both the client watchdog and the server idle timeout")
+	}
+	registerRealtimeKeepalive(app, 100*time.Millisecond)
 	ts := newTestServer(t, app)
 	defer ts.Close()
 
-	client := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
-	if err := publishKeepalive(app); err != nil {
-		t.Fatalf("publishKeepalive: %v", err)
+	// A third subscriber on the same broker has no ticker of its own.
+	observer := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
+	client := http.Client{Timeout: 5 * time.Second}
+	var streams []*bufio.Scanner
+	for range 2 {
+		res, err := client.Get(ts.URL + "/api/realtime")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		scanner := bufio.NewScanner(res.Body)
+		if name, _ := nextSSEFrame(t, scanner); name != "PB_CONNECT" {
+			t.Fatalf("handshake: %s", name)
+		}
+		streams = append(streams, scanner)
 	}
-
-	msg, ok := awaitSignal(t, client, 3*time.Second)
-	if !ok {
-		t.Fatal("keepalive was not delivered to an authenticated realtime client")
+	for _, scanner := range streams {
+		name, frame := nextSSEFrame(t, scanner)
+		want := map[string]any{"record": map[string]any{"topic": "presence.heartbeat-keepalive"}}
+		if name != "realtime_signals/*" || !reflect.DeepEqual(frame, want) {
+			t.Fatalf("unexpected heartbeat: %s %v", name, frame)
+		}
 	}
-	if body := signalBody(t, msg); strings.Contains(body, realtimeKeepaliveTopic) == false {
-		t.Fatalf("delivered keepalive does not name the keepalive topic: %s", body)
-	}
-}
-
-// TestRealtimeKeepaliveIdleTimeoutRaises verifies the SSE keepalive hook
-// raises the PocketBase idle timeout from its 5-minute default to a value
-// that does not race with Cloudflare's ~100s edge idle-close. Without this,
-// an idle forum closes every stream every 5 minutes by design — the root
-// cause of the client's reconnect storm. The companion frontend guard
-// (30s silence → park) is covered in scripts/test-realtime-hub.mjs.
-func TestRealtimeKeepaliveIdleTimeoutRaises(t *testing.T) {
-	app := newAerunTestApp(t)
-	defer app.Cleanup()
-
-	// Register the real hook, as run.go does.
-	registerRealtimeKeepalive(app)
-
-	// Simulate a connect request event: the hook must raise IdleTimeout
-	// before PocketBase's realtimeConnect reads it.
-	// We assert on the exported hook's behaviour via the event struct.
-	// Because the event is created by PocketBase's own handler, we
-	// validate the constant directly — a drift in realtimeIdleTimeout
-	// below 2 minutes reintroduces the storm and fails this test.
-	if realtimeIdleTimeout < 10*time.Minute {
-		t.Fatalf("realtimeIdleTimeout must be >= 10m to outlive Cloudflare idle-close, got %s", realtimeIdleTimeout)
-	}
-	if realtimeKeepaliveInterval >= 100*time.Second {
-		t.Fatalf("realtimeKeepaliveInterval must be < 100s (CF idle), got %s", realtimeKeepaliveInterval)
+	expectSilent(t, observer)
+	if n, err := app.CountRecords(realtimeSignalsCollection, dbx.HashExp{"topic": "presence.heartbeat-keepalive"}); err != nil || n != 0 {
+		t.Fatalf("keepalive rows = %d, err = %v", n, err)
 	}
 }
 
@@ -825,25 +827,7 @@ func TestRealtimeTopicSSE(t *testing.T) {
 		t.Fatalf("SSE connect: %d", res.StatusCode)
 	}
 	scanner := bufio.NewScanner(res.Body)
-	next := func() (string, map[string]any) {
-		t.Helper()
-		var name string
-		for scanner.Scan() {
-			line := scanner.Text()
-			if value, ok := strings.CutPrefix(line, "event:"); ok {
-				name = strings.TrimSpace(value)
-			}
-			if value, ok := strings.CutPrefix(line, "data:"); ok {
-				var data map[string]any
-				if err := json.Unmarshal([]byte(value), &data); err != nil {
-					t.Fatal(err)
-				}
-				return name, data
-			}
-		}
-		t.Fatalf("stream ended: %v", scanner.Err())
-		return "", nil
-	}
+	next := func() (string, map[string]any) { return nextSSEFrame(t, scanner) }
 	name, hello := next()
 	if name != "PB_CONNECT" || hello["clientId"] == nil {
 		t.Fatalf("handshake: %s %v", name, hello)

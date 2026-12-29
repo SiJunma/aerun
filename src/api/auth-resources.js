@@ -4,14 +4,14 @@
 // `settings` server-side, where the collection read could not. Re-adding the
 // import is how that regression comes back, so its absence is asserted by
 // scripts/check-forum-read-contract.mjs.
-import { sendApi, pbUrl } from './pocketbase';
+import { sendApi, pbUrl } from './pocketbase.js';
 // normalizeTopic is imported, not re-implemented: the topic lists here must
 // render the same rows as the category page, and a second copy of this mapping
 // is exactly how the two drifted apart in the first place.
-import { normalizeTopic } from './forum';
-import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars';
-import { sharedPoll } from './shared-poll';
-import { categoryRefresh, signalRefresh } from './realtime-signals';
+import { normalizeTopic } from './forum.js';
+import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars.js';
+import { sharedPoll } from './shared-poll.js';
+import { categoryRefresh, signalRefresh } from './realtime-signals.js';
 
 // ── User profile normalisation ──────────────────────────────────────────────
 
@@ -626,12 +626,8 @@ export const subscribeToUser = (uid, callback, errorCallback) => {
 // previous one — permissions change on exactly those transitions, and with them the
 // whole UI.
 //
-// It is polled rather than subscribed because /me is a projection: it changes when
-// the role registry or the account's status changes, which is a moderator's action
-// in another session, not a row write this tab can observe.
-// It is polled rather than subscribed because /me is a projection: it changes when
-// the role registry or the account's status changes, which is a moderator's action
-// in another session, not a row write this tab can observe.
+// Members need a periodic refresh for role/status changes in other sessions.
+// Guests read once on subscription. AuthProvider rebinds on every uid change.
 //
 // The poll carries the whole /me answer the client needs — the effective
 // permission set AND the stored role beside it — so a consumer of either
@@ -652,9 +648,7 @@ export const subscribeToEffectivePermissions = (uid, callback) => {
         has_assigned_designs: me?.has_assigned_designs === true,
       };
     },
-    // Slow on purpose: this is a moderator's action in another browser, and a
-    // 30s stale window is invisible next to a 20s presence poll.
-    intervalMs: 30000,
+    intervalMs: uid ? 30000 : 0,
     // null is NOT the same as "no permissions", and the two must not look
     // alike: it is the honest "we have not asked yet" value. Consumers keep
     // their previous value until the first answer lands; hasPermission then

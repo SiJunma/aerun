@@ -287,7 +287,7 @@ func editDMMessageHandler(e *core.RequestEvent) error {
 
 		// The other side is holding this message on screen. Without the nudge
 		// it keeps showing the words that were just corrected.
-		publishDMSignalToPeers(txApp, msg.GetString("conversation_id"), msg.Id, e.Auth.Id)
+		publishDMSignalToPeers(txApp, msg.GetString("conversation_id"), e.Auth.Id)
 
 		return http.StatusOK, map[string]any{
 			"message":    dmMessagePayload(msg),
@@ -367,7 +367,7 @@ func deleteDMMessageHandler(e *core.RequestEvent) error {
 
 		// A delete is more visible than an edit: the reader is left holding text
 		// that no longer exists anywhere. They must not keep it until a poll.
-		publishDMSignalToPeers(txApp, msg.GetString("conversation_id"), msg.Id, e.Auth.Id)
+		publishDMSignalToPeers(txApp, msg.GetString("conversation_id"), e.Auth.Id)
 
 		// The tombstone is returned for the same reason the edit returns its
 		// row: the sender is deliberately NOT signalled about their own
@@ -396,7 +396,7 @@ func deleteDMMessageHandler(e *core.RequestEvent) error {
 //
 // Addressed per member rather than to the conversation, because a conversation
 // id is not something a non-member may learn from the stream.
-func publishDMSignalToPeers(txApp core.App, conversationID, messageID, excludeUserID string) {
+func publishDMSignalToPeers(txApp core.App, conversationID, excludeUserID string) {
 	type memberRow struct {
 		UID string `db:"user_id"`
 	}
@@ -413,7 +413,7 @@ func publishDMSignalToPeers(txApp core.App, conversationID, messageID, excludeUs
 		return
 	}
 	for _, m := range members {
-		publishSignal(txApp, realtimeSignalDMPost, messageID, m.UID)
+		publishSignal(txApp, realtimeSignalDMPost, conversationID, m.UID)
 	}
 }
 
@@ -781,7 +781,7 @@ func createDMHandler(e *core.RequestEvent) error {
 			// Addressed to each recipient individually rather than to the
 			// conversation: a conversation id is not something a non-member may
 			// learn from the stream.
-			publishSignal(txApp, realtimeSignalDMPost, msg.Id, rUser.Id)
+			publishSignal(txApp, realtimeSignalDMPost, conv.Id, rUser.Id)
 
 			// Email, first-unread only, offline only (Firebase parity).
 			maybeEnqueueDMEmail(txApp, conv.Id, rUser, senderNick, cleanText)
@@ -990,7 +990,7 @@ func appendMessageToConversation(
 	// something a non-member may learn from the stream.
 	for _, m := range otherMembers {
 		rID := m.GetString("user_id")
-		publishSignal(txApp, realtimeSignalDMPost, msg.Id, rID)
+		publishSignal(txApp, realtimeSignalDMPost, conv.Id, rID)
 		if u, uErr := txApp.FindRecordById(usersCollectionName, rID); uErr == nil && u != nil {
 			maybeEnqueueDMEmail(txApp, conv.Id, u, senderNick, cleanText)
 			_ = maybeEnqueuePushNotification(txApp, rID, "push:dm", "push:dm:"+msg.Id+":"+rID, PushContent{

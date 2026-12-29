@@ -19,9 +19,7 @@ import (
 // and a conversation id is not something a non-reader may learn).
 //
 // The topic is dm.read, NOT dm.post: both carry a conversation id, so reusing
-// the post topic would wake the thread as if a message had arrived. Every DM
-// resource re-reads on any signal anyway; only topic-stats filters DM topics
-// out (forum.js guards both).
+// the post topic would wake the thread as if a message had arrived.
 func TestDMReadSignalWakesOnlyTheReader(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()

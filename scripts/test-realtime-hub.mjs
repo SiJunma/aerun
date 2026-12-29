@@ -35,6 +35,7 @@ const apiCalls = [];
 let apiResponse;
 const makePbStub = () => ({
   authStore: {
+    get record() { return stubToken ? { id: 'me' } : null; },
     get token() { return stubToken; },
     onChange: (cb) => {
       authChangeCallbacks.push(cb);
@@ -68,7 +69,7 @@ const makePbStub = () => ({
   })
 });
 
-mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), sendApi: async (url) => {
+mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), pbUrl: '', sendApi: async (url) => {
   apiCalls.push(url);
   if (apiResponse) return apiResponse(url);
   return { items: [], topic_id: 't1' };
@@ -78,6 +79,9 @@ mock.module('../src/utils/telemetrySession.js', { namedExports: { getOrCreateSes
 const { createForumStateReader } = await import('../src/api/categories.js');
 const { subscribeToForumStateUpdates, subscribeToTopicStats, subscribeToTopicPageUpdates, subscribeToTopics } = await import('../src/api/forum.js');
 const { subscribeToRealtimeSignals, canReceiveSignals } = await import('../src/api/realtime-signals.js');
+
+const { subscribeToDmList, subscribeToDmMessages, subscribeToUnreadCounts, subscribeToPeerCard } = await import('../src/api/dms.js');
+const { subscribeToEffectivePermissions } = await import('../src/api/auth-resources.js');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const reset = () => {
@@ -448,5 +452,108 @@ it('refreshes the home last-post row within one coalescing window even with stal
   } finally {
     off();
     apiResponse = null;
+  }
+});
+
+it('private keepalives keep the idle stream live without any fallback reads', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  const off = subscribeToDmList('me', () => {});
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    await tick(1000);
+    const initial = apiCalls.length;
+    assert.ok(initial > 0);
+    for (let i = 0; i < 8; i++) {
+      await tick(25000);
+      eventCallbacks[0]({ record: { topic: 'presence.heartbeat-keepalive' } });
+    }
+    assert.equal(subscribeCalls, 1);
+    assert.equal(unsubscribeCalls, 0);
+    assert.equal(apiCalls.length, initial);
+    // Positive control: a silent socket still trips the watchdog.
+    await tick(100000);
+    await tick(10000);
+    assert.ok(apiCalls.length > initial);
+  } finally {
+    off();
+  }
+});
+
+it('filters DMs by recipient, conversation and mutation, polling only the peer card', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  const stops = [
+    subscribeToDmList('me', () => {}),
+    subscribeToUnreadCounts('me', () => {}),
+    subscribeToDmMessages('current', 15, () => {}),
+    subscribeToPeerCard('peer', () => {}),
+  ];
+  const list = '/api/aerun/dms';
+  const counts = '/api/aerun/me/unread-counts';
+  const messages = list + '/current/messages?limit=15';
+  const card = '/api/aerun/peers/peer';
+  const emit = (topic, entity_id, audience_id = 'me') =>
+    eventCallbacks[0]({ action: 'create', record: { topic, entity_id, audience_id } });
+  const expectReads = async (...expected) => {
+    await tick(500);
+    assert.deepEqual(apiCalls.splice(0).sort(), expected.sort());
+  };
+  try {
+    await settle();
+    await tick(1000);
+    for (const url of [list, counts, messages, card]) assert.ok(apiCalls.includes(url));
+    apiCalls.length = 0;
+    emit('presence.update', 'peer', '*');
+    emit('dm.post', 'current', 'other');
+    emit('dm.read', 'current', 'other');
+    await expectReads();
+    emit('dm.post', 'another');
+    await expectReads(list, counts);
+    emit('dm.read', 'current');
+    await expectReads(list, counts);
+    emit('dm.post', 'current');
+    await expectReads(list, counts, messages);
+    emit('notification.new', 'current');
+    await expectReads(counts);
+    await tick(60000);
+    emit('presence.heartbeat-keepalive');
+    await tick(60000);
+    assert.deepEqual(apiCalls, [card]);
+  } finally {
+    stops.forEach((stop) => stop());
+  }
+});
+
+it('reads /me once for guests and every 30s for members across login and logout', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  let stop;
+  const switchUser = async (uid) => {
+    stop?.();
+    stubToken = uid ? 'member' : '';
+    stop = subscribeToEffectivePermissions(uid, () => {});
+    await settle();
+    assert.deepEqual(apiCalls.splice(0), ['/api/aerun/me']);
+  };
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await switchUser(null);
+    await tick(180000);
+    assert.deepEqual(apiCalls, []);
+    await switchUser('me');
+    for (let i = 0; i < 2; i++) {
+      await tick(29999);
+      assert.deepEqual(apiCalls, []);
+      await tick(1);
+      assert.deepEqual(apiCalls.splice(0), ['/api/aerun/me']);
+    }
+    await switchUser(null);
+    await tick(180000);
+    assert.deepEqual(apiCalls, []);
+  } finally {
+    stop?.();
   }
 });
