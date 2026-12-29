@@ -178,7 +178,7 @@ const ProfileAccountCard = ({
                   <span>{t('profile.signature')}</span>
                   {!canEditSignature && <Lock size={14} className="profile-lock-icon" aria-hidden="true" />}
                 </label>
-                <fieldset disabled={!canEditSignature || !isOwn} className="profile-signature-fieldset">
+                <fieldset disabled={!canEditSignature} className="profile-signature-fieldset">
                   <RichEditor
                     id="profile-signature"
                     value={accountFormData.signature}
