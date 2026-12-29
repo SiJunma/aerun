@@ -222,9 +222,6 @@ func telemetryVisitHandler(e *core.RequestEvent) error {
 		rawUA = rawUA[:512]
 	}
 	uaInfo := ParseUserAgent(rawUA)
-	// Automation-driven browsers (Selenium/Playwright/Puppeteer) send an
-	// ordinary Chrome UA, so the UA list alone cannot catch them.
-	isBot := uaInfo.IsBot || req.Webdriver
 
 	entryPath := strings.TrimSpace(req.EntryPath)
 	if entryPath == "" {
@@ -232,6 +229,17 @@ func telemetryVisitHandler(e *core.RequestEvent) error {
 	}
 	if len(entryPath) > 255 {
 		entryPath = entryPath[:255]
+	}
+
+	// Automation-driven browsers (Selenium/Playwright/Puppeteer) send an
+	// ordinary Chrome UA, so the UA list alone cannot catch them; the
+	// webdriver flag covers those. Scanners that spoof a plain Chrome UA
+	// on a real engine are caught by where they land: nobody human opens
+	// the forum on a sitemap or a WordPress path this forum does not have.
+	isBot := uaInfo.IsBot || req.Webdriver || isScannerEntryPath(entryPath)
+	if isBot && !uaInfo.IsBot {
+		uaInfo.Device = "bot"
+		uaInfo.Browser = "Bot"
 	}
 
 	referrer := strings.TrimSpace(req.Referrer)
@@ -337,4 +345,32 @@ func recordTopicVisit(app core.App, sessionID, topicID, userID, guestID string) 
 	if err := app.Save(record); err != nil {
 		app.Logger().Warn("Failed to persist topic visit", "topic_id", topicID, "error", err)
 	}
+}
+
+// isScannerEntryPath reports whether the entry path is one no human
+// visitor lands on: crawler files and other platforms' well-known
+// endpoints this forum does not serve. A guest arriving there is a
+// scanner probing blindly, whatever its User-Agent claims.
+func isScannerEntryPath(entryPath string) bool {
+	path := strings.ToLower(entryPath)
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	switch {
+	case strings.HasPrefix(path, "/sitemap") && strings.HasSuffix(path, ".xml"):
+		return true
+	case strings.HasPrefix(path, "/wp-"), strings.HasPrefix(path, "/wordpress"):
+		return true
+	}
+	switch path {
+	case "/robots.txt", "/xmlrpc.php", "/.env", "/.git/config",
+		"/phpmyadmin", "/adminer.php", "/cgi-bin/", "/feed", "/rss",
+		"/ads.txt", "/app-ads.txt", "/security.txt",
+		"/.well-known/security.txt":
+		return true
+	}
+	return strings.HasSuffix(path, ".php") ||
+		strings.HasSuffix(path, ".asp") ||
+		strings.HasSuffix(path, ".aspx") ||
+		strings.HasSuffix(path, ".jsp")
 }
