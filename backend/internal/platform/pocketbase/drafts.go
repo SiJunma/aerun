@@ -688,6 +688,8 @@ func publishDraftRowTx(txApp core.App, acc AccessContext, authorID string, post 
 		// readers in the topic: their only source of news is the poll that
 		// runs while the stream is dead, and a healthy stream never polls.
 		publishTopicSignal(txApp, topic)
+	} else {
+		publishQueueChange(txApp, topic, post)
 	}
 	return topic, pending, nil
 }

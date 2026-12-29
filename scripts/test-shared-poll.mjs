@@ -731,3 +731,27 @@ test('the poll still starts when no realtime hook is passed', async () => {
     stop();
   }
 });
+test('a cached restart rebinds the live transport without polling alongside it', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1_000 });
+  let calls = 0;
+  let binds = 0;
+  const resource = createSharedPoll({
+    fetch: async () => ++calls,
+    restartFreshMs: 30000,
+    intervalMs: 1000,
+    realtime: (_event, _dead, state) => {
+      binds++;
+      state(true);
+      return () => {};
+    },
+  });
+  const leave = resource.subscribe(() => {});
+  await Promise.resolve();
+  leave();
+  const stop = resource.subscribe(() => {});
+  t.mock.timers.tick(5000);
+  assert.equal(resource.getTransport(), 'realtime');
+  assert.equal(binds, 2);
+  assert.equal(calls, 1);
+  stop();
+});

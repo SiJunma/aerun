@@ -68,14 +68,25 @@ func canViewCategory(app core.App, acc AccessContext, categoryID string) (bool, 
 		return false, err
 	}
 
+	return categoryAllowsReader(acc, category), nil
+}
+
+// The fan-out path checks the same category for multiple users in one transaction.
+func categoryAllowsReader(acc AccessContext, category *core.Record) bool {
+	if category == nil || acc.Status == auth.StatusBanned {
+		return false
+	}
+	if acc.Role == auth.RoleRoot {
+		return true
+	}
 	allowedRoles := decodeRoleIDList(category.Get("allowed_roles"))
 	if len(allowedRoles) == 0 {
-		return false, nil
+		return false
 	}
 	if slices.Contains(allowedRoles, auth.CategoryInheritMarker) {
-		return auth.Has(acc.Permissions, auth.PermViewForum), nil
+		return auth.Has(acc.Permissions, auth.PermViewForum)
 	}
-	return slices.Contains(allowedRoles, string(acc.Role)), nil
+	return slices.Contains(allowedRoles, string(acc.Role))
 }
 
 // resolveAllowedCategoryIDs returns the ids of every category the caller may

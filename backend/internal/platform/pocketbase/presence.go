@@ -38,6 +38,7 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 type userPresence struct {
@@ -531,11 +532,13 @@ func heartbeatHandler(e *core.RequestEvent) error {
 		// stale heartbeat arriving after a newer click would otherwise move
 		// "online until" backwards and evict a member who just acted.
 		lastFocusedAt := time.Time{}
+		wasOnline := false
 		if prev, ok := onlineMembers[e.Auth.Id]; ok {
 			if prevLast := presenceActivityTime(prev); lastActiveAt.Before(prevLast) {
 				lastActiveAt = prevLast
 			}
 			lastFocusedAt = prev.LastFocusedAt
+			wasOnline = !presenceActivityTime(prev).Before(now.Add(-presenceTTL))
 		}
 		// Focus follows the same no-rewind rule, but only a beat that
 		// reports a VISIBLE tab moves it: an unfocused beat leaves the
@@ -569,6 +572,9 @@ func heartbeatHandler(e *core.RequestEvent) error {
 		// value) writes nothing — otherwise a background tab's 30-second
 		// ticks would keep "last seen" fresh forever.
 		touchMemberLastSeen(e.App, e.Auth, lastActiveAt)
+		if !wasOnline && !lastActiveAt.Before(now.Add(-presenceTTL)) {
+			publishPresenceSignal(e.App)
+		}
 
 		// VISIT-DAY SEAM: first beat of a new forum day advances the
 		// core visit streak (and visit achievements when enabled) —
@@ -777,8 +783,15 @@ func upsertGuestPresence(app core.App, guestID string, lastActiveAt time.Time, n
 		if stored := record.GetDateTime("last_seen"); !stored.IsZero() && !lastActiveAt.After(stored.Time()) {
 			return nil
 		}
+		joined := record.GetDateTime("last_seen").Time().Before(now.Add(-guestPresenceWindow)) && !lastActiveAt.Before(now.Add(-guestPresenceWindow))
 		record.Set("last_seen", lastActiveAt)
-		return app.Save(record)
+		if err := app.Save(record); err != nil {
+			return err
+		}
+		if joined {
+			publishPresenceSignal(app)
+		}
+		return nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
@@ -796,6 +809,9 @@ func upsertGuestPresence(app core.App, guestID string, lastActiveAt time.Time, n
 			return app.Save(existing)
 		}
 		return err
+	}
+	if !lastActiveAt.Before(now.Add(-guestPresenceWindow)) {
+		publishPresenceSignal(app)
 	}
 	return nil
 }
@@ -883,6 +899,29 @@ const guestPresencePruneJobID = "__aerunGuestPresencePrune__"
 // before the first tick. Adding the same job id twice replaces it, which keeps
 // this idempotent for the tests that bind OnServe more than once.
 func registerGuestPresenceCron(app core.App) error {
+	// A quiet forum may have only idle SSE readers left. Expire members
+	// even without /status traffic and announce crossings of the guest
+	// and daily windows without broadcasting an unconditional timer tick.
+	if err := app.Cron().Add("aerun_presence_expiry", "* * * * *", func() {
+		now := time.Now().UTC().Truncate(time.Minute)
+		activeMembersAt(now, app)
+		for table, window := range map[string]time.Duration{guestPresenceCollectionTable: guestPresenceWindow, usersCollectionName: dailyActiveWindow} {
+			end := now.Add(-window)
+			var changed int
+			err := app.DB().NewQuery("SELECT EXISTS(SELECT 1 FROM " + table + " WHERE last_seen >= {:start} AND last_seen < {:end})").
+				Bind(dbx.Params{"start": end.Add(-time.Minute).Format(types.DefaultDateLayout), "end": end.Format(types.DefaultDateLayout)}).Row(&changed)
+			if err != nil {
+				app.Logger().Warn("presence expiry check failed", "error", err)
+				continue
+			}
+			if changed != 0 {
+				publishPresenceSignal(app)
+				break
+			}
+		}
+	}); err != nil {
+		return err
+	}
 	return app.Cron().Add(guestPresencePruneJobID, "*/10 * * * *", func() {
 		pruned, err := pruneGuestPresence(app, time.Now())
 		if err != nil {

@@ -1,5 +1,4 @@
 import { sendApi } from './pocketbase.js';
-import { canReceiveSignals, subscribeToRealtimeSignals } from './realtime-signals.js';
 import { resolveSmileUrl } from './smiles.js';
 
 export const resolveReactionUrl = resolveSmileUrl;
@@ -28,26 +27,6 @@ export async function fetchPostReactions(postId, reactionKey = '') {
   return {
     reactions: Array.isArray(res?.reactions) ? res.reactions : [],
     total: Number(res?.total || 0),
-  };
-}
-
-export function subscribeToTopicReactions(topicId, onUpdate) {
-  if (!topicId || !canReceiveSignals()) {
-    return () => {};
-  }
-  let timer = null;
-  const unsub = subscribeToRealtimeSignals((signalTopic, entityId) => {
-    if (signalTopic !== 'topic.reaction') return;
-    if (entityId && entityId !== topicId) return;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      onUpdate?.();
-    }, 250);
-  });
-  return () => {
-    if (timer) clearTimeout(timer);
-    unsub();
   };
 }
 

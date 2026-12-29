@@ -51,7 +51,7 @@ export const useTopicData = (id, viewerUid = null) => {
         return;
       }
 
-      if (stats.restricted) {
+      if (stats?.restricted) {
         // Topic exists but the caller's role is not in the category's
         // allowed_roles. The server answered 200 {deleted: true, restricted: true}
         // so there is no HTTP error — the client renders "access denied"
@@ -77,6 +77,9 @@ export const useTopicData = (id, viewerUid = null) => {
         return;
       }
 
+      setTopicRestricted(false);
+      setAccessError(null);
+      setAccessErrRaw(null);
       setTopic((prev) => {
         if (!prev || prev.id !== stats.id) {
           prevTopicStatsRef.current = {
@@ -96,6 +99,9 @@ export const useTopicData = (id, viewerUid = null) => {
         // author froze the header on the previous opener until remount.
         if (
           prev.posts_count === stats.posts_count &&
+          prev.posts_revision === stats.posts_revision &&
+          prev.category_id === stats.category_id &&
+          prev.first_post_pinned === stats.first_post_pinned &&
           prev.last_post_id === stats.last_post_id &&
           prev.last_post_at_ms === stats.last_post_at_ms &&
           prev.is_locked === stats.is_locked &&
@@ -125,7 +131,7 @@ export const useTopicData = (id, viewerUid = null) => {
         unsubStats = null;
       }
     };
-  }, [id]);
+  }, [id, viewerUid]);
 
   // One-shot full topic metadata read per topic/viewer change: brings extended
   // topic settings and caller-scoped access flags (can_edit_special_settings,

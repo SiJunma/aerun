@@ -70,7 +70,10 @@ if (!core) {
   // ALSO match the verified guest principal, keyed on the access-context
   // field — never on a request header or a payload value. This is what
   // keeps a guest's own pending post visible to them in-session.
-  for (const fn of ['postVisibleTo', 'readerPostsExpr', 'topicVisibleToReader']) {
+  if (!/func topicVisibleToReader\([^{}]+\{\s*return topicVisibleWithOpener\(acc, viewerID, topic, topicPubliclyVisible\(app, topic\)\)/.test(text)) {
+    failures.push('post_premoderation.go: reader visibility must delegate to the same opener predicate as realtime');
+  }
+  for (const fn of ['postVisibleTo', 'readerPostsExpr', 'topicVisibleWithOpener']) {
     const at = text.indexOf(`func ${fn}(`);
     const body = at === -1 ? '' : text.slice(at, text.indexOf('\nfunc ', at + 1) === -1 ? undefined : text.indexOf('\nfunc ', at + 1));
     if (!body.includes('GuestPrincipalID')) failures.push(`post_premoderation.go: ${fn} must carry the guest-principal author arm (acc.GuestPrincipalID)`);
@@ -375,12 +378,10 @@ for (const f of files) {
 }
 
 
-// The waiting count rides on the Admin nav link, not on a standalone
-// navbar icon, and it is re-read on mount and every 20 minutes — not on
-// every navigation and not every minute (owner: premoderation needs no
-// instant answer; a decision in any tab still refreshes it at once via
-// the mutation broadcast).
+// The Admin link and sidebar share the staff signal and a 20-minute fallback.
 {
+  const forum = readFileSync(join(root, 'src', 'api', 'forum.js'), 'utf8');
+  const admin = readFileSync(join(root, 'src', 'pages', 'AdminPage.jsx'), 'utf8');
   const navbar = readFileSync(join(root, 'src', 'components', 'layout', 'Navbar.jsx'), 'utf8');
   if (navbar.includes('ShieldCheck') || navbar.includes('/admin?tab=premoderation')) {
     failures.push('Navbar.jsx: the standalone premoderation icon link is back — the counter belongs on the Admin link');
@@ -388,8 +389,9 @@ for (const f of files) {
   if (!navbar.includes('data-nav="admin"') || !navbar.includes('const adminPendingCount = premoderationCount')) {
     failures.push('Navbar.jsx: the Admin nav link must carry the waiting-premoderation counter badge');
   }
-  if (!navbar.includes('20 * 60 * 1000')) {
-    failures.push('Navbar.jsx: the premoderation count poll must be 20 minutes');
+  if (![navbar, admin].every((src) => src.includes('moderationCountResource(user.uid)')) ||
+      !/moderationCountResource =[\s\S]{0,300}intervalMs: 20 \* 60 \* 1000,[\s\S]{0,80}moderation\.update/.test(forum)) {
+    failures.push('premoderation badges must share moderation.update and the 20 minute fallback');
   }
   if (/setInterval\(load, 60000\)/.test(navbar) || navbar.includes('location.pathname, location.search')) {
     failures.push('Navbar.jsx: the premoderation count must not re-read every minute or on every navigation');

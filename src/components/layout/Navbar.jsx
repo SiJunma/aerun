@@ -7,7 +7,7 @@ import { useTheme } from '../../contexts/ThemeProvider';
 import { identityAvatar } from '../../utils/identity';
 import { useDesign } from '../../contexts/DesignProvider';
 import { Bell, User, LogOut, MessageCircle, Palette, Check, FilePen, Menu, House } from 'lucide-react';
-import { fetchModerationQueue } from '../../api/forum';
+import { moderationCountResource } from '../../api/forum';
 import { subscribeToForumMutations } from '../../api/cross-tab';
 import { subscribeToDmUnread } from '../../api/dms';
 import { subscribeToDefaultDesigns, subscribeToDesigns } from '../../api/designs';
@@ -38,14 +38,7 @@ const Navigation = () => {
   const [expanded, setExpanded] = React.useState(false);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
   const [authModalMode, setAuthModalMode] = React.useState('login');
-  // Waiting-premoderation count for staff (§3): the same server number the
-  // admin tab badge shows, carried on the Admin nav link (no separate
-  // navbar icon — the counter says "something waits in the admin panel",
-  // and the sidebar badge there says where). Premoderation needs no
-  // instant answer, so the count is read on mount and then only every
-  // 20 minutes; a decision made in this or a sibling tab still refreshes
-  // it at once through the mutation broadcast, and a tab that slept
-  // through a tick re-reads on return once the last read is stale.
+  // One staff-only count shared with the admin sidebar.
   const [premoderationCount, setPremoderationCount] = React.useState(0);
   const canModerate = !!(user && hasPermission(PERMISSIONS.MODERATE_CONTENT));
   const premoderationEnabled = Boolean(settings?.enablePostPremoderation);
@@ -54,31 +47,14 @@ const Navigation = () => {
       setPremoderationCount(0);
       return undefined;
     }
-    const POLL_MS = 20 * 60 * 1000;
-    let alive = true;
-    let lastLoadAt = 0;
-    const load = () => {
-      lastLoadAt = Date.now();
-      fetchModerationQueue({ countOnly: true })
-        .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
-        .catch(() => {});
-    };
-    load();
-    const unsub = subscribeToForumMutations((msg) => {
-      if (msg.kind === 'premoderation-changed' || msg.kind === 'post-approved') load();
+    const resource = moderationCountResource(user.uid);
+    const unsubscribe = resource.subscribe(setPremoderationCount);
+    const stopBroadcast = subscribeToForumMutations((msg) => {
+      if (msg.kind === 'premoderation-changed' || msg.kind === 'post-approved') resource.refresh();
     });
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, POLL_MS);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastLoadAt >= POLL_MS) load();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      alive = false;
-      unsub();
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopBroadcast();
+      unsubscribe();
     };
   }, [canModerate, premoderationEnabled, sandboxOptOut, user?.uid]);
 

@@ -17,7 +17,11 @@ package pocketbase
 // notification nudges to everybody.
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -106,7 +110,9 @@ func subscribeAsSignalClient(t testing.TB, app *tests.TestApp, authRecord any) *
 		// delivered — which is the bug being pinned here, not a hypothetical.
 		client.Set(apis.RealtimeClientAuthKey, authRecord)
 	}
-	app.SubscriptionsBroker().Register(client)
+	broker := app.SubscriptionsBroker()
+	broker.Register(client)
+	t.Cleanup(func() { broker.Unregister(client.Id()) })
 	return client
 }
 
@@ -371,7 +377,7 @@ func TestRealtimeSignalsRuleAdmitsOnlyTheRecipient(t *testing.T) {
 
 	// The wildcard arm must still admit a signed-in member, or the rule has been
 	// narrowed into uselessness and public signals would go nowhere.
-	publishSignal(app, realtimeSignalTopicPost, fixSignalEntityID, realtimeSignalAudienceAll)
+	publishSignal(app, realtimeSignalCategory, fixSignalEntityID, realtimeSignalAudienceAll)
 	public, err := app.FindFirstRecordByFilter(realtimeSignalsCollection,
 		"audience_id = {:a}", dbx.Params{"a": realtimeSignalAudienceAll})
 	if err != nil || public == nil {
@@ -503,7 +509,6 @@ func newSignalTopic(t testing.TB, app *tests.TestApp, title, categoryID string) 
 	rec := core.NewRecord(col)
 	rec.Set("title", title)
 	rec.Set("category_id", categoryID)
-	rec.Set("category_id", categoryID)
 	rec.Set("author_id", fixPlayerID)
 	if err := app.Save(rec); err != nil {
 		t.Fatalf("failed to create topic %s: %v", title, err)
@@ -511,81 +516,187 @@ func newSignalTopic(t testing.TB, app *tests.TestApp, title, categoryID string) 
 	return rec
 }
 
-// A topic in a category a GUEST may read is already public, so broadcasting it
-// reveals nothing the forum page does not already show.
-func TestTopicPostSignalReachesSignedInMembersInAGuestReadableCategory(t *testing.T) {
-	app := newAerunTestApp(t)
-	defer app.Cleanup()
-
-	seedIdentityFixtures(t, app)
-	ts := newTestServer(t, app)
-	defer ts.Close()
-
-	// The inherit marker means "fall back to the caller's view_forum", which the
-	// compiled guest baseline carries. This is the ordinary public category.
-	category := newTestCategory(t, app, "open-boards", []string{auth.CategoryInheritMarker})
-	topic := newSignalTopic(t, app, "Public topic", category.Id)
-
-	member := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
-	guest := subscribeAsSignalClient(t, app, nil)
-
-	publishTopicSignal(app, topic)
-
-	msg, ok := awaitSignal(t, member, 3*time.Second)
-	if !ok {
-		t.Fatal("no realtime event was delivered for a public topic post")
+// Use a real approved opening post. An empty topic is hidden even in a
+// public category and must never make a broadcast test pass accidentally.
+func publishedSignalTopic(t testing.TB, app *tests.TestApp, categoryID string) *core.Record {
+	t.Helper()
+	id, _ := seedTopicAndPost(t, app, fixPlayerID)
+	topic, err := app.FindRecordById(topicsCollectionName, id)
+	if err != nil {
+		t.Fatal(err)
 	}
-	body := signalBody(t, msg)
-	if !strings.Contains(body, realtimeSignalTopicPost) {
-		t.Errorf("the delivered event must name the topic signal: %s", body)
+	topic.Set("category_id", categoryID)
+	if err := app.Save(topic); err != nil {
+		t.Fatal(err)
 	}
-	// Even a PUBLIC signal carries no forum text — the client re-reads through
-	// /api/aerun, which applies visibility.
-	if strings.Contains(body, "Public topic") {
-		t.Errorf("the topic signal must not carry the topic title: %s", body)
-	}
+	return topic
+}
 
-	// Guests stay off the stream entirely and keep polling.
-	if extra, ok := awaitSignal(t, guest, 500*time.Millisecond); ok {
-		t.Fatalf("a signed-out visitor received a topic signal: %s", signalBody(t, extra))
+func expectNudges(t testing.TB, c *subscriptions.DefaultClient, want map[string]string) {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for len(want) > 0 {
+		select {
+		case msg := <-c.Channel():
+			var fields map[string]any
+			if err := json.Unmarshal(msg.Data, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if record, ok := fields["record"].(map[string]any); ok {
+				fields = record
+			} else if entity, ok := fields["entity_id"].(string); !ok || len(fields) != 2 || msg.Name != topicChannel(entity) {
+				t.Fatalf("unexpected reader payload: %s", msg.Data)
+			}
+			kind, _ := fields["topic"].(string)
+			id, ok := want[kind]
+			if !ok || fields["entity_id"] != id || fields["title"] != nil {
+				t.Fatalf("unexpected signal %s, wanted %v", msg.Data, want)
+			}
+			delete(want, kind)
+		case <-deadline:
+			t.Fatalf("missing realtime delivery: %v", want)
+		}
 	}
 }
 
-// THE TEST THAT MAKES THE CATEGORY GATE WORTH HAVING.
-//
-// A topic in a category a guest may NOT read must not be announced to the forum
-// at all. No content rides along — the signal is an id — but the existence of
-// activity in a private board is itself information, and a wildcard broadcast
-// would hand every member that for free.
-//
-// The author is the subscriber here, and the author is CERTAINLY allowed to read
-// their own topic: a naive gate written against the AUTHOR's access would pass
-// every ordinary test and still leak. Only a guest-baseline gate is silent.
-func TestTopicPostSignalIsSilentForARestrictedCategory(t *testing.T) {
+func expectSilent(t testing.TB, c *subscriptions.DefaultClient) {
+	t.Helper()
+	select {
+	case msg := <-c.Channel():
+		t.Fatalf("unexpected delivery: %s", msg.Data)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestTopicPostSignalReachesSignedInMembersInAGuestReadableCategory(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
-
 	seedIdentityFixtures(t, app)
 	ts := newTestServer(t, app)
 	defer ts.Close()
+	category := newTestCategory(t, app, "open-boards", []string{auth.CategoryInheritMarker})
+	topic := publishedSignalTopic(t, app, category.Id)
+	reader := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
+	reader.Subscribe(topicChannel(topic.Id))
+	other := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+	guest := subscribeAsSignalClient(t, app, nil)
+	guest.Subscribe(topicChannel(topic.Id))
+	publishTopicSignal(app, topic)
+	expectNudges(t, reader, map[string]string{realtimeSignalTopicPost: topic.Id, realtimeSignalCategory: category.Id})
+	expectNudges(t, other, map[string]string{realtimeSignalCategory: category.Id})
+	expectSilent(t, other)
+	expectSilent(t, guest)
+	n, err := app.CountRecords(realtimeSignalsCollection, dbx.HashExp{"audience_id": "*", "topic": realtimeSignalCategory, "entity_id": category.Id})
+	if err != nil || n != 1 {
+		t.Fatalf("expected one public category row: %d, %v", n, err)
+	}
+}
 
-	// An explicit role list with no inherit marker: the guest baseline cannot read
-	// this board. The player is the topic's author and still must not cause a
-	// forum-wide announcement.
-	category := newTestCategory(t, app, "closed-boards", []string{"moderator"})
-	topic := newSignalTopic(t, app, "Private topic", category.Id)
-
-	author := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
-	moderator := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+func TestTopicPostSignalIsSilentForARestrictedCategory(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	category := newTestCategory(t, app, "closed-boards", []string{"moderator", "spectator"})
+	topic := publishedSignalTopic(t, app, category.Id)
+	denied := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
+	denied.Subscribe(topicChannel(topic.Id)) // even the author cannot grant themselves access
+	reader := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+	reader.Subscribe(topicChannel(topic.Id))
+	sibling := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+	outside := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixRootID))
+	outside.Subscribe(topicChannel("someothertopic1"))
 
 	publishTopicSignal(app, topic)
+	expectNudges(t, reader, map[string]string{realtimeSignalTopicPost: topic.Id, realtimeSignalCategory: category.Id})
+	for _, c := range []*subscriptions.DefaultClient{sibling, outside} {
+		expectNudges(t, c, map[string]string{realtimeSignalCategory: category.Id})
+	}
+	publishTopicReactionSignal(app, topic)
+	publishTopicReputationSignal(app, topic)
+	expectNudges(t, reader, map[string]string{realtimeSignalTopicReaction: topic.Id, realtimeSignalTopicReputation: topic.Id})
+	// Inspect even raw (non-record) frames. awaitSignal intentionally
+	// ignores those and would miss a private delivery to the wrong tab.
+	select {
+	case msg := <-denied.Channel():
+		t.Fatalf("a restricted topic was announced publicly: %s", msg.Data)
+	case <-time.After(300 * time.Millisecond):
+	}
+	rows, err := app.FindAllRecords(realtimeSignalsCollection)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("expected just two online list recipients, got %d: %v", len(rows), err)
+	}
+	for _, r := range rows {
+		if r.GetString("audience_id") == "*" {
+			t.Fatal("a restricted topic was announced publicly")
+		}
+		if r.GetString("entity_id") != category.Id || r.GetString("topic") != realtimeSignalCategory {
+			t.Fatal("reader activity persisted")
+		}
+	}
+	expectSilent(t, sibling)
+	expectSilent(t, outside)
+	reader.Unsubscribe(topicChannel(topic.Id))
+	publishTopicReactionSignal(app, topic)
+	expectSilent(t, reader)
 
-	if msg, ok := awaitSignal(t, author, 700*time.Millisecond); ok {
-		t.Fatalf("a restricted topic was announced publicly: %s", signalBody(t, msg))
+	reader.Subscribe(topicChannel(topic.Id))
+	category.Set("allowed_roles", []string{"spectator"})
+	if err := app.Save(category); err != nil {
+		t.Fatal(err)
 	}
-	if msg, ok := awaitSignal(t, moderator, 700*time.Millisecond); ok {
-		t.Fatalf("a restricted topic was announced to another member: %s", signalBody(t, msg))
+	publishTopicSignal(app, topic)
+	expectNudges(t, outside, map[string]string{realtimeSignalCategory: category.Id})
+	expectSilent(t, reader)
+	expectSilent(t, denied)
+}
+
+func TestRealtimeHiddenOpenerAndRollback(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	category := newTestCategory(t, app, "pending-boards", []string{auth.CategoryInheritMarker})
+	topic := publishedSignalTopic(t, app, category.Id)
+	reader := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixSpectatorID))
+	reader.Subscribe(topicChannel(topic.Id))
+	err := app.RunInTransaction(func(tx core.App) error {
+		publishTopicSignal(tx, topic)
+		return errors.New("rollback")
+	})
+	if err == nil {
+		t.Fatal("expected rollback")
 	}
+	post, err := app.FindRecordById(postsCollectionName, topic.GetString("last_post_id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A rejected account reply becomes an "approved" draft in an otherwise
+	// public topic. Only the author and staff may see the queue change.
+	draft := core.NewRecord(post.Collection())
+	draft.Set("topic_id", topic.Id)
+	draft.Set("author_id", fixPlayerID)
+	draft.Set("moderation_state", moderationApproved)
+	draft.Set("is_draft", true)
+	author := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
+	author.Subscribe(topicChannel(topic.Id))
+	publishQueueChange(app, topic, draft)
+	expectNudges(t, author, map[string]string{realtimeSignalTopicQueue: topic.Id})
+	expectSilent(t, reader)
+	author.Unsubscribe()
+
+	post.Set("moderation_state", moderationPending)
+	if err := app.Save(post); err != nil {
+		t.Fatal(err)
+	}
+	staff := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixRootID))
+	publishTopicSignal(app, topic)
+	expectNudges(t, staff, map[string]string{realtimeSignalCategory: category.Id})
+	publishQueueChange(app, topic, post)
+	expectNudges(t, staff, map[string]string{realtimeSignalModeration: "", realtimeSignalCategory: category.Id})
+	expectSilent(t, reader)
 }
 
 // WHY publishTopicSignal GUARDS AN EMPTY CATEGORY — AND WHY THAT GUARD IS NEVER
@@ -618,5 +729,224 @@ func TestTopicWithNoCategoryCannotBeCreated(t *testing.T) {
 	if err := app.Save(rec); err == nil {
 		t.Fatal("a topic with no category was accepted; publishTopicSignal's empty-category " +
 			"branch is now reachable, and it must stay fail-closed")
+	}
+}
+
+func TestRealtimeForumStatsIdenticalAndReadSignalsPrivate(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	category := newTestCategory(t, app, "stats-closed", []string{"moderator"})
+	topic := publishedSignalTopic(t, app, category.Id)
+	var baseline any
+	for _, token := range []string{"", tokens["player"], tokens["moderator"]} {
+		code, res := doJSON(t, ts.URL, http.MethodGet, "/api/aerun/forum-stats", token, "", "")
+		stats, ok := res["stats"].(map[string]any)
+		if code != http.StatusOK || !ok || stats["totalTopics"] != float64(1) || stats["totalPosts"] != float64(1) {
+			t.Fatalf("closed topic must count in common totals: %d, %v", code, stats)
+		}
+		if baseline != nil && !reflect.DeepEqual(baseline, stats) {
+			t.Fatal("forum statistics depend on the viewer")
+		}
+		baseline = stats
+	}
+	reader := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+	other := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
+	code, body := postAerun(t, ts.URL+"/api/aerun/topics/"+topic.Id+"/read", "{}", tokens["moderator"])
+	if code != http.StatusOK {
+		t.Fatalf("read: %d %s", code, body)
+	}
+	expectNudges(t, reader, map[string]string{realtimeSignalTopicRead: ""})
+	notif, err := createNotification(app, fixModeratorID, fixPlayerID, "topic_reply", "Private", map[string]any{
+		"topic_id": topic.Id, "post_id": topic.GetString("last_post_id"),
+	})
+	if err != nil || notif == nil {
+		t.Fatalf("notification: %v", err)
+	}
+	expectNudges(t, reader, map[string]string{realtimeSignalNotificationNew: notif.Id})
+	for _, action := range []string{"read", "archive"} {
+		status, result := doJSON(t, ts.URL, http.MethodPatch, "/api/aerun/me/notifications/"+notif.Id+"/"+action, tokens["moderator"], "", "{}")
+		if status != http.StatusOK {
+			t.Fatalf("notification %s: %v", action, result)
+		}
+		expectNudges(t, reader, map[string]string{realtimeSignalNotificationUpdate: notif.Id})
+	}
+	expectSilent(t, other)
+}
+
+func TestRealtimePresenceJoinAndRenew(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	evictOnlineMember(fixPlayerID)
+	defer evictOnlineMember(fixPlayerID)
+	client := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+	memberBeat(t, ts.URL, tokens["player"])
+	expectNudges(t, client, map[string]string{realtimeSignalPresenceUpdate: ""})
+	memberBeat(t, ts.URL, tokens["player"])
+	if app.Store().Has("aerun.presence.update.pending") {
+		t.Fatal("renewal scheduled a global signal")
+	}
+	now := time.Now()
+	if err := upsertGuestPresence(app, "testguestjoin", now, now); err != nil {
+		t.Fatal(err)
+	}
+	expectNudges(t, client, map[string]string{realtimeSignalPresenceUpdate: ""})
+	if err := upsertGuestPresence(app, "testguestjoin", now.Add(time.Second), now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if app.Store().Has("aerun.presence.update.pending") {
+		t.Fatal("guest renewal scheduled a global signal")
+	}
+}
+
+// Exercise the wire contract as well as the in-memory broker. A tab holds
+// both subscriptions on one connection and removes only its topic on exit.
+func TestRealtimeTopicSSE(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	category := newTestCategory(t, app, "sse-closed", []string{"moderator"})
+	topic := publishedSignalTopic(t, app, category.Id)
+	endpoint := ts.URL + "/api/realtime"
+	client := http.Client{Timeout: 10 * time.Second}
+	res, err := client.Get(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("SSE connect: %d", res.StatusCode)
+	}
+	scanner := bufio.NewScanner(res.Body)
+	next := func() (string, map[string]any) {
+		t.Helper()
+		var name string
+		for scanner.Scan() {
+			line := scanner.Text()
+			if value, ok := strings.CutPrefix(line, "event:"); ok {
+				name = strings.TrimSpace(value)
+			}
+			if value, ok := strings.CutPrefix(line, "data:"); ok {
+				var data map[string]any
+				if err := json.Unmarshal([]byte(value), &data); err != nil {
+					t.Fatal(err)
+				}
+				return name, data
+			}
+		}
+		t.Fatalf("stream ended: %v", scanner.Err())
+		return "", nil
+	}
+	name, hello := next()
+	if name != "PB_CONNECT" || hello["clientId"] == nil {
+		t.Fatalf("handshake: %s %v", name, hello)
+	}
+	subscribe := func(keys ...string) {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"clientId": hello["clientId"], "subscriptions": keys})
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, body := postAerun(t, endpoint, string(raw), tokens["moderator"])
+		if status != http.StatusNoContent {
+			t.Fatalf("subscribe: %d %s", status, body)
+		}
+	}
+	signals := realtimeSignalsCollection + "/*"
+	channel := topicChannel(topic.Id)
+	subscribe(signals, channel)
+	status, reply := doJSON(t, ts.URL, http.MethodPost, "/api/aerun/topics/"+topic.Id+"/posts", tokens["root"], "sse-closed-reply", mustJSONString(map[string]string{"content": "Private reply"}))
+	if status != http.StatusCreated {
+		t.Fatalf("reply: %d %v", status, reply)
+	}
+	seen := map[string]string{}
+	for range 2 {
+		name, data := next()
+		if name == signals {
+			if data["action"] != "create" {
+				t.Fatalf("bad record event: %v", data)
+			}
+			data = data["record"].(map[string]any)
+			if data["audience_id"] != fixModeratorID {
+				t.Fatalf("wrong audience: %v", data)
+			}
+		} else if name != channel || len(data) != 2 {
+			t.Fatalf("bad private frame: %s %v", name, data)
+		}
+		seen[data["topic"].(string)] = data["entity_id"].(string)
+	}
+	if !reflect.DeepEqual(seen, map[string]string{realtimeSignalCategory: category.Id, realtimeSignalTopicPost: topic.Id}) {
+		t.Fatalf("wrong frames: %v", seen)
+	}
+	subscribe(signals)
+	c, err := app.SubscriptionsBroker().ClientById(hello["clientId"].(string))
+	if err != nil || c.HasSubscription(channel) {
+		t.Fatalf("reader retained after exit: %v", err)
+	}
+}
+
+// The home page never joins the topic channel. On its collection signal,
+// the very next forum-index request must already see the committed reply.
+func TestRealtimeForumIndexLastReply(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+	now := time.Now()
+	stampRegistration(t, app, fixModeratorID, now.Add(-time.Hour))
+	home := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixModeratorID))
+
+	for _, tc := range []struct {
+		name  string
+		roles []string
+	}{
+		{"open", []string{auth.CategoryInheritMarker}},
+		{"closed", []string{"moderator"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cat := newTestCategory(t, app, "index-"+tc.name, tc.roles)
+			target := seedTopicIn(t, app, "Earlier discussion", cat.Id, fixPlayerID, now.Add(-10*time.Minute))
+			old := seedTopicIn(t, app, "Previous latest", cat.Id, fixModeratorID, now.Add(-5*time.Minute))
+			categoryRow := func() map[string]any {
+				t.Helper()
+				code, body := doJSON(t, ts.URL, http.MethodGet, "/api/aerun/forum-index", tokens["moderator"], "", "")
+				if code != http.StatusOK {
+					t.Fatalf("forum-index: %d %v", code, body)
+				}
+				for _, raw := range body["items"].([]any) {
+					row := raw.(map[string]any)
+					if row["id"] == cat.Id {
+						return row
+					}
+				}
+				t.Fatal("category missing from forum-index")
+				return nil
+			}
+			before := categoryRow()
+			if before["last_post_topic_id"] != old.Id || before["unread"] != false {
+				t.Fatalf("unexpected original index: %v", before)
+			}
+			code, result := doJSON(t, ts.URL, http.MethodPost, "/api/aerun/topics/"+target.Id+"/posts", tokens["root"], "reply-index-"+tc.name, mustJSONString(map[string]string{"content": "Reply while someone else is on the home page"}))
+			if code != http.StatusCreated {
+				t.Fatalf("create reply: %d %v", code, result)
+			}
+			expectNudges(t, home, map[string]string{realtimeSignalCategory: cat.Id})
+			after := categoryRow()
+			author, _ := after["last_post_author_ref"].(map[string]any)
+			if after["last_post_topic_id"] != target.Id || after["last_post_topic_title"] != target.GetString("title") ||
+				after["last_post_at"] == before["last_post_at"] || after["last_post_at"] == "" || author["user_id"] != fixRootID ||
+				after["posts_count"] != float64(3) || after["unread"] != true {
+				t.Fatalf("first index after the signal is stale: %v", after)
+			}
+			expectSilent(t, home)
+		})
 	}
 }

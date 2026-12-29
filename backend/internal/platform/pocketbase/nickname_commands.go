@@ -113,7 +113,7 @@ func changeUserNicknameHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 
-		if err := applyNickname(txApp, target, nickname, e.Auth.Id, acc.Role); err != nil {
+		if err := applyNickname(txApp, e.App, target, nickname, e.Auth.Id, acc.Role); err != nil {
 			return 0, nil, err
 		}
 
@@ -220,7 +220,7 @@ func readNicknameForm(e *core.RequestEvent) (string, error) {
 // The UNIQUE index on nickname_normalized is the real enforcement; the
 // pre-check exists to turn the common case into a stable 409 message rather
 // than a raw database error.
-func applyNickname(txApp core.App, record *core.Record, nickname, actorID string, actorRole auth.Role) error {
+func applyNickname(txApp, app core.App, record *core.Record, nickname, actorID string, actorRole auth.Role) error {
 	normalised := auth.NormalizeNickname(nickname)
 	if normalised == record.GetString("nickname_normalized") {
 		// Idempotent no-op. Saving anyway would bump `updated` and write a
@@ -250,8 +250,13 @@ func applyNickname(txApp core.App, record *core.Record, nickname, actorID string
 	// The online list must show the new name immediately, not at the next
 	// heartbeat — and every other browser must hear about it through the
 	// presence signal instead of at its next poll.
-	updateOnlineMemberNickname(record.Id, nickname)
-	publishPresenceSignal(txApp)
+	txApp.TxInfo().OnComplete(func(txErr error) error {
+		if txErr == nil {
+			updateOnlineMemberNickname(record.Id, nickname)
+			publishPresenceSignal(app)
+		}
+		return nil
+	})
 
 	return recordAuditLog(txApp, "nickname_change", actorID, map[string]any{
 		"target_id":    record.Id,
@@ -275,7 +280,7 @@ func writeNickname(e *core.RequestEvent, targetID, nickname string, actorRole au
 		if err != nil || record == nil {
 			return 0, nil, notFoundError("user not found")
 		}
-		if err := applyNickname(txApp, record, nickname, e.Auth.Id, actorRole); err != nil {
+		if err := applyNickname(txApp, e.App, record, nickname, e.Auth.Id, actorRole); err != nil {
 			return 0, nil, err
 		}
 		// Spend the shop token only on a rename that actually landed

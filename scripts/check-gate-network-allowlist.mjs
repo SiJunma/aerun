@@ -91,7 +91,7 @@ check(
     'the choke point every caller (effects, pages via context) shares',
 );
 check(
-  /gateMode !== false\) return undefined;[\s\S]{0,4000}?subscribeToRealtimeSignals/.test(auth),
+  /gateMode !== false\) return undefined;\s*return subscribeToForumStateUpdates\(/.test(auth),
   'the realtime-signals subscription must stay off behind the wall',
 );
 

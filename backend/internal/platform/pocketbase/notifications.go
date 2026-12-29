@@ -125,6 +125,8 @@ func markTopicReadHandler(e *core.RequestEvent) error {
 		return internalError("failed to save read state", err)
 	}
 
+	publishSignal(e.App, realtimeSignalTopicRead, "", e.Auth.Id)
+
 	// Invalidation version: the topic's own last-post timestamp lets clients
 	// know when the read state may have become stale (a new reply landed).
 	invalidationVersion := topic.GetDateTime("last_post_created").String()
@@ -301,6 +303,10 @@ func markAllTopicsReadHandler(e *core.RequestEvent) error {
 		}
 		marked++
 		markedIDs = append(markedIDs, topicID)
+	}
+
+	if marked > 0 {
+		publishSignal(e.App, realtimeSignalTopicRead, "", e.Auth.Id)
 	}
 
 	// `ids` is the FULL set the server actually marked, echoed back. With
@@ -698,6 +704,7 @@ func markNotificationReadHandler(e *core.RequestEvent) error {
 	if err := e.App.Save(rec); err != nil {
 		return internalError("failed to mark notification as read", err)
 	}
+	publishSignal(e.App, realtimeSignalNotificationUpdate, id, e.Auth.Id)
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"notification": notificationPayload(rec),
@@ -719,6 +726,7 @@ func markAllNotificationsReadHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return internalError("failed to mark all notifications as read", err)
 	}
+	publishSignal(e.App, realtimeSignalNotificationUpdate, "", e.Auth.Id)
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"marked_all_read": true,
@@ -749,6 +757,7 @@ func archiveNotificationHandler(e *core.RequestEvent) error {
 	if err := e.App.Save(rec); err != nil {
 		return internalError("failed to archive notification", err)
 	}
+	publishSignal(e.App, realtimeSignalNotificationUpdate, id, e.Auth.Id)
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"notification": notificationPayload(rec),
@@ -776,6 +785,7 @@ func archiveAllNotificationsHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return internalError("failed to archive all notifications", err)
 	}
+	publishSignal(e.App, realtimeSignalNotificationUpdate, "", e.Auth.Id)
 
 	return e.JSON(http.StatusOK, map[string]any{
 		"archived_all": true,

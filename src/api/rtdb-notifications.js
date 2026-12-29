@@ -65,11 +65,8 @@ export const notificationsResource = (uid) =>
     // exactly the behaviour they had before this feature existed.
     realtime: canReceiveSignals()
       ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        // Strict signal filtering: only a brand-new notification for THIS topic
-        // triggers a re-read. A `topic.post`, `presence.update` or any other
-        // system signal must NOT cause this resource to hammer
-        // GET /me/notifications?unread=true&type=topic&topic_id=...&limit=100
-        (signalTopic) => { if (signalTopic === 'notification.new') onDelivered(); },
+        // Creation, grouped updates and read/archive commands are recipient-only.
+        (signalTopic) => { if (signalTopic === 'notification.new' || signalTopic === 'notification.update') onDelivered(); },
         () => onDead(),
         // A quiet forum emits no signal for minutes, so the connection itself has
         // to be what marks this stream healthy — see the note in realtime-signals.
@@ -110,7 +107,7 @@ export const topicNotificationsResource = (uid, topicId) =>
     onError: (err) => console.warn('[subscribeToTopicNotifications error]', err),
     realtime: canReceiveSignals()
       ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        (signalTopic) => { if (signalTopic === 'notification.new') onDelivered(); },
+        (signalTopic) => { if (signalTopic === 'notification.new' || signalTopic === 'notification.update') onDelivered(); },
         () => onDead(),
         onStateChange,
       )

@@ -396,15 +396,10 @@ if (readHandler) {
     '"a message arrived", and a read is not one');
 }
 
-// topic-stats is the one resource that filters DM topics: a read receipt
-// changes no topic, so without the guard every mark-read would trigger a
-// useless stats re-read.
-check(/signalTopic === 'dm\.read'/.test(forumApi),
-  'forum.js topic-stats must discard the dm.read topic — a read receipt moves ' +
-  'no topic, and the re-read it would trigger is pure waste');
-check(/signalTopic === 'dm\.post'/.test(forumApi),
-  'forum.js topic-stats must keep discarding dm.post — the two DM topics live ' +
-  'and die together');
+// Topic stats now use a positive allowlist on a tab-specific channel.
+// The hub test also sends both DM events and counts actual stats reads.
+check(/sharedPoll\(.topic-stats:[\s\S]{0,650}realtime: topicRefresh\(topicId, \(kind\) => kind === 'topic\.post'\)/.test(forumApi),
+  'topic stats must only accept topic.post, ignoring both dm.read and dm.post');
 
 if (failures.length > 0) {
   console.error(`DM mutation-state regressions (${failures.length}):\n`);

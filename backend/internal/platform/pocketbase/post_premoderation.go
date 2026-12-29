@@ -236,7 +236,11 @@ func topicPubliclyVisible(app core.App, topic *core.Record) bool {
 // the topic lists so a hidden topic still shows — with a pending
 // indicator — to the people allowed to act on it (§3).
 func topicVisibleToReader(app core.App, acc AccessContext, viewerID string, topic *core.Record) bool {
-	if topicPubliclyVisible(app, topic) {
+	return topicVisibleWithOpener(acc, viewerID, topic, topicPubliclyVisible(app, topic))
+}
+
+func topicVisibleWithOpener(acc AccessContext, viewerID string, topic *core.Record, published bool) bool {
+	if published {
 		return true
 	}
 	if canModerateContent(acc) {
@@ -747,7 +751,7 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevSt
 		return false, err
 	}
 
-	publishTopicSignal(txApp, topic)
+	publishTopicChange(txApp, topic, topicChange{content: realtimeSignalTopicPost, list: true, moderation: true})
 	return true, nil
 }
 
@@ -856,7 +860,7 @@ func rejectPostTx(txApp core.App, post *core.Record, moderatorID, reason string)
 	}
 	// The author's open topic page must drop the rejected card now (and
 	// staff's queue surfaces re-read the badge), in the same transaction.
-	publishTopicSignal(txApp, topic)
+	publishQueueChange(txApp, topic, post)
 	return true, nil
 }
 

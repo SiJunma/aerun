@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { Trash2, Move, Settings, PinOff, Pin, Lock, MessageSquare, Unlock } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { 
-  fetchSecuredTopics, 
+  categoryPageResource,
   batchUpdateTopics, 
   deleteTopics,
   moveTopics
@@ -34,12 +34,12 @@ const CategoryPage = () => {
   const { showToast } = useToast();
   const { setPageTitle } = usePageTitle();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [category, setCategory] = useState(null);
+  const category = categories.find((c) => c.id === id) || null;
   const [pinnedTopics, setPinnedTopics] = useState([]);
   const [regularTopics, setRegularTopics] = useState([]);
   const [categoryRestricted, setCategoryRestricted] = useState(false);
   const [categoryRestrictedMessage, setCategoryRestrictedMessage] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loadedResource, setLoadedResource] = useState(null);
   const [loadError, setLoadError] = useState(null);
 
   // Management State
@@ -53,40 +53,21 @@ const CategoryPage = () => {
 
   const isStaff = hasPermission(PERMISSIONS.EDIT_OTHERS_POSTS) || hasPermission(PERMISSIONS.DELETE_OTHERS_POSTS) || hasPermission(PERMISSIONS.EDIT_OTHERS_TOPICS) || hasPermission(PERMISSIONS.DELETE_OTHERS_TOPICS);
 
-  const loadTopics = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    setLoadError(null);
-    try {
-      const result = await fetchSecuredTopics(id, currentPage, ITEMS_PER_PAGE);
-      // The server answers 200 with restricted: true when the caller's role
-      // is not in the category's allowed_roles — render "access denied"
-      // instead of an empty topic list.
-      if (result.restricted) {
-        setCategoryRestricted(true);
-        setCategoryRestrictedMessage(result.message || '');
-        setPinnedTopics([]);
-        setRegularTopics([]);
-        return;
-      }
-      setCategoryRestricted(false);
-      setPinnedTopics(result.pinned || []);
-      setRegularTopics(result.topics || []);
-    } catch (err) {
-      console.error('[CategoryPage loadTopics err]', err);
+  const resource = categoryPageResource(id, currentPage, ITEMS_PER_PAGE, user?.uid);
+  const loading = loadedResource !== resource;
+  const loadTopics = resource.refresh;
+
+  useEffect(() => {
+    return resource.subscribe((result, err) => {
+      setLoadedResource(resource);
       setLoadError(err);
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, [id, currentPage, ITEMS_PER_PAGE]);
-
-  useEffect(() => {
-    const found = categories.find(c => c.id === id);
-    setCategory(found || null);
-  }, [id, categories]);
-
-  useEffect(() => {
-    loadTopics(true);
-  }, [id, currentPage, ITEMS_PER_PAGE, lang, setPageTitle, loadTopics]);
+      if (err || !result) return;
+      setCategoryRestricted(result.restricted);
+      setCategoryRestrictedMessage(result.message || '');
+      setPinnedTopics(result.restricted ? [] : result.pinned);
+      setRegularTopics(result.restricted ? [] : result.topics);
+    });
+  }, [resource]);
 
   useEffect(() => {
     if (category) {
@@ -260,7 +241,7 @@ const CategoryPage = () => {
             <ErrorCard
               title={t('forum.failed_load_topics')}
               error={loadError}
-              onRetry={() => loadTopics(true)}
+              onRetry={loadTopics}
             />
           </div>
         ) : currentTopics.length === 0 ? (

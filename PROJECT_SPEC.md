@@ -1,6 +1,6 @@
 # PROJECT_SPEC.md — функциональная спецификация Aerun
 
-> **Статус:** актуально (создан 2026-11-02, обновлено 2026-12-07, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
+> **Статус:** актуально (создан 2026-11-02, обновлено 2026-12-28, ветка `main`). Источник истины по полям коллекций — Go-миграции `backend/internal/migrations/` (append-only); по маршрутам — `backend/internal/platform/pocketbase/run.go`.
 > При изменении схемы, API или модели доступа обновляйте этот файл в том же коммите (правила: `.agent/rules/documentation_maintenance.md`).
 
 ---
@@ -120,7 +120,7 @@
 
 ### 3.5 Категории и форум-обзор
 - `GET /categories` (публично), `GET /admin/categories` (с `allowed_roles`), `POST|PATCH|DELETE /categories[...]` (manage_categories), `POST /categories/{id}/make-game-topics` (`manage_categories`, массово переводит существующие темы категории в `is_game_topic=true` и пересчитывает `game_post_count`).
-- `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — totals (при включённом `enableGameTopics` включает `totalGamePosts`).
+- `GET /forum-index` — категории + группы одним ответом; `GET /forum-stats` — единые суммы по всем категориям для каждого допущенного посетителя, включая гостя. При включённом `enableGameTopics` включают `totalGamePosts`. Видимость отдельных категорий влияет на индекс, но не на общую сумму.
 
 ### 3.6 Пользователи и маски
 - `GET /users`, `GET /users/search`, `GET /nicknames/check`, `GET /users/{id}`. В профиле другим читателям доступны только публичные настройки подписи и репутации. Допущенные авторизованные читатели, включая `pending`, видят личные поля. Гостю эти ключи не передаются.
@@ -202,7 +202,8 @@
 - **Ошибки:** единый error-contract (middleware `errorContractMiddleware`), в ответе присутствует `request_id`.
 - **Идемпотентность:** `Idempotency-Key` + `request_hash`; повтор возвращает сохранённый ответ. Не применяется к multipart (`/me/avatar`, `/characters/{id}/avatar`, placeholder).
 - **Аутентификация:** PocketBase auth (email/password + Google OAuth2); токен в `Authorization`.
-- **Realtime:** SSE/сигналы (`realtime_signals`) + клиентский polling через `src/api/shared-poll.js`.
+- **Realtime.** Клиент использует одно SSE-соединение PocketBase. Подписка `realtime_signals/*` получает записи по `audience_id` (свой id или `*`, только с авторизацией). `forum.category` передаёт id категории для индекса, списков и непрочитанного. Для опубликованной темы в публичной категории допустима `*`. Закрытые категории получают по одной адресной записи на подключённый аккаунт с доступом. События `topic.read`, `notification.new`, `notification.update`, `dm.post`, `dm.read` адресны, `moderation.update` предназначено для модераторов с доступом. `presence.update` сообщает об изменении состава онлайна и данных участников.
+- **Читатели темы.** Вкладка добавляет подписку `aerun.topic.<id>` в тот же поток. Брокер снимает её при отписке или разрыве. После проверки актуальных прав и видимости заглавного поста сервер доставляет `topic.post`, `topic.reaction`, `topic.reputation` и изменения очереди `topic.queue` прямо в эту вкладку. Для очереди дополнительно учитываются авторство и право модерации. В сообщении только тип и `entity_id`. Реестр и события читателей не сохраняются в таблицах. Для гостей и при недоступном транспорте работает `src/api/shared-poll.js`.
 
 ### Post author cards and custom designs
 

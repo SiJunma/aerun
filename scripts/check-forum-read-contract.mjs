@@ -206,8 +206,8 @@ for (const key of ['last_post_topic_id', 'last_post_topic_title', 'last_post_at'
 // stats panel fell back to summing counters that were themselves being dropped.
 assert.match(
   categories,
-  /\n\s*stats[,:]/,
-  'fetchSecuredMainPageData must return stats — AuthProvider only assigns what it returns'
+  /if \(stats\) apply\(\{ stats \}\)/,
+  'createForumStateReader must apply the global stats snapshot independently'
 );
 assert.match(
   categories,
@@ -233,7 +233,7 @@ assert.doesNotMatch(
 assert.doesNotMatch(
   stripComments(categories),
   /\n\s*latestTopics[,:]/,
-  'fetchSecuredMainPageData must not return latestTopics — AuthProvider used to hold it, and a topic list there costs every page a payload only /new-replies renders'
+  'createForumStateReader must not return latestTopics — AuthProvider used to hold it, and a topic list there costs every page a payload only /new-replies renders'
 );
 
 // The badge must be fed by the SERVER count, not derived from the local read map.
@@ -368,12 +368,12 @@ for (const [label, src] of [
 assert.match(
   categories,
   /fetchForumIndex\(\)/,
-  'fetchSecuredMainPageData must read the index through fetchForumIndex — it is the one read that carries groups with their categories'
+  'createForumStateReader must read the index through fetchForumIndex — it is the one read that carries groups with their categories'
 );
 assert.match(
   categories,
   /\n\s*categoryGroups:\s*index\.groups/,
-  'fetchSecuredMainPageData must return the groups — the index renders a category inside its folder and cannot paint from categories alone'
+  'createForumStateReader must include the groups — the index renders a category inside its folder and cannot paint from categories alone'
 );
 
 // Stripped, because the comment above records the call by name — a gate that
@@ -1091,9 +1091,9 @@ assert.match(
   'fetchTopic must exist — general full topic read for other callers'
 );
 assert.match(
-  topicPageCode,
+  stripComments(read('../src/hooks/topic/useTopicData.js')),
   /subscribeToTopicStats\(id,/,
-  'TopicPage must drive its freshness loop and metadata from subscribeToTopicStats'
+  'TopicPage must drive its freshness loop and metadata through useTopicData'
 );
 forbid(
   topicPageCode,
@@ -1109,7 +1109,7 @@ forbid(
 );
 assert.match(
   forum,
-  /realtime:\s*canReceiveSignals\(\)/,
+  /sharedPoll\(.topic-stats:[\s\S]{0,650}realtime:\s*topicRefresh\(topicId, \(kind\) => kind === 'topic\.post'\)/,
   'the stats loop must ride realtime with polling as the fallback — a healthy member pays no polling, a degraded one is unchanged'
 );
 console.log('OK  topic freshness: /stats delivers topic metadata and freshness; full-topic read eliminated from topic open');

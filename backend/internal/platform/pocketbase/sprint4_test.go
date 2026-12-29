@@ -277,8 +277,7 @@ func TestSprint4ReputationVotingAndScoreUpdates(t *testing.T) {
 // karma: casting or withdrawing a vote on a post in a public topic writes a
 // topic.reputation signal, so every reader of the topic re-reads the post
 // instead of staring at a stale karma badge until reload. The signal is
-// gated by the same guest-baseline category check as topic.reaction, so the
-// fixture topic lives in a public category.
+// delivered to a live reader, just like topic.reaction.
 func TestPostVotePublishesTopicReputationSignal(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -327,10 +326,9 @@ func TestPostVotePublishesTopicReputationSignal(t *testing.T) {
 	ts := newTestServer(t, app)
 	defer ts.Close()
 
-	sigCount := func() int {
-		n, _ := app.CountRecords(realtimeSignalsCollection, dbx.HashExp{"topic": realtimeSignalTopicReputation, "entity_id": topic.Id})
-		return int(n)
-	}
+	reader := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixPlayerID))
+	reader.Unsubscribe(realtimeSignalsCollection + "/*")
+	reader.Subscribe(topicChannel(topic.Id))
 
 	// 1. Vote +1: a signal appears.
 	{
@@ -348,13 +346,10 @@ func TestPostVotePublishesTopicReputationSignal(t *testing.T) {
 			t.Fatalf("expected 200 OK, got %d: %s", res.StatusCode, string(b))
 		}
 		res.Body.Close()
-		if sigCount() == 0 {
-			t.Fatalf("expected at least one %s signal for public topic %s", realtimeSignalTopicReputation, topic.Id)
-		}
+		expectNudges(t, reader, map[string]string{realtimeSignalTopicReputation: topic.Id})
 	}
 
 	// 2. Withdraw the vote: another signal appears.
-	before := sigCount()
 	{
 		req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/aerun/posts/"+targetPost.Id+"/vote", nil)
 		req.Header.Set("Authorization", voterToken)
@@ -368,9 +363,7 @@ func TestPostVotePublishesTopicReputationSignal(t *testing.T) {
 			t.Fatalf("expected 200 OK, got %d: %s", res.StatusCode, string(b))
 		}
 		res.Body.Close()
-		if sigCount() <= before {
-			t.Fatalf("expected a new %s signal after withdrawing the vote (was %d)", realtimeSignalTopicReputation, before)
-		}
+		expectNudges(t, reader, map[string]string{realtimeSignalTopicReputation: topic.Id})
 	}
 }
 

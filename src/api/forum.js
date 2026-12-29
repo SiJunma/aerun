@@ -1,9 +1,9 @@
-import { sendApi } from './pocketbase';
-import { getOrCreateSessionId } from '../utils/telemetrySession';
-import { sharedPoll } from './shared-poll';
-import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signals';
-import { broadcastForumMutation } from './cross-tab';
-import { toMillis } from '../utils/dates';
+import { sendApi } from './pocketbase.js';
+import { getOrCreateSessionId } from '../utils/telemetrySession.js';
+import { createSharedPoll, sharedPoll } from './shared-poll.js';
+import { categoryRefresh, signalRefresh, topicRefresh } from './realtime-signals.js';
+import { broadcastForumMutation } from './cross-tab.js';
+import { toMillis } from '../utils/dates.js';
 
 // normalizeTopic maps a server topic row onto the field names the renderers
 // read. EXPORTED because three different topic lists exist (the category page,
@@ -76,6 +76,7 @@ export const subscribeToTopics = (categoryId, callback) => {
       return (res?.items || []).map(normalizeTopic);
     },
     intervalMs: 15000,
+    realtime: categoryRefresh(categoryId),
     initialValue: [],
     onError: (err) => console.warn('[subscribeToTopics err]', err),
   });
@@ -92,6 +93,7 @@ export const subscribeToTopic = (topicId, callback) => {
   const poll = sharedPoll(`topic:${topicId}`, {
     fetch: async () => normalizeTopic((await sendApi(`/api/aerun/topics/${topicId}`))?.topic),
     intervalMs: 15000,
+    realtime: topicRefresh(topicId, (kind) => kind === 'topic.post'),
     initialValue: null,
   });
 
@@ -112,11 +114,8 @@ export const subscribeToTopic = (topicId, callback) => {
 // fetchTopic is the ONE-SHOT full-topic read: title, decoration, pins —
 // everything the page renders but never re-polls.
 //
-// WHY IT EXISTS. subscribeToTopic above still owns a 15s loop, and TopicPage
-// used to live on it. Freshness now lives on subscribeToTopicStats (six
-// fields), so the full payload must be read ONCE per topic open — not on a
-// timer. Keeping the loop subscribed "just in case" would bill the member
-// for the ~1.2 KB this whole step exists to stop paying for.
+// TopicPage reads the complete payload once. Subsequent freshness checks
+// use the smaller stats response on a topic signal or fallback tick.
 //
 // The (data, err) SHAPE matches subscribeToTopic exactly: null data means
 // "not visible to you" (404/403), a thrown error means a real failure — so
@@ -189,17 +188,8 @@ export const refreshTopicStats = (topicId) => {
   topicStatsPolls.get(topicId)?.refresh();
 };
 
-// subscribeToTopicStats is the 15s freshness LOOP over fetchTopicStats.
-//
-// Realtime-driven with polling as the fallback (owner ruling, F5): the
-// server publishes a `topic.post` signal on every post write
-// (realtime_signals.go publishTopicSignal), shared-poll drops the interval
-// the moment the stream connects, and a member with a healthy stream pays no
-// polling. Restricted categories publish NO signal, so their readers keep
-// the 15s interval — the correct degradation: slower, never wrong.
-//
-// The resource name carries the topic id: two open topics are two loops,
-// and leaving a thread releases its loop when the last subscriber goes.
+// An open topic registers interest on its SSE connection. Only topic.post
+// invalidates metadata. Guests and disconnected readers fall back to 15s.
 export const subscribeToTopicStats = (topicId, callback) => {
   if (!topicId) {
     callback(null, null);
@@ -217,23 +207,7 @@ export const subscribeToTopicStats = (topicId, callback) => {
         console.warn('[subscribeToTopicStats err]', err);
       }
     },
-    realtime: canReceiveSignals()
-      ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        (signalTopic, entityId) => {
-          // Discard DM events, reaction signals, or post events targeted at other topics
-          if (signalTopic === 'topic.post' && entityId && entityId !== topicId) return;
-          if (signalTopic === 'topic.reaction') return;
-          if (signalTopic === 'dm.post') return;
-          // A read receipt is counters-only: somebody catching up on their inbox
-          // changes no topic, so the stats re-read it would trigger is pure waste.
-          // Listed beside the dm.post guard — the two DM topics live and die together.
-          if (signalTopic === 'dm.read') return;
-          onDelivered();
-        },
-        () => onDead(),
-        onStateChange,
-      )
-      : null,
+    realtime: topicRefresh(topicId, (kind) => kind === 'topic.post'),
   });
 
   // Same (data, err) SHAPE as subscribeToTopic: 404/403 means "not visible
@@ -253,30 +227,21 @@ export const subscribeToTopicStats = (topicId, callback) => {
   });
 };
 
-// subscribeToTopicReputation: the reputation twin of subscribeToTopicReactions
-// (reactions.js). A vote on a post publishes a `topic.reputation` signal (same
-// guest-baseline gate as `topic.reaction`); the subscriber silently re-reads
-// the page, so every reader's karma badge moves without a reload. Same 250 ms
-// debounce: a burst of votes collapses into one re-read.
-export function subscribeToTopicReputation(topicId, onUpdate) {
-  if (!topicId || !canReceiveSignals()) {
-    return () => {};
-  }
-  let timer = null;
-  const unsub = subscribeToRealtimeSignals((signalTopic, entityId) => {
-    if (signalTopic !== 'topic.reputation') return;
-    if (entityId && entityId !== topicId) return;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      onUpdate?.();
-    }, 250);
+// The initial page and count/revision changes are owned by TopicPage 16/16b.
+// Reactions, votes and queued posts do not necessarily move a stats key.
+// Share their revalidation and the 15s fallback, including reconnect/visibility.
+export const subscribeToTopicPageUpdates = (topicId, refresh) => {
+  const page = createSharedPoll({
+    name: 'current-page:' + topicId,
+    fetch: refresh,
+    skipInitialRead: true,
+    intervalMs: 15000,
+    realtime: topicRefresh(topicId, (kind) =>
+      kind === 'topic.reaction' || kind === 'topic.reputation' || kind === 'topic.queue'),
+    onError: (err) => console.warn('[topic page refresh]', err),
   });
-  return () => {
-    if (timer) clearTimeout(timer);
-    unsub();
-  };
-}
+  return page.subscribe(() => {});
+};
 
 // fetchTopicContext reads GET /api/aerun/topics/{id}/context — the topic
 // page's ONE caller-scoped read (draft, subscription, and votes).
@@ -349,6 +314,13 @@ export const fetchSecuredTopics = async (categoryId, page = 1, pageSize = 20) =>
   };
 };
 
+export const categoryPageResource = (categoryId, page, pageSize, uid) =>
+  sharedPoll(['category-page', uid || 'guest', categoryId, page, pageSize].join(':'), {
+    fetch: () => fetchSecuredTopics(categoryId, page, pageSize),
+    intervalMs: 15000,
+    realtime: categoryRefresh(categoryId),
+  });
+
 export const subscribeToLastTopicInCategory = (categoryId, callback) => {
   if (!categoryId) {
     callback(null);
@@ -363,6 +335,7 @@ export const subscribeToLastTopicInCategory = (categoryId, callback) => {
       return normalizeTopic(res?.items?.[0] || null);
     },
     intervalMs: 25000,
+    realtime: categoryRefresh(categoryId),
     initialValue: null,
   });
 
@@ -484,6 +457,7 @@ export const subscribeToPosts = (topicId, callback) => {
       return (res?.items || []).map(normalizePost);
     },
     intervalMs: 10000,
+    realtime: topicRefresh(topicId, () => true),
     initialValue: [],
   });
 
@@ -1185,3 +1159,26 @@ export const listMyScheduledPosts = async () => {
     canSchedule: !!res?.can_schedule,
   };
 };
+
+// AuthProvider owns the first read. Use only the shared 250ms window:
+// later activity must not push a pending last-post update further back.
+export const subscribeToForumStateUpdates = (refresh) => {
+  const forum = createSharedPoll({
+    name: 'forum-index-and-stats',
+    fetch: refresh,
+    intervalMs: 60000,
+    skipInitialRead: true,
+    realtime: signalRefresh((topic) =>
+      topic === 'forum.category' || topic === 'presence.update' || topic === 'topic.read'),
+  });
+  return forum.subscribe(() => {});
+};
+
+export const moderationCountResource = (uid) =>
+  sharedPoll('moderation-count:' + uid, {
+    fetch: async () => (await fetchModerationQueue({ countOnly: true })).count,
+    initialValue: 0,
+    intervalMs: 20 * 60 * 1000,
+    realtime: signalRefresh((kind) => kind === 'moderation.update'),
+    onError: (err) => console.warn('[moderation count]', err),
+  });

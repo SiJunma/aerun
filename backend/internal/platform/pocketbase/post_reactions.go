@@ -827,6 +827,7 @@ func appendReactionToNotification(txApp core.App, notificationID string, entry m
 	if err := txApp.Save(rec); err != nil {
 		return false
 	}
+	publishSignal(txApp, realtimeSignalNotificationUpdate, rec.Id, rec.GetString("recipient_id"))
 	return true
 }
 
@@ -880,10 +881,8 @@ func maybeNotifyPostReaction(txApp core.App, post, topic, actor *core.Record, it
 	}
 	entry := reactionNotificationEntry(itemRec)
 
-	// Same user, same post, inside the window: join the open group instead
-	// of a new notification. The update is silent — no new push, no new
-	// realtime signal — the point of grouping is not to buzz the recipient
-	// again two minutes later.
+	// Grouping refreshes the recipient's existing card and counter through
+	// notification.update. It does not enqueue another push notification.
 	if groupID := findOpenReactionNotificationGroup(txApp, post.Id, actor.Id); groupID != "" {
 		if appendReactionToNotification(txApp, groupID, entry, reactorNickname) {
 			linkReactionDedupeRow(txApp, dedupeID, groupID)

@@ -57,7 +57,7 @@ import GatePagesSettings from '../components/admin/GatePagesSettings';
 import AdminAuthProvidersSettings from '../components/admin/AdminAuthProvidersSettings';
 import VisitsTab from '../components/admin/VisitsTab';
 import PremoderationTab from '../components/admin/PremoderationTab';
-import { fetchModerationQueue } from '../api/forum';
+import { moderationCountResource } from '../api/forum';
 import PushSettingsTab from '../components/admin/PushSettingsTab';
 import ProfileFieldsTab from '../components/admin/ProfileFieldsTab';
 import BackupsTab from '../components/admin/BackupsTab';
@@ -337,18 +337,12 @@ const AdminPage = () => {
   // toggle bar names the open section, and the gamification paths
   // (gamification-economy, …) have no `admin.tabs.<path>` key.
   const activeTabLabel = t(findNavItem(visibleNavGroups, activeTab)?.title);
-  // The waiting-premoderation count for the sidebar badge (§3): one read of
-  // the queue endpoint (which carries the count) on mount for staff, then
-  // kept current by the tab itself via onCountChange after every action.
+  // Same count and transport as the navbar. Queue actions also update it locally.
   const [premoderationCount, setPremoderationCount] = useState(0);
   useEffect(() => {
-    if (!hasPermission(PERMISSIONS.MODERATE_CONTENT)) return undefined;
-    let alive = true;
-    fetchModerationQueue({ countOnly: true })
-      .then((res) => { if (alive) setPremoderationCount(res.count || 0); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, [hasPermission]);
+    if (!user?.uid || !hasPermission(PERMISSIONS.MODERATE_CONTENT)) return undefined;
+    return moderationCountResource(user.uid).subscribe(setPremoderationCount);
+  }, [hasPermission, user?.uid]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);

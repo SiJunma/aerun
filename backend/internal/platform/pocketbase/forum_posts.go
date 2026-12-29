@@ -416,11 +416,9 @@ func createPostHandler(e *core.RequestEvent) error {
 			}
 			dispatchPostNotifications(txApp, actorID, post, topic.GetString("title"))
 
-			// The nudge for the topic itself, in the same transaction as the reply.
-			// PublishTopicSignal decides the audience against the GUEST baseline,
-			// so a reply in a restricted category announces nothing to the forum
-			// and its readers simply keep polling.
 			publishTopicSignal(txApp, topic)
+		} else {
+			publishQueueChange(txApp, topic, post)
 		}
 
 		// The author's display fields ride along with the reply itself. The
@@ -1191,12 +1189,11 @@ func editPostHandler(e *core.RequestEvent) error {
 			}
 		}
 
-		// The nudge for the topic itself, in the same transaction as the edit.
-		// An edit moves no counter and no last-post id, so without this no
-		// reader learns about it — not even the stats poll, whose freshness
-		// key never moves on an edit — and the edited text stays invisible
-		// until a reload.
-		publishTopicSignal(txApp, topic)
+		if isPostApproved(post) {
+			publishTopicSignal(txApp, topic)
+		} else {
+			publishQueueChange(txApp, topic, post)
+		}
 
 		// Decorated for the same reason publishDraftHandler's is: TopicPage renders
 		// the edited card from this answer, and a raw payload has no
@@ -1439,13 +1436,11 @@ func deletePostHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to rebuild topic projection after post deletion", err)
 		}
 
-		// Nudge every open reader of the topic. A hard delete changes the page
-		// (post gone, counters moved) and — unlike create and move — nothing
-		// else would wake the connected readers: their stats poll is SUSPENDED
-		// while the signal stream is healthy, so without this nudge a deletion
-		// stayed invisible until the stream dropped. Same transaction as the
-		// rebuild, same guest-baseline audience decision as create/move.
-		publishTopicSignal(txApp, topic)
+		if isPostApproved(post) {
+			publishTopicSignal(txApp, topic)
+		} else {
+			publishQueueChange(txApp, topic, post)
+		}
 
 		return http.StatusOK, map[string]any{
 			"deleted":    true,
@@ -1507,10 +1502,19 @@ func movePostsHandler(e *core.RequestEvent) error {
 		// post keeps its original arrival time and lands in the target thread at
 		// the position that time earned. Renumbering would have been the only
 		// reason this handler needed the target's max sequence.
+		var movedPublished bool
+		var movedWaiting []*core.Record
 		for _, pid := range form.PostIDs {
 			post, err := txApp.FindRecordById(postsCollectionName, pid)
 			if err != nil || post == nil || post.GetString("topic_id") != sourceTopicID {
 				return 0, nil, validationError(fmt.Sprintf("post %s does not belong to source topic", pid))
+			}
+			if !post.GetBool("is_draft") {
+				if isPostApproved(post) {
+					movedPublished = true
+				} else {
+					movedWaiting = append(movedWaiting, post)
+				}
 			}
 			post.Set("topic_id", targetTopic.Id)
 			if err := txApp.Save(post); err != nil {
@@ -1585,13 +1589,17 @@ func movePostsHandler(e *core.RequestEvent) error {
 			return 0, nil, err
 		}
 
-		// Nudge every open reader of BOTH topics: a moved post changes the
-		// page (post gone / post arrived) AND — since the opener re-file —
-		// possibly the topic's opener author. Without this a connected
-		// reader waited out the 15s poll; a poll-only reader still gets the
-		// same facts one interval later.
-		publishTopicSignal(txApp, sourceTopic)
-		publishTopicSignal(txApp, targetTopic)
+		// Resolve the two audiences independently. Moving only drafts or
+		// waiting replies must not trigger a public refresh on either side.
+		for _, affected := range []*core.Record{sourceTopic, targetTopic} {
+			if movedPublished {
+				publishTopicChange(txApp, affected, topicChange{content: realtimeSignalTopicPost, list: true, moderation: len(movedWaiting) > 0})
+			} else {
+				for _, post := range movedWaiting {
+					publishQueueChange(txApp, affected, post)
+				}
+			}
+		}
 
 		return http.StatusOK, map[string]any{
 			"moved_count": len(form.PostIDs),

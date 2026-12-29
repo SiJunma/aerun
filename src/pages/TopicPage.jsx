@@ -62,14 +62,13 @@ import {
   scheduleDraft,
   updateScheduledPost,
   deleteScheduledPost,
-  subscribeToTopicStats,
-  subscribeToTopicReputation,
+  subscribeToTopicPageUpdates,
   refreshTopicStats,
 } from '../api/forum';
 import { subscribeToForumMutations } from '../api/cross-tab';
 
 import { toggleSubscription } from '../api/subscriptions';
-import { togglePostReaction, subscribeToTopicReactions } from '../api/reactions';
+import { togglePostReaction } from '../api/reactions';
 import { useReactions } from '../contexts/ReactionsProvider';
 import { subscribeToTopicNotifications, markNotificationRead } from '../api/notifications';
 import { refreshUnreadCounts } from '../api/dms';
@@ -384,7 +383,6 @@ export default function TopicPage() {
 
   const pendingCreatedPostIdRef = useRef(null);
   const lastJumpIntentRef = useRef(null);
-  const prevUnreadQuotesRef = useRef(null);
 
   const postParam = searchParams.get('post');
   // Search deep-link (Sprint 6): ?highlight=<query> pulses the target post
@@ -1699,13 +1697,6 @@ export default function TopicPage() {
     }
   };
 
-  // Topic stats freshness contract (contract: check-forum-read-contract.mjs)
-  useEffect(() => {
-    if (!id || topicRestricted) return;
-    const unsub = subscribeToTopicStats(id, () => {});
-    return () => unsub();
-  }, [id, topicRestricted]);
-
   // 11. Topic context fetch (server draft, votes, subscription)
   useEffect(() => {
     if (!user?.uid || !id || !topic || topicNotFound || topicRestricted) return;
@@ -1739,20 +1730,11 @@ export default function TopicPage() {
   // "срыв подписки" generating duplicate quote-notification fetches.
   useEffect(() => {
     if (!user?.uid || !id || !topic?.id || topicNotFound || topicRestricted) return;
-    const unsub = subscribeToTopicNotifications(user.uid, id, (activeQuotes) => {
-      const next = activeQuotes || [];
-      const prev = prevUnreadQuotesRef.current;
-      setUnreadQuotes(next);
-      prevUnreadQuotesRef.current = next;
-      // New quotes/mentions arrived while the reader is in the topic — refresh
-      // the global unread counters (navbar / title / favicon) so the badge
-      // updates without a page reload.
-      if (prev === null || prev.length !== next.length) {
-        scheduleForumStateRefresh?.();
-      }
+    // The caller's unread resource already listens to the same events.
+    return subscribeToTopicNotifications(user.uid, id, (activeQuotes) => {
+      setUnreadQuotes(activeQuotes || []);
     });
-    return () => unsub();
-  }, [user?.uid, id, topic?.id, topicNotFound, topicRestricted, scheduleForumStateRefresh]);
+  }, [user?.uid, id, topic?.id, topicNotFound, topicRestricted]);
 
   // Guest page fallback wait guard — contract marker for check-golast-overlay.mjs
   useEffect(() => {
@@ -1936,7 +1918,10 @@ export default function TopicPage() {
     }
 
     const currentTopicKey = `${id}|${topic.last_post_id || ''}|${topic.posts_count || 0}|${topic.posts_revision || ''}`;
-    if (prevTopicKeyRef.current === currentTopicKey) return;
+    if (prevTopicKeyRef.current === currentTopicKey) {
+      watchedPageRef.current = currentPage;
+      return;
+    }
     // The key is "id|last_post_id|posts_count|posts_revision": parse the OLD
     // posts_count and revision back out of the stored key before overwriting
     // it. A GROWING count means a foreign post arrived — a shrinking one is
@@ -1959,13 +1944,6 @@ export default function TopicPage() {
     // (skipNextLoadForPageRef contract from useTopicPosts).
     if (skipNextLoadForPageRef.current === currentPage) {
       skipNextLoadForPageRef.current = null;
-      return;
-    }
-
-    // A jump target (?post=) that is already rendered on the loaded page
-    // needs no refetch — scrolling is the navigation effect's job.
-    const jumpTargetId = searchParams.get('post');
-    if (jumpTargetId && loadedPageRef.current === currentPage && postsRef.current.some((p) => p.id === jumpTargetId)) {
       return;
     }
 
@@ -2000,9 +1978,6 @@ export default function TopicPage() {
       if (isSoundEnabled) {
         playNotificationSound(profile?.settings?.sound?.volume ?? 40);
       }
-      // Refresh the global unread counters (navbar / title / favicon) so the
-      // badge reflects the new activity while the reader remains in the topic.
-      scheduleForumStateRefresh?.();
     }
 
     // Silent refetch: the rendered page stays on screen while the request is
@@ -2011,7 +1986,7 @@ export default function TopicPage() {
     // the skeleton from flashing over the page the reader is already on.
     loadPostsRef.current(undefined, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, topic, topicNotFound, topicRestricted, currentPage, searchParams, scheduleForumStateRefresh]);
+  }, [id, topic, topicNotFound, topicRestricted, currentPage]);
 
   // 16c. Cross-tab mutations: a post published, edited or deleted in ANOTHER
   // tab of the same browser is the reader's own mutation — the server's
@@ -2035,44 +2010,30 @@ export default function TopicPage() {
     return () => unsub();
   }, [id]);
 
-  // 16d. Realtime post reactions: silently re-fetch the current page without
-  // showing a skeleton or playing a sound when another member toggles a reaction.
+  // Stats drive post changes in 16b. Re-read the page for changes with no
+  // stats key or when the reader stream is down. Keep the editor undisturbed.
+  const editingPostRef = useRef(null);
+  const pendingPageRefresh = useRef(null);
+  editingPostRef.current = modalState?.editingPostId;
   useEffect(() => {
-    if (!id || !reactionsEnabled) return;
-    return subscribeToTopicReactions(id, () => {
+    if (modalState?.editingPostId || !pendingPageRefresh.current) return;
+    const pending = pendingPageRefresh.current;
+    pendingPageRefresh.current = null;
+    if (pending === id && hasTopic && !topicNotFound && !topicRestricted) {
       loadPostsRef.current?.(undefined, true);
-    });
-  }, [id, reactionsEnabled]);
+    }
+  }, [id, modalState?.editingPostId, hasTopic, topicNotFound, topicRestricted]);
 
-  // 16e. Realtime post reputation: the same silent re-fetch as 16d, on the
-  // `topic.reputation` signal a vote (or its withdrawal) publishes — so the
-  // karma badge on the post moves for every reader, not just the voter.
   useEffect(() => {
-    if (!id) return;
-    return subscribeToTopicReputation(id, () => {
-      loadPostsRef.current?.(undefined, true);
+    if (!id || !hasTopic || topicNotFound || topicRestricted) return;
+    return subscribeToTopicPageUpdates(id, () => {
+      if (editingPostRef.current) {
+        pendingPageRefresh.current = id;
+        return;
+      }
+      return loadPostsRef.current?.(undefined, true);
     });
-  }, [id]);
-
-  // 16f. Fallback live refresh: the signals above never reach a restricted
-  // topic (the guest-baseline gate publishes nothing there) or a dead
-  // realtime transport — and posts have no poll of their own. So re-read the
-  // current page every 15 s while the topic is open, same cadence as the
-  // stats poll. This is the guarantee behind 16d/16e (and behind new posts
-  // landing on this page): instant when signals work, ≤15 s when they do
-  // not. Skipped while the tab is hidden and while a post edit is open, so
-  // it never disturbs reading or editing.
-  useEffect(() => {
-    if (!id) return;
-    const tick = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (modalState?.editingPostId) return;
-      loadPostsRef.current?.(undefined, true);
-    };
-    const timer = setInterval(tick, 15000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, hasTopic, topicNotFound, topicRestricted, user?.uid]);
 
   const handleToggleReaction = useCallback(async (targetPost, reactionKey) => {
     if (!reactionsEnabled || !targetPost?.id || !reactionKey || !user?.uid) return;

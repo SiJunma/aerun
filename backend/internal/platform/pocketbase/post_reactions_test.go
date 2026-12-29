@@ -264,6 +264,10 @@ func TestPostReactionsTogglePermissionsAndAntiSpam(t *testing.T) {
 		}
 	}
 
+	reader := subscribeAsSignalClient(t, app, authRecordFor(t, app, fixRootID))
+	reader.Unsubscribe(realtimeSignalsCollection + "/*")
+	reader.Subscribe(topicChannel(topicID))
+
 	// 10. Guest post reactions are allowed and emit 0 notifications.
 	status, raw = doJSON(t, ts.URL, http.MethodPost, fmt.Sprintf("/api/aerun/posts/%s/reactions", guestPostID), tokens["player"], "idem-guest-post", `{"reaction_key":"u_1f44d"}`)
 	if status != http.StatusOK || raw["action"] != "added" {
@@ -301,11 +305,8 @@ func TestPostReactionsTogglePermissionsAndAntiSpam(t *testing.T) {
 		t.Fatalf("reactions moved reputation! mod=%d post=%d", modRec.GetInt("reputation"), postRec.GetInt("reputation"))
 	}
 
-	// 13. Realtime signal: topic.reaction written for public topic.
-	sigCount, _ := app.CountRecords(realtimeSignalsCollection, dbx.HashExp{"topic": realtimeSignalTopicReaction, "entity_id": topicID})
-	if sigCount == 0 {
-		t.Fatalf("expected at least one %s signal for public topic %s", realtimeSignalTopicReaction, topicID)
-	}
+	// 13. A live reader receives the private reaction signal.
+	expectNudges(t, reader, map[string]string{realtimeSignalTopicReaction: topicID})
 }
 
 // postReactionNotificationPayloads reads the post_reaction notification

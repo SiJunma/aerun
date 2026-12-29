@@ -40,10 +40,9 @@ import { pb } from './pocketbase.js';
 /**
  * How often the stream's own connection state is re-read.
  *
- * The SDK reconnects on its own with backoff and emits NO disconnect event, so
- * there is nothing to listen to when a connection dies. `pb.realtime.isConnected`
+ * The SDK reconnects on its own with backoff. `pb.realtime.isConnected`
  * is a plain getter over the EventSource and the negotiated client id, so
- * sampling it is the only way to learn that a drop happened — and it costs
+ * sampling it detects recovery and persistent drops. It costs
  * nothing: no request, no event, just a boolean read on a timer.
  *
  * Five seconds is short enough that a member whose stream died mid-conversation
@@ -74,7 +73,7 @@ const SILENT_MS = 90_000;
  * Circuit breaker for the realtime hub.
  *
  * The PocketBase SDK reconnects its EventSource on its own with backoff and
- * never tells us a connection died. When the edge keeps resetting the stream
+ * reports disconnects but can retry indefinitely. When the edge keeps resetting the stream
  * (the QUIC-protocol-error storm: the browser sees `net::ERR_QUIC_PROTOCOL_ERROR`
  * on every `GET /api/realtime`), the SDK alone would keep reopening a doomed
  * socket for the whole session — that is what fills DevTools with the same
@@ -100,7 +99,8 @@ const RETRY_BASE_MS = 2000;
 // the main page two resources were live at cold start — two registrations and
 // two watchers for one stream.
 //
-// The hub holds ONE SDK subscription for the whole app. Callers join as
+// The hub holds ONE collection subscription plus a custom subscription per
+// open topic on the same connection. Callers join as
 // callback bundles and leave when their unsubscribe runs; the last departure
 // closes the stream, so an idle page holds no SSE connection, no registrations
 // and no watcher at all.
@@ -158,7 +158,7 @@ const broadcastDead = () => {
 };
 
 // Parks the hub for the silent-guard path (as opposed to the handshake
-// circuit breaker). Unlike the breaker, a silently parked hue MUST come
+// circuit breaker). Unlike the breaker, a silently parked hub MUST come
 // back on its own after a delay, so an open page is never permanently stuck
 // on polling until the browser is reloaded. closeHub clears the recovery
 // timer, so a deliberate final departure cannot resurrect it.
@@ -215,11 +215,12 @@ const closeHub = () => {
   hubLastBytesAt = 0;
   hubConnectedAtLastCheck = null;
   if (typeof unsub === 'function') {
-    try { unsub(); } catch { /* already closed */ }
+    Promise.resolve(unsub()).catch((err) => console.warn('[realtime] unsubscribe', err));
   }
 };
 
 const ensureHub = (force = false) => {
+  if (!canReceiveSignals()) return;
   if (hubEstablished || hubPending || hubUnsubscribe) return;
   // Circuit breaker: after MAX_FAILURES consecutive failed handshakes the
   // hub parks itself and only retries on a genuine open (a new member, or
@@ -243,7 +244,8 @@ const ensureHub = (force = false) => {
     // The promise resolving IS the connection being up: `subscribe` awaits
     // `connect()`, which resolves its pending connects inside the PB_CONNECT
     // handler, after the client id has been negotiated.
-    const pending = pb.collection('realtime_signals').subscribe('*', (_event, record) => {
+    const pending = pb.collection('realtime_signals').subscribe('*', ({ record }) => {
+      if (generation !== hubGeneration || !record?.topic) return;
       // ANY bytes prove the stream is carrying. The backend keepalive
       // (presence.heartbeat-keepalive, every 25s) is deliberately NOT forum
       // content: it updates hubLastBytesAt and then is swallowed, never
@@ -260,13 +262,13 @@ const ensureHub = (force = false) => {
 
     Promise.resolve(pending)
       .then((unsub) => {
-        hubPending = false;
         if (generation !== hubGeneration) {
           // The hub was closed (or rebuilt for a new token) while this
           // subscription was still negotiating — close what just opened.
-          try { unsub(); } catch { /* already closed */ }
+          Promise.resolve(unsub()).catch((err) => console.warn('[realtime] unsubscribe', err));
           return;
         }
+        hubPending = false;
         hubUnsubscribe = unsub;
         hubEstablished = true;
         hubFailures = 0;
@@ -274,7 +276,7 @@ const ensureHub = (force = false) => {
         hubLastBytesAt = Date.now();
         hubConnectedAtLastCheck = false;
         broadcastState(true);
-        // Watches for the drop the SDK does not announce, and for the reconnect
+        // Samples the connection in addition to onDisconnect and sees the reconnect
         // it makes on its own. ONE watcher for every member of the hub.
         hubWatcher = setInterval(() => {
           if (hubMembers.size === 0) return;
@@ -310,6 +312,7 @@ const ensureHub = (force = false) => {
         }, CONNECTION_POLL_MS);
       })
       .catch((err) => {
+        if (generation !== hubGeneration) return;
         hubPending = false;
         // A subscription that cannot even be established is a dead stream, and
         // the grace window in shared-poll will fall back to polling. Reporting it
@@ -318,39 +321,35 @@ const ensureHub = (force = false) => {
         console.warn('[realtime-signals] subscription failed; polling will cover it', err);
         broadcastDead();
         hubFailures += 1;
-        // Set the retry timer BEFORE closing: closeHub clears any pending
-        // retry timer, so a timer created after the close would still work
-        // here, but ordering it before keeps one code path — close cancels
-        // retries it does not own, never the one this failure just earned.
-        if (hubFailures < MAX_FAILURES) {
-          // Back off before the SDK is asked again: an immediate tight
-          // retry loop is the same storm as an unbounded one, just faster.
-          const generationAtFail = hubGeneration;
-          hubRetryTimer = setTimeout(() => {
-            hubRetryTimer = null;
-            if (generationAtFail !== hubGeneration) return;
-            if (hubMembers.size === 0) return;
-            ensureHub();
-          }, RETRY_BASE_MS * Math.pow(2, hubFailures - 1));
-        } else {
-          // MAX_FAILURES strikes: park the hub. Polling carries freshness
-          // from here; the stream only comes back on a genuine open
-          // (new member, last-leave reset, or token rotation).
+        // The SDK installs its listener before awaiting the handshake.
+        // A rejected subscribe has no unsubscribe handle to return.
+        closeHub();
+        pb.realtime.unsubscribe('realtime_signals/*').catch((error) => console.warn('[realtime] cleanup', error));
+        if (hubFailures >= MAX_FAILURES) {
           hubCircuitOpen = true;
-          console.warn('[realtime-signals] realtime stream parked; polling will cover it until the next join or token change');
           return;
         }
-        const keepTimer = hubRetryTimer;
-        closeHub();
-        // closeHub cancels pending retries — restore the one this failure
-        // just scheduled, it is the backoff this failure earned.
-        hubRetryTimer = keepTimer;
+        // closeHub cancels old retries and advances the generation. Schedule
+        // only after it returns, or the first failure cancels its own retry.
+        const generationAtFail = hubGeneration;
+        hubRetryTimer = setTimeout(() => {
+          hubRetryTimer = null;
+          if (generationAtFail === hubGeneration && hubMembers.size) ensureHub();
+        }, RETRY_BASE_MS * Math.pow(2, hubFailures - 1));
       });
   } catch (err) {
     console.warn('[realtime-signals] could not subscribe; polling will cover it', err);
     broadcastDead();
     closeHub();
   }
+};
+
+// An SDK reconnect can complete between two samples of the watcher.
+// Record the drop immediately so a brief gap also gets a catch-up read.
+pb.realtime.onDisconnect = (subscriptions) => {
+  if (!hubEstablished || !subscriptions?.length) return;
+  hubConnectedAtLastCheck = false;
+  broadcastState(false);
 };
 
 // Registered once, at module scope: this module is a singleton, and the store
@@ -363,6 +362,7 @@ pb.authStore.onChange(() => {
   if (token === hubLastToken) return;
   hubLastToken = token;
   if (hubMembers.size === 0) return;
+  broadcastState(false);
   closeHub();
   ensureHub(true);
 });
@@ -401,7 +401,9 @@ export const subscribeToRealtimeSignals = (onEvent, onDead, onStateChange) => {
   // so without this the late joiner would never hear that the stream is up.
   // A hub that is still negotiating (or dead) reports through the normal
   // transition paths once its subscription settles or fails.
-  if (hubEstablished && hubLastConnected !== null) {
+  if (!canReceiveSignals()) {
+    onStateChange?.(false);
+  } else if (hubEstablished && hubLastConnected !== null) {
     try { onStateChange?.(hubLastConnected); } catch (e) { console.error(e); }
   }
 
@@ -426,3 +428,84 @@ export const subscribeToRealtimeSignals = (onEvent, onDead, onStateChange) => {
  * exact ambiguity this feature was built to eliminate.
  */
 export const canReceiveSignals = () => !!pb.authStore.isValid || !!pb.authStore.token;
+
+// The SDK multiplexes custom topics on the existing EventSource. Only the
+// server knows who else has subscribed. Registration does not check or reveal
+// existence. Each event is re-authorized by the publisher before dispatch.
+const readers = new Map();
+
+const openReader = (id) => {
+  const listeners = new Set();
+  let generation = 0;
+  let leave;
+  let state;
+  const report = (next) => {
+    state = next;
+    listeners.forEach((listener) => listener.onStateChange?.(next));
+  };
+  const disconnect = () => {
+    generation++;
+    if (leave) Promise.resolve(leave()).catch((err) => console.warn('[topic] leave', err));
+    leave = null;
+  };
+  const offline = () => {
+    disconnect();
+    report(false);
+  };
+  const connect = async (connected) => {
+    if (!connected) return offline();
+    const current = ++generation;
+    try {
+      const unsubscribe = await pb.realtime.subscribe('aerun.topic.' + id, (event) => {
+        if (generation !== current || event?.entity_id !== id) return;
+        hubLastBytesAt = Date.now();
+        listeners.forEach((listener) => listener.onEvent(event.topic, id));
+      });
+      if (generation !== current) {
+        await unsubscribe();
+        return;
+      }
+      leave = unsubscribe;
+      report(true);
+    } catch (err) {
+      if (generation !== current) return;
+      pb.realtime.unsubscribe('aerun.topic.' + id).catch((error) => console.warn('[topic] cleanup', error));
+      console.warn('[topic] subscription failed, falling back to polling', err);
+      offline();
+    }
+  };
+  const stop = subscribeToRealtimeSignals(null, offline, connect);
+  return {
+    add(listener) {
+      listeners.add(listener);
+      if (state !== undefined) listener.onStateChange?.(state);
+      return () => {
+        if (!listeners.delete(listener) || listeners.size) return;
+        readers.delete(id);
+        disconnect();
+        stop();
+      };
+    },
+  };
+};
+
+export const subscribeToTopicSignals = (id, onEvent, onStateChange) => {
+  if (!readers.has(id)) readers.set(id, openReader(id));
+  return readers.get(id).add({ onEvent, onStateChange });
+};
+
+// Evaluate session state at bind time. A cached resource may outlive login
+// and logout. The hub retains listeners while signed out but opens no socket.
+export const signalRefresh = (matches) => (onDelivered, onDead, onStateChange) =>
+  subscribeToRealtimeSignals((topic, id) => {
+    if (matches(topic, id)) onDelivered();
+  }, onDead, onStateChange);
+
+export const categoryRefresh = (categoryId) => signalRefresh(
+  (topic, id) => topic === 'forum.category' && (!categoryId || categoryId === id)
+);
+
+export const topicRefresh = (topicId, matches) => (onDelivered, _onDead, onStateChange) =>
+  subscribeToTopicSignals(topicId, (kind) => {
+    if (matches(kind)) onDelivered();
+  }, onStateChange);

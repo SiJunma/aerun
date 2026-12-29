@@ -11,6 +11,7 @@ import { sendApi, pbUrl } from './pocketbase';
 import { normalizeTopic } from './forum';
 import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars';
 import { sharedPoll } from './shared-poll';
+import { categoryRefresh, signalRefresh } from './realtime-signals';
 
 // ── User profile normalisation ──────────────────────────────────────────────
 
@@ -342,6 +343,7 @@ const unreadTopicsPolls = new Map();
 export const subscribeToUnreadTopics = (callback, page = 1, pageSize = 20) => {
   const poll = sharedPoll(`unread-topics:${page}:${pageSize}`, {
     fetch: () => fetchUnreadTopics(page, pageSize),
+    realtime: signalRefresh((kind) => kind === 'forum.category' || kind === 'topic.read'),
     intervalMs: 20000,
     initialValue: { topics: [], total: 0, perPage: pageSize },
     onError: (err) => console.error('[subscribeToUnreadTopics]', err),
@@ -383,6 +385,7 @@ export const refreshUnreadTopics = () => {
 export const subscribeToLatestTopics = (callback, page = 1, pageSize = 20) => {
   const poll = sharedPoll(`latest-topics:${page}:${pageSize}`, {
     fetch: () => fetchLatestTopics(page, pageSize),
+    realtime: categoryRefresh(),
     intervalMs: 20000,
     initialValue: { topics: [], total: 0, perPage: pageSize },
     onError: (err) => console.error('[subscribeToLatestTopics]', err),
@@ -404,6 +407,7 @@ export const subscribeToTopDiscussedTopics = (callback, page = 1, pageSize = 20)
   if (!poll) {
     poll = sharedPoll(key, {
       fetch: () => fetchTopDiscussedTopics(page, pageSize),
+      realtime: categoryRefresh(),
       intervalMs: 20000,
       initialValue: { topics: [], total: 0, perPage: pageSize },
       onError: (err) => console.error('[subscribeToTopDiscussedTopics]', err),

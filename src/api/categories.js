@@ -1,7 +1,7 @@
-import { sendApi } from './pocketbase';
-import { subscribeToRefetch } from './connection';
-import { PERMISSIONS } from '../constants/permissions';
-import { makeStorageKey } from '../utils/storageScope';
+import { sendApi } from './pocketbase.js';
+import { subscribeToRefetch } from './connection.js';
+import { PERMISSIONS } from '../constants/permissions.js';
+import { makeStorageKey } from '../utils/storageScope.js';
 
 // Category and category-group access.
 //
@@ -280,70 +280,55 @@ export const fetchAdminCategories = async () => {
   }
 };
 
-// fetchSecuredMainPageData is the one call that seeds the whole forum shell:
-// AuthProvider feeds its `categories`, `categoryGroups`, `latestTopics` and
-// `forumStats` context state straight from this return value.
-//
-// `latestTopics` AND `stats` ARE NOT OPTIONAL HERE, and their absence was the
-// bug this function had. It returned only `categories`, and because AuthProvider
-// guards each assignment with `if (data?.latestTopics)`, the missing keys were
-// indistinguishable from "the server had none":
-//
-//   - `latestTopics` stayed `[]` forever, so /new-replies and the navbar's
-//     unread badge rendered empty for every member, and
-//   - `forumStats` stayed null, so ForumStats fell back to summing category
-//     counters that were themselves being dropped.
-//
-// The category read is `fetchForumIndex`, NOT `fetchSecuredCategories`. MainPage
-// used to call `subscribeToForumIndex` alongside this one, so opening the forum
-// cost two reads of the same rows on two different clocks, and whichever landed
-// second won — a category list from `AuthProvider` rendered against the groups of
-// a later read. Routing the index through this single call deletes that request
-// outright rather than deduplicating it, and leaves `/categories` to the callers
-// that genuinely want categories without the grouping.
-//
-// NEITHER latestTopics NOR stats IS OPTIONAL HERE, and their absence was the bug
-// this function had. It returned only `categories`, and because AuthProvider
-// guards each assignment with `if (data?.x)`, the missing keys were
-// indistinguishable from "the server had none":
-//
-//   - `latestTopics` stayed `[]` forever, so /new-replies was permanently empty,
-//   - `forumStats` stayed null, so ForumStats fell back to summing category
-//     counters that were themselves being dropped.
-//
-// latestTopics IS GONE NOW, and that is a fix rather than a regression. It existed
-// here for ONE consumer: the navbar's unread-topic badge. Fifty whole topic
-// records were fetched on every identity change to render a single integer — and
-// that integer was wrong anyway, because it was computed in the browser from a
-// capped list (60 unread topics reported as 50) against a per-browser localStorage
-// read map, so the same member saw a different count on the phone than on the
-// desktop. The count is server state now: `unread_topics` on /me/unread-counts,
-// next to the notification and DM counters that were already there and already
-// polled on one shared loop. The badge costs no request it was not already making.
-//
-// The list itself is no longer fetched here. /new-replies reads it, paginated,
-// because that is the only screen that renders topic rows — the main page renders
-// categories.
-//
-// The stats read is independent: an unreadable stats endpoint must not blank the
-// category list a member came to see.
-export const fetchSecuredMainPageData = async () => {
-  const [index, stats] = await Promise.all([
-    fetchForumIndex().catch(() => ({ categories: [], groups: [] })),
-    fetchForumStats(),
-  ]);
-  return {
-    categories: index.categories,
-    categoryGroups: index.groups,
-    stats,
+// Serialize each endpoint independently. An event arriving during a read
+// needs a new snapshot after it, even if the first request failed.
+const queuedReader = (read) => {
+  let flight = null;
+  let queued = false;
+  const run = async () => {
+    do {
+      queued = false;
+      try {
+        await read();
+      } catch (err) {
+        if (!queued) throw err;
+      }
+    } while (queued);
+  };
+  return () => {
+    if (flight) {
+      queued = true;
+    } else {
+      flight = run().finally(() => { flight = null; });
+    }
+    return flight;
+  };
+};
+
+// The index is ready as soon as the categories and groups arrive. A slow
+// global count must not hold up this last-post row or the next one.
+export const createForumStateReader = (apply) => {
+  const readIndex = queuedReader(async () => {
+    const index = await fetchForumIndex();
+    apply({
+      categories: index.categories,
+      categoryGroups: index.groups,
+    });
+  });
+  const readStats = queuedReader(async () => {
+    const stats = await fetchForumStats();
+    if (stats) apply({ stats });
+  });
+  return () => {
+    void readStats();
+    return readIndex();
   };
 };
 
 // fetchForumStats reads the forum-wide totals the stats panel renders.
 //
-// A failure degrades to null rather than zeros: `null` makes ForumStats fall back
-// to its category-derived numbers, whereas a fabricated `{totalTopics: 0}` would
-// be indistinguishable from a genuinely empty forum and would be trusted.
+// Keep the last global snapshot on failure. Summing categories visible
+// to this viewer would give guests and members different totals.
 const fetchForumStats = async () => {
   try {
     const res = await sendApi('/api/aerun/forum-stats');

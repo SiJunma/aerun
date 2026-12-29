@@ -98,6 +98,13 @@ func purgeSinglePostForUserDeletion(txApp core.App, post *core.Record, adminPerf
 		if err := rebuildTopicProjection(txApp, topic); err != nil {
 			return internalError("failed to rebuild topic projection after user deletion", err)
 		}
+		if !post.GetBool("is_draft") {
+			if isPostApproved(post) {
+				publishTopicSignal(txApp, topic)
+			} else {
+				publishQueueChange(txApp, topic, post)
+			}
+		}
 	}
 	return nil
 }

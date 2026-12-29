@@ -216,25 +216,13 @@ export const subscribeToUnreadCounts = (uid, callback) => {
     intervalMs: 15000,
     initialValue: { total: 0, conversations: {}, topics: 0, notifications: 0 },
     skipConnectReplayMs: 1000,
-    // The comment that used to stand here said this resource deliberately had no
-    // realtime channel, on the grounds that the counters only move as a side
-    // effect of a message and "that message already wakes the DM list poll and
-    // the notification poll". That stopped being true when those two moved onto
-    // signals: in a quiet forum none of them delivers, so all three quietly fell
-    // back to polling and this one — at 15s, forever — became the most
-    // persistent request in the app.
-    //
-    // The counters move on exactly the two topics that already publish signals
-    // (`dm.post` and `notification.new`), so this is the same re-read the other
-    // two do.
+    // Only mutations that can change one of the three server counters.
     realtime: canReceiveSignals()
       ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-        // Same strict filtering the notification resources got: only a signal
-        // that can actually move a counter may wake this read. dm.post and
-        // notification.new can; presence.update — every member join, every
-        // activity push — cannot, and the unfiltered handler turned each one
-        // into a GET /me/unread-counts nobody needed.
-        (signalTopic) => { if (signalTopic !== 'presence.update') onDelivered(); },
+        (kind) => {
+          if (['dm.post', 'dm.read', 'notification.new', 'notification.update',
+            'forum.category', 'topic.read'].includes(kind)) onDelivered();
+        },
         () => onDead(),
         // Without this a quiet DM thread abandons a perfectly healthy stream
         // after the grace window and polls for the rest of the session.

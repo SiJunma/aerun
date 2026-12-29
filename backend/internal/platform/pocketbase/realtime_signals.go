@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pocketbase/dbx"
@@ -20,13 +21,8 @@ const (
 	// realtimeSignalAudienceAll marks a signal every signed-in member may see.
 	realtimeSignalAudienceAll = "*"
 
-	// realtimeSignalRetention is how long a signal is worth keeping.
-	//
-	// A signal is not news, it is a nudge: the client that receives one re-reads
-	// the real thing through /api/aerun within a poll interval. Once a signal is
-	// older than a few poll cycles, every subscriber to it has already re-read
-	// (or missed, and will get it from the next poll anyway). An hour is far more
-	// than any reasonable gap and costs one row per write in the meantime.
+	// Only the collection nudges are retained. Active clients refetch on
+	// delivery and reconcile gaps on reconnect or the next visit.
 	realtimeSignalRetention = time.Hour
 
 	// realtimeSignalPruneEvery bounds the prune. Doing it on every write would
@@ -35,28 +31,22 @@ const (
 	realtimeSignalPruneEvery = 64
 )
 
-// realtimeSignalPruneCounter counts writes toward the next prune. Plain int
-// rather than atomic: publishSignal is called from request handlers, and a
-// slightly imprecise count only makes the prune land at a slightly different
-// moment.
-var realtimeSignalPruneCounter int
+var realtimeSignalPruneCounter atomic.Uint64
 
-// Signal topic names. Closed by convention, and short on purpose — a typo costs a
-// missed refresh that polling covers, whereas a long opaque token would cost a
-// reader's understanding.
+// Signal types used by the collection and the per-topic subscriptions.
 const (
 	realtimeSignalNotificationNew = "notification.new"
 	realtimeSignalDMPost          = "dm.post"
-	// realtimeSignalDMRead is the read-receipt nudge: somebody caught up on
-	// their inbox. Addressed to the READER, counters-only — it never renders
-	// content and never means "a message arrived". Separate from dm.post
-	// because the payload cannot tell them apart (both carry a conversation
-	// id), so the topic is the only honest divider; every DM resource re-reads
-	// on any signal, and only topic-stats filters DM topics out (forum.js).
-	realtimeSignalDMRead          = "dm.read"
-	realtimeSignalTopicPost       = "topic.post"
-	realtimeSignalTopicReaction   = "topic.reaction"
-	realtimeSignalTopicReputation = "topic.reputation"
+	// Read receipts wake the reader's counters without announcing a new DM.
+	realtimeSignalDMRead             = "dm.read"
+	realtimeSignalCategory           = "forum.category"
+	realtimeSignalTopicRead          = "topic.read"
+	realtimeSignalNotificationUpdate = "notification.update"
+	realtimeSignalModeration         = "moderation.update"
+	realtimeSignalTopicQueue         = "topic.queue"
+	realtimeSignalTopicPost          = "topic.post"
+	realtimeSignalTopicReaction      = "topic.reaction"
+	realtimeSignalTopicReputation    = "topic.reputation"
 	// realtimeSignalPresenceUpdate announces that the online composition
 	// changed (join, TTL eviction, rename, admin delete/ban). The signal
 	// carries no member data — clients re-read /api/aerun/status, where
@@ -216,12 +206,6 @@ func publishKeepalive(app core.App) error {
 	return nil
 }
 
-var (
-	presenceSignalMu      sync.Mutex
-	presenceSignalTimer   *time.Timer
-	presenceSignalPending bool
-)
-
 // publishPresenceSignal announces "the online composition changed" to every
 // signed-in member, debounced. Callers invoke it after mutating the online
 // set (heartbeat join, TTL eviction, nickname change, admin delete/ban) or
@@ -233,91 +217,17 @@ func publishPresenceSignal(app core.App) {
 	if app == nil {
 		return
 	}
-	presenceSignalMu.Lock()
-	if presenceSignalPending {
-		presenceSignalMu.Unlock()
-		return
-	}
-	presenceSignalPending = true
-	// The timer captures the app it was armed with. A test app is torn down
-	// (its DB closed) long before a 2-second timer fires, and publishSignal
-	// on a dead app panics inside PocketBase. The guard below makes a dead
-	// app a no-op: a signal is a latency optimisation, so losing one to a
-	// teardown is always safe.
-	presenceSignalTimer = time.AfterFunc(presenceSignalDebounce, func() {
-		presenceSignalMu.Lock()
-		presenceSignalPending = false
-		presenceSignalTimer = nil
-		presenceSignalMu.Unlock()
-		if app == nil {
-			return
-		}
-		defer func() {
-			// A closed DB panics rather than erroring; swallow it — the
-			// signal is best-effort by design and polling covers the gap.
-			_ = recover()
-		}()
-		publishSignal(app, realtimeSignalPresenceUpdate, "", realtimeSignalAudienceAll)
+	// Debounce per application. A timer from a different server or a
+	// completed test must never suppress this server's next transition.
+	const key = "aerun.presence.update.pending"
+	app.Store().GetOrSet(key, func() any {
+		return time.AfterFunc(presenceSignalDebounce, func() {
+			app.Store().Remove(key)
+			if app.IsBootstrapped() {
+				publishSignal(app, realtimeSignalPresenceUpdate, "", realtimeSignalAudienceAll)
+			}
+		})
 	})
-	presenceSignalMu.Unlock()
-}
-
-// publishTopicSignal announces that a topic changed, to exactly the audience the
-// topic is already visible to.
-//
-// THE AUDIENCE IS DECIDED AGAINST THE GUEST BASELINE, not against the author.
-// That is the careful part, and it is why this is a function rather than a
-// one-liner at the call site:
-//
-//   - In a category a GUEST may read, the topic is already public to every
-//     signed-out visitor, so broadcasting its existence to every member reveals
-//     nothing that the forum page itself does not show.
-//   - In a category a guest may NOT read, a public signal would announce
-//     "something happened" to the entire forum about a thread nobody else is
-//     allowed to know exists. No content rides along — the signal is an id —
-//     but the EXISTENCE of activity is itself information, and a private
-//     category is the one place this design must not leak even that.
-//
-// A narrower audience than "everyone who could read it" is not attempted. The
-// signal carries no content, so the only thing a member who cannot read the
-// topic learns is that a topic id moved — and the client re-reads through
-// /api/aerun, which returns them nothing.
-//
-// A RESTRICTED topic therefore simply gets no public signal, and its readers
-// keep polling. That is the correct degradation: slower, never wrong.
-func publishTopicSignal(app core.App, topic *core.Record) {
-	publishTopicScopedSignal(app, topic, realtimeSignalTopicPost)
-}
-
-// publishTopicReactionSignal announces that a post's reactions in a topic
-// changed, gated by the same guest-baseline category visibility check as
-// publishTopicSignal so restricted categories never leak activity.
-func publishTopicReactionSignal(app core.App, topic *core.Record) {
-	publishTopicScopedSignal(app, topic, realtimeSignalTopicReaction)
-}
-
-// publishTopicReputationSignal announces that a post's reputation in a topic
-// changed, under the same guest-baseline gate as the reaction signal.
-func publishTopicReputationSignal(app core.App, topic *core.Record) {
-	publishTopicScopedSignal(app, topic, realtimeSignalTopicReputation)
-}
-
-func publishTopicScopedSignal(app core.App, topic *core.Record, signalTopic string) {
-	if topic == nil {
-		return
-	}
-	categoryID := topic.GetString("category_id")
-	if categoryID == "" {
-		// A topic with no category has no visibility rule to check against, and
-		// guessing "public" for it would be exactly the fail-open this exists to
-		// avoid.
-		return
-	}
-	allowed, err := canViewCategory(app, guestAccess(), categoryID)
-	if err != nil || !allowed {
-		return
-	}
-	publishSignal(app, signalTopic, topic.Id, realtimeSignalAudienceAll)
 }
 
 // publishSignal tells one member — or every member — that something changed, so a
@@ -329,11 +239,8 @@ func publishTopicScopedSignal(app core.App, topic *core.Record, signalTopic stri
 // go back through /api/aerun — which owns authorization — to learn anything
 // more. That is why the function signature has nowhere to put content.
 //
-// WHY A FAILED SIGNAL IS NOT AN ERROR. The notification, DM or post is already
-// committed by the time this runs; the signal is only a latency optimisation on
-// top of it. A signal that fails to write costs the subscriber one poll interval,
-// while a signal that fails the write would cost them their post. So the error is
-// logged and swallowed, and the caller is told nothing.
+// The signal is best-effort. A failure cannot roll back a member's post.
+// A missed change is reconciled on the next event, reconnect or page visit.
 //
 // It takes the APP it should write through rather than reaching for a global,
 // because most callers are inside a transaction they are about to commit, and a
@@ -354,7 +261,7 @@ func publishSignal(app core.App, topic, entityID, audienceID string) {
 
 	col, err := app.FindCollectionByNameOrId(realtimeSignalsCollection)
 	if err != nil {
-		app.Logger().Warn("realtime signal collection unavailable; polling will cover it",
+		app.Logger().Warn("realtime signal collection unavailable",
 			"error", err, "topic", topic)
 		return
 	}
@@ -366,14 +273,12 @@ func publishSignal(app core.App, topic, entityID, audienceID string) {
 	record.Set("at", types.NowDateTime())
 
 	if err := app.Save(record); err != nil {
-		app.Logger().Warn("failed to publish realtime signal; polling will cover it",
+		app.Logger().Warn("failed to publish realtime signal",
 			"error", err, "topic", topic)
 		return
 	}
 
-	realtimeSignalPruneCounter++
-	if realtimeSignalPruneCounter >= realtimeSignalPruneEvery {
-		realtimeSignalPruneCounter = 0
+	if realtimeSignalPruneCounter.Add(1)%realtimeSignalPruneEvery == 0 {
 		pruneRealtimeSignals(app)
 	}
 }

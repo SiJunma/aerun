@@ -1,6 +1,6 @@
 import { sendApi } from './pocketbase';
 import { createSharedPoll } from './shared-poll';
-import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signals';
+import { signalRefresh } from './realtime-signals';
 import { toMillis } from '../utils/dates';
 
 let heartbeatTimer = null;
@@ -111,13 +111,7 @@ const statusPoll = createSharedPoll({
   // re-render — restarts it inside a second. Without this the network log
   // showed a /status pair on every page open.
   restartFreshMs: 30_000,
-  realtime: canReceiveSignals()
-    ? (onDelivered, onDead, onStateChange) => subscribeToRealtimeSignals(
-      (topic) => { if (topic === 'presence.update') onDelivered(); },
-      () => onDead(),
-      onStateChange,
-    )
-    : null,
+  realtime: signalRefresh((topic) => topic === 'presence.update'),
 });
 
 // The loop is reference-counted by the shared resource itself: the first

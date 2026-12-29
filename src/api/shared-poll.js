@@ -77,69 +77,6 @@ export { REFRESH_COALESCE_MS, REPLAY_FRESH_MS };
 const tabIsHidden = () =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-/**
- * Realtime hooks are currently ABSENT on purpose.
- *
- * `lockBrowserRules` (migration 1766100000, and the DM/notification migration
- * 1766400000) sets ListRule and ViewRule to nil on every collection the forum
- * reads, and PocketBase answers a nil access rule with "only superusers"
- * (core/record_query.go: `if accessRule == nil { return false }`). A wildcard
- * realtime topic resolves through that same ListRule, so a member's
- * `pb.collection('topics').subscribe('*')` opens the SSE stream, the network tab
- * shows PB_CONNECT, and the server then never delivers a single event.
- *
- * That is what "the realtime stream is dead" means: it was never alive. Each
- * hook was an open connection carrying nothing, and the freshness everybody
- * actually sees has always come from the interval below.
- *
- * The `realtime` OPTION is kept so re-enabling this is a one-line change per
- * resource rather than a rewrite — but it is only honoured if a caller passes
- * it, and no caller does today.
- *
- * The unsubscribe a hook returns is always safe to call, including before the
- * subscription promise settled: that is the window in which a React effect
- * cleanup unmounts a component that has not finished subscribing.
- */
-// Realtime transport.
-//
-// THE REFUSAL IS GONE, and the reason it existed is worth keeping on the record.
-// Every collection the forum reads had ListRule nil, which PocketBase answers
-// with "only superusers" — so a subscription completed the SSE handshake, the
-// network tab showed PB_CONNECT, and not one event ever arrived. A hook that
-// could never deliver was refused loudly so the next person adding one would
-// learn why instead of shipping another silent stream.
-//
-// That is no longer true, and the fix was NOT to open the collections. See
-// markdowns/DONE_REALTIME_TRANSPORT_DESIGN.md: realtime is authorized by the very
-// same ListRule/ViewRule as REST, so streaming forum content would mean
-// re-opening REST reads on it. Instead the browser subscribes to
-// `realtime_signals`, a table that carries only {topic, entity_id,
-// audience_id, at} — an id and nothing else — and re-reads the real thing
-// through /api/aerun, where authorization already lives.
-//
-// The contract this module now implements:
-//   realtime CONNECTED     → no interval at all
-//   connection not made in the grace window → the interval starts
-//   dropped after being connected → the interval resumes, and closes again if
-//     realtime comes back
-//
-// "Healthy" means CONNECTED, not delivered. It used to mean delivered, on the
-// reasoning that a stream which opens and stays silent is the dead-stream failure
-// this file spent years guarding against — a real failure back when every
-// collection the forum read had a nil ListRule, so a subscription completed the
-// handshake and then had every event refused.
-//
-// That no longer describes the signal table, whose audience rule works and whose
-// delivery is covered by TestDMPostSignalReachesOnlyItsRecipient. Requiring an
-// event was what produced "realtime keeps dying": an idle DM thread emits nothing
-// for minutes, so a perfectly healthy stream was declared broken after ten
-// seconds and every member was pushed onto their poll interval permanently. The
-// stream stayed open the whole time. Nobody ever saw a benefit from it again.
-//
-// The delivery check is not deleted, it is demoted: an event still proves the
-// stream carries, which is what makes shared-poll drop the interval — it just no
-// longer has to arrive first.
-//
 // REALTIME_GRACE_MS is how long a hook has to establish its connection before
 // the interval takes over.
 //
@@ -173,38 +110,27 @@ export { REALTIME_GRACE_MS };
  * cannot turn into a storm of interval restarts.
  */
 const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
-  let delivered = false;
-  let stopped = false;
-
-  const unsubscribe = hook(() => {
-    delivered = true;
-    onDelivered();
-  }, () => {
-    // Only fires for a hook that never learned to report its connection state,
-    // where "dropped" can only mean "never arrived".
-    if (stopped || delivered) return;
-    stopped = true;
+  let closed = false;
+  let down = false;
+  const reportDown = () => {
+    if (closed || down) return;
+    down = true;
     onDead();
-  }, (connected) => {
-    // A drop must be reported even when events had already arrived, which is the
-    // whole point: the member's stream can die mid-conversation, and the fallback
-    // has to come back for that, not only for a stream that never worked. The SDK
-    // reconnects on its own, so `connected` arriving again after a drop has to
-    // lift the flag — gating this on "never delivered" is what pinned the
-    // resource to polling for the rest of the session.
-    //
-    // No dedupe guard here on purpose: `report()` in realtime-signals already
-    // emits only on TRANSITIONS, so the wrapper cannot be asked to ignore a
-    // reconnect. A guard written once ("don't repeat what I just said") is
-    // exactly what swallowed the reconnect.
-    stopped = !connected;
-    if (connected) onConnected();
-    else if (!delivered) onDead();
+  };
+  const unsubscribe = hook(() => {
+    if (closed) return;
+    down = false;
+    onDelivered();
+  }, reportDown, (connected) => {
+    if (closed) return;
+    if (!connected) return reportDown();
+    down = false;
+    onConnected();
   });
 
   return {
     unsubscribe: () => {
-      stopped = true;
+      closed = true;
       // Safe before the subscription promise settles, and safe twice: React
       // StrictMode mounts effects twice in dev, and an unsubscribe that throws
       // on a second call is a dev-only crash that hides real ones.
@@ -212,7 +138,6 @@ const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
         try { unsubscribe(); } catch { /* already gone */ }
       }
     },
-    isHealthy: () => delivered,
   };
 };
 /**
@@ -244,6 +169,9 @@ export const createSharedPoll = ({
   name = 'resource',
   skipConnectReplayMs = 0,
   restartFreshMs = 0,
+  // A page that owns its initial request can share the transport and only
+  // ask for revalidation on events, fallback ticks, return or reconnect.
+  skipInitialRead = false,
 }) => {
   const subscribers = new Set();
 
@@ -316,7 +244,7 @@ export const createSharedPoll = ({
     if (coalesceTimer) return;
     coalesceTimer = setTimeout(() => {
       coalesceTimer = null;
-      read();
+      if (!tabIsHidden()) read();
     }, REFRESH_COALESCE_MS);
   };
 
@@ -352,7 +280,7 @@ export const createSharedPoll = ({
     });
   };
 
-  const start = () => {
+  const start = (reuseCache = false) => {
     if (running) return;
     running = true;
     if (typeof document !== 'undefined') {
@@ -374,7 +302,7 @@ export const createSharedPoll = ({
     // meant to respect. Starting the read first puts `inFlight = true` under
     // the connect callback's feet, and the existing `!inFlight` guard does
     // exactly what it was written to do.
-    read();
+    if (!reuseCache && !skipInitialRead) read();
 
     if (realtime) {
       setTransport('connecting');
@@ -385,8 +313,10 @@ export const createSharedPoll = ({
         // ends up costing exactly what it was supposed to save. No event has to
         // have arrived for this to happen, which is the whole fix.
         onConnected: () => {
+          const recovering = transport === 'polling';
           stopTimer();
           setTransport('realtime');
+          if (!recovering && (reuseCache || skipInitialRead)) return;
           // Catch up now. Everything that changed while this resource believed it
           // had no realtime was never fetched. Two exceptions skip the replay:
           //
@@ -402,7 +332,7 @@ export const createSharedPoll = ({
           //   younger than the window: the primary read just delivered this
           //   exact answer, and the replay would be a byte-for-byte duplicate.
           if (!inFlight
-            && (!skipConnectReplayMs
+            && (recovering || !skipConnectReplayMs
               || lastReadOkAt === 0
               || Date.now() - lastReadOkAt > skipConnectReplayMs)) {
             requestRefresh();
@@ -420,6 +350,7 @@ export const createSharedPoll = ({
           requestRefresh();
         },
         onDead: () => {
+          const dropped = transport === 'realtime';
           // Either a subscription that never connected, or one that dropped
           // mid-session. Both cost the interval.
           stopTimer();
@@ -429,7 +360,7 @@ export const createSharedPoll = ({
           // the stream was believed to be connected was never fetched, and a
           // member who has just lost realtime is exactly the member who cannot
           // afford to wait for a poll to notice.
-          requestRefresh();
+          if (!inFlight && (dropped || (!skipInitialRead && !reuseCache))) requestRefresh();
         },
       });
       // The grace window is a timeout on the CONNECTION, not on the first event.
@@ -480,12 +411,7 @@ export const createSharedPoll = ({
         // Restart within the fresh window: hand over the cached value and do
         // NOT pay for another read. The caller is re-subscribing for its own
         // reasons (its effect cleaned up), not because the data is stale.
-        running = true;
-        if (typeof document !== 'undefined') {
-          document.addEventListener('visibilitychange', onVisibilityChange);
-        }
-        setTransport('polling');
-        startTimer();
+        start(true);
         try { cb(value, error); } catch (err) {
           console.warn(`[shared-poll:${name}] subscriber threw`, err);
         }

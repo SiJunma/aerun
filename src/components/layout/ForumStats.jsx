@@ -9,7 +9,7 @@ import { useSandboxOptOut } from '../../contexts/SandboxOptOutContext';
 
 const ForumStats = () => {
   const { t } = useI18n();
-  const { categories, activeUsers, forumStats, dailyActiveUsers: contextDailyUsers, settings } = useAuth();
+  const { activeUsers, forumStats, dailyActiveUsers: contextDailyUsers, settings } = useAuth();
 
   const sandboxOptOut = useSandboxOptOut();
   const [activeGuestsRaw, setActiveGuestsRaw] = useState([]);
@@ -70,8 +70,9 @@ const ForumStats = () => {
   // the whole reason the row exists.
   const dailyActiveUsers = forumStats?.dailyActiveUsers || contextDailyUsers || [];
   const dailyActiveCount = forumStats?.dailyActiveUserCount ?? dailyActiveUsers.length;
-  const totalTopics = forumStats?.totalTopics ?? categories.reduce((sum, cat) => sum + (cat.topics_count || 0), 0);
-  const totalPosts = forumStats?.totalPosts ?? categories.reduce((sum, cat) => sum + (cat.posts_count || 0), 0);
+  // A viewer's category list is never a valid substitute for forum-wide totals.
+  const totalTopics = forumStats?.totalTopics ?? '—';
+  const totalPosts = forumStats?.totalPosts ?? '—';
   const totalUsers = forumStats?.totalUsers ?? 0;
   const newestUser = forumStats?.newestUser ?? null;
 

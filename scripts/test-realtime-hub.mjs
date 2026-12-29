@@ -29,6 +29,10 @@ let deferred = false;
 let stubToken = 'token-1';
 let stubSubscribeRejects = false;
 
+let connected = true;
+let roomCalls = [];
+const apiCalls = [];
+let apiResponse;
 const makePbStub = () => ({
   authStore: {
     get token() { return stubToken; },
@@ -39,7 +43,15 @@ const makePbStub = () => ({
       };
     }
   },
-  realtime: { isConnected: true },
+  realtime: {
+    get isConnected() { return connected; },
+    unsubscribe: async () => {},
+    subscribe: async (name, fire) => {
+      const channel = { name, fire, closed: false };
+      roomCalls.push(channel);
+      return () => { channel.closed = true; };
+    },
+  },
   collection: () => ({
     subscribe: (topic, cb) => {
       subscribeCalls += 1;
@@ -56,17 +68,23 @@ const makePbStub = () => ({
   })
 });
 
-mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), sendApi: async () => ({}) } });
+mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), sendApi: async (url) => {
+  apiCalls.push(url);
+  if (apiResponse) return apiResponse(url);
+  return { items: [], topic_id: 't1' };
+} } });
 
+mock.module('../src/utils/telemetrySession.js', { namedExports: { getOrCreateSessionId: () => null } });
+const { createForumStateReader } = await import('../src/api/categories.js');
+const { subscribeToForumStateUpdates, subscribeToTopicStats, subscribeToTopicPageUpdates, subscribeToTopics } = await import('../src/api/forum.js');
 const { subscribeToRealtimeSignals, canReceiveSignals } = await import('../src/api/realtime-signals.js');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-// Guarantee the suite can never hang on a leaked hub watcher: node --test
-// waits for the event loop to drain, and one surviving CONNECTION_POLL_MS
-// interval would stall it for minutes. --test-force-exit in the npm script is
-// the belt; this is the braces.
-const shutdown = () => process.exit(0);
 const reset = () => {
+  connected = true;
+  roomCalls = [];
+  apiCalls.length = 0;
+  apiResponse = null;
   subscribeCalls = 0;
   unsubscribeCalls = 0;
   topicArgs = [];
@@ -101,8 +119,8 @@ describe('realtime hub', () => {
       assert.deepEqual(states1, [true], 'the first member learns the connection came up');
       assert.deepEqual(states2, [true], 'the second member learns it too — it joined before the settle');
 
-      eventCallbacks[0]({}, { topic: 'topic.post', entity_id: 'e1' });
-      assert.deepEqual(events, ['1:topic.post', '2:topic.post'], 'a signal reaches every member');
+      eventCallbacks[0]({ action: 'create', record: { topic: 'forum.category', entity_id: 'e1' } });
+      assert.deepEqual(events, ['1:forum.category', '2:forum.category'], 'a signal reaches every member');
     } finally {
       // Cleanup runs even when an assertion above fails: a member left in the
       // hub poisons every later test (the watcher keeps the process alive and
@@ -224,4 +242,211 @@ describe('realtime hub', () => {
 
 assert.equal(typeof canReceiveSignals(), 'boolean', 'canReceiveSignals stays exported');
 console.log('OK  realtime hub: one subscription, shared state, token rebuild, pending dedup, dead retry');
-shutdown();
+
+// Drive the real forum resources and the actual 5s hub watcher with a virtual
+// clock. A test of the connected flag alone would miss a leftover GET timer.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+it('runs one reader per topic, filters id/kind and only polls after a real drop', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  let pages = 0;
+  const stats = () => apiCalls.filter((url) => url.endsWith('/stats')).length;
+  const lists = () => apiCalls.filter((url) => url.includes('category_id=')).length;
+  const offStats = subscribeToTopicStats('t1', () => {});
+  const offPage = subscribeToTopicPageUpdates('t1', async () => { pages++; });
+  const offList = subscribeToTopics('c1', () => {});
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    await tick(1000);
+    assert.equal(roomCalls.length, 1);
+    const room = roomCalls[0];
+    assert.equal(room.name, 'aerun.topic.t1');
+    const before = [stats(), pages, lists()];
+    const emit = (topic, entity_id) => eventCallbacks[0]({ action: 'create', record: { topic, entity_id } });
+    for (const kind of ['dm.post', 'dm.read', 'presence.update', 'presence.heartbeat-keepalive']) emit(kind, 't1');
+    emit('forum.category', 'other');
+    room.fire({ topic: 'topic.reaction', entity_id: 'other' });
+    await tick(31000);
+    assert.deepEqual([stats(), pages, lists()], before, 'healthy stream has no polling or unrelated reads');
+    room.fire({ topic: 'topic.post', entity_id: 't1' });
+    room.fire({ topic: 'topic.reaction', entity_id: 't1' });
+    room.fire({ topic: 'topic.reputation', entity_id: 't1' });
+    emit('forum.category', 'c1');
+    await tick(300);
+    assert.deepEqual([stats(), pages, lists()], before.map((x) => x + 1));
+    connected = false;
+    await tick(5000);
+    await tick(300);
+    const down = [stats(), pages, lists()];
+    await tick(15000);
+    assert.deepEqual([stats(), pages, lists()], down.map((x) => x + 1), 'all three timers resume after delivery');
+    connected = true;
+    await tick(5000);
+    await tick(300);
+    const recovered = [stats(), pages, lists()];
+    await tick(31000);
+    assert.deepEqual([stats(), pages, lists()], recovered);
+    assert.equal(roomCalls.length, 2);
+    assert.equal(room.closed, true);
+  } finally {
+    offStats();
+    offPage();
+    offList();
+  }
+  assert.ok(roomCalls.every((room) => room.closed));
+});
+
+it('a guest polls, login switches the same resources to SSE, logout closes the reader', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  stubToken = '';
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  let pages = 0;
+  const off = subscribeToTopicPageUpdates('t2', async () => { pages++; });
+  try {
+    await tick(15000);
+    assert.deepEqual([subscribeCalls, roomCalls.length, pages], [0, 0, 1]);
+    stubToken = 'new-token';
+    authChangeCallbacks[0]();
+    await settle();
+    await tick(300);
+    const live = pages;
+    await tick(30000);
+    assert.deepEqual([subscribeCalls, roomCalls.length, pages], [1, 1, live]);
+    stubToken = '';
+    authChangeCallbacks[0]();
+    await tick(300);
+    const fallback = pages;
+    await tick(15000);
+    assert.equal(pages, fallback + 1);
+    assert.equal(roomCalls[0].closed, true);
+    assert.equal(subscribeCalls, 1);
+  } finally {
+    off();
+  }
+});
+
+it('recovers a failed handshake without waiting for another subscriber', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  stubSubscribeRejects = true;
+  const states = [];
+  const off = subscribeToRealtimeSignals(null, () => states.push(false), (ready) => states.push(ready));
+  try {
+    await settle();
+    stubSubscribeRejects = false;
+    t.mock.timers.tick(2000);
+    await settle();
+    assert.equal(subscribeCalls, 2);
+    assert.deepEqual(states, [false, true]);
+  } finally {
+    off();
+  }
+});
+
+it('forum totals use a one-minute fallback and stop ticking when SSE is live', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  stubToken = '';
+  let reads = 0;
+  const off = subscribeToForumStateUpdates(async () => { reads++; });
+  try {
+    await tick(59999);
+    assert.deepEqual([subscribeCalls, reads], [0, 0]);
+    await tick(1);
+    assert.equal(reads, 1);
+    stubToken = 'live';
+    authChangeCallbacks[0]();
+    await settle();
+    await tick(300);
+    const live = reads;
+    const emit = (topic) => eventCallbacks[0]({ action: 'create', record: { topic } });
+    emit('dm.post');
+    emit('presence.heartbeat-keepalive');
+    await tick(61000);
+    assert.equal(reads, live);
+    emit('forum.category');
+    emit('presence.update');
+    await tick(250);
+    assert.equal(reads, live + 1);
+    connected = false;
+    await tick(5000);
+    await tick(300);
+    const down = reads;
+    await tick(60000);
+    assert.equal(reads, down + 1);
+  } finally {
+    off();
+  }
+});
+
+// No reader channel on the home page. A global count can be slow on a
+// large forum, and repeated signals must not reset the index deadline.
+it('refreshes the home last-post row within one coalescing window even with stalled stats', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  const first = { id: 'c1', name: 'Board', last_post_topic_id: 'earlier', posts_count: 2, unread: false };
+  let row = first;
+  let releaseStats;
+  const stats = new Promise((resolve) => { releaseStats = resolve; });
+  let releaseIndex;
+  let pause = false;
+  apiResponse = (url) => {
+    if (url === '/api/aerun/forum-stats') return stats;
+    assert.equal(url, '/api/aerun/forum-index');
+    const result = { items: [row], groups: [] };
+    if (pause) return new Promise((resolve) => { releaseIndex = () => resolve(result); });
+    return result;
+  };
+  const state = {};
+  const refresh = createForumStateReader((data) => Object.assign(state, data));
+  const off = subscribeToForumStateUpdates(refresh);
+  try {
+    await refresh();
+    await settle();
+    assert.equal(state.categories[0].last_post_topic_id, 'earlier');
+    assert.equal(roomCalls.length, 0);
+    const emit = () => eventCallbacks[0]({ action: 'create', record: { topic: 'forum.category', entity_id: 'c1' } });
+    row = {
+      ...first, last_post_topic_id: 'active', last_post_topic_title: 'Updated topic',
+      last_post_author_ref: { user_id: 'someone', display_name: 'Writer' },
+      last_post_at: '2026-12-28 18:15:00.000Z', posts_count: 3, unread: true,
+    };
+    emit();
+    await tick(200);
+    emit();
+    await tick(50);
+    const cat = state.categories[0];
+    for (const key of Object.keys(row).filter((key) => key.startsWith('last_post_') || key === 'posts_count' || key === 'unread')) {
+      assert.deepEqual(cat[key], row[key], key);
+    }
+    assert.equal(state.stats, undefined);
+    assert.equal(apiCalls.filter((url) => url.endsWith('/forum-index')).length, 2);
+    assert.equal(apiCalls.filter((url) => url.endsWith('/forum-stats')).length, 1);
+
+    // One more reply arrives after the server took its snapshot, before
+    // that response lands. Reconcile even if no further event ever arrives.
+    pause = true;
+    emit();
+    await tick(250);
+    row = { ...row, posts_count: 4, last_post_author_ref: { display_name: 'Next writer' } };
+    emit();
+    await tick(250);
+    pause = false;
+    releaseIndex();
+    await settle();
+    assert.equal(state.categories[0].posts_count, 4);
+    assert.equal(state.categories[0].last_post_author_ref.display_name, 'Next writer');
+    releaseStats({ stats: { totalPosts: 40 } });
+    await settle();
+    assert.equal(state.stats.totalPosts, 40);
+    assert.equal(state.categories[0].posts_count, 4);
+  } finally {
+    off();
+    apiResponse = null;
+  }
+});

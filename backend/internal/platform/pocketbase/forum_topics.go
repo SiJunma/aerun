@@ -750,6 +750,12 @@ func createTopicHandler(e *core.RequestEvent) error {
 			return 0, nil, internalError("failed to update topic projection", err)
 		}
 
+		if pending {
+			publishQueueChange(txApp, topic, post)
+		} else {
+			publishTopicSignal(txApp, topic)
+		}
+
 		// Economy automation (§8): metrics + outbox events (post +
 		// topic), applied async by the worker. INSIDE the !pending guard
 		// (economy×premoderation seam): a topic born pending enqueues
@@ -1741,6 +1747,7 @@ func updateTopicHandler(e *core.RequestEvent) error {
 		if err := txApp.Save(topic); err != nil {
 			return 0, nil, internalError("failed to save rebuilt topic", err)
 		}
+		publishTopicSignal(txApp, topic)
 
 		topicOut := topicPayload(topic)
 		decorateTopicAuthors(txApp, []map[string]any{topicOut})
@@ -1790,10 +1797,15 @@ func moveTopicHandler(e *core.RequestEvent) error {
 		}
 
 		oldCategoryID := topic.GetString("category_id")
+		if oldCategoryID != form.CategoryID {
+			publishTopicChange(txApp, topic, topicChange{list: true})
+		}
 		topic.Set("category_id", form.CategoryID)
 		if err := txApp.Save(topic); err != nil {
 			return 0, nil, internalError("failed to move topic", err)
 		}
+
+		publishTopicSignal(txApp, topic)
 
 		// SEARCH INDEX (same transaction): the topic's posts follow it
 		// into the new category's filing — and out of the old one's scope.
@@ -1973,6 +1985,14 @@ func deleteTopicHandler(e *core.RequestEvent) error {
 // counter, so the per-author aggregation above (which counts only published
 // posts) is unaffected by leaving them behind.
 func deleteTopicPosts(txApp core.App, topic *core.Record, initiatorID string) error {
+	// Resolve the original audience before the opener disappears.
+	// Both the list rows and the reader messages depend on commit.
+	waiting, countErr := txApp.CountRecords(postsCollectionName, dbx.HashExp{"topic_id": topic.Id, "moderation_state": moderationPending, "is_draft": false})
+	if countErr != nil {
+		txApp.Logger().Warn("failed to check deleted topic queue", "error", countErr)
+	}
+	publishTopicChange(txApp, topic, topicChange{content: realtimeSignalTopicPost, list: true, moderation: waiting > 0})
+
 	type authorCount struct {
 		AuthorID string `db:"author_id"`
 		Cnt      int    `db:"cnt"`

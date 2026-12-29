@@ -296,8 +296,9 @@ check(
   'the status poll must re-read on presence.update instead of waiting for the next tick'
 );
 check(
-  /topic === 'topic\.post' \|\| topic === 'presence\.update'/.test(authProvider),
-  'the forum-state realtime subscription must re-read on presence.update as well as topic.post — ' +
+  /subscribeToForumStateUpdates\(\(\) => refreshForumState\(true, false\)\)/.test(authProvider) &&
+    /topic === 'forum\.category' \|\| topic === 'presence\.update'/.test(read('../src/api/forum.js')),
+  'the forum-state realtime subscription must re-read on presence.update as well as forum.category — ' +
     'registration publishes presence.update, and without it the latest-registered row stays stale until a post'
 );
 // No local guest masking (AUDIT §3.1): the server removes the guest row on

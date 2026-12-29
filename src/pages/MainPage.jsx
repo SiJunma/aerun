@@ -12,7 +12,6 @@ import { resolveField, sanitizeHtml } from '../utils/text';
 import { toMillis, unreadFloor } from '../utils/dates';
 import { usePageTitle } from '../contexts/TitleProvider';
 import { subscribeToForumMutations } from '../api/cross-tab';
-import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
 import { useSandboxOptOut } from '../contexts/SandboxOptOutContext';
 import { TooltipTrigger } from '../components/common/Tooltip';
 import { useBlacklist } from '../contexts/BlacklistProvider';
@@ -48,33 +47,10 @@ const MainPage = () => {
     setPageTitle('');
   }, [setPageTitle]);
 
-  // Live index: the main page used to render the forum state it opened with
-  // and never refresh it — a post published anywhere (this browser's other
-  // tab, or another member entirely) left the last-post lines and counters
-  // stale until a remount. Two nudges feed the SAME single index re-read
-  // the provider already makes (no second loop, no half-pair race — that is
-  // why subscribeToForumIndex was removed, and this does not bring it back):
-  // a sibling tab's mutation via BroadcastChannel, and any member's post via
-  // the server's topic.post signal. Both funnel through the debounced
-  // scheduleForumStateRefresh, so a burst of posts costs one read.
-  // Guests cannot receive signals (see canReceiveSignals) — for them only
-  // the sibling-tab nudge applies; the index otherwise refreshes on mount
-  // as before.
+  // AuthProvider owns the index stream and fallback across all routes.
   useEffect(() => {
-    // Theme Sandbox (S5): never open live channels inside the canvas —
-    // the sandbox viewer's real session would otherwise receive signals
-    // meant for the live forum. Default false keeps production identical.
     if (sandboxOptOut) return undefined;
-    const unsubCrossTab = subscribeToForumMutations(() => scheduleForumStateRefresh());
-    const unsubRealtime = canReceiveSignals()
-      ? subscribeToRealtimeSignals((signalTopic) => {
-          if (signalTopic === 'topic.post') scheduleForumStateRefresh();
-        })
-      : () => {};
-    return () => {
-      unsubCrossTab();
-      unsubRealtime();
-    };
+    return subscribeToForumMutations(() => scheduleForumStateRefresh());
   }, [scheduleForumStateRefresh, sandboxOptOut]);
 
   // While a logged-in user's profile is still loading from Firestore, treat as loading

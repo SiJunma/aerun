@@ -25,10 +25,10 @@ import {
   setLastActivityAt
 } from '../api/rtdb-presence';
 import { subscribeToUnreadCounts, refreshUnreadCounts } from '../api/dms';
-import { subscribeToRealtimeSignals, canReceiveSignals } from '../api/realtime-signals';
+import { subscribeToForumStateUpdates } from '../api/forum';
 import { makeStorageKey, migrateLegacyGuestStorage } from '../utils/storageScope';
 import { isEligibleCarriedTheme } from '../utils/carriedTheme';
-import { fetchSecuredMainPageData, INHERIT_ROLES } from '../api/categories';
+import { createForumStateReader, INHERIT_ROLES } from '../api/categories';
 import { subscribeToRoles, getGlobalSettings } from '../api/admin';
 import { canOpenAdmin } from '../config/adminNavigation';
 import { fetchGateBootstrap, isAdmittedClient, passesMaintenance } from '../api/gate';
@@ -1636,28 +1636,26 @@ export const AuthProvider = ({ children }) => {
     updateRtdbActiveCharacter(user.uid, id || null).catch(() => {});
   }, [user?.uid]);
 
-  // ONE refresh in flight at a time, with at most ONE queued behind it.
-  //
-  // There was no guard here at all, so two callers could read the forum at once
-  // and whichever RESPONDED LAST won — not whichever asked first. That is a
-  // correctness bug, not a cost one: a mutation's refresh (scheduled 1.5s after a
-  // post) racing an identity-change refresh, with the slower response carrying
-  // counters computed before the post, would repaint the index with the older
-  // numbers after the newer ones had already landed.
-  //
-  // Joining the in-flight read instead of starting a second would be wrong for the
-  // mutation case — it would return the answer fetched BEFORE the write, which is
-  // precisely the stale answer above. So a request arriving mid-flight QUEUES, and
-  // runs once the current read settles. Two callers still cost two reads, but they
-  // cost two SEQUENTIAL reads, and the last one is the one that sticks.
-  //
-  // This is the same shape shared-poll already uses for the same reason, and it is
-  // also why the dev network log shows these requests twice: React StrictMode
-  // double-invokes mount effects, and this effect has no cleanup, so it fires
-  // twice on load. That doubling is a development artifact, not a second
-  // independent source — do not "fix" it by removing the effect.
-  const forumRefreshInFlightRef = useRef(false);
-  const forumRefreshQueuedRef = useRef(false);
+  // A late index response may include categories available to the previous
+  // account or role. Keep each read scoped to the identity that requested it.
+  const identityKey = `${user?.uid || ''}|${profile?.role || ''}|${profile?.status || ''}`;
+  const currentViewer = useRef(identityKey);
+  currentViewer.current = identityKey;
+  const loadedViewer = useRef(null);
+
+  const applyForumState = useCallback((data) => {
+    if (!data) return;
+    if (Array.isArray(data.categories)) setCategories(data.categories);
+    if (Array.isArray(data.categoryGroups)) setCategoryGroups(data.categoryGroups);
+    if (data.stats) setForumStats(data.stats);
+    if (data.dailyActiveUsers) setDailyActiveUsers(data.dailyActiveUsers);
+  }, []);
+
+  const readForumState = useMemo(() => createForumStateReader((data) => {
+    if (gateModeRef.current !== false || currentViewer.current !== identityKey) return;
+    if (data.categories) loadedViewer.current = identityKey;
+    applyForumState(data);
+  }), [applyForumState, identityKey]);
 
   const refreshForumState = useCallback(async (force = false, showLoading = false) => {
     // The one choke point for forum reads. Refuse unless the gate has
@@ -1667,69 +1665,37 @@ export const AuthProvider = ({ children }) => {
     // refuses anyway. Every caller — effects here, pages via context —
     // is covered by this one check instead of a guard per call site.
     if (gateModeRef.current !== false) return;
+    if (currentViewer.current !== identityKey) return;
     const now = Date.now();
     if (!force && now - lastForumRefreshTimeRef.current < FORUM_REFRESH_COOLDOWN_MS) {
       return;
     }
     lastForumRefreshTimeRef.current = now;
 
-    if (forumRefreshInFlightRef.current) {
-      forumRefreshQueuedRef.current = true;
-      return;
-    }
-    forumRefreshInFlightRef.current = true;
-
     // Only display full-page skeleton if requested or if initial categories are not loaded yet.
     // Background polling / realtime signal refreshes must never flash skeletons.
-    const shouldShowLoading = showLoading || (!categoriesRef.current || categoriesRef.current.length === 0);
+    const shouldShowLoading = showLoading || loadedViewer.current !== identityKey || !categoriesRef.current?.length;
     if (shouldShowLoading) {
       setForumStateLoading(true);
     }
     setForumStateError(null);
 
     try {
-      do {
-        forumRefreshQueuedRef.current = false;
-        const data = await fetchSecuredMainPageData();
-        if (data?.categories) setCategories(data.categories);
-        if (data?.categoryGroups) setCategoryGroups(data.categoryGroups);
-        if (data?.stats) setForumStats(data.stats);
-        if (data?.dailyActiveUsers) setDailyActiveUsers(data.dailyActiveUsers);
-      } while (forumRefreshQueuedRef.current);
+      await readForumState();
     } catch (err) {
+      if (currentViewer.current !== identityKey) return;
+      if (loadedViewer.current !== identityKey) {
+        setCategories([]);
+        setCategoryGroups([]);
+      }
       console.warn('[refreshForumState err]', err);
       setForumStateError(err);
     } finally {
-      forumRefreshInFlightRef.current = false;
-      if (shouldShowLoading) {
+      if (shouldShowLoading && currentViewer.current === identityKey) {
         setForumStateLoading(false);
       }
     }
-  }, []);
-
-  // Re-read the forum whenever WHO is asking changes.
-  //
-  // This was a mount-only effect, so the forum state was frozen at whatever
-  // identity happened to be signed in when the provider mounted. The symptoms
-  // were all one bug with different faces: after logging out the stats panel
-  // still named the members who had been online, and a category the previous
-  // account could see stayed on the index — because /api/aerun/categories is
-  // filtered by canViewCategory on the SERVER, and the guest was being handed
-  // the admin's list.
-  //
-  // `force` is mandatory here rather than left to the cooldown: a role change or
-  // a sign-out is precisely the moment a stale answer is wrong, and the cooldown
-  // exists only to damp bursts of ordinary polling.
-  //
-  // Role is part of the key, not just the uid, because a role change alters the
-  // answer without changing who is asking. The status is included for the same
-  // reason: `pending` and `banned` narrow what the server will return, and
-  // moderation can change either while the tab sits open.
-  //
-  // `updated` is deliberately NOT a dependency. It changes on every profile
-  // keystroke-driven save, and re-reading the forum because a status line was
-  // edited would be a request per save for a list that did not change.
-  const identityKey = `${user?.uid || ''}|${profile?.role || ''}|${profile?.status || ''}`;
+  }, [readForumState, identityKey]);
 
   useEffect(() => {
     // The restore gate keeps the '||' pre-restore key from firing a read that
@@ -1746,7 +1712,7 @@ export const AuthProvider = ({ children }) => {
 
   // Members leaving the online list are the OTHER half of the sign-out symptom,
   // and they arrive through a different channel: `activeUsers` is fed by the
-  // presence snapshot, not by fetchSecuredMainPageData. Refreshing the forum
+  // presence snapshot, independently of the index. Refreshing the forum
   // state does not touch it.
   //
   // The heartbeat stops the moment the session ends, so the previous account
@@ -1768,140 +1734,11 @@ export const AuthProvider = ({ children }) => {
     forumRefreshTimersRef.current.add(timer);
   }, [refreshForumState]);
 
-  // Realtime updates for forum state (categories, last posts, counters, stats).
-  //
-  // When another member posts in a topic, the backend emits `realtimeSignalTopicPost`
-  // ("topic.post") through `realtime_signals`.
-  //
-  // To avoid spamming network reads during active multi-topic conversations,
-  // incoming signals coalesce with a 3.5s trailing debounce and an 8s max-wait cap.
-  // Inactive (hidden) tabs do not poll or fetch; they perform a single quiet
-  // refresh on return.
-  const forumDebounceTimerRef = useRef(null);
-  const forumMaxWaitTimerRef = useRef(null);
-  const needsForumRefreshOnVisibleRef = useRef(false);
-
+  // One subscription across routes, including the category rows on MainPage.
   useEffect(() => {
-    // Behind the wall there is no realtime stream to listen to and no
-    // forum state to refresh: subscribing would only open the signals
-    // socket (and its first poll) for a caller the gate refuses anyway.
-    // `!== false` also holds the null window (bootstrap in flight).
     if (gateMode !== false) return undefined;
-    const triggerDebouncedForumRefresh = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        needsForumRefreshOnVisibleRef.current = true;
-        return;
-      }
-
-      if (!forumMaxWaitTimerRef.current) {
-        forumMaxWaitTimerRef.current = setTimeout(() => {
-          if (forumDebounceTimerRef.current) {
-            clearTimeout(forumDebounceTimerRef.current);
-            forumDebounceTimerRef.current = null;
-          }
-          forumMaxWaitTimerRef.current = null;
-          refreshForumState(true, false);
-        }, 8000);
-      }
-
-      if (forumDebounceTimerRef.current) {
-        clearTimeout(forumDebounceTimerRef.current);
-      }
-      forumDebounceTimerRef.current = setTimeout(() => {
-        if (forumMaxWaitTimerRef.current) {
-          clearTimeout(forumMaxWaitTimerRef.current);
-          forumMaxWaitTimerRef.current = null;
-        }
-        forumDebounceTimerRef.current = null;
-        refreshForumState(true, false);
-      }, 3500);
-    };
-
-    const onVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible' && needsForumRefreshOnVisibleRef.current) {
-        needsForumRefreshOnVisibleRef.current = false;
-        refreshForumState(true, false);
-      }
-    };
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibilityChange);
-    }
-
-    let pollInterval = null;
-    const startFallbackPolling = () => {
-      if (pollInterval) return;
-      pollInterval = setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-          return;
-        }
-        refreshForumState(true, false);
-      }, 60000);
-    };
-
-    const stopFallbackPolling = () => {
-      if (pollInterval) {
-        clearInterval(pollInterval);
-        pollInterval = null;
-      }
-    };
-
-    let unsubRealtime = null;
-    if (canReceiveSignals()) {
-      unsubRealtime = subscribeToRealtimeSignals(
-        (topic) => {
-          if (topic === 'topic.post' || topic === 'presence.update') {
-            triggerDebouncedForumRefresh();
-          }
-        },
-        () => {
-          // The stream is dead, so polling takes over — but its first tick is
-          // 60s out, and a member who just lost realtime should not wait a
-          // minute for freshness. Re-read once, now; the interval covers the
-          // ticks after that. refreshForumState is in-flight-guarded, so a
-          // second dead report for the same drop costs a queued re-read, not
-          // a storm.
-          refreshForumState(true, false);
-          startFallbackPolling();
-        },
-        (connected) => {
-          if (connected) {
-            stopFallbackPolling();
-          } else {
-            // Same catch-up as onDead: the SDK reported the drop, so the
-            // member is already on polling terms — do not make them wait for
-            // the first 60s tick.
-            refreshForumState(true, false);
-            startFallbackPolling();
-          }
-        }
-      );
-    } else {
-      startFallbackPolling();
-    }
-
-    return () => {
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibilityChange);
-      }
-      if (forumDebounceTimerRef.current) {
-        clearTimeout(forumDebounceTimerRef.current);
-        forumDebounceTimerRef.current = null;
-      }
-      if (forumMaxWaitTimerRef.current) {
-        clearTimeout(forumMaxWaitTimerRef.current);
-        forumMaxWaitTimerRef.current = null;
-      }
-      stopFallbackPolling();
-      unsubRealtime?.();
-    };
+    return subscribeToForumStateUpdates(() => refreshForumState(true, false));
   }, [user?.uid, refreshForumState, gateMode]);
-
-  const applyForumState = useCallback((data) => {
-    if (!data) return;
-    if (Array.isArray(data.categories)) setCategories(data.categories);
-    if (Array.isArray(data.categoryGroups)) setCategoryGroups(data.categoryGroups);
-    if (data.stats) setForumStats(data.stats);
-  }, []);
 
   // The optimistic post-count bump was a Firestore-era local patch for the
   // F-18: the last-post argument used to carry a flat author_* object; the
