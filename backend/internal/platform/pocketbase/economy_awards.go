@@ -746,6 +746,47 @@ func updateAwardDefHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// deleteAwardDefHandler serves DELETE /api/aerun/admin/economy/awards/{id}.
+// Deleting a definition cascades its grant rows: the award disappears
+// from every profile that held it (disable is the non-destructive
+// alternative; the admin confirm says so). Audit keeps the def id.
+func deleteAwardDefHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	claim, err := claimFrom(e)
+	if err != nil {
+		return err
+	}
+	id := e.Request.PathValue("id")
+	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
+		row, err := txApp.FindRecordById(economyAwardDefsCollection, id)
+		if err != nil || row == nil {
+			return 0, nil, notFoundError("award definition not found")
+		}
+		var grants []*core.Record
+		if err := txApp.RecordQuery(economyAwardsCollection).
+			AndWhere(dbx.HashExp{"award_def_id": id}).All(&grants); err != nil {
+			return 0, nil, internalError("failed to list award grants", err)
+		}
+		for _, grant := range grants {
+			if err := txApp.Delete(grant); err != nil {
+				return 0, nil, internalError("failed to delete award grant", err)
+			}
+		}
+		if err := txApp.Delete(row); err != nil {
+			return 0, nil, internalError("failed to delete award definition", err)
+		}
+		_ = recordAuditLog(txApp, "economy_award_deleted", e.Auth.Id, map[string]any{
+			"award_def_id": id, "grants_removed": len(grants),
+		})
+		return http.StatusOK, map[string]any{
+			"deleted": true, "grants_removed": len(grants), "request_id": requestIDFrom(e),
+		}, nil
+	})
+	return writeCommandResult(e, outcome, err)
+}
+
 // listAwardDefsAdminHandler serves GET /api/aerun/admin/economy/awards.
 func listAwardDefsAdminHandler(e *core.RequestEvent) error {
 	var rows []*core.Record

@@ -759,7 +759,7 @@ body {
       reads as cut out of the header; tile tints stay in the primary/link
       family of each theme. */
    --profile-hero-banner-bg: linear-gradient(120deg, #0f766e 0%, #0369a1 55%, #1e3a5f 100%);
-   --profile-hero-avatar-ring: var(--content-link-color);
+   --profile-hero-avatar-ring: var(--secondary-color);
    --profile-hero-avatar-border: var(--border-color);
    --profile-stat-tile-bg: var(--input-bg);
    --profile-stat-tile-border: var(--border-color);

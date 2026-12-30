@@ -197,7 +197,7 @@ export const useProfileReputation = ({
         message: t('profile.delete_comment_confirm'),
         onConfirm: performDelete,
       });
-    } else if (window.confirm(t('profile.delete_comment_confirm'))) {
+    } else {
       performDelete();
     }
   }, [onRequestConfirm, showToast, t]);

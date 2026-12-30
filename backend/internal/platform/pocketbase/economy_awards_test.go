@@ -401,3 +401,33 @@ func TestAwardModeNormalization(t *testing.T) {
 		t.Fatalf("legacy both-true must read leveled only, payload %v", payload)
 	}
 }
+
+func TestAwardDefDeleteCascadesGrants(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	root := tokens["root"]
+	defID := seedAwardDef(t, app, "Doomed", false, false)
+
+	res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
+		`{"user_id":"`+fixPlayerID+`","award_def_id":"`+defID+`","reason":"test"}`, withIdem(root, "del-g1"))
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("grant status %d", res.StatusCode)
+	}
+	res = requestJSON(t, server, http.MethodDelete, "/api/aerun/admin/economy/awards/"+defID,
+		`{}`, withIdem(root, "del-1"))
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("delete status %d", res.StatusCode)
+	}
+	if row, _ := app.FindRecordById(economyAwardDefsCollection, defID); row != nil {
+		t.Fatal("def must be gone")
+	}
+	if got := activeAwards(t, app, fixPlayerID, defID); len(got) != 0 {
+		t.Fatalf("grants must cascade, left %d", len(got))
+	}
+}

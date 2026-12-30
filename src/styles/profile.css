@@ -315,11 +315,50 @@
   overflow-wrap: anywhere;
 }
 
-/* Quick-edit pencils on the own profile's Preview tab: the delta over the
-   .ui-btn base is placement only — solid secondary over pictures (banner,
-   avatar), ghost inline beside the nickname/status text. */
+/* Quick-edit pencils on the own profile's Preview tab: solid secondary
+   over pictures (banner, avatar — placement delta only); beside the
+   nickname/status text a bare icon with no box, sized to that text
+   (owner, 2026-12-29). The button's font-size matches the adjacent text
+   and the glyph is ~1em of it; the invisible hit area stays at least
+   1.5rem so the smaller status pencil is still easy to tap. */
 .profile-header-card__edit-btn {
   flex-shrink: 0;
+}
+
+.profile-header-card__edit-btn--inline {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0.15em;
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary-color);
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+.profile-header-card__edit-btn--inline svg {
+  display: block;
+  width: 0.85em;
+  height: 0.85em;
+}
+
+.profile-header-card__edit-btn--inline:hover:not(:disabled),
+.profile-header-card__edit-btn--inline:focus-visible:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-color);
+  opacity: 1;
+}
+
+.profile-header-card__edit-btn--inline:focus-visible {
+  outline: 2px solid var(--content-link-color);
+  outline-offset: 2px;
+}
+
+/* Beside the nickname the pencil scales with the nickname itself. */
+.profile-header-card__name-row .profile-header-card__edit-btn--inline {
+  font-size: 1.75rem;
 }
 
 .profile-header-card__edit-btn--banner {
@@ -495,6 +534,10 @@
   }
 
   .profile-header-card__nickname {
+    font-size: 1.4rem;
+  }
+
+  .profile-header-card__name-row .profile-header-card__edit-btn--inline {
     font-size: 1.4rem;
   }
 

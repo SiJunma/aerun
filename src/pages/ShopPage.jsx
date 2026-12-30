@@ -8,6 +8,8 @@ import { resolveField } from '../utils/text';
 import CurrencyAmount from '../components/common/CurrencyAmount';
 import ErrorCard from '../components/common/ErrorCard';
 import ForumEmptyState from '../components/common/ForumEmptyState';
+import ForumModal from '../components/common/ForumModal';
+import UserMultiSelect from '../components/common/UserMultiSelect';
 
 /**
  * ShopPage (§6): the goods grid. Purchase is "buy now" (no cart in v1);
@@ -24,6 +26,7 @@ const ShopPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState('');
+  const [gift, setGift] = useState(null); // { good, users: [], anonymous, message }
 
   const load = async () => {
     setLoading(true);
@@ -65,23 +68,39 @@ const ShopPage = () => {
     }
   };
 
-  const buy = async (good, gift = false) => {
+  const buy = async (good) => {
     if (!user) {
       showToast(t('economy.frozen_note'), 'danger');
       return;
     }
     setBusyId(good.id);
     try {
-      const payload = { buyerId: user.uid, goodId: good.id };
-      if (gift) {
-        const recipient = window.prompt(t('economy.gift_to_label'));
-        if (!recipient) { setBusyId(''); return; }
-        payload.recipientId = recipient.trim();
-        payload.anonymous = window.confirm(t('economy.gift_anonymous'));
-        payload.giftMessage = window.prompt(t('economy.gift_message')) || '';
-      }
-      await buyGood(payload);
+      await buyGood({ buyerId: user.uid, goodId: good.id });
       showToast(t('economy.grant_success'), 'success');
+      await load();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  // Gift purchase is a forum modal (recipient picker, anonymous switch,
+  // message) — never native prompt/confirm dialogs.
+  const submitGift = async () => {
+    const recipient = gift?.users?.[0];
+    if (!user || !gift?.good || !recipient?.id) return;
+    setBusyId(gift.good.id);
+    try {
+      await buyGood({
+        buyerId: user.uid,
+        goodId: gift.good.id,
+        recipientId: recipient.id,
+        anonymous: Boolean(gift.anonymous),
+        giftMessage: gift.message.trim(),
+      });
+      showToast(t('economy.grant_success'), 'success');
+      setGift(null);
       await load();
     } catch (err) {
       showToast(err?.message || t('economy.grant_error'), 'danger');
@@ -142,7 +161,7 @@ const ShopPage = () => {
                   type="button"
                   className="ui-btn ui-btn--primary ui-btn--sm"
                   disabled={busyId === good.id || (!good.unlimited_stock && good.stock < 1)}
-                  onClick={() => buy(good, false)}
+                  onClick={() => buy(good)}
                 >
                   {t('economy.buy_btn')}
                 </button>
@@ -150,7 +169,7 @@ const ShopPage = () => {
                   type="button"
                   className="ui-btn ui-btn--secondary ui-btn--sm"
                   disabled={busyId === good.id}
-                  onClick={() => buy(good, true)}
+                  onClick={() => setGift({ good, users: [], anonymous: false, message: '' })}
                 >
                   {t('economy.buy_gift_btn')}
                 </button>
@@ -171,6 +190,61 @@ const ShopPage = () => {
           ))}
         </div>
       )}
+      <ForumModal
+        show={Boolean(gift)}
+        onHide={() => setGift(null)}
+        backdrop="static"
+        title={t('economy.buy_gift_btn')}
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--outline-secondary" onClick={() => setGift(null)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              disabled={!gift?.users?.length || busyId === gift?.good?.id}
+              onClick={submitGift}
+            >
+              {t('economy.buy_gift_btn')}
+            </button>
+          </>
+        )}
+      >
+        {gift && (
+          <div className="ui-form ui-stack">
+            <div>
+              <span className="ui-form__label">{t('economy.gift_to_label')}</span>
+              <UserMultiSelect
+                selectedUsers={gift.users}
+                onChange={(users) => setGift((prev) => ({ ...prev, users: users.slice(-1) }))}
+                minLength={1}
+                t={t}
+              />
+            </div>
+            <label className="ui-switch" htmlFor="shop-gift-anonymous">
+              <input
+                type="checkbox"
+                id="shop-gift-anonymous"
+                className="ui-switch__input"
+                checked={gift.anonymous}
+                onChange={(e) => setGift((prev) => ({ ...prev, anonymous: e.target.checked }))}
+              />
+              <span>{t('economy.gift_anonymous')}</span>
+            </label>
+            <div>
+              <label className="ui-form__label" htmlFor="shop-gift-message">{t('economy.gift_message')}</label>
+              <textarea
+                id="shop-gift-message"
+                className="ui-form__textarea"
+                rows={3}
+                value={gift.message}
+                onChange={(e) => setGift((prev) => ({ ...prev, message: e.target.value }))}
+              />
+            </div>
+          </div>
+        )}
+      </ForumModal>
     </main>
   );
 };

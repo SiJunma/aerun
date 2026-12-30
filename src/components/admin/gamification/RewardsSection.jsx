@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Award, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Award, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import {
@@ -9,12 +9,15 @@ import {
   adminGrantAward,
   adminRevokeAward,
   fetchAwardHolders,
+  deleteAwardDef,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
 import AwardFlipCard from '../../profile/preview/AwardFlipCard';
 import ForumModal from '../../common/ForumModal';
+import ConfirmModal from '../../common/ConfirmModal';
 import HtmlContent from '../../common/HtmlContent';
 import UserMultiSelect from '../../common/UserMultiSelect';
+import { TooltipTrigger } from '../../common/Tooltip';
 import { uploadAsset } from '../../../api/assets';
 import { sendApi } from '../../../api/pocketbase';
 import { resolveAvatarUrl } from '../../../utils/identity';
@@ -131,6 +134,8 @@ const RewardsSection = () => {
   const [awardImageUploading, setAwardImageUploading] = useState(false);
   const [awardToggleBusy, setAwardToggleBusy] = useState(null);
   const [awardHolders, setAwardHolders] = useState(null); // { def, items, loading }
+  const [revokeHolder, setRevokeHolder] = useState(null); // holder pending revoke confirm
+  const [deleteDef, setDeleteDef] = useState(null); // def pending delete confirm
 
   useEffect(() => {
     if (!awardForm) return;
@@ -224,16 +229,23 @@ const RewardsSection = () => {
   const revokeFromHolder = async (holder) => {
     const def = awardHolders?.def;
     if (!def || !holder?.user_id) return;
-    if (!window.confirm(t('admin.economy_settings.award_revoke_confirm', {
-      nick: holder.nickname || holder.user_id,
-      award: localized(def.title) || def.id,
-    }))) return;
     try {
       await adminRevokeAward({ userId: holder.user_id, awardDefId: def.id, reason: '' });
       showToast(t('admin.economy_settings.award_revoked'), 'success');
       openAwardHolders(def);
     } catch (err) {
       showToast(err?.message || t('economy.grant_error'), 'danger');
+    }
+  };
+
+  const confirmDeleteDef = async () => {
+    if (!deleteDef) return;
+    try {
+      await deleteAwardDef(deleteDef.id);
+      showToast(t('admin.economy_settings.award_deleted'), 'success');
+      setAwardDefs((prev) => prev.filter((row) => row.id !== deleteDef.id));
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
     }
   };
 
@@ -641,22 +653,36 @@ const RewardsSection = () => {
                         >
                           {t('economy.awards_grant_btn')}
                         </button>
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--secondary ui-btn--sm"
-                          onClick={() =>
-                            setAwardForm(openAwardForm(awardFormFromDef(d)))
-                          }
-                        >
-                          {t('common.edit')}
-                        </button>
-                        <button
-                          type="button"
-                          className="ui-btn ui-btn--secondary ui-btn--sm"
-                          onClick={() => openAwardHolders(d)}
-                        >
-                          {t('admin.economy_settings.award_holders_btn')}
-                        </button>
+                        <TooltipTrigger content={t('common.edit')}>
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost ui-btn--icon"
+                            aria-label={t('common.edit')}
+                            onClick={() => setAwardForm(openAwardForm(awardFormFromDef(d)))}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipTrigger content={t('admin.economy_settings.award_holders_btn')}>
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost ui-btn--icon"
+                            aria-label={t('admin.economy_settings.award_holders_btn')}
+                            onClick={() => openAwardHolders(d)}
+                          >
+                            <Eye size={16} aria-hidden="true" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipTrigger content={t('common.delete')}>
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost ui-btn--icon"
+                            aria-label={t('common.delete')}
+                            onClick={() => setDeleteDef(d)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </TooltipTrigger>
                       </div>
                     </div>
                   </li>
@@ -698,7 +724,7 @@ const RewardsSection = () => {
                   <button
                     type="button"
                     className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => revokeFromHolder(holder)}
+                    onClick={() => setRevokeHolder(holder)}
                   >
                     {t('admin.economy_settings.award_revoke_btn')}
                   </button>
@@ -707,6 +733,27 @@ const RewardsSection = () => {
             </ul>
           )}
         </ForumModal>
+        <ConfirmModal
+          show={Boolean(revokeHolder)}
+          onHide={() => setRevokeHolder(null)}
+          onConfirm={() => revokeFromHolder(revokeHolder)}
+          title={t('admin.economy_settings.award_revoke_btn')}
+          message={revokeHolder && awardHolders ? t('admin.economy_settings.award_revoke_confirm', {
+            nick: revokeHolder.nickname || revokeHolder.user_id,
+            award: localized(awardHolders.def.title) || awardHolders.def.id,
+          }) : ''}
+          confirmText={t('admin.economy_settings.award_revoke_btn')}
+        />
+        <ConfirmModal
+          show={Boolean(deleteDef)}
+          onHide={() => setDeleteDef(null)}
+          onConfirm={confirmDeleteDef}
+          title={t('common.delete')}
+          message={deleteDef ? t('admin.economy_settings.award_delete_confirm', {
+            award: localized(deleteDef.title) || deleteDef.id,
+          }) : ''}
+          confirmText={t('common.delete')}
+        />
       </>
     );
   }

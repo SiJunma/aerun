@@ -265,7 +265,7 @@ img.achievements-badge__image {
    below. Theme variables only via the ui-card base. */
 .profile-awards__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: 1rem;
   list-style: none;
   margin: 0;
@@ -339,11 +339,34 @@ img.achievements-badge__image {
   max-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  align-content: start;
+  /* Vertically centred when it fits; `safe` keeps the top reachable
+     when the text overflows into the internal scroll. */
+  align-content: safe center;
+}
+/* «За что: <значение>» inline in one tinted block (owner,
+   2026-12-29): label and value are one entity — as separate flex
+   children of the form body they were stretched apart by the parent
+   gap. Multiline HTML flows after the colon. */
+.profile-award__reason {
+  width: 100%;
+  background-color: color-mix(in srgb, var(--secondary-color) 12%, var(--card-bg));
+  border-radius: var(--card-radius);
+  padding: 0.75rem;
+  text-align: center;
 }
 .profile-award__reason-label {
   font-weight: 600;
-  text-align: center;
+}
+.profile-award__reason-value {
+  display: inline;
+}
+.profile-award__reason-value > p:first-child {
+  display: inline;
+}
+/* Back face: tighter side padding so the text breathes. */
+.profile-award__back-body {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
 }
 .profile-award__desc img {
   max-width: 100%;
@@ -372,6 +395,11 @@ img.achievements-badge__image {
    form gap owns the spacing; the divider only marks the boundary
    between one level and the next. */
 .economy-admin__award-level + .economy-admin__award-level {
+  border-top: 1px solid var(--border-color, var(--border));
+  padding-top: 1rem;
+}
+/* The last level's end is divided too, before the Add level row. */
+.economy-admin__award-level + .ui-actions {
   border-top: 1px solid var(--border-color, var(--border));
   padding-top: 1rem;
 }

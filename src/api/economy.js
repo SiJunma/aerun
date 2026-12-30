@@ -292,6 +292,9 @@ export const createAwardDef = (form) =>
 export const updateAwardDef = ({ id, ...form }) =>
   sendApi(`/api/aerun/admin/economy/awards/${id}`, { method: 'PATCH', ...withKey(form) });
 
+export const deleteAwardDef = (id) =>
+  sendApi(`/api/aerun/admin/economy/awards/${id}`, { method: 'DELETE', ...withKey({}) });
+
 export const adminGrantAward = ({ userId, awardDefId, reason, level = 0 }) =>
   sendApi('/api/aerun/admin/economy/awards/grant', {
     method: 'POST',

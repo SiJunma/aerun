@@ -62,10 +62,10 @@ const AwardFlipCard = ({
         >
           <div className="ui-card__body ui-form profile-award__body profile-award__back-body">
             {reasonHtml?.trim() && (
-              <>
-                {reasonLabel && <span className="profile-award__reason-label">{reasonLabel}</span>}
-                <HtmlContent className="profile-award__desc" html={reasonHtml} />
-              </>
+              <div className="profile-award__reason">
+                {reasonLabel && <span className="profile-award__reason-label">{reasonLabel}: </span>}
+                <HtmlContent className="profile-award__desc profile-award__reason-value" html={reasonHtml} />
+              </div>
             )}
             {descriptionHtml?.trim() && (
               <HtmlContent className="ui-muted profile-award__desc" html={descriptionHtml} />

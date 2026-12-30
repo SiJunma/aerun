@@ -822,6 +822,7 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.GET("/admin/economy/awards", listAwardDefsAdminHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
 	group.POST("/admin/economy/awards", createAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/economy/awards/{id}", updateAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
+	group.DELETE("/admin/economy/awards/{id}", deleteAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/awards/grant", adminGrantAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.GET("/admin/economy/awards/{id}/holders", listAwardHoldersAdminHandler).BindFunc(RequirePermission(auth.PermEconomyGrant))
 	group.POST("/admin/economy/awards/revoke", adminRevokeAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)

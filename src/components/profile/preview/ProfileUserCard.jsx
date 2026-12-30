@@ -74,8 +74,9 @@ const ProfileUserCard = ({
   // permissions + handler only there): each header piece carries its own
   // edit button opening a modal for just that piece, because that is where
   // people look for it. Overlay pieces (banner, avatar) get a solid
-  // secondary button so the pencil reads over any picture; inline pieces
-  // (nickname, status) get a ghost one.
+  // secondary button so the pencil reads over any picture; inline text
+  // pieces (nickname, status) get a bare icon sized to the text beside
+  // it — no bordered box (owner, 2026-12-29).
   const quickEditButton = (piece, labelKey, overlayClass) => {
     if (!onQuickEdit || !quickEditPermissions?.[piece] || isDeletedProfile) return null;
     const label = `${t('editor.edit')}: ${t(labelKey)}`;
@@ -83,7 +84,9 @@ const ProfileUserCard = ({
       <TooltipTrigger content={label}>
         <button
           type="button"
-          className={`ui-btn ${overlayClass ? 'ui-btn--secondary' : 'ui-btn--ghost'} ui-btn--icon profile-header-card__edit-btn ${overlayClass || ''}`.trim()}
+          className={overlayClass
+            ? `ui-btn ui-btn--secondary ui-btn--icon profile-header-card__edit-btn ${overlayClass}`
+            : 'ui-btn profile-header-card__edit-btn profile-header-card__edit-btn--inline'}
           aria-label={label}
           onClick={() => onQuickEdit(piece)}
         >
