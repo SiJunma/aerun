@@ -26,6 +26,7 @@ const app = read('../src/App.jsx');
 const authProvider = read('../src/contexts/AuthProvider.jsx');
 const protectedRoute = read('../src/components/common/ProtectedRoute.jsx');
 const designsApi = read('../src/api/designs.js');
+const assignment = read('../src/api/design-assignment.js');
 const themesPage = read('../src/pages/ThemesPage.jsx');
 const themesList = read('../src/components/themes/ThemesList.jsx');
 const themeCard = read('../src/components/themes/ThemeCard.jsx');
@@ -105,8 +106,11 @@ check(
 // (server-enriched nickname/avatar under the manage_designs gate) —
 // never by fetching /api/aerun/users/{id} per assigned account on open.
 check(
-  designsApi.includes('raw.assigned_users')
-    && editor.includes('card.assignedUsers')
+  designsApi.includes('...projectDesignAssignment(raw)')
+    && assignment.includes('raw.assigned_users')
+    && editor.includes('...assignmentForm(card)')
+    && assignment.includes('card.assignedUsers')
+    && !assignment.includes('/api/aerun/users/')
     && !editor.includes('/api/aerun/users/'),
   'assigned chips come from assigned_users, no per-account fetch in the editor',
 );

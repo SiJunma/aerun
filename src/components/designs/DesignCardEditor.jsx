@@ -1,3 +1,4 @@
+import { assignmentForm } from '../../api/design-assignment.js';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Palette, ArrowLeft, Image as ImageIcon, Upload, X } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -403,16 +404,7 @@ const formFromCard = (card) => ({
   bgMobileUrl: card.bgMobileUrl || '',
   placeholderNoAvatarUrl: card.placeholderNoAvatarUrl || '',
   placeholderGuestUrl: card.placeholderGuestUrl || '',
-  assignedUserIds: card.assignedUserIds || [],
-  // Chips come enriched from the card payload (assigned_users); the
-  // id-as-nickname map is only a fallback for a payload without it.
-  assignedUsers: Array.isArray(card.assignedUsers)
-    && card.assignedUsers.length === (card.assignedUserIds || []).length
-    && card.assignedUsers.length > 0
-    ? card.assignedUsers
-    : (card.assignedUserIds || []).map((id) => (
-      { id, nickname: id, avatar_url: '' }
-    )),
+  ...assignmentForm(card),
 });
 
 const isDefaultTarget = editingTarget?.kind === 'default';

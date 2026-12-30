@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
@@ -485,5 +487,118 @@ func TestDesignerPublicationAndBan(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Compare the wire projection before JS supplies defaults. Only the detail
+// has unrelated fields. The list items and each chip have closed key sets.
+func TestDesignAssignmentContract(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	designer := seedDesignerAccount(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	url := server.URL + "/api/aerun/designs"
+	const id = "assignment00001"
+	type object = map[string]json.RawMessage
+	decode := func(data []byte) object {
+		t.Helper()
+		var out object
+		if err := json.Unmarshal(data, &out); err != nil || out == nil {
+			t.Fatalf("invalid design object: %v", err)
+		}
+		return out
+	}
+	examples := func(name string) object {
+		t.Helper()
+		data, err := os.ReadFile("testdata/contracts/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return decode(data)
+	}
+	list, detail := examples("design-list"), examples("design-detail")
+	get := func(path, token string, status int) object {
+		t.Helper()
+		code, body := getAerunAuthed(t, url+path, token)
+		if code != status {
+			t.Fatalf("GET /designs%s: %d, want %d", path, code, status)
+		}
+		return decode(body)
+	}
+	items := func(data json.RawMessage) []object {
+		t.Helper()
+		var rows []object
+		if err := json.Unmarshal(data, &rows); err != nil || rows == nil {
+			t.Fatalf("expected array of objects, got %s", data)
+		}
+		return rows
+	}
+	checkList := func(name, token string) {
+		t.Helper()
+		got := items(get("", token, http.StatusOK)["items"])
+		if !reflect.DeepEqual(got, items(decode(list[name])["items"])) {
+			t.Fatalf("%s list: %s", name, got)
+		}
+	}
+	checkDetail := func(name, token string) {
+		t.Helper()
+		got := get("/"+id, token, http.StatusOK)
+		want := decode(detail[name])
+		for _, key := range []string{"id", "css", "js", "assigned_to_me", "assigned_user_ids", "assigned_users"} {
+			actual, expected := got[key], want[key]
+			if key == "assigned_users" && expected != nil {
+				if !reflect.DeepEqual(items(actual), items(expected)) {
+					t.Fatalf("%s chips: %s, want %s", name, actual, expected)
+				}
+			} else if key == "assigned_user_ids" && expected != nil {
+				var ids, wantIDs []string
+				if json.Unmarshal(actual, &ids) != nil || json.Unmarshal(expected, &wantIDs) != nil ||
+					ids == nil || !slices.Equal(ids, wantIDs) {
+					t.Fatalf("%s ids: %s, want %s", name, actual, expected)
+				}
+			} else if !bytes.Equal(actual, expected) {
+				t.Fatalf("%s %s: %s, want %s", name, key, actual, expected)
+			}
+		}
+	}
+
+	checkList("empty", "")
+	missing := get("/missingcard0001", "", http.StatusNotFound)
+	if string(missing["status"]) != "404" || !bytes.Equal(missing["status"], decode(detail["missing"])["status"]) {
+		t.Fatal("missing design must return status 404")
+	}
+	col, err := app.FindCollectionByNameOrId(designsCollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := core.NewRecord(col)
+	card.Id = id
+	card.Set("name", "Assignment")
+	card.Set("base_theme", "dark")
+	if err := app.Save(card); err != nil {
+		t.Fatal(err)
+	}
+	checkDetail("empty", tokens["root"])
+	checkDetail("member", designer)
+
+	user, err := app.FindRecordById(usersCollectionName, designerUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user.Set("avatar_url", "https://example.com/designer.png")
+	if err := app.Save(user); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the missing account between real ones to expose drops and sorting.
+	card.Set("assigned_user_ids", []string{fixPlayerID, "missinguser0001", designerUserID})
+	if err := app.Save(card); err != nil {
+		t.Fatal(err)
+	}
+	checkDetail("member", tokens["spectator"])
+	for role, token := range map[string]string{"guest": "", "assigned": designer, "manager": tokens["root"]} {
+		checkList(role, token)
+		checkDetail(role, token)
 	}
 }

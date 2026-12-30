@@ -29,6 +29,7 @@
 //
 // Run: node --test --experimental-test-module-mocks scripts/test-default-design-background.mjs
 import assert from 'node:assert/strict';
+import { assignmentForm } from '../src/api/design-assignment.js';
 import { describe, it, mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -159,6 +160,7 @@ const {
   toDefaultDesign,
   resolveActiveDesign,
   fetchSingleDesign,
+  fetchMyDesigns,
   loadDesignForEdit,
   writeDesignCache,
   designCacheKey,
@@ -894,5 +896,67 @@ describe('guest theme change reaches DesignProvider', () => {
     assert.match(designProvider, /setGuestTheme\(readGuestTheme\(\)\)/, 'the listener re-reads the stored choice into state');
     assert.match(designProvider, /\}, \[profile, settings, guestTheme, gateMode, embeddedIdentity, previewId\]\)/, 'the target memo depends on the guest choice state (and gateMode/embeddedIdentity: behind the wall the bootstrap card is the target — Sprint 2; previewId: a preview must bypass no-choice mode)');
     assert.doesNotMatch(designProvider, /getDefaultDesigns\(/, 'the re-resolve still uses no list fetch');
+  });
+});
+
+describe('design assignment contract', () => {
+  const list = JSON.parse(read('../backend/internal/platform/pocketbase/testdata/contracts/design-list.json'));
+  const detail = JSON.parse(read('../backend/internal/platform/pocketbase/testdata/contracts/design-detail.json'));
+  const path = '/api/aerun/designs';
+  const cardPath = `${path}/${detail.manager.id}`;
+
+  it('projects /designs without exposing foreign assignments', async (t) => {
+    t.after(() => { delete singleRecords[path]; });
+    for (const [role, response] of Object.entries(list)) {
+      singleRecords[path] = response;
+      sendApiCalls.length = 0;
+      const mine = await fetchMyDesigns();
+      assert.deepEqual(sendApiCalls, [path]);
+      assert.deepEqual(mine.map((card) => card.id), role === 'assigned' ? [detail.manager.id] : []);
+      for (const item of response.items) {
+        const card = toDesign(item);
+        assert.equal(card.assignedToMe, role === 'assigned');
+        assert.deepEqual(card.assignedUserIds, []);
+        assert.deepEqual(card.assignedUsers, []);
+      }
+    }
+  });
+
+  it('projects /designs/{id} in assignment order and heals old cache entries once', async (t) => {
+    t.after(() => { delete singleRecords[cardPath]; });
+    for (const role of ['guest', 'member', 'assigned', 'empty', 'manager']) {
+      singleRecords[cardPath] = detail[role];
+      const storage = makeFakeStorage();
+      sendApiCalls.length = 0;
+      const { design } = await loadDesignForEdit('custom', detail.manager.id, { storage });
+      assert.deepEqual(sendApiCalls, [cardPath]);
+      assert.equal(design.assignedToMe, role === 'assigned');
+      assert.deepEqual(design.assignedUserIds, role === 'manager' ? detail.manager.assigned_user_ids : []);
+      assert.deepEqual(design.assignedUsers, role === 'manager' ? detail.manager.assigned_users : []);
+      assert.deepEqual(assignmentForm(design), {
+        assignedUserIds: design.assignedUserIds,
+        assignedUsers: design.assignedUsers,
+      });
+    }
+    const ids = detail.manager.assigned_user_ids;
+    assert.deepEqual(assignmentForm({ assignedUserIds: ids }), {
+      assignedUserIds: ids,
+      assignedUsers: ids.map((id) => ({ id, nickname: id, avatar_url: '' })),
+    });
+    const users = detail.manager.assigned_users;
+    assert.deepEqual(users.map((u) => u.id), ids);
+    assert.deepEqual(users[1], { id: ids[1], nickname: ids[1], avatar_url: '' });
+    for (const stale of [{}, { assignedUsers: [...users].reverse() }]) {
+      const storage = makeFakeStorage();
+      const id = detail.manager.id;
+      writeDesignCache('custom', id, { id, assignedUserIds: ids, ...stale }, { storage });
+      sendApiCalls.length = 0;
+      for (const hit of [false, true]) {
+        const result = await loadDesignForEdit('custom', id, { storage });
+        assert.equal(result.fromCache, hit);
+        assert.deepEqual(result.design.assignedUsers, users);
+      }
+      assert.deepEqual(sendApiCalls, [cardPath]);
+    }
   });
 });

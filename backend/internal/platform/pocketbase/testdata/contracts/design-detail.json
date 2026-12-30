@@ -1,0 +1,16 @@
+{
+  "guest": {"id":"assignment00001","css":"","js":""},
+  "assigned": {"id":"assignment00001","css":"","js":"","assigned_to_me":true},
+  "member": {"id":"assignment00001","css":"","js":"","assigned_to_me":false},
+  "empty": {"id":"assignment00001","css":"","js":"","assigned_to_me":false,"assigned_user_ids":[],"assigned_users":[]},
+  "manager": {
+    "id":"assignment00001","css":"","js":"","assigned_to_me":false,
+    "assigned_user_ids":["userplayer00001","missinguser0001","fixdesigner0001"],
+    "assigned_users":[
+      {"id":"userplayer00001","nickname":"PlayerOne","avatar_url":""},
+      {"id":"missinguser0001","nickname":"missinguser0001","avatar_url":""},
+      {"id":"fixdesigner0001","nickname":"DesignerOne","avatar_url":"https://example.com/designer.png"}
+    ]
+  },
+  "missing": {"status":404}
+}

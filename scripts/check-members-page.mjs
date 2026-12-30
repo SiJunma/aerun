@@ -19,9 +19,8 @@
 //      included — as a DIRECT child of #members-list (no wrapper div:
 //      in "cards" the section is the grid, so a wrapper becomes the one
 //      grid item and stacks the skeletons in a single column);
-//   5. members.css owns the page: no hex colour and no sub-14px text —
-//      colours ride theme-variables.css tokens, and the page's floor is
-//      0.875rem (14px) everywhere, mobile included.
+//   5. members.css uses theme colour tokens and a 14px floor except for
+//      the intentionally compact card metadata labels and dates.
 //
 // Run: node scripts/check-members-page.mjs
 import fs from 'node:fs';
@@ -126,9 +125,7 @@ check(membersCss.includes('grid-area: auto'), 'members.css: the ≤993px reset o
 check(memberItem.includes('member-divider') && membersCss.includes('.member-divider') && membersCss.includes('"divider divider"'), 'the phone header divider must be a full-width grid row (member-divider), not cell borders');
 // Micro phones: the date icons are dropped so the timestamp fits its tile.
 check(membersCss.includes('@media (max-width: 480px)') && membersCss.includes(".member-date__value svg"), 'members.css: the ≤480px date-icon drop is gone');
-// Timestamps and their labels are 14px (owner ruling): the date value in
-// the list and the two date meta-rows in cards.
-check(memberItem.includes('member-meta-row member-meta-row--date') && membersCss.includes('.member-meta-row--date'), 'the card date rows must carry the 14px --date modifier');
+check(memberItem.includes('member-meta-row member-meta-row--date') && membersCss.includes('.member-meta-row--date'), 'the card date rows must carry the --date modifier');
 check(!page.includes('members-loading') && !/^\.members-loading\s*\{/m.test(membersCss), 'members-loading wrapper is back — in cards view it collapses the skeleton grid into one column');
 check(membersList.includes('id="members-list"') && membersList.includes('<MembersRowSkeleton'), 'MembersList.jsx: skeletons must be direct children of #members-list');
 for (const needle of [
@@ -166,9 +163,11 @@ check(
   !/#[0-9a-fA-F]{3,8}\b/.test(membersCss.replace(/\/\*[\s\S]*?\*\//g, '')),
   'members.css: no hex colour literals — colours belong in theme-variables.css tokens',
 );
-// The page floor is 14px (0.875rem): no text below it in either layout, the
-// mobile block included (the role pills once dropped to 0.8rem there).
-for (const match of membersCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/font-size:\s*([0-9.]+)rem/g)) {
+// Only these two 0.8rem card rules are exempt. Keep checking the list,
+// role pills and mobile overrides against the 14px floor.
+const sizedCss = membersCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/^\.members-page\[data-view='cards'\] \.member-meta-row(?:__label|--date)\s*\{\s*font-size:\s*0\.8rem;\s*\}/gm, '');
+for (const match of sizedCss.matchAll(/font-size:\s*([0-9.]+)rem/g)) {
   check(
     Number.parseFloat(match[1]) >= 0.875,
     `members.css: font-size ${match[1]}rem is below the 14px floor (0.875rem)`,

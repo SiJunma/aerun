@@ -1,0 +1,6 @@
+{
+  "empty": {"items":[]},
+  "guest": {"items":[{"id":"assignment00001","name":"Assignment","show_in_list":false,"bg_default_url":"","is_active":false,"base_theme":"dark"}]},
+  "assigned": {"items":[{"id":"assignment00001","name":"Assignment","show_in_list":false,"bg_default_url":"","is_active":false,"base_theme":"dark","assigned_to_me":true}]},
+  "manager": {"items":[{"id":"assignment00001","name":"Assignment","show_in_list":false,"bg_default_url":"","is_active":false,"base_theme":"dark","assigned_to_me":false}]}
+}

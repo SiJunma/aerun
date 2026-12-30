@@ -4,10 +4,12 @@
     "src/config/profileNavigation.js",
     "src/api/me-projection.js",
     "src/api/tops.js",
-    "src/pages/TopsPage.jsx"
+    "src/pages/TopsPage.jsx",
+    "src/api/design-assignment.js"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
-    "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts"],
+    "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
+    "src/contracts/designs.ts", "scripts/contracts/designs.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -38,6 +40,36 @@
       "fn": "projectTops",
       "nodeTest": "scripts/test-top-page.mjs",
       "fnTest": "projects /tops"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/designs",
+      "variants": ["empty", "guest", "assigned", "manager"],
+      "adapter": "src/api/design-assignment.js",
+      "contract": "src/contracts/designs.ts",
+      "typeTest": "scripts/contracts/designs.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/design_assignment_test.go",
+      "goTest": "TestDesignAssignmentContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/design-list.json",
+      "consumer": "src/api/designs.js",
+      "fn": "projectDesignAssignment",
+      "nodeTest": "scripts/test-default-design-background.mjs",
+      "fnTest": "projects /designs without"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/designs/{id}",
+      "variants": ["guest", "assigned", "member", "empty", "manager", "missing"],
+      "adapter": "src/api/design-assignment.js",
+      "contract": "src/contracts/designs.ts",
+      "typeTest": "scripts/contracts/designs.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/design_assignment_test.go",
+      "goTest": "TestDesignAssignmentContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/design-detail.json",
+      "consumer": "src/components/designs/DesignCardEditor.jsx",
+      "fn": "assignmentForm",
+      "nodeTest": "scripts/test-default-design-background.mjs",
+      "fnTest": "projects /designs/{id}"
     }
   ],
   "exceptions": [

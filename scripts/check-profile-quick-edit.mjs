@@ -36,7 +36,7 @@ const previewTab = read('../src/components/profile/dashboard/tabs/ProfilePreview
 const dashboardLayout = read('../src/components/profile/dashboard/ProfileDashboardLayout.jsx');
 const profilePage = read('../src/pages/ProfilePage.jsx');
 const modal = read('../src/components/profile/modals/ProfileQuickEditModal.jsx');
-const formHook = read('../src/components/profile/hooks/useProfileForm.js');
+const formHook = read('../src/components/profile/hooks/useProfileForm.js').replace(/\r\n/g, '\n');
 const dictionary = read('../src/i18n/dictionary.js');
 
 const failures = [];
