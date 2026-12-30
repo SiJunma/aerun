@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Clock } from 'lucide-react';
+import { Calendar, Clock, Pencil } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useDesign } from '../../../contexts/DesignProvider';
 import { identityAvatar } from '../../../utils/identity';
@@ -10,6 +10,7 @@ import { subscribeToUserOnlineStatus } from '../../../api/rtdb-presence';
 import { toMillis } from '../../../utils/dates';
 import ProfileSkeleton from '../ProfileSkeleton';
 import { useSandboxOptOut } from '../../../contexts/SandboxOptOutContext';
+import { TooltipTrigger } from '../../common/Tooltip';
 import ProfileHeaderActions from './ProfileHeaderActions';
 
 /**
@@ -30,6 +31,8 @@ const ProfileUserCard = ({
   embedded = false,
   onEnterEditMode,
   onEconomyGranted,
+  quickEditPermissions,
+  onQuickEdit,
 }) => {
   const { t } = useI18n();
   const { resolvedDesign } = useDesign();
@@ -66,6 +69,29 @@ const ProfileUserCard = ({
   // but a profile held in local state right after a save can still carry the
   // raw column, so resolution runs again here — idempotent on absolute URLs.
   const heroSrc = resolveAvatarUrl(viewedProfile?.hero_url);
+
+  // Quick-edit pencils (own profile, Preview tab only — the caller passes
+  // permissions + handler only there): each header piece carries its own
+  // edit button opening a modal for just that piece, because that is where
+  // people look for it. Overlay pieces (banner, avatar) get a solid
+  // secondary button so the pencil reads over any picture; inline pieces
+  // (nickname, status) get a ghost one.
+  const quickEditButton = (piece, labelKey, overlayClass) => {
+    if (!onQuickEdit || !quickEditPermissions?.[piece] || isDeletedProfile) return null;
+    const label = `${t('editor.edit')}: ${t(labelKey)}`;
+    return (
+      <TooltipTrigger content={label}>
+        <button
+          type="button"
+          className={`ui-btn ${overlayClass ? 'ui-btn--secondary' : 'ui-btn--ghost'} ui-btn--icon profile-header-card__edit-btn ${overlayClass || ''}`.trim()}
+          aria-label={label}
+          onClick={() => onQuickEdit(piece)}
+        >
+          <Pencil size={16} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+    );
+  };
 
   return (
     <section className="ui-card profile-card profile-header-card" aria-label={viewedProfile?.nickname || t('nav.profile')}>
@@ -126,6 +152,8 @@ const ProfileUserCard = ({
             )}
           </div>
         )}
+
+        {quickEditButton('hero', 'profile.hero', 'profile-header-card__edit-btn--banner')}
       </div>
 
       <div className="profile-header-card__main">
@@ -140,6 +168,7 @@ const ProfileUserCard = ({
               e.target.src = sidebarAvatarFallback;
             }}
           />
+          {quickEditButton('avatar', 'profile.avatar', 'profile-header-card__edit-btn--avatar')}
         </div>
 
         <div className="profile-header-card__identity">
@@ -152,6 +181,7 @@ const ProfileUserCard = ({
             <>
               <div className="profile-header-card__name-row">
                 <h2 className="profile-header-card__nickname">{viewedProfile?.nickname || 'No Nickname'}</h2>
+                {quickEditButton('nickname', 'profile.nickname')}
                 <ForumRoleBadge
                   roleId={viewedProfile?.role}
                   status={viewedProfile?.status}
@@ -160,8 +190,18 @@ const ProfileUserCard = ({
                   className="profile-header-card__role-badge"
                 />
               </div>
-              {viewedProfile?.status_line && (
-                <p className="profile-header-card__status">{viewedProfile.status_line}</p>
+              {(viewedProfile?.status_line
+                || (onQuickEdit && quickEditPermissions?.status_line)) && (
+                <div className="profile-header-card__status-row">
+                  <p className="profile-header-card__status">
+                    {viewedProfile?.status_line || (
+                      <span className="profile-header-card__status-empty">
+                        {t('profile.status_empty')}
+                      </span>
+                    )}
+                  </p>
+                  {quickEditButton('status_line', 'profile.status_line')}
+                </div>
               )}
             </>
           )}

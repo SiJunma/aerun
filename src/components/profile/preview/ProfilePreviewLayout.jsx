@@ -38,6 +38,8 @@ const ProfilePreviewLayout = ({
   canEnterEditMode,
   onEnterEditMode,
   embedded = false,
+  quickEditPermissions,
+  onQuickEdit,
 }) => {
   const { t } = useI18n();
   const { profile, settings } = useAuth();
@@ -138,6 +140,8 @@ const ProfilePreviewLayout = ({
           canEnterEditMode={canEnterEditMode}
           embedded={embedded}
           onEnterEditMode={onEnterEditMode}
+          quickEditPermissions={quickEditPermissions}
+          onQuickEdit={onQuickEdit}
           onEconomyGranted={handleEconomyGranted}
         />
 

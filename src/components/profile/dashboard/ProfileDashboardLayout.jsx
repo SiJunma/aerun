@@ -93,6 +93,7 @@ const ProfileDashboardLayout = ({
               <ProfilePreviewTabContent
                 targetUid={targetUid}
                 profileData={profileData}
+                formState={formState}
                 characters={charactersState.characters}
                 reputationState={reputationState}
                 postsState={postsState}
