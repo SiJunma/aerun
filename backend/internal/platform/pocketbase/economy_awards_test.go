@@ -178,6 +178,55 @@ func TestEconomyAwardsPostMenuAndShop(t *testing.T) {
 		t.Fatalf("author awards after post-menu grant = %d, want 1", len(got))
 	}
 
+	// The post is the grant's «за что» (owner, 2026-12-30): the
+	// profile payload names it, the notification carries the topic,
+	// and the journal records award + recipient + post by name.
+	resProfile := requestJSON(t, server, http.MethodGet, "/api/aerun/users/"+fixPlayerID+"/economy/awards", "", authHeaders(player))
+	var profile struct {
+		Items []map[string]any `json:"items"`
+	}
+	decodeJSON(t, resProfile, &profile)
+	foundSource := false
+	for _, it := range profile.Items {
+		if it["award_def_id"] != defID {
+			continue
+		}
+		sp, _ := it["source_post"].(map[string]any)
+		if sp == nil || sp["topic_title"] != "Award topic" || sp["post_id"] != topicOut.PostID {
+			t.Fatalf("profile source_post = %v, want the awarded post in Award topic", it["source_post"])
+		}
+		if n, _ := sp["post_number"].(float64); n != 1 {
+			t.Fatalf("profile source_post post_number = %v, want 1", sp["post_number"])
+		}
+		foundSource = true
+	}
+	if !foundSource {
+		t.Fatal("profile awards missing the post-granted award")
+	}
+	notices, err := app.FindAllRecords(notificationsCollectionName,
+		dbx.HashExp{"recipient_id": fixPlayerID, "type": "economy_award"})
+	if err != nil || len(notices) != 1 {
+		t.Fatalf("award notifications = %d (%v), want 1", len(notices), err)
+	}
+	var noticePayload map[string]any
+	if err := json.Unmarshal([]byte(notices[0].GetString("payload")), &noticePayload); err != nil {
+		raw, _ := json.Marshal(notices[0].Get("payload"))
+		_ = json.Unmarshal(raw, &noticePayload)
+	}
+	if noticePayload["topic_title"] != "Award topic" || noticePayload["post_id"] != topicOut.PostID || noticePayload["topic_id"] == "" {
+		t.Fatalf("notification payload = %v, want topic_title/post_id/topic_id of the awarded post", noticePayload)
+	}
+	auditRows, err := app.FindAllRecords(auditLogsCollectionName,
+		dbx.HashExp{"action_type": "economy_award_granted"})
+	if err != nil || len(auditRows) != 1 {
+		t.Fatalf("award grant audit rows = %d (%v), want 1", len(auditRows), err)
+	}
+	details, _ := parseRecordDetails(auditRows[0]).(map[string]any)
+	if details["award_title"] != "Peer Thanks" || details["topic_title"] != "Award topic" ||
+		details["post_id"] != topicOut.PostID || details["nickname"] == "" || details["nickname"] == nil {
+		t.Fatalf("audit details = %v, want award/recipient/post named", details)
+	}
+
 	// Leveled award from the post menu grants the chosen rung, not
 	// always level 1 (owner, 2026-12-30).
 	leveledID := seedAwardDef(t, app, "Long Poster", false, false)
@@ -246,6 +295,27 @@ func TestEconomyAwardsPostMenuAndShop(t *testing.T) {
 	resBuy.Body.Close()
 	if got := activeAwards(t, app, fixPlayerID, defID); len(got) != 1 {
 		t.Fatalf("awards after shop buy = %d, want 1", len(got))
+	}
+
+	// Deleted source post: the profile payload degrades to a null
+	// source_post (client shows plain «за пост»), never an error or
+	// a stale title.
+	postRow, err := app.FindRecordById(postsCollectionName, topicOut.PostID)
+	if err != nil || postRow == nil {
+		t.Fatalf("awarded post row: %v", err)
+	}
+	if err := app.Delete(postRow); err != nil {
+		t.Fatalf("delete awarded post: %v", err)
+	}
+	resGone := requestJSON(t, server, http.MethodGet, "/api/aerun/users/"+fixPlayerID+"/economy/awards", "", authHeaders(player))
+	var gone struct {
+		Items []map[string]any `json:"items"`
+	}
+	decodeJSON(t, resGone, &gone)
+	for _, it := range gone.Items {
+		if it["award_def_id"] == leveledID && it["source_post"] != nil {
+			t.Fatalf("source_post after post delete = %v, want null", it["source_post"])
+		}
 	}
 }
 

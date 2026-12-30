@@ -74,6 +74,18 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0, showEmpty = false })
       descriptionHtml: resolveField(look.description, lang),
       shortText: resolveField(look.shortText, lang),
       reasonHtml: award.reason || '',
+      // Granted for a post (owner, 2026-12-30): the post is the
+      // «за что» — card names it, modal links it. source_post is
+      // null when the post is deleted or not visible to this
+      // viewer; the label still says «за пост», just unlinked.
+      sourcePost: award.source === 'manual'
+        ? (award.source_post || { unavailable: true })
+        : null,
+      sourceLabel: award.source === 'manual'
+        ? (award.source_post?.topic_title
+          ? `${t('economy.award_source_post_label')}: ${award.source_post.topic_title}${award.source_post.post_number ? ` #${award.source_post.post_number}` : ''}`
+          : t('economy.award_source_post_label'))
+        : '',
       dateLabel: award.created ? new Date(award.created).toLocaleDateString(lang) : '',
     };
   };

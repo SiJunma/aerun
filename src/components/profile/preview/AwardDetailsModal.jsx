@@ -132,6 +132,24 @@ const AwardDetailsModal = ({ award, onClose }) => {
           <HtmlContent className="profile-award-details__desc" html={award.descriptionHtml} />
         )}
 
+        {award.sourcePost && (
+          <div className="profile-award__reason">
+            <span className="profile-award__reason-label">{t('economy.award_source_post_label')}: </span>
+            {award.sourcePost.unavailable ? (
+              <span className="ui-muted">{t('economy.award_source_post_unavailable')}</span>
+            ) : (
+              <Link
+                className="profile-award__source-link"
+                to={`/topic/${award.sourcePost.topic_id}?post=${award.sourcePost.post_id}`}
+                onClick={onClose}
+              >
+                {award.sourcePost.topic_title}
+                {award.sourcePost.post_number ? ` #${award.sourcePost.post_number}` : ''}
+              </Link>
+            )}
+          </div>
+        )}
+
         {award.reasonHtml?.trim() && (
           <div className="profile-award__reason">
             <span className="profile-award__reason-label">{t('economy.award_reason_label')}: </span>

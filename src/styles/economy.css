@@ -405,6 +405,15 @@ img.achievements-badge__image {
   max-width: 100%;
   height: auto;
 }
+/* «За пост: <тема> #N» on the compact card (owner, 2026-12-30):
+   plain text — the card itself is the button, the modal carries
+   the actual link. Long topic titles wrap, never truncate. */
+.profile-award__source {
+  overflow-wrap: anywhere;
+}
+.profile-award__source-link {
+  overflow-wrap: anywhere;
+}
 @container profile-preview (max-width: 480px) {
   .profile-award {
     gap: 0.75rem;

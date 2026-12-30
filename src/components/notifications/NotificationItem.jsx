@@ -225,15 +225,20 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
   // Economy notices read as a sentence with the thing's name, never the
   // raw type (owner, 2026-12-29: "Arin economy_award"). Legacy payloads
   // without a title fall back to the plain sentence.
+  const plainReason = String(payload?.reason || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const reasonTail = plainReason ? ` — ${plainReason}` : '';
   const economyText = (() => {
     if (!payload) return meta?.labelKey ? t(meta.labelKey) : n.type;
-    const plainReason = String(payload.reason || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    const reasonTail = plainReason ? ` — ${plainReason}` : '';
     const messageTail = payload.message ? ` — ${payload.message}` : '';
     switch (n.type) {
       case 'economy_award': {
         const title = resolveField(payload.award_title, lang);
-        return (title ? t('notifications.award_received', { title }) : t('notifications.award_received_plain')) + reasonTail;
+        const base = title ? t('notifications.award_received', { title }) : t('notifications.award_received_plain');
+        // Granted for a post: the «за пост в теме …» tail renders as
+        // JSX with the topic link (awardPostTail below) and carries
+        // the reason after it, so the sentence reads title → post →
+        // reason instead of burying the post behind the reason.
+        return payload.post_id ? base : base + reasonTail;
       }
       case 'achievement_unlocked': {
         const titles = (payload.items || []).map((item) => resolveField(item.title, lang)).filter(Boolean);
@@ -258,6 +263,31 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
         return '';
     }
   })();
+
+  // «— за пост в теме «<тема>» #N» for a post-granted award (owner,
+  // 2026-12-30). Legacy payloads carry only post_id (no topic), so
+  // they say «за пост» unlinked rather than nothing.
+  const awardPostTail = n.type === 'economy_award' && payload?.post_id ? (
+    <>
+      {' — '}
+      {payload.topic_id && payload.topic_title ? (
+        <>
+          {t('notifications.award_for_post_in_topic')}{' '}
+          <Link
+            to={`/topic/${payload.topic_id}?post=${payload.post_id}`}
+            className="notification-item__topic-link"
+            onClick={() => !n.read && onMarkRead(null, n.id)}
+          >
+            {payload.topic_title}
+          </Link>
+          {payload.post_number ? ` #${payload.post_number}` : ''}
+        </>
+      ) : (
+        t('notifications.award_for_post')
+      )}
+      {reasonTail}
+    </>
+  ) : null;
 
   return (
     <article
@@ -357,7 +387,7 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
                       {payload?.topic_title ? topicTail(payload.post_id) : null}
                     </>
                   ) : ['economy_award', 'achievement_unlocked', 'economy_item_gift', 'economy_grant', 'economy_gift'].includes(n.type) ? (
-                    <span className="notification-item__action">{economyText}</span>
+                    <span className="notification-item__action">{economyText}{awardPostTail}</span>
                   ) : n.type === 'dm' ? (
                     (() => {
                       // Deep link to the conversation with the sender. The DM

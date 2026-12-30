@@ -142,6 +142,50 @@ func awardPayload(row *core.Record, def *core.Record) map[string]any {
 	return payload
 }
 
+// postNumberInTopic is the post's "#N" position in its topic: the
+// count of countable posts sorting at or before it (created ASC,
+// id ASC) — exactly how the topic feed numbers its posts, same
+// recomputation as the reputation list. 0 when unresolvable.
+func postNumberInTopic(app core.App, post *core.Record) int {
+	n, err := app.CountRecords(postsCollectionName,
+		dbx.HashExp{"topic_id": post.GetString("topic_id")},
+		countablePostsExpr(),
+		dbx.NewExp("(created < {:created}) OR (created = {:created} AND id <= {:id})",
+			dbx.Params{
+				"created": post.GetDateTime("created").String(),
+				"id":      post.Id,
+			},
+		),
+	)
+	if err != nil {
+		return 0
+	}
+	return int(n)
+}
+
+// awardSourcePostPayload resolves a post-granted award's source post
+// for the profile (owner, 2026-12-30): the post is the «за что» of
+// the grant, so the card/modal name it and link to it. Only the
+// manual source carries a post id (admin/rule/shop source_ids are
+// other entities). A deleted post or one the viewer may not see
+// resolves to nil — the client then shows a plain «за пост» without
+// a title, never leaking a restricted topic's name.
+func awardSourcePostPayload(app core.App, acc AccessContext, viewerID string, row *core.Record) map[string]any {
+	if row.GetString("source") != economyAwardSourceManual || row.GetString("source_id") == "" {
+		return nil
+	}
+	post, topic := visiblePostSource(app, acc, viewerID, row.GetString("source_id"), "")
+	if post == nil || topic == nil {
+		return nil
+	}
+	return map[string]any{
+		"post_id":     post.Id,
+		"topic_id":    topic.Id,
+		"topic_title": topic.GetString("title"),
+		"post_number": postNumberInTopic(app, post),
+	}
+}
+
 // ---- Grant / revoke (the phase-3/5 seam) -------------------------------------
 
 // grantAward mints one award instance. One-time definitions refuse a
@@ -197,10 +241,27 @@ func grantAwardToUserAtLevel(txApp core.App, userID, awardDefID, source, sourceI
 		return "", err
 	}
 	if len(existing) > 0 {
+		latest := existing[len(existing)-1]
+		// The newest post grant is the award's current «за что»
+		// (owner, 2026-12-30): a leveled/repeatable bump — or even a
+		// one-time re-grant — from a post moves the source pointer to
+		// that post instead of leaving the first grant's context (or
+		// an admin grant's) on the row forever.
+		if source == economyAwardSourceManual && sourceID != "" {
+			latest.Set("source", source)
+			latest.Set("source_id", sourceID)
+			if strings.TrimSpace(reason) != "" {
+				latest.Set("reason", strings.TrimSpace(reason))
+			}
+		}
 		if !def.GetBool("repeatable") && !def.GetBool("leveled") && level == 0 {
+			if latest.GetString("source") == economyAwardSourceManual && sourceID != "" {
+				if err := txApp.Save(latest); err != nil {
+					return "", err
+				}
+			}
 			return "", nil
 		}
-		latest := existing[len(existing)-1]
 		if level > 0 {
 			latest.Set("level", level)
 		} else {
@@ -341,7 +402,15 @@ func userAwardsHandler(e *core.RequestEvent) error {
 		if def != nil && def.GetBool("secret") && !isOwner && !isStaff {
 			continue
 		}
-		items = append(items, awardPayload(row, def))
+		item := awardPayload(row, def)
+		if row.GetString("source") == economyAwardSourceManual {
+			// Absent when the post is deleted or not visible to this
+			// viewer: the client still says «за пост», just unlinked.
+			if sp := awardSourcePostPayload(e.App, AccessFrom(e), viewerIDFromEvent(e), row); sp != nil {
+				item["source_post"] = sp
+			}
+		}
+		items = append(items, item)
 	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"items": items, "enabled": true, "request_id": requestIDFrom(e),
@@ -414,6 +483,40 @@ type awardGrantForm struct {
 	Level int `json:"level"`
 }
 
+// awardGrantAuditDetails builds the journal details for a manual
+// award grant (owner, 2026-12-30): names snapshot at write time —
+// award title, recipient nickname, resulting level — next to the
+// ids, so the entry reads as a fact instead of bare identifiers.
+// The full journal refactor is a separate brief; this only stops
+// award grants from being the emptiest rows in it.
+func awardGrantAuditDetails(txApp core.App, recipientID, awardDefID, awardRowID, reason string, extra map[string]any) map[string]any {
+	details := map[string]any{
+		"user_id":      recipientID,
+		"award_def_id": awardDefID,
+		"reason":       reason,
+	}
+	if user, err := txApp.FindRecordById(usersCollectionName, recipientID); err == nil && user != nil {
+		details["nickname"] = user.GetString("nickname")
+	}
+	if def, err := txApp.FindRecordById(economyAwardDefsCollection, awardDefID); err == nil && def != nil {
+		title := bilingualPayload(def.Get("title"))
+		if title["ru"] != "" {
+			details["award_title"] = title["ru"]
+		} else {
+			details["award_title"] = title["en"]
+		}
+	}
+	if awardRowID != "" {
+		if row, err := txApp.FindRecordById(economyAwardsCollection, awardRowID); err == nil && row != nil {
+			details["level"] = row.GetInt("level")
+		}
+	}
+	for k, v := range extra {
+		details[k] = v
+	}
+	return details
+}
+
 // postAwardGrantHandler serves POST /api/aerun/posts/{id}/economy/grant-award
 // (§15.8 п.5): award from the post menu to the post AUTHOR.
 func postAwardGrantHandler(e *core.RequestEvent) error {
@@ -462,8 +565,27 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 		if err != nil {
 			return 0, nil, err
 		}
+		// The post is part of the grant's identity (owner,
+		// 2026-12-30): the notification names the topic and links
+		// the post, and the journal entry — previously missing for
+		// this door entirely — records award + recipient + post.
+		topicID := post.GetString("topic_id")
+		topicTitle := ""
+		if topic, err := txApp.FindRecordById(topicsCollectionName, topicID); err == nil && topic != nil {
+			topicTitle = topic.GetString("title")
+		}
+		postNumber := postNumberInTopic(txApp, post)
+		_ = recordAuditLog(txApp, "economy_award_granted", e.Auth.Id,
+			awardGrantAuditDetails(txApp, recipientID, strings.TrimSpace(form.AwardDefID), awardRowID, reason,
+				map[string]any{
+					"post_id": postID, "topic_id": topicID,
+					"topic_title": topicTitle, "post_number": postNumber,
+				}))
 		notifyAwardGranted(txApp, recipientID, e.Auth.Id, strings.TrimSpace(form.AwardDefID), awardRowID, reason,
-			map[string]any{"post_id": postID})
+			map[string]any{
+				"post_id": postID, "topic_id": topicID,
+				"topic_title": topicTitle, "post_number": postNumber,
+			})
 		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
 	})
 	return writeCommandResult(e, outcome, err)
@@ -713,9 +835,8 @@ func adminGrantAwardHandler(e *core.RequestEvent) error {
 		if err != nil {
 			return 0, nil, err
 		}
-		_ = recordAuditLog(txApp, "economy_award_granted", e.Auth.Id, map[string]any{
-			"user_id": target.Id, "award_def_id": form.AwardDefID, "reason": reason,
-		})
+		_ = recordAuditLog(txApp, "economy_award_granted", e.Auth.Id,
+			awardGrantAuditDetails(txApp, target.Id, strings.TrimSpace(form.AwardDefID), awardRowID, reason, nil))
 		notifyAwardGranted(txApp, target.Id, e.Auth.Id, strings.TrimSpace(form.AwardDefID), awardRowID, reason, nil)
 		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
 	})
