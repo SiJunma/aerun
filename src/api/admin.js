@@ -21,6 +21,7 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   // snapshot says otherwise (the snapshot spreads over these defaults).
   enableEconomy: false,
   enableRewards: false,
+  enableInventory: false,
   enableAchievements: false,
   // Top page + general forum timezone (PLAN_TOP_PAGE.md).
   enableTopPage: false,

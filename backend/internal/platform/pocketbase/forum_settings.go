@@ -78,12 +78,21 @@ type forumSettings struct {
 	// never on by upgrade.
 	EnableEconomy bool
 	// EnableRewards is the rewards master toggle (migration 1800800000):
-	// awards and inventory together, a system separate from the economy
-	// — it works with the economy off, and the economy works with it
-	// off. Seeded by the migration from the old enable_awards /
-	// enable_inventory sub-toggles under a live economy master. Default
-	// false on a pre-migration row, exactly like EnableEconomy.
+	// AWARDS only since the inventory split (migration 1801800000), a
+	// system separate from the economy and from the inventory — each
+	// works with the others off. Seeded by 1800800000 from the old
+	// enable_awards / enable_inventory sub-toggles under a live economy
+	// master. Default false on a pre-migration row, exactly like
+	// EnableEconomy.
 	EnableRewards bool
+	// EnableInventory is the inventory master toggle (migration
+	// 1801800000): item definitions, member inventories, gifts,
+	// equipment and the equipped showcase. The migration seeds it from
+	// EnableRewards on first creation, so a forum that had rewards on
+	// keeps its inventory; a row predating the column reads the same
+	// fallback (see loadForumSettings). After that the two toggles are
+	// independent in both directions.
+	EnableInventory bool
 	// EnableAchievements is the achievements master toggle (migration
 	// 1800900000): badges with optional payload legs, a system separate
 	// from both the economy and rewards — it works with both off.
@@ -368,6 +377,15 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.ShowGamePostCountInPosts = record.GetBool("show_game_post_count_in_posts")
 	settings.EnableEconomy = record.GetBool("enable_economy")
 	settings.EnableRewards = record.GetBool("enable_rewards")
+	// Pre-1801800000 row: no column yet, so the inventory follows
+	// rewards — exactly the state the migration will seed. Field
+	// presence disambiguates an explicit admin off (the blacklist
+	// pattern below).
+	if record.Collection().Fields.GetByName("enable_inventory") != nil {
+		settings.EnableInventory = record.GetBool("enable_inventory")
+	} else {
+		settings.EnableInventory = settings.EnableRewards
+	}
 	settings.EnableAchievements = record.GetBool("enable_achievements")
 	settings.EnablePostPremoderation = record.GetBool("enable_post_premoderation")
 	// A pre-migration row has no column and reads false; the migration

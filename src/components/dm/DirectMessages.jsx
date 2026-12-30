@@ -405,7 +405,7 @@ const DirectMessages = ({ mode = 'inbox', targetUid, targetProfile: initialTarge
             const latestNew = msgs[msgs.length - 1];
             const isFromPeer = latestNew && latestNew.sender_uid && latestNew.sender_uid !== myUid;
             const isNew = !prev.some(m => m.id === latestNew.id);
-            if (isFromPeer && isNew && profile?.settings?.sound?.enabled !== false) {
+            if (isFromPeer && isNew && profile?.settings?.sound?.enabled === true) {
               playNotificationSound(profile?.settings?.sound?.volume ?? 40);
             }
           }

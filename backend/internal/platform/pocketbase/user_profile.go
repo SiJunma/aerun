@@ -176,10 +176,11 @@ func getUserProfileHandler(e *core.RequestEvent) error {
 		}
 		payload["economy_currency"] = currencyPayload(eco)
 	}
-	// Equipped inventory (phase 4) belongs to the REWARDS system: the
-	// profile shows the equipped set while rewards are on, economy or
-	// not — the show-in-posts opt-in gates POSTS only (§7).
-	if eco.RewardsEnabled && !isUserDeleted(record) {
+	// Equipped inventory (phase 4) belongs to the INVENTORY system:
+	// the profile shows the equipped set while the inventory is on,
+	// economy/rewards or not — the show-in-posts opt-in gates POSTS
+	// only (§7).
+	if eco.InventoryEnabled && !isUserDeleted(record) {
 		if worn := equippedItemsOf(e.App, record.Id); len(worn) > 0 {
 			payload["equipped_items"] = worn
 		}

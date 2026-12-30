@@ -59,7 +59,7 @@ const adminPageSource = read('../src/pages/AdminPage.jsx');
 const failures = [];
 const fail = (message) => failures.push(message);
 
-const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards', 'gamification-achievements'];
+const TABS = ['settings', 'push', 'designs-defaults', 'designs-custom', 'designs-builtin', 'designs-assets', 'users', 'roles', 'profile-fields', 'categories', 'premoderation', 'smiles', 'visits', 'backups', 'audit', 'gamification-economy', 'gamification-shop', 'gamification-rules', 'gamification-rewards', 'gamification-inventory', 'gamification-achievements'];
 const allPaths = collectVisibleTabPaths(ADMIN_NAV_GROUPS);
 
 // -- 1. Every permission named by the tree really exists ---------------------
@@ -82,9 +82,9 @@ for (const group of ADMIN_NAV_GROUPS) {
   }
 }
 
-// The gamification group is five sections (economy / shop / rules /
-// rewards / achievements); economy and rewards carry a third level,
-// shop, rules and achievements do not. Legacy economy bookmarks from BOTH earlier shapes
+// The gamification group is six sections (economy / shop / rules /
+// rewards / inventory / achievements); only economy carries a third
+// level, the rest do not. Legacy economy bookmarks from BOTH earlier shapes
 // (?tab=economy&sub=ledger and ?tab=economy-ledger) must resolve to the
 // new section AND sub-tab, or old links land on the wrong panel.
 for (const group of ADMIN_NAV_GROUPS) {
@@ -107,8 +107,8 @@ const LEGACY_ECONOMY = {
   ledger: { tab: 'gamification-economy', sub: 'ledger' },
   shop: { tab: 'gamification-shop', sub: null },
   rules: { tab: 'gamification-rules', sub: null },
-  awards: { tab: 'gamification-rewards', sub: 'awards' },
-  items: { tab: 'gamification-rewards', sub: 'items' },
+  awards: { tab: 'gamification-rewards', sub: null },
+  items: { tab: 'gamification-inventory', sub: null },
 };
 for (const [legacySub, target] of Object.entries(LEGACY_ECONOMY)) {
   for (const [tab, sub] of [['economy', legacySub], [`economy-${legacySub}`, null]]) {

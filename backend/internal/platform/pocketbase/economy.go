@@ -22,8 +22,9 @@ package pocketbase
 // forum_settings; a missing row or collection yields the seeded defaults
 // (a forum whose economy row was lost serves the defaults instead of
 // erroring every money surface). The master toggles live on
-// forum_settings (`enable_economy` and, since the gamification split
-// 1800800000, `enable_rewards` for awards+inventory — written through
+// forum_settings (`enable_economy`, since the gamification split
+// 1800800000 `enable_rewards` for awards, and since the inventory
+// split 1801800000 `enable_inventory` for items — written through
 // the generic admin settings write); loadEconomySettings combines both
 // rows, so "which systems are on" is one answer every surface agrees
 // on. The shop is not a system of its own: it lives only while the
@@ -90,11 +91,18 @@ type economySettings struct {
 	// visible for configuration.
 	Enabled bool
 	// RewardsEnabled is the rewards master toggle from
-	// forum_settings.enable_rewards: awards and inventory together.
-	// Independent of Enabled in both directions — manual award/item
-	// grants, gifts, equipment and the profile showcase work with the
-	// economy off, and the currency works with rewards off.
+	// forum_settings.enable_rewards: AWARDS only. Independent of
+	// Enabled and InventoryEnabled in both directions — manual award
+	// grants and the profile awards card work with the economy and
+	// the inventory off, and they work with rewards off.
 	RewardsEnabled bool
+	// InventoryEnabled is the inventory master toggle from
+	// forum_settings.enable_inventory (migration 1801800000): item
+	// definitions, inventories, gifts, equipment and the equipped
+	// showcase, independent of the economy and of rewards. Seeded
+	// from enable_rewards by the migration, so an upgrade never
+	// freezes a live inventory.
+	InventoryEnabled bool
 	// AchievementsEnabled is the achievements master toggle from
 	// forum_settings.enable_achievements (migration 1800900000):
 	// badges, independent of both other systems. It rides this
@@ -164,6 +172,7 @@ func loadEconomySettings(app core.App) economySettings {
 	settings.ForumTimezone = forum.ForumTimezone
 	settings.Enabled = forum.EnableEconomy
 	settings.RewardsEnabled = forum.EnableRewards
+	settings.InventoryEnabled = forum.EnableInventory
 	settings.AchievementsEnabled = forum.EnableAchievements
 	record, err := app.FindRecordById(economySettingsCollection, economySettingsRowID)
 	if err != nil || record == nil {
@@ -195,9 +204,10 @@ func loadEconomySettings(app core.App) economySettings {
 	if n := record.GetInt("daily_transfer_limit"); n > 0 && n <= economy.HardMaxAmount {
 		settings.DailyTransferLimit = n
 	}
-	// enable_inventory / enable_awards columns still exist in the row
-	// but are deliberately NOT read any more (1800800000): rewards have
-	// their own master toggle on forum_settings.
+	// enable_inventory / enable_awards columns still exist in THIS row
+	// but are deliberately NOT read any more (1800800000): the master
+	// toggles live on forum_settings (enable_rewards / the same-named
+	// enable_inventory there is a different column, 1801800000).
 	settings.EnableTransfers = record.GetBool("enable_transfers")
 	settings.EnableShop = record.GetBool("enable_shop")
 	settings.EnableAutomation = record.GetBool("enable_automation")
@@ -544,14 +554,14 @@ func attachAuthorEconomy(app core.App, displays map[string]authorDisplay, reader
 // post card (phase 4, §7): ONLY for authors who opted into showing
 // equipped items in posts. One query over items for the whole page plus
 // one batched definitions lookup — never per author. Deleted accounts
-// contribute nothing, and the whole surface belongs to the REWARDS
-// system: it renders while rewards are on, economy or not.
+// contribute nothing, and the whole surface belongs to the INVENTORY
+// system: it renders while the inventory is on, economy/rewards or not.
 func attachAuthorEquipment(app core.App, displays map[string]authorDisplay) {
 	if len(displays) == 0 {
 		return
 	}
 	settings := loadEconomySettings(app)
-	if !settings.RewardsEnabled {
+	if !settings.InventoryEnabled {
 		return
 	}
 	eligible := make([]string, 0, len(displays))
@@ -663,6 +673,10 @@ func rewardsFeatureOff() error {
 	return forbiddenError("rewards are disabled")
 }
 
+func inventoryFeatureOff() error {
+	return forbiddenError("inventory is disabled")
+}
+
 // shopEnabled is the shop's effective state: a sub-toggle of the
 // economy, never a system of its own.
 func (s economySettings) shopEnabled() bool {
@@ -679,12 +693,25 @@ func requireEconomyEnabled(app core.App) (economySettings, error) {
 	return settings, nil
 }
 
-// requireRewardsEnabled is the REWARDS mutation gate: award/item
-// grants, gifts, equipment, and the public award/inventory surfaces.
+// requireRewardsEnabled is the REWARDS mutation gate: award grants
+// and revokes and the public award surfaces. Items are NOT here any
+// more — they answer to requireInventoryEnabled.
 func requireRewardsEnabled(app core.App) (economySettings, error) {
 	settings := loadEconomySettings(app)
 	if !settings.RewardsEnabled {
 		return settings, rewardsFeatureOff()
+	}
+	return settings, nil
+}
+
+// requireInventoryEnabled is the INVENTORY mutation gate: item
+// grants, gifts, equipment and the public inventory surfaces.
+// Definition CRUD stays ungated (configure-before-enable), exactly
+// like the other systems' admin sections.
+func requireInventoryEnabled(app core.App) (economySettings, error) {
+	settings := loadEconomySettings(app)
+	if !settings.InventoryEnabled {
+		return settings, inventoryFeatureOff()
 	}
 	return settings, nil
 }
@@ -796,6 +823,7 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	group.POST("/admin/economy/awards", createAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.PATCH("/admin/economy/awards/{id}", updateAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/awards/grant", adminGrantAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
+	group.GET("/admin/economy/awards/{id}/holders", listAwardHoldersAdminHandler).BindFunc(RequirePermission(auth.PermEconomyGrant))
 	group.POST("/admin/economy/awards/revoke", adminRevokeAwardHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.POST("/admin/economy/award-categories", createAwardCategoryHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)
 	// Achievements (third gamification system, migration 1800900000).

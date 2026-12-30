@@ -1974,7 +1974,7 @@ export default function TopicPage() {
     // content is inserted above it.
     const isForeignPostArrived = currentPostsCount > prevPostsCount;
     if (isForeignPostArrived) {
-      const isSoundEnabled = profile?.settings?.sound?.enabled !== false;
+      const isSoundEnabled = profile?.settings?.sound?.enabled === true;
       if (isSoundEnabled) {
         playNotificationSound(profile?.settings?.sound?.volume ?? 40);
       }

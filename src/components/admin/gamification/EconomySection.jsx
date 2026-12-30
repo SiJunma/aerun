@@ -241,11 +241,22 @@ const EconomySection = ({ subTab = 'currency' }) => {
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
-              {textRow('eco-name-ru-one', 'admin.economy_settings.currency_name_ru_one', 'name_ru_one')}
-              {textRow('eco-name-ru-few', 'admin.economy_settings.currency_name_ru_few', 'name_ru_few')}
-              {textRow('eco-name-ru-many', 'admin.economy_settings.currency_name_ru_many', 'name_ru_many')}
-              {textRow('eco-name-en-one', 'admin.economy_settings.currency_name_en_one', 'name_en_one')}
-              {textRow('eco-name-en-other', 'admin.economy_settings.currency_name_en_other', 'name_en_other')}
+              {/* Language spoilers, Russian first and open (owner, 2026-12-29). */}
+              <details className="admin-lang-spoiler" open>
+                <summary className="admin-lang-spoiler__summary">{t('admin.categories.lang_ru')}</summary>
+                <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
+                  {textRow('eco-name-ru-one', 'admin.economy_settings.currency_name_ru_one', 'name_ru_one')}
+                  {textRow('eco-name-ru-few', 'admin.economy_settings.currency_name_ru_few', 'name_ru_few')}
+                  {textRow('eco-name-ru-many', 'admin.economy_settings.currency_name_ru_many', 'name_ru_many')}
+                </div>
+              </details>
+              <details className="admin-lang-spoiler">
+                <summary className="admin-lang-spoiler__summary">{t('admin.categories.lang_en')}</summary>
+                <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
+                  {textRow('eco-name-en-one', 'admin.economy_settings.currency_name_en_one', 'name_en_one')}
+                  {textRow('eco-name-en-other', 'admin.economy_settings.currency_name_en_other', 'name_en_other')}
+                </div>
+              </details>
               {textRow('eco-symbol', 'admin.economy_settings.currency_symbol', 'symbol')}
               {textRow('eco-icon-emoji', 'admin.economy_settings.currency_icon_emoji', 'icon_emoji')}
               {textRow('eco-icon-url', 'admin.economy_settings.currency_icon_url', 'icon_url')}

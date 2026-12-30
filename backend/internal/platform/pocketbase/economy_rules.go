@@ -143,6 +143,7 @@ func enqueueEconomyEvent(txApp core.App, ev economyEvent) error {
 	}
 	ev.Payload["currency_enabled"] = settings.Enabled && settings.EnableAutomation
 	ev.Payload["rewards_enabled"] = settings.RewardsEnabled && settings.EnableAutomation
+	ev.Payload["inventory_enabled"] = settings.InventoryEnabled && settings.EnableAutomation
 	ev.Payload["rule_versions"] = versions
 	col, err := txApp.FindCollectionByNameOrId(economyEventsCollection)
 	if err != nil {
@@ -502,7 +503,7 @@ func planRule(txApp core.App, settings economySettings, rule *core.Record, ev ec
 		}
 	}
 	if len(rewards.ItemDefs) > 0 {
-		if settings.RewardsEnabled {
+		if settings.InventoryEnabled {
 			plan.items = rewards.ItemDefs
 		} else {
 			plan.skipped = append(plan.skipped, "item")
@@ -663,12 +664,21 @@ func processEconomyEvent(txApp core.App, settings economySettings, row *core.Rec
 	ev := eventFromRow(row)
 	currency, _ := ev.Payload["currency_enabled"].(bool)
 	rewards, _ := ev.Payload["rewards_enabled"].(bool)
+	// Events enqueued before the inventory split carry no
+	// inventory_enabled snapshot: their item leg followed rewards, so
+	// the missing key falls back to the rewards snapshot rather than
+	// silently dropping the leg.
+	inventory, hasInventory := ev.Payload["inventory_enabled"].(bool)
+	if !hasInventory {
+		inventory = rewards
+	}
 	settings.Enabled = settings.Enabled && currency
 	settings.RewardsEnabled = settings.RewardsEnabled && rewards
+	settings.InventoryEnabled = settings.InventoryEnabled && inventory
 	versions, _ := ev.Payload["rule_versions"].(map[string]any)
 	// Pre-snapshot events have no provable eligibility. Finish them just
 	// like a disabled queue so later toggles never top them up.
-	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled) || ev.UserID == "" || versions == nil || ruleAvailability(ev.Type, false) != nil {
+	if !settings.EnableAutomation || (!settings.Enabled && !settings.RewardsEnabled && !settings.InventoryEnabled) || ev.UserID == "" || versions == nil || ruleAvailability(ev.Type, false) != nil {
 		row.Set("status", "skipped")
 		return nil
 	}
@@ -831,7 +841,7 @@ func retroPayments(app core.App, settings economySettings, rule *core.Record, ex
 // Persist the counters before capturing either event, including on approval.
 func enqueuePostCreatedSideEffects(txApp core.App, post, topic *core.Record, authorID string, opening bool) error {
 	settings := loadEconomySettings(txApp)
-	automation := settings.EnableAutomation && (settings.Enabled || settings.RewardsEnabled)
+	automation := settings.EnableAutomation && (settings.Enabled || settings.RewardsEnabled || settings.InventoryEnabled)
 	if authorID == "" || (!automation && !settings.AchievementsEnabled) {
 		return nil
 	}
@@ -1234,8 +1244,8 @@ func retroRunHandler(e *core.RequestEvent) error {
 		// is not consulted, but at least one leg system must be on —
 		// payRuleRewards then skips the disabled legs per grant.
 		settings := loadEconomySettings(txApp)
-		if !settings.Enabled && !settings.RewardsEnabled {
-			return 0, nil, forbiddenError("economy and rewards are disabled")
+		if !settings.Enabled && !settings.RewardsEnabled && !settings.InventoryEnabled {
+			return 0, nil, forbiddenError("economy, rewards and inventory are disabled")
 		}
 		rule, err := txApp.FindRecordById(economyRulesCollection, id)
 		if err != nil || rule == nil {

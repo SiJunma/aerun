@@ -384,7 +384,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/manifest.webmanifest", getManifestHandler)
 	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
 	// Settings write: manage_forum, except a toggles-only body
-	// (enableEconomy/enableRewards) from a manage_economy holder —
+	// (the gamification master toggles) from a manage_economy holder —
 	// see requireGlobalSettingsWritePermission.
 	group.PATCH("/admin/settings", updateGlobalSettingsHandler(cfg)).
 		BindFunc(requireGlobalSettingsWritePermission).BindFunc(enforceIdempotency)

@@ -25,7 +25,8 @@ import {
  * group. Achievements are their own system: the master toggle lives in
  * the section header (also in forum Settings), the section stays visible with
  * the toggle OFF so definitions can be configured before enabling, and
- * everything here works while the economy and rewards are off (their
+ * everything here works while the economy, rewards and inventory
+ * are off (their
  * payload legs are simply skipped at unlock time).
  *
  * Rights follow the shared gamification pair: manage_economy configures
@@ -113,7 +114,8 @@ const AchievementsSection = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Payload pickers read the rewards admin lists. Rewards may be off or
+  // Payload pickers read the inventory/rewards admin lists. Those
+  // systems may be off or
   // unconfigured — a failed read leaves the selects empty (the badge
   // itself never depends on them), it must not break this section.
   const loadPayloadDefs = useCallback(async () => {

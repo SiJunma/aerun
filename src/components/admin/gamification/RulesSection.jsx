@@ -27,8 +27,8 @@ import {
 /**
  * RulesSection — the Rules section of the Gamification group: the
  * shared accrual engine, belonging to neither system alone. A rule
- * pays the legs whose system is on (currency with the economy, items
- * and awards with rewards) and skips the rest. The automation switch
+ * pays the legs whose system is on (currency with the economy,
+ * awards with rewards, items with the inventory) and skips the rest. The automation switch
  * lives here, in the section header; it is stored with the economy
  * settings and saved as the full payload with its one flag flipped,
  * so it never clobbers the currency form's values.

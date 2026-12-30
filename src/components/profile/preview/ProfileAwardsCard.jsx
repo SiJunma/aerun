@@ -9,7 +9,8 @@ import { resolveAwardPresentation } from '../../../utils/awardLevels';
 
 /**
  * ProfileAwardsCard — the public badge grid, part of the rewards
- * system (gates on enableRewards, independent of the economy). A
+ * system (gates on enableRewards, independent of the economy and
+ * the inventory). A
  * secret award is visible only to admins and the member who received
  * it (the server filters it out for other visitors). Revoked rows
  * never render (server-side). Cards match the admin award cards: big
@@ -75,6 +76,7 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
                   descriptionHtml={resolveField(look.description, lang)}
                   reasonHtml={award.reason || ''}
                   flipLabel={t('economy.award_flip_hint')}
+                  reasonLabel={t('economy.award_reason_label')}
                 />
               </li>
             );

@@ -22,5 +22,6 @@ var AdminTabPermissions = map[string][]Permission{
 	"gamification-shop":         {PermManageEconomy},
 	"gamification-rules":        {PermManageEconomy},
 	"gamification-rewards":      {PermManageEconomy},
+	"gamification-inventory":    {PermManageEconomy},
 	"gamification-achievements": {PermManageEconomy, PermEconomyGrant},
 }

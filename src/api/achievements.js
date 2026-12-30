@@ -1,7 +1,8 @@
 // Achievements module client. A separate gamification system with its
-// own master toggle (enableAchievements): it works while the economy
-// and rewards are off, and its badge is the native reward — optional
-// item/award/currency payloads ride along only when their own system
+// own master toggle (enableAchievements): it works while the economy,
+// rewards and inventory are off, and its badge is the native reward —
+// optional item/award/currency payloads ride along only when their
+// own system
 // is on. Every read and mutation goes through the command layer
 // (`sendApi`), never the PocketBase SDK; mutations carry an
 // Idempotency-Key exactly like src/api/economy.js, so a double-click

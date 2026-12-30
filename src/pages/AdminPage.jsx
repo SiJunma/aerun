@@ -65,6 +65,7 @@ import EconomySection from '../components/admin/gamification/EconomySection';
 import ShopSection from '../components/admin/gamification/ShopSection';
 import RulesSection from '../components/admin/gamification/RulesSection';
 import RewardsSection from '../components/admin/gamification/RewardsSection';
+import InventorySection from '../components/admin/gamification/InventorySection';
 import AchievementsSection from '../components/admin/gamification/AchievementsSection';
 import UserRecentIPsPanel from '../components/admin/UserRecentIPsPanel';
 import AdminIPModal from '../components/modals/AdminIPModal';
@@ -1065,6 +1066,7 @@ const AdminPage = () => {
     showGamePostCountInPosts: false,
     enableEconomy: false,
     enableRewards: false,
+    enableInventory: false,
     enableAchievements: false,
     enablePostPremoderation: false,
     enableBlacklist: true,
@@ -1133,6 +1135,7 @@ const AdminPage = () => {
           showGamePostCountInPosts: data.showGamePostCountInPosts ?? false,
           enableEconomy: data.enableEconomy ?? false,
           enableRewards: data.enableRewards ?? false,
+          enableInventory: data.enableInventory ?? false,
           enableAchievements: data.enableAchievements ?? false,
           enablePostPremoderation: data.enablePostPremoderation ?? false,
           enableBlacklist: data.enableBlacklist ?? true,
@@ -2167,7 +2170,7 @@ const AdminPage = () => {
   // spinner, header, identity placeholders — are gone: Default Settings
   // (Appearance) owns them, and this tab no longer duplicates them.
   const FEATURE_SETTINGS_KEYS = [
-    'enableCharacters', 'enableDice', 'enableGameTopics', 'showGamePostCountInPosts', 'enableEconomy', 'enableRewards', 'enableAchievements', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
+    'enableCharacters', 'enableDice', 'enableGameTopics', 'showGamePostCountInPosts', 'enableEconomy', 'enableRewards', 'enableInventory', 'enableAchievements', 'enablePostPremoderation', 'enableBlacklist', 'enableReactions', 'enableReputation',
     'reputationStyle', 'allowGifAvatars', 'allowGifInPosts', 'showEditedNote', 'forumTimezone',
   ];
   const SECURITY_SETTINGS_KEYS = [
@@ -2263,7 +2266,8 @@ const AdminPage = () => {
               <div className="ui-setting__field">
                 {[
                   ['enableEconomy', 'economy-system-switch', 'admin.gamification.economy_toggle', 'admin.gamification.economy_toggle_help', '/admin?tab=gamification-economy&sub=currency', 'admin.settings.economy_configure'],
-                  ['enableRewards', 'rewards-system-switch', 'admin.gamification.rewards_toggle', 'admin.gamification.rewards_toggle_help', '/admin?tab=gamification-rewards&sub=awards', 'admin.settings.rewards_configure'],
+                  ['enableRewards', 'rewards-system-switch', 'admin.gamification.rewards_toggle', 'admin.gamification.rewards_toggle_help', '/admin?tab=gamification-rewards', 'admin.settings.rewards_configure'],
+                  ['enableInventory', 'inventory-system-switch', 'admin.gamification.inventory_toggle', 'admin.gamification.inventory_toggle_help', '/admin?tab=gamification-inventory', 'admin.settings.inventory_configure'],
                   ['enableAchievements', 'achievements-system-switch', 'admin.gamification.achievements_toggle', 'admin.gamification.achievements_toggle_help', '/admin?tab=gamification-achievements', 'admin.settings.achievements_configure'],
                 ].map(([key, id, labelKey, helpKey, configureTo, configureKey]) => (
                   <div key={key} className="ui-setting">
@@ -3591,9 +3595,8 @@ const AdminPage = () => {
           )}
           {activeTab === 'gamification-shop' && <ShopSection />}
           {activeTab === 'gamification-rules' && <RulesSection />}
-          {activeTab === 'gamification-rewards' && (
-            <RewardsSection subTab={activeSubTab} />
-          )}
+          {activeTab === 'gamification-rewards' && <RewardsSection />}
+          {activeTab === 'gamification-inventory' && <InventorySection />}
           {activeTab === 'gamification-achievements' && <AchievementsSection />}
           </div>
         </div>

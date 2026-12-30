@@ -317,7 +317,8 @@ img.achievements-badge__image {
   position: relative;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 0.5s ease;
+  transition: transform 0.6s ease;
+  will-change: transform;
 }
 .profile-award-flip.is-flipped .profile-award-flip__inner {
   transform: rotateY(180deg);
@@ -331,7 +332,22 @@ img.achievements-badge__image {
   position: absolute;
   inset: 0;
   transform: rotateY(180deg);
+  overflow: hidden;
+}
+.profile-award__back-body {
+  height: 100%;
+  max-height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
+  align-content: start;
+}
+.profile-award__reason-label {
+  font-weight: 600;
+  text-align: center;
+}
+.profile-award__desc img {
+  max-width: 100%;
+  height: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-award-flip__inner {
@@ -340,4 +356,51 @@ img.achievements-badge__image {
 }
 .economy-admin__award-preview-card {
   max-width: 18rem;
+}
+
+/* Award form config block (owner, 2026-12-29): a tinted fill instead
+   of a border frame — the form already sits in a card, and nested
+   frames read as noise. Theme surface tint only, no border. */
+.economy-admin__award-config {
+  background-color: color-mix(in srgb, var(--secondary-color) 12%, var(--card-bg));
+  border-radius: var(--card-radius);
+  padding: 1rem;
+}
+
+/* Award level editor (owner, 2026-12-29): levels are plain sections
+   separated by a horizontal divider, not card frames. The parent
+   form gap owns the spacing; the divider only marks the boundary
+   between one level and the next. */
+.economy-admin__award-level + .economy-admin__award-level {
+  border-top: 1px solid var(--border-color, var(--border));
+  padding-top: 1rem;
+}
+
+.economy-admin__holders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.economy-admin__holder {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.economy-admin__holder-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.economy-admin__holder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.economy-admin__holder-nick {
+  font-weight: 600;
 }

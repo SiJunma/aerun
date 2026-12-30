@@ -34,7 +34,7 @@ const read = (rel) => readFileSync(join(root, rel), 'utf8');
 const failures = [];
 const must = (cond, message) => { if (!cond) failures.push(message); };
 
-// --- Admin navigation: fifth gamification section, manage OR grant ---
+// --- Admin navigation: gamification section, manage OR grant --------
 const group = ADMIN_NAV_GROUPS.find((g) => g.id === 'gamificationGroup');
 const section = group?.children.find((s) => s.path === 'gamification-achievements');
 must(Boolean(section), 'gamification group must carry the achievements section');
@@ -52,9 +52,10 @@ const grantOnlyPaths = filterNavByPermissions(
 must(grantOnlyPaths.includes('gamification-achievements'),
   'grant-only viewer must reach the achievements section for manual unlock/revoke');
 must(!grantOnlyPaths.includes('gamification-rewards')
+  && !grantOnlyPaths.includes('gamification-inventory')
   && !grantOnlyPaths.includes('gamification-shop')
   && !grantOnlyPaths.includes('gamification-rules'),
-  'grant-only viewer must not see shop/rules/rewards sections');
+  'grant-only viewer must not see shop/rules/rewards/inventory sections');
 
 // --- Profile navigation: own feature flag, independent matrix --------
 const ownerItems = OWNER_PROFILE_NAV_GROUPS.flatMap((g) => g.children);

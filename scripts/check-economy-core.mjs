@@ -46,17 +46,19 @@ must(go.includes('earned_after'), 'ledger rows must carry earned_after (ยง15.8 ะ
 must(go.includes('idempotency_key'), 'ledger rows must carry a domain idempotency_key');
 must(go.includes('reverses_id'), 'reversals must link to the original row');
 
-// Master toggles: forum_settings owns enable_economy AND enable_rewards
-// as separate systems; both ride the public settings snapshot beside
-// the economyCurrency descriptor, which no longer carries the old
-// inventory/awards sub-switches.
+// Master toggles: forum_settings owns enable_economy, enable_rewards
+// (awards) and enable_inventory (items) as separate systems; all ride
+// the public settings snapshot beside the economyCurrency descriptor,
+// which no longer carries the old economy_settings sub-switches.
 must(settingsGo.includes('EnableEconomy'), 'forum_settings struct is missing EnableEconomy');
 must(settingsGo.includes('EnableRewards'), 'forum_settings struct is missing EnableRewards');
+must(settingsGo.includes('EnableInventory'), 'forum_settings struct is missing EnableInventory');
 must(globalGo.includes('"enableEconomy"'), 'settings snapshot must carry enableEconomy');
 must(globalGo.includes('"enableRewards"'), 'settings snapshot must carry enableRewards');
+must(globalGo.includes('"enableInventory"'), 'settings snapshot must carry enableInventory');
 must(globalGo.includes('"economyCurrency"'), 'settings snapshot must carry economyCurrency');
-must(!globalGo.includes('enable_inventory') && !globalGo.includes('enable_awards'),
-  'economyCurrency must not carry enable_inventory/enable_awards any more');
+must(!globalGo.includes('enable_awards'),
+  'the retired enable_awards sub-switch must not return');
 
 // Admin configuration reads exist with the systems off.
 must(go.includes('func getEconomySettingsHandler'), 'admin settings read must exist with the feature off');

@@ -18,13 +18,14 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-// The economy admin UI is the four gamification sections plus their
+// The economy admin UI is the gamification sections plus their
 // shared helpers now; the contract applies to the whole surface.
 const tab = [
   'EconomySection.jsx',
   'ShopSection.jsx',
   'RulesSection.jsx',
   'RewardsSection.jsx',
+  'InventorySection.jsx',
   'shared.jsx',
 ].map((file) => readFileSync(join(root, 'src/components/admin/gamification', file), 'utf8')).join('\n');
 

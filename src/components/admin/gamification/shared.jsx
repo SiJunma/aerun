@@ -7,8 +7,9 @@ import { updateGlobalSettings } from '../../../api/admin';
 
 /**
  * Shared pieces of the gamification admin sections (economy / shop /
- * rules / rewards / achievements). The first four were one EconomyTab;
- * everything more than one of them needs lives here exactly once —
+ * rules / rewards / inventory / achievements). The first four were
+ * one EconomyTab; everything more than one of them needs lives here
+ * exactly once —
  * labels, the economy-settings form mapping, the create action and the
  * system toggle card — instead of a copy per section.
  */
@@ -44,8 +45,9 @@ export const triggerLabel = (t, trigger) => ({
 // Currency tab (the whole form) and the Rules section (the automation
 // switch, which saves the full payload with its one flag flipped, so a
 // save from either place preserves the other's values). Inventory and
-// awards are NOT here any more — they belong to the rewards system and
-// its global toggle, not to economy sub-switches.
+// awards/inventory are NOT here any more — they belong to the rewards
+// and inventory systems and their global toggles, not to economy
+// sub-switches.
 export const economySettingsFormFrom = (s = {}) => ({
   name_ru_one: s.names?.ru_one || '',
   name_ru_few: s.names?.ru_few || '',
@@ -108,8 +110,8 @@ export const CreateActionButton = ({ label, clearForm, fieldId }) => (
 );
 
 /**
- * One system master toggle (economy / rewards / achievements), living
- * in its section
+ * One system master toggle (economy / rewards / inventory /
+ * achievements), living in its section
  * header and in forum Settings → Features. The write is a partial
  * global-settings PATCH carrying only this key (updateGlobalSettings
  * merges, never replaces), so flipping it cannot clobber other forum

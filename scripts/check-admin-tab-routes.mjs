@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 // Admin tab routing contract: the URL is the tab state at every level.
 //   ?tab=<section>            level-2 section
 //   ?tab=<section>&sub=<sub>  level-3 child (settings/smiles/backups/
-//                             gamification-economy/gamification-rewards)
+//                             gamification-economy)
 //   &design=<id|key>          open design card, scoped to designs-* tabs
 // A user-initiated switch PUSHES history (Back/Forward walks tabs, reload
 // restores); normalization (legacy bookmarks, unknown/hidden values,

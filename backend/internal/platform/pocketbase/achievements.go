@@ -1,10 +1,11 @@
 package pocketbase
 
-// Achievements: the third gamification system, beside the economy
-// (currency) and rewards (awards + inventory). Its native reward is
+// Achievements: a gamification system beside the economy (currency),
+// rewards (awards) and the inventory (items). Its native reward is
 // the badge itself — proof of unlocking, shown on the profile card,
 // never in the inventory, never giftable. Optional payload legs ride
-// along: an item and/or an award (rewards system), currency (economy
+// along: an item (inventory system), an award (rewards system),
+// currency (economy
 // system). A leg whose system is off is SKIPPED at unlock time,
 // recorded on the unlock row (skipped_legs, the rule-grant pattern),
 // and never backfilled when the system returns.
@@ -354,7 +355,7 @@ func payAchievementPayload(txApp core.App, settings economySettings, userID, unl
 	skipped := []string{}
 	if target.PayloadItemDefID != "" {
 		def := loadItemDef(txApp, target.PayloadItemDefID)
-		if !settings.RewardsEnabled || def == nil || !def.GetBool("enabled") {
+		if !settings.InventoryEnabled || def == nil || !def.GetBool("enabled") {
 			skipped = append(skipped, "item")
 		} else if err := grantInventoryItem(txApp, userID, target.PayloadItemDefID, economySourceAchievement, unlockID); err != nil {
 			return skipped, err

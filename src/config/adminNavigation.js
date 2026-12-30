@@ -292,10 +292,11 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
   {
-    // Gamification: economy, shop, rules, rewards and achievements are
-    // separate systems under one group. Economy, rewards and
-    // achievements have their own master toggles (in their section
-    // headers); the shop is a sub-setting of the economy and the rules
+    // Gamification: economy, shop, rules, rewards, inventory and
+    // achievements are separate systems under one group. Economy,
+    // rewards, inventory and achievements have their own master
+    // toggles (forum Settings -> Features); the shop is a sub-setting
+    // of the economy and the rules
     // engine is shared. Visible while the toggles are OFF too — the
     // sections are how the systems get configured before enabling. One
     // pair of rights covers the whole group: manage_economy configures,
@@ -350,31 +351,25 @@ export const ADMIN_NAV_GROUPS = [
         anyOf: [PERMISSIONS.MANAGE_ECONOMY],
       },
       {
+        // Rewards are awards only; the inventory below is its own
+        // system with its own toggle and section.
         id: 'gamification-rewards',
         path: 'gamification-rewards',
         title: 'admin.gamification.section_rewards',
         icon: 'Award',
         anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-        children: [
-          {
-            id: 'gamification-rewards-awards',
-            sub: 'awards',
-            title: 'admin.economy.subtab_awards',
-            icon: 'Award',
-            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-          },
-          {
-            id: 'gamification-rewards-items',
-            sub: 'items',
-            title: 'admin.economy.subtab_items',
-            icon: 'Package',
-            anyOf: [PERMISSIONS.MANAGE_ECONOMY],
-          },
-        ],
+      },
+      {
+        id: 'gamification-inventory',
+        path: 'gamification-inventory',
+        title: 'admin.gamification.section_inventory',
+        icon: 'Package',
+        anyOf: [PERMISSIONS.MANAGE_ECONOMY],
       },
       {
         // Achievements: its own toggle and surfaces, works with the
-        // economy and rewards off. Opens to grant as well as manage —
+        // economy, rewards and inventory off. Opens to grant as well
+        // as manage —
         // manual unlock/revoke is the grant right, configuration
         // inside stays manage-only.
         id: 'gamification-achievements',
@@ -445,8 +440,8 @@ const LEGACY_ECONOMY_TARGETS = {
   ledger: { tab: 'gamification-economy', sub: 'ledger' },
   shop: { tab: 'gamification-shop', sub: null },
   rules: { tab: 'gamification-rules', sub: null },
-  awards: { tab: 'gamification-rewards', sub: 'awards' },
-  items: { tab: 'gamification-rewards', sub: 'items' },
+  awards: { tab: 'gamification-rewards', sub: null },
+  items: { tab: 'gamification-inventory', sub: null },
 };
 
 /**
@@ -471,6 +466,17 @@ const LEGACY_ECONOMY_TARGETS = {
  * @returns {{ tab: string, sub: string | null } | null}
  */
 export const resolveLegacyEconomyTab = (groups, tab, sub) => {
+  // The rewards section's old third level: awards stayed, items moved
+  // to the inventory section — a bookmarked ?sub=items lands there,
+  // not on the awards list with the sub silently dropped.
+  if (tab === 'gamification-rewards' && (sub === 'items' || sub === 'awards')) {
+    const target = sub === 'items'
+      ? { tab: 'gamification-inventory', sub: null }
+      : { tab: 'gamification-rewards', sub: null };
+    const visible = (groups || []).some((group) =>
+      (group.children || []).some((child) => child.path === target.tab));
+    return visible ? { ...target } : null;
+  }
   let legacySub = null;
   if (tab === 'economy') {
     // A bare ?tab=economy (no sub) was the old section itself; it lands

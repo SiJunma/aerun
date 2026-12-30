@@ -24,6 +24,11 @@ func setSystems(t *testing.T, app core.App, economyOn, rewardsOn bool) {
 	}
 	fs.Set("enable_economy", economyOn)
 	fs.Set("enable_rewards", rewardsOn)
+	// The inventory split (1801800000) made items their own system;
+	// these older matrix tests treat rewards+inventory as one switch,
+	// so the inventory mirrors rewards here — the split itself is
+	// pinned by TestInventorySplitGateMatrix.
+	fs.Set("enable_inventory", rewardsOn)
 	if err := app.Save(fs); err != nil {
 		t.Fatalf("save forum_settings: %v", err)
 	}

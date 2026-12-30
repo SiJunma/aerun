@@ -612,7 +612,7 @@ export const TopicPostCard = ({
                     equipped_items ONLY when the author opted into
                     showing them in posts — an absent key renders
                     nothing, exactly like a hidden balance. */}
-                {settings?.enableRewards && Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
+                {settings?.enableInventory && Array.isArray(post.author?.equipped_items) && post.author.equipped_items.map((item) => (
                   <div
                     key={item.id}
                     className="post-author__meta-row post-author__meta-row--equipped"

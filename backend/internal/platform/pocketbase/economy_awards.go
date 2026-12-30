@@ -446,6 +446,45 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// listAwardHoldersAdminHandler serves GET /api/aerun/admin/economy/awards/{id}/holders:
+// members currently holding this award (revoked rows excluded), newest
+// first — the revoke surface lives here, not in the grant form
+// (owner, 2026-12-29).
+func listAwardHoldersAdminHandler(e *core.RequestEvent) error {
+	if err := requireLiveEconomyAccount(e); err != nil {
+		return err
+	}
+	defID := strings.TrimSpace(e.Request.PathValue("id"))
+	def, err := e.App.FindRecordById(economyAwardDefsCollection, defID)
+	if err != nil || def == nil {
+		return notFoundError("award definition not found")
+	}
+	var rows []*core.Record
+	if err := e.App.RecordQuery(economyAwardsCollection).
+		AndWhere(dbx.HashExp{"award_def_id": defID, "revoked": false}).
+		OrderBy("created DESC", "id DESC").All(&rows); err != nil {
+		return internalError("failed to list award holders", err)
+	}
+	items := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		item := map[string]any{
+			"id":      row.Id,
+			"user_id": row.GetString("user_id"),
+			"level":   row.GetInt("level"),
+			"reason":  row.GetString("reason"),
+			"created": row.GetDateTime("created").String(),
+		}
+		if user, err := e.App.FindRecordById(usersCollectionName, row.GetString("user_id")); err == nil && user != nil {
+			item["nickname"] = user.GetString("nickname")
+			item["avatar_url"] = user.GetString("avatar_url")
+		}
+		items = append(items, item)
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"items": items, "request_id": requestIDFrom(e),
+	})
+}
+
 // adminGrantAwardHandler serves POST /api/aerun/admin/economy/awards/grant.
 func adminGrantAwardHandler(e *core.RequestEvent) error {
 	if err := requireLiveEconomyAccount(e); err != nil {

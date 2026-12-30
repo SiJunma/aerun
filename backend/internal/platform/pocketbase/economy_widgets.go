@@ -179,7 +179,8 @@ func validateWidgetSpec(spec *widgetSpec) error {
 // validateWidgetSystems is the creation gate per system. Non-raffle
 // widgets are currency movements: economy + transfers, as before. A
 // raffle is cross-system: a currency prize or a paid ticket needs the
-// economy, an item/award prize needs rewards, and a pool leg whose
+// economy, an item prize needs the inventory, an award prize needs
+// rewards, and a pool leg whose
 // system is off REJECTS creation outright — the pool is never silently
 // cut down to the legs that happen to be enabled. The same check
 // guards the pull of a raffle created before a toggle went off: the
@@ -205,7 +206,11 @@ func validateWidgetSystems(settings economySettings, spec *widgetSpec) error {
 			if !settings.Enabled {
 				return economyFeatureOff()
 			}
-		case economyRafflePrizeItem, economyRafflePrizeAward:
+		case economyRafflePrizeItem:
+			if !settings.InventoryEnabled {
+				return inventoryFeatureOff()
+			}
+		case economyRafflePrizeAward:
 			if !settings.RewardsEnabled {
 				return rewardsFeatureOff()
 			}

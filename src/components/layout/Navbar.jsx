@@ -296,7 +296,7 @@ const Navigation = () => {
       return;
     }
     const prev = prevTotalBadgeRef.current;
-    const isSoundEnabled = profile?.settings?.sound?.enabled !== false;
+    const isSoundEnabled = profile?.settings?.sound?.enabled === true;
     if (totalBadge > prev && isSoundEnabled) {
       playNotificationSound(profile?.settings?.sound?.volume ?? 40);
     }

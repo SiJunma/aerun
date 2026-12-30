@@ -257,7 +257,7 @@ func myInventoryHandler(e *core.RequestEvent) error {
 		return err
 	}
 	settings := loadEconomySettings(e.App)
-	if !settings.RewardsEnabled {
+	if !settings.InventoryEnabled {
 		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	rows, err := finishedItemsQuery(e.App, e.Auth.Id)
@@ -283,7 +283,7 @@ func userInventoryHandler(e *core.RequestEvent) error {
 		return validationError("user identifier is required")
 	}
 	settings := loadEconomySettings(e.App)
-	if !settings.RewardsEnabled {
+	if !settings.InventoryEnabled {
 		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	owner, err := e.App.FindRecordById(usersCollectionName, userID)
@@ -305,11 +305,11 @@ func userInventoryHandler(e *core.RequestEvent) error {
 }
 
 // listRarityTiersHandler serves GET /api/aerun/economy/rarity-tiers.
-// Rarity tiers belong to the rewards system: while rewards are off the
+// Rarity tiers belong to the inventory system: while it is off the
 // public list is empty (admin creation stays available for
 // configure-before-enable).
 func listRarityTiersHandler(e *core.RequestEvent) error {
-	if !loadEconomySettings(e.App).RewardsEnabled {
+	if !loadEconomySettings(e.App).InventoryEnabled {
 		return e.JSON(http.StatusOK, map[string]any{"items": []any{}, "enabled": false, "request_id": requestIDFrom(e)})
 	}
 	var rows []*core.Record
@@ -381,7 +381,7 @@ func giftItemHandler(e *core.RequestEvent) error {
 		quantity = 1
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireRewardsEnabled(txApp); err != nil {
+		if _, err := requireInventoryEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		item, err := txApp.FindRecordById(economyItemsCollection, itemID)
@@ -562,7 +562,7 @@ func equipItemHandler(e *core.RequestEvent) error {
 	}
 	itemID := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireRewardsEnabled(txApp); err != nil {
+		if _, err := requireInventoryEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		item, err := txApp.FindRecordById(economyItemsCollection, itemID)
@@ -618,7 +618,7 @@ func unequipItemHandler(e *core.RequestEvent) error {
 	}
 	itemID := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireRewardsEnabled(txApp); err != nil {
+		if _, err := requireInventoryEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		item, err := txApp.FindRecordById(economyItemsCollection, itemID)
@@ -662,7 +662,7 @@ func setShowEquippedHandler(e *core.RequestEvent) error {
 		return validationError("invalid JSON body")
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireRewardsEnabled(txApp); err != nil {
+		if _, err := requireInventoryEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		rec, err := txApp.FindRecordById(usersCollectionName, e.Auth.Id)
@@ -854,7 +854,7 @@ func adminGrantItemHandler(e *core.RequestEvent) error {
 		quantity = 1
 	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
-		if _, err := requireRewardsEnabled(txApp); err != nil {
+		if _, err := requireInventoryEnabled(txApp); err != nil {
 			return 0, nil, err
 		}
 		target, err := txApp.FindRecordById(usersCollectionName, strings.TrimSpace(form.UserID))

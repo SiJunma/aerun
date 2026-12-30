@@ -298,6 +298,9 @@ export const adminGrantAward = ({ userId, awardDefId, reason, level = 0 }) =>
     ...withKey({ user_id: userId, award_def_id: awardDefId, reason, level }),
   });
 
+export const fetchAwardHolders = (awardDefId) =>
+  sendApi(`/api/aerun/admin/economy/awards/${awardDefId}/holders`);
+
 export const adminRevokeAward = ({ userId, awardDefId, reason }) =>
   sendApi('/api/aerun/admin/economy/awards/revoke', {
     method: 'POST',

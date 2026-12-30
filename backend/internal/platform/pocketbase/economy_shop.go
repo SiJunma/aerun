@@ -213,18 +213,30 @@ func goodAvailableAt(good *core.Record, now time.Time) bool {
 	return true
 }
 
-// goodNeedsRewards reports whether a good crosses into the rewards
-// system: it DELIVERS an item/award, or it REQUIRES an award to buy.
-// While rewards are off such goods are hidden from the shop list and
-// unbuyable — the shop itself (decorations and the rest) keeps working
-// on economy+shop alone. Sell-back/refund are NOT blocked by this:
-// revoking a delivery is data integrity, not a rewards mutation.
-func goodNeedsRewards(good *core.Record) bool {
+// goodSystemOff reports the refusal for a good that crosses into a
+// switched-off system, or nil while every system it touches is on:
+// an item good DELIVERS through the inventory, an award good and a
+// required-award gate belong to rewards. Such goods are hidden from
+// the shop list and unbuyable while their system is off — the shop
+// itself (decorations and the rest) keeps working on economy+shop
+// alone, and an item good no longer freezes with rewards (or the
+// reverse). Sell-back/refund are NOT blocked by this: revoking a
+// delivery is data integrity, not a system mutation.
+func goodSystemOff(settings economySettings, good *core.Record) error {
 	switch good.GetString("kind") {
-	case economyGoodItem, economyGoodAward:
-		return true
+	case economyGoodItem:
+		if !settings.InventoryEnabled {
+			return inventoryFeatureOff()
+		}
+	case economyGoodAward:
+		if !settings.RewardsEnabled {
+			return rewardsFeatureOff()
+		}
 	}
-	return strings.TrimSpace(good.GetString("required_award_id")) != ""
+	if strings.TrimSpace(good.GetString("required_award_id")) != "" && !settings.RewardsEnabled {
+		return rewardsFeatureOff()
+	}
+	return nil
 }
 
 // checkGoodRequirements enforces role/min-posts/required-award gates (§6).
@@ -469,7 +481,7 @@ func listShopGoodsHandler(e *core.RequestEvent) error {
 	now := time.Now()
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		if !settings.RewardsEnabled && goodNeedsRewards(row) {
+		if goodSystemOff(settings, row) != nil {
 			continue
 		}
 		if !isStaff && !goodVisibleToRole(row, viewerRole) {
@@ -591,8 +603,8 @@ func buyGoodHandler(e *core.RequestEvent) error {
 		if err != nil || good == nil {
 			return 0, nil, notFoundError("good not found")
 		}
-		if !settings.RewardsEnabled && goodNeedsRewards(good) {
-			return 0, nil, rewardsFeatureOff()
+		if err := goodSystemOff(settings, good); err != nil {
+			return 0, nil, err
 		}
 		now := time.Now()
 		if !goodAvailableAt(good, now) {

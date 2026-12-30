@@ -18,6 +18,7 @@ const AwardFlipCard = ({
   descriptionHtml = '',
   reasonHtml = '',
   flipLabel = '',
+  reasonLabel = '',
 }) => {
   const [flipped, setFlipped] = useState(false);
   const canFlip = Boolean(reasonHtml?.trim() || descriptionHtml?.trim());
@@ -60,9 +61,11 @@ const AwardFlipCard = ({
           aria-hidden={!flipped}
         >
           <div className="ui-card__body ui-form profile-award__body profile-award__back-body">
-            <span className="profile-award__title">{title}</span>
             {reasonHtml?.trim() && (
-              <HtmlContent className="profile-award__desc" html={reasonHtml} />
+              <>
+                {reasonLabel && <span className="profile-award__reason-label">{reasonLabel}</span>}
+                <HtmlContent className="profile-award__desc" html={reasonHtml} />
+              </>
             )}
             {descriptionHtml?.trim() && (
               <HtmlContent className="ui-muted profile-award__desc" html={descriptionHtml} />

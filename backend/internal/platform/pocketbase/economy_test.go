@@ -32,6 +32,7 @@ func enableEconomy(t *testing.T, app core.App, starting int) {
 	// whole gamification group is on (awards/inventory included);
 	// the split matrix drives the toggles separately via setSystems.
 	fs.Set("enable_rewards", true)
+	fs.Set("enable_inventory", true)
 	if err := app.Save(fs); err != nil {
 		t.Fatalf("save forum_settings: %v", err)
 	}

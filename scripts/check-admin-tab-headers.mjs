@@ -48,7 +48,7 @@ check('AdminTabHeader carries no view switcher',
 // single lists titled by AdminListHead);
 // DesignsTab = defaults/custom/builtin; gamification sections =
 // economy 5 (currency/requests/journal + loading/no-permission),
-// rewards 2 (awards/items), shop/rules/achievements 1 each;
+// rewards/inventory/shop/rules/achievements 1 each;
 // ReactionsManager = main +
 // loading/error; backups local/cloud are separate files).
 const surfaces = [
@@ -71,7 +71,8 @@ const surfaces = [
   ['../src/components/admin/gamification/EconomySection.jsx', 5],
   ['../src/components/admin/gamification/ShopSection.jsx', 1],
   ['../src/components/admin/gamification/RulesSection.jsx', 1],
-  ['../src/components/admin/gamification/RewardsSection.jsx', 2],
+  ['../src/components/admin/gamification/RewardsSection.jsx', 1],
+  ['../src/components/admin/gamification/InventorySection.jsx', 1],
   ['../src/components/admin/gamification/AchievementsSection.jsx', 1],
 ];
 for (const [file, min] of surfaces) {
