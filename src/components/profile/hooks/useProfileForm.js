@@ -139,7 +139,22 @@ export const useProfileForm = ({
     [buildAccountForm]
   );
 
+  // Mirror of the form for the seed effect below: it must know which fields
+  // are dirty (form value differs from the seed) without re-running on every
+  // keystroke.
+  const accountFormDataRef = useRef(accountFormData);
+  useEffect(() => {
+    accountFormDataRef.current = accountFormData;
+  }, [accountFormData]);
+
   // Sync form data with profile only when seeded values actually change.
+  // A re-seed for the SAME account merges field by field: a field the user
+  // has edited but not saved (form value differs from the seed) keeps the
+  // typed value, every clean field adopts the fresh server value, and the
+  // seed moves to the fresh snapshot either way. Without the merge, any
+  // profile write-back — a quick-edit modal saving ONE field from the
+  // Preview tab, an avatar upload — reseeded the whole form and silently
+  // discarded unsaved edits sitting in the Account tab.
   useEffect(() => {
     const source = (profile?.uid === uid) ? profile : (canEditAnyAccount ? viewedProfile : null);
     if (!source) return;
@@ -149,9 +164,21 @@ export const useProfileForm = ({
     const last = lastInitRef.current;
     if (last && last.uid === source.uid && last.key === key) return;
 
+    const seed = seedSnapshotRef.current;
     lastInitRef.current = { uid: source.uid, key };
     seedSnapshotRef.current = next;
-    setAccountFormData(next);
+    if (last && last.uid === source.uid && seed) {
+      const current = accountFormDataRef.current;
+      const merged = { ...next };
+      for (const field of Object.keys(next)) {
+        if (JSON.stringify(current[field]) !== JSON.stringify(seed[field])) {
+          merged[field] = current[field];
+        }
+      }
+      setAccountFormData(merged);
+    } else {
+      setAccountFormData(next);
+    }
   }, [profile, viewedProfile, uid, canEditAnyAccount, buildAccountForm]);
 
   const updateField = useCallback((key, value) => {
@@ -471,9 +498,10 @@ export const useProfileForm = ({
     if (isOwn) applyOwnHeroUrl(next);
     setViewedProfile((prev) => (prev ? { ...prev, hero_url: next } : prev));
     clearStagedHero();
-    const nextForm = { ...accountFormData, hero_url: next };
-    setAccountFormData(nextForm);
-    seedSnapshotRef.current = nextForm;
+    setAccountFormData((prev) => ({ ...prev, hero_url: next }));
+    // Only the hero key joins the seed: adopting the whole current form as
+    // the seed would mark every other unsaved edit clean without saving it.
+    seedSnapshotRef.current = { ...(seedSnapshotRef.current || {}), hero_url: next };
     const source = isOwn ? profile : viewedProfile;
     if (source) {
       lastInitRef.current = {
@@ -481,7 +509,7 @@ export const useProfileForm = ({
         key: JSON.stringify(buildAccountForm({ ...source, hero_url: next })),
       };
     }
-  }, [isOwn, applyOwnHeroUrl, setViewedProfile, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedHero]);
+  }, [isOwn, applyOwnHeroUrl, setViewedProfile, profile, viewedProfile, buildAccountForm, clearStagedHero]);
 
   const applyStagedHeroFile = async () => {
     if (!pendingMyHero) return '';
@@ -562,9 +590,10 @@ export const useProfileForm = ({
     scheduleForumStateRefresh();
     invalidateAvatarCache(uid);
     clearStagedAvatar();
-    const nextForm = { ...accountFormData, avatar_url: next };
-    setAccountFormData(nextForm);
-    seedSnapshotRef.current = nextForm;
+    setAccountFormData((prev) => ({ ...prev, avatar_url: next }));
+    // Only the avatar key joins the seed, for the same reason as the hero
+    // write-back above: the rest of the form may hold unsaved edits.
+    seedSnapshotRef.current = { ...(seedSnapshotRef.current || {}), avatar_url: next };
     const source = isOwn ? profile : viewedProfile;
     if (source) {
       lastInitRef.current = {
@@ -572,7 +601,7 @@ export const useProfileForm = ({
         key: JSON.stringify(buildAccountForm({ ...source, avatar_url: next })),
       };
     }
-  }, [isOwn, applyOwnAvatarUrl, setViewedProfile, scheduleForumStateRefresh, uid, accountFormData, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
+  }, [isOwn, applyOwnAvatarUrl, setViewedProfile, scheduleForumStateRefresh, uid, profile, viewedProfile, buildAccountForm, clearStagedAvatar]);
 
   const applyStagedAvatarFile = async () => {
     if (!pendingMyAvatar) return '';
@@ -826,6 +855,89 @@ export const useProfileForm = ({
     }
   };
 
+  // Quick edit from the Preview tab: save exactly ONE piece of the header
+  // (nickname, status line, avatar or hero) and nothing else. The modal owns
+  // its input/staging locally and hands the value over, so cancelling it
+  // touches neither the account form nor a pick staged in the Account tab,
+  // and saving it never carries the Account tab's other unsaved edits along
+  // (saveAccountTab would). Own profile only — the buttons render only there.
+  // Returns true when the modal may close (saved, or nothing to save).
+  const saveProfilePiece = async (piece, payload) => {
+    recordActivity();
+    setSavingAccount(true);
+    try {
+      if (piece === 'nickname' || piece === 'status_line') {
+        const value = String(payload ?? '').trim();
+        if (piece === 'nickname' && !value) return false;
+        const seed = seedSnapshotRef.current || {};
+        if (value === (seed[piece] || '')) {
+          // Reverting to the saved value inside the modal also reverts a
+          // matching unsaved edit in the Account tab, or that tab's next
+          // Save would quietly undo the revert.
+          setAccountFormData((prev) => ({ ...prev, [piece]: value }));
+          showToast(t('profile.no_changes'));
+          return true;
+        }
+        if (piece === 'nickname' && value !== viewedProfile?.nickname) {
+          const isTaken = await checkNicknameExists(value, uid);
+          if (isTaken) {
+            showToast(t('common.error_nickname_taken') || t('auth.error_nickname_taken'), 'danger');
+            return false;
+          }
+        }
+        const savedProfile = await updateProfile({ [piece]: value }, uid);
+        const confirmed = savedProfile?.[piece] ?? value;
+        setViewedProfile((prev) => (prev
+          ? {
+            ...prev,
+            [piece]: confirmed,
+            ...(piece === 'nickname' ? { displayName: confirmed } : {}),
+          }
+          : prev));
+        setAccountFormData((prev) => ({ ...prev, [piece]: confirmed }));
+        seedSnapshotRef.current = { ...(seedSnapshotRef.current || {}), [piece]: confirmed };
+        scheduleForumStateRefresh();
+        showToast(t('profile.profile_updated'));
+        return true;
+      }
+
+      if (piece === 'avatar' || piece === 'hero') {
+        const isAvatar = piece === 'avatar';
+        const applyUrl = isAvatar ? applyAvatarUrl : applyHeroUrl;
+        if (payload?.file) {
+          const url = isAvatar
+            ? await uploadMyAvatar(payload.file.blob, payload.file.filename)
+            : await uploadMyHero(payload.file.blob, payload.file.filename);
+          applyUrl(url);
+        } else if (payload?.url) {
+          const url = String(payload.url).trim();
+          if (!url) return false;
+          await updateProfile(isAvatar ? { avatar_url: url } : { hero_url: url }, uid);
+          applyUrl(url);
+        } else {
+          return true;
+        }
+        showToast(t(isAvatar ? 'profile.avatar_updated' : 'profile.hero_updated'));
+        return true;
+      }
+
+      return false;
+    } catch (err) {
+      console.error(err);
+      showToast(
+        t(piece === 'avatar'
+          ? 'profile.avatar_upload_error'
+          : piece === 'hero'
+            ? 'profile.hero_upload_error'
+            : 'profile.profile_update_error'),
+        'danger'
+      );
+      return false;
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
   const saveScopedSettingsKeys = async (keys) => {
     recordActivity();
     setSavingAccount(true);
@@ -872,6 +984,7 @@ export const useProfileForm = ({
     handleDeleteHero,
     isDirtyForKeys,
     saveAccountTab,
+    saveProfilePiece,
     savePreferencesTab,
     saveNotificationsTab,
     saveSettingsTab,

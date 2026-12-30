@@ -315,6 +315,45 @@
   overflow-wrap: anywhere;
 }
 
+/* Quick-edit pencils on the own profile's Preview tab: the delta over the
+   .ui-btn base is placement only — solid secondary over pictures (banner,
+   avatar), ghost inline beside the nickname/status text. */
+.profile-header-card__edit-btn {
+  flex-shrink: 0;
+}
+
+.profile-header-card__edit-btn--banner {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  z-index: 1;
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.18);
+}
+
+.profile-header-card__edit-btn--avatar {
+  position: absolute;
+  right: -0.25rem;
+  bottom: 0.25rem;
+  border-radius: 50%;
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.18);
+}
+
+.profile-header-card__status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.profile-header-card__status-row .profile-header-card__status {
+  margin-top: 0;
+}
+
+.profile-header-card__status-empty {
+  font-style: italic;
+  opacity: 0.75;
+}
+
 .profile-header-card__side {
   display: flex;
   align-items: center;
