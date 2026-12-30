@@ -131,7 +131,8 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
     if (n.type === 'post_reaction') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
     if (n.type === 'scheduled_post_published') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
     if (n.type === 'scheduled_post_failed') return { to: '/drafts?tab=scheduled', label: t('notifications.view_scheduled') };
-    if (n.type === 'economy_award' || n.type === 'achievement_unlocked') return { to: `/profile/${currentUserId}#profile-awards`, label: t('notifications.view_awards') };
+    if (n.type === 'economy_award') return { to: `/profile/${currentUserId}?tab=awards`, label: t('notifications.view_awards') };
+    if (n.type === 'achievement_unlocked') return { to: `/profile/${currentUserId}?tab=achievements`, label: t('notifications.view_awards') };
     if (n.type === 'economy_item_gift' || n.type === 'economy_grant' || n.type === 'economy_gift') return { to: `/profile/${currentUserId}`, label: t('notifications.view_profile') };
     return null;
   })();

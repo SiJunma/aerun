@@ -128,3 +128,52 @@ func TestUserPosts_GameFilter(t *testing.T) {
 	}
 	resBad.Body.Close()
 }
+
+// TestUserPosts_TopicsFilter covers filter=topics (profile menu Темы):
+// only opening posts are listed, replies are not, and total counts the
+// filtered set.
+func TestUserPosts_TopicsFilter(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	server := newTestServer(t, app)
+	defer server.Close()
+
+	tokens := seedIdentityFixtures(t, app)
+	catID := getGeneralCategoryID(t, app)
+
+	topicAID, _ := createTopicWithDiceAndID(t, server, tokens["player"], catID, "Topic A", "opening A", "")
+	topicBID, _ := createTopicWithDiceAndID(t, server, tokens["player"], catID, "Topic B", "opening B", "")
+	for i, tc := range []struct{ topic, body, idem string }{
+		{topicAID, `{"content":"reply A"}`, "idem-topicsfilter-reply-a"},
+		{topicBID, `{"content":"reply B"}`, "idem-topicsfilter-reply-b"},
+	} {
+		res := requestJSON(t, server, http.MethodPost, "/api/aerun/topics/"+tc.topic+"/posts",
+			tc.body,
+			map[string]string{"Authorization": tokens["player"], "Idempotency-Key": tc.idem})
+		if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated {
+			t.Fatalf("reply %d = %d, body %s", i, res.StatusCode, readBody(t, res))
+		}
+		res.Body.Close()
+	}
+
+	res := requestJSON(t, server, http.MethodGet, "/api/aerun/users/"+fixPlayerID+"/posts?filter=topics", "", nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET posts filter=topics = %d, body %s", res.StatusCode, readBody(t, res))
+	}
+	var body struct {
+		Total int64            `json:"total"`
+		Items []map[string]any `json:"items"`
+	}
+	decodeJSON(t, res, &body)
+	if body.Total != 2 || len(body.Items) != 2 {
+		t.Fatalf("topics filter: total=%d items=%d, want 2 opening posts", body.Total, len(body.Items))
+	}
+	seen := map[string]bool{}
+	for _, item := range body.Items {
+		seen[item["topic_id"].(string)] = true
+	}
+	if !seen[topicAID] || !seen[topicBID] {
+		t.Fatalf("topics filter topics = %v, want both %s and %s", seen, topicAID, topicBID)
+	}
+}

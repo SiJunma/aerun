@@ -98,7 +98,6 @@ const JSX_FILES = [
   '../src/components/profile/preview/ProfileUserCard.jsx',
   '../src/components/profile/preview/ProfileHeaderActions.jsx',
   '../src/components/profile/preview/tabs/ProfileAboutTab.jsx',
-  '../src/components/profile/preview/tabs/ProfileCharactersTab.jsx',
   '../src/components/profile/preview/tabs/ProfileReputationTab.jsx',
   '../src/components/profile/preview/tabs/ProfilePostsTab.jsx',
   '../src/components/profile/dashboard/ProfileDashboardLayout.jsx',
@@ -538,7 +537,7 @@ const BUTTON_PRIMITIVE_EXCEPTIONS = new Map([
   ['reaction-picker__close', 'reaction picker close glyph'],
   ['reaction-picker__search-clear', 'reaction picker search clear glyph'],
   ['post-voters-tab', 'voters modal tab'],
-  ['profile-segments__tab', 'profile preview segment tab'],
+  ['profile-menu__item', 'profile public menu tab'],
   ['smiles-tab-btn', 'smiles picker tab (role=tab)'],
   ['smile-item', 'smiles picker emoji cell'],
   ['smile-delete-btn', 'smiles picker delete badge overlapping the cell'],
@@ -551,6 +550,7 @@ const BUTTON_PRIMITIVE_EXCEPTIONS = new Map([
   ['rep-vote-toggle__btn', 'joined +/- vote toggle halves (one segmented control)'],
   ['post-reactions-chip', 'voters-modal reaction chip row'],
   ['rep-eye-btn', 'post-card icon affordances (already migrated to .ui-btn delta)'],
+  ['profile-award--clickable', 'profile award card: the whole compact card is the details-modal trigger'], 
 ]);
 
 const BUTTON_FILE_EXCEPTIONS = new Map([

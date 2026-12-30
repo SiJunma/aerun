@@ -13,7 +13,7 @@ import { resolveField } from '../../../utils/text';
  * and rewards. Renders nothing while the system is off or the account
  * has no badges yet, exactly like the awards card beside it.
  */
-const ProfileAchievementBadgesCard = ({ viewedProfile, refreshKey = 0 }) => {
+const ProfileAchievementBadgesCard = ({ viewedProfile, refreshKey = 0, showEmpty = false }) => {
   const { t, lang } = useI18n();
   const { settings } = useAuth();
   const [items, setItems] = useState(null);
@@ -27,7 +27,8 @@ const ProfileAchievementBadgesCard = ({ viewedProfile, refreshKey = 0 }) => {
     return () => { alive = false; };
   }, [settings?.enableAchievements, viewedProfile?.id, refreshKey]);
 
-  if (!settings?.enableAchievements || !items || items.length === 0) return null;
+  if (!settings?.enableAchievements || !items) return null;
+  if (items.length === 0 && !showEmpty) return null;
 
   const levelDefOf = (item) => (item.def?.levels || [])
     .find((level) => level.level === item.level);
@@ -40,6 +41,9 @@ const ProfileAchievementBadgesCard = ({ viewedProfile, refreshKey = 0 }) => {
         </h2>
       </header>
       <div className="ui-card__body">
+        {items.length === 0 ? (
+          <p className="ui-muted">{t('achievements.empty')}</p>
+        ) : (
         <ul className="ui-stack ui-stack--xs">
           {items.map((item) => (
             <li
@@ -68,6 +72,7 @@ const ProfileAchievementBadgesCard = ({ viewedProfile, refreshKey = 0 }) => {
             </li>
           ))}
         </ul>
+        )}
       </div>
     </section>
   );

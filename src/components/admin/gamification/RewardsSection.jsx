@@ -13,7 +13,7 @@ import {
   deleteAwardDef,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
-import AwardFlipCard from '../../profile/preview/AwardFlipCard';
+import AwardCard from '../../profile/preview/AwardCard';
 import ForumModal from '../../common/ForumModal';
 import ConfirmModal from '../../common/ConfirmModal';
 import HtmlContent from '../../common/HtmlContent';
@@ -492,16 +492,14 @@ const RewardsSection = () => {
                   </div>
                   <p className="ui-form__hint">{t('admin.economy_settings.award_image_hint')}</p>
                 </div>
-                {/* Live preview: the same flip card as in the profile. */}
+                {/* Live preview: the same compact card as in the profile. */}
                 <div className="ui-form__group">
                   <span className="ui-form__label">{t('admin.economy_settings.award_preview')}</span>
                   <div className="economy-admin__award-preview-card">
-                    <AwardFlipCard
+                    <AwardCard
                       title={(lang === 'en' ? f.titleEn : f.titleRu) || f.titleRu || f.titleEn || '—'}
                       imageUrl={f.imageUrl || ''}
                       descriptionHtml={(lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn || ''}
-                      flipLabel={t('economy.award_flip_hint')}
-                  reasonLabel={t('economy.award_reason_label')}
                     />
                   </div>
                 </div>

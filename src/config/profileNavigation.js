@@ -253,13 +253,26 @@ export const LEGACY_PROFILE_TAB_MAP = {
   preview: 'preview',
   // The old combined Economy tab split into Balance + Inventory (owner);
   // its bookmarks land on the balance, which held the tab's first card.
+  // Public-menu tabs with no dashboard twin land on the embedded
+  // preview; inventory/achievements keep their dashboard meaning in
+  // edit mode (the embedded preview switches locally, not via URL).
+  dashboard: 'preview',
+  awards: 'preview',
+  topics: 'preview',
   economy: 'balance',
   balance: 'balance',
   inventory: 'inventory',
   achievements: 'achievements',
 };
 
-export const PREVIEW_SUBTABS = ['about', 'characters', 'reputation', 'posts'];
+// Public profile menu (owner, 2026-12-29): vertical menu under the
+// header. Masks (characters) are NOT here — they are private now,
+// edited only in the dashboard. Gamification tabs follow their own
+// system toggles; the list is extensible (wall etc. later).
+export const PREVIEW_SUBTABS = [
+  'dashboard', 'about', 'awards', 'inventory', 'achievements',
+  'reputation', 'posts', 'topics',
+];
 
 /**
  * Filter a profile navigation tree by permissions, account state, and forum toggles.

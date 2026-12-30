@@ -35,7 +35,6 @@ const PAGES = [
   'pages/SubscriptionsPage.jsx',
   'pages/MainPage.jsx',
   'components/profile/preview/tabs/ProfilePostsTab.jsx',
-  'components/profile/preview/tabs/ProfileCharactersTab.jsx',
   'components/profile/preview/tabs/ProfileReputationTab.jsx',
   'components/profile/dashboard/tabs/ProfileCharactersManager.jsx',
   'pages/DraftsPage.jsx',

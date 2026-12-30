@@ -14,7 +14,6 @@ import ProfileUserCard from '../../../components/profile/preview/ProfileUserCard
 import ProfileStatsCard from '../../../components/profile/preview/ProfileStatsCard';
 import ProfileCustomFieldsCard from '../../../components/profile/preview/ProfileCustomFieldsCard';
 import ProfileAboutTab from '../../../components/profile/preview/tabs/ProfileAboutTab';
-import ProfileCharactersTab from '../../../components/profile/preview/tabs/ProfileCharactersTab';
 import ProfilePostsTab from '../../../components/profile/preview/tabs/ProfilePostsTab';
 import ProfileReputationTab from '../../../components/profile/preview/tabs/ProfileReputationTab';
 import ErrorCard from '../../../components/common/ErrorCard';
@@ -223,15 +222,14 @@ const ProfilePageCard = ({ env }) => {
           onOpenVoteModal={report('profile.vote')}
         />
         <ProfileCustomFieldsCard viewedProfile={viewedProfile} />
-        <nav className="profile-segments" role="tablist" aria-label={env.t('nav.profile')}>
-          {[['about', env.t('profile.tab_about')], ['characters', env.t('profile.tab_characters')], ['reputation', env.t('profile.tab_reputation')], ['posts', env.t('profile.tab_posts')]].map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} className={`profile-segments__tab ${tab === key ? 'is-active' : ''}`} onClick={() => setTab(key)}>
+        <nav className="ui-card profile-card profile-menu" role="tablist" aria-label={env.t('nav.profile')}>
+          {[['about', env.t('profile.tab_about')], ['reputation', env.t('profile.tab_reputation')], ['posts', env.t('profile.tab_posts')]].map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} className={`profile-menu__item ${tab === key ? 'is-active' : ''}`} onClick={() => setTab(key)}>
               <span>{label}</span>
             </button>
           ))}
         </nav>
-        {tab === 'about' && <ProfileAboutTab uid={viewedProfile.id} viewedProfile={viewedProfile} />}
-        {tab === 'characters' && <ProfileCharactersTab characters={characters} isOwn={false} />}
+        {tab === 'about' && <ProfileAboutTab viewedProfile={viewedProfile} />}
         {tab === 'reputation' && (
           <ProfileReputationTab
             uid={viewedProfile.id}

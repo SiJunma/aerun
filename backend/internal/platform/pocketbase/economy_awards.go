@@ -446,6 +446,87 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// listAwardHoldersPublicHandler serves
+// GET /api/aerun/economy/awards/{id}/holders: the profile award
+// modal's holders list + stats (owner, 2026-12-29). A secret award
+// reveals no holders, count or percent to anyone except staff — the
+// recipient sees only their own award info in the modal. Holders are
+// distinct members (repeatable receipts may pile rows per member),
+// revoked rows and soft-deleted accounts excluded. Percent is
+// holders over all registered (not soft-deleted) members.
+func listAwardHoldersPublicHandler(e *core.RequestEvent) error {
+	settings := loadEconomySettings(e.App)
+	if !settings.RewardsEnabled {
+		return e.JSON(http.StatusOK, map[string]any{
+			"items": []any{}, "enabled": false, "secret": false,
+			"holders_count": 0, "members_total": 0, "percent": 0,
+			"request_id": requestIDFrom(e),
+		})
+	}
+	defID := strings.TrimSpace(e.Request.PathValue("id"))
+	def, err := e.App.FindRecordById(economyAwardDefsCollection, defID)
+	if err != nil || def == nil {
+		return notFoundError("award definition not found")
+	}
+	if def.GetBool("secret") && !isEconomyAdmin(AccessFrom(e)) {
+		return e.JSON(http.StatusOK, map[string]any{
+			"items": []any{}, "enabled": true, "secret": true,
+			"request_id": requestIDFrom(e),
+		})
+	}
+	var rows []*core.Record
+	if err := e.App.RecordQuery(economyAwardsCollection).
+		AndWhere(dbx.HashExp{"award_def_id": defID, "revoked": false}).
+		OrderBy("created DESC", "id DESC").All(&rows); err != nil {
+		return internalError("failed to list award holders", err)
+	}
+	// One entry per member: newest grant date, highest level seen.
+	byUser := map[string]map[string]any{}
+	order := []string{}
+	for _, row := range rows {
+		userID := row.GetString("user_id")
+		if userID == "" {
+			continue
+		}
+		if item, ok := byUser[userID]; ok {
+			if item != nil && row.GetInt("level") > item["level"].(int) {
+				item["level"] = row.GetInt("level")
+			}
+			continue
+		}
+		user, err := e.App.FindRecordById(usersCollectionName, userID)
+		if err != nil || user == nil || isUserDeleted(user) {
+			byUser[userID] = nil
+			continue
+		}
+		byUser[userID] = map[string]any{
+			"user_id":    userID,
+			"nickname":   user.GetString("nickname"),
+			"avatar_url": user.GetString("avatar_url"),
+			"level":      row.GetInt("level"),
+			"created":    row.GetDateTime("created").String(),
+		}
+		order = append(order, userID)
+	}
+	items := make([]map[string]any, 0, len(order))
+	for _, userID := range order {
+		items = append(items, byUser[userID])
+	}
+	membersTotal, err := e.App.CountRecords(usersCollectionName, notDeletedUsersExpr())
+	if err != nil {
+		return internalError("failed to count members", err)
+	}
+	percent := 0.0
+	if membersTotal > 0 {
+		percent = float64(len(items)) * 100 / float64(membersTotal)
+	}
+	return e.JSON(http.StatusOK, map[string]any{
+		"items": items, "enabled": true, "secret": def.GetBool("secret"),
+		"holders_count": len(items), "members_total": membersTotal,
+		"percent": percent, "request_id": requestIDFrom(e),
+	})
+}
+
 // listAwardHoldersAdminHandler serves GET /api/aerun/admin/economy/awards/{id}/holders:
 // members currently holding this award (revoked rows excluded), newest
 // first — the revoke surface lives here, not in the grant form

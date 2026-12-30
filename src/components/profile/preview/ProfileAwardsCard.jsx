@@ -4,24 +4,30 @@ import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { fetchUserAwards } from '../../../api/economy';
 import { resolveField } from '../../../utils/text';
-import AwardFlipCard from './AwardFlipCard';
+import AwardCard from './AwardCard';
+import AwardDetailsModal from './AwardDetailsModal';
 import { resolveAwardPresentation } from '../../../utils/awardLevels';
 
 /**
  * ProfileAwardsCard — the public badge grid, part of the rewards
  * system (gates on enableRewards, independent of the economy and
- * the inventory). A
- * secret award is visible only to admins and the member who received
- * it (the server filters it out for other visitors). Revoked rows
- * never render (server-side). Cards match the admin award cards: big
- * image, centered title, description below, level badge.
+ * the inventory). A secret award is visible only to admins and the
+ * member who received it (the server filters it out for other
+ * visitors). Revoked rows never render (server-side). Compact
+ * horizontal cards (owner, 2026-12-29); a click opens the details
+ * modal with description, grant reason, holders count/percent and
+ * the other holders (secret awards show none of that).
  * The section carries id="profile-awards" — the award notification
  * links straight here.
  */
-const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
+const AWARDS_PAGE = 12;
+
+const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0, showEmpty = false }) => {
   const { t, lang } = useI18n();
   const { settings } = useAuth();
   const [items, setItems] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [shown, setShown] = useState(AWARDS_PAGE);
   const sectionRef = useRef(null);
 
   useEffect(() => {
@@ -41,7 +47,31 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
     }
   }, [items]);
 
-  if (!settings?.enableRewards || !items || items.length === 0) return null;
+  if (!settings?.enableRewards || !items) return null;
+  if (items.length === 0 && !showEmpty) return null;
+
+  const present = (award) => {
+    // Per-level look: the rung's own title/description/image where
+    // defined, the definition's otherwise.
+    const look = resolveAwardPresentation(award.def, award.level);
+    const showLevel = (award.def?.leveled || award.def?.repeatable) && award.level > 1;
+    return {
+      defId: award.award_def_id,
+      ownerId: viewedProfile.id,
+      secret: Boolean(award.def?.secret),
+      title: resolveField(look.title, lang) || award.award_def_id,
+      imageUrl: look.imageUrl,
+      icon: look.icon,
+      levelLabel: showLevel
+        ? (award.def?.leveled
+          ? t('admin.achievements.level_number', { level: award.level })
+          : t('economy.awards_level', { level: award.level }))
+        : '',
+      descriptionHtml: resolveField(look.description, lang),
+      reasonHtml: award.reason || '',
+      dateLabel: award.created ? new Date(award.created).toLocaleDateString(lang) : '',
+    };
+  };
 
   return (
     <section
@@ -56,33 +86,39 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
         </h2>
       </header>
       <div className="ui-card__body">
+        {items.length === 0 ? (
+          <p className="ui-muted">{t('economy.awards_empty')}</p>
+        ) : (
+        <>
         <ul className="profile-awards__grid">
-          {items.map((award) => {
-            // Per-level look: the rung's own title/description/image
-            // where defined, the definition's otherwise.
-            const look = resolveAwardPresentation(award.def, award.level);
-            const showLevel = (award.def?.leveled || award.def?.repeatable) && award.level > 1;
+          {items.slice(0, shown).map((award) => {
+            const view = present(award);
             return (
               <li key={award.id} data-award-badge="">
-                <AwardFlipCard
-                  title={resolveField(look.title, lang) || award.award_def_id}
-                  imageUrl={look.imageUrl}
-                  icon={look.icon}
-                  levelLabel={showLevel
-                    ? (award.def?.leveled
-                      ? t('admin.achievements.level_number', { level: award.level })
-                      : t('economy.awards_level', { level: award.level }))
-                    : ''}
-                  descriptionHtml={resolveField(look.description, lang)}
-                  reasonHtml={award.reason || ''}
-                  flipLabel={t('economy.award_flip_hint')}
-                  reasonLabel={t('economy.award_reason_label')}
+                <AwardCard
+                  {...view}
+                  detailsLabel={t('economy.award_details_hint')}
+                  onClick={() => setSelected(view)}
                 />
               </li>
             );
           })}
         </ul>
+        {shown < items.length && (
+          <div className="ui-actions profile-awards__more">
+            <button
+              type="button"
+              className="ui-btn ui-btn--secondary"
+              onClick={() => setShown((n) => n + AWARDS_PAGE)}
+            >
+              {t('profile.load_more')}
+            </button>
+          </div>
+        )}
+        </>
+        )}
       </div>
+      <AwardDetailsModal award={selected} onClose={() => setSelected(null)} />
     </section>
   );
 };

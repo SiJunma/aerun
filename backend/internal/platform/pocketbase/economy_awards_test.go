@@ -431,3 +431,64 @@ func TestAwardDefDeleteCascadesGrants(t *testing.T) {
 		t.Fatalf("grants must cascade, left %d", len(got))
 	}
 }
+
+// Public holders endpoint (profile award modal, owner 2026-12-29):
+// distinct holders + percent of members for a normal award; a secret
+// award reveals no holders/count/percent to non-staff, staff see all.
+func TestAwardHoldersPublic(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	root, player, spectator := tokens["root"], tokens["player"], tokens["spectator"]
+
+	open := seedAwardDef(t, app, "Open Badge", false, false)
+	hidden := seedAwardDef(t, app, "Hidden Badge", false, true)
+	grant := func(userID, defID, key string) {
+		res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
+			`{"user_id":"`+userID+`","award_def_id":"`+defID+`"}`, withIdem(root, key))
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("grant %s to %s: %s", defID, userID, readBody(t, res))
+		}
+		res.Body.Close()
+	}
+	grant(fixPlayerID, open, "holders-o1")
+	grant(fixSpectatorID, open, "holders-o2")
+	grant(fixPlayerID, hidden, "holders-h1")
+
+	type holdersResp struct {
+		Items        []map[string]any `json:"items"`
+		Secret       bool             `json:"secret"`
+		HoldersCount *int             `json:"holders_count"`
+		MembersTotal *int             `json:"members_total"`
+		Percent      *float64         `json:"percent"`
+	}
+	get := func(defID, token string) holdersResp {
+		res := requestJSON(t, server, http.MethodGet, "/api/aerun/economy/awards/"+defID+"/holders", "", authHeaders(token))
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("holders %s: %s", defID, readBody(t, res))
+		}
+		var out holdersResp
+		decodeJSON(t, res, &out)
+		return out
+	}
+
+	pub := get(open, spectator)
+	if len(pub.Items) != 2 || pub.HoldersCount == nil || *pub.HoldersCount != 2 {
+		t.Fatalf("public holders = %+v, want 2", pub)
+	}
+	if pub.MembersTotal == nil || *pub.MembersTotal < 2 || pub.Percent == nil || *pub.Percent <= 0 || *pub.Percent > 100 {
+		t.Fatalf("public stats = %+v, want sane total/percent", pub)
+	}
+
+	sec := get(hidden, player)
+	if !sec.Secret || len(sec.Items) != 0 || sec.HoldersCount != nil || sec.Percent != nil {
+		t.Fatalf("secret holders leaked to recipient: %+v", sec)
+	}
+	secStaff := get(hidden, root)
+	if len(secStaff.Items) != 1 || secStaff.HoldersCount == nil || *secStaff.HoldersCount != 1 {
+		t.Fatalf("staff secret holders = %+v, want 1", secStaff)
+	}
+}

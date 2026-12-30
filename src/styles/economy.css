@@ -251,8 +251,8 @@ img.achievements-badge__image {
   padding: 0;
 }
 /* Award cards (owner, 2026-12-29): a tinted fill instead of a border
-   frame — admin list, profile grid and form preview alike, both flip
-   faces. Same surface tint as the award config block. */
+   frame — admin list, profile grid and form preview alike. Same
+   surface tint as the award config block. */
 .economy-admin__award-card,
 .profile-award {
   background-color: color-mix(in srgb, var(--secondary-color) 12%, var(--card-bg));
@@ -280,103 +280,113 @@ img.achievements-badge__image {
   max-height: 8rem;
   object-fit: contain;
 }
-/* Profile award cards (owner, 2026-12-29): same look as the admin
-   award cards — grid, big image, centered bigger title, description
-   below. Theme variables only via the ui-card base. */
+/* Profile award cards (owner, 2026-12-29): compact horizontal
+   cards — round icon left, title + short description + date right;
+   a click opens the details modal. Same tinted fill as the admin
+   award cards, theme variables only. */
 .profile-awards__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: 1rem;
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.profile-award__body {
+.profile-award {
+  display: flex;
   align-items: center;
-  text-align: center;
-}
-.profile-award__image {
+  gap: 1rem;
   width: 100%;
-  height: 9rem;
+  height: 100%;
+  padding: 1rem;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.profile-award--clickable {
+  cursor: pointer;
+}
+.profile-award--clickable:hover {
+  background-color: color-mix(in srgb, var(--secondary-color) 20%, var(--card-bg));
+}
+.profile-award--clickable:focus-visible {
+  outline: 2px solid var(--content-link-color);
+  outline-offset: 2px;
+}
+.profile-award__icon-disc {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: color-mix(in srgb, var(--secondary-color) 24%, var(--card-bg));
+  overflow: hidden;
+}
+.profile-award__icon-disc--md {
+  width: 4rem;
+  height: 4rem;
+}
+.profile-award__icon-disc--lg {
+  width: 6rem;
+  height: 6rem;
+}
+.profile-award__icon-image {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
-.profile-award__icon {
-  font-size: 3rem;
+.profile-award__icon-glyph {
+  font-size: 2rem;
   line-height: 1;
 }
+.profile-award__icon-disc--lg .profile-award__icon-glyph {
+  font-size: 3rem;
+}
+.profile-award__icon-fallback {
+  width: 45%;
+  height: 45%;
+  color: var(--secondary-color);
+}
+.profile-award__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
 .profile-award__title {
-  display: block;
-  width: 100%;
-  text-align: center;
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.profile-award__level {
-  align-self: center;
-}
 .profile-award__desc {
-  color: var(--text-color);
-  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
-
-/* Award flip card (owner, 2026-12-29): front image/title, back the
-   grant reason / description. */
-.profile-award-flip {
-  perspective: 60rem;
-  height: 100%;
+.profile-award__desc img {
+  max-width: 100%;
+  height: auto;
 }
-.profile-award-flip.is-flippable {
-  cursor: pointer;
+.profile-award__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
 }
-.profile-award-flip:focus-visible {
-  outline: 2px solid var(--accent-color, currentColor);
-  outline-offset: 2px;
-}
-.profile-award-flip__inner {
-  position: relative;
-  height: 100%;
-  transform-style: preserve-3d;
-  transition: transform 0.6s ease;
-  will-change: transform;
-}
-.profile-award-flip.is-flipped .profile-award-flip__inner {
-  transform: rotateY(180deg);
-}
-.profile-award-flip__face {
-  height: 100%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.profile-award-flip__back {
-  position: absolute;
-  inset: 0;
-  transform: rotateY(180deg);
-  overflow: hidden;
-}
-.profile-award__back-body {
-  height: 100%;
-  max-height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  /* Vertically centred when it fits. The body is a ui-form flex
-     COLUMN, so centring is justify-content (main axis), not
-     align-content; `safe` keeps the top reachable when the text
-     overflows into the internal scroll. */
-  justify-content: center;
-  justify-content: safe center;
+.profile-award__level {
+  align-self: flex-start;
 }
 /* «За что: <значение>» inline in one tinted block (owner,
-   2026-12-29): label and value are one entity — as separate flex
-   children of the form body they were stretched apart by the parent
-   gap. Multiline HTML flows after the colon. */
+   2026-12-29): label and value are one entity; multiline HTML flows
+   after the colon. Lives in the details modal now. */
 .profile-award__reason {
   width: 100%;
-  background-color: color-mix(in srgb, var(--secondary-color) 24%, var(--card-bg));
+  background-color: color-mix(in srgb, var(--secondary-color) 18%, var(--card-bg));
   border-radius: var(--card-radius);
   padding: 0.75rem;
-  text-align: center;
 }
 .profile-award__reason-label {
   font-weight: 600;
@@ -387,21 +397,71 @@ img.achievements-badge__image {
 .profile-award__reason-value > p:first-child {
   display: inline;
 }
-/* Back face: tighter side padding so the text breathes. */
-.profile-award__back-body {
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
+/* Award details modal (owner, 2026-12-29). */
+.profile-award-details__head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
 }
-.profile-award__desc img {
+.profile-award-details__head-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.profile-award-details__title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.profile-award-details__desc {
+  color: var(--text-color);
+  overflow-wrap: anywhere;
+}
+.profile-award-details__desc img {
   max-width: 100%;
   height: auto;
 }
-/* No reduced-motion opt-out for the flip: the site policy (index.css)
-   keeps short functional micro-animations running under the OS
-   setting, and the flip is the card's core interaction (owner,
-   2026-12-29: it must flip with animation). */
+.profile-award-details__stats {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: 600;
+}
+.profile-award-details__holders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.profile-award-details__holder {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.profile-award-details__holder-avatar {
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.profile-award-details__holder-avatar--empty {
+  background-color: color-mix(in srgb, var(--secondary-color) 24%, var(--card-bg));
+}
+.profile-award-details__holder-nick {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.profile-award-details__holder-date {
+  margin-left: auto;
+  flex: none;
+}
 .economy-admin__award-preview-card {
-  max-width: 18rem;
+  max-width: 22rem;
 }
 
 /* Award form config block (owner, 2026-12-29): a tinted fill instead

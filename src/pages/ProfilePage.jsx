@@ -139,13 +139,19 @@ const ProfilePage = () => {
   // the address bar on your own profile — the dashboard never re-read it.
   const effectivePreviewTab = useMemo(() => {
     if (isDeletedProfile) return 'posts';
-    const candidate = requestedTab === 'overview' ? 'about' : requestedTab;
+    // Legacy values: overview was About, characters (masks) left the
+    // public profile entirely (owner, 2026-12-29) — both land on the
+    // dashboard, the menu's front door.
+    const candidate = (requestedTab === 'overview' || requestedTab === 'characters')
+      ? 'dashboard'
+      : requestedTab;
     if (candidate && PREVIEW_SUBTABS.includes(candidate)) return candidate;
+    // Award notifications link #profile-awards: land on the awards tab.
+    if (typeof window !== 'undefined' && window.location.hash === '#profile-awards') {
+      return 'awards';
+    }
     if (highlightLogId && settings?.enableReputation) return 'reputation';
-    // Default landing tab: About. (It used to be Characters whenever masks
-    // were enabled, which labelled character-led accounts but buried the
-    // bio — About is the profile's own front door now.)
-    if (!isLimitedProfile) return 'about';
+    if (!isLimitedProfile) return 'dashboard';
     return 'posts';
   }, [isDeletedProfile, requestedTab, highlightLogId, settings?.enableReputation, isLimitedProfile]);
 
@@ -159,7 +165,8 @@ const ProfilePage = () => {
 
   const postsActive = Boolean(
     targetUid
-    && ((!isEditMode || activeDashboardTab === 'preview') && effectivePreviewTab === 'posts')
+    && ((!isEditMode || activeDashboardTab === 'preview')
+      && (effectivePreviewTab === 'posts' || effectivePreviewTab === 'topics'))
   );
 
   const charactersState = useProfileCharacters({
@@ -171,6 +178,7 @@ const ProfilePage = () => {
   const postsState = useProfilePosts({
     uid: targetUid,
     active: postsActive,
+    kind: effectivePreviewTab === 'topics' ? 'topics' : 'posts',
     isDeletedProfile,
     canEditAnyAccount,
     canDeleteUsers,

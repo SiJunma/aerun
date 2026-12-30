@@ -278,6 +278,11 @@ export const fetchAwardDefs = () => sendApi('/api/aerun/economy/awards');
 export const fetchUserAwards = (userId) =>
   sendApi(`/api/aerun/users/${userId}/economy/awards`);
 
+// Public holders + stats for the profile award modal. A secret award
+// returns secret:true with no items/count/percent for non-staff.
+export const fetchAwardHoldersPublic = (awardDefId) =>
+  sendApi(`/api/aerun/economy/awards/${awardDefId}/holders`);
+
 export const grantPostAward = ({ postId, awardDefId, reason }) =>
   sendApi(`/api/aerun/posts/${postId}/economy/grant-award`, {
     method: 'POST',

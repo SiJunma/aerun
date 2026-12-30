@@ -818,6 +818,7 @@ func registerEconomyPhaseRoutes(group *router.RouterGroup[*core.RequestEvent]) {
 	// Phase 6: awards (definitions, grants, post-menu award, badge grid).
 	group.GET("/economy/awards", listAwardDefsPublicHandler).BindFunc(requireAdmitted)
 	group.GET("/users/{id}/economy/awards", userAwardsHandler).BindFunc(requireAdmitted)
+	group.GET("/economy/awards/{id}/holders", listAwardHoldersPublicHandler).BindFunc(requireAdmitted)
 	group.POST("/posts/{id}/economy/grant-award", postAwardGrantHandler).BindFunc(RequirePermission(auth.PermEconomyGrant)).BindFunc(enforceIdempotency)
 	group.GET("/admin/economy/awards", listAwardDefsAdminHandler).BindFunc(RequirePermission(auth.PermManageEconomy))
 	group.POST("/admin/economy/awards", createAwardDefHandler).BindFunc(RequirePermission(auth.PermManageEconomy)).BindFunc(enforceIdempotency)

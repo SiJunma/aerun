@@ -132,6 +132,9 @@ type userPostFilter struct {
 	account bool
 	// characterID restricts the read to posts written under that one mask.
 	characterID string
+	// topics restricts the read to opening posts (the profile menu's
+	// Темы tab, owner 2026-12-29).
+	topics bool
 	// game restricts the read to posts in topics flagged as game topics.
 	// The opening post counts: the filter lists messages written in game
 	// topics, it is not the game-post counter (which counts replies only).
@@ -152,6 +155,8 @@ func parseUserPostFilter(raw string) (userPostFilter, error) {
 		return userPostFilter{account: true}, nil
 	case raw == "game":
 		return userPostFilter{game: true}, nil
+	case raw == "topics":
+		return userPostFilter{topics: true}, nil
 	case strings.HasPrefix(raw, "char_"):
 		id := strings.TrimSpace(strings.TrimPrefix(raw, "char_"))
 		// isValidDerivedID is this package's record-id shape check (exactly 15
@@ -182,6 +187,17 @@ func parseUserPostFilter(raw string) (userPostFilter, error) {
 // count, so `total` never advertises hidden game posts either.
 func (f userPostFilter) expr() dbx.Expression {
 	switch {
+	case f.topics:
+		// Opening post = no earlier published post in the same topic,
+		// the same definition isTopicOpeningPost uses (created, then id
+		// as the tiebreak). The outer table is the posts collection
+		// itself, so its columns qualify by the collection name.
+		return dbx.NewExp("NOT EXISTS (SELECT 1 FROM " + postsCollectionName + " earlier" +
+			" WHERE earlier.topic_id = " + postsCollectionName + ".topic_id" +
+			" AND (earlier.is_draft = false OR earlier.is_draft IS NULL)" +
+			" AND (earlier.moderation_state = 'approved' OR earlier.moderation_state IS NULL OR earlier.moderation_state = '')" +
+			" AND (earlier.created < " + postsCollectionName + ".created" +
+			" OR (earlier.created = " + postsCollectionName + ".created AND earlier.id < " + postsCollectionName + ".id)))")
 	case f.game:
 		// Same spelling as the game counters (`is_game_topic = true`): a NULL
 		// (a topic predating the field) is not a game topic. Unlike the

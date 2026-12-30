@@ -29,6 +29,7 @@ const ProfilePostsTab = ({
   isDeletedProfile,
   canDeleteUsers,
   onDeleteAllPosts,
+  kind = 'posts',
 }) => {
   const { t, lang } = useI18n();
   const { categories, settings } = useAuth();
@@ -38,8 +39,9 @@ const ProfilePostsTab = ({
   return (
     <section className="ui-card profile-card">
       <header className="ui-card__header profile-card__header">
-        <h2 className="ui-card__title">{t('profile.tab_posts')}</h2>
+        <h2 className="ui-card__title">{t(kind === 'topics' ? 'profile.tab_topics' : 'profile.tab_posts')}</h2>
         <div className="ui-actions ui-actions--wide profile-posts-controls">
+          {kind !== 'topics' && (
           <CustomSelect
             id="profile-posts-filter"
             ariaLabel={t('profile.filter_all')}
@@ -63,6 +65,7 @@ const ProfilePostsTab = ({
                 : []),
             ]}
           />
+          )}
 
           {isDeletedProfile && canDeleteUsers && totalUserPosts > 0 && (
             <button
@@ -82,9 +85,11 @@ const ProfilePostsTab = ({
           <ForumEmptyState
             icon={MessageSquare}
             title={
-              postFilter === 'all'
-                ? t('profile.no_posts_user', 'Этот пользователь еще ничего не опубликовал.')
-                : t('profile.no_posts_filtered', 'Нет сообщений по этому фильтру.')
+              kind === 'topics'
+                ? t('profile.no_topics_user')
+                : postFilter === 'all'
+                  ? t('profile.no_posts_user', 'Этот пользователь еще ничего не опубликовал.')
+                  : t('profile.no_posts_filtered', 'Нет сообщений по этому фильтру.')
             }
           />
         </div>

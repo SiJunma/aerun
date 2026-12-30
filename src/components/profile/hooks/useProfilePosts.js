@@ -14,6 +14,9 @@ export const POSTS_PER_PAGE = 10;
 export const useProfilePosts = ({
   uid,
   active,
+  // 'posts' = all messages, 'topics' = opening posts only (the
+  // profile menu splits Сообщения / Темы, owner 2026-12-29).
+  kind = 'posts',
   isDeletedProfile,
   canEditAnyAccount,
   canDeleteUsers,
@@ -35,7 +38,7 @@ export const useProfilePosts = ({
     setTotalUserPosts(0);
     setCurrentPagePosts(1);
     setPostFilterState('all');
-  }, [uid]);
+  }, [uid, kind]);
 
   const setPostFilter = useCallback((nextFilter) => {
     setPostFilterState(nextFilter);
@@ -50,7 +53,7 @@ export const useProfilePosts = ({
     const fetchPosts = async () => {
       setLoadingUserPosts(true);
       try {
-        const result = await fetchUserPosts(uid, currentPagePosts, POSTS_PER_PAGE, postFilter);
+        const result = await fetchUserPosts(uid, currentPagePosts, POSTS_PER_PAGE, kind === 'topics' ? 'topics' : postFilter);
         if (isMounted) {
           setUserPosts(result.posts || []);
           setTotalUserPosts(result.total || 0);
@@ -66,7 +69,7 @@ export const useProfilePosts = ({
     return () => {
       isMounted = false;
     };
-  }, [uid, active, currentPagePosts, postFilter, isDeletedProfile, canEditAnyAccount, canDeleteUsers]);
+  }, [uid, active, kind, currentPagePosts, postFilter, isDeletedProfile, canEditAnyAccount, canDeleteUsers]);
 
   const applyPostReputationDelta = useCallback((postId, delta) => {
     setUserPosts((prev) =>

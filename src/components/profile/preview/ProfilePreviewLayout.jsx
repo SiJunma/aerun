@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { User, Users, Star, MessageSquare } from 'lucide-react';
+import {
+  LayoutDashboard, User, Award, Package, Medal, Star, MessageSquare, MessagesSquare,
+} from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import ForumBreadcrumbs from '../../common/ForumBreadcrumbs';
@@ -7,24 +9,27 @@ import ProfileSkeleton from '../ProfileSkeleton';
 import ProfileUserCard from './ProfileUserCard';
 import ProfileStatsCard from './ProfileStatsCard';
 import ProfileCustomFieldsCard from './ProfileCustomFieldsCard';
-import ProfileEquippedCard from './ProfileEquippedCard';
+import ProfileRecentActivityCard from './ProfileRecentActivityCard';
 import ProfileAwardsCard from './ProfileAwardsCard';
 import ProfileAchievementBadgesCard from './ProfileAchievementBadgesCard';
 import ProfileAboutTab from './tabs/ProfileAboutTab';
-import ProfileCharactersTab from './tabs/ProfileCharactersTab';
+import ProfileInventoryTab from './tabs/ProfileInventoryTab';
 import ProfileReputationTab from './tabs/ProfileReputationTab';
 import ProfilePostsTab from './tabs/ProfilePostsTab';
-
-const PREVIEW_TAB_KEYS = ['about', 'characters', 'reputation', 'posts'];
 
 /**
  * ProfilePreviewLayout — read-only public showcase of a user profile.
  * Can run standalone or embedded inside the Edit Dashboard's Preview tab.
  *
- * Layout (2026-12-10 redesign): a hero header card (banner + avatar +
- * identity + actions), a stats card, a full-width segmented tab bar, then
- * the active tab. The old left sidebar (user card with counters) is gone —
- * the header carries identity, ProfileStatsCard carries the counters.
+ * Layout (owner, 2026-12-29): hero header card full container width,
+ * then a two-column body — a sticky vertical menu card (~1/3 width,
+ * stretches with scroll) and the active tab's content on the right.
+ * On narrow screens the menu moves on top, like the edit side menu.
+ * Menu: Дашборд (stats + recent activity), О себе, gamification tabs
+ * (Награды / Инвентарь / Достижения, each gated by its own system
+ * toggle), Репутация, Сообщения, Темы. Masks are private now — they
+ * live only in the edit dashboard, never here. The menu is a plain
+ * list so future sections (wall etc.) slot in as one more entry.
  */
 const ProfilePreviewLayout = ({
   targetUid,
@@ -65,23 +70,35 @@ const ProfilePreviewLayout = ({
       || viewedProfile?.occupation
       || viewedProfile?.interests)
   );
-  const hasCharacters = !isLimitedProfile && settings?.enableCharacters !== false;
   const hasReputation = !isLimitedProfile && Boolean(settings?.enableReputation);
   const hasPreviewTabs = !isLimitedProfile || (isDeletedProfile && (canDeleteUsers || canEditAnyAccount));
 
   const visibleTabs = useMemo(() => {
     if (!hasPreviewTabs) return [];
     if (isDeletedProfile) return ['posts'];
-    const list = [];
+    const list = ['dashboard'];
     if (hasAbout) list.push('about');
-    if (hasCharacters) list.push('characters');
+    if (settings?.enableRewards) list.push('awards');
+    if (settings?.enableInventory) list.push('inventory');
+    if (settings?.enableAchievements) list.push('achievements');
     if (hasReputation) list.push('reputation');
-    list.push('posts');
+    list.push('posts', 'topics');
     return list;
-  }, [hasPreviewTabs, isDeletedProfile, hasAbout, hasCharacters, hasReputation]);
+  }, [hasPreviewTabs, isDeletedProfile, hasAbout, hasReputation,
+    settings?.enableRewards, settings?.enableInventory, settings?.enableAchievements]);
 
-  const [localTab, setLocalTab] = useState(highlightLogId ? 'reputation' : null);
+  // Embedded (edit dashboard Preview tab) inventory/achievements
+  // switch locally: writing ?tab=inventory would jump the dashboard
+  // to its own Inventory tab. Every other tab writes the URL as
+  // before (posts/topics fetching is URL-driven in ProfilePage). An
+  // external URL change (e.g. an "all posts" link) still wins.
+  // Local pick carries the requestedTab it was made under: when the
+  // URL tab changes externally, the pick no longer matches and the
+  // URL wins — no effect needed to clear it.
+  const [localPick, setLocalPick] = useState(null);
+  const localTab = localPick && localPick.under === requestedTab ? localPick.key : null;
   const [economyRefresh, setEconomyRefresh] = useState(0);
+
   const handleEconomyGranted = () => {
     profileData.refreshProfile?.();
     setEconomyRefresh((n) => n + 1);
@@ -90,30 +107,27 @@ const ProfilePreviewLayout = ({
   const activePreviewTab = useMemo(() => {
     if (visibleTabs.length === 0) return '';
     if (isDeletedProfile) return 'posts';
-    if (embedded && !onSelectPreviewTab) {
-      if (localTab && visibleTabs.includes(localTab)) return localTab;
-      if (requestedTab && PREVIEW_TAB_KEYS.includes(requestedTab) && visibleTabs.includes(requestedTab)) {
-        return requestedTab;
-      }
-    } else if (requestedTab && visibleTabs.includes(requestedTab)) {
-      return requestedTab;
-    }
+    if (localTab && visibleTabs.includes(localTab)) return localTab;
+    if (requestedTab && visibleTabs.includes(requestedTab)) return requestedTab;
     if (highlightLogId && visibleTabs.includes('reputation')) return 'reputation';
-    if (visibleTabs.includes('about')) return 'about';
-    if (visibleTabs.includes('characters')) return 'characters';
     return visibleTabs[0];
-  }, [visibleTabs, isDeletedProfile, embedded, localTab, requestedTab, highlightLogId, onSelectPreviewTab]);
+  }, [visibleTabs, isDeletedProfile, localTab, requestedTab, highlightLogId]);
 
   const handleSelectTab = (key) => {
-    if (embedded && !onSelectPreviewTab) setLocalTab(key);
-    if (onSelectPreviewTab) onSelectPreviewTab(key);
+    setLocalPick({ key, under: requestedTab });
+    const dashboardTwin = key === 'inventory' || key === 'achievements';
+    if (onSelectPreviewTab && (!embedded || !dashboardTwin)) onSelectPreviewTab(key);
   };
 
   const tabMeta = {
+    dashboard: { title: t('profile.tab_dashboard'), icon: LayoutDashboard },
     about: { title: t('profile.tab_about'), icon: User },
-    characters: { title: t('profile.tab_characters'), icon: Users },
+    awards: { title: t('economy.awards_title'), icon: Award },
+    inventory: { title: t('economy.inventory_title'), icon: Package },
+    achievements: { title: t('achievements.title'), icon: Medal },
     reputation: { title: t('profile.tab_reputation'), icon: Star },
     posts: { title: t('profile.tab_posts'), icon: MessageSquare },
+    topics: { title: t('profile.tab_topics'), icon: MessagesSquare },
   };
 
   return (
@@ -146,67 +160,66 @@ const ProfilePreviewLayout = ({
         />
 
         {hasPreviewTabs && (
-          <>
-            <ProfileStatsCard
-              viewedProfile={viewedProfile}
-              loading={loading}
-              isLimitedProfile={isLimitedProfile}
-              isOwn={isOwn}
-              isDeletedProfile={isDeletedProfile}
-              myVote={myVote}
-              onOpenVoteModal={reputationState.openVoteModal}
-            />
+          loading || !viewedProfile ? (
+            <ProfileSkeleton section="about" />
+          ) : (
+            <div className="profile-menu-layout">
+              <nav
+                className="ui-card profile-card profile-menu"
+                role="tablist"
+                aria-orientation="vertical"
+                aria-label={t('nav.profile')}
+              >
+                {visibleTabs.map((key) => {
+                  const meta = tabMeta[key];
+                  const Icon = meta.icon;
+                  const isActive = activePreviewTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`profile-menu__item ${isActive ? 'is-active' : ''}`}
+                      onClick={() => handleSelectTab(key)}
+                    >
+                      <Icon size={18} aria-hidden="true" />
+                      <span>{meta.title}</span>
+                    </button>
+                  );
+                })}
+              </nav>
 
-            {/* Custom fields sit under the stats on every tab: a visible
-                value must stay visible without hunting through tabs
-                (brief amendment to CONCEPT §5). The card renders nothing
-                when the server sent no visible filled fields. */}
-            <ProfileCustomFieldsCard viewedProfile={viewedProfile} />
-
-            {/* Equipped inventory (§7): the profile always shows the
-                equipped set; the show-in-posts opt-in gates post cards
-                only. Renders nothing when nothing is worn. */}
-            <ProfileEquippedCard viewedProfile={viewedProfile} />
-
-            {/* Awards badge grid (§9): secret awards are filtered
-                server-side; renders nothing until awards exist. */}
-            <ProfileAwardsCard viewedProfile={viewedProfile} refreshKey={economyRefresh} />
-
-            {/* Achievement badges: earned only, no progress; secret
-                ones appear only once earned. Renders nothing while
-                achievements are off or none are earned. */}
-            <ProfileAchievementBadgesCard viewedProfile={viewedProfile} refreshKey={economyRefresh} />
-
-            {loading || !viewedProfile ? (
-              <ProfileSkeleton section="about" />
-            ) : (
-              <>
-                <nav className="profile-segments" role="tablist" aria-label={t('nav.profile')}>
-                  {visibleTabs.map((key) => {
-                    const meta = tabMeta[key];
-                    const Icon = meta.icon;
-                    const isActive = activePreviewTab === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        className={`profile-segments__tab ${isActive ? 'is-active' : ''}`}
-                        onClick={() => handleSelectTab(key)}
-                      >
-                        <Icon size={16} aria-hidden="true" />
-                        <span>{meta.title}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-
-                {activePreviewTab === 'about' && hasAbout && (
-                  <ProfileAboutTab uid={targetUid} viewedProfile={viewedProfile} />
+              <div className="ui-stack ui-stack--cards profile-menu-content">
+                {activePreviewTab === 'dashboard' && (
+                  <>
+                    <ProfileStatsCard
+                      viewedProfile={viewedProfile}
+                      loading={loading}
+                      isLimitedProfile={isLimitedProfile}
+                      isOwn={isOwn}
+                      isDeletedProfile={isDeletedProfile}
+                      myVote={myVote}
+                      onOpenVoteModal={reputationState.openVoteModal}
+                    />
+                    {/* Custom fields on the dashboard: a visible value
+                        must stay visible without hunting through tabs.
+                        Renders nothing with no visible filled fields. */}
+                    <ProfileCustomFieldsCard viewedProfile={viewedProfile} />
+                    <ProfileRecentActivityCard uid={targetUid} />
+                  </>
                 )}
-                {activePreviewTab === 'characters' && hasCharacters && (
-                  <ProfileCharactersTab characters={characters} isOwn={isOwn} />
+                {activePreviewTab === 'about' && hasAbout && (
+                  <ProfileAboutTab viewedProfile={viewedProfile} />
+                )}
+                {activePreviewTab === 'awards' && (
+                  <ProfileAwardsCard viewedProfile={viewedProfile} refreshKey={economyRefresh} showEmpty />
+                )}
+                {activePreviewTab === 'inventory' && (
+                  <ProfileInventoryTab viewedProfile={viewedProfile} refreshKey={economyRefresh} />
+                )}
+                {activePreviewTab === 'achievements' && (
+                  <ProfileAchievementBadgesCard viewedProfile={viewedProfile} refreshKey={economyRefresh} showEmpty />
                 )}
                 {activePreviewTab === 'reputation' && hasReputation && (
                   <ProfileReputationTab
@@ -229,7 +242,7 @@ const ProfilePreviewLayout = ({
                     onDeleteRepLog={reputationState.handleDeleteRepLog}
                   />
                 )}
-                {activePreviewTab === 'posts' && (
+                {(activePreviewTab === 'posts' || activePreviewTab === 'topics') && (
                   <ProfilePostsTab
                     characters={characters}
                     authorName={viewedProfile?.nickname || ''}
@@ -244,11 +257,12 @@ const ProfilePreviewLayout = ({
                     isDeletedProfile={isDeletedProfile}
                     canDeleteUsers={canDeleteUsers}
                     onDeleteAllPosts={postsState.handleDeleteAllPosts}
+                    kind={activePreviewTab}
                   />
                 )}
-              </>
-            )}
-          </>
+              </div>
+            </div>
+          )
         )}
       </div>
     </div>
