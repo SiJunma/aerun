@@ -292,10 +292,10 @@ export const createAwardDef = (form) =>
 export const updateAwardDef = ({ id, ...form }) =>
   sendApi(`/api/aerun/admin/economy/awards/${id}`, { method: 'PATCH', ...withKey(form) });
 
-export const adminGrantAward = ({ userId, awardDefId, reason }) =>
+export const adminGrantAward = ({ userId, awardDefId, reason, level = 0 }) =>
   sendApi('/api/aerun/admin/economy/awards/grant', {
     method: 'POST',
-    ...withKey({ user_id: userId, award_def_id: awardDefId, reason }),
+    ...withKey({ user_id: userId, award_def_id: awardDefId, reason, level }),
   });
 
 export const adminRevokeAward = ({ userId, awardDefId, reason }) =>

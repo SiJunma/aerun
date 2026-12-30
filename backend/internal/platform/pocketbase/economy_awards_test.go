@@ -1,6 +1,7 @@
 package pocketbase
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -254,6 +255,42 @@ func TestAwardLevelsRoundTrip(t *testing.T) {
 		t.Fatalf("levels must be sorted, body %s", body)
 	}
 
+	// The create response renders the in-memory row; the edit form reads
+	// the admin LIST from the database, so levels must survive that
+	// re-read too (owner, 2026-12-29: level vanished on edit).
+	list := func() string {
+		res := requestJSON(t, server, http.MethodGet, "/api/aerun/admin/economy/awards", "", authHeaders(root))
+		defer res.Body.Close()
+		return readBody(t, res)
+	}
+	if listed := list(); !strings.Contains(listed, "Senior Debugger") || !strings.Contains(listed, "/files/l2.png") {
+		t.Fatalf("admin list must carry stored levels, body %s", listed)
+	}
+
+	// Update path (the edit save) must keep levels as well.
+	var created struct {
+		AwardDef struct {
+			ID string `json:"id"`
+		} `json:"award_def"`
+	}
+	if err := json.Unmarshal([]byte(body), &created); err != nil || created.AwardDef.ID == "" {
+		t.Fatalf("create response id: err=%v body=%s", err, body)
+	}
+	res := requestJSON(t, server, http.MethodPatch, "/api/aerun/admin/economy/awards/"+created.AwardDef.ID,
+		`{"title":{"en":"Debugger","ru":"Дебагер"},"leveled":true,"enabled":false,"levels":[`+
+			`{"level":1,"title":{"en":"Debugger","ru":"Дебагер"}},`+
+			`{"level":2,"title":{"en":"Senior Debugger","ru":"Старший дебагер"},"image_url":"/files/l2.png"},`+
+			`{"level":3,"title":{"en":"Chief Debugger","ru":"Главный дебагер"}}]}`,
+		withIdem(root, "award-levels-update"))
+	updateBody := readBody(t, res)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("update leveled award = %d, body %s", res.StatusCode, updateBody)
+	}
+	if listed := list(); !strings.Contains(listed, "Chief Debugger") {
+		t.Fatalf("admin list after update must carry levels, body %s", listed)
+	}
+
 	code, body = create("award-levels-dup", `{"title":{"en":"Dup","ru":"Дубль"},"leveled":true,"enabled":true,"levels":[`+
 		`{"level":1,"title":{"en":"A","ru":"А"}},{"level":1,"title":{"en":"B","ru":"Б"}}]}`)
 	if code == http.StatusCreated || code == http.StatusOK {
@@ -267,5 +304,60 @@ func TestAwardLevelsRoundTrip(t *testing.T) {
 	}
 	if strings.Contains(body, "Ghost") {
 		t.Fatalf("regular award must store no levels, body %s", body)
+	}
+}
+
+// Manual grant to a chosen rung (owner, 2026-12-29): the member ends at
+// exactly that level, undefined rungs are refused.
+func TestAwardGrantAtLevel(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	root := tokens["root"]
+
+	res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards",
+		`{"title":{"en":"Debugger","ru":"Дебагер"},"leveled":true,"enabled":true,"levels":[`+
+			`{"level":1,"title":{"en":"Debugger","ru":"Дебагер"}},`+
+			`{"level":2,"title":{"en":"Senior Debugger","ru":"Старший дебагер"}}]}`,
+		withIdem(root, "award-grant-level-def"))
+	body := readBody(t, res)
+	res.Body.Close()
+	var created struct {
+		AwardDef struct {
+			ID string `json:"id"`
+		} `json:"award_def"`
+	}
+	if err := json.Unmarshal([]byte(body), &created); err != nil || created.AwardDef.ID == "" {
+		t.Fatalf("create def: err=%v body=%s", err, body)
+	}
+	defID := created.AwardDef.ID
+
+	grantAt := func(key string, level int) int {
+		res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
+			`{"user_id":"`+fixPlayerID+`","award_def_id":"`+defID+`","reason":"manual","level":`+
+				map[int]string{1: "1", 2: "2", 3: "3"}[level]+`}`, withIdem(root, key))
+		code := res.StatusCode
+		res.Body.Close()
+		return code
+	}
+	if grantAt("award-grant-l2", 2) != http.StatusOK {
+		t.Fatal("grant at level 2 must succeed")
+	}
+	rows := activeAwards(t, app, fixPlayerID, defID)
+	if len(rows) != 1 || rows[0].GetInt("level") != 2 {
+		t.Fatalf("after grant at 2: rows=%d level=%v, want 1 row at level 2", len(rows), rows)
+	}
+	if grantAt("award-grant-l1", 1) != http.StatusOK {
+		t.Fatal("grant at level 1 must succeed")
+	}
+	rows = activeAwards(t, app, fixPlayerID, defID)
+	if len(rows) != 1 || rows[0].GetInt("level") != 1 {
+		t.Fatalf("grant sets exactly the chosen level, want level 1")
+	}
+	if grantAt("award-grant-l3", 3) == http.StatusOK {
+		t.Fatal("undefined rung 3 must be refused")
 	}
 }

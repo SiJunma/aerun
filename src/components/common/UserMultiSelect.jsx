@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TooltipTrigger } from './Tooltip';
 import { X } from 'lucide-react';
 import { sendApi } from '../../api/pocketbase';
@@ -18,6 +18,7 @@ export default function UserMultiSelect({
   inputId = 'user-multi-select-input',
   disabled = false,
   searchUsers,
+  minLength = 2,
   t,
 }) {
   const { resolvedDesign } = useDesign() || {};
@@ -28,25 +29,39 @@ export default function UserMultiSelect({
   const selectedIds = new Set(selectedUsers.map((u) => u.id));
   const lockedSet = new Set(lockedUserIds);
 
-  const handleSearchChange = async (value) => {
-    setQuery(value);
-    const trimmed = value.trim();
-    if (trimmed.length < 2) {
+  // Debounced, sequence-guarded search: a slow earlier response must
+  // never overwrite a newer query's results (that read as the dropdown
+  // flashing open and vanishing), and previous results stay visible
+  // while the next read is in flight instead of blinking out.
+  const searchSeq = useRef(0);
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < minLength) {
+      searchSeq.current += 1;
       setResults([]);
-      return;
-    }
-    setSearching(true);
-    try {
-      const items = searchUsers
-        ? await searchUsers(trimmed)
-        : (await sendApi(`/api/aerun/users/search?q=${encodeURIComponent(trimmed)}`))?.items || [];
-      setResults(Array.isArray(items) ? items : []);
-    } catch {
-      setResults([]);
-    } finally {
       setSearching(false);
+      return undefined;
     }
-  };
+    const seq = ++searchSeq.current;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const items = searchUsers
+          ? await searchUsers(trimmed)
+          : (await sendApi(`/api/aerun/users/search?q=${encodeURIComponent(trimmed)}`))?.items || [];
+        if (searchSeq.current !== seq) return;
+        setResults(Array.isArray(items) ? items : []);
+      } catch {
+        if (searchSeq.current === seq) setResults([]);
+      } finally {
+        if (searchSeq.current === seq) setSearching(false);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, minLength]);
+
+  const handleSearchChange = (value) => setQuery(value);
 
   const handleAddUser = (u) => {
     if (!u?.id || selectedIds.has(u.id)) return;

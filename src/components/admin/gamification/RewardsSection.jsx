@@ -35,6 +35,31 @@ import {
  * with the toggle OFF so the system can be configured before
  * enabling, and rewards work fully without the economy.
  */
+
+// Award form drafts (owner, 2026-12-29): an unsaved create/edit form is
+// kept in localStorage per award ('new' for create) so leaving the tab
+// or reloading pre-fills everything — fields, levels, toggles, uploaded
+// image URLs (file inputs themselves cannot persist). Cleared on save
+// and on explicit Cancel; Back keeps the draft.
+const awardDraftKey = (form) => `aerun.awardDraft.${form?.id || 'new'}`;
+const readAwardDraft = (id) => {
+  try {
+    const raw = localStorage.getItem(awardDraftKey({ id }));
+    const draft = raw ? JSON.parse(raw) : null;
+    return draft && typeof draft === 'object' ? draft : null;
+  } catch {
+    return null;
+  }
+};
+const clearAwardDraft = (form) => {
+  try { localStorage.removeItem(awardDraftKey(form)); } catch { /* private mode */ }
+};
+const openAwardForm = (base) => {
+  const draft = readAwardDraft(base?.id);
+  // A draft restores only over its OWN award (or the create form).
+  return draft && (draft.id || '') === (base?.id || '') ? { ...base, ...draft } : base;
+};
+
 const RewardsSection = ({ subTab = 'awards' }) => {
   const { t, lang } = useI18n();
   const { showToast } = useToast();
@@ -53,6 +78,13 @@ const RewardsSection = ({ subTab = 'awards' }) => {
   const [awardGrant, setAwardGrant] = useState(null); // { def, users: [], reason: '' }
   const [awardImageUploading, setAwardImageUploading] = useState(false);
   const [awardToggleBusy, setAwardToggleBusy] = useState(null);
+
+  useEffect(() => {
+    if (!awardForm) return;
+    try {
+      localStorage.setItem(awardDraftKey(awardForm), JSON.stringify(awardForm));
+    } catch { /* private mode / quota: draft is best-effort */ }
+  }, [awardForm]);
 
   const loadItemDefs = useCallback(async () => {
     try {
@@ -158,6 +190,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
         await createAwardDef(payload);
       }
       showToast(t('admin.economy_settings.toast_saved'), 'success');
+      clearAwardDraft(awardForm);
       setAwardForm(null);
       loadAwardDefs();
     } catch (err) {
@@ -173,7 +206,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
       if (revoke) {
         await adminRevokeAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim() });
       } else {
-        await adminGrantAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim() });
+        await adminGrantAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim(), level: g.level || 0 });
       }
       showToast(t('economy.grant_success'), 'success');
       setAwardGrant(null);
@@ -451,9 +484,27 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                     placeholder={t('economy.inventory_gift_to')}
                     inputId="award-grant-user"
                     searchUsers={searchGrantUsers}
+                    minLength={1}
                     t={t}
                   />
                 </div>
+                {g.def.leveled && (g.def.levels || []).length > 0 && (
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="award-grant-level">{t('admin.economy_settings.award_grant_level')}</label>
+                    <CustomSelect
+                      id="award-grant-level"
+                      value={String(g.level || (g.def.levels[0]?.level ?? 1))}
+                      onChange={(next) => setAwardGrant({ ...g, level: Number(next) || 1 })}
+                      ariaLabel={t('admin.economy_settings.award_grant_level')}
+                      options={[...g.def.levels]
+                        .sort((a, b) => (a.level || 0) - (b.level || 0))
+                        .map((lv) => ({
+                          value: String(lv.level),
+                          label: localized(lv.title) || t('admin.achievements.level_number', { level: lv.level }),
+                        }))}
+                    />
+                  </div>
+                )}
                 <div className="ui-form__group">
                   <label className="ui-form__label" htmlFor="award-grant-reason">{t('economy.grant_reason')}</label>
                   <input id="award-grant-reason" className="ui-form__control" value={g.reason} onChange={(e) => setAwardGrant({ ...g, reason: e.target.value })} />
@@ -559,7 +610,26 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                 </div>
                 {flag('award-secret', 'secret', 'economy.awards_secret')}
                 {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
-                {flag('award-leveled', 'leveled', 'admin.economy_settings.award_leveled', 'admin.economy_settings.award_leveled_hint')}
+                <div className="ui-form__group">
+                  <label className="ui-switch" htmlFor="award-leveled">
+                    <input
+                      type="checkbox"
+                      id="award-leveled"
+                      className="ui-switch__input"
+                      checked={Boolean(f.leveled)}
+                      onChange={(e) => setAwardForm({
+                        ...f,
+                        leveled: e.target.checked,
+                        // Turning leveled on with no rungs yet seeds the
+                        // first one — an empty editor read as "the level
+                        // did not save" (owner, 2026-12-29).
+                        levels: e.target.checked && !(f.levels || []).length ? [{}] : f.levels,
+                      })}
+                    />
+                    {t('admin.economy_settings.award_leveled')}
+                  </label>
+                  <p className="ui-form__hint">{t('admin.economy_settings.award_leveled_hint')}</p>
+                </div>
                 {f.leveled && (
                   <>
                     <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.award_levels_title')}</h4>
@@ -649,7 +719,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                 )}
                 <div className="ui-actions">
                   <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'common.create')}</button>
-                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setAwardForm(null)}>{t('common.cancel')}</button>
+                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => { clearAwardDraft(f); setAwardForm(null); }}>{t('common.cancel')}</button>
                 </div>
               </form>
             </div>
@@ -665,7 +735,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
           <button
             type="button"
             className="ui-btn ui-btn--primary"
-            onClick={() => setAwardForm({ enabled: false })}
+            onClick={() => setAwardForm(openAwardForm({ enabled: false }))}
           >
             <Plus size={16} aria-hidden="true" /> {t('admin.economy_settings.awards_admin_create')}
           </button>
@@ -675,15 +745,15 @@ const RewardsSection = ({ subTab = 'awards' }) => {
             {awardDefs.length === 0 ? (
               <p className="ui-muted">{t('economy.awards_empty')}</p>
             ) : (
-              <ul className="ui-stack economy-admin__list">
+              <ul className="economy-admin__award-grid">
                 {awardDefs.map((d) => (
                   <li key={d.id} data-award-def-row="" className="ui-card economy-admin__award-card">
                     <div className="ui-card__body ui-form">
+                      {d.image_url && (
+                        <img className="economy-admin__award-image" src={resolveAvatarUrl(d.image_url)} alt="" />
+                      )}
                       <div className="ui-actions economy-admin__row">
                         <span className="economy-admin__award-name">
-                          {d.image_url
-                            ? <img className="economy-admin__award-thumb" src={resolveAvatarUrl(d.image_url)} alt="" />
-                            : (d.icon ? `${d.icon} ` : '')}
                           {localized(d.title) || d.id}
                         </span>
                         <label className="ui-switch" htmlFor={`award-enabled-${d.id}`}>
@@ -709,7 +779,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                         <button
                           type="button"
                           className="ui-btn ui-btn--primary ui-btn--sm"
-                          onClick={() => setAwardGrant({ def: d, users: [], reason: '' })}
+                          onClick={() => setAwardGrant({ def: d, users: [], reason: '', level: (d.levels || [])[0]?.level || 1 })}
                         >
                           {t('economy.awards_grant_btn')}
                         </button>
@@ -717,7 +787,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                           type="button"
                           className="ui-btn ui-btn--secondary ui-btn--sm"
                           onClick={() =>
-                            setAwardForm({
+                            setAwardForm(openAwardForm({
                               id: d.id,
                               titleEn: d.title?.en || '',
                               titleRu: d.title?.ru || '',
@@ -734,7 +804,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                               grantMode: d.grant_mode || 'both',
                               enabled: Boolean(d.enabled),
                               sortOrder: d.sort_order ?? 0,
-                              levels: [...(d.levels || [])]
+                              levels: (d.leveled && !(d.levels || []).length ? [{}] : [...(d.levels || [])]
                                 .sort((a, b) => (a.level || 0) - (b.level || 0))
                                 .map((lv) => ({
                                   titleEn: lv.title?.en || '',
@@ -743,8 +813,8 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                                   descRu: lv.description?.ru || '',
                                   icon: lv.icon || '',
                                   imageUrl: lv.image_url || '',
-                                })),
-                            })
+                                }))),
+                            }))
                           }
                         >
                           {t('common.edit')}

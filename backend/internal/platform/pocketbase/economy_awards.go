@@ -148,12 +148,39 @@ func grantAward(txApp core.App, userID, awardDefID, source, sourceID, reason str
 }
 
 func grantAwardToUser(txApp core.App, userID, awardDefID, source, sourceID, reason string) (string, error) {
+	return grantAwardToUserAtLevel(txApp, userID, awardDefID, source, sourceID, reason, 0)
+}
+
+// grantAwardToUserAtLevel is grantAwardToUser with an explicit target
+// level for the manual admin grant (owner, 2026-12-29): level 0 keeps
+// the automatic behaviour (+1 on repeat, 1 on first grant); a chosen
+// level means the member ENDS at exactly that level — set, not bumped,
+// so staff can also correct an over-grant. When the definition carries
+// presentation rungs, the chosen level must be one of them.
+func grantAwardToUserAtLevel(txApp core.App, userID, awardDefID, source, sourceID, reason string, level int) (string, error) {
 	def, err := txApp.FindRecordById(economyAwardDefsCollection, awardDefID)
 	if err != nil || def == nil {
 		return "", validationError("unknown award definition")
 	}
 	if !def.GetBool("enabled") {
 		return "", validationError("award definition is disabled")
+	}
+	if level < 0 {
+		return "", validationError("level must be at least 1")
+	}
+	if level > 0 {
+		if rungs := decodeAwardLevels(def.Get("levels")); len(rungs) > 0 {
+			found := false
+			for _, rung := range rungs {
+				if rung.Level == level {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return "", validationError("level is not defined for this award")
+			}
+		}
 	}
 	var existing []*core.Record
 	if err := txApp.RecordQuery(economyAwardsCollection).
@@ -162,11 +189,15 @@ func grantAwardToUser(txApp core.App, userID, awardDefID, source, sourceID, reas
 		return "", err
 	}
 	if len(existing) > 0 {
-		if !def.GetBool("repeatable") && !def.GetBool("leveled") {
+		if !def.GetBool("repeatable") && !def.GetBool("leveled") && level == 0 {
 			return "", nil
 		}
 		latest := existing[len(existing)-1]
-		latest.Set("level", latest.GetInt("level")+1)
+		if level > 0 {
+			latest.Set("level", level)
+		} else {
+			latest.Set("level", latest.GetInt("level")+1)
+		}
 		return latest.Id, txApp.Save(latest)
 	}
 	col, err := txApp.FindCollectionByNameOrId(economyAwardsCollection)
@@ -179,7 +210,11 @@ func grantAwardToUser(txApp core.App, userID, awardDefID, source, sourceID, reas
 	row.Set("source", source)
 	row.Set("source_id", sourceID)
 	row.Set("reason", strings.TrimSpace(reason))
-	row.Set("level", 1)
+	if level > 0 {
+		row.Set("level", level)
+	} else {
+		row.Set("level", 1)
+	}
 	if err := txApp.Save(row); err != nil {
 		return "", internalError("failed to grant award", err)
 	}
@@ -321,6 +356,8 @@ type awardGrantForm struct {
 	UserID     string `json:"user_id"`
 	AwardDefID string `json:"award_def_id"`
 	Reason     string `json:"reason"`
+	// Level is the manual-grant target rung (0 = automatic +1/1).
+	Level int `json:"level"`
 }
 
 // postAwardGrantHandler serves POST /api/aerun/posts/{id}/economy/grant-award
@@ -406,7 +443,7 @@ func adminGrantAwardHandler(e *core.RequestEvent) error {
 		if err != nil || target == nil || isUserDeleted(target) {
 			return 0, nil, notFoundError("user not found")
 		}
-		if err := grantAward(txApp, target.Id, strings.TrimSpace(form.AwardDefID), economyAwardSourceAdmin, e.Auth.Id, reason); err != nil {
+		if _, err := grantAwardToUserAtLevel(txApp, target.Id, strings.TrimSpace(form.AwardDefID), economyAwardSourceAdmin, e.Auth.Id, reason, form.Level); err != nil {
 			return 0, nil, err
 		}
 		_ = recordAuditLog(txApp, "economy_award_granted", e.Auth.Id, map[string]any{

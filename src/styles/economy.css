@@ -240,9 +240,17 @@ img.achievements-badge__image {
   gap: 0.5rem;
   overflow-wrap: anywhere;
 }
-.economy-admin__award-thumb {
-  width: 2rem;
-  height: 2rem;
+.economy-admin__award-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.economy-admin__award-image {
+  width: 100%;
+  height: 10rem;
   object-fit: contain;
 }
 .economy-admin__award-preview {
