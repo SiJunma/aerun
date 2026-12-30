@@ -646,10 +646,10 @@ const RewardsSection = () => {
                           : d.repeatable && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_repeatable')}</span>}
                         {!d.enabled && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('admin.economy_settings.state_disabled')}</span>}
                       </div>
-                      <div className="ui-actions">
+                      <div className="ui-actions economy-admin__award-actions">
                         <button
                           type="button"
-                          className="ui-btn ui-btn--primary ui-btn--sm"
+                          className="ui-btn ui-btn--primary"
                           onClick={() => setAwardGrant({ def: d, users: [], reason: '', level: 1 })}
                         >
                           {t('economy.awards_grant_btn')}
@@ -677,7 +677,7 @@ const RewardsSection = () => {
                         <TooltipTrigger content={t('common.delete')}>
                           <button
                             type="button"
-                            className="ui-btn ui-btn--ghost ui-btn--icon"
+                            className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--danger economy-admin__award-delete"
                             aria-label={t('common.delete')}
                             onClick={() => setDeleteDef(d)}
                           >

@@ -68,7 +68,7 @@ const AwardFlipCard = ({
               </div>
             )}
             {descriptionHtml?.trim() && (
-              <HtmlContent className="ui-muted profile-award__desc" html={descriptionHtml} />
+              <HtmlContent className="profile-award__desc" html={descriptionHtml} />
             )}
           </div>
         </div>

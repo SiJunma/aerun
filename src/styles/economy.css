@@ -259,6 +259,17 @@ img.achievements-badge__image {
   border: none;
   box-shadow: none;
 }
+/* Award card actions (owner, 2026-12-29): all buttons exactly one
+   height — stretch to the row; delete separated to the right and
+   danger-coloured. */
+.economy-admin__award-actions {
+  align-items: stretch;
+}
+.economy-admin__award-delete {
+  margin-left: auto;
+  color: var(--btn-danger, #dc3545);
+  border-color: color-mix(in srgb, var(--btn-danger, #dc3545) 55%, var(--border-color));
+}
 .economy-admin__award-image {
   width: 100%;
   height: 10rem;
@@ -305,6 +316,7 @@ img.achievements-badge__image {
   align-self: center;
 }
 .profile-award__desc {
+  color: var(--text-color);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -348,9 +360,12 @@ img.achievements-badge__image {
   max-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  /* Vertically centred when it fits; `safe` keeps the top reachable
-     when the text overflows into the internal scroll. */
-  align-content: safe center;
+  /* Vertically centred when it fits. The body is a ui-form flex
+     COLUMN, so centring is justify-content (main axis), not
+     align-content; `safe` keeps the top reachable when the text
+     overflows into the internal scroll. */
+  justify-content: center;
+  justify-content: safe center;
 }
 /* «За что: <значение>» inline in one tinted block (owner,
    2026-12-29): label and value are one entity — as separate flex

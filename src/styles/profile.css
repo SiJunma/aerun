@@ -363,6 +363,14 @@
   margin-bottom: -4px;
 }
 
+/* Overlay pencils on banner/avatar sit on a photo: filled surface so
+   the glyph reads on any image (owner, 2026-12-29). */
+.profile-header-card__edit-btn--banner,
+.profile-header-card__edit-btn--avatar {
+  background-color: var(--card-bg);
+  color: var(--text-color);
+}
+
 .profile-header-card__edit-btn--banner {
   position: absolute;
   right: 0.85rem;
