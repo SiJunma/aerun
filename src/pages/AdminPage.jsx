@@ -3643,7 +3643,13 @@ const AdminPage = () => {
       >
         <form className="ui-form">
           <div className="admin-form-grid">
-            <div className="admin-form-grid__wide">
+            {/* Mask limit only matters for a role that may create its own
+                masks (owner, 2026-12-30): Guest/Spectator have no
+                create_self_mask, so the field is hidden for them and the
+                name takes the full row. Live off roleForm.permissions —
+                ticking the permission below reveals it. The stored value
+                is untouched either way. */}
+            <div className={roleForm.permissions.includes(PERMISSIONS.CREATE_SELF_MASK) ? 'admin-form-grid__wide' : 'admin-form-grid__full'}>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="role-name-input">{t('admin.roles.modal_name')}</label>
                 <input
@@ -3662,6 +3668,7 @@ const AdminPage = () => {
                 )}
               </div>
             </div>
+            {roleForm.permissions.includes(PERMISSIONS.CREATE_SELF_MASK) && (
             <div className="admin-form-grid__narrow">
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="role-mask-limit-input">
@@ -3693,6 +3700,7 @@ const AdminPage = () => {
                 />
               </div>
             </div>
+            )}
             {!editingRole && (
               <div className="admin-form-grid__narrow">
                 <div className="ui-form__group">

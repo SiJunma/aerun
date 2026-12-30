@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Bell, CalendarClock, CalendarX, CheckCheck, Clock, Gift, Medal, Package, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, Wallet, X } from 'lucide-react';
+import { Award, Bell, CalendarClock, CalendarX, CheckCheck, CheckCircle2, Clock, DatabaseBackup, Gift, Medal, Package, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, Wallet, X, XCircle } from 'lucide-react';
 import { scheduledReasonKey } from '../../utils/scheduled';
 import { TooltipTrigger } from '../common/Tooltip';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
@@ -78,6 +78,18 @@ const TYPE_META = {
   economy_gift: {
     icon: <Gift size={18} />,
     labelKey: 'notifications.types.economy_gift'
+  },
+  post_approved: {
+    icon: <CheckCircle2 size={18} />,
+    labelKey: 'notifications.types.post_approved'
+  },
+  post_rejected: {
+    icon: <XCircle size={18} />,
+    labelKey: 'notifications.types.post_rejected'
+  },
+  backup_failed: {
+    icon: <DatabaseBackup size={18} />,
+    labelKey: 'notifications.types.backup_failed'
   }
 };
 
@@ -134,6 +146,11 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
     if (n.type === 'economy_award') return { to: `/profile/${currentUserId}?tab=awards`, label: t('notifications.view_awards') };
     if (n.type === 'achievement_unlocked') return { to: `/profile/${currentUserId}?tab=achievements`, label: t('notifications.view_awards') };
     if (n.type === 'economy_item_gift' || n.type === 'economy_grant' || n.type === 'economy_gift') return { to: `/profile/${currentUserId}`, label: t('notifications.view_profile') };
+    // Premoderation verdicts and backup failures used to have NO action
+    // link at all (owner, 2026-12-30) — only the mark-read button.
+    if (n.type === 'post_approved' || n.type === 'post_rejected') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
+    if (n.type === 'backup_failed') return { to: '/admin?tab=backups', label: t('notifications.view_backups') };
+    if (n.type === 'dm' && payload.sender_uid) return { to: `/messages/${payload.sender_uid}`, label: t('notifications.view_messages') };
     return null;
   })();
 
@@ -155,7 +172,7 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
   ).trim();
   const isGroupedReaction = n.type === 'post_reaction'
     && Array.isArray(payload?.reactions) && payload.reactions.length > 1;
-  const sender = n.sender && senderName && !n.type.startsWith('economy_') && n.type !== 'achievement_unlocked' && n.type !== 'new_registration' && n.type !== 'scheduled_post_published' && n.type !== 'scheduled_post_failed' && !isGroupedReaction
+  const sender = n.sender && senderName && !n.type.startsWith('economy_') && n.type !== 'achievement_unlocked' && n.type !== 'new_registration' && n.type !== 'scheduled_post_published' && n.type !== 'scheduled_post_failed' && n.type !== 'backup_failed' && !isGroupedReaction
     ? n.sender
     : null;
 
@@ -332,6 +349,11 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
                   ) : n.type === 'post_reaction' ? (
                     <>
                       <span className="notification-item__action">{t('notifications.reacted_head')}</span>
+                      {payload?.topic_title ? topicTail(payload.post_id) : null}
+                    </>
+                  ) : (n.type === 'post_approved' || n.type === 'post_rejected') ? (
+                    <>
+                      <span className="notification-item__action">{t(meta.labelKey)}</span>
                       {payload?.topic_title ? topicTail(payload.post_id) : null}
                     </>
                   ) : ['economy_award', 'achievement_unlocked', 'economy_item_gift', 'economy_grant', 'economy_gift'].includes(n.type) ? (

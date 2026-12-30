@@ -24,6 +24,9 @@ import {
   useSystemToggle,
 } from './shared';
 import AdminListHead from '../AdminListHead';
+import { uploadAsset } from '../../../api/assets';
+import { resolveAvatarUrl } from '../../../utils/identity';
+import CurrencyAmount from '../../common/CurrencyAmount';
 
 /**
  * EconomySection — the Economy section of the Gamification group:
@@ -35,7 +38,7 @@ import AdminListHead from '../AdminListHead';
  * no view-only journal permission any more.
  */
 const EconomySection = ({ subTab = 'currency' }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { showToast } = useToast();
   const { hasPermission, PERMISSIONS } = useAuth();
   const canManage = hasPermission(PERMISSIONS.MANAGE_ECONOMY);
@@ -60,6 +63,20 @@ const EconomySection = ({ subTab = 'currency' }) => {
   // Ledger reversal asks its reason in a forum modal, never a native prompt.
   const [reverseTarget, setReverseTarget] = useState(null); // { row, reason }
   const [reverseBusy, setReverseBusy] = useState(false);
+  const [iconUploading, setIconUploading] = useState(false);
+
+  const uploadCurrencyIcon = async (file) => {
+    if (!file || iconUploading) return;
+    setIconUploading(true);
+    try {
+      const asset = await uploadAsset(file);
+      if (asset?.url) setForm((f) => ({ ...f, icon_image: asset.url }));
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    } finally {
+      setIconUploading(false);
+    }
+  };
 
   const loadSettings = useCallback(async () => {
     try {
@@ -265,10 +282,69 @@ const EconomySection = ({ subTab = 'currency' }) => {
                   {textRow('eco-name-en-other', 'admin.economy_settings.currency_name_en_other', 'name_en_other')}
                 </div>
               </details>
-              {textRow('eco-symbol', 'admin.economy_settings.currency_symbol', 'symbol')}
-              {textRow('eco-icon-emoji', 'admin.economy_settings.currency_icon_emoji', 'icon_emoji')}
-              {textRow('eco-icon-url', 'admin.economy_settings.currency_icon_url', 'icon_url')}
-              {textRow('eco-icon-color', 'admin.economy_settings.currency_icon_color', 'icon_color')}
+              {/* Simplified icon (owner, 2026-12-30): text OR uploaded
+                  image, before/after the number, live preview. */}
+              <div className="ui-form__group">
+                <span className="ui-form__label">{t('admin.economy_settings.currency_icon')}</span>
+                <div className="ui-actions">
+                  <label className="ui-radio" htmlFor="eco-icon-mode-text">
+                    <input type="radio" id="eco-icon-mode-text" className="ui-radio__input" name="eco-icon-mode" checked={form.icon_mode === 'text'} onChange={() => setForm({ ...form, icon_mode: 'text' })} />
+                    {t('admin.economy_settings.currency_icon_text')}
+                  </label>
+                  <label className="ui-radio" htmlFor="eco-icon-mode-image">
+                    <input type="radio" id="eco-icon-mode-image" className="ui-radio__input" name="eco-icon-mode" checked={form.icon_mode === 'image'} onChange={() => setForm({ ...form, icon_mode: 'image' })} />
+                    {t('admin.economy_settings.currency_icon_image')}
+                  </label>
+                </div>
+                {form.icon_mode === 'text' ? (
+                  <input id="eco-icon-text" className="ui-form__control" value={form.icon_text ?? ''} maxLength={8} onChange={txt('icon_text')} aria-label={t('admin.economy_settings.currency_icon_text')} />
+                ) : (
+                  <div className="ui-actions">
+                    {form.icon_image && <img className="economy-admin__currency-icon-preview" src={resolveAvatarUrl(form.icon_image)} alt="" />}
+                    <label className="ui-btn ui-btn--secondary ui-btn--sm" htmlFor="eco-icon-file">
+                      {iconUploading ? t('common.loading') : t('admin.economy_settings.award_image_upload')}
+                    </label>
+                    <input id="eco-icon-file" type="file" accept="image/*" hidden disabled={iconUploading} onChange={(e) => { uploadCurrencyIcon(e.target.files?.[0]); e.target.value = ''; }} />
+                    {form.icon_image && (
+                      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setForm({ ...form, icon_image: '' })}>
+                        {t('admin.economy_settings.award_image_clear')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="ui-form__group">
+                <span className="ui-form__label">{t('admin.economy_settings.currency_icon_position')}</span>
+                <div className="ui-actions">
+                  <label className="ui-radio" htmlFor="eco-icon-pos-before">
+                    <input type="radio" id="eco-icon-pos-before" className="ui-radio__input" name="eco-icon-position" checked={form.icon_position !== 'after'} onChange={() => setForm({ ...form, icon_position: 'before' })} />
+                    {t('admin.economy_settings.currency_icon_before')}
+                  </label>
+                  <label className="ui-radio" htmlFor="eco-icon-pos-after">
+                    <input type="radio" id="eco-icon-pos-after" className="ui-radio__input" name="eco-icon-position" checked={form.icon_position === 'after'} onChange={() => setForm({ ...form, icon_position: 'after' })} />
+                    {t('admin.economy_settings.currency_icon_after')}
+                  </label>
+                </div>
+              </div>
+              <div className="ui-form__group">
+                <span className="ui-form__label">{t('admin.economy_settings.award_preview')}</span>
+                <div className="economy-admin__currency-preview">
+                  <CurrencyAmount
+                    amount={1250}
+                    lang={lang}
+                    currency={{
+                      icon_mode: form.icon_mode,
+                      icon_position: form.icon_position,
+                      icon_text: form.icon_text,
+                      icon_image: form.icon_image ? resolveAvatarUrl(form.icon_image) : '',
+                      names: {
+                        ru_one: form.name_ru_one, ru_few: form.name_ru_few, ru_many: form.name_ru_many,
+                        en_one: form.name_en_one, en_other: form.name_en_other,
+                      },
+                    }}
+                  />
+                </div>
+              </div>
               {switchRow('eco-show-posts', 'admin.economy_settings.show_in_posts', null, form.show_in_posts, bool('show_in_posts'))}
               {switchRow('eco-show-members', 'admin.economy_settings.show_in_members', null, form.show_in_members, bool('show_in_members'))}
               {switchRow('eco-show-navbar', 'admin.economy_settings.show_in_navbar', null, form.show_in_navbar, bool('show_in_navbar'))}

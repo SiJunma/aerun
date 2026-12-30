@@ -232,28 +232,65 @@ img.achievements-badge__image {
   vertical-align: middle;
 }
 
-/* Award definition cards (owner, 2026-12-29): thumbnail/preview sizes and
-   long titles wrap instead of truncating. */
-.economy-admin__award-name {
-  display: block;
-  width: 100%;
-  text-align: center;
-  font-size: 1.25rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
+/* Admin award definition cards (owner, 2026-12-30): styled like the
+   design cards — the neutral .ui-card surface (background, border,
+   radius, shadow from the base), left-aligned title, a cover area,
+   chips/toggle, then a divider over the actions row. Only the delta
+   over .ui-card lives here; long titles wrap instead of truncating. */
 .economy-admin__award-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: 1.25rem;
   list-style: none;
   margin: 0;
   padding: 0;
 }
-/* Award cards (owner, 2026-12-29): a tinted fill instead of a border
-   frame — admin list, profile grid and form preview alike. Same
-   surface tint as the award config block. */
-.economy-admin__award-card,
+.economy-admin__award-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.economy-admin__award-card:hover {
+  border-color: color-mix(in srgb, var(--primary-color) 40%, var(--border-color));
+}
+/* Disabled award: dashed frame and dimmed title, like an inactive
+   design card. The toggle stays usable. */
+.economy-admin__award-card--inactive {
+  border-style: dashed;
+  background-color: color-mix(in srgb, var(--card-bg) 92%, var(--block-bg));
+}
+.economy-admin__award-card--inactive .economy-admin__award-name {
+  opacity: 0.75;
+}
+.economy-admin__award-body {
+  flex: 1;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+.economy-admin__award-cover {
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background-color: var(--block-bg);
+}
+.economy-admin__award-image {
+  display: block;
+  width: 100%;
+  height: 7.5rem;
+  object-fit: contain;
+}
+.economy-admin__award-name {
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-color);
+  overflow-wrap: anywhere;
+}
+/* Profile award cards keep the tinted fill instead of a border frame
+   (owner, 2026-12-29) — only the admin definition cards moved to the
+   design-card surface. Same tint as the award config block. */
 .profile-award {
   background-color: color-mix(in srgb, var(--secondary-color) 12%, var(--card-bg));
   border: none;
@@ -261,19 +298,18 @@ img.achievements-badge__image {
 }
 /* Award card actions (owner, 2026-12-29): all buttons exactly one
    height — stretch to the row; delete separated to the right and
-   danger-coloured. */
+   danger-coloured. Divider over the row and pinned to the card
+   bottom, like the design card actions (owner, 2026-12-30). */
 .economy-admin__award-actions {
   align-items: stretch;
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
 }
 .economy-admin__award-delete {
   margin-left: auto;
   color: var(--btn-danger, #dc3545);
   border-color: color-mix(in srgb, var(--btn-danger, #dc3545) 55%, var(--border-color));
-}
-.economy-admin__award-image {
-  width: 100%;
-  height: 10rem;
-  object-fit: contain;
 }
 .economy-admin__award-preview {
   max-width: 8rem;
@@ -282,8 +318,8 @@ img.achievements-badge__image {
 }
 /* Profile award cards (owner, 2026-12-29): compact horizontal
    cards — round icon left, title + short description + date right;
-   a click opens the details modal. Same tinted fill as the admin
-   award cards, theme variables only. */
+   a click opens the details modal. Tinted fill, theme variables
+   only. */
 .profile-awards__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
@@ -471,6 +507,35 @@ img.achievements-badge__image {
   font-size: 0.9rem;
   font-weight: 500;
 }
+/* Per-level holders split (owner, 2026-12-30), shared by the
+   profile award modal and the admin holders modal: muted rows,
+   level left, count + percent of members right. */
+.award-level-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--secondary-color);
+  font-size: 0.9rem;
+}
+.award-level-stats__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.award-level-stats__count {
+  flex: none;
+  font-weight: 500;
+}
+.economy-admin__holders-stats {
+  margin: 0;
+  color: var(--secondary-color);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
 .profile-award-details__holders-title {
   color: var(--secondary-color);
   font-size: 0.95rem;
@@ -559,4 +624,20 @@ img.achievements-badge__image {
 }
 .economy-admin__holder-nick {
   font-weight: 600;
+}
+
+.economy-admin__currency-icon-preview {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+}
+
+.economy-admin__currency-preview {
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--card-radius);
+  background-color: var(--block-bg);
+  font-size: 1rem;
 }

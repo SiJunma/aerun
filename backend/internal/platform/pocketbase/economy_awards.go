@@ -449,6 +449,54 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 	return writeCommandResult(e, outcome, err)
 }
 
+// awardLevelStatsPayload splits current holders by the level they
+// hold (owner, 2026-12-30). Counts are distinct members at their
+// current (highest) level, so the rows sum to holders_count. Level 1
+// is the award root and always present for a leveled award; defined
+// rungs appear even at zero, and a holder past the last defined rung
+// still gets their own row. Non-leveled awards return an empty list.
+func awardLevelStatsPayload(def *core.Record, counts map[int]int, membersTotal int64) []map[string]any {
+	out := []map[string]any{}
+	if def == nil || !def.GetBool("leveled") {
+		return out
+	}
+	seen := map[int]bool{1: true}
+	for _, rung := range decodeAwardLevels(def.Get("levels")) {
+		if rung.Level >= 1 {
+			seen[rung.Level] = true
+		}
+	}
+	for level := range counts {
+		if level < 1 {
+			level = 1
+		}
+		seen[level] = true
+	}
+	levels := make([]int, 0, len(seen))
+	for level := range seen {
+		levels = append(levels, level)
+	}
+	sort.Ints(levels)
+	for _, level := range levels {
+		count := counts[level]
+		if level == 1 {
+			for held, n := range counts {
+				if held < 1 {
+					count += n
+				}
+			}
+		}
+		percent := 0.0
+		if membersTotal > 0 {
+			percent = float64(count) * 100 / float64(membersTotal)
+		}
+		out = append(out, map[string]any{
+			"level": level, "count": count, "percent": percent,
+		})
+	}
+	return out
+}
+
 // listAwardHoldersPublicHandler serves
 // GET /api/aerun/economy/awards/{id}/holders: the profile award
 // modal's holders list + stats (owner, 2026-12-29). A secret award
@@ -456,14 +504,17 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 // recipient sees only their own award info in the modal. Holders are
 // distinct members (repeatable receipts may pile rows per member),
 // revoked rows and soft-deleted accounts excluded. Percent is
-// holders over all registered (not soft-deleted) members.
+// holders over all registered (not soft-deleted) members. Leveled
+// awards also carry level_stats: the same holders split by their
+// current level (secret awards omit it with the rest of the stats).
 func listAwardHoldersPublicHandler(e *core.RequestEvent) error {
 	settings := loadEconomySettings(e.App)
 	if !settings.RewardsEnabled {
 		return e.JSON(http.StatusOK, map[string]any{
 			"items": []any{}, "enabled": false, "secret": false,
 			"holders_count": 0, "members_total": 0, "percent": 0,
-			"request_id": requestIDFrom(e),
+			"level_stats": []map[string]any{},
+			"request_id":  requestIDFrom(e),
 		})
 	}
 	defID := strings.TrimSpace(e.Request.PathValue("id"))
@@ -523,10 +574,16 @@ func listAwardHoldersPublicHandler(e *core.RequestEvent) error {
 	if membersTotal > 0 {
 		percent = float64(len(items)) * 100 / float64(membersTotal)
 	}
+	levelCounts := map[int]int{}
+	for _, item := range items {
+		levelCounts[item["level"].(int)]++
+	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"items": items, "enabled": true, "secret": def.GetBool("secret"),
 		"holders_count": len(items), "members_total": membersTotal,
-		"percent": percent, "request_id": requestIDFrom(e),
+		"percent":     percent,
+		"level_stats": awardLevelStatsPayload(def, levelCounts, membersTotal),
+		"request_id":  requestIDFrom(e),
 	})
 }
 
@@ -564,8 +621,39 @@ func listAwardHoldersAdminHandler(e *core.RequestEvent) error {
 		}
 		items = append(items, item)
 	}
+	// Same per-level split as the public endpoint (owner,
+	// 2026-12-30): distinct members at their highest held level, so
+	// the rows sum to holders_count even if legacy duplicate grant
+	// rows exist for one member.
+	highestByUser := map[string]int{}
+	for _, row := range rows {
+		userID := row.GetString("user_id")
+		if userID == "" {
+			continue
+		}
+		if level := row.GetInt("level"); level > highestByUser[userID] {
+			highestByUser[userID] = level
+		} else if _, ok := highestByUser[userID]; !ok {
+			highestByUser[userID] = level
+		}
+	}
+	levelCounts := map[int]int{}
+	for _, level := range highestByUser {
+		levelCounts[level]++
+	}
+	membersTotal, err := e.App.CountRecords(usersCollectionName, notDeletedUsersExpr())
+	if err != nil {
+		return internalError("failed to count members", err)
+	}
+	percent := 0.0
+	if membersTotal > 0 {
+		percent = float64(len(highestByUser)) * 100 / float64(membersTotal)
+	}
 	return e.JSON(http.StatusOK, map[string]any{
-		"items": items, "request_id": requestIDFrom(e),
+		"items": items, "holders_count": len(highestByUser),
+		"members_total": membersTotal, "percent": percent,
+		"level_stats": awardLevelStatsPayload(def, levelCounts, membersTotal),
+		"request_id":  requestIDFrom(e),
 	})
 }
 

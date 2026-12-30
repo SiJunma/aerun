@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import ForumModal from '../../common/ForumModal';
 import HtmlContent from '../../common/HtmlContent';
+import AwardLevelStats from '../../common/AwardLevelStats';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { fetchAwardHoldersPublic } from '../../../api/economy';
 import { resolveAvatarUrl } from '../../../utils/identity';
@@ -11,8 +12,8 @@ import { AwardIcon } from './AwardCard';
 /**
  * AwardDetailsModal — award details from the profile grid (owner,
  * 2026-12-29): big icon, title, description, the grant reason
- * («За что: …»), holders count + percent of members, and the list of
- * other holders. A secret award shows only the award's own info —
+ * («За что: …»), holders count + percent of members (split by level
+ * for a leveled award), and the list of other holders. A secret award shows only the award's own info —
  * the server returns no holders/count/percent for it (staff aside).
  */
 const AwardDetailsModal = ({ award, onClose }) => {
@@ -80,6 +81,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
                 percent,
               })}
             </p>
+            <AwardLevelStats stats={holders.level_stats} />
             <div className="ui-stack ui-stack--xs">
               <h3 className="ui-subtitle profile-award-details__holders-title">{t('economy.award_holders_others')}</h3>
               {others.length === 0 ? (
@@ -110,6 +112,11 @@ const AwardDetailsModal = ({ award, onClose }) => {
                       >
                         {holder.nickname || holder.user_id}
                       </Link>
+                      {holders.level_stats?.length > 0 && holder.level >= 1 && (
+                        <span className="ui-badge ui-badge--inline ui-badge--muted profile-award__level">
+                          {t('economy.award_level_number', { level: holder.level })}
+                        </span>
+                      )}
                       <span className="ui-muted profile-award-details__holder-date">
                         {holder.created ? new Date(holder.created).toLocaleDateString(lang) : ''}
                       </span>

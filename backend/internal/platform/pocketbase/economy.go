@@ -110,11 +110,16 @@ type economySettings struct {
 	// every surface agrees on.
 	AchievementsEnabled bool
 
-	Names         economy.CurrencyNames
-	Symbol        string
-	IconEmoji     string
-	IconURL       string
-	IconColor     string
+	Names  economy.CurrencyNames
+	Symbol string
+	// IconMode is "text" or "image" (owner, 2026-12-30); IconPosition
+	// is "before" or "after" the number. IconEmoji/IconColor are legacy
+	// columns, read only so old rows derive a sensible mode/text.
+	IconMode     string
+	IconPosition string
+	IconEmoji    string
+	IconURL      string
+	IconColor    string
 	ShowInPosts   bool
 	ShowInMembers bool
 	ShowInNavbar  bool
@@ -189,6 +194,22 @@ func loadEconomySettings(app core.App) economySettings {
 	settings.IconEmoji = strings.TrimSpace(record.GetString("icon_emoji"))
 	settings.IconURL = strings.TrimSpace(record.GetString("icon_url"))
 	settings.IconColor = strings.TrimSpace(record.GetString("icon_color"))
+	settings.IconMode = strings.TrimSpace(record.GetString("icon_mode"))
+	if settings.IconMode != "text" && settings.IconMode != "image" {
+		// Pre-1802000000 row: derive from what was configured.
+		if settings.IconURL != "" {
+			settings.IconMode = "image"
+		} else {
+			settings.IconMode = "text"
+			if settings.Symbol == "" {
+				settings.Symbol = settings.IconEmoji
+			}
+		}
+	}
+	settings.IconPosition = strings.TrimSpace(record.GetString("icon_position"))
+	if settings.IconPosition != "after" {
+		settings.IconPosition = "before"
+	}
 	settings.ShowInPosts = record.GetBool("show_in_posts")
 	settings.ShowInMembers = record.GetBool("show_in_members")
 	settings.ShowInNavbar = record.GetBool("show_in_navbar")
@@ -501,6 +522,10 @@ func currencyPayload(s economySettings) map[string]any {
 		"enabled":              s.Enabled,
 		"names":                s.Names,
 		"symbol":               s.Symbol,
+		"icon_mode":            s.IconMode,
+		"icon_position":        s.IconPosition,
+		"icon_text":            s.Symbol,
+		"icon_image":           s.IconURL,
 		"icon_emoji":           s.IconEmoji,
 		"icon_url":             s.IconURL,
 		"icon_color":           s.IconColor,
@@ -1158,6 +1183,10 @@ type economySettingsForm struct {
 	NameENOne          *string `json:"name_en_one"`
 	NameENOther        *string `json:"name_en_other"`
 	Symbol             *string `json:"symbol"`
+	IconMode           *string `json:"icon_mode"`
+	IconPosition       *string `json:"icon_position"`
+	IconText           *string `json:"icon_text"`
+	IconImage          *string `json:"icon_image"`
 	IconEmoji          *string `json:"icon_emoji"`
 	IconURL            *string `json:"icon_url"`
 	IconColor          *string `json:"icon_color"`
@@ -1233,6 +1262,15 @@ func updateEconomySettingsHandler(e *core.RequestEvent) error {
 	if form.IconEmoji != nil && len([]rune(*form.IconEmoji)) > economy.MaxIconEmojiLen {
 		return validationError("icon_emoji is too long")
 	}
+	if form.IconText != nil && len([]rune(*form.IconText)) > economy.MaxCurrencySymbolLen {
+		return validationError(economy.ErrCurrencySymbolTooLong.Error())
+	}
+	if form.IconMode != nil && *form.IconMode != "text" && *form.IconMode != "image" {
+		return validationError("icon_mode must be text or image")
+	}
+	if form.IconPosition != nil && *form.IconPosition != "before" && *form.IconPosition != "after" {
+		return validationError("icon_position must be before or after")
+	}
 	if form.BalanceVisibility != nil && !economy.BalanceVisibility(*form.BalanceVisibility).IsValid() {
 		return validationError("balance_visibility must be all, members or owner_staff")
 	}
@@ -1285,6 +1323,23 @@ func updateEconomySettingsHandler(e *core.RequestEvent) error {
 		}
 		if form.IconColor != nil {
 			set("icon_color", func() { record.Set("icon_color", strings.TrimSpace(*form.IconColor)) })
+		}
+		// New simplified icon (2026-12-30): text rides `symbol`, the
+		// uploaded image rides `icon_url`; saving through the new UI
+		// clears the retired emoji/colour so they never resurrect.
+		if form.IconMode != nil {
+			set("icon_mode", func() { record.Set("icon_mode", *form.IconMode) })
+			set("icon_emoji", func() { record.Set("icon_emoji", "") })
+			set("icon_color", func() { record.Set("icon_color", "") })
+		}
+		if form.IconPosition != nil {
+			set("icon_position", func() { record.Set("icon_position", *form.IconPosition) })
+		}
+		if form.IconText != nil {
+			set("symbol", func() { record.Set("symbol", strings.TrimSpace(*form.IconText)) })
+		}
+		if form.IconImage != nil {
+			set("icon_url", func() { record.Set("icon_url", strings.TrimSpace(*form.IconImage)) })
 		}
 		if form.ShowInPosts != nil {
 			set("show_in_posts", func() { record.Set("show_in_posts", *form.ShowInPosts) })

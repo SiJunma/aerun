@@ -17,6 +17,7 @@ import AwardCard from '../../profile/preview/AwardCard';
 import ForumModal from '../../common/ForumModal';
 import ConfirmModal from '../../common/ConfirmModal';
 import HtmlContent from '../../common/HtmlContent';
+import AwardLevelStats from '../../common/AwardLevelStats';
 import UserMultiSelect from '../../common/UserMultiSelect';
 import { TooltipTrigger } from '../../common/Tooltip';
 import { uploadAsset } from '../../../api/assets';
@@ -138,7 +139,7 @@ const RewardsSection = () => {
   const [awardGrant, setAwardGrant] = useState(null); // { def, users: [], reason: '' }
   const [awardImageUploading, setAwardImageUploading] = useState(false);
   const [awardToggleBusy, setAwardToggleBusy] = useState(null);
-  const [awardHolders, setAwardHolders] = useState(null); // { def, items, loading }
+  const [awardHolders, setAwardHolders] = useState(null); // { def, items, levelStats, holdersCount, percent, loading }
   const [revokeHolder, setRevokeHolder] = useState(null); // holder pending revoke confirm
   const [deleteDef, setDeleteDef] = useState(null); // def pending delete confirm
 
@@ -223,12 +224,19 @@ const RewardsSection = () => {
   // Holders modal (owner, 2026-12-29): who has this award, with revoke
   // per holder — revoke does not belong in the grant form.
   const openAwardHolders = async (def) => {
-    setAwardHolders({ def, items: [], loading: true });
+    setAwardHolders({ def, items: [], levelStats: [], loading: true });
     try {
       const res = await fetchAwardHolders(def.id);
-      setAwardHolders({ def, items: res?.items || [], loading: false });
+      setAwardHolders({
+        def,
+        items: res?.items || [],
+        levelStats: res?.level_stats || [],
+        holdersCount: res?.holders_count,
+        percent: res?.percent,
+        loading: false,
+      });
     } catch (err) {
-      setAwardHolders({ def, items: [], loading: false });
+      setAwardHolders({ def, items: [], levelStats: [], loading: false });
       showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
     }
   };
@@ -633,15 +641,17 @@ const RewardsSection = () => {
             ) : (
               <ul className="economy-admin__award-grid">
                 {awardDefs.map((d) => (
-                  <li key={d.id} data-award-def-row="" className="ui-card economy-admin__award-card">
-                    <div className="ui-card__body ui-form">
+                  <li key={d.id} data-award-def-row="" className={`ui-card economy-admin__award-card${d.enabled ? '' : ' economy-admin__award-card--inactive'}`}>
+                    <div className="ui-card__body ui-form economy-admin__award-body">
                       {d.image_url && (
-                        <img className="economy-admin__award-image" src={resolveAvatarUrl(d.image_url)} alt="" />
+                        <div className="economy-admin__award-cover">
+                          <img className="economy-admin__award-image" src={resolveAvatarUrl(d.image_url)} alt="" />
+                        </div>
                       )}
                       <div className="ui-actions economy-admin__row">
-                        <span className="economy-admin__award-name">
+                        <h5 className="economy-admin__award-name">
                           {localized(d.title) || d.id}
-                        </span>
+                        </h5>
                         <label className="ui-switch" htmlFor={`award-enabled-${d.id}`}>
                           <input
                             type="checkbox"
@@ -654,13 +664,15 @@ const RewardsSection = () => {
                           {t('admin.economy_settings.enabled_label')}
                         </label>
                       </div>
-                      <div className="ui-actions">
-                        {d.secret && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_secret')}</span>}
-                        {d.leveled
-                          ? <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_leveled')}</span>
-                          : d.repeatable && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_repeatable')}</span>}
-                        {!d.enabled && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('admin.economy_settings.state_disabled')}</span>}
-                      </div>
+                      {(d.secret || d.leveled || d.repeatable || !d.enabled) && (
+                        <div className="ui-actions">
+                          {d.secret && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_secret')}</span>}
+                          {d.leveled
+                            ? <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_leveled')}</span>
+                            : d.repeatable && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_repeatable')}</span>}
+                          {!d.enabled && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('admin.economy_settings.state_disabled')}</span>}
+                        </div>
+                      )}
                       <div className="ui-actions economy-admin__award-actions">
                         <button
                           type="button"
@@ -716,9 +728,24 @@ const RewardsSection = () => {
         >
           {awardHolders?.loading ? (
             <p className="ui-muted">{t('common.loading')}</p>
-          ) : !awardHolders?.items?.length ? (
-            <p className="ui-muted">{t('admin.economy_settings.award_holders_empty')}</p>
           ) : (
+            <div className="ui-stack ui-stack--md">
+              {awardHolders?.levelStats?.length > 0 && (
+                <div className="ui-stack ui-stack--xs">
+                  <p className="economy-admin__holders-stats">
+                    {t('economy.award_holders_stats', {
+                      count: awardHolders.holdersCount ?? awardHolders.items.length,
+                      percent: awardHolders.percent > 0 && awardHolders.percent < 1
+                        ? '<1'
+                        : String(Math.round(awardHolders.percent || 0)),
+                    })}
+                  </p>
+                  <AwardLevelStats stats={awardHolders.levelStats} />
+                </div>
+              )}
+              {!awardHolders?.items?.length ? (
+                <p className="ui-muted">{t('admin.economy_settings.award_holders_empty')}</p>
+              ) : (
             <ul className="ui-stack economy-admin__holders">
               {awardHolders.items.map((holder) => (
                 <li key={holder.id} className="economy-admin__holder">
@@ -751,6 +778,8 @@ const RewardsSection = () => {
                 </li>
               ))}
             </ul>
+              )}
+            </div>
           )}
         </ForumModal>
         <ConfirmModal

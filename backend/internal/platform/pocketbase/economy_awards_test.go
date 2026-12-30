@@ -3,6 +3,7 @@ package pocketbase
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -440,6 +441,8 @@ func TestAwardDefDeleteCascadesGrants(t *testing.T) {
 // Public holders endpoint (profile award modal, owner 2026-12-29):
 // distinct holders + percent of members for a normal award; a secret
 // award reveals no holders/count/percent to non-staff, staff see all.
+// Leveled awards split the same holders by current level (owner,
+// 2026-12-30), defined-but-unheld rungs included at zero.
 func TestAwardHoldersPublic(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -451,6 +454,23 @@ func TestAwardHoldersPublic(t *testing.T) {
 
 	open := seedAwardDef(t, app, "Open Badge", false, false)
 	hidden := seedAwardDef(t, app, "Hidden Badge", false, true)
+	leveled := seedAwardDef(t, app, "Leveled Badge", false, false)
+	hiddenLeveled := seedAwardDef(t, app, "Hidden Leveled Badge", false, true)
+	for _, defID := range []string{leveled, hiddenLeveled} {
+		def, err := app.FindRecordById(economyAwardDefsCollection, defID)
+		if err != nil || def == nil {
+			t.Fatalf("leveled def %s: %v", defID, err)
+		}
+		def.Set("leveled", true)
+		def.Set("levels", []map[string]any{
+			{"level": 2, "title": map[string]any{"en": "Two", "ru": "Два"}},
+			{"level": 3, "title": map[string]any{"en": "Three", "ru": "Три"}},
+			{"level": 4, "title": map[string]any{"en": "Four", "ru": "Четыре"}},
+		})
+		if err := app.Save(def); err != nil {
+			t.Fatalf("save leveled def %s: %v", defID, err)
+		}
+	}
 	grant := func(userID, defID, key string) {
 		res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
 			`{"user_id":"`+userID+`","award_def_id":"`+defID+`"}`, withIdem(root, key))
@@ -459,16 +479,35 @@ func TestAwardHoldersPublic(t *testing.T) {
 		}
 		res.Body.Close()
 	}
+	grantAtLevel := func(userID, defID, key string, level int) {
+		body := `{"user_id":"` + userID + `","award_def_id":"` + defID + `","level":` + strconv.Itoa(level) + `}`
+		res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
+			body, withIdem(root, key))
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("grant %s to %s at level %d: %s", defID, userID, level, readBody(t, res))
+		}
+		res.Body.Close()
+	}
 	grant(fixPlayerID, open, "holders-o1")
 	grant(fixSpectatorID, open, "holders-o2")
 	grant(fixPlayerID, hidden, "holders-h1")
+	grantAtLevel(fixPlayerID, leveled, "holders-l1", 1)
+	grantAtLevel(fixSpectatorID, leveled, "holders-l3a", 3)
+	grantAtLevel(fixModeratorID, leveled, "holders-l3b", 3)
+	grantAtLevel(fixPlayerID, hiddenLeveled, "holders-hl2", 2)
 
+	type levelStat struct {
+		Level   int     `json:"level"`
+		Count   int     `json:"count"`
+		Percent float64 `json:"percent"`
+	}
 	type holdersResp struct {
 		Items        []map[string]any `json:"items"`
 		Secret       bool             `json:"secret"`
 		HoldersCount *int             `json:"holders_count"`
 		MembersTotal *int             `json:"members_total"`
 		Percent      *float64         `json:"percent"`
+		LevelStats   []levelStat      `json:"level_stats"`
 	}
 	get := func(defID, token string) holdersResp {
 		res := requestJSON(t, server, http.MethodGet, "/api/aerun/economy/awards/"+defID+"/holders", "", authHeaders(token))
@@ -495,5 +534,56 @@ func TestAwardHoldersPublic(t *testing.T) {
 	secStaff := get(hidden, root)
 	if len(secStaff.Items) != 1 || secStaff.HoldersCount == nil || *secStaff.HoldersCount != 1 {
 		t.Fatalf("staff secret holders = %+v, want 1", secStaff)
+	}
+	if len(pub.LevelStats) != 0 {
+		t.Fatalf("non-leveled level_stats = %+v, want empty", pub.LevelStats)
+	}
+
+	// Per-level split: root + every defined rung, zero rows kept,
+	// counts sum to the holders total, percent is of all members.
+	lvl := get(leveled, spectator)
+	wantCounts := map[int]int{1: 1, 2: 0, 3: 2, 4: 0}
+	if lvl.HoldersCount == nil || *lvl.HoldersCount != 3 || len(lvl.LevelStats) != len(wantCounts) {
+		t.Fatalf("leveled holders = %+v, want 3 holders and %d level rows", lvl, len(wantCounts))
+	}
+	sum := 0
+	for _, row := range lvl.LevelStats {
+		want, ok := wantCounts[row.Level]
+		if !ok || row.Count != want {
+			t.Fatalf("level_stats row = %+v, want counts %v", row, wantCounts)
+		}
+		sum += row.Count
+		if lvl.MembersTotal != nil && *lvl.MembersTotal > 0 {
+			wantPercent := float64(row.Count) * 100 / float64(*lvl.MembersTotal)
+			if row.Percent < wantPercent-0.001 || row.Percent > wantPercent+0.001 {
+				t.Fatalf("level %d percent = %v, want %v", row.Level, row.Percent, wantPercent)
+			}
+		}
+	}
+	if sum != *lvl.HoldersCount {
+		t.Fatalf("level_stats sum = %d, want holders_count %d", sum, *lvl.HoldersCount)
+	}
+
+	// Secret leveled: no level split leaks to the recipient either;
+	// staff get the same breakdown as the public endpoint.
+	secLvl := get(hiddenLeveled, player)
+	if !secLvl.Secret || len(secLvl.Items) != 0 || secLvl.HoldersCount != nil || len(secLvl.LevelStats) != 0 {
+		t.Fatalf("secret leveled holders leaked to recipient: %+v", secLvl)
+	}
+	secLvlStaff := get(hiddenLeveled, root)
+	if len(secLvlStaff.LevelStats) != 4 || secLvlStaff.LevelStats[1].Level != 2 || secLvlStaff.LevelStats[1].Count != 1 {
+		t.Fatalf("staff secret level_stats = %+v, want level 2 count 1", secLvlStaff.LevelStats)
+	}
+
+	// Admin holders carry the same split for the admin modal.
+	resAdmin := requestJSON(t, server, http.MethodGet, "/api/aerun/admin/economy/awards/"+leveled+"/holders", "", authHeaders(root))
+	if resAdmin.StatusCode != http.StatusOK {
+		t.Fatalf("admin holders: %s", readBody(t, resAdmin))
+	}
+	var admin holdersResp
+	decodeJSON(t, resAdmin, &admin)
+	if admin.HoldersCount == nil || *admin.HoldersCount != 3 || len(admin.LevelStats) != 4 ||
+		admin.LevelStats[0].Count != 1 || admin.LevelStats[2].Count != 2 {
+		t.Fatalf("admin level_stats = %+v, want 1/0/2/0", admin)
 	}
 }

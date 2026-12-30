@@ -214,6 +214,25 @@ check(
   'the card footer must be a semantic <footer>, not a div'
 );
 
+// ── Action links mark read (owner, 2026-12-30) ─────────────────────────────
+// Clicking «Посмотреть…» (or any link on the card) must mark the
+// notification read while navigating. Every <Link> in the item carries
+// an onClick that reaches onMarkRead/markRead, and every backend type
+// has a footer action (post_approved/post_rejected/backup_failed/dm
+// used to have none).
+const linkCount = (notificationItem.match(/<Link\b/g) || []).length;
+const markingClicks = (notificationItem.match(/onClick=\{(?:markRead|\(\) => !n\.read && onMarkRead)/g) || []).length;
+check(
+  linkCount > 0 && markingClicks >= linkCount,
+  `every notification card link must mark read on click (${markingClicks} marking handlers for ${linkCount} links)`
+);
+for (const type of ['new_registration', 'topic_reply', 'post_quoted', 'post_mentioned', 'post_hide_addressed', 'role_change', 'reputation_change', 'post_reaction', 'scheduled_post_published', 'scheduled_post_failed', 'economy_award', 'achievement_unlocked', 'economy_item_gift', 'economy_grant', 'economy_gift', 'post_approved', 'post_rejected', 'backup_failed', 'dm']) {
+  check(
+    new RegExp(`n\\.type === '${type}'`).test(notificationItem),
+    `notification type ${type} must have a footer action link`
+  );
+}
+
 // ── Every JSX class is defined in some style module ─────────────────────────
 // The page reuses atoms owned by other modules too (author-meta.css for the
 // sender identity, ui.css for the primitives), so the defined set is every

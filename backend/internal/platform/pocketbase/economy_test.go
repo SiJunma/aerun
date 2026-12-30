@@ -263,3 +263,45 @@ func TestEconomyVisibilityAndReverse(t *testing.T) {
 		t.Fatalf("journal by unknown nickname total = %d, want 0", byNone.Total)
 	}
 }
+
+// Currency icon simplification (2026-12-30): legacy rows derive mode
+// from icon_url/emoji; explicit mode+position round-trip via loader.
+func TestCurrencyIconModeDerivation(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	row, err := app.FindRecordById(economySettingsCollection, economySettingsRowID)
+	if err != nil || row == nil {
+		t.Fatalf("economy_settings missing: %v", err)
+	}
+	row.Set("symbol", "")
+	row.Set("icon_emoji", "🪙")
+	row.Set("icon_url", "")
+	if err := app.Save(row); err != nil {
+		t.Fatal(err)
+	}
+	s := loadEconomySettings(app)
+	if s.IconMode != "text" || s.Symbol != "🪙" || s.IconPosition != "before" {
+		t.Fatalf("emoji legacy: mode=%q symbol=%q pos=%q", s.IconMode, s.Symbol, s.IconPosition)
+	}
+	row.Set("icon_url", "/api/files/x/coin.png")
+	if err := app.Save(row); err != nil {
+		t.Fatal(err)
+	}
+	if s = loadEconomySettings(app); s.IconMode != "image" {
+		t.Fatalf("url legacy: mode=%q", s.IconMode)
+	}
+	row.Set("icon_mode", "text")
+	row.Set("icon_position", "after")
+	row.Set("symbol", "CR")
+	if err := app.Save(row); err != nil {
+		t.Fatal(err)
+	}
+	s = loadEconomySettings(app)
+	if s.IconMode != "text" || s.IconPosition != "after" || s.Symbol != "CR" {
+		t.Fatalf("explicit: mode=%q pos=%q symbol=%q", s.IconMode, s.IconPosition, s.Symbol)
+	}
+	payload := currencyPayload(s)
+	if payload["icon_mode"] != "text" || payload["icon_position"] != "after" || payload["icon_text"] != "CR" {
+		t.Fatalf("payload: %v", payload)
+	}
+}

@@ -60,6 +60,9 @@ const AuthModal = ({ show, onHide, initialMode = 'login' }) => {
     <ForumModal
       show={show}
       onHide={onHide}
+      // Auth/registration must not close on an outside click (owner,
+      // 2026-12-30) — a stray click would drop the half-filled form.
+      backdrop="static"
       size={wantsSplit ? 'lg' : 'md'}
       showHeader
       title={mode === 'login' ? t('auth.sign_in_title') : mode === 'forgot_password' ? t('auth.forgot_password_title') : t('auth.register_title')}
