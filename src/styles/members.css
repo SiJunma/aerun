@@ -554,11 +554,11 @@
    role label stuck out. The list's date label/value sit at the same
    size; the role VALUE (badge) keeps the row size. */
 .members-page[data-view='cards'] .member-meta-row__label {
-  font-size: 0.875rem;
+  font-size: 0.8rem;
 }
 
 .members-page[data-view='cards'] .member-meta-row--date {
-  font-size: 0.875rem;
+  font-size: 0.8rem;
 }
 
 .members-page[data-view='cards'] .member-meta-row__label {
