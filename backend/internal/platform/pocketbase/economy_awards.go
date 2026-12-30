@@ -42,6 +42,7 @@ func awardDefPayload(row *core.Record) map[string]any {
 		"category_id": row.GetString("category_id"),
 		"repeatable":  row.GetBool("repeatable"),
 		"secret":      row.GetBool("secret"),
+		"leveled":     row.GetBool("leveled"),
 		"grant_mode":  row.GetString("grant_mode"),
 		"enabled":     row.GetBool("enabled"),
 		"sort_order":  row.GetInt("sort_order"),
@@ -101,7 +102,7 @@ func grantAwardToUser(txApp core.App, userID, awardDefID, source, sourceID, reas
 		return "", err
 	}
 	if len(existing) > 0 {
-		if !def.GetBool("repeatable") {
+		if !def.GetBool("repeatable") && !def.GetBool("leveled") {
 			return "", nil
 		}
 		latest := existing[len(existing)-1]
@@ -411,6 +412,7 @@ type awardDefForm struct {
 	CategoryID  string         `json:"category_id"`
 	Repeatable  bool           `json:"repeatable"`
 	Secret      bool           `json:"secret"`
+	Leveled     bool           `json:"leveled"`
 	GrantMode   string         `json:"grant_mode"`
 	Enabled     bool           `json:"enabled"`
 	SortOrder   int            `json:"sort_order"`
@@ -424,8 +426,12 @@ func applyAwardDefForm(row *core.Record, f *awardDefForm) {
 	row.Set("color", strings.TrimSpace(f.Color))
 	row.Set("rarity_tier", strings.TrimSpace(f.RarityTier))
 	row.Set("category_id", strings.TrimSpace(f.CategoryID))
-	row.Set("repeatable", f.Repeatable)
+	// Leveled implies repeatable: levels ARE the repeat-grant counter, so a
+	// leveled one-time award could never leave level 1. Normalised here so
+	// every writer (form, toggle, API) lands on the same invariant.
+	row.Set("repeatable", f.Repeatable || f.Leveled)
 	row.Set("secret", f.Secret)
+	row.Set("leveled", f.Leveled)
 	mode := strings.TrimSpace(f.GrantMode)
 	if mode == "" {
 		mode = "both"

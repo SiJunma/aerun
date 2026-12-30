@@ -4,6 +4,8 @@ import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { fetchUserAwards } from '../../../api/economy';
 import { resolveField } from '../../../utils/text';
+import HtmlContent from '../../common/HtmlContent';
+import { resolveAvatarUrl } from '../../../utils/identity';
 
 /**
  * ProfileAwardsCard — the public badge grid, part of the rewards
@@ -39,14 +41,22 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
       <div className="ui-card__body">
         <ul className="ui-stack ui-stack--xs">
           {items.map((award) => (
-            <li key={award.id} data-award-badge="" className="ui-actions">
+            <li key={award.id} data-award-badge="" className="ui-stack ui-stack--xs">
               <span>
-                {award.def?.icon ? `${award.def.icon} ` : ''}
+                {award.def?.image_url
+                  ? <img className="profile-award__image" src={resolveAvatarUrl(award.def.image_url)} alt="" />
+                  : (award.def?.icon ? `${award.def.icon} ` : '')}
                 {resolveField(award.def?.title, lang) || award.award_def_id}
-                {award.def?.repeatable && award.level > 1
+                {(award.def?.leveled || award.def?.repeatable) && award.level > 1
                   ? ` ${t('economy.awards_level', { level: award.level })}`
                   : ''}
               </span>
+              {resolveField(award.def?.description, lang) && (
+                <HtmlContent
+                  className="ui-muted profile-award__desc"
+                  html={resolveField(award.def.description, lang)}
+                />
+              )}
             </li>
           ))}
         </ul>

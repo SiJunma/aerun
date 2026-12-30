@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Award, Package } from 'lucide-react';
+import { ArrowLeft, Award, Package, Plus } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import {
@@ -15,6 +15,10 @@ import {
   adminRevokeAward,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
+import UserMultiSelect from '../../common/UserMultiSelect';
+import { uploadAsset } from '../../../api/assets';
+import { sendApi } from '../../../api/pocketbase';
+import { resolveAvatarUrl } from '../../../utils/identity';
 import AdminTabHeader from '../AdminTabHeader';
 import {
   CreateActionButton,
@@ -41,8 +45,13 @@ const RewardsSection = ({ subTab = 'awards' }) => {
   const [rarityTiers, setRarityTiers] = useState([]);
   const [grantItemForm, setGrantItemForm] = useState({ userId: '', itemDefId: '', quantity: 1 });
   const [awardDefs, setAwardDefs] = useState([]);
+  // Awards flow like DesignsTab: the list is the surface, "New award" and
+  // Edit open the definition form INSTEAD of the list (Back returns), and
+  // Grant opens the grant form for that one award. Nothing is stacked.
   const [awardForm, setAwardForm] = useState(null);
-  const [awardGrantForm, setAwardGrantForm] = useState({ userId: '', awardDefId: '', reason: '' });
+  const [awardGrant, setAwardGrant] = useState(null); // { def, users: [], reason: '' }
+  const [awardImageUploading, setAwardImageUploading] = useState(false);
+  const [awardToggleBusy, setAwardToggleBusy] = useState(null);
 
   const loadItemDefs = useCallback(async () => {
     try {
@@ -121,8 +130,11 @@ const RewardsSection = ({ subTab = 'awards' }) => {
       color: awardForm.color || '',
       rarity_tier: awardForm.rarityTier || '',
       category_id: awardForm.categoryId || '',
-      repeatable: Boolean(awardForm.repeatable),
+      // Leveled implies repeatable (levels are the repeat counter); the
+      // server normalises the same way.
+      repeatable: Boolean(awardForm.repeatable || awardForm.leveled),
       secret: Boolean(awardForm.secret),
+      leveled: Boolean(awardForm.leveled),
       grant_mode: awardForm.grantMode || 'both',
       enabled: awardForm.enabled !== false,
       sort_order: Number(awardForm.sortOrder) || 0,
@@ -142,18 +154,70 @@ const RewardsSection = ({ subTab = 'awards' }) => {
   };
 
   const submitAwardGrant = async (revoke = false) => {
-    const g = awardGrantForm;
-    if (!g.userId.trim() || !g.awardDefId || !g.reason.trim()) return;
+    const g = awardGrant;
+    const recipient = g?.users?.[0];
+    if (!recipient?.id || !g.def?.id || !g.reason.trim()) return;
     try {
       if (revoke) {
-        await adminRevokeAward({ userId: g.userId.trim(), awardDefId: g.awardDefId, reason: g.reason.trim() });
+        await adminRevokeAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim() });
       } else {
-        await adminGrantAward({ userId: g.userId.trim(), awardDefId: g.awardDefId, reason: g.reason.trim() });
+        await adminGrantAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim() });
       }
       showToast(t('economy.grant_success'), 'success');
+      setAwardGrant(null);
     } catch (err) {
       showToast(err?.message || t('economy.grant_error'), 'danger');
     }
+  };
+
+  // The enabled switch ON the card saves immediately with the full
+  // definition payload preserved — only `enabled` flips.
+  const toggleAwardEnabled = async (d, next) => {
+    if (awardToggleBusy) return;
+    setAwardToggleBusy(d.id);
+    try {
+      await updateAwardDef({
+        id: d.id,
+        title: d.title || {},
+        description: d.description || {},
+        icon: d.icon || '',
+        image_url: d.image_url || '',
+        color: d.color || '',
+        rarity_tier: d.rarity_tier || '',
+        category_id: d.category_id || '',
+        repeatable: Boolean(d.repeatable || d.leveled),
+        secret: Boolean(d.secret),
+        leveled: Boolean(d.leveled),
+        grant_mode: d.grant_mode || 'both',
+        enabled: next,
+        sort_order: d.sort_order ?? 0,
+      });
+      setAwardDefs((prev) => prev.map((row) => (row.id === d.id ? { ...row, enabled: next } : row)));
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    } finally {
+      setAwardToggleBusy(null);
+    }
+  };
+
+  const uploadAwardImage = async (file) => {
+    if (!file || awardImageUploading) return;
+    setAwardImageUploading(true);
+    try {
+      const asset = await uploadAsset(file);
+      if (asset?.url) {
+        setAwardForm((prev) => ({ ...(prev || {}), imageUrl: asset.url }));
+      }
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    } finally {
+      setAwardImageUploading(false);
+    }
+  };
+
+  const searchGrantUsers = async (query) => {
+    const res = await sendApi(`/api/aerun/users/search?q=${encodeURIComponent(query)}`);
+    return res?.items || [];
   };
 
   useEffect(() => {
@@ -319,27 +383,169 @@ const RewardsSection = ({ subTab = 'awards' }) => {
   }
 
   function renderAwards() {
-    const f = awardForm || {};
-    const set = (key) => (e) =>
-      setAwardForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
-    const g = awardGrantForm;
-    const flag = (id, key, labelKey) => (
-      <div className="ui-form__group" key={id}>
-        <label className="ui-switch" htmlFor={id}>
-          <input type="checkbox" id={id} className="ui-switch__input" checked={Boolean(f[key])} onChange={set(key)} />
-          {t(labelKey)}
-        </label>
-      </div>
+    const header = (actions) => (
+      <AdminTabHeader
+        icon={Award}
+        title={t('admin.economy_settings.awards_admin_title')}
+        titleInfo={offInfo}
+        description={t('admin.gamification.desc_awards')}
+        actions={actions}
+      />
     );
+    const backButton = (onClick) => (
+      <button type="button" className="ui-btn ui-btn--secondary" onClick={onClick}>
+        <ArrowLeft size={16} aria-hidden="true" /> {t('admin.economy_settings.awards_back_to_list')}
+      </button>
+    );
+
+    // ── Grant form for ONE award (opened from its card) ──────────────────
+    if (awardGrant) {
+      const g = awardGrant;
+      const recipient = g.users?.[0];
+      const grantReady = Boolean(recipient?.id && g.reason.trim());
+      return (
+        <>
+          {header(backButton(() => setAwardGrant(null)))}
+          <div className="ui-card">
+            <div className="ui-card__body ui-form">
+              <h4 className="ui-subtitle">
+                {t('admin.economy_settings.award_grant_btn')}: {localized(g.def.title) || g.def.id}
+              </h4>
+              <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardGrant(false); }}>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="award-grant-user">{t('economy.inventory_gift_to')}</label>
+                  <UserMultiSelect
+                    selectedUsers={g.users}
+                    onChange={(users) => setAwardGrant({ ...g, users: users.slice(-1) })}
+                    placeholder={t('economy.inventory_gift_to')}
+                    inputId="award-grant-user"
+                    searchUsers={searchGrantUsers}
+                    t={t}
+                  />
+                </div>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="award-grant-reason">{t('economy.grant_reason')}</label>
+                  <input id="award-grant-reason" className="ui-form__control" value={g.reason} onChange={(e) => setAwardGrant({ ...g, reason: e.target.value })} />
+                </div>
+                <div className="ui-actions">
+                  <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantReady}>
+                    {t('admin.economy_settings.award_grant_btn')}
+                  </button>
+                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={!grantReady} onClick={() => submitAwardGrant(true)}>
+                    {t('admin.economy_settings.award_revoke_btn')}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    // ── Create / edit form (replaces the list, DesignsTab flow) ─────────
+    if (awardForm) {
+      const f = awardForm;
+      const set = (key) => (e) =>
+        setAwardForm({ ...f, [key]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
+      const flag = (id, key, labelKey, hintKey) => (
+        <div className="ui-form__group" key={id}>
+          <label className="ui-switch" htmlFor={id}>
+            <input type="checkbox" id={id} className="ui-switch__input" checked={Boolean(f[key])} onChange={set(key)} />
+            {t(labelKey)}
+          </label>
+          {hintKey && <p className="ui-form__hint">{t(hintKey)}</p>}
+        </div>
+      );
+      return (
+        <>
+          {header(backButton(() => setAwardForm(null)))}
+          <div className="ui-card">
+            <div className="ui-card__body ui-form">
+              <h4 className="ui-subtitle">{t(f.id ? 'admin.economy_settings.awards_admin_edit' : 'admin.economy_settings.awards_admin_create')}</h4>
+              <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardDef(); }}>
+                {/* Languages as spoilers, Russian first and open — the
+                    category-modal pattern (owner, 2026-12-29). */}
+                {[
+                  { code: 'ru', label: t('admin.categories.lang_ru'), open: true, titleKey: 'titleRu', descKey: 'descRu' },
+                  { code: 'en', label: t('admin.categories.lang_en'), open: false, titleKey: 'titleEn', descKey: 'descEn' },
+                ].map(({ code, label, open, titleKey, descKey }) => (
+                  <details key={code} className="admin-lang-spoiler" open={open}>
+                    <summary className="admin-lang-spoiler__summary">{label}</summary>
+                    <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
+                      <div className="ui-form__group">
+                        <label className="ui-form__label" htmlFor={`award-title-${code}`}>{t('admin.categories.modal_title')}</label>
+                        <input id={`award-title-${code}`} className="ui-form__control" value={f[titleKey] || ''} onChange={set(titleKey)} required={code === 'ru'} />
+                      </div>
+                      <div className="ui-form__group">
+                        <label className="ui-form__label" htmlFor={`award-desc-${code}`}>{t('admin.categories.modal_desc')}</label>
+                        <textarea id={`award-desc-${code}`} className="ui-form__textarea" rows={5} value={f[descKey] || ''} onChange={set(descKey)} />
+                        <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
+                      </div>
+                    </div>
+                  </details>
+                ))}
+                <div className="ui-form__group">
+                  <span className="ui-form__label">{t('admin.economy_settings.award_image_label')}</span>
+                  {f.imageUrl && (
+                    <img className="economy-admin__award-preview" src={resolveAvatarUrl(f.imageUrl)} alt="" />
+                  )}
+                  <div className="ui-actions">
+                    <label className="ui-btn ui-btn--secondary ui-btn--sm" htmlFor="award-image-file">
+                      {awardImageUploading ? t('common.loading') : t('admin.economy_settings.award_image_upload')}
+                    </label>
+                    <input
+                      id="award-image-file"
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      disabled={awardImageUploading}
+                      onChange={(e) => { uploadAwardImage(e.target.files?.[0]); e.target.value = ''; }}
+                    />
+                    {f.imageUrl && (
+                      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setAwardForm({ ...f, imageUrl: '' })}>
+                        {t('admin.economy_settings.award_image_clear')}
+                      </button>
+                    )}
+                  </div>
+                  <p className="ui-form__hint">{t('admin.economy_settings.award_image_hint')}</p>
+                </div>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="award-icon">{t('admin.economy_settings.field_icon')}</label>
+                  <input id="award-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
+                  <p className="ui-form__hint">{t('admin.economy_settings.award_icon_hint')}</p>
+                </div>
+                {flag('award-secret', 'secret', 'economy.awards_secret')}
+                {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
+                {flag('award-leveled', 'leveled', 'admin.economy_settings.award_leveled', 'admin.economy_settings.award_leveled_hint')}
+                <div className="ui-form__group">
+                  <label className="ui-switch" htmlFor="award-enabled">
+                    <input type="checkbox" id="award-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
+                    {t('admin.economy_settings.enabled_label')}
+                  </label>
+                </div>
+                <div className="ui-actions">
+                  <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'admin.economy_settings.awards_admin_create')}</button>
+                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setAwardForm(null)}>{t('common.cancel')}</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    // ── The list: one "New award" button, cards with toggle + Grant ─────
     return (
       <>
-        <AdminTabHeader
-          icon={Award}
-          title={t('admin.economy_settings.awards_admin_title')}
-          titleInfo={offInfo}
-          description={t('admin.gamification.desc_awards')}
-          actions={<CreateActionButton label={t('admin.economy_settings.awards_admin_create')} clearForm={setAwardForm} fieldId="award-title-en" />}
-        />
+        {header(
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary"
+            onClick={() => setAwardForm({ enabled: true })}
+          >
+            <Plus size={16} aria-hidden="true" /> {t('admin.economy_settings.awards_admin_create')}
+          </button>
+        )}
         <div className="ui-card">
           <div className="ui-card__body ui-form">
             {awardDefs.length === 0 ? (
@@ -347,101 +553,74 @@ const RewardsSection = ({ subTab = 'awards' }) => {
             ) : (
               <ul className="ui-stack economy-admin__list">
                 {awardDefs.map((d) => (
-                  <li key={d.id} data-award-def-row="" className="ui-actions economy-admin__row">
-                    <span>
-                      {d.icon ? `${d.icon} ` : ''}{localized(d.title) || d.id}
-                      {d.repeatable ? ` · ${t('economy.awards_repeatable')}` : ''}
-                      {d.secret ? ` · ${t('economy.awards_secret')}` : ''}
-                      {d.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}
-                    </span>
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary ui-btn--sm"
-                      onClick={() =>
-                        setAwardForm({
-                          id: d.id,
-                          titleEn: d.title?.en || '',
-                          titleRu: d.title?.ru || '',
-                          descEn: d.description?.en || '',
-                          descRu: d.description?.ru || '',
-                          icon: d.icon || '',
-                          imageUrl: d.image_url || '',
-                          color: d.color || '',
-                          rarityTier: d.rarity_tier || '',
-                          categoryId: d.category_id || '',
-                          repeatable: Boolean(d.repeatable),
-                          secret: Boolean(d.secret),
-                          grantMode: d.grant_mode || 'both',
-                          enabled: Boolean(d.enabled),
-                          sortOrder: d.sort_order ?? 0,
-                        })
-                      }
-                    >
-                      {t('common.edit')}
-                    </button>
+                  <li key={d.id} data-award-def-row="" className="ui-card economy-admin__award-card">
+                    <div className="ui-card__body ui-form">
+                      <div className="ui-actions economy-admin__row">
+                        <span className="economy-admin__award-name">
+                          {d.image_url
+                            ? <img className="economy-admin__award-thumb" src={resolveAvatarUrl(d.image_url)} alt="" />
+                            : (d.icon ? `${d.icon} ` : '')}
+                          {localized(d.title) || d.id}
+                        </span>
+                        <label className="ui-switch" htmlFor={`award-enabled-${d.id}`}>
+                          <input
+                            type="checkbox"
+                            id={`award-enabled-${d.id}`}
+                            className="ui-switch__input"
+                            checked={Boolean(d.enabled)}
+                            disabled={awardToggleBusy === d.id}
+                            onChange={(e) => toggleAwardEnabled(d, e.target.checked)}
+                          />
+                          {t('admin.economy_settings.enabled_label')}
+                        </label>
+                      </div>
+                      <div className="ui-actions">
+                        {d.secret && <span className="ui-badge ui-badge--inline">{t('economy.awards_secret')}</span>}
+                        {d.leveled
+                          ? <span className="ui-badge ui-badge--inline">{t('economy.awards_leveled')}</span>
+                          : d.repeatable && <span className="ui-badge ui-badge--inline">{t('economy.awards_repeatable')}</span>}
+                        {!d.enabled && <span className="ui-badge ui-badge--inline">{t('admin.economy_settings.state_disabled')}</span>}
+                      </div>
+                      <div className="ui-actions">
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn--primary ui-btn--sm"
+                          onClick={() => setAwardGrant({ def: d, users: [], reason: '' })}
+                        >
+                          {t('economy.awards_grant_btn')}
+                        </button>
+                        <button
+                          type="button"
+                          className="ui-btn ui-btn--secondary ui-btn--sm"
+                          onClick={() =>
+                            setAwardForm({
+                              id: d.id,
+                              titleEn: d.title?.en || '',
+                              titleRu: d.title?.ru || '',
+                              descEn: d.description?.en || '',
+                              descRu: d.description?.ru || '',
+                              icon: d.icon || '',
+                              imageUrl: d.image_url || '',
+                              color: d.color || '',
+                              rarityTier: d.rarity_tier || '',
+                              categoryId: d.category_id || '',
+                              repeatable: Boolean(d.repeatable),
+                              secret: Boolean(d.secret),
+                              leveled: Boolean(d.leveled),
+                              grantMode: d.grant_mode || 'both',
+                              enabled: Boolean(d.enabled),
+                              sortOrder: d.sort_order ?? 0,
+                            })
+                          }
+                        >
+                          {t('common.edit')}
+                        </button>
+                      </div>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            <h4 className="ui-subtitle economy-admin__section-title">{t(f.id ? 'admin.economy_settings.awards_admin_edit' : 'admin.economy_settings.awards_admin_create')}</h4>
-            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardDef(); }}>
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-title-en">{t('admin.economy_settings.field_title_en')}</label>
-                <input id="award-title-en" className="ui-form__control" value={f.titleEn || ''} onChange={set('titleEn')} required />
-              </div>
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-title-ru">{t('admin.economy_settings.field_title_ru')}</label>
-                <input id="award-title-ru" className="ui-form__control" value={f.titleRu || ''} onChange={set('titleRu')} />
-              </div>
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-icon">{t('admin.economy_settings.field_icon')}</label>
-                <input id="award-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
-              </div>
-              {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
-              {flag('award-secret', 'secret', 'economy.awards_secret')}
-              <div className="ui-form__group">
-                <label className="ui-switch" htmlFor="award-enabled">
-                  <input type="checkbox" id="award-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
-                  {t('admin.economy_settings.enabled_label')}
-                </label>
-              </div>
-              <div className="ui-actions">
-                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'admin.economy_settings.awards_admin_create')}</button>
-              </div>
-            </form>
-            <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.award_grant_btn')}</h4>
-            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardGrant(false); }}>
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-grant-user">{t('economy.inventory_gift_to')}</label>
-                <input id="award-grant-user" className="ui-form__control" value={g.userId} onChange={(e) => setAwardGrantForm({ ...g, userId: e.target.value })} />
-              </div>
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-grant-def">{t('admin.economy_settings.award_label')}</label>
-                <CustomSelect
-                  id="award-grant-def"
-                  value={g.awardDefId}
-                  onChange={(next) => setAwardGrantForm({ ...g, awardDefId: next })}
-                  ariaLabel={t('admin.economy_settings.award_label')}
-                  disabled={awardDefs.length === 0}
-                  options={[
-                    { value: '', label: '—' },
-                    ...awardDefs.map((d) => ({ value: d.id, label: localized(d.title) || d.id })),
-                  ]}
-                />
-              </div>
-              <div className="ui-form__group">
-                <label className="ui-form__label" htmlFor="award-grant-reason">{t('economy.grant_reason')}</label>
-                <input id="award-grant-reason" className="ui-form__control" value={g.reason} onChange={(e) => setAwardGrantForm({ ...g, reason: e.target.value })} />
-              </div>
-              <div className="ui-actions">
-                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!g.userId.trim() || !g.awardDefId || !g.reason.trim()}>
-                  {t('admin.economy_settings.award_grant_btn')}
-                </button>
-                <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={!g.userId.trim() || !g.awardDefId || !g.reason.trim()} onClick={() => submitAwardGrant(true)}>
-                  {t('admin.economy_settings.award_revoke_btn')}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       </>
