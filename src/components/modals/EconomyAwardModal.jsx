@@ -107,7 +107,7 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder={t('economy.grant_reason_placeholder')}
+            placeholder={t('economy.award_reason_placeholder')}
           />
           <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
         </div>

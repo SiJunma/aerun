@@ -471,7 +471,7 @@ const RewardsSection = () => {
                 )}
                 <div className="ui-form__group">
                   <label className="ui-form__label" htmlFor="award-grant-reason">{t('admin.economy_settings.award_reason')}</label>
-                  <textarea id="award-grant-reason" className="ui-form__textarea" rows={4} value={g.reason} onChange={(e) => setAwardGrant({ ...g, reason: e.target.value })} />
+                  <textarea id="award-grant-reason" className="ui-form__textarea" rows={4} placeholder={t('economy.award_reason_placeholder')} value={g.reason} onChange={(e) => setAwardGrant({ ...g, reason: e.target.value })} />
                   <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
                 </div>
                 <div className="ui-actions">
