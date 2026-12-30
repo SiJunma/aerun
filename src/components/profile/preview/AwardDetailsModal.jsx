@@ -12,11 +12,14 @@ import { AwardIcon } from './AwardCard';
 /**
  * AwardDetailsModal — award details from the profile grid (owner,
  * 2026-12-29): big icon, title, description, the grant reason
- * («За что: …») and who else has it: a leveled award groups the
- * other holders by level (level chip + that level's own count and
+ * («За что: …») and who has it, the profile owner included and
+ * highlighted (owner, 2026-12-30): a leveled award groups the
+ * holders by level (level chip + that level's own count and
  * percent, empty levels hidden, no overall total); a plain award
- * keeps the total count + percent above the flat list. A secret award shows only the award's own info —
- * the server returns no holders/count/percent for it (staff aside).
+ * keeps the total count + percent above the flat list. Holders are
+ * sorted by receipt time, oldest first. A secret award shows only
+ * the award's own info — the server returns no holders/count/percent
+ * for it (staff aside).
  */
 const AwardDetailsModal = ({ award, onClose }) => {
   const { t, lang } = useI18n();
@@ -36,22 +39,30 @@ const AwardDetailsModal = ({ award, onClose }) => {
   if (!award) return null;
 
   const showHolders = holders && !holders.secret && holders.holders_count != null;
-  const others = showHolders
-    ? (holders.items || []).filter((h) => h.user_id !== award.ownerId)
+  // Everyone holding the award, the profile owner included (owner,
+  // 2026-12-30), sorted by receipt time — oldest first, so the list
+  // reads as the award's chronicle. The server already returns the
+  // owner and each holder's grant date; it just sends newest first.
+  const allHolders = showHolders
+    ? [...(holders.items || [])].sort((a, b) => {
+      const at = Date.parse(a.created || '') || 0;
+      const bt = Date.parse(b.created || '') || 0;
+      return at - bt;
+    })
     : [];
   const percent = showHolders
     ? (holders.percent > 0 && holders.percent < 1 ? '<1' : String(Math.round(holders.percent || 0)))
     : '';
-  // Leveled award (owner, 2026-12-30): «Кто ещё получил» grouped by
-  // level, each group carrying its own stats. The stats describe the
-  // listed others (the profile owner is excluded from the list), so
-  // a level only the owner holds does not appear at all.
+  // Leveled award (owner, 2026-12-30): «Кто получил» grouped by
+  // level, each group carrying its own stats. The stats include the
+  // profile owner, so the percent says how many members hold the
+  // same award at the same level, owner among them.
   const isLeveled = showHolders && holders.level_stats?.length > 0;
   const levelGroups = isLeveled
-    ? [...new Set(others.map((h) => Math.max(1, h.level || 1)))]
+    ? [...new Set(allHolders.map((h) => Math.max(1, h.level || 1)))]
       .sort((a, b) => a - b)
       .map((level) => {
-        const items = others.filter((h) => Math.max(1, h.level || 1) === level);
+        const items = allHolders.filter((h) => Math.max(1, h.level || 1) === level);
         return {
           level,
           items,
@@ -63,8 +74,15 @@ const AwardDetailsModal = ({ award, onClose }) => {
       })
     : [];
 
-  const renderHolder = (holder) => (
-    <li key={holder.user_id} className="profile-award-details__holder">
+  const renderHolder = (holder) => {
+    // The profile owner's own row stands out (owner, 2026-12-30);
+    // on your own profile it also carries a «Вы» chip.
+    const isOwner = holder.user_id === award.ownerId;
+    return (
+    <li
+      key={holder.user_id}
+      className={`profile-award-details__holder${isOwner ? ' profile-award-details__holder--owner' : ''}`}
+    >
       <Link
         to={`/profile/${holder.user_id}`}
         aria-label={holder.nickname || holder.user_id}
@@ -91,7 +109,8 @@ const AwardDetailsModal = ({ award, onClose }) => {
         {holder.created ? new Date(holder.created).toLocaleDateString(lang) : ''}
       </span>
     </li>
-  );
+    );
+  };
 
   return (
     <ForumModal show onHide={onClose} title={t('economy.award_title')}>
@@ -136,16 +155,16 @@ const AwardDetailsModal = ({ award, onClose }) => {
               </p>
             )}
             <div className="ui-stack ui-stack--xs">
-              <h3 className="ui-subtitle profile-award-details__holders-title">{t('economy.award_holders_others')}</h3>
-              {others.length === 0 ? (
-                <p className="ui-muted">{t('economy.award_holders_none_else')}</p>
+              <h3 className="ui-subtitle profile-award-details__holders-title">{t('economy.award_holders_who')}</h3>
+              {allHolders.length === 0 ? (
+                <p className="ui-muted">{t('economy.award_holders_none')}</p>
               ) : isLeveled ? (
                 <div className="profile-award-details__holders">
                   <AwardLevelGroups groups={levelGroups} renderItem={renderHolder} />
                 </div>
               ) : (
                 <ul className="ui-stack ui-stack--xs profile-award-details__holders">
-                  {others.map(renderHolder)}
+                  {allHolders.map(renderHolder)}
                 </ul>
               )}
             </div>

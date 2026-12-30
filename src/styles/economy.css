@@ -537,6 +537,8 @@ img.achievements-badge__image {
   padding: 0;
 }
 .profile-award-details__holders-title {
+  /* Air under the heading before the list (owner, 2026-12-30). */
+  margin-bottom: 0.5rem;
   color: var(--secondary-color);
   font-size: 0.95rem;
 }
@@ -551,6 +553,14 @@ img.achievements-badge__image {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.5rem;
+}
+/* The profile owner's own row (owner, 2026-12-30): accent tint +
+   inset ring, so it catches the eye without shifting the row. */
+.profile-award-details__holder--owner {
+  background-color: color-mix(in srgb, var(--content-link-color) 14%, var(--card-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--content-link-color) 45%, var(--card-bg));
 }
 .profile-award-details__holder-avatar {
   display: block;
