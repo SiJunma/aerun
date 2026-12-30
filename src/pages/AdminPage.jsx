@@ -47,6 +47,7 @@ import { CustomSelect } from '../components/common/CustomSelect';
 import { useToast } from '../contexts/ToastProvider';
 import { pb } from '../api/pocketbase';
 import DesignsTab from '../components/admin/DesignsTab';
+import SeoSettingsTab from '../components/admin/SeoSettingsTab';
 import AssetsTab from '../components/admin/AssetsTab';
 import SmilesReactionsTab from '../components/admin/SmilesReactionsTab';
 import EmailTemplatesSettings from '../components/admin/EmailTemplatesSettings';
@@ -2641,6 +2642,7 @@ const AdminPage = () => {
 
   const renderSettings = () => {
     if (activeSubTab === 'tops') return <TopPageSettings />;
+    if (activeSubTab === 'seo') return <SeoSettingsTab />;
     if (activeSubTab === 'security') return renderSettingsSecurity();
     if (activeSubTab === 'secrets') {
       return (

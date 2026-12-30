@@ -204,6 +204,13 @@ export const ADMIN_NAV_GROUPS = [
             anyOf: [PERMISSIONS.MANAGE_FORUM],
           },
           {
+            id: 'settings-seo',
+            sub: 'seo',
+            title: 'admin.settings.subtab_seo',
+            icon: 'Globe',
+            anyOf: [PERMISSIONS.MANAGE_FORUM],
+          },
+          {
             id: 'settings-security',
             sub: 'security',
             title: 'admin.settings.subtab_security',

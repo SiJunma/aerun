@@ -61,6 +61,12 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   pwaIconMaskableUrl: '',
   pwaIconAppleTouchUrl: '',
   pwaIconBadgeUrl: '',
+  // Discoverability: noindex ON until the admin turns it off in
+  // Settings -> Accessibility & SEO (snapshot overrides this).
+  seoNoindex: true,
+  metaDescriptionRu: '',
+  metaDescriptionEn: '',
+  metaOgImageUrl: '',
 };
 
 let _settingsCache = null;
@@ -96,6 +102,11 @@ export const getGlobalSettings = (callback) => {
     _settingsSubscribers.delete(callback);
   };
 };
+
+// Stored /llms.txt content for the SEO tab (manage-forum only). Kept
+// out of the public settings snapshot: it can be large, and guests
+// read the file itself at /llms.txt.
+export const fetchAdminLlmsTxt = async () => sendApi('/api/aerun/admin/settings/llms-txt');
 
 export const updateGlobalSettings = async (settings, _performerId) => {
   try {

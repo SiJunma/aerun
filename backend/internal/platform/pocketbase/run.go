@@ -383,6 +383,14 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// public, no auth — browsers fetch the manifest before anyone signs in.
 	group.GET("/manifest.webmanifest", getManifestHandler)
 	group.GET("/index.html", getIndexHTMLHandler)
+	// Discoverability files follow the SEO settings; Caddy rewrites
+	// /robots.txt and /llms.txt here. Public, no auth — crawlers and
+	// AI agents fetch them anonymously. The admin read of the stored
+	// llms.txt is manage-forum only.
+	group.GET("/robots.txt", getRobotsTxtHandler)
+	group.GET("/llms.txt", getLlmsTxtHandler)
+	group.GET("/admin/settings/llms-txt", getAdminLlmsTxtHandler).
+		BindFunc(RequirePermission(auth.PermManageForum))
 	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
 	// Settings write: manage_forum, except a toggles-only body
 	// (the gamification master toggles) from a manage_economy holder —

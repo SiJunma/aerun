@@ -196,6 +196,12 @@ type forumSettings struct {
 	MetaDescriptionRu string
 	MetaDescriptionEn string
 	MetaOgImageURL    string
+	// Discoverability (migration 1802200000). SeoAllowIndexing false
+	// (the default, incl. pre-migration rows) keeps the forum noindex
+	// and robots.txt fully disallowed — the historical behaviour.
+	// LlmsTxt is the admin-owned /llms.txt body; empty = generated stub.
+	SeoAllowIndexing bool
+	LlmsTxt          string
 
 	// GatePages is the gate-page customisation config (migration
 	// 1797500000, Sprint 4): page-keyed JSON, decoded defensively — a
@@ -444,6 +450,8 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.MetaDescriptionRu = record.GetString("meta_description_ru")
 	settings.MetaDescriptionEn = record.GetString("meta_description_en")
 	settings.MetaOgImageURL = record.GetString("meta_og_image_url")
+	settings.SeoAllowIndexing = record.GetBool("seo_allow_indexing")
+	settings.LlmsTxt = record.GetString("llms_txt")
 	if v := record.GetString("reputation_style"); v != "" {
 		settings.ReputationStyle = v
 	}

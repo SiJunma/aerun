@@ -44,6 +44,17 @@ aerun-world.com {
 			flush_interval -1
 		}
 	}
+	# Discoverability files are settings-driven (noindex toggle,
+	# admin-uploaded llms.txt), so the backend serves them; this
+	# shadows the static dist/robots.txt.
+	handle /robots.txt {
+		rewrite * /api/aerun/robots.txt
+		reverse_proxy 127.0.0.1:8090
+	}
+	handle /llms.txt {
+		rewrite * /api/aerun/llms.txt
+		reverse_proxy 127.0.0.1:8090
+	}
 	# SEC-04: PocketBase admin dashboard — restrict to localhost and operator IP.
 	handle /_/* {
 		@denied not remote_ip 127.0.0.1 202.148.54.64

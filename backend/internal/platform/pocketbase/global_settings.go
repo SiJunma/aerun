@@ -194,13 +194,18 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		// Web Push / PWA (migration 1780100001). The stored values, not the
 		// effective ones: empty means "use the built-in default", and the
 		// admin form must be able to tell the two apart.
-		"pushEnabled":          settings.PushEnabled,
-		"pwaName":              settings.PWAName,
-		"pwaShortName":         settings.PWAShortName,
-		"pwaDescription":       settings.PWADescription,
-		"metaDescriptionRu":    settings.MetaDescriptionRu,
-		"metaDescriptionEn":    settings.MetaDescriptionEn,
-		"metaOgImageUrl":       settings.MetaOgImageURL,
+		"pushEnabled":       settings.PushEnabled,
+		"pwaName":           settings.PWAName,
+		"pwaShortName":      settings.PWAShortName,
+		"pwaDescription":    settings.PWADescription,
+		"metaDescriptionRu": settings.MetaDescriptionRu,
+		"metaDescriptionEn": settings.MetaDescriptionEn,
+		"metaOgImageUrl":    settings.MetaOgImageURL,
+		// Inverted for the panel: the toggle reads "hide from search
+		// engines (noindex)" and defaults ON. llms.txt content is NOT
+		// in the public snapshot (it can be large); the SEO tab loads
+		// it from the admin-only endpoint instead.
+		"seoNoindex":           !settings.SeoAllowIndexing,
 		"pwaIcon192Url":        settings.PWAIcon192URL,
 		"pwaIcon512Url":        settings.PWAIcon512URL,
 		"pwaIconMaskableUrl":   settings.PWAIconMaskableURL,
@@ -341,6 +346,8 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			MetaDescriptionRu        *string         `json:"metaDescriptionRu"`
 			MetaDescriptionEn        *string         `json:"metaDescriptionEn"`
 			MetaOgImageURL           *string         `json:"metaOgImageUrl"`
+			SeoNoindex               *bool           `json:"seoNoindex"`
+			LlmsTxt                  *string         `json:"llmsTxt"`
 			PWAIcon192URL            *string         `json:"pwaIcon192Url"`
 			PWAIcon512URL            *string         `json:"pwaIcon512Url"`
 			PWAIconMaskableURL       *string         `json:"pwaIconMaskableUrl"`
@@ -405,7 +412,7 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			name string
 			v    *string
 			max  int
-		}{{"metaDescriptionRu", body.MetaDescriptionRu, 512}, {"metaDescriptionEn", body.MetaDescriptionEn, 512}, {"metaOgImageUrl", body.MetaOgImageURL, 1024}} {
+		}{{"metaDescriptionRu", body.MetaDescriptionRu, 512}, {"metaDescriptionEn", body.MetaDescriptionEn, 512}, {"metaOgImageUrl", body.MetaOgImageURL, 1024}, {"llmsTxt", body.LlmsTxt, 65536}} {
 			if f.v != nil && len(*f.v) > f.max {
 				return validationError(f.name + " is too long")
 			}
@@ -666,6 +673,14 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.MetaOgImageURL != nil {
 				v := strings.TrimSpace(*body.MetaOgImageURL)
 				set("metaOgImageUrl", func() { record.Set("meta_og_image_url", v) })
+			}
+			if body.SeoNoindex != nil {
+				v := !*body.SeoNoindex
+				set("seoNoindex", func() { record.Set("seo_allow_indexing", v) })
+			}
+			if body.LlmsTxt != nil {
+				v := strings.TrimSpace(*body.LlmsTxt)
+				set("llmsTxt", func() { record.Set("llms_txt", v) })
 			}
 			if body.PWAIcon192URL != nil {
 				v := strings.TrimSpace(*body.PWAIcon192URL)

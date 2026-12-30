@@ -18,10 +18,11 @@ import (
 // still come from disk. The dist location is AERUN_DIST_DIR or ../dist
 // relative to the backend working directory (the deploy layout).
 //
-// NOTE: the shell still carries the hardcoded noindex robots meta from
-// index.html — removing it is an owner decision, this handler does not
-// touch it.
-var metaTagPattern = regexp.MustCompile(`(?i)<meta[^>]+(?:name="(?:description|twitter:[^"]+)"|property="og:[^"]+")[^>]*>`)
+// The robots meta is owned here too: the shell's hardcoded noindex
+// (index.html fallback, consistent with the default) is stripped and
+// re-emitted from the seo_allow_indexing setting, so the admin toggle
+// in Settings -> Accessibility & SEO overrides it both ways.
+var metaTagPattern = regexp.MustCompile(`(?i)<meta[^>]+(?:name="(?:description|robots|twitter:[^"]+)"|property="og:[^"]+")[^>]*>`)
 
 func metaTagsHTML(app core.App, lang string) string {
 	settings := loadForumSettings(app)
@@ -35,6 +36,11 @@ func metaTagsHTML(app core.App, lang string) string {
 	}
 	var b strings.Builder
 	esc := html.EscapeString
+	if settings.SeoAllowIndexing {
+		b.WriteString(`<meta name="robots" content="index, follow" />` + "\n")
+	} else {
+		b.WriteString(`<meta name="robots" content="noindex, nofollow" />` + "\n")
+	}
 	b.WriteString(`<meta name="description" content="` + esc(desc) + `" />` + "\n")
 	b.WriteString(`<meta property="og:type" content="website" />` + "\n")
 	b.WriteString(`<meta property="og:site_name" content="` + esc(name) + `" />` + "\n")

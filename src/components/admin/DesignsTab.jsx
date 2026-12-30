@@ -701,7 +701,7 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
         title={t('admin.designs.modal_title')}
         open={!!openCards.title}
         onToggle={() => toggleDefaultsCard('title')}
-        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '', navbarLogoUrl: settings?.navbarLogoUrl || '', metaDescriptionRu: settings?.metaDescriptionRu || '', metaDescriptionEn: settings?.metaDescriptionEn || '', metaOgImageUrl: settings?.metaOgImageUrl || '' })}
+        onSave={() => saveDefaultsCard({ forumName: settings?.forumName || '', navbarLogoUrl: settings?.navbarLogoUrl || '' })}
         saving={s1Saving}
       >
         <div className="ui-form__group">
@@ -715,45 +715,6 @@ const DesignsTab = ({ surface = 'all', designs, defaultDesigns = [], settings, s
             value={settings?.forumName || ''}
             onChange={(e) => setSettings((prev) => ({ ...prev, forumName: e.target.value }))}
           />
-        </div>
-        <div className="ui-form__group">
-          <label className="ui-form__label" htmlFor="defaults-meta-desc-ru">
-            {t('admin.designs.meta_description_ru')}
-          </label>
-          <textarea
-            id="defaults-meta-desc-ru"
-            className="ui-form__textarea"
-            rows={2}
-            maxLength={512}
-            value={settings?.metaDescriptionRu || ''}
-            onChange={(e) => setSettings((prev) => ({ ...prev, metaDescriptionRu: e.target.value }))}
-          />
-        </div>
-        <div className="ui-form__group">
-          <label className="ui-form__label" htmlFor="defaults-meta-desc-en">
-            {t('admin.designs.meta_description_en')}
-          </label>
-          <textarea
-            id="defaults-meta-desc-en"
-            className="ui-form__textarea"
-            rows={2}
-            maxLength={512}
-            value={settings?.metaDescriptionEn || ''}
-            onChange={(e) => setSettings((prev) => ({ ...prev, metaDescriptionEn: e.target.value }))}
-          />
-        </div>
-        <div className="ui-form__group">
-          <label className="ui-form__label" htmlFor="defaults-meta-og-image">
-            {t('admin.designs.meta_og_image')}
-          </label>
-          <input
-            id="defaults-meta-og-image"
-            type="text"
-            className="ui-form__control"
-            value={settings?.metaOgImageUrl || ''}
-            onChange={(e) => setSettings((prev) => ({ ...prev, metaOgImageUrl: e.target.value }))}
-          />
-          <div className="ui-form__hint">{t('admin.designs.meta_help')}</div>
         </div>
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="defaults-navbar-logo">
