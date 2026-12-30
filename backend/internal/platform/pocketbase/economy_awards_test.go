@@ -6,9 +6,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 // Phase 6 invariants (CONCEPT_ECONOMY.md §9): one-time awards grant
@@ -700,12 +702,15 @@ func TestUserAwardsGroupedByDef(t *testing.T) {
 	if err != nil {
 		t.Fatalf("awards collection: %v", err)
 	}
-	// Interleaved by creation: A3, B1, A1, A2.
-	for _, seed := range []struct {
+	// Fix the grant order A3, B1, A1, A2. Autodates can share a millisecond,
+	// in which case the query orders by random record ID instead of insertion.
+	start := types.NowDateTime().Add(-time.Minute)
+	for i, seed := range []struct {
 		def   string
 		level int
 	}{{defA, 3}, {defB, 1}, {defA, 1}, {defA, 2}} {
 		row := core.NewRecord(col)
+		row.SetRaw("created", start.Add(time.Duration(i)*time.Second))
 		row.Set("user_id", fixPlayerID)
 		row.Set("award_def_id", seed.def)
 		row.Set("level", seed.level)
