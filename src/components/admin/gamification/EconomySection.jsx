@@ -104,10 +104,10 @@ const EconomySection = ({ subTab = 'currency' }) => {
   const decideRequest = async (widget, action) => {
     try {
       await respondToWidget({ widgetId: widget.id, action });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.request_decided'), 'success');
       loadRequests();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.request_decide_error'), 'danger');
     }
   };
 
@@ -160,11 +160,11 @@ const EconomySection = ({ subTab = 'currency' }) => {
     setReverseBusy(true);
     try {
       await reverseLedgerRow({ ledgerId: reverseTarget.row.id, reason });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.ledger_reversed'), 'success');
       setReverseTarget(null);
       loadLedger(ledgerPage);
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.ledger_reverse_error'), 'danger');
     } finally {
       setReverseBusy(false);
     }

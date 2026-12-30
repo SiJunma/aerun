@@ -16,9 +16,12 @@ import {
 } from '../../../api/avatars';
 import { invalidateAvatarCache } from '../../common/ForumAuthorAvatar';
 
-export const PROFILE_TAB_KEYS = [
-  'nickname',
-  'status_line',
+// «Данные аккаунта» and «Дополнительная информация» are separate
+// dashboard tabs (owner, 2026-12-29) over one shared form/save: the
+// per-tab key lists drive each tab's dirty badge, the union is what
+// saveAccountTab diffs and writes.
+export const ACCOUNT_TAB_KEYS = ['nickname', 'status_line'];
+export const ADDITIONAL_INFO_TAB_KEYS = [
   'bio',
   'location',
   'birthday',
@@ -26,6 +29,7 @@ export const PROFILE_TAB_KEYS = [
   'interests',
   'contacts',
 ];
+export const PROFILE_TAB_KEYS = [...ACCOUNT_TAB_KEYS, ...ADDITIONAL_INFO_TAB_KEYS];
 export const PROFILE_TAB_SETTINGS_KEYS = ['signature'];
 export const PREFERENCES_TAB_KEYS = ['theme', 'language', 'rep_show_history', 'rep_show_comments'];
 export const NOTIFICATIONS_TAB_KEYS = [

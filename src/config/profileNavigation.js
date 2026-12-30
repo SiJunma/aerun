@@ -47,6 +47,16 @@ export const OWNER_PROFILE_NAV_GROUPS = [
         hideIfDeleted: true,
       },
       {
+        // «Дополнительная информация» (location/bio/contacts...) is its
+        // own tab, split from account data (owner, 2026-12-29). Not to
+        // confuse with additional-fields (custom profile fields) below.
+        id: 'additional-info',
+        path: 'additional-info',
+        title: 'profile.nav.additional_info',
+        icon: 'Info',
+        hideIfDeleted: true,
+      },
+      {
         id: 'additional-fields',
         path: 'additional-fields',
         title: 'profile.nav.additional_fields',
@@ -187,8 +197,18 @@ export const STAFF_PROFILE_NAV_GROUPS = [
           PERMISSIONS.EDIT_OTHERS_AVATARS,
           PERMISSIONS.EDIT_OTHERS_STATUSES,
           PERMISSIONS.EDIT_OTHERS_SIGNATURES,
-          PERMISSIONS.EDIT_OTHERS_PROFILE,
         ],
+      },
+      {
+        // Bio/location/contacts editing follows EDIT_OTHERS_PROFILE —
+        // the same right that gated those fields inside the old
+        // combined account tab.
+        id: 'additional-info',
+        path: 'additional-info',
+        title: 'profile.nav.additional_info',
+        icon: 'Info',
+        hideIfDeleted: true,
+        anyOf: [PERMISSIONS.EDIT_OTHERS_PROFILE],
       },
       {
         id: 'additional-fields',
@@ -239,6 +259,7 @@ export const LEGACY_PROFILE_TAB_MAP = {
   posts: 'preview',
   settings: 'preferences',
   account: 'account',
+  'additional-info': 'additional-info',
   'additional-fields': 'additional-fields',
   characters: 'characters',
   reputation: 'preview',

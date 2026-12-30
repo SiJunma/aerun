@@ -482,7 +482,7 @@ export default function TopicPage() {
       scheduleForumStateRefresh?.();
       loadPosts?.();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.widget_action_error'), 'danger');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -497,7 +497,7 @@ export default function TopicPage() {
       scheduleForumStateRefresh?.();
       loadPosts?.();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.donate_error'), 'danger');
     } finally {
       setDonateBusy(false);
     }

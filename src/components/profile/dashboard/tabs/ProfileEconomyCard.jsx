@@ -36,7 +36,7 @@ const ProfileEconomyCard = () => {
         setTotalPages(Math.max(1, h?.totalPages || 1));
         setError('');
       })
-      .catch(() => { if (alive) setError(t('economy.grant_error')); })
+      .catch(() => { if (alive) setError(t('economy.load_error')); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

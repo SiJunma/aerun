@@ -60,7 +60,7 @@ const ProfileStatsCard = ({
           label: null,
           isEconomy: true,
           sub: viewedProfile.economy_earned_total !== undefined
-            ? `${t('economy.earned_label')}: ${Number(viewedProfile.economy_earned_total || 0).toLocaleString()}`
+            ? `${t('economy.earned_label')}: ${Number(viewedProfile.economy_earned_total || 0)}`
             : null,
         }]
       : []),
@@ -85,7 +85,7 @@ const ProfileStatsCard = ({
                     <CurrencyAmount amount={tile.value} currency={settings?.economyCurrency} lang={lang} />
                   </span>
                 ) : (
-                  <span className="profile-stats-card__value">{Number(tile.value || 0).toLocaleString()}</span>
+                  <span className="profile-stats-card__value">{Number(tile.value || 0)}</span>
                 )}
                 {tile.label && <span className="profile-stats-card__label">{tile.label}</span>}
                 {tile.sub && <span className="profile-stats-card__label">{tile.sub}</span>}

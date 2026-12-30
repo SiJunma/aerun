@@ -20,6 +20,7 @@ const sidebarSource = read('../src/components/profile/dashboard/ProfileEditSideb
 const dashboardSource = read('../src/components/profile/dashboard/ProfileDashboardLayout.jsx');
 const accountCardSource = read('../src/components/profile/dashboard/tabs/ProfileAccountCard.jsx');
 const additionalFieldsCardSource = read('../src/components/profile/dashboard/tabs/ProfileAdditionalFieldsCard.jsx');
+const additionalInfoCardSource = read('../src/components/profile/dashboard/tabs/ProfileAdditionalInfoCard.jsx');
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -48,7 +49,7 @@ for (const tree of [OWNER_PROFILE_NAV_GROUPS, STAFF_PROFILE_NAV_GROUPS]) {
 const ownerPaths = collectProfileTabPaths(
   filterProfileNav(OWNER_PROFILE_NAV_GROUPS, () => true, { enableCharacters: true, enableReputation: true })
 );
-for (const expected of ['preview', 'account', 'additional-fields', 'characters', 'preferences', 'notifications', 'security']) {
+for (const expected of ['preview', 'account', 'additional-info', 'additional-fields', 'characters', 'preferences', 'notifications', 'security']) {
   if (!ownerPaths.includes(expected)) fail(`owner tree missing "${expected}"`);
 }
 if (ownerPaths.includes('moderation')) fail('owner tree must not expose staff moderation tab');
@@ -60,7 +61,7 @@ const staffPaths = collectProfileTabPaths(
 for (const privateTab of ['preferences', 'notifications', 'security', 'reputation']) {
   if (staffPaths.includes(privateTab)) fail(`staff tree must hide private owner tab "${privateTab}"`);
 }
-for (const expected of ['preview', 'account', 'additional-fields', 'characters', 'moderation']) {
+for (const expected of ['preview', 'account', 'additional-info', 'additional-fields', 'characters', 'moderation']) {
   if (!staffPaths.includes(expected)) fail(`staff tree missing "${expected}"`);
 }
 
@@ -85,6 +86,28 @@ const staffWithOtherAccountRights = collectProfileTabPaths(
 );
 if (staffWithOtherAccountRights.includes('additional-fields')) {
   fail('edit_others_avatars must not expose the additional-fields tab');
+}
+// «Дополнительная информация» is its own tab (owner, 2026-12-29), split
+// from account data: staff reach it only with EDIT_OTHERS_PROFILE (the
+// right that gated bio/location/contacts inside the old combined tab),
+// and the account card no longer renders those fields.
+if (staffWithoutFieldEdit.includes('additional-info')) {
+  fail('staff additional-info tab requires EDIT_OTHERS_PROFILE');
+}
+if (staffWithOtherAccountRights.includes('additional-info')) {
+  fail('edit_others_avatars must not expose the additional-info tab');
+}
+if (accountCardSource.includes('profile-location') || accountCardSource.includes('profile-bio')) {
+  fail('ProfileAccountCard must not render additional-info fields after the split');
+}
+if (!additionalInfoCardSource.includes('profile-location') || !additionalInfoCardSource.includes('ADDITIONAL_INFO_TAB_KEYS')) {
+  fail('ProfileAdditionalInfoCard must own the additional-info form and its dirty keys');
+}
+if (!dashboardSource.includes("activeTab === 'additional-info'")) {
+  fail('dashboard layout must render the additional-info tab');
+}
+if (LEGACY_PROFILE_TAB_MAP['additional-info'] !== 'additional-info') {
+  fail('?tab=additional-info must resolve to the additional-info tab');
 }
 if (accountCardSource.includes('customFieldDefs') || accountCardSource.includes('data-profile-field')) {
   fail('ProfileAccountCard must not render custom fields after the move to their own tab');

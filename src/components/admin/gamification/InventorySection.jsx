@@ -91,9 +91,9 @@ const InventorySection = () => {
         itemDefId: grantItemForm.itemDefId,
         quantity: Number(grantItemForm.quantity) || 1,
       });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.item_granted'), 'success');
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.item_grant_error'), 'danger');
     }
   };
 

@@ -271,7 +271,7 @@ const TopsPage = () => {
                             <Link to={`/profile/${entry.user_id}`} className="tops-row__name">
                               {entry.nickname}
                             </Link>
-                            <span className="tops-row__value">{entry.value.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US')}</span>
+                            <span className="tops-row__value">{entry.value}</span>
                           </li>
                         ))}
                       </ol>

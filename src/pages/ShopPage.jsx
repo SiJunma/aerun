@@ -59,10 +59,10 @@ const ShopPage = () => {
     setBusyId(good.id);
     try {
       await sellBackGood({ orderId: order.id });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.sellback_done'), 'success');
       await load();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.sellback_error'), 'danger');
     } finally {
       setBusyId('');
     }
@@ -76,10 +76,10 @@ const ShopPage = () => {
     setBusyId(good.id);
     try {
       await buyGood({ buyerId: user.uid, goodId: good.id });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.purchase_done'), 'success');
       await load();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.purchase_error'), 'danger');
     } finally {
       setBusyId('');
     }
@@ -99,11 +99,11 @@ const ShopPage = () => {
         anonymous: Boolean(gift.anonymous),
         giftMessage: gift.message.trim(),
       });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.gift_done'), 'success');
       setGift(null);
       await load();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.gift_error'), 'danger');
     } finally {
       setBusyId('');
     }
@@ -125,7 +125,7 @@ const ShopPage = () => {
   if (error && items.length === 0 && !loading) {
     return (
       <main className="shop-page">
-        <ErrorCard title={t('economy.grant_error')} error={error} onRetry={load} />
+        <ErrorCard title={t('economy.load_error')} error={error} onRetry={load} />
       </main>
     );
   }

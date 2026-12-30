@@ -266,7 +266,7 @@ const MembersBoardCard = ({ env, controlValues }) => {
     if (!timestamp) return '...';
     return <Timestamp date={timestamp} />;
   };
-  const formatNumber = (value) => (Number(value) || 0).toLocaleString(env.lang === 'ru' ? 'ru-RU' : 'en-US');
+  const formatNumber = (value) => String(Number(value) || 0);
   const lastSeenMs = (user) => Date.parse(user.last_seen) || Date.parse(user.created_at || user.created) || 0;
   const canMessage = (user) => Boolean(
     env.profile

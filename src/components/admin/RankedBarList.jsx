@@ -40,7 +40,7 @@ export default function RankedBarList({ items = [], maxCount = 0, renderName = n
             <div className="visits-ranked-header">
               {label}
               <span className="visits-text-nowrap">
-                {count.toLocaleString()} ({sharePercent}%)
+                {count} ({sharePercent}%)
               </span>
             </div>
             <div className="visits-ranked-bar-bg">

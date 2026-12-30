@@ -316,7 +316,8 @@ const MembersPage = () => {
     && profile?.id !== u.id
   );
 
-  const formatNumber = (value) => (Number(value) || 0).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US');
+  // Plain numbers, no thousand separators (owner, 2026-12-29).
+  const formatNumber = (value) => String(Number(value) || 0);
 
   // RES-03: a load failure renders the error card, not an empty board.
   // The old catch zeroed users/totalItems/totalPages, so "no members"

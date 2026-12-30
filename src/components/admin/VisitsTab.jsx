@@ -391,7 +391,7 @@ export default function VisitsTab() {
         {/* Total Visits */}
         <div className="visits-kpi-card">
           <div className="visits-kpi-label">{t('admin.visits.kpi.total_visits', 'Visits')}</div>
-          <div className="visits-kpi-value">{(kpis.total_visits || 0).toLocaleString()}</div>
+          <div className="visits-kpi-value">{kpis.total_visits || 0}</div>
           <div className="visits-kpi-subtext">
             <span
               className={
@@ -411,7 +411,7 @@ export default function VisitsTab() {
         {/* Unique Visitors */}
         <div className="visits-kpi-card">
           <div className="visits-kpi-label">{t('admin.visits.kpi.unique_visitors', 'Unique Visitors')}</div>
-          <div className="visits-kpi-value">{(kpis.unique_visitors || 0).toLocaleString()}</div>
+          <div className="visits-kpi-value">{kpis.unique_visitors || 0}</div>
           <div className="visits-kpi-subtext">
             <span
               className={

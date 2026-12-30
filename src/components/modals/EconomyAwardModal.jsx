@@ -43,11 +43,11 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
       } else {
         await adminGrantAward({ userId, awardDefId, reason: reason.trim() });
       }
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.award_granted'), 'success');
       onDone?.();
       onHide?.();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.award_grant_error'), 'danger');
     } finally {
       setSaving(false);
     }

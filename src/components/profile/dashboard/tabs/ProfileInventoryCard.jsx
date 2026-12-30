@@ -71,7 +71,7 @@ const ProfileInventoryCard = () => {
       }
       await load();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.item_equip_error'), 'danger');
     } finally {
       setBusyId('');
     }
@@ -83,11 +83,11 @@ const ProfileInventoryCard = () => {
     setBusyId(giftTarget.item.id);
     try {
       await giftItem({ itemId: giftTarget.item.id, recipientId: recipient.id, quantity: 1 });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.item_gifted'), 'success');
       setGiftTarget(null);
       await load();
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.item_gift_error'), 'danger');
     } finally {
       setBusyId('');
     }
@@ -100,7 +100,7 @@ const ProfileInventoryCard = () => {
       await setShowEquippedInPosts(next);
     } catch (err) {
       setShowInPosts(!next);
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.item_equip_error'), 'danger');
     }
   };
 

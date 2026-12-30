@@ -327,22 +327,19 @@
   color: var(--secondary-color);
 }
 
-/* ── Modal sections (E) ──────────────────────────────────────────────────── */
-/* The detail surface reads as distinct blocks: each section has a heading
-   and is divided from the next by a border, so the overwrite switches and
-   their fields do not run together into one long form. */
+/* ── Detail sections ─────────────────────────────────────────────────────── */
+/* Each section is its own .ui-card (background + border from ui.css);
+   this delta only owns the inner rhythm. The list surface above stays
+   bare — no outer card around the design cards — but the edit form
+   sections must not inherit that bareness: when .designs-surface lost
+   its card frame for the list, the form sections (which relied on the
+   surface frame + dividers) went transparent (owner, 2026-12-29). */
 
 .designs-detail-section {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.designs-detail-section:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
+  padding: 1.25rem;
 }
 
 .designs-detail-section__title {
@@ -458,6 +455,7 @@
 @media (max-width: 768px) {
   .designs-card,
   .designs-surface,
+  .designs-detail-section,
   .designs-empty {
     padding-left: 0.75rem;
     padding-right: 0.75rem;

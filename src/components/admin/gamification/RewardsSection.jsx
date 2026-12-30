@@ -206,10 +206,10 @@ const RewardsSection = () => {
     if (!recipient?.id || !g.def?.id) return;
     try {
       await adminGrantAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim(), level: g.level || 0 });
-      showToast(t('economy.grant_success'), 'success');
+      showToast(t('economy.award_granted'), 'success');
       setAwardGrant(null);
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.award_grant_error'), 'danger');
     }
   };
 
@@ -235,7 +235,7 @@ const RewardsSection = () => {
       showToast(t('admin.economy_settings.award_revoked'), 'success');
       openAwardHolders(def);
     } catch (err) {
-      showToast(err?.message || t('economy.grant_error'), 'danger');
+      showToast(err?.message || t('economy.award_revoke_error'), 'danger');
     }
   };
 

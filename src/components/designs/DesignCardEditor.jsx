@@ -875,7 +875,7 @@ return (
     {detailLoading && (
       <ForumSpinner variant="block" labelKey="common.loading" />
     )}
-    <section className="designs-detail-section" aria-label={t('admin.designs.section_general')}>
+    <section className="ui-card designs-detail-section" aria-label={t('admin.designs.section_general')}>
     <h5 className="designs-detail-section__title">{t('admin.designs.section_general')}</h5>
     {!isDefaultTarget && (
       <div className="ui-form__group">
@@ -935,7 +935,7 @@ return (
     </div>
   </section>
 
-  <section className="designs-detail-section" aria-label={t('admin.designs.background_title')}>
+  <section className="ui-card designs-detail-section" aria-label={t('admin.designs.background_title')}>
     <details className="designs-bg-section">
       <summary className="designs-bg-section__summary">
         {t('admin.designs.background_title')}
@@ -966,7 +966,7 @@ return (
     </details>
   </section>
 
-  <section className="designs-detail-section" aria-label={t('admin.designs.section_content')}>
+  <section className="ui-card designs-detail-section" aria-label={t('admin.designs.section_content')}>
     <h5 className="designs-detail-section__title">{t('admin.designs.section_content')}</h5>
     <OverwriteField
       id="design-overwrite-header"
@@ -1177,7 +1177,7 @@ return (
   </section>
 
   {!isDefaultTarget && !isDesignerMode && (
-    <section className="designs-detail-section" aria-label={t('admin.designs.assigned_designer')}>
+    <section className="ui-card designs-detail-section" aria-label={t('admin.designs.assigned_designer')}>
       <h5 className="designs-detail-section__title">{t('admin.designs.assigned_designer')}</h5>
       <div className="ui-form__group">
         <UserMultiSelect
@@ -1198,7 +1198,7 @@ return (
     </section>
   )}
 
-  <section className="designs-detail-section" aria-label={t('admin.designs.section_code')}>
+  <section className="ui-card designs-detail-section" aria-label={t('admin.designs.section_code')}>
     <h5 className="designs-detail-section__title">{t('admin.designs.section_code')}</h5>
     <OverwriteField
       id="design-overwrite-css"
