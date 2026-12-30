@@ -184,13 +184,13 @@ const ProfilePreviewLayout = ({
               <div className="profile-menu-toggle-bar">
                 <button
                   type="button"
-                  className="ui-btn ui-btn--secondary ui-btn--sm"
+                  className="ui-btn ui-btn--secondary ui-btn--sm profile-menu-toggle-btn"
                   onClick={() => setMenuOpen(true)}
                   aria-label={t('profile.nav.menuLabel')}
                   aria-expanded={menuOpen}
                 >
                   <Menu size={18} className="ui-mobile-toggle-icon" aria-hidden="true" />
-                  <span>{tabMeta[activePreviewTab]?.title || t('nav.profile')}</span>
+                  <span>{t('profile.nav.navigation')}: {tabMeta[activePreviewTab]?.title || t('nav.profile')}</span>
                 </button>
               </div>
               {menuOpen && (

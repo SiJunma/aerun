@@ -896,6 +896,12 @@
   display: none;
 }
 
+/* Toggle bar spans the full width (owner, 2026-12-29). */
+.profile-menu-toggle-btn {
+  flex: 1;
+  justify-content: flex-start;
+}
+
 .profile-awards__more {
   justify-content: center;
   margin-top: 1rem;
@@ -935,8 +941,7 @@
     bottom: 0;
     left: 0;
     z-index: 1050;
-    width: 17rem;
-    max-width: 85vw;
+    width: min(17rem, 80vw);
     max-height: none;
     border-radius: 0;
     transform: translateX(-105%);
@@ -991,8 +996,7 @@
     bottom: 0;
     left: 0;
     z-index: 1050;
-    width: 17rem;
-    max-width: 85vw;
+    width: min(17rem, 80vw);
     max-height: none;
     border-radius: 0;
     transform: translateX(-105%);
