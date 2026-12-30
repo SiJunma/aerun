@@ -8,11 +8,12 @@ import React from 'react';
  * muted sentence, which read as broken text rather than an intentional state.
  * One component means every list announces itself the same way.
  *
- * @param {React.ComponentType} icon  lucide-react icon rendered at strokeWidth 1
- * @param {string} title              the state itself ("No topics yet")
- * @param {string} description        why it is empty / what happens next
- * @param {React.ReactNode} action    optional call to action
- * @param {string} className
+ * @param {object} props
+ * @param {import('lucide-react').LucideIcon} [props.icon]
+ * @param {React.ReactNode} props.title
+ * @param {React.ReactNode} [props.description]
+ * @param {React.ReactNode} [props.action]
+ * @param {string} [props.className]
  */
 const ForumEmptyState = ({ icon: Icon, title, description, action, className = '' }) => (
   <div className={`ui-empty-state ${className}`.trim()}>

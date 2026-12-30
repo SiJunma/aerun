@@ -1,8 +1,13 @@
 package pocketbase
 
 import (
+	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -192,6 +197,93 @@ func TestEffectiveStreak(t *testing.T) {
 	}
 }
 
+// Use the same fixtures as the JS and type tests. Compare the actual JSON
+// before any defaults. Only IDs and the wall-clock periods vary by run.
+func topsContract(t *testing.T, app core.App, url string) func(string, string, ...string) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/contracts/tops-catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog []json.RawMessage
+	if err := json.Unmarshal(data, &catalog); err != nil || len(catalog) != 16 || len(topCatalog) != 16 {
+		t.Fatalf("expected 16 catalog pairs: %v", err)
+	}
+	for i, entry := range topCatalog {
+		var pair []*string
+		if err := json.Unmarshal(catalog[i], &pair); err != nil || len(pair) != 2 || pair[0] == nil || pair[1] == nil ||
+			*pair[0] != entry.ID || *pair[1] != entry.System {
+			t.Fatalf("catalog[%d] = %s, want %q/%q", i, catalog[i], entry.ID, entry.System)
+		}
+	}
+	data, err = os.ReadFile("testdata/contracts/tops.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var samples map[string]json.RawMessage
+	if err := json.Unmarshal(data, &samples); err != nil || len(samples) != 6 {
+		t.Fatalf("expected six tops examples: %v", err)
+	}
+	return func(name, token string, enabled ...string) {
+		t.Helper()
+		if name != "disabled" {
+			cfg := topPageConfig{Order: enabled}
+			for _, id := range topCatalogIDs() {
+				if !slices.Contains(enabled, id) {
+					cfg.Disabled = append(cfg.Disabled, id)
+				}
+			}
+			raw, err := json.Marshal(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			setTopPage(t, app, true, string(raw))
+			defer setTopPage(t, app, true, "{}")
+		}
+		now := time.Now()
+		code, got, _ := getTops(t, url, token)
+		want := maps.Clone(got)
+		clear(want)
+		sample := strings.NewReplacer(`"sample-root"`, `"`+fixRootID+`"`, `"sample-mod"`, `"`+fixModeratorID+`"`,
+			`"sample-player"`, `"`+fixPlayerID+`"`).Replace(string(samples[name]))
+		if err := json.Unmarshal([]byte(sample), &want); err != nil {
+			t.Fatalf("%s example: %v", name, err)
+		}
+		if name == "disabled" {
+			if code != http.StatusNotFound || got["status"] != float64(404) || want["status"] != got["status"] || len(want) != 1 {
+				t.Fatalf("disabled: HTTP %d, status %v", code, got["status"])
+			}
+			if _, exists := got["blocks"]; exists {
+				t.Fatal("disabled page returned blocks")
+			}
+			return
+		}
+		if code != http.StatusOK || got["forum_timezone"] != "UTC" {
+			t.Fatalf("%s: HTTP %d, zone %v", name, code, got["forum_timezone"])
+		}
+		if name == "guest" {
+			for _, kind := range []string{"week", "month"} {
+				id := kind + "-all"
+				block, example := topBlockByID(got, id), topBlockByID(want, id)
+				_, _, current := topPeriodBounds(now, time.UTC, kind)
+				_, _, fixed := topPeriodBounds(time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC), time.UTC, kind)
+				actual, _ := json.Marshal(block["period"])
+				expected, _ := json.Marshal(current)
+				fixturePeriod, _ := json.Marshal(example["period"])
+				samplePeriod, _ := json.Marshal(fixed)
+				if !bytes.Equal(actual, expected) || !bytes.Equal(fixturePeriod, samplePeriod) {
+					t.Fatalf("%s period mismatch: %s / %s", id, actual, fixturePeriod)
+				}
+				delete(block, "period")
+				delete(example, "period")
+			}
+		}
+		if !reflect.DeepEqual(got["blocks"], want["blocks"]) || want["forum_timezone"] != got["forum_timezone"] {
+			t.Fatalf("%s: /tops contract mismatch: %v", name, got["blocks"])
+		}
+	}
+}
+
 func TestTopsPageMatrix(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()
@@ -200,6 +292,9 @@ func TestTopsPageMatrix(t *testing.T) {
 	tokens := seedIdentityFixtures(t, app)
 	root, player := tokens["root"], tokens["player"]
 
+	check := topsContract(t, app, server.URL)
+	check("disabled", "")
+	check("disabled", player)
 	// Disabled page: 404 for guest and member alike.
 	if code, _, _ := getTops(t, server.URL, ""); code != http.StatusNotFound {
 		t.Fatalf("disabled tops guest = %d, want 404", code)
@@ -209,6 +304,9 @@ func TestTopsPageMatrix(t *testing.T) {
 	setForumToggle(t, app, "enable_reputation", true)
 	setSystems(t, app, true, true)
 	setAchievements(t, app, true)
+	check("guest", "", "week-all", "month-all", "staff")
+	check("zero", player, "reputation")
+	check("absent", "", "money-balance")
 
 	now := time.Now()
 	// A game topic whose title must never leak; the opening post does
@@ -343,10 +441,19 @@ func TestTopsPageMatrix(t *testing.T) {
 		t.Fatalf("staff showcase missing root/moderator: %s", raw)
 	}
 
+	check("member", player, "reputation")
 	// Member: money blocks appear, own place is reported.
 	code, payload, raw = getTops(t, server.URL, player)
 	if code != http.StatusOK {
 		t.Fatalf("member tops = %d, body %s", code, raw)
+	}
+	if len(topBlocks(payload)) != len(topCatalog) {
+		t.Fatalf("member block count = %d, want %d", len(topBlocks(payload)), len(topCatalog))
+	}
+	for i, block := range topBlocks(payload) {
+		if block["id"] != topCatalog[i].ID {
+			t.Fatalf("member block[%d] = %v, want %s", i, block["id"], topCatalog[i].ID)
+		}
 	}
 	if v, ok := topEntryValue(topBlockByID(payload, "money-balance"), fixPlayerID); !ok || v != 500 {
 		t.Fatalf("player balance top = %v (%v), want 500", v, ok)
@@ -377,6 +484,7 @@ func TestTopsPageMatrix(t *testing.T) {
 	if err := app.Save(wallet); err != nil {
 		t.Fatal(err)
 	}
+	check("private", player, "money-balance")
 	_, private, _ := getTops(t, server.URL, player)
 	block := topBlockByID(private, "money-balance")
 	personal, _ := block["mine"].(map[string]any)

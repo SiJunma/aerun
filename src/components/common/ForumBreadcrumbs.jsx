@@ -5,7 +5,9 @@ import { TooltipTrigger } from './Tooltip';
 
 /**
  * Reusable Breadcrumbs component for Aerun Forum.
- * @param {Array} items - Array of breadcrumb items: { label, to, active }
+ * @param {object} props
+ * @param {Array<{label: React.ReactNode, to?: string, active?: boolean}>} [props.items]
+ * @param {string} [props.className]
  *
  * The first crumb is the forum's own name, linking home — NOT the generic
  * dictionary "Home" label. The name used to sit as text in the top navbar,

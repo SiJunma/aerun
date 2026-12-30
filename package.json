@@ -119,7 +119,7 @@
     "test:blacklist": "node scripts/check-blacklist.mjs",
     "test:timezones": "node --test scripts/test-timezones.mjs",
     "test:scheduled-posts": "node scripts/check-scheduled-posts.mjs",
-    "test:top-page": "node scripts/check-top-page.mjs"
+    "test:top-page": "node scripts/check-top-page.mjs && node --test --experimental-test-module-mocks scripts/test-top-page.mjs"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",

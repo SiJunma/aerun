@@ -2,9 +2,12 @@
   "checked": [
     "src/config/adminNavigation.js",
     "src/config/profileNavigation.js",
-    "src/api/me-projection.js"
+    "src/api/me-projection.js",
+    "src/api/tops.js",
+    "src/pages/TopsPage.jsx"
   ],
-  "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts"],
+  "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
+    "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -20,6 +23,21 @@
       "fn": "projectEffectivePermissions",
       "nodeTest": "scripts/test-realtime-hub.mjs",
       "fnTest": "projects /me for guest"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/tops",
+      "variants": ["guest", "member", "zero", "private", "absent", "disabled"],
+      "adapter": "src/api/tops.js",
+      "contract": "src/contracts/tops.ts",
+      "typeTest": "scripts/contracts/tops.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/tops_test.go",
+      "goTest": "TestTopsPageMatrix",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/tops.json",
+      "consumer": "src/pages/TopsPage.jsx",
+      "fn": "projectTops",
+      "nodeTest": "scripts/test-top-page.mjs",
+      "fnTest": "projects /tops"
     }
   ],
   "exceptions": [

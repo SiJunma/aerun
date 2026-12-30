@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
@@ -5,13 +6,26 @@ import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { useDesign } from '../contexts/DesignProvider';
 import { usePageTitle } from '../contexts/TitleProvider';
-import { fetchTops, topTitleKey } from '../api/tops';
+import { fetchTops, projectTops, topTitleKey } from '../api/tops';
 import { identityAvatar } from '../utils/identity';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 import ForumEmptyState from '../components/common/ForumEmptyState';
 import ForumSpinner from '../components/common/ForumSpinner';
 import ErrorCard from '../components/common/ErrorCard';
 import ForumRoleBadge from '../components/common/ForumRoleBadge';
+
+/**
+ * @typedef {import('../contracts/tops').TopBlock} TopBlock
+ * @typedef {import('../contracts/tops').RankingBlock} RankingBlock
+ * @typedef {import('../api/pocketbase').ApiError} ApiError
+ * @typedef {(import('../contracts/tops').TopsView & {err?: never}) | {err: ApiError, blocks?: never}} LoadResult
+ * @typedef {'prev-week' | 'week' | 'month' | 'alltime'} RangeKey
+ * @typedef {'game-posts' | 'posts'} Family
+ * @typedef {TopBlock & {periodKey: RangeKey}} Variant
+ * @typedef {[Variant] | [Variant, Variant] | [Variant, Variant, Variant] | [Variant, Variant, Variant, Variant]} Ranges
+ * @typedef {{key: Family, title: string, variants: Ranges}} FamilyCard
+ * @typedef {{key: TopBlock['id'], title: string, variants: [TopBlock & {periodKey?: never}]}} SingleCard
+ */
 
 /**
  * TopsPage (PLAN_TOP_PAGE.md): the public rankings page. The server
@@ -24,20 +38,22 @@ const TopsPage = () => {
   const { user, settings } = useAuth();
   const { resolvedDesign } = useDesign();
   const { setPageTitle } = usePageTitle();
-  const [blocks, setBlocks] = useState(null);
-  const [error, setError] = useState(null);
+  /** @type {{blocks: TopBlock[] | null, error: ApiError | null, periods: Partial<Record<string, RangeKey>>}} */
+  const initial = { blocks: null, error: null, periods: {} };
+  const [blocks, setBlocks] = useState(initial.blocks);
+  const [error, setError] = useState(initial.error);
   const [disabled, setDisabled] = useState(false);
-  const [periodByFamily, setPeriodByFamily] = useState({});
+  const [periodByFamily, setPeriodByFamily] = useState(initial.periods);
 
   useEffect(() => {
     setPageTitle(t('tops.title'));
   }, [setPageTitle, t, lang]);
 
   const fetchBlocks = useCallback(() => fetchTops()
-    .then((res) => ({ blocks: res?.blocks || [] }))
-    .catch((err) => ({ err })), []);
+    .then(projectTops)
+    .catch(/** @param {ApiError} err */ (err) => ({ err })), []);
 
-  const applyResult = useCallback(({ blocks: next, err }) => {
+  const applyResult = useCallback(/** @param {LoadResult} result */ ({ blocks: next, err }) => {
     if (!err) {
       setBlocks(next);
       setDisabled(false);
@@ -64,6 +80,7 @@ const TopsPage = () => {
     fetchBlocks().then(applyResult);
   };
 
+  /** @param {TopBlock['period']} period */
   const periodLabel = (period) => {
     if (!period) return '';
     const fmt = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
@@ -86,6 +103,7 @@ const TopsPage = () => {
     return '';
   };
 
+  /** @param {{nickname?: string, avatar_url?: string}} entry */
   const avatar = (entry) => (
     <img
       className="ui-avatar tops-row__avatar"
@@ -104,6 +122,7 @@ const TopsPage = () => {
     />
   );
 
+  /** @param {RankingBlock} block */
   const mineLine = (block) => {
     if (!user || !block.mine) return null;
     const { rank, value, to_next: toNext } = block.mine;
@@ -120,6 +139,7 @@ const TopsPage = () => {
   // Week/month/all-time of one metric are one card with a period switcher,
   // not three cards. Families keep the position of their first block in
   // the server order; the admin configurator still toggles each range.
+  /** @type {Partial<Record<TopBlock['id'], {family: Family, period: RangeKey}>>} */
   const FAMILIES = {
     'prev-week-game': { family: 'game-posts', period: 'prev-week' },
     'week-game': { family: 'game-posts', period: 'week' },
@@ -130,27 +150,32 @@ const TopsPage = () => {
     'month-all': { family: 'posts', period: 'month' },
     'alltime-all': { family: 'posts', period: 'alltime' },
   };
+  /** @type {(SingleCard | FamilyCard)[]} */
   const cards = [];
+  /** @type {Map<Family, FamilyCard>} */
   const familyCards = new Map();
-  for (const block of blocks || []) {
+  const visibleBlocks = blocks || [];
+  for (const block of visibleBlocks) {
     const fam = FAMILIES[block.id];
     if (!fam) {
       cards.push({ key: block.id, title: t(topTitleKey(block.id)), variants: [block] });
       continue;
     }
+    const variant = { ...block, periodKey: fam.period };
     let card = familyCards.get(fam.family);
     if (!card) {
       card = {
         key: fam.family,
         title: t(fam.family === 'game-posts' ? 'tops.game_posts' : 'tops.posts'),
-        variants: [],
+        variants: [variant],
       };
       familyCards.set(fam.family, card);
       cards.push(card);
+    } else {
+      card.variants.push(variant);
     }
-    card.variants.push({ ...block, periodKey: fam.period });
   }
-  for (const card of cards) {
+  for (const card of familyCards.values()) {
     const order = { 'prev-week': 0, week: 1, month: 2, alltime: 3 };
     card.variants.sort((a, b) => (order[a.periodKey] ?? 0) - (order[b.periodKey] ?? 0));
   }
@@ -176,7 +201,7 @@ const TopsPage = () => {
         <ForumEmptyState icon={Trophy} title={t('tops.disabled')} description={t('tops.disabled_desc')} />
       ) : error ? (
         <ErrorCard title={t('tops.load_error')} error={error} onRetry={load} />
-      ) : blocks.length === 0 ? (
+      ) : visibleBlocks.length === 0 ? (
         <ForumEmptyState icon={Trophy} title={t('tops.empty')} description={t('tops.empty_desc')} />
       ) : (
         <>
@@ -201,7 +226,7 @@ const TopsPage = () => {
               >
                 <div className="ui-card__body">
                   <h2 className="ui-title tops-card__title">{card.title}</h2>
-                  {card.variants.length > 1 && (
+                  {card.variants.length !== 1 && (
                     <div className="tops-periods" role="tablist" aria-label={card.title}>
                       {card.variants.map((variant) => (
                         <button

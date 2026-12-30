@@ -1,0 +1,18 @@
+[
+  ["prev-week-game", "game_topics"],
+  ["prev-week-all", ""],
+  ["week-game", "game_topics"],
+  ["week-all", ""],
+  ["month-game", "game_topics"],
+  ["month-all", ""],
+  ["alltime-game", "game_topics"],
+  ["alltime-all", ""],
+  ["reputation", "reputation"],
+  ["money-earned", "economy"],
+  ["money-balance", "economy"],
+  ["money-spent", "economy"],
+  ["rewards", "rewards"],
+  ["achievements", "achievements"],
+  ["visit-streak", ""],
+  ["staff", ""]
+]

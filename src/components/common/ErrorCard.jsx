@@ -26,6 +26,16 @@ const classifyError = (error) => {
   return 'generic';
 };
 
+/**
+ * @param {object} props
+ * @param {React.ReactNode} [props.title]
+ * @param {React.ReactNode} [props.message]
+ * @param {unknown} [props.error] The fallback also accepts non-Error rejections.
+ * @param {React.MouseEventHandler<HTMLButtonElement>} [props.onRetry]
+ * @param {boolean} [props.isNetworkError]
+ * @param {boolean} [props.hideTechnicalDetails]
+ * @param {string} [props.className]
+ */
 const ErrorCard = ({
   title,
   message,

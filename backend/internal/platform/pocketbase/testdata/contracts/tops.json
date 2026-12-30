@@ -1,0 +1,52 @@
+{
+  "guest": {
+    "forum_timezone": "UTC",
+    "blocks": [
+      {
+        "id": "week-all", "entries": [],
+        "period": {
+          "kind": "week", "from": "2026-12-28", "to": "2027-01-03",
+          "start": "2026-12-28 00:00:00.000Z", "end": "2027-01-04 00:00:00.000Z"
+        }
+      },
+      {
+        "id": "month-all", "entries": [],
+        "period": {
+          "kind": "month", "month": 12, "year": 2026,
+          "start": "2026-12-01 00:00:00.000Z", "end": "2027-01-01 00:00:00.000Z"
+        }
+      },
+      {
+        "id": "staff",
+        "groups": [
+          { "group": "admins", "members": [
+            { "user_id": "sample-root", "nickname": "RootOne", "avatar_url": "", "role": "root" }
+          ] },
+          { "group": "moderators", "members": [
+            { "user_id": "sample-mod", "nickname": "ModOne", "avatar_url": "", "role": "moderator" }
+          ] }
+        ]
+      }
+    ]
+  },
+  "member": {
+    "forum_timezone": "UTC",
+    "blocks": [{
+      "id": "reputation",
+      "entries": [
+        { "user_id": "sample-player", "nickname": "PlayerOne", "avatar_url": "", "role": "player", "rank": 1, "value": 42 }
+      ],
+      "mine": { "rank": 1, "value": 42 }
+    }]
+  },
+  "zero": {
+    "forum_timezone": "UTC",
+    "blocks": [{ "id": "reputation", "entries": [], "mine": { "rank": 0, "value": 0 } }]
+  },
+  "private": {
+    "forum_timezone": "UTC",
+    "blocks": [{ "id": "money-balance", "entries": [], "mine": { "rank": 1, "value": 500 } }]
+  },
+  "absent": { "forum_timezone": "UTC", "blocks": [] },
+  "disabled": { "status": 404 }
+}

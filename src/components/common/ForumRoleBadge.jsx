@@ -13,6 +13,12 @@ import { getRoleVisuals, resolveUserRole, roleBadgeColorClass } from '../../cons
  *   userEmail   {string?} — Used to resolve Chief Admin role
  *   isDeleted   {boolean} — Whether the user record is missing/deleted
  *   className   {string?} — Extra CSS classes
+ * @param {object} props
+ * @param {string | null} [props.roleId]
+ * @param {string | null} [props.status]
+ * @param {string | null} [props.userEmail]
+ * @param {boolean} [props.isDeleted]
+ * @param {string} [props.className]
  */
 const ForumRoleBadge = ({
   roleId,
