@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, Award, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
@@ -639,11 +640,11 @@ const RewardsSection = () => {
                         </label>
                       </div>
                       <div className="ui-actions">
-                        {d.secret && <span className="ui-badge ui-badge--inline">{t('economy.awards_secret')}</span>}
+                        {d.secret && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_secret')}</span>}
                         {d.leveled
-                          ? <span className="ui-badge ui-badge--inline">{t('economy.awards_leveled')}</span>
-                          : d.repeatable && <span className="ui-badge ui-badge--inline">{t('economy.awards_repeatable')}</span>}
-                        {!d.enabled && <span className="ui-badge ui-badge--inline">{t('admin.economy_settings.state_disabled')}</span>}
+                          ? <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_leveled')}</span>
+                          : d.repeatable && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('economy.awards_repeatable')}</span>}
+                        {!d.enabled && <span className="ui-badge ui-badge--inline ui-badge--muted">{t('admin.economy_settings.state_disabled')}</span>}
                       </div>
                       <div className="ui-actions">
                         <button
@@ -707,11 +708,13 @@ const RewardsSection = () => {
               {awardHolders.items.map((holder) => (
                 <li key={holder.id} className="economy-admin__holder">
                   {holder.avatar_url && (
-                    <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(holder.avatar_url)} alt="" />
+                    <Link to={`/profile/${holder.user_id}`} aria-label={holder.nickname || holder.user_id}>
+                      <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(holder.avatar_url)} alt="" />
+                    </Link>
                   )}
                   <div className="economy-admin__holder-main">
                     <span className="economy-admin__holder-nick">
-                      {holder.nickname || holder.user_id}
+                      <Link to={`/profile/${holder.user_id}`}>{holder.nickname || holder.user_id}</Link>
                       {(awardHolders.def.leveled || awardHolders.def.repeatable) && holder.level > 1
                         ? ` · ${t('economy.awards_level', { level: holder.level })}`
                         : ''}
