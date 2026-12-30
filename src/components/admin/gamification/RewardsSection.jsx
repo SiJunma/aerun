@@ -15,6 +15,7 @@ import {
   adminRevokeAward,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
+import HtmlContent from '../../common/HtmlContent';
 import UserMultiSelect from '../../common/UserMultiSelect';
 import { uploadAsset } from '../../../api/assets';
 import { sendApi } from '../../../api/pocketbase';
@@ -539,10 +540,22 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                   </div>
                   <p className="ui-form__hint">{t('admin.economy_settings.award_image_hint')}</p>
                 </div>
+                {/* Live preview: exactly how the badge reads in a profile. */}
                 <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="award-icon">{t('admin.economy_settings.field_icon')}</label>
-                  <input id="award-icon" className="ui-form__control" value={f.icon || ''} onChange={set('icon')} />
-                  <p className="ui-form__hint">{t('admin.economy_settings.award_icon_hint')}</p>
+                  <span className="ui-form__label">{t('admin.economy_settings.award_preview')}</span>
+                  <div className="ui-card">
+                    <div className="ui-card__body ui-form">
+                      <span>
+                        {f.imageUrl && (
+                          <img className="profile-award__image" src={resolveAvatarUrl(f.imageUrl)} alt="" />
+                        )}
+                        {(lang === 'en' ? f.titleEn : f.titleRu) || f.titleRu || f.titleEn || '—'}
+                      </span>
+                      {((lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn) && (
+                        <HtmlContent html={(lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn} />
+                      )}
+                    </div>
+                  </div>
                 </div>
                 {flag('award-secret', 'secret', 'economy.awards_secret')}
                 {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
@@ -619,11 +632,6 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                                 )}
                               </div>
                             </div>
-                            <div className="ui-form__group">
-                              <label className="ui-form__label" htmlFor={`award-level-${index}-icon`}>{t('admin.economy_settings.field_icon')}</label>
-                              <input id={`award-level-${index}-icon`} className="ui-form__control" value={lv.icon || ''} onChange={setLevel('icon')} />
-                              <p className="ui-form__hint">{t('admin.economy_settings.award_icon_hint')}</p>
-                            </div>
                           </div>
                         </div>
                       );
@@ -663,7 +671,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
           <button
             type="button"
             className="ui-btn ui-btn--primary"
-            onClick={() => setAwardForm({ enabled: true })}
+            onClick={() => setAwardForm({ enabled: false })}
           >
             <Plus size={16} aria-hidden="true" /> {t('admin.economy_settings.awards_admin_create')}
           </button>
