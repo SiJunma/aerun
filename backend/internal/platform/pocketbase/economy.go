@@ -115,11 +115,11 @@ type economySettings struct {
 	// IconMode is "text" or "image" (owner, 2026-12-30); IconPosition
 	// is "before" or "after" the number. IconEmoji/IconColor are legacy
 	// columns, read only so old rows derive a sensible mode/text.
-	IconMode     string
-	IconPosition string
-	IconEmoji    string
-	IconURL      string
-	IconColor    string
+	IconMode      string
+	IconPosition  string
+	IconEmoji     string
+	IconURL       string
+	IconColor     string
 	ShowInPosts   bool
 	ShowInMembers bool
 	ShowInNavbar  bool
