@@ -507,34 +507,34 @@ img.achievements-badge__image {
   font-size: 0.9rem;
   font-weight: 500;
 }
-/* Per-level holders split (owner, 2026-12-30), shared by the
-   profile award modal and the admin holders modal: muted rows,
-   level left, count + percent of members right. */
-.award-level-stats {
+/* Holders grouped by level (owner, 2026-12-30), shared by the
+   profile award modal and the admin holders modal: level chip +
+   that level's own muted stats in the group head, holders list
+   under it. Empty levels and the overall total are not shown. */
+.award-level-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.award-level-groups__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.award-level-groups__head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.award-level-groups__count {
+  color: var(--secondary-color);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.award-level-groups__list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  color: var(--secondary-color);
-  font-size: 0.9rem;
-}
-.award-level-stats__row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.award-level-stats__count {
-  flex: none;
-  font-weight: 500;
-}
-.economy-admin__holders-stats {
-  margin: 0;
-  color: var(--secondary-color);
-  font-size: 0.9rem;
-  font-weight: 500;
 }
 .profile-award-details__holders-title {
   color: var(--secondary-color);

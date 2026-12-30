@@ -17,7 +17,7 @@ import AwardCard from '../../profile/preview/AwardCard';
 import ForumModal from '../../common/ForumModal';
 import ConfirmModal from '../../common/ConfirmModal';
 import HtmlContent from '../../common/HtmlContent';
-import AwardLevelStats from '../../common/AwardLevelStats';
+import AwardLevelGroups from '../../common/AwardLevelStats';
 import UserMultiSelect from '../../common/UserMultiSelect';
 import { TooltipTrigger } from '../../common/Tooltip';
 import { uploadAsset } from '../../../api/assets';
@@ -232,6 +232,7 @@ const RewardsSection = () => {
         items: res?.items || [],
         levelStats: res?.level_stats || [],
         holdersCount: res?.holders_count,
+        membersTotal: res?.members_total,
         percent: res?.percent,
         loading: false,
       });
@@ -240,6 +241,71 @@ const RewardsSection = () => {
       showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
     }
   };
+
+  // Leveled award holders grouped by level (owner, 2026-12-30): level
+  // chip + that level's own stats, holders under it, empty levels
+  // hidden, no overall total. Stats come from the server's
+  // level_stats (distinct members at their highest level); grant
+  // rows list under their own level so revoke stays per row.
+  const awardHolderLevelGroups = (() => {
+    const stats = awardHolders?.levelStats || [];
+    if (stats.length === 0) return [];
+    const items = awardHolders?.items || [];
+    const groups = stats
+      .filter((row) => row.count > 0)
+      .map((row) => ({
+        level: row.level,
+        count: row.count,
+        percent: row.percent,
+        items: items.filter((h) => Math.max(1, h.level || 1) === row.level),
+      }))
+      .filter((group) => group.items.length > 0);
+    const grouped = new Set(groups.flatMap((g) => g.items.map((h) => h.id)));
+    const orphans = items.filter((h) => !grouped.has(h.id));
+    [...new Set(orphans.map((h) => Math.max(1, h.level || 1)))]
+      .sort((a, b) => a - b)
+      .forEach((level) => {
+        const levelItems = orphans.filter((h) => Math.max(1, h.level || 1) === level);
+        groups.push({
+          level,
+          items: levelItems,
+          count: levelItems.length,
+          percent: awardHolders?.membersTotal > 0
+            ? (levelItems.length * 100) / awardHolders.membersTotal
+            : 0,
+        });
+      });
+    return groups.sort((a, b) => a.level - b.level);
+  })();
+
+  const renderAwardHolder = (holder) => (
+    <li key={holder.id} className="economy-admin__holder">
+      {holder.avatar_url && (
+        <Link to={`/profile/${holder.user_id}`} aria-label={holder.nickname || holder.user_id}>
+          <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(holder.avatar_url)} alt="" />
+        </Link>
+      )}
+      <div className="economy-admin__holder-main">
+        <span className="economy-admin__holder-nick">
+          <Link to={`/profile/${holder.user_id}`}>{holder.nickname || holder.user_id}</Link>
+          {awardHolders?.def?.repeatable && holder.level > 1
+            ? ` · ${t('economy.awards_level', { level: holder.level })}`
+            : ''}
+        </span>
+        <span className="ui-muted">
+          {holder.created ? new Date(holder.created).toLocaleDateString(lang) : ''}
+        </span>
+        {holder.reason && <HtmlContent html={holder.reason} />}
+      </div>
+      <button
+        type="button"
+        className="ui-btn ui-btn--secondary ui-btn--sm"
+        onClick={() => setRevokeHolder(holder)}
+      >
+        {t('admin.economy_settings.award_revoke_btn')}
+      </button>
+    </li>
+  );
 
   const revokeFromHolder = async (holder) => {
     const def = awardHolders?.def;
@@ -730,54 +796,18 @@ const RewardsSection = () => {
             <p className="ui-muted">{t('common.loading')}</p>
           ) : (
             <div className="ui-stack ui-stack--md">
-              {awardHolders?.levelStats?.length > 0 && (
-                <div className="ui-stack ui-stack--xs">
-                  <p className="economy-admin__holders-stats">
-                    {t('economy.award_holders_stats', {
-                      count: awardHolders.holdersCount ?? awardHolders.items.length,
-                      percent: awardHolders.percent > 0 && awardHolders.percent < 1
-                        ? '<1'
-                        : String(Math.round(awardHolders.percent || 0)),
-                    })}
-                  </p>
-                  <AwardLevelStats stats={awardHolders.levelStats} />
-                </div>
-              )}
               {!awardHolders?.items?.length ? (
                 <p className="ui-muted">{t('admin.economy_settings.award_holders_empty')}</p>
+              ) : awardHolderLevelGroups.length > 0 ? (
+                <AwardLevelGroups
+                  groups={awardHolderLevelGroups}
+                  renderItem={renderAwardHolder}
+                  listClassName="economy-admin__holders"
+                />
               ) : (
-            <ul className="ui-stack economy-admin__holders">
-              {awardHolders.items.map((holder) => (
-                <li key={holder.id} className="economy-admin__holder">
-                  {holder.avatar_url && (
-                    <Link to={`/profile/${holder.user_id}`} aria-label={holder.nickname || holder.user_id}>
-                      <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(holder.avatar_url)} alt="" />
-                    </Link>
-                  )}
-                  <div className="economy-admin__holder-main">
-                    <span className="economy-admin__holder-nick">
-                      <Link to={`/profile/${holder.user_id}`}>{holder.nickname || holder.user_id}</Link>
-                      {awardHolders.def.leveled && holder.level >= 1
-                        ? ` · ${t('admin.achievements.level_number', { level: holder.level })}`
-                        : (awardHolders.def.repeatable && holder.level > 1
-                          ? ` · ${t('economy.awards_level', { level: holder.level })}`
-                          : '')}
-                    </span>
-                    <span className="ui-muted">
-                      {holder.created ? new Date(holder.created).toLocaleDateString(lang) : ''}
-                    </span>
-                    {holder.reason && <HtmlContent html={holder.reason} />}
-                  </div>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => setRevokeHolder(holder)}
-                  >
-                    {t('admin.economy_settings.award_revoke_btn')}
-                  </button>
-                </li>
-              ))}
-            </ul>
+                <ul className="ui-stack economy-admin__holders">
+                  {awardHolders.items.map(renderAwardHolder)}
+                </ul>
               )}
             </div>
           )}
