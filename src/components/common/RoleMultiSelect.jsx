@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useState } from 'react';
 import { TooltipTrigger } from './Tooltip';
 import { X } from 'lucide-react';
@@ -18,6 +19,16 @@ import { X } from 'lucide-react';
  * raw id, so a stale entry stays visible and removable instead of
  * vanishing silently — and the next save stops sending an id the server
  * would reject as unknown.
+ * @param {{
+ *   roles?: import('../../contracts/topic-selects').SelectRole[],
+ *   selectedRoleIds?: string[],
+ *   onChange?: (ids: string[]) => void,
+ *   lockedRoleIds?: string[],
+ *   placeholder?: string,
+ *   inputId?: string,
+ *   disabled?: boolean,
+ *   t?: (key: string) => string
+ * }} props
  */
 export default function RoleMultiSelect({
   roles = [],
@@ -35,6 +46,7 @@ export default function RoleMultiSelect({
   const selectedSet = new Set(selectedRoleIds);
   const lockedSet = new Set(lockedRoleIds);
 
+  /** @param {string} id */
   const nameOf = (id) => roles.find((r) => r.id === id)?.name || id;
 
   const visibleOptions = roles.filter((r) => {
@@ -45,12 +57,14 @@ export default function RoleMultiSelect({
       || r.id.toLowerCase().includes(q);
   });
 
+  /** @param {string} id */
   const handleAdd = (id) => {
     if (!id || selectedSet.has(id)) return;
     onChange?.([...selectedRoleIds, id]);
     setQuery('');
   };
 
+  /** @param {string} id */
   const handleRemove = (id) => {
     if (disabled || lockedSet.has(id)) return;
     onChange?.(selectedRoleIds.filter((x) => x !== id));

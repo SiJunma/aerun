@@ -31,7 +31,13 @@
     "src/api/profile-fields.js",
     "src/components/common/ProfileFieldValue.jsx",
     "src/components/common/ForumPagination.jsx",
-    "src/components/admin/RecentVisitsTable.jsx"
+    "src/components/admin/RecentVisitsTable.jsx",
+    "src/components/common/CustomSelect.jsx",
+    "src/components/profile/dashboard/tabs/ProfilePreferencesCard.jsx",
+    "src/components/common/UserMultiSelect.jsx",
+    "src/components/common/RoleMultiSelect.jsx",
+    "src/components/common/SpoilerCard.jsx",
+    "src/components/topic/TopicExtendedSettingsSpoilers.jsx"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

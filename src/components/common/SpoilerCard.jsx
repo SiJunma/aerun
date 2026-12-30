@@ -1,3 +1,4 @@
+// @ts-check
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
@@ -12,6 +13,20 @@ import { useI18n } from '../../contexts/I18nProvider';
 // Integrations, and any later settings surface that wants per-card saves.
 // The title row may carry an extra node next to the title (`headerExtra`,
 // e.g. a "Configured" badge) so the state stays visible while collapsed.
+/**
+ * @param {{
+ *   id: string,
+ *   title: React.ReactNode,
+ *   open: boolean,
+ *   onToggle: () => void,
+ *   onSave?: () => void,
+ *   saving?: boolean,
+ *   saveDisabled?: boolean,
+ *   saveLabel?: React.ReactNode,
+ *   headerExtra?: React.ReactNode,
+ *   children: React.ReactNode
+ * }} props
+ */
 export default function SpoilerCard({
   id,
   title,

@@ -1,3 +1,4 @@
+// @ts-check
 import React from 'react';
 import { Save } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
@@ -11,6 +12,23 @@ import { isThemeChoiceAllowed } from '../../../../utils/designForce';
 /**
  * ProfilePreferencesCard — owner-only interface language, theme/custom design
  * picker, and reputation privacy switches.
+ * @typedef {{language: string, theme: string, rep_show_history: boolean, rep_show_comments: boolean}} Preferences
+ */
+/**
+ * @param {{
+ *   profileData: {
+ *     designs: {id: string, name: string, isActive: boolean, showInList: boolean}[],
+ *     builtinThemeLabel: (key: string) => string,
+ *     builtinThemeVisible: (key: string) => boolean
+ *   },
+ *   formState: {
+ *     accountFormData: Preferences,
+ *     updateField: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void,
+ *     isDirtyForKeys: (keys: string[]) => boolean,
+ *     savingAccount: boolean,
+ *     savePreferencesTab: () => void
+ *   }
+ * }} props
  */
 const ProfilePreferencesCard = ({ profileData, formState }) => {
   const { t } = useI18n();
@@ -54,6 +72,7 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
   // offer choices that do not apply).
   const themeChoiceAllowed = isThemeChoiceAllowed(settings);
 
+  /** @param {React.FormEvent<HTMLFormElement>} e */
   const handleSubmit = (e) => {
     e.preventDefault();
     savePreferencesTab();
@@ -101,11 +120,11 @@ const ProfilePreferencesCard = ({ profileData, formState }) => {
                       : `${builtinThemeLabel(key)} (${t('profile.theme_not_listed')})`,
                   })),
                   ...(customDesignOptions.length > 0
-                    ? [{
+                    ? [/** @satisfies {import('../../../common/CustomSelect').SelectGroup} */ ({
                       group: true,
                       label: t('profile.custom_designs'),
                       options: customDesignOptions,
-                    }]
+                    })]
                     : []),
                 ]}
                 ariaLabel={t('profile.theme')}

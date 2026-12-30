@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useEffect, useRef, useState } from 'react';
 import { TooltipTrigger } from './Tooltip';
 import { X } from 'lucide-react';
@@ -5,10 +6,23 @@ import { sendApi } from '../../api/pocketbase';
 import { useDesign } from '../../contexts/DesignProvider';
 import { identityAvatar, resolveAvatarUrl } from '../../utils/identity';
 
+/** @typedef {import('../../contracts/topic-selects').SelectedUser} SelectedUser */
+
 /**
  * UserMultiSelect — shared user picker with search (`/api/aerun/users/search?q=`)
  * and removable user chips (avatar + nickname). Used both in RichEditor's
  * multi-addressee [hide] modal and in the topic's allowed-posters list.
+ * @param {{
+ *   selectedUsers?: SelectedUser[],
+ *   onChange?: (users: SelectedUser[]) => void,
+ *   lockedUserIds?: string[],
+ *   placeholder?: string,
+ *   inputId?: string,
+ *   disabled?: boolean,
+ *   searchUsers?: (query: string) => Promise<SelectedUser[]>,
+ *   minLength?: number,
+ *   t?: (key: string) => string
+ * }} props
  */
 export default function UserMultiSelect({
   selectedUsers = [],
@@ -23,7 +37,9 @@ export default function UserMultiSelect({
 }) {
   const { resolvedDesign } = useDesign() || {};
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
+  /** @type {SelectedUser[]} */
+  const initialResults = [];
+  const [results, setResults] = useState(initialResults);
   const [searching, setSearching] = useState(false);
 
   const selectedIds = new Set(selectedUsers.map((u) => u.id));
@@ -61,8 +77,10 @@ export default function UserMultiSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, minLength]);
 
+  /** @param {string} value */
   const handleSearchChange = (value) => setQuery(value);
 
+  /** @param {SelectedUser} u */
   const handleAddUser = (u) => {
     if (!u?.id || selectedIds.has(u.id)) return;
     onChange?.([
@@ -78,11 +96,13 @@ export default function UserMultiSelect({
     setResults([]);
   };
 
+  /** @param {string} uid */
   const handleRemoveUser = (uid) => {
     if (disabled || lockedSet.has(uid)) return;
     onChange?.(selectedUsers.filter((u) => u.id !== uid));
   };
 
+  /** @param {SelectedUser} u */
   const renderAvatar = (u) => {
     const src = u.avatar_url
       ? resolveAvatarUrl(u.avatar_url)

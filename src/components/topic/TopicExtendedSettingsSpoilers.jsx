@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import SpoilerCard from '../common/SpoilerCard';
 import UserMultiSelect from '../common/UserMultiSelect';
@@ -21,7 +22,12 @@ const STAFF_ROLE_IDS = ['root', 'admin', 'moderator'];
  * collects both sections via the `collectSettings()` ref method and saves
  * everything — post, title/description, and all settings — in one go.
  */
-const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsSpoilers({
+const TopicExtendedSettingsSpoilers = forwardRef(
+/**
+ * @param {import('../../contracts/topic-selects').TopicSettingsProps} props
+ * @param {React.ForwardedRef<import('../../contracts/topic-selects').TopicSettingsHandle>} ref
+ */
+function TopicExtendedSettingsSpoilers({
   topic,
   category,
   user,
@@ -33,6 +39,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   isCreate = false,
   t,
 }, ref) {
+  /** @type {{roles: import('../../contracts/topic-selects').SelectRole[]}} */
   const { roles } = useAuth();
   const [openDisplay, setOpenDisplay] = useState(false);
   const [openSpecial, setOpenSpecial] = useState(false);
@@ -63,6 +70,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     const fromServer = Array.isArray(topic?.allowed_posters_users)
       ? topic.allowed_posters_users
       : [];
+    /** @type {import('../../contracts/topic-selects').SelectedUser[]} */
     const list = fromServer.map((u) => ({
       id: u.id,
       nickname: u.nickname || u.id,
@@ -105,6 +113,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   // DEFAULT_ROLES, which has no root, so without this check a failed
   // re-read could silently strip live custom roles from the topic.
   const specialRefreshedRef = useRef(false);
+  /** @type {React.RefObject<Set<string> | null>} */
   const freshRoleIdsRef = useRef(null);
   useEffect(() => {
     if (openSpecial && !specialRefreshedRef.current) {
@@ -120,10 +129,10 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
   }, [openSpecial]);
   const [isGameTopic, setIsGameTopic] = useState(!!topic?.is_game_topic);
   const [replyMinChars, setReplyMinChars] = useState(
-    topic?.reply_min_chars > 0 ? String(topic.reply_min_chars) : ''
+    Number(topic?.reply_min_chars) > 0 ? String(topic.reply_min_chars) : ''
   );
   const [replyMaxChars, setReplyMaxChars] = useState(
-    topic?.reply_max_chars > 0 ? String(topic.reply_max_chars) : ''
+    Number(topic?.reply_max_chars) > 0 ? String(topic.reply_max_chars) : ''
   );
   const [forbidDeletePosts, setForbidDeletePosts] = useState(!!topic?.forbid_delete_posts);
 
@@ -139,8 +148,8 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     setAllowedPostersUsers(buildInitialAllowedUsers());
     setAllowedRoles(Array.isArray(topic?.allowed_roles) ? topic.allowed_roles : []);
     setIsGameTopic(!!topic?.is_game_topic);
-    setReplyMinChars(topic?.reply_min_chars > 0 ? String(topic.reply_min_chars) : '');
-    setReplyMaxChars(topic?.reply_max_chars > 0 ? String(topic.reply_max_chars) : '');
+    setReplyMinChars(Number(topic?.reply_min_chars) > 0 ? String(topic.reply_min_chars) : '');
+    setReplyMaxChars(Number(topic?.reply_max_chars) > 0 ? String(topic.reply_max_chars) : '');
     setForbidDeletePosts(!!topic?.forbid_delete_posts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic?.id]);
@@ -157,6 +166,7 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     : (isStaff || (Boolean(user?.uid && topicAuthorId === user.uid) && Boolean(category?.show_special_settings)
       && Boolean(hasPermission?.(PERMISSIONS?.EDIT_SELF_TOPIC, { category }))));
 
+  /** @param {string} fieldKey */
   const handleToggleProfileField = (fieldKey) => {
     setShowProfileFields((prev) => (
       prev.includes(fieldKey)
@@ -174,6 +184,10 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
     forbid_dice: Boolean(forbidDice),
   });
 
+  /**
+   * @returns {{error: 'topic_settings_invalid_bounds' | 'topic_settings_min_gt_max'}
+   *   | {error?: never, payload: import('../../contracts/topic-selects').SpecialSettings}}
+   */
   const collectSpecial = () => {
     const parsedMin = replyMinChars.trim() === '' ? 0 : Number.parseInt(replyMinChars, 10);
     const parsedMax = replyMaxChars.trim() === '' ? 0 : Number.parseInt(replyMaxChars, 10);
@@ -187,6 +201,8 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
       return { error: 'topic_settings_min_gt_max' };
     }
 
+    const freshRoleIds = freshRoleIdsRef.current;
+    /** @type {import('../../contracts/topic-selects').SpecialSettings} */
     const payload = {
       // Only a real flip of the topic's own premoderation trigger is
       // sent. The stored value is false inside every category-mandated
@@ -205,8 +221,8 @@ const TopicExtendedSettingsSpoilers = forwardRef(function TopicExtendedSettingsS
       // until the next save; sending it would fail the whole save with the
       // server's unknown-role 400. Drop ids the freshly read registry no
       // longer knows — when the re-read has not landed yet, send as-is.
-      allowed_roles: freshRoleIdsRef.current
-        ? effectiveAllowedRoles.filter((id) => freshRoleIdsRef.current.has(id))
+      allowed_roles: freshRoleIds
+        ? effectiveAllowedRoles.filter((id) => freshRoleIds.has(id))
         : effectiveAllowedRoles,
       reply_min_chars: parsedMin,
       reply_max_chars: parsedMax,

@@ -9,13 +9,22 @@
     "src/api/profile-fields.js",
     "src/components/common/ProfileFieldValue.jsx",
     "src/components/common/ForumPagination.jsx",
-    "src/components/admin/RecentVisitsTable.jsx"
+    "src/components/admin/RecentVisitsTable.jsx",
+    "src/components/common/CustomSelect.jsx",
+    "src/components/profile/dashboard/tabs/ProfilePreferencesCard.jsx",
+    "src/components/common/UserMultiSelect.jsx",
+    "src/components/common/RoleMultiSelect.jsx",
+    "src/components/common/SpoilerCard.jsx",
+    "src/components/topic/TopicExtendedSettingsSpoilers.jsx"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
     "src/contracts/designs.ts", "scripts/contracts/designs.contract.ts",
     "src/contracts/profile-fields.ts", "scripts/contracts/profile-fields.contract.ts",
-    "scripts/contracts/forum-pagination.contract.ts"],
+    "scripts/contracts/forum-pagination.contract.ts",
+    "scripts/contracts/custom-select.contract.ts",
+    "src/contracts/topic-selects.ts", "scripts/contracts/user-multi-select.contract.ts",
+    "scripts/contracts/role-multi-select.contract.ts"],
   "projections": [
     {
       "method": "GET",
