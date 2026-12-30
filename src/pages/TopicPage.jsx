@@ -92,6 +92,7 @@ import {
 import ErrorCard from '../components/common/ErrorCard';
 import EconomyGrantModal from '../components/modals/EconomyGrantModal';
 import EconomyAwardModal from '../components/modals/EconomyAwardModal';
+import ForumModal from '../components/common/ForumModal';
 import { respondToWidget, cancelWidget, donateToWidget, pullRaffleTicket } from '../api/economy';
 
 const ITEMS_PER_PAGE_DEFAULT = 20;
@@ -455,6 +456,10 @@ export default function TopicPage() {
   // author is being granted to, or null when the modal is closed.
   const [economyGrantPost, setEconomyGrantPost] = useState(null);
   const [economyAwardPost, setEconomyAwardPost] = useState(null);
+  // Donation to a collection widget asks its amount in a forum modal,
+  // never a native prompt.
+  const [donateTarget, setDonateTarget] = useState(null); // { widget, amount }
+  const [donateBusy, setDonateBusy] = useState(false);
 
   // Economy widget actions (§5): respond/donate/pull/cancel all end in a
   // server truth re-read of the affected post, so the card never shows a
@@ -464,9 +469,8 @@ export default function TopicPage() {
       if (action === 'cancel') {
         await cancelWidget({ widgetId: widget.id });
       } else if (action === 'donate') {
-        const amount = Number(window.prompt(t('economy.donate_custom')));
-        if (!Number.isFinite(amount) || amount <= 0) return;
-        await donateToWidget({ widgetId: widget.id, amount });
+        setDonateTarget({ widget, amount: '' });
+        return;
       } else if (action === 'pull') {
         const res = await pullRaffleTicket({ widgetId: widget.id });
         if (res?.ticket) {
@@ -482,6 +486,22 @@ export default function TopicPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const submitDonate = async () => {
+    const amount = Number.parseInt(donateTarget?.amount, 10);
+    if (!donateTarget?.widget || !Number.isFinite(amount) || amount <= 0 || donateBusy) return;
+    setDonateBusy(true);
+    try {
+      await donateToWidget({ widgetId: donateTarget.widget.id, amount });
+      setDonateTarget(null);
+      scheduleForumStateRefresh?.();
+      loadPosts?.();
+    } catch (err) {
+      showToast(err?.message || t('economy.grant_error'), 'danger');
+    } finally {
+      setDonateBusy(false);
+    }
+  };
   // The guest nickname persists in localStorage so it is pre-filled on the
   // next visit (legacy monolith parity).
   const [guestNickname, setGuestNickname] = useState(() => {
@@ -2790,6 +2810,45 @@ export default function TopicPage() {
         postId={economyAwardPost?.id || ''}
         onDone={() => scheduleForumStateRefresh?.()}
       />
+      <ForumModal
+        show={Boolean(donateTarget)}
+        onHide={() => { if (!donateBusy) setDonateTarget(null); }}
+        backdrop="static"
+        title={t('economy.donate_btn')}
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--outline-secondary" disabled={donateBusy} onClick={() => setDonateTarget(null)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary"
+              disabled={!(Number.parseInt(donateTarget?.amount, 10) > 0) || donateBusy}
+              onClick={submitDonate}
+            >
+              {t('economy.donate_btn')}
+            </button>
+          </>
+        )}
+      >
+        {donateTarget && (
+          <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitDonate(); }}>
+            <div className="ui-form__group">
+              <label className="ui-form__label" htmlFor="economy-donate-amount">{t('economy.donate_custom')}</label>
+              <input
+                id="economy-donate-amount"
+                className="ui-form__control"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                value={donateTarget.amount}
+                onChange={(e) => setDonateTarget((prev) => ({ ...prev, amount: e.target.value }))}
+              />
+            </div>
+          </form>
+        )}
+      </ForumModal>
     </main>
   );
 }

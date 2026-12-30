@@ -12,6 +12,8 @@ import {
   setShowEquippedInPosts,
 } from '../../../../api/economy';
 import { resolveField } from '../../../../utils/text';
+import ForumModal from '../../../../components/common/ForumModal';
+import UserMultiSelect from '../../../../components/common/UserMultiSelect';
 
 /**
  * ProfileInventoryCard — the owner's inventory: instances
@@ -31,6 +33,9 @@ const ProfileInventoryCard = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
   const [showInPosts, setShowInPosts] = useState(false);
+  // Item gift asks its recipient in a forum modal with the user picker
+  // (the backend wants a user id) — never a native prompt for a nickname.
+  const [giftTarget, setGiftTarget] = useState(null); // { item, users: [] }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,13 +77,14 @@ const ProfileInventoryCard = () => {
     }
   };
 
-  const gift = async (item) => {
-    const recipient = window.prompt(t('economy.inventory_gift_to'));
-    if (!recipient || !recipient.trim()) return;
-    setBusyId(item.id);
+  const submitGift = async () => {
+    const recipient = giftTarget?.users?.[0];
+    if (!giftTarget?.item || !recipient?.id || busyId === giftTarget.item.id) return;
+    setBusyId(giftTarget.item.id);
     try {
-      await giftItem({ itemId: item.id, recipientId: recipient.trim(), quantity: 1 });
+      await giftItem({ itemId: giftTarget.item.id, recipientId: recipient.id, quantity: 1 });
       showToast(t('economy.grant_success'), 'success');
+      setGiftTarget(null);
       await load();
     } catch (err) {
       showToast(err?.message || t('economy.grant_error'), 'danger');
@@ -103,6 +109,7 @@ const ProfileInventoryCard = () => {
   const itemName = (item) => resolveField(item.def?.name, lang) || item.item_def_id || '';
 
   return (
+    <>
     <section className="ui-card" aria-label={t('economy.inventory_title')}>
       <div className="ui-card__body">
         <h3 className="ui-title">
@@ -150,7 +157,7 @@ const ProfileInventoryCard = () => {
                       type="button"
                       className="ui-btn ui-btn--ghost ui-btn--sm"
                       disabled={busyId === item.id}
-                      onClick={() => gift(item)}
+                      onClick={() => setGiftTarget({ item, users: [] })}
                     >
                       <Gift size={14} aria-hidden="true" /> {t('economy.inventory_gift')}
                     </button>
@@ -162,6 +169,46 @@ const ProfileInventoryCard = () => {
         )}
       </div>
     </section>
+    <ForumModal
+      show={Boolean(giftTarget)}
+      onHide={() => { if (busyId !== giftTarget?.item?.id) setGiftTarget(null); }}
+      backdrop="static"
+      title={t('economy.inventory_gift')}
+      footer={(
+        <>
+          <button type="button" className="ui-btn ui-btn--outline-secondary" disabled={busyId === giftTarget?.item?.id} onClick={() => setGiftTarget(null)}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary"
+            disabled={!giftTarget?.users?.length || busyId === giftTarget?.item?.id}
+            onClick={submitGift}
+          >
+            {t('economy.inventory_gift')}
+          </button>
+        </>
+      )}
+    >
+      {giftTarget && (
+        <div className="ui-form ui-stack">
+          <p className="ui-muted">
+            {giftTarget.item.def?.icon ? `${giftTarget.item.def.icon} ` : ''}
+            {itemName(giftTarget.item)}
+          </p>
+          <div>
+            <span className="ui-form__label">{t('economy.inventory_gift_to')}</span>
+            <UserMultiSelect
+              selectedUsers={giftTarget.users}
+              onChange={(users) => setGiftTarget((prev) => ({ ...prev, users: users.slice(-1) }))}
+              minLength={1}
+              t={t}
+            />
+          </div>
+        </div>
+      )}
+    </ForumModal>
+    </>
   );
 };
 

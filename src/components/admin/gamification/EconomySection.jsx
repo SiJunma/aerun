@@ -14,6 +14,7 @@ import {
   reverseLedgerRow,
 } from '../../../api/economy';
 import ForumPagination from '../../common/ForumPagination';
+import ForumModal from '../../common/ForumModal';
 import { CustomSelect } from '../../common/CustomSelect';
 import { pbUrl, pb } from '../../../api/pocketbase';
 import AdminTabHeader from '../AdminTabHeader';
@@ -56,6 +57,9 @@ const EconomySection = ({ subTab = 'currency' }) => {
   const [filters, setFilters] = useState({ nickname: '', type: '', status: '', source: '' });
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
+  // Ledger reversal asks its reason in a forum modal, never a native prompt.
+  const [reverseTarget, setReverseTarget] = useState(null); // { row, reason }
+  const [reverseBusy, setReverseBusy] = useState(false);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -150,15 +154,19 @@ const EconomySection = ({ subTab = 'currency' }) => {
     }
   };
 
-  const reverseRow = async (row) => {
-    const reason = window.prompt(t('admin.economy_settings.award_reason'));
-    if (!reason || !reason.trim()) return;
+  const submitReverse = async () => {
+    const reason = reverseTarget?.reason?.trim();
+    if (!reverseTarget?.row || !reason || reverseBusy) return;
+    setReverseBusy(true);
     try {
-      await reverseLedgerRow({ ledgerId: row.id, reason: reason.trim() });
+      await reverseLedgerRow({ ledgerId: reverseTarget.row.id, reason });
       showToast(t('economy.grant_success'), 'success');
+      setReverseTarget(null);
       loadLedger(ledgerPage);
     } catch (err) {
       showToast(err?.message || t('economy.grant_error'), 'danger');
+    } finally {
+      setReverseBusy(false);
     }
   };
 
@@ -433,7 +441,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
                       <td>{row.reason || ''}</td>
                       <td>
                         {row.status === 'completed' && (
-                          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => reverseRow(row)}>
+                          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setReverseTarget({ row, reason: '' })}>
                             {t('admin.economy_settings.ledger_reverse_btn')}
                           </button>
                         )}
@@ -447,6 +455,42 @@ const EconomySection = ({ subTab = 'currency' }) => {
             <ForumPagination currentPage={ledgerPage} totalPages={ledgerTotalPages} onPageChange={(pg) => { setLedgerPage(pg); loadLedger(pg); }} />
           </div>
         </div>
+        <ForumModal
+          show={Boolean(reverseTarget)}
+          onHide={() => { if (!reverseBusy) setReverseTarget(null); }}
+          backdrop="static"
+          title={t('admin.economy_settings.ledger_reverse_btn')}
+          footer={(
+            <>
+              <button type="button" className="ui-btn ui-btn--outline-secondary" disabled={reverseBusy} onClick={() => setReverseTarget(null)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="ui-btn ui-btn--danger-solid"
+                disabled={!reverseTarget?.reason?.trim() || reverseBusy}
+                onClick={submitReverse}
+              >
+                {t('admin.economy_settings.ledger_reverse_btn')}
+              </button>
+            </>
+          )}
+        >
+          {reverseTarget && (
+            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitReverse(); }}>
+              <div className="ui-form__group">
+                <label className="ui-form__label" htmlFor="eco-ledger-reverse-reason">{t('admin.economy_settings.ledger_col_reason')}</label>
+                <textarea
+                  id="eco-ledger-reverse-reason"
+                  className="ui-form__textarea"
+                  rows={3}
+                  value={reverseTarget.reason}
+                  onChange={(e) => setReverseTarget((prev) => ({ ...prev, reason: e.target.value }))}
+                />
+              </div>
+            </form>
+          )}
+        </ForumModal>
       </>
     );
   }
