@@ -15,7 +15,7 @@ import {
   adminRevokeAward,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
-import HtmlContent from '../../common/HtmlContent';
+import AwardFlipCard from '../../profile/preview/AwardFlipCard';
 import UserMultiSelect from '../../common/UserMultiSelect';
 import { uploadAsset } from '../../../api/assets';
 import { sendApi } from '../../../api/pocketbase';
@@ -54,10 +54,67 @@ const readAwardDraft = (id) => {
 const clearAwardDraft = (form) => {
   try { localStorage.removeItem(awardDraftKey(form)); } catch { /* private mode */ }
 };
+// Award mode is ONE choice (owner, 2026-12-29): ordinary one-time,
+// repeatable counter, or leveled rungs — never a combination. Legacy
+// forms/drafts/defs carrying both flags resolve to leveled.
+const awardModeOf = (form) => {
+  if (form?.mode === 'leveled' || form?.leveled) return 'leveled';
+  if (form?.mode === 'repeatable' || form?.repeatable) return 'repeatable';
+  return 'single';
+};
+const normalizeAwardForm = (form) => {
+  if (!form) return form;
+  const mode = awardModeOf(form);
+  const rest = { ...form };
+  delete rest.repeatable;
+  delete rest.leveled;
+  return {
+    ...rest,
+    mode,
+    // Level 1 IS the award root (owner, 2026-12-29): rungs start at 2,
+    // an empty rung list is a valid leveled award.
+    levels: form.levels || [],
+  };
+};
+// Edit form from a stored definition. A legacy rung-1 entry (levels
+// used to start at 1) merges into the root: its fields fill root
+// fields left empty, then the rung is dropped — level 1 is the root.
+const awardFormFromDef = (d) => {
+  const rung1 = (d.levels || []).find((lv) => (lv.level || 0) === 1) || {};
+  return {
+    id: d.id,
+    titleEn: d.title?.en || rung1.title?.en || '',
+    titleRu: d.title?.ru || rung1.title?.ru || '',
+    descEn: d.description?.en || rung1.description?.en || '',
+    descRu: d.description?.ru || rung1.description?.ru || '',
+    icon: d.icon || '',
+    imageUrl: d.image_url || rung1.image_url || '',
+    color: d.color || '',
+    rarityTier: d.rarity_tier || '',
+    categoryId: d.category_id || '',
+    mode: awardModeOf(d),
+    secret: Boolean(d.secret),
+    grantMode: d.grant_mode || 'both',
+    enabled: Boolean(d.enabled),
+    sortOrder: d.sort_order ?? 0,
+    levels: [...(d.levels || [])]
+      .filter((lv) => (lv.level || 0) >= 2)
+      .sort((a, b) => (a.level || 0) - (b.level || 0))
+      .map((lv) => ({
+        titleEn: lv.title?.en || '',
+        titleRu: lv.title?.ru || '',
+        descEn: lv.description?.en || '',
+        descRu: lv.description?.ru || '',
+        icon: lv.icon || '',
+        imageUrl: lv.image_url || '',
+      })),
+  };
+};
 const openAwardForm = (base) => {
   const draft = readAwardDraft(base?.id);
   // A draft restores only over its OWN award (or the create form).
-  return draft && (draft.id || '') === (base?.id || '') ? { ...base, ...draft } : base;
+  const merged = draft && (draft.id || '') === (base?.id || '') ? { ...base, ...draft } : base;
+  return normalizeAwardForm(merged);
 };
 
 const RewardsSection = ({ subTab = 'awards' }) => {
@@ -163,19 +220,19 @@ const RewardsSection = ({ subTab = 'awards' }) => {
       color: awardForm.color || '',
       rarity_tier: awardForm.rarityTier || '',
       category_id: awardForm.categoryId || '',
-      // Leveled implies repeatable (levels are the repeat counter); the
-      // server normalises the same way.
-      repeatable: Boolean(awardForm.repeatable || awardForm.leveled),
+      // One mode only: leveled stores repeatable=false (the grant path
+      // treats leveled as the counter); server normalises the same way.
+      repeatable: awardModeOf(awardForm) === 'repeatable',
       secret: Boolean(awardForm.secret),
-      leveled: Boolean(awardForm.leveled),
+      leveled: awardModeOf(awardForm) === 'leveled',
       grant_mode: awardForm.grantMode || 'both',
       enabled: awardForm.enabled !== false,
       sort_order: Number(awardForm.sortOrder) || 0,
       // Levels are numbered by position; the server stores none for a
       // regular award.
-      levels: awardForm.leveled
+      levels: awardModeOf(awardForm) === 'leveled'
         ? (awardForm.levels || []).map((lv, index) => ({
-          level: index + 1,
+          level: index + 2,
           title: { en: lv.titleEn || '', ru: lv.titleRu || '' },
           description: { en: lv.descEn || '', ru: lv.descRu || '' },
           icon: lv.icon || '',
@@ -201,7 +258,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
   const submitAwardGrant = async (revoke = false) => {
     const g = awardGrant;
     const recipient = g?.users?.[0];
-    if (!recipient?.id || !g.def?.id || !g.reason.trim()) return;
+    if (!recipient?.id || !g.def?.id) return;
     try {
       if (revoke) {
         await adminRevokeAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim() });
@@ -230,7 +287,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
         color: d.color || '',
         rarity_tier: d.rarity_tier || '',
         category_id: d.category_id || '',
-        repeatable: Boolean(d.repeatable || d.leveled),
+        repeatable: Boolean(d.repeatable && !d.leveled),
         secret: Boolean(d.secret),
         leveled: Boolean(d.leveled),
         grant_mode: d.grant_mode || 'both',
@@ -466,7 +523,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
     if (awardGrant) {
       const g = awardGrant;
       const recipient = g.users?.[0];
-      const grantReady = Boolean(recipient?.id && g.reason.trim());
+      const grantReady = Boolean(recipient?.id);
       return (
         <>
           {header(backButton(() => setAwardGrant(null)))}
@@ -488,26 +545,31 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                     t={t}
                   />
                 </div>
-                {g.def.leveled && (g.def.levels || []).length > 0 && (
+                {g.def.leveled && (
                   <div className="ui-form__group">
                     <label className="ui-form__label" htmlFor="award-grant-level">{t('admin.economy_settings.award_grant_level')}</label>
                     <CustomSelect
                       id="award-grant-level"
-                      value={String(g.level || (g.def.levels[0]?.level ?? 1))}
+                      value={String(g.level || 1)}
                       onChange={(next) => setAwardGrant({ ...g, level: Number(next) || 1 })}
                       ariaLabel={t('admin.economy_settings.award_grant_level')}
-                      options={[...g.def.levels]
-                        .sort((a, b) => (a.level || 0) - (b.level || 0))
-                        .map((lv) => ({
-                          value: String(lv.level),
-                          label: localized(lv.title) || t('admin.achievements.level_number', { level: lv.level }),
-                        }))}
+                      options={[
+                        { value: '1', label: localized(g.def.title) || t('admin.achievements.level_number', { level: 1 }) },
+                        ...[...(g.def.levels || [])]
+                          .filter((lv) => (lv.level || 0) >= 2)
+                          .sort((a, b) => (a.level || 0) - (b.level || 0))
+                          .map((lv) => ({
+                            value: String(lv.level),
+                            label: localized(lv.title) || t('admin.achievements.level_number', { level: lv.level }),
+                          })),
+                      ]}
                     />
                   </div>
                 )}
                 <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="award-grant-reason">{t('economy.grant_reason')}</label>
-                  <input id="award-grant-reason" className="ui-form__control" value={g.reason} onChange={(e) => setAwardGrant({ ...g, reason: e.target.value })} />
+                  <label className="ui-form__label" htmlFor="award-grant-reason">{t('admin.economy_settings.award_reason')}</label>
+                  <textarea id="award-grant-reason" className="ui-form__textarea" rows={4} value={g.reason} onChange={(e) => setAwardGrant({ ...g, reason: e.target.value })} />
+                  <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
                 </div>
                 <div className="ui-actions">
                   <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantReady}>
@@ -545,6 +607,27 @@ const RewardsSection = ({ subTab = 'awards' }) => {
             <div className="ui-card__body ui-form">
               <h4 className="ui-subtitle">{t(f.id ? 'admin.economy_settings.awards_admin_edit' : 'admin.economy_settings.awards_admin_create')}</h4>
               <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardDef(); }}>
+                {/* Whole-award config first, its own card (owner, 2026-12-29). */}
+                <div className="ui-card">
+                  <div className="ui-card__body ui-form">
+                  {flag('award-secret', 'secret', 'economy.awards_secret', 'admin.economy_settings.award_secret_hint')}
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="award-mode">{t('admin.economy_settings.award_mode')}</label>
+                    <CustomSelect
+                      id="award-mode"
+                      value={awardModeOf(f)}
+                      onChange={(next) => setAwardForm(normalizeAwardForm({ ...f, mode: next, repeatable: undefined, leveled: undefined }))}
+                      ariaLabel={t('admin.economy_settings.award_mode')}
+                      options={[
+                        { value: 'single', label: t('admin.economy_settings.award_mode_single') },
+                        { value: 'repeatable', label: t('economy.awards_repeatable') },
+                        { value: 'leveled', label: t('admin.economy_settings.award_leveled') },
+                      ]}
+                    />
+                    <p className="ui-form__hint">{t('admin.economy_settings.award_leveled_hint')}</p>
+                  </div>
+                  </div>
+                </div>
                 {/* Languages as spoilers, Russian first and open — the
                     category-modal pattern (owner, 2026-12-29). */}
                 {[
@@ -591,46 +674,19 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                   </div>
                   <p className="ui-form__hint">{t('admin.economy_settings.award_image_hint')}</p>
                 </div>
-                {/* Live preview: exactly how the badge reads in a profile. */}
+                {/* Live preview: the same flip card as in the profile. */}
                 <div className="ui-form__group">
                   <span className="ui-form__label">{t('admin.economy_settings.award_preview')}</span>
-                  <div className="ui-card">
-                    <div className="ui-card__body ui-form">
-                      <span>
-                        {f.imageUrl && (
-                          <img className="profile-award__image" src={resolveAvatarUrl(f.imageUrl)} alt="" />
-                        )}
-                        {(lang === 'en' ? f.titleEn : f.titleRu) || f.titleRu || f.titleEn || '—'}
-                      </span>
-                      {((lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn) && (
-                        <HtmlContent html={(lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn} />
-                      )}
-                    </div>
+                  <div className="economy-admin__award-preview-card">
+                    <AwardFlipCard
+                      title={(lang === 'en' ? f.titleEn : f.titleRu) || f.titleRu || f.titleEn || '—'}
+                      imageUrl={f.imageUrl || ''}
+                      descriptionHtml={(lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn || ''}
+                      flipLabel={t('economy.award_flip_hint')}
+                    />
                   </div>
                 </div>
-                {flag('award-secret', 'secret', 'economy.awards_secret')}
-                {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
-                <div className="ui-form__group">
-                  <label className="ui-switch" htmlFor="award-leveled">
-                    <input
-                      type="checkbox"
-                      id="award-leveled"
-                      className="ui-switch__input"
-                      checked={Boolean(f.leveled)}
-                      onChange={(e) => setAwardForm({
-                        ...f,
-                        leveled: e.target.checked,
-                        // Turning leveled on with no rungs yet seeds the
-                        // first one — an empty editor read as "the level
-                        // did not save" (owner, 2026-12-29).
-                        levels: e.target.checked && !(f.levels || []).length ? [{}] : f.levels,
-                      })}
-                    />
-                    {t('admin.economy_settings.award_leveled')}
-                  </label>
-                  <p className="ui-form__hint">{t('admin.economy_settings.award_leveled_hint')}</p>
-                </div>
-                {f.leveled && (
+                {awardModeOf(f) === 'leveled' && (
                   <>
                     <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.award_levels_title')}</h4>
                     <p className="ui-form__hint">{t('admin.economy_settings.award_levels_hint')}</p>
@@ -643,7 +699,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                         <div className="ui-card" key={index}>
                           <div className="ui-card__body ui-form">
                             <div className="ui-actions economy-admin__row">
-                              <span className="ui-subtitle">{t('admin.achievements.level_number', { level: index + 1 })}</span>
+                              <span className="ui-subtitle">{t('admin.achievements.level_number', { level: index + 2 })}</span>
                               <button
                                 type="button"
                                 className="ui-btn ui-btn--secondary ui-btn--sm"
@@ -740,8 +796,6 @@ const RewardsSection = ({ subTab = 'awards' }) => {
             <Plus size={16} aria-hidden="true" /> {t('admin.economy_settings.awards_admin_create')}
           </button>
         )}
-        <div className="ui-card">
-          <div className="ui-card__body ui-form">
             {awardDefs.length === 0 ? (
               <p className="ui-muted">{t('economy.awards_empty')}</p>
             ) : (
@@ -779,7 +833,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                         <button
                           type="button"
                           className="ui-btn ui-btn--primary ui-btn--sm"
-                          onClick={() => setAwardGrant({ def: d, users: [], reason: '', level: (d.levels || [])[0]?.level || 1 })}
+                          onClick={() => setAwardGrant({ def: d, users: [], reason: '', level: 1 })}
                         >
                           {t('economy.awards_grant_btn')}
                         </button>
@@ -787,34 +841,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                           type="button"
                           className="ui-btn ui-btn--secondary ui-btn--sm"
                           onClick={() =>
-                            setAwardForm(openAwardForm({
-                              id: d.id,
-                              titleEn: d.title?.en || '',
-                              titleRu: d.title?.ru || '',
-                              descEn: d.description?.en || '',
-                              descRu: d.description?.ru || '',
-                              icon: d.icon || '',
-                              imageUrl: d.image_url || '',
-                              color: d.color || '',
-                              rarityTier: d.rarity_tier || '',
-                              categoryId: d.category_id || '',
-                              repeatable: Boolean(d.repeatable),
-                              secret: Boolean(d.secret),
-                              leveled: Boolean(d.leveled),
-                              grantMode: d.grant_mode || 'both',
-                              enabled: Boolean(d.enabled),
-                              sortOrder: d.sort_order ?? 0,
-                              levels: (d.leveled && !(d.levels || []).length ? [{}] : [...(d.levels || [])]
-                                .sort((a, b) => (a.level || 0) - (b.level || 0))
-                                .map((lv) => ({
-                                  titleEn: lv.title?.en || '',
-                                  titleRu: lv.title?.ru || '',
-                                  descEn: lv.description?.en || '',
-                                  descRu: lv.description?.ru || '',
-                                  icon: lv.icon || '',
-                                  imageUrl: lv.image_url || '',
-                                }))),
-                            }))
+                            setAwardForm(openAwardForm(awardFormFromDef(d)))
                           }
                         >
                           {t('common.edit')}
@@ -825,8 +852,6 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                 ))}
               </ul>
             )}
-          </div>
-        </div>
       </>
     );
   }

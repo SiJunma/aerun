@@ -7,8 +7,8 @@ import { adminGrantAward, fetchAwardDefs, grantPostAward } from '../../api/econo
 import { resolveField } from '../../utils/text';
 
 /**
- * EconomyAwardModal — manual award (§9): pick a definition, mandatory
- * reason. Two doors: from the post menu (postId, recipient = post author,
+ * EconomyAwardModal — manual award (§9): pick a definition, optional
+ * reason (owner, 2026-12-29). Two doors: from the post menu (postId, recipient = post author,
  * §15.8 п.5) and from the profile header (userId, §4). Recipient is
  * always the account, never a mask (§1). The server re-validates.
  */
@@ -32,7 +32,7 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
   }, [show]);
 
   if (!show) return null;
-  const canSubmit = Boolean(awardDefId) && reason.trim().length > 0 && !saving;
+  const canSubmit = Boolean(awardDefId) && !saving;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -72,7 +72,7 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
           />
         </div>
         <div className="ui-form__group">
-          <label className="ui-form__label" htmlFor="economy-award-reason">{t('economy.grant_reason')}</label>
+          <label className="ui-form__label" htmlFor="economy-award-reason">{t('admin.economy_settings.award_reason')}</label>
           <textarea
             id="economy-award-reason"
             className="ui-form__textarea"
@@ -80,8 +80,8 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder={t('economy.grant_reason_placeholder')}
-            required
           />
+          <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
         </div>
         <div className="ui-actions">
           <button type="button" className="ui-btn ui-btn--secondary" onClick={onHide} disabled={saving}>

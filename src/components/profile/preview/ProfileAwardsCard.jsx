@@ -1,25 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Award } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { fetchUserAwards } from '../../../api/economy';
 import { resolveField } from '../../../utils/text';
-import HtmlContent from '../../common/HtmlContent';
-import { resolveAvatarUrl } from '../../../utils/identity';
+import AwardFlipCard from './AwardFlipCard';
 import { resolveAwardPresentation } from '../../../utils/awardLevels';
 
 /**
  * ProfileAwardsCard — the public badge grid, part of the rewards
- * system (gates on enableRewards, independent of the economy). Secret
- * awards the account has not earned never reach the client (the
- * server filters them); earned ones show to the owner and staff.
- * Revoked rows never render (server-side). No levels-progress and no
- * pinned-in-posts in v1 (§13 п.8) — repeatables show their counter.
+ * system (gates on enableRewards, independent of the economy). A
+ * secret award is visible only to admins and the member who received
+ * it (the server filters it out for other visitors). Revoked rows
+ * never render (server-side). Cards match the admin award cards: big
+ * image, centered title, description below, level badge.
+ * The section carries id="profile-awards" — the award notification
+ * links straight here.
  */
 const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
   const { t, lang } = useI18n();
   const { settings } = useAuth();
   const [items, setItems] = useState(null);
+  const sectionRef = useRef(null);
 
   useEffect(() => {
     if (!settings?.enableRewards || !viewedProfile?.id) return undefined;
@@ -30,38 +32,50 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
     return () => { alive = false; };
   }, [settings?.enableRewards, viewedProfile?.id, refreshKey]);
 
+  // Arriving from an award notification (#profile-awards): the card
+  // renders only after its fetch, so scroll once it exists.
+  useEffect(() => {
+    if (items?.length && window.location.hash === '#profile-awards') {
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [items]);
+
   if (!settings?.enableRewards || !items || items.length === 0) return null;
 
   return (
-    <section className="ui-card profile-card" aria-label={t('economy.awards_title')}>
+    <section
+      ref={sectionRef}
+      id="profile-awards"
+      className="ui-card profile-card profile-awards"
+      aria-label={t('economy.awards_title')}
+    >
       <header className="ui-card__header profile-card__header">
         <h2 className="ui-card__title">
           <Award size={18} aria-hidden="true" /> {t('economy.awards_title')}
         </h2>
       </header>
       <div className="ui-card__body">
-        <ul className="ui-stack ui-stack--xs">
+        <ul className="profile-awards__grid">
           {items.map((award) => {
             // Per-level look: the rung's own title/description/image
             // where defined, the definition's otherwise.
             const look = resolveAwardPresentation(award.def, award.level);
+            const showLevel = (award.def?.leveled || award.def?.repeatable) && award.level > 1;
             return (
-              <li key={award.id} data-award-badge="" className="ui-stack ui-stack--xs">
-                <span>
-                  {look.imageUrl
-                    ? <img className="profile-award__image" src={resolveAvatarUrl(look.imageUrl)} alt="" />
-                    : (look.icon ? `${look.icon} ` : '')}
-                  {resolveField(look.title, lang) || award.award_def_id}
-                  {(award.def?.leveled || award.def?.repeatable) && award.level > 1
-                    ? ` ${t('economy.awards_level', { level: award.level })}`
+              <li key={award.id} data-award-badge="">
+                <AwardFlipCard
+                  title={resolveField(look.title, lang) || award.award_def_id}
+                  imageUrl={look.imageUrl}
+                  icon={look.icon}
+                  levelLabel={showLevel
+                    ? (award.def?.leveled
+                      ? t('admin.achievements.level_number', { level: award.level })
+                      : t('economy.awards_level', { level: award.level }))
                     : ''}
-                </span>
-                {resolveField(look.description, lang) && (
-                  <HtmlContent
-                    className="ui-muted profile-award__desc"
-                    html={resolveField(look.description, lang)}
-                  />
-                )}
+                  descriptionHtml={resolveField(look.description, lang)}
+                  reasonHtml={award.reason || ''}
+                  flipLabel={t('economy.award_flip_hint')}
+                />
               </li>
             );
           })}

@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CalendarClock, CalendarX, CheckCheck, Clock, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, X } from 'lucide-react';
+import { Award, Bell, CalendarClock, CalendarX, CheckCheck, Clock, Gift, Medal, Package, Smile, TrendingDown, TrendingUp, UserCheck, MessageSquare, Quote, AtSign, EyeOff, Wallet, X } from 'lucide-react';
 import { scheduledReasonKey } from '../../utils/scheduled';
 import { TooltipTrigger } from '../common/Tooltip';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import Timestamp from '../common/Timestamp';
 import { resolveReactionUrl } from '../../api/reactions';
 import { useI18n } from '../../contexts/I18nProvider';
+import { resolveField } from '../../utils/text';
 
 // Type → leading icon + dictionary key. The visual colour of a type lives
 // in CSS (styles/notifications.css, keyed on data-notification-type), never
@@ -57,6 +58,26 @@ const TYPE_META = {
   scheduled_post_failed: {
     icon: <CalendarX size={18} />,
     labelKey: 'notifications.types.scheduled_post_failed'
+  },
+  economy_award: {
+    icon: <Award size={18} />,
+    labelKey: 'notifications.types.economy_award'
+  },
+  achievement_unlocked: {
+    icon: <Medal size={18} />,
+    labelKey: 'notifications.types.achievement_unlocked'
+  },
+  economy_item_gift: {
+    icon: <Package size={18} />,
+    labelKey: 'notifications.types.economy_item_gift'
+  },
+  economy_grant: {
+    icon: <Wallet size={18} />,
+    labelKey: 'notifications.types.economy_grant'
+  },
+  economy_gift: {
+    icon: <Gift size={18} />,
+    labelKey: 'notifications.types.economy_gift'
   }
 };
 
@@ -80,7 +101,7 @@ const renderHighlighted = (text, marker, value) => {
 // NotificationsPage). Same article per type; handlers and flags come
 // from the page by props, no network/subscription here.
 const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, deletingId, isRootAdmin, currentUserId, onMarkRead, onDelete, currentPage: currentPageForIndex = 1 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   const meta = TYPE_META[n.type];
   const { payload } = n;
@@ -110,6 +131,8 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
     if (n.type === 'post_reaction') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
     if (n.type === 'scheduled_post_published') return { to: `/topic/${payload.topic_id}?post=${payload.post_id || ''}`, label: t('notifications.view_post') };
     if (n.type === 'scheduled_post_failed') return { to: '/drafts?tab=scheduled', label: t('notifications.view_scheduled') };
+    if (n.type === 'economy_award' || n.type === 'achievement_unlocked') return { to: `/profile/${currentUserId}#profile-awards`, label: t('notifications.view_awards') };
+    if (n.type === 'economy_item_gift' || n.type === 'economy_grant' || n.type === 'economy_gift') return { to: `/profile/${currentUserId}`, label: t('notifications.view_profile') };
     return null;
   })();
 
@@ -131,7 +154,7 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
   ).trim();
   const isGroupedReaction = n.type === 'post_reaction'
     && Array.isArray(payload?.reactions) && payload.reactions.length > 1;
-  const sender = n.sender && senderName && n.type !== 'new_registration' && n.type !== 'scheduled_post_published' && n.type !== 'scheduled_post_failed' && !isGroupedReaction
+  const sender = n.sender && senderName && !n.type.startsWith('economy_') && n.type !== 'achievement_unlocked' && n.type !== 'new_registration' && n.type !== 'scheduled_post_published' && n.type !== 'scheduled_post_failed' && !isGroupedReaction
     ? n.sender
     : null;
 
@@ -180,6 +203,43 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
       </Link>
     </span>
   );
+
+  // Economy notices read as a sentence with the thing's name, never the
+  // raw type (owner, 2026-12-29: "Arin economy_award"). Legacy payloads
+  // without a title fall back to the plain sentence.
+  const economyText = (() => {
+    if (!payload) return meta?.labelKey ? t(meta.labelKey) : n.type;
+    const plainReason = String(payload.reason || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const reasonTail = plainReason ? ` — ${plainReason}` : '';
+    const messageTail = payload.message ? ` — ${payload.message}` : '';
+    switch (n.type) {
+      case 'economy_award': {
+        const title = resolveField(payload.award_title, lang);
+        return (title ? t('notifications.award_received', { title }) : t('notifications.award_received_plain')) + reasonTail;
+      }
+      case 'achievement_unlocked': {
+        const titles = (payload.items || []).map((item) => resolveField(item.title, lang)).filter(Boolean);
+        if (titles.length === 1) return t('notifications.achievement_unlocked_text', { title: titles[0] });
+        if (titles.length > 1) return t('notifications.achievements_unlocked_text', { titles: titles.join(', ') });
+        return t('notifications.types.achievement_unlocked');
+      }
+      case 'economy_item_gift': {
+        const title = resolveField(payload.item_name, lang);
+        const qty = payload.quantity > 1 ? ` ×${payload.quantity}` : '';
+        return (title ? t('notifications.item_received', { title }) : t('notifications.item_received_plain')) + qty + messageTail;
+      }
+      case 'economy_grant': {
+        const amount = payload.amount > 0 ? `+${payload.amount}` : `${payload.amount ?? ''}`;
+        return t('notifications.balance_changed_text', { amount }) + reasonTail;
+      }
+      case 'economy_gift': {
+        const title = resolveField(payload.good_title, lang);
+        return (title ? t('notifications.gift_received', { title }) : t('notifications.gift_received_plain')) + messageTail;
+      }
+      default:
+        return '';
+    }
+  })();
 
   return (
     <article
@@ -273,6 +333,8 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
                       <span className="notification-item__action">{t('notifications.reacted_head')}</span>
                       {payload?.topic_title ? topicTail(payload.post_id) : null}
                     </>
+                  ) : ['economy_award', 'achievement_unlocked', 'economy_item_gift', 'economy_grant', 'economy_gift'].includes(n.type) ? (
+                    <span className="notification-item__action">{economyText}</span>
                   ) : n.type === 'dm' ? (
                     (() => {
                       // Deep link to the conversation with the sender. The DM

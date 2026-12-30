@@ -88,11 +88,11 @@ func TestEconomyAwardsPhase6(t *testing.T) {
 		t.Fatalf("repeatable = %v, want one row at level 3", got)
 	}
 
-	// Reason is mandatory.
+	// Reason is optional (owner, 2026-12-29).
 	resNoReason := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
 		`{"user_id":"`+fixPlayerID+`","award_def_id":"`+oneTime+`"}`, withIdem(root, "eco6-noreason"))
-	if resNoReason.StatusCode == http.StatusOK {
-		t.Fatalf("grant without reason must fail; body %s", readBody(t, resNoReason))
+	if resNoReason.StatusCode != http.StatusOK {
+		t.Fatalf("grant without reason must succeed; body %s", readBody(t, resNoReason))
 	}
 	resNoReason.Body.Close()
 
@@ -359,5 +359,45 @@ func TestAwardGrantAtLevel(t *testing.T) {
 	}
 	if grantAt("award-grant-l3", 3) == http.StatusOK {
 		t.Fatal("undefined rung 3 must be refused")
+	}
+}
+
+// Mode is exclusive (owner, 2026-12-29): ordinary / repeatable /
+// leveled. A form sending both flags stores leveled with
+// repeatable=false, and a legacy both-true row reads as leveled.
+func TestAwardModeNormalization(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	root := tokens["root"]
+
+	res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards",
+		`{"title":{"en":"Both","ru":"Обе"},"repeatable":true,"leveled":true,"enabled":true,"levels":[{"level":1,"title":{"en":"One","ru":"Один"}}]}`,
+		withIdem(root, "award-mode-both"))
+	body := readBody(t, res)
+	res.Body.Close()
+	if res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusOK {
+		t.Fatalf("create both-flags award = %d, body %s", res.StatusCode, body)
+	}
+	if !strings.Contains(body, `"leveled":true`) || !strings.Contains(body, `"repeatable":false`) {
+		t.Fatalf("both flags must store leveled + repeatable=false, body %s", body)
+	}
+
+	// Legacy row written directly with both flags true reads as leveled.
+	defID := seedAwardDef(t, app, "Legacy", true, false)
+	row, err := app.FindRecordById(economyAwardDefsCollection, defID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Set("leveled", true)
+	if err := app.Save(row); err != nil {
+		t.Fatal(err)
+	}
+	payload := awardDefPayload(row)
+	if payload["leveled"] != true || payload["repeatable"] != false {
+		t.Fatalf("legacy both-true must read leveled only, payload %v", payload)
 	}
 }

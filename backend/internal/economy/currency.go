@@ -188,6 +188,32 @@ func ValidateReason(reason string) (string, error) {
 	if trimmed == "" {
 		return "", ErrReasonRequired
 	}
+	return validateReasonText(trimmed)
+}
+
+// ValidateOptionalReason is ValidateReason for grants whose reason is
+// optional (award grants, owner 2026-12-29): empty is fine, a present
+// reason keeps the same bounds.
+func ValidateOptionalReason(reason string) (string, error) {
+	trimmed := strings.TrimSpace(reason)
+	if trimmed == "" {
+		return "", nil
+	}
+	return validateReasonText(trimmed)
+}
+
+// ValidateOptionalHTMLText bounds an optional multiline HTML text
+// (award grant reason, owner 2026-12-29): newlines and markup are
+// welcome, only the length is capped.
+func ValidateOptionalHTMLText(text string, maxRunes int) (string, error) {
+	trimmed := strings.TrimSpace(text)
+	if utf8.RuneCountInString(trimmed) > maxRunes {
+		return "", ErrReasonTooLong
+	}
+	return trimmed, nil
+}
+
+func validateReasonText(trimmed string) (string, error) {
 	if strings.ContainsAny(trimmed, "\r\n") {
 		return "", ErrReasonRequired
 	}

@@ -235,9 +235,11 @@ img.achievements-badge__image {
 /* Award definition cards (owner, 2026-12-29): thumbnail/preview sizes and
    long titles wrap instead of truncating. */
 .economy-admin__award-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .economy-admin__award-grid {
@@ -258,9 +260,84 @@ img.achievements-badge__image {
   max-height: 8rem;
   object-fit: contain;
 }
+/* Profile award cards (owner, 2026-12-29): same look as the admin
+   award cards — grid, big image, centered bigger title, description
+   below. Theme variables only via the ui-card base. */
+.profile-awards__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.profile-award__body {
+  align-items: center;
+  text-align: center;
+}
 .profile-award__image {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 100%;
+  height: 9rem;
   object-fit: contain;
-  vertical-align: middle;
+}
+.profile-award__icon {
+  font-size: 3rem;
+  line-height: 1;
+}
+.profile-award__title {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.profile-award__level {
+  align-self: center;
+}
+.profile-award__desc {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Award flip card (owner, 2026-12-29): front image/title, back the
+   grant reason / description. */
+.profile-award-flip {
+  perspective: 60rem;
+  height: 100%;
+}
+.profile-award-flip.is-flippable {
+  cursor: pointer;
+}
+.profile-award-flip:focus-visible {
+  outline: 2px solid var(--accent-color, currentColor);
+  outline-offset: 2px;
+}
+.profile-award-flip__inner {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.5s ease;
+}
+.profile-award-flip.is-flipped .profile-award-flip__inner {
+  transform: rotateY(180deg);
+}
+.profile-award-flip__face {
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.profile-award-flip__back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  overflow-y: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-award-flip__inner {
+    transition: none;
+  }
+}
+.economy-admin__award-preview-card {
+  max-width: 18rem;
 }

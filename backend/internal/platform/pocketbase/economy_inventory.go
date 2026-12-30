@@ -478,6 +478,7 @@ func giftItemHandler(e *core.RequestEvent) error {
 			map[string]any{
 				"item_id":     giftedRow.Id,
 				"item_def_id": item.GetString("item_def_id"),
+				"item_name":   bilingualPayload(def.Get("name")),
 				"quantity":    quantity,
 				"message":     strings.TrimSpace(form.Message),
 			})
@@ -868,8 +869,12 @@ func adminGrantItemHandler(e *core.RequestEvent) error {
 		_ = recordAuditLog(txApp, "economy_item_granted", e.Auth.Id, map[string]any{
 			"user_id": target.Id, "item_def_id": form.ItemDefID, "quantity": quantity,
 		})
+		itemName := map[string]string{}
+		if def := loadItemDef(txApp, form.ItemDefID); def != nil {
+			itemName = bilingualPayload(def.Get("name"))
+		}
 		_, _ = createNotification(txApp, target.Id, e.Auth.Id, "economy_item_gift", "Economy: you received an item",
-			map[string]any{"item_def_id": form.ItemDefID, "quantity": quantity, "message": ""})
+			map[string]any{"item_def_id": form.ItemDefID, "item_name": itemName, "quantity": quantity, "message": ""})
 		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
 	})
 	return writeCommandResult(e, outcome, err)

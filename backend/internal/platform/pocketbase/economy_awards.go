@@ -2,8 +2,9 @@ package pocketbase
 
 // Awards (CONCEPT_ECONOMY.md §9, phase 6; REWARDS system since the
 // gamification split): definitions with
-// categories, repeatable counters vs one-time grants, secret awards
-// hidden until earned, manual grant/revoke (profile + post menu),
+// categories, exclusive award modes (one-time / repeatable counter /
+// leveled rungs), secret awards visible only to admins and the member
+// who received them, manual grant/revoke (profile + post menu),
 // automatic grants through the phase-5 rule engine and shop goods
 // (both already call grantAwardToUser). Levels/progress/pinned are
 // future (§13 п.8) — the metrics model lays the groundwork.
@@ -99,14 +100,16 @@ func awardDefPayload(row *core.Record) map[string]any {
 		"color":       row.GetString("color"),
 		"rarity_tier": row.GetString("rarity_tier"),
 		"category_id": row.GetString("category_id"),
-		"repeatable":  row.GetBool("repeatable"),
-		"secret":      row.GetBool("secret"),
-		"leveled":     row.GetBool("leveled"),
-		"levels":      awardLevelsPayload(row),
-		"grant_mode":  row.GetString("grant_mode"),
-		"enabled":     row.GetBool("enabled"),
-		"sort_order":  row.GetInt("sort_order"),
-		"created":     row.GetDateTime("created").String(),
+		// Mode is exclusive (owner, 2026-12-29): a legacy row with both
+		// flags reads as leveled, repeatable only when not leveled.
+		"repeatable": row.GetBool("repeatable") && !row.GetBool("leveled"),
+		"secret":     row.GetBool("secret"),
+		"leveled":    row.GetBool("leveled"),
+		"levels":     awardLevelsPayload(row),
+		"grant_mode": row.GetString("grant_mode"),
+		"enabled":    row.GetBool("enabled"),
+		"sort_order": row.GetInt("sort_order"),
+		"created":    row.GetDateTime("created").String(),
 	}
 }
 
@@ -168,7 +171,9 @@ func grantAwardToUserAtLevel(txApp core.App, userID, awardDefID, source, sourceI
 	if level < 0 {
 		return "", validationError("level must be at least 1")
 	}
-	if level > 0 {
+	if level > 1 {
+		// Level 1 is the award root itself, always grantable; higher
+		// levels must be defined rungs when rungs exist.
 		if rungs := decodeAwardLevels(def.Get("levels")); len(rungs) > 0 {
 			found := false
 			for _, rung := range rungs {
@@ -280,10 +285,10 @@ func awardDefsByIDs(app core.App, ids []string) map[string]*core.Record {
 }
 
 // userAwardsHandler serves GET /api/aerun/users/{id}/economy/awards: the
-// public badge grid source. Secret awards the account has NOT earned
-// are invisible to everyone but staff; earned secret awards show to
-// the owner and staff (the reveal is the point — §9 «скрыта до
-// получения»). Revoked rows never render.
+// public badge grid source. A secret award is visible only to admins
+// and the member who received it — other profile visitors never see
+// it (owner, 2026-12-29; there is no awards catalog). Revoked rows
+// never render.
 func userAwardsHandler(e *core.RequestEvent) error {
 	userID := strings.TrimSpace(e.Request.PathValue("id"))
 	if userID == "" {
@@ -349,6 +354,35 @@ func listAwardDefsPublicHandler(e *core.RequestEvent) error {
 	})
 }
 
+// notifyAwardGranted posts the award notification with the resolved
+// (level) title in the payload, so the client renders a readable
+// localized sentence instead of the raw type (owner, 2026-12-29).
+func notifyAwardGranted(txApp core.App, recipientID, senderID, awardDefID, awardRowID, reason string, extra map[string]any) {
+	payload := map[string]any{"award_def_id": awardDefID, "reason": reason}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	level := 1
+	if awardRowID != "" {
+		if row, err := txApp.FindRecordById(economyAwardsCollection, awardRowID); err == nil && row != nil {
+			if row.GetInt("level") > 0 {
+				level = row.GetInt("level")
+			}
+		}
+	}
+	payload["level"] = level
+	if def, err := txApp.FindRecordById(economyAwardDefsCollection, awardDefID); err == nil && def != nil {
+		title := bilingualPayload(def.Get("title"))
+		for _, rung := range decodeAwardLevels(def.Get("levels")) {
+			if rung.Level == level && (rung.Title["ru"] != "" || rung.Title["en"] != "") {
+				title = map[string]string{"ru": rung.Title["ru"], "en": rung.Title["en"]}
+			}
+		}
+		payload["award_title"] = title
+	}
+	_, _ = createNotification(txApp, recipientID, senderID, "economy_award", "Economy: you received an award", payload)
+}
+
 // ---- Manual grant / revoke -----------------------------------------------------
 
 // awardGrantForm is the body of the manual-grant endpoints.
@@ -384,7 +418,7 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 	if strings.TrimSpace(form.AwardDefID) == "" {
 		return validationError("award_def_id is required")
 	}
-	reason, err := economy.ValidateReason(form.Reason)
+	reason, err := economy.ValidateOptionalHTMLText(form.Reason, 4096)
 	if err != nil {
 		return validationError(err.Error())
 	}
@@ -401,11 +435,12 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 		if recipientID == "" {
 			return 0, nil, validationError("a guest post has no account to award")
 		}
-		if err := grantAward(txApp, recipientID, strings.TrimSpace(form.AwardDefID), economyAwardSourceManual, postID, reason); err != nil {
+		awardRowID, err := grantAwardToUser(txApp, recipientID, strings.TrimSpace(form.AwardDefID), economyAwardSourceManual, postID, reason)
+		if err != nil {
 			return 0, nil, err
 		}
-		_, _ = createNotification(txApp, recipientID, e.Auth.Id, "economy_award", "Economy: you received an award",
-			map[string]any{"award_def_id": strings.TrimSpace(form.AwardDefID), "post_id": postID, "reason": reason})
+		notifyAwardGranted(txApp, recipientID, e.Auth.Id, strings.TrimSpace(form.AwardDefID), awardRowID, reason,
+			map[string]any{"post_id": postID})
 		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
 	})
 	return writeCommandResult(e, outcome, err)
@@ -431,7 +466,7 @@ func adminGrantAwardHandler(e *core.RequestEvent) error {
 	if strings.TrimSpace(form.UserID) == "" || strings.TrimSpace(form.AwardDefID) == "" {
 		return validationError("user_id and award_def_id are required")
 	}
-	reason, err := economy.ValidateReason(form.Reason)
+	reason, err := economy.ValidateOptionalHTMLText(form.Reason, 4096)
 	if err != nil {
 		return validationError(err.Error())
 	}
@@ -443,21 +478,21 @@ func adminGrantAwardHandler(e *core.RequestEvent) error {
 		if err != nil || target == nil || isUserDeleted(target) {
 			return 0, nil, notFoundError("user not found")
 		}
-		if _, err := grantAwardToUserAtLevel(txApp, target.Id, strings.TrimSpace(form.AwardDefID), economyAwardSourceAdmin, e.Auth.Id, reason, form.Level); err != nil {
+		awardRowID, err := grantAwardToUserAtLevel(txApp, target.Id, strings.TrimSpace(form.AwardDefID), economyAwardSourceAdmin, e.Auth.Id, reason, form.Level)
+		if err != nil {
 			return 0, nil, err
 		}
 		_ = recordAuditLog(txApp, "economy_award_granted", e.Auth.Id, map[string]any{
 			"user_id": target.Id, "award_def_id": form.AwardDefID, "reason": reason,
 		})
-		_, _ = createNotification(txApp, target.Id, e.Auth.Id, "economy_award", "Economy: you received an award",
-			map[string]any{"award_def_id": strings.TrimSpace(form.AwardDefID), "reason": reason})
+		notifyAwardGranted(txApp, target.Id, e.Auth.Id, strings.TrimSpace(form.AwardDefID), awardRowID, reason, nil)
 		return http.StatusOK, map[string]any{"request_id": requestIDFrom(e)}, nil
 	})
 	return writeCommandResult(e, outcome, err)
 }
 
 // adminRevokeAwardHandler serves POST /api/aerun/admin/economy/awards/revoke:
-// marks the newest active grant revoked, reason mandatory, audited (§9).
+// marks the newest active grant revoked, audited (§9); reason optional.
 func adminRevokeAwardHandler(e *core.RequestEvent) error {
 	if err := requireLiveEconomyAccount(e); err != nil {
 		return err
@@ -477,7 +512,7 @@ func adminRevokeAwardHandler(e *core.RequestEvent) error {
 	if strings.TrimSpace(form.UserID) == "" || strings.TrimSpace(form.AwardDefID) == "" {
 		return validationError("user_id and award_def_id are required")
 	}
-	reason, err := economy.ValidateReason(form.Reason)
+	reason, err := economy.ValidateOptionalHTMLText(form.Reason, 4096)
 	if err != nil {
 		return validationError(err.Error())
 	}
@@ -532,10 +567,12 @@ func applyAwardDefForm(row *core.Record, f *awardDefForm) {
 	row.Set("color", strings.TrimSpace(f.Color))
 	row.Set("rarity_tier", strings.TrimSpace(f.RarityTier))
 	row.Set("category_id", strings.TrimSpace(f.CategoryID))
-	// Leveled implies repeatable: levels ARE the repeat-grant counter, so a
-	// leveled one-time award could never leave level 1. Normalised here so
-	// every writer (form, toggle, API) lands on the same invariant.
-	row.Set("repeatable", f.Repeatable || f.Leveled)
+	// Mode is exclusive (owner, 2026-12-29): ordinary / repeatable /
+	// leveled — leveled stores repeatable=false; the grant path treats
+	// leveled itself as the repeat counter. Normalised here so every
+	// writer (form, toggle, API) lands on the same invariant, and a
+	// legacy both-true definition resolves to leveled on next save.
+	row.Set("repeatable", f.Repeatable && !f.Leveled)
 	row.Set("secret", f.Secret)
 	row.Set("leveled", f.Leveled)
 	mode := strings.TrimSpace(f.GrantMode)

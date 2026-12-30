@@ -721,7 +721,7 @@ func buyGoodHandler(e *core.RequestEvent) error {
 				sender = ""
 			}
 			_, _ = createNotification(txApp, recipientID, sender, "economy_gift", "Economy: you received a gift",
-				map[string]any{"order_id": order.Id, "good_id": good.Id, "message": strings.TrimSpace(form.GiftMessage), "anonymous": form.Anonymous})
+				map[string]any{"order_id": order.Id, "good_id": good.Id, "good_title": bilingualPayload(good.Get("title")), "message": strings.TrimSpace(form.GiftMessage), "anonymous": form.Anonymous})
 		}
 		return http.StatusCreated, map[string]any{
 			"order":      orderPayload(order, e.Auth.Id),
