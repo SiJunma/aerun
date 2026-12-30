@@ -217,6 +217,9 @@
 
 .last-topic-link {
   display: block;
+  /* Touch target (Lighthouse target-size): at least ~24px tall hit area
+     without changing the visual text size. */
+  padding-block: 0.25rem;
   font-weight: 600;
   font-size: 0.95rem;
   text-decoration: none;

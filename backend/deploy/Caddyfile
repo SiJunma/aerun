@@ -56,7 +56,13 @@ aerun-world.com {
 	handle {
 		encode zstd gzip
 		root * /home/deploy/project/dist
-		try_files {path} /index.html
+		# SPA fallback goes through the backend so meta tags are injected
+		# server-side (getIndexHTMLHandler); real files stay static.
+		@spa not file {path}
+		handle @spa {
+			rewrite * /api/aerun/index.html
+			reverse_proxy 127.0.0.1:8090
+		}
 		file_server
 	}
 }

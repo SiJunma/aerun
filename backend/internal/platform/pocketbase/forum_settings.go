@@ -191,6 +191,12 @@ type forumSettings struct {
 	PWAIconAppleTouchURL string
 	PWAIconBadgeURL      string
 
+	// SEO / social meta (migration 1802100000), injected into the SPA
+	// shell by getIndexHTMLHandler. Empty = built-in defaults.
+	MetaDescriptionRu string
+	MetaDescriptionEn string
+	MetaOgImageURL    string
+
 	// GatePages is the gate-page customisation config (migration
 	// 1797500000, Sprint 4): page-keyed JSON, decoded defensively — a
 	// malformed stored value reads as {} (defaults), never as garbage
@@ -435,6 +441,9 @@ func loadForumSettings(app core.App) forumSettings {
 	settings.PWAIconMaskableURL = record.GetString("pwa_icon_maskable_url")
 	settings.PWAIconAppleTouchURL = record.GetString("pwa_icon_apple_touch_url")
 	settings.PWAIconBadgeURL = record.GetString("pwa_icon_badge_url")
+	settings.MetaDescriptionRu = record.GetString("meta_description_ru")
+	settings.MetaDescriptionEn = record.GetString("meta_description_en")
+	settings.MetaOgImageURL = record.GetString("meta_og_image_url")
 	if v := record.GetString("reputation_style"); v != "" {
 		settings.ReputationStyle = v
 	}

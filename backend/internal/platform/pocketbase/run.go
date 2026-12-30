@@ -382,6 +382,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	// Dynamic PWA manifest and icon redirects (migration 1780100001):
 	// public, no auth — browsers fetch the manifest before anyone signs in.
 	group.GET("/manifest.webmanifest", getManifestHandler)
+	group.GET("/index.html", getIndexHTMLHandler)
 	group.GET("/pwa-icon/{kind}", getPWAIconHandler)
 	// Settings write: manage_forum, except a toggles-only body
 	// (the gamification master toggles) from a manage_economy holder —

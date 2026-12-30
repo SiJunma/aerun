@@ -198,6 +198,9 @@ func globalSettingsSnapshot(app core.App, auth *core.Record) map[string]any {
 		"pwaName":              settings.PWAName,
 		"pwaShortName":         settings.PWAShortName,
 		"pwaDescription":       settings.PWADescription,
+		"metaDescriptionRu":    settings.MetaDescriptionRu,
+		"metaDescriptionEn":    settings.MetaDescriptionEn,
+		"metaOgImageUrl":       settings.MetaOgImageURL,
 		"pwaIcon192Url":        settings.PWAIcon192URL,
 		"pwaIcon512Url":        settings.PWAIcon512URL,
 		"pwaIconMaskableUrl":   settings.PWAIconMaskableURL,
@@ -335,6 +338,9 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			PWAName                  *string         `json:"pwaName"`
 			PWAShortName             *string         `json:"pwaShortName"`
 			PWADescription           *string         `json:"pwaDescription"`
+			MetaDescriptionRu        *string         `json:"metaDescriptionRu"`
+			MetaDescriptionEn        *string         `json:"metaDescriptionEn"`
+			MetaOgImageURL           *string         `json:"metaOgImageUrl"`
 			PWAIcon192URL            *string         `json:"pwaIcon192Url"`
 			PWAIcon512URL            *string         `json:"pwaIcon512Url"`
 			PWAIconMaskableURL       *string         `json:"pwaIconMaskableUrl"`
@@ -394,6 +400,15 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 		}
 		if s := body.PWADescription; s != nil && len(*s) > 512 {
 			return validationError("pwaDescription must be at most 512 characters")
+		}
+		for _, f := range []struct {
+			name string
+			v    *string
+			max  int
+		}{{"metaDescriptionRu", body.MetaDescriptionRu, 512}, {"metaDescriptionEn", body.MetaDescriptionEn, 512}, {"metaOgImageUrl", body.MetaOgImageURL, 1024}} {
+			if f.v != nil && len(*f.v) > f.max {
+				return validationError(f.name + " is too long")
+			}
 		}
 
 		// Gate pages + maintenance fallback (Sprint 4). gatePages is
@@ -639,6 +654,18 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 			if body.PWADescription != nil {
 				v := strings.TrimSpace(*body.PWADescription)
 				set("pwaDescription", func() { record.Set("pwa_description", v) })
+			}
+			if body.MetaDescriptionRu != nil {
+				v := strings.TrimSpace(*body.MetaDescriptionRu)
+				set("metaDescriptionRu", func() { record.Set("meta_description_ru", v) })
+			}
+			if body.MetaDescriptionEn != nil {
+				v := strings.TrimSpace(*body.MetaDescriptionEn)
+				set("metaDescriptionEn", func() { record.Set("meta_description_en", v) })
+			}
+			if body.MetaOgImageURL != nil {
+				v := strings.TrimSpace(*body.MetaOgImageURL)
+				set("metaOgImageUrl", func() { record.Set("meta_og_image_url", v) })
 			}
 			if body.PWAIcon192URL != nil {
 				v := strings.TrimSpace(*body.PWAIcon192URL)

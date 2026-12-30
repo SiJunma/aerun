@@ -1086,6 +1086,9 @@ const AdminPage = () => {
     navbarLogoUrl: '',
     noAvatarAvatar: '',
     guestAvatar: '',
+    metaDescriptionRu: '',
+    metaDescriptionEn: '',
+    metaOgImageUrl: '',
   });
 
   useEffect(() => {
@@ -1153,6 +1156,9 @@ const AdminPage = () => {
           navbarLogoUrl: data.navbarLogoUrl || '',
           noAvatarAvatar: data.noAvatarAvatar || '',
           guestAvatar: data.guestAvatar || '',
+          metaDescriptionRu: data.metaDescriptionRu || '',
+          metaDescriptionEn: data.metaDescriptionEn || '',
+          metaOgImageUrl: data.metaOgImageUrl || '',
         };
         setSettings(migrated);
       }

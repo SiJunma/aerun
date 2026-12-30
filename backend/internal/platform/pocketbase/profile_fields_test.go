@@ -693,6 +693,29 @@ func TestProfileFieldEditProjectionOwnerAllowlist(t *testing.T) {
 	if strings.Contains(joined, "inactive_field") {
 		t.Fatalf("staff editable_fields = %v, want inactive field excluded", keys)
 	}
+
+	// STAFF-OWNER (admin over their OWN account): staff-filled metadata
+	// must show and save exactly as on a foreign account (2026-12-30
+	// "Bugs found" report) — the plain-owner allowlist must not swallow it.
+	status, payload = getJSON(t, ts.URL, "/api/aerun/users/"+fixAdminID+"/profile-fields?mode=edit", tokens["admin"])
+	if status != http.StatusOK {
+		t.Fatalf("staff-owner projection = %d, want 200", status)
+	}
+	keys, _ = editableKeys(payload)
+	joined = strings.Join(keys, ",")
+	for _, want := range []string{"pub_edit", "staff_secret", "staff_filled"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("staff-owner editable_fields = %v, want %s included", keys, want)
+		}
+	}
+	status, payload = patchProfileFields(t, ts.URL, "/api/aerun/me/profile-fields", tokens["admin"], "idem-pf-staff-owner",
+		`{"values":{"staff_filled":"bugs: 42"}}`)
+	if status != http.StatusOK {
+		t.Fatalf("staff-owner save = %d (%v), want 200", status, payload)
+	}
+	if got := profileFieldValueOf(t, app, fixAdminID, staffFilledID); got != "bugs: 42" {
+		t.Fatalf("stored staff_filled for admin = %q, want bugs: 42", got)
+	}
 }
 
 func TestProfileFieldPermissionInMatrix(t *testing.T) {

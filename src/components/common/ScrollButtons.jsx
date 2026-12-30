@@ -85,6 +85,7 @@ const ScrollButtons = () => {
             <TooltipTrigger content={"Scroll to top"}><button
  type="button"
  className="ui-btn scroll-edge-btn"
+ aria-label="Scroll to top"
  onClick={scrollToTop}>
               <ArrowUp size={18} />
             </button></TooltipTrigger>
@@ -103,6 +104,7 @@ const ScrollButtons = () => {
             <TooltipTrigger content={"Scroll to bottom"}><button
  type="button"
  className="ui-btn scroll-edge-btn"
+ aria-label="Scroll to bottom"
  onClick={scrollToBottom}>
               <ArrowDown size={18} />
             </button></TooltipTrigger>

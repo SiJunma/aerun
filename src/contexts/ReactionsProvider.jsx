@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthProvider';
+import { useLocation } from 'react-router-dom';
 import { fetchReactionCatalog, resolveReactionUrl } from '../api/reactions';
 
 export const ReactionsContext = createContext(null);
@@ -48,6 +49,11 @@ function mergeRecentKeys(localKeys, serverKeys, validKeysSet) {
 
 export const ReactionsProvider = ({ children }) => {
   const { user, globalSettings, gateMode } = useAuth() || {};
+  const { pathname } = useLocation();
+  // The catalog is 149 KB and only topic/admin surfaces render reactions;
+  // the homepage must not pay for it (Lighthouse 2026-12-30). Once loaded
+  // it stays loaded for the session.
+  const routeNeedsReactions = pathname.startsWith('/topic/') || pathname.startsWith('/admin');
   const uid = user?.uid || '';
   const reactionsEnabled = globalSettings?.enableReactions !== false;
 
@@ -95,8 +101,9 @@ export const ReactionsProvider = ({ children }) => {
     // Behind the wall the catalog is refused server-side and no gate page
     // renders reactions: skip the fetch entirely in gate mode.
     if (gateMode === true) return;
+    if (!routeNeedsReactions) return;
     refreshReactionsCatalog();
-  }, [uid, reactionsEnabled, refreshReactionsCatalog, gateMode]);
+  }, [uid, reactionsEnabled, refreshReactionsCatalog, gateMode, routeNeedsReactions]);
 
   const reactionsByKey = useMemo(() => {
     const map = {};

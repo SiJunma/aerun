@@ -20,19 +20,22 @@ import TopicFormPage from './pages/TopicFormPage';
 import TopicPage from './pages/TopicPage';
 import ProfilePage from './pages/ProfilePage';
 import MembersPage from './pages/MembersPage';
-import AdminPage from './pages/AdminPage';
-import NotificationsPage from './pages/NotificationsPage';
 import ActiveTopicsPage from './pages/ActiveTopicsPage';
-import TopsPage from './pages/TopsPage';
 import NewRepliesPage from './pages/NewRepliesPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
-import DraftsPage from './pages/DraftsPage';
-import ShopPage from './pages/ShopPage';
-import SearchPage from './pages/SearchPage';
-import MessagesPage from './pages/MessagesPage';
-import SkeletonDebugPage from './pages/SkeletonDebugPage';
-import ThemesPage from './pages/ThemesPage';
 const SandboxPage = lazy(() => import('./features/sandbox/SandboxPage'));
+// Route-level code-splitting (Lighthouse 2026-12-30): heavy secondary
+// areas load on demand instead of in the homepage bundle. Core reading
+// routes (main/category/topic/profile/members) stay eager.
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const ThemesPage = lazy(() => import('./pages/ThemesPage'));
+const ShopPage = lazy(() => import('./pages/ShopPage'));
+const SearchPage = lazy(() => import('./pages/SearchPage'));
+const MessagesPage = lazy(() => import('./pages/MessagesPage'));
+const SkeletonDebugPage = lazy(() => import('./pages/SkeletonDebugPage'));
+const DraftsPage = lazy(() => import('./pages/DraftsPage'));
+const TopsPage = lazy(() => import('./pages/TopsPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 import { useAuth } from './contexts/AuthProvider';
 import GlobalModals from './components/common/GlobalModals';
 import ForumBackground from './components/layout/ForumBackground';
@@ -186,6 +189,7 @@ const App = () => {
           rescue (and no unsent drafts of their own) — the notice stays off. */}
       {!isGatePath && <UnsentReplyNotice />}
       <div key={pathname} className="page-enter">
+      <Suspense fallback={<ForumSpinner variant="block" size="lg" />}>
       <Routes>
         {/* Gate routes (Sprint 3): one separate shell, no forum chrome.
             /auth/* carries NO ProtectedRoute — a mail token must never
@@ -255,6 +259,7 @@ const App = () => {
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       </div>
 
       {/* Mounted OUTSIDE the router, on purpose. A degraded transport is not a

@@ -489,6 +489,12 @@ func updateMyProfileFieldsHandler(e *core.RequestEvent) error {
 		return err
 	}
 	reader := readerFromAuth(e.Auth)
+	// A staffer editing their OWN profile keeps staff authority over
+	// staff-filled metadata (owner_can_edit=false, role-gated visibility):
+	// the same fields they see and save on foreign accounts must not vanish
+	// on their own (owner report 2026-12-30, "Bugs found"). Plain owners
+	// keep the allowlist below unchanged.
+	staffOwner := auth.Has(acc.Permissions, auth.PermEditOthersProfile)
 
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		defs := loadProfileFieldDefinitions(txApp)
@@ -496,6 +502,7 @@ func updateMyProfileFieldsHandler(e *core.RequestEvent) error {
 		for _, def := range defs {
 			byKey[def.Key] = def
 		}
+		current := profileFieldValuesForUser(txApp, e.Auth.Id, defs)
 		keys := make([]string, 0, len(form.Values))
 		for key := range form.Values {
 			keys = append(keys, key)
@@ -510,10 +517,10 @@ func updateMyProfileFieldsHandler(e *core.RequestEvent) error {
 			if !def.IsActive {
 				return 0, nil, validationError(fmt.Sprintf("profile field %q is not active", key))
 			}
-			if !def.canView(reader) {
+			if !staffOwner && !def.canView(reader) {
 				return 0, nil, validationError(fmt.Sprintf("you cannot edit profile field %q", key))
 			}
-			if !def.OwnerCanEdit {
+			if !staffOwner && !def.OwnerCanEdit {
 				return 0, nil, validationError(fmt.Sprintf("profile field %q cannot be edited by its owner", key))
 			}
 			stored, err := applyProfileFieldValue(txApp, e.Auth.Id, def, form.Values[key])
@@ -521,6 +528,19 @@ func updateMyProfileFieldsHandler(e *core.RequestEvent) error {
 				return 0, nil, err
 			}
 			saved[key] = stored
+			// Staff-authority writes audit like the foreign-account path;
+			// ordinary own edits stay unaudited.
+			if staffOwner && (!def.OwnerCanEdit || !def.canView(reader)) && stored != current[def.ID] {
+				_ = recordAuditLog(txApp, "profile_field_edit", e.Auth.Id, map[string]any{
+					"target_id":      e.Auth.Id,
+					"field_key":      def.Key,
+					"old_value":      current[def.ID],
+					"new_value":      stored,
+					"visibility":     def.Visibility,
+					"visible_roles":  def.VisibleRoles,
+					"owner_can_edit": def.OwnerCanEdit,
+				})
+			}
 		}
 		return http.StatusOK, map[string]any{
 			"values":     saved,
@@ -651,6 +671,9 @@ func getUserProfileFieldsHandler(e *core.RequestEvent) error {
 		return notFoundError("user not found")
 	}
 	isOwner := e.Auth != nil && e.Auth.Id == targetID
+	// Staff editing their own profile: staff projection, not the plain
+	// owner allowlist (see updateMyProfileFieldsHandler).
+	staffOwner := isOwner && auth.Has(acc.Permissions, auth.PermEditOthersProfile)
 
 	if isOwner {
 		if acc.Status == auth.StatusBanned {
@@ -680,7 +703,7 @@ func getUserProfileFieldsHandler(e *core.RequestEvent) error {
 		if !def.IsActive {
 			continue
 		}
-		if isOwner {
+		if isOwner && !staffOwner {
 			// The owner's form projection is an ALLOWLIST, not an annotated
 			// dump (§3.2/§5): a field the owner cannot see, or may see but
 			// not edit, does not exist here at all — no definition, no
