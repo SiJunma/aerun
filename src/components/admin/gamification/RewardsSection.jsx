@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Award, Package, Plus } from 'lucide-react';
+import { ArrowLeft, Award, Package, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import {
@@ -138,6 +138,17 @@ const RewardsSection = ({ subTab = 'awards' }) => {
       grant_mode: awardForm.grantMode || 'both',
       enabled: awardForm.enabled !== false,
       sort_order: Number(awardForm.sortOrder) || 0,
+      // Levels are numbered by position; the server stores none for a
+      // regular award.
+      levels: awardForm.leveled
+        ? (awardForm.levels || []).map((lv, index) => ({
+          level: index + 1,
+          title: { en: lv.titleEn || '', ru: lv.titleRu || '' },
+          description: { en: lv.descEn || '', ru: lv.descRu || '' },
+          icon: lv.icon || '',
+          image_url: lv.imageUrl || '',
+        }))
+        : [],
     };
     try {
       if (awardForm.id) {
@@ -191,6 +202,7 @@ const RewardsSection = ({ subTab = 'awards' }) => {
         grant_mode: d.grant_mode || 'both',
         enabled: next,
         sort_order: d.sort_order ?? 0,
+        levels: d.levels || [],
       });
       setAwardDefs((prev) => prev.map((row) => (row.id === d.id ? { ...row, enabled: next } : row)));
     } catch (err) {
@@ -207,6 +219,24 @@ const RewardsSection = ({ subTab = 'awards' }) => {
       const asset = await uploadAsset(file);
       if (asset?.url) {
         setAwardForm((prev) => ({ ...(prev || {}), imageUrl: asset.url }));
+      }
+    } catch (err) {
+      showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+    } finally {
+      setAwardImageUploading(false);
+    }
+  };
+
+  const uploadAwardLevelImage = async (index, file) => {
+    if (!file || awardImageUploading) return;
+    setAwardImageUploading(true);
+    try {
+      const asset = await uploadAsset(file);
+      if (asset?.url) {
+        setAwardForm((prev) => ({
+          ...(prev || {}),
+          levels: (prev?.levels || []).map((lv, i) => (i === index ? { ...lv, imageUrl: asset.url } : lv)),
+        }));
       }
     } catch (err) {
       showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
@@ -517,6 +547,98 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                 {flag('award-secret', 'secret', 'economy.awards_secret')}
                 {flag('award-repeatable', 'repeatable', 'economy.awards_repeatable')}
                 {flag('award-leveled', 'leveled', 'admin.economy_settings.award_leveled', 'admin.economy_settings.award_leveled_hint')}
+                {f.leveled && (
+                  <>
+                    <h4 className="ui-subtitle economy-admin__section-title">{t('admin.economy_settings.award_levels_title')}</h4>
+                    <p className="ui-form__hint">{t('admin.economy_settings.award_levels_hint')}</p>
+                    {(f.levels || []).map((lv, index) => {
+                      const setLevel = (key) => (e) => setAwardForm({
+                        ...f,
+                        levels: f.levels.map((row, i) => (i === index ? { ...row, [key]: e.target.value } : row)),
+                      });
+                      return (
+                        <div className="ui-card" key={index}>
+                          <div className="ui-card__body ui-form">
+                            <div className="ui-actions economy-admin__row">
+                              <span className="ui-subtitle">{t('admin.achievements.level_number', { level: index + 1 })}</span>
+                              <button
+                                type="button"
+                                className="ui-btn ui-btn--secondary ui-btn--sm"
+                                onClick={() => setAwardForm({ ...f, levels: f.levels.filter((_, i) => i !== index) })}
+                              >
+                                <Trash2 size={16} aria-hidden="true" /> {t('admin.achievements.level_remove')}
+                              </button>
+                            </div>
+                            {[
+                              { code: 'ru', label: t('admin.categories.lang_ru'), open: true, titleKey: 'titleRu', descKey: 'descRu' },
+                              { code: 'en', label: t('admin.categories.lang_en'), open: false, titleKey: 'titleEn', descKey: 'descEn' },
+                            ].map(({ code, label, open, titleKey, descKey }) => (
+                              <details key={code} className="admin-lang-spoiler" open={open}>
+                                <summary className="admin-lang-spoiler__summary">{label}</summary>
+                                <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
+                                  <div className="ui-form__group">
+                                    <label className="ui-form__label" htmlFor={`award-level-${index}-title-${code}`}>{t('admin.categories.modal_title')}</label>
+                                    <input id={`award-level-${index}-title-${code}`} className="ui-form__control" value={lv[titleKey] || ''} onChange={setLevel(titleKey)} />
+                                  </div>
+                                  <div className="ui-form__group">
+                                    <label className="ui-form__label" htmlFor={`award-level-${index}-desc-${code}`}>{t('admin.categories.modal_desc')}</label>
+                                    <textarea id={`award-level-${index}-desc-${code}`} className="ui-form__textarea" rows={4} value={lv[descKey] || ''} onChange={setLevel(descKey)} />
+                                    <p className="ui-form__hint">{t('admin.categories.desc_html_hint')}</p>
+                                  </div>
+                                </div>
+                              </details>
+                            ))}
+                            <div className="ui-form__group">
+                              <span className="ui-form__label">{t('admin.economy_settings.award_image_label')}</span>
+                              {lv.imageUrl && (
+                                <img className="economy-admin__award-preview" src={resolveAvatarUrl(lv.imageUrl)} alt="" />
+                              )}
+                              <div className="ui-actions">
+                                <label className="ui-btn ui-btn--secondary ui-btn--sm" htmlFor={`award-level-${index}-image-file`}>
+                                  {awardImageUploading ? t('common.loading') : t('admin.economy_settings.award_image_upload')}
+                                </label>
+                                <input
+                                  id={`award-level-${index}-image-file`}
+                                  type="file"
+                                  accept="image/*"
+                                  hidden
+                                  disabled={awardImageUploading}
+                                  onChange={(e) => { uploadAwardLevelImage(index, e.target.files?.[0]); e.target.value = ''; }}
+                                />
+                                {lv.imageUrl && (
+                                  <button
+                                    type="button"
+                                    className="ui-btn ui-btn--ghost ui-btn--sm"
+                                    onClick={() => setAwardForm({
+                                      ...f,
+                                      levels: f.levels.map((row, i) => (i === index ? { ...row, imageUrl: '' } : row)),
+                                    })}
+                                  >
+                                    {t('admin.economy_settings.award_image_clear')}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div className="ui-form__group">
+                              <label className="ui-form__label" htmlFor={`award-level-${index}-icon`}>{t('admin.economy_settings.field_icon')}</label>
+                              <input id={`award-level-${index}-icon`} className="ui-form__control" value={lv.icon || ''} onChange={setLevel('icon')} />
+                              <p className="ui-form__hint">{t('admin.economy_settings.award_icon_hint')}</p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div className="ui-actions">
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={() => setAwardForm({ ...f, levels: [...(f.levels || []), {}] })}
+                      >
+                        <Plus size={16} aria-hidden="true" /> {t('admin.achievements.level_add')}
+                      </button>
+                    </div>
+                  </>
+                )}
                 <div className="ui-form__group">
                   <label className="ui-switch" htmlFor="award-enabled">
                     <input type="checkbox" id="award-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
@@ -610,6 +732,16 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                               grantMode: d.grant_mode || 'both',
                               enabled: Boolean(d.enabled),
                               sortOrder: d.sort_order ?? 0,
+                              levels: [...(d.levels || [])]
+                                .sort((a, b) => (a.level || 0) - (b.level || 0))
+                                .map((lv) => ({
+                                  titleEn: lv.title?.en || '',
+                                  titleRu: lv.title?.ru || '',
+                                  descEn: lv.description?.en || '',
+                                  descRu: lv.description?.ru || '',
+                                  icon: lv.icon || '',
+                                  imageUrl: lv.image_url || '',
+                                })),
                             })
                           }
                         >

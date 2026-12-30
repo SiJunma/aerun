@@ -221,3 +221,51 @@ func TestEconomyAwardsPostMenuAndShop(t *testing.T) {
 		t.Fatalf("awards after shop buy = %d, want 1", len(got))
 	}
 }
+
+// Per-level presentation (owner, 2026-12-29): levels round-trip through
+// the admin CRUD, duplicate level numbers are refused, and a regular
+// (non-leveled) award stores no levels even when the form sends some.
+func TestAwardLevelsRoundTrip(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+	root := tokens["root"]
+
+	create := func(key, body string) (int, string) {
+		res := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards", body, withIdem(root, key))
+		defer res.Body.Close()
+		return res.StatusCode, readBody(t, res)
+	}
+
+	code, body := create("award-levels-1", `{"title":{"en":"Debugger","ru":"Дебагер"},"leveled":true,"enabled":true,"levels":[`+
+		`{"level":2,"title":{"en":"Senior Debugger","ru":"Старший дебагер"},"description":{"en":"<b>Level two</b>","ru":"<b>Второй</b>"},"icon":"🐛","image_url":"/files/l2.png"},`+
+		`{"level":1,"title":{"en":"Debugger","ru":"Дебагер"},"description":{"en":"","ru":""},"icon":"","image_url":""}]}`)
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create leveled award = %d, body %s", code, body)
+	}
+	if !strings.Contains(body, "Senior Debugger") || !strings.Contains(body, "/files/l2.png") {
+		t.Fatalf("create response must carry levels, body %s", body)
+	}
+	// Sorted by level in the payload: level 1 entry precedes level 2.
+	if strings.Index(body, `"level":1`) > strings.Index(body, `"level":2`) {
+		t.Fatalf("levels must be sorted, body %s", body)
+	}
+
+	code, body = create("award-levels-dup", `{"title":{"en":"Dup","ru":"Дубль"},"leveled":true,"enabled":true,"levels":[`+
+		`{"level":1,"title":{"en":"A","ru":"А"}},{"level":1,"title":{"en":"B","ru":"Б"}}]}`)
+	if code == http.StatusCreated || code == http.StatusOK {
+		t.Fatalf("duplicate level numbers must be refused, got %d body %s", code, body)
+	}
+
+	code, body = create("award-levels-regular", `{"title":{"en":"Plain","ru":"Обычная"},"leveled":false,"enabled":true,"levels":[`+
+		`{"level":1,"title":{"en":"Ghost","ru":"Призрак"}}]}`)
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create regular award = %d, body %s", code, body)
+	}
+	if strings.Contains(body, "Ghost") {
+		t.Fatalf("regular award must store no levels, body %s", body)
+	}
+}

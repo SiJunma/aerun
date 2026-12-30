@@ -6,6 +6,7 @@ import { fetchUserAwards } from '../../../api/economy';
 import { resolveField } from '../../../utils/text';
 import HtmlContent from '../../common/HtmlContent';
 import { resolveAvatarUrl } from '../../../utils/identity';
+import { resolveAwardPresentation } from '../../../utils/awardLevels';
 
 /**
  * ProfileAwardsCard — the public badge grid, part of the rewards
@@ -40,25 +41,30 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0 }) => {
       </header>
       <div className="ui-card__body">
         <ul className="ui-stack ui-stack--xs">
-          {items.map((award) => (
-            <li key={award.id} data-award-badge="" className="ui-stack ui-stack--xs">
-              <span>
-                {award.def?.image_url
-                  ? <img className="profile-award__image" src={resolveAvatarUrl(award.def.image_url)} alt="" />
-                  : (award.def?.icon ? `${award.def.icon} ` : '')}
-                {resolveField(award.def?.title, lang) || award.award_def_id}
-                {(award.def?.leveled || award.def?.repeatable) && award.level > 1
-                  ? ` ${t('economy.awards_level', { level: award.level })}`
-                  : ''}
-              </span>
-              {resolveField(award.def?.description, lang) && (
-                <HtmlContent
-                  className="ui-muted profile-award__desc"
-                  html={resolveField(award.def.description, lang)}
-                />
-              )}
-            </li>
-          ))}
+          {items.map((award) => {
+            // Per-level look: the rung's own title/description/image
+            // where defined, the definition's otherwise.
+            const look = resolveAwardPresentation(award.def, award.level);
+            return (
+              <li key={award.id} data-award-badge="" className="ui-stack ui-stack--xs">
+                <span>
+                  {look.imageUrl
+                    ? <img className="profile-award__image" src={resolveAvatarUrl(look.imageUrl)} alt="" />
+                    : (look.icon ? `${look.icon} ` : '')}
+                  {resolveField(look.title, lang) || award.award_def_id}
+                  {(award.def?.leveled || award.def?.repeatable) && award.level > 1
+                    ? ` ${t('economy.awards_level', { level: award.level })}`
+                    : ''}
+                </span>
+                {resolveField(look.description, lang) && (
+                  <HtmlContent
+                    className="ui-muted profile-award__desc"
+                    html={resolveField(look.description, lang)}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>

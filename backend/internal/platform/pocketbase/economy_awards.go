@@ -11,10 +11,12 @@ package pocketbase
 import (
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/economy"
 )
@@ -30,6 +32,63 @@ const (
 	economyAwardSourceAdmin  = "admin"
 )
 
+// awardLevel is one presentation rung of a leveled award: its own
+// title, description, emoji icon and image. Awards have no thresholds
+// or payloads — the level counter on the grant row IS the progress, and
+// a level entry only says how that rung looks. Empty fields fall back
+// to the definition's own at render time.
+type awardLevel struct {
+	Level       int               `json:"level"`
+	Title       map[string]string `json:"title,omitempty"`
+	Description map[string]string `json:"description,omitempty"`
+	Icon        string            `json:"icon,omitempty"`
+	ImageURL    string            `json:"image_url,omitempty"`
+}
+
+// decodeAwardLevels reads the levels JSON column defensively, mirroring
+// decodeAchievementLevels: a malformed stored value reads as no levels.
+func decodeAwardLevels(raw any) []awardLevel {
+	var data []byte
+	switch v := raw.(type) {
+	case types.JSONRaw:
+		data = []byte(v)
+	case []byte:
+		data = v
+	case string:
+		data = []byte(v)
+	default:
+		b, err := json.Marshal(raw)
+		if err != nil {
+			return nil
+		}
+		data = b
+	}
+	if len(data) == 0 {
+		return nil
+	}
+	var levels []awardLevel
+	if err := json.Unmarshal(data, &levels); err != nil {
+		return nil
+	}
+	sort.Slice(levels, func(i, j int) bool { return levels[i].Level < levels[j].Level })
+	return levels
+}
+
+func awardLevelsPayload(row *core.Record) []map[string]any {
+	levels := decodeAwardLevels(row.Get("levels"))
+	out := make([]map[string]any, 0, len(levels))
+	for _, lv := range levels {
+		out = append(out, map[string]any{
+			"level":       lv.Level,
+			"title":       map[string]string{"ru": lv.Title["ru"], "en": lv.Title["en"]},
+			"description": map[string]string{"ru": lv.Description["ru"], "en": lv.Description["en"]},
+			"icon":        lv.Icon,
+			"image_url":   lv.ImageURL,
+		})
+	}
+	return out
+}
+
 func awardDefPayload(row *core.Record) map[string]any {
 	return map[string]any{
 		"id":          row.Id,
@@ -43,6 +102,7 @@ func awardDefPayload(row *core.Record) map[string]any {
 		"repeatable":  row.GetBool("repeatable"),
 		"secret":      row.GetBool("secret"),
 		"leveled":     row.GetBool("leveled"),
+		"levels":      awardLevelsPayload(row),
 		"grant_mode":  row.GetString("grant_mode"),
 		"enabled":     row.GetBool("enabled"),
 		"sort_order":  row.GetInt("sort_order"),
@@ -403,19 +463,28 @@ func adminRevokeAwardHandler(e *core.RequestEvent) error {
 // ---- Admin CRUD: definitions & categories --------------------------------------
 
 type awardDefForm struct {
+	Title       map[string]any   `json:"title"`
+	Description map[string]any   `json:"description"`
+	Icon        string           `json:"icon"`
+	ImageURL    string           `json:"image_url"`
+	Color       string           `json:"color"`
+	RarityTier  string           `json:"rarity_tier"`
+	CategoryID  string           `json:"category_id"`
+	Repeatable  bool             `json:"repeatable"`
+	Secret      bool             `json:"secret"`
+	Leveled     bool             `json:"leveled"`
+	GrantMode   string           `json:"grant_mode"`
+	Enabled     bool             `json:"enabled"`
+	SortOrder   int              `json:"sort_order"`
+	Levels      []awardLevelForm `json:"levels"`
+}
+
+type awardLevelForm struct {
+	Level       int            `json:"level"`
 	Title       map[string]any `json:"title"`
 	Description map[string]any `json:"description"`
 	Icon        string         `json:"icon"`
 	ImageURL    string         `json:"image_url"`
-	Color       string         `json:"color"`
-	RarityTier  string         `json:"rarity_tier"`
-	CategoryID  string         `json:"category_id"`
-	Repeatable  bool           `json:"repeatable"`
-	Secret      bool           `json:"secret"`
-	Leveled     bool           `json:"leveled"`
-	GrantMode   string         `json:"grant_mode"`
-	Enabled     bool           `json:"enabled"`
-	SortOrder   int            `json:"sort_order"`
 }
 
 func applyAwardDefForm(row *core.Record, f *awardDefForm) {
@@ -439,6 +508,35 @@ func applyAwardDefForm(row *core.Record, f *awardDefForm) {
 	row.Set("grant_mode", mode)
 	row.Set("enabled", f.Enabled)
 	row.Set("sort_order", f.SortOrder)
+	// Levels are presentation for leveled awards only; a regular award
+	// stores none, so toggling leveled off never leaves stale rungs.
+	levels := []awardLevel{}
+	if f.Leveled {
+		for _, lv := range f.Levels {
+			levels = append(levels, awardLevel{
+				Level:       lv.Level,
+				Title:       bilingualStrings(lv.Title),
+				Description: bilingualStrings(lv.Description),
+				Icon:        strings.TrimSpace(lv.Icon),
+				ImageURL:    strings.TrimSpace(lv.ImageURL),
+			})
+		}
+		sort.Slice(levels, func(i, j int) bool { return levels[i].Level < levels[j].Level })
+	}
+	row.Set("levels", levels)
+}
+
+func bilingualStrings(raw map[string]any) map[string]string {
+	out := map[string]string{}
+	for key, val := range raw {
+		if s, ok := val.(string); ok {
+			out[key] = s
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func readAwardDefForm(e *core.RequestEvent) (awardDefForm, error) {
@@ -457,6 +555,16 @@ func readAwardDefForm(e *core.RequestEvent) (awardDefForm, error) {
 	case "", "manual", "auto", "both":
 	default:
 		return f, validationError("grant_mode must be manual, auto or both")
+	}
+	seen := map[int]bool{}
+	for _, lv := range f.Levels {
+		if lv.Level < 1 {
+			return f, validationError("level numbers must be at least 1")
+		}
+		if seen[lv.Level] {
+			return f, validationError("level numbers must be unique")
+		}
+		seen[lv.Level] = true
 	}
 	return f, nil
 }
