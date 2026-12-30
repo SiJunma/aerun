@@ -381,11 +381,10 @@ img.achievements-badge__image {
   max-width: 100%;
   height: auto;
 }
-@media (prefers-reduced-motion: reduce) {
-  .profile-award-flip__inner {
-    transition: none;
-  }
-}
+/* No reduced-motion opt-out for the flip: the site policy (index.css)
+   keeps short functional micro-animations running under the OS
+   setting, and the flip is the card's core interaction (owner,
+   2026-12-29: it must flip with animation). */
 .economy-admin__award-preview-card {
   max-width: 18rem;
 }

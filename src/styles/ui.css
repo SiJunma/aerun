@@ -241,7 +241,10 @@
 .ui-btn--icon {
   padding: 0.4rem 0.55rem;
   min-width: 34px;
-  min-height: 34px;
+  /* Same height as a text .ui-btn (14px*1.3 + 0.5rem*2 + borders)
+     so icon and labelled buttons line up in one row (owner,
+     2026-12-29). */
+  min-height: calc(14px * 1.3 + 1rem + 2px);
 }
 
 .ui-btn--primary {
@@ -258,7 +261,7 @@
 
 .ui-btn--secondary {
   background-color: transparent;
-  border-color: var(--border-color);
+  border-color: color-mix(in srgb, var(--secondary-color) 55%, var(--border-color));
   color: var(--text-color);
 }
 
@@ -269,7 +272,7 @@
 
 .ui-btn--ghost {
   background-color: transparent;
-  border-color: var(--border-color);
+  border-color: color-mix(in srgb, var(--secondary-color) 55%, var(--border-color));
   color: var(--secondary-color);
 }
 
@@ -2021,6 +2024,14 @@
   border-radius: 50rem;
   background-color: var(--badge-bg);
   min-width: 0;
+}
+
+/* Muted chip (owner, 2026-12-29): calm secondary tint instead of the
+   loud badge colour, for descriptive labels like award mode. */
+.ui-badge--muted {
+  background-color: color-mix(in srgb, var(--secondary-color) 22%, var(--card-bg));
+  color: var(--text-color);
+  font-weight: 600;
 }
 
 /* Status variants of the inline badge (admin user status, group and
