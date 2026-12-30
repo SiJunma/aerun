@@ -358,7 +358,9 @@
 
 /* Beside the nickname the pencil scales with the nickname itself. */
 .profile-header-card__name-row .profile-header-card__edit-btn--inline {
-  font-size: 1.75rem;
+  font-size: 1.5rem;
+  margin-left: -5px;
+  margin-bottom: -4px;
 }
 
 .profile-header-card__edit-btn--banner {
@@ -2074,6 +2076,7 @@
 .profile-field-value__html video {
   width: 100%;
 }
+
 /* Staff extra actions in the profile header (economy grants today) ride
    a vertical-ellipsis menu so the header stays laconic: Message and
    Edit/Moderate keep their labelled buttons, everything secondary goes
@@ -2104,6 +2107,6 @@
   margin-bottom: 1rem;
 }
 
-.profile-post-item__excerpt .bbcode-content > .bbcode-quote:last-child {
+.profile-post-item__excerpt .bbcode-content>.bbcode-quote:last-child {
   margin-bottom: 0;
 }
