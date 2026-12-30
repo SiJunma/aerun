@@ -647,14 +647,8 @@ const RewardsSection = ({ subTab = 'awards' }) => {
                     </div>
                   </>
                 )}
-                <div className="ui-form__group">
-                  <label className="ui-switch" htmlFor="award-enabled">
-                    <input type="checkbox" id="award-enabled" className="ui-switch__input" checked={f.enabled !== false} onChange={set('enabled')} />
-                    {t('admin.economy_settings.enabled_label')}
-                  </label>
-                </div>
                 <div className="ui-actions">
-                  <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'admin.economy_settings.awards_admin_create')}</button>
+                  <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm">{t(f.id ? 'common.save' : 'common.create')}</button>
                   <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setAwardForm(null)}>{t('common.cancel')}</button>
                 </div>
               </form>
