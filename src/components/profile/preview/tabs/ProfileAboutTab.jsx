@@ -49,46 +49,41 @@ const ProfileAboutTab = ({ viewedProfile }) => {
       )}
 
       {hasInfoCard && (
-        <div className="profile-about-columns">
-          {hasInfoCard && (
-            <section className="ui-card profile-card profile-about-info-card">
-              <header className="ui-card__header profile-card__header">
-                <h2 className="ui-card__title">{t('profile.information')}</h2>
-              </header>
-              <div className="ui-card__body">
-                <dl className="profile-about-info-list">
-                  {infoItems.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <div key={item.label} className="profile-about-info-row">
-                        <dt className="profile-about-info-label">
-                          <Icon size={16} className="profile-about-info-icon" aria-hidden="true" />
-                          <span>{item.label}</span>
-                        </dt>
-                        <dd className="profile-about-info-value">{item.value}</dd>
-                      </div>
-                    );
-                  })}
-                  {viewedProfile?.role && (
-                    <div className="profile-about-info-row">
-                      <dt className="profile-about-info-label">
-                        <span>{t('profile.account_role_value')}</span>
-                      </dt>
-                      <dd className="profile-about-info-value">
-                        <ForumRoleBadge
-                          roleId={viewedProfile.role}
-                          status={viewedProfile?.status}
-                          userEmail={viewedProfile?.email}
-                        />
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </div>
-            </section>
-          )}
-
-        </div>
+        <section className="ui-card profile-card profile-about-info-card">
+          <header className="ui-card__header profile-card__header">
+            <h2 className="ui-card__title">{t('profile.information')}</h2>
+          </header>
+          <div className="ui-card__body">
+            <dl className="profile-about-info-list">
+              {infoItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div key={item.label} className="profile-about-info-row">
+                    <dt className="profile-about-info-label">
+                      <Icon size={16} className="profile-about-info-icon" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </dt>
+                    <dd className="profile-about-info-value">{item.value}</dd>
+                  </div>
+                );
+              })}
+              {viewedProfile?.role && (
+                <div className="profile-about-info-row">
+                  <dt className="profile-about-info-label">
+                    <span>{t('profile.account_role_value')}</span>
+                  </dt>
+                  <dd className="profile-about-info-value">
+                    <ForumRoleBadge
+                      roleId={viewedProfile.role}
+                      status={viewedProfile?.status}
+                      userEmail={viewedProfile?.email}
+                    />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        </section>
       )}
     </div>
   );

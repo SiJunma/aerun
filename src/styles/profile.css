@@ -840,12 +840,13 @@
 
 .profile-menu {
   position: sticky;
-  top: 1rem;
+  /* Below the 52px sticky navbar, like .ui-sidebar (owner, 2026-12-29). */
+  top: calc(52px + 1rem);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.5rem;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100vh - 52px - 2rem);
   overflow-y: auto;
 }
 
@@ -1199,23 +1200,6 @@
   margin: 0;
 }
 
-.profile-about-columns {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-@media (min-width: 992px) {
-  .profile-about-columns {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  }
-}
-
-.profile-about-columns>* {
-  min-width: 0;
-}
-
 .profile-about-heading {
   display: flex;
   align-items: center;
@@ -1226,24 +1210,26 @@
   color: var(--text-color);
 }
 
+/* Info rows flow across the card's full width (owner, 2026-12-29): the
+   card is no longer squeezed into a narrow column, so label/value pairs
+   tile 2-3 across on wide content and fall back to one column when the
+   container (standalone, embedded preview, mobile) is narrow. Shared by
+   the About info card and the dashboard custom-fields card. */
 .profile-about-info-list {
   margin: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: 1.1rem 2rem;
 }
 
 .profile-about-info-row {
-  padding: 0.7rem 0;
-  border-bottom: 1px solid var(--border-color);
+  min-width: 0;
 }
 
-.profile-about-info-row:first-child {
-  padding-top: 0;
-}
-
-.profile-about-info-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+/* Long-form custom field values keep the whole row instead of being
+   squeezed into one grid cell. */
+.profile-about-info-row:has(.profile-field-value__text--multiline, .profile-field-value__html, .profile-field-value__image) {
+  grid-column: 1 / -1;
 }
 
 .profile-about-info-label {
