@@ -6,6 +6,7 @@ package pocketbase
 //   - GET    /api/aerun/forum-assets        list (manage_designs)
 //   - POST   /api/aerun/forum-assets        multipart upload (manage_designs)
 //   - GET    /api/aerun/forum-assets/stats  counts + disk space (manage_designs)
+//   - POST   /api/aerun/forum-assets/{id}/replace  multipart, same link
 //   - DELETE /api/aerun/forum-assets/{id}   (manage_designs, idempotent)
 //
 // Uploads are images only (PNG/JPEG/WebP/GIF, 10 MB — the same cap and
@@ -125,6 +126,85 @@ func uploadForumAssetHandler(e *core.RequestEvent) error {
 		"target_id": rec.Id,
 		"name":      displayName,
 		"size":      len(data),
+	})
+
+	return e.JSON(http.StatusOK, map[string]any{
+		"asset":      forumAssetPayload(rec),
+		"request_id": requestIDFrom(e),
+	})
+}
+
+// replaceForumAssetHandler serves POST /api/aerun/forum-assets/{id}/replace:
+// swaps the stored bytes while keeping the record id AND the stored file
+// name, so the public /api/files/... link never changes and every place
+// already using it (posts, custom HTML, design cards) picks up the new
+// image (owner, 2026-12-30).
+//
+// PocketBase normally randomises the stored name on every upload, but the
+// name it writes is simply filesystem.File.Name — overriding it with the
+// current stored name before Save overwrites the same storage path. The
+// old-file cleanup then diffs marked-for-delete against the record's new
+// value, sees the same name, and keeps the file. The format may change
+// (a heavy JPEG replaced by WebP under the same .jpg name): the served
+// Content-Type is sniffed from the bytes, not the extension.
+//
+// Cache note: PocketBase serves files with a 30-day Cache-Control, so
+// visitors may keep seeing the old image until their cache revalidates;
+// the admin preview cache-busts with the updated_at stamp. Cached thumbs
+// under thumbs_<name>/ are dropped here so they regenerate from the new
+// bytes.
+func replaceForumAssetHandler(e *core.RequestEvent) error {
+	if err := requireManageDesigns(e); err != nil {
+		return err
+	}
+	id := strings.TrimSpace(e.Request.PathValue("id"))
+	if id == "" {
+		return validationError("asset id is required")
+	}
+	rec, err := e.App.FindRecordById(forumAssetsCollectionName, id)
+	if err != nil || rec == nil {
+		return notFoundError("asset not found")
+	}
+	storedName := rec.GetString("file")
+	if storedName == "" {
+		return internalError("asset has no stored file", nil)
+	}
+
+	data, err := readImageUploadMax(e, "asset", backgroundUploadMaxBytes)
+	if err != nil {
+		return err
+	}
+	if avatarExtension(data) == ".bin" {
+		return validationError("asset must be a PNG, JPEG, WebP or GIF image")
+	}
+
+	file, err := filesystem.NewFileFromBytes(data, storedName)
+	if err != nil {
+		return internalError("failed to read the uploaded asset", err)
+	}
+	// Keep the exact stored name: NewFileFromBytes randomises it, and the
+	// whole point of replace is that the link stays the same.
+	file.Name = storedName
+
+	oldSize := rec.GetInt("size_bytes")
+	rec.Set("file", file)
+	rec.Set("size_bytes", int64(len(data)))
+	rec.Set("updated_at", time.Now())
+	if err := e.App.Save(rec); err != nil {
+		return internalError("failed to replace the asset", err)
+	}
+
+	// Drop cached thumbs so they regenerate from the new bytes.
+	if fsys, ferr := e.App.NewFilesystem(); ferr == nil {
+		_ = fsys.DeletePrefix(rec.BaseFilesPath() + "/thumbs_" + storedName + "/")
+		fsys.Close()
+	}
+
+	_ = recordAuditLog(e.App, "forum_asset_replaced", e.Auth.Id, map[string]any{
+		"target_id": rec.Id,
+		"name":      rec.GetString("name"),
+		"size":      len(data),
+		"old_size":  oldSize,
 	})
 
 	return e.JSON(http.StatusOK, map[string]any{

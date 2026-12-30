@@ -641,6 +641,7 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.GET("/forum-assets", listForumAssetsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.POST("/forum-assets", uploadForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.GET("/forum-assets/stats", forumAssetsStatsHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
+	group.POST("/forum-assets/{id}/replace", replaceForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns))
 	group.DELETE("/forum-assets/{id}", deleteForumAssetHandler).BindFunc(RequirePermission(auth.PermManageDesigns)).BindFunc(enforceIdempotency)
 
 	// Smiles customization: default packs (public read + admin CRUD) and per-user

@@ -225,3 +225,93 @@ func TestForumAssetsUploadListStatsDelete(t *testing.T) {
 		t.Errorf("second delete = %d, want 404", status)
 	}
 }
+
+// Replace keeps the public link: same record, same stored file name, new
+// bytes (owner, 2026-12-30). Even a format change (PNG -> GIF here) keeps
+// the .png name; the served Content-Type is sniffed from the bytes.
+func TestForumAssetReplaceKeepsLink(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+
+	tokens := seedIdentityFixtures(t, app)
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	status, resp := uploadForumAssetNamedOnce(t, ts.URL, tokens["root"], "header.png", "header.png", onePixelPNG)
+	if status != http.StatusOK {
+		t.Fatalf("upload = %d: %v", status, resp)
+	}
+	asset, _ := resp["asset"].(map[string]any)
+	assetID, _ := asset["id"].(string)
+	url, _ := asset["url"].(string)
+	if assetID == "" || url == "" {
+		t.Fatalf("uploaded asset = %v", asset)
+	}
+
+	onePixelGIF, _ := base64.StdEncoding.DecodeString(
+		"R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+	)
+
+	replace := func(token, filename string, payload []byte) (int, map[string]any) {
+		body, contentType := multipartBody(t, avatarFormField, filename, payload)
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/aerun/forum-assets/"+assetID+"/replace", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("Authorization", token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.Unmarshal(raw, &out)
+		return res.StatusCode, out
+	}
+
+	// A spectator holds no manage_designs.
+	if status, _ := replace(tokens["spectator"], "new.gif", onePixelGIF); status != http.StatusForbidden {
+		t.Fatalf("spectator replace = %d, want 403", status)
+	}
+	// A non-image is refused and the stored file stays.
+	if status, _ := replace(tokens["root"], "notes.txt", []byte("not an image at all")); status != http.StatusBadRequest {
+		t.Fatalf("text replace = %d, want 400", status)
+	}
+
+	status, resp = replace(tokens["root"], "header-v2.gif", onePixelGIF)
+	if status != http.StatusOK {
+		t.Fatalf("replace = %d: %v", status, resp)
+	}
+	replaced, _ := resp["asset"].(map[string]any)
+	if got, _ := replaced["url"].(string); got != url {
+		t.Errorf("replaced url = %q, want unchanged %q", got, url)
+	}
+	if got, _ := replaced["id"].(string); got != assetID {
+		t.Errorf("replaced id = %q, want %q", got, assetID)
+	}
+	if size, _ := replaced["size_bytes"].(float64); int64(size) != int64(len(onePixelGIF)) {
+		t.Errorf("replaced size_bytes = %v, want %d", replaced["size_bytes"], len(onePixelGIF))
+	}
+	if name, _ := replaced["name"].(string); name != "header.png" {
+		t.Errorf("replaced name = %q, want the original display name", name)
+	}
+
+	// The old link now serves the new bytes.
+	res, err := http.Get(ts.URL + url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	served, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK || !bytes.Equal(served, onePixelGIF) {
+		t.Errorf("GET old link = %d, %d bytes; want 200 with the new GIF bytes", res.StatusCode, len(served))
+	}
+}

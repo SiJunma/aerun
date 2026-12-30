@@ -30,6 +30,18 @@ export const uploadAsset = async (file) => {
   return res?.asset || null;
 };
 
+// Replace swaps the stored bytes under the same record and file name, so
+// the public link never changes (owner, 2026-12-30).
+export const replaceAsset = async (id, file) => {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await sendApi(`/api/aerun/forum-assets/${id}/replace`, {
+    method: 'POST',
+    body: form,
+  });
+  return res?.asset || null;
+};
+
 export const deleteAsset = async (id) => {
   await sendApi(`/api/aerun/forum-assets/${id}`, {
     method: 'DELETE',

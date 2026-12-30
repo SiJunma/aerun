@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
-import { Upload, Copy, ExternalLink, Trash2, Image as ImageIcon } from 'lucide-react';
+import { Upload, Copy, ExternalLink, Trash2, RefreshCw, Image as ImageIcon } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useToast } from '../../contexts/ToastProvider';
-import { listAssets, getAssetStats, uploadAsset, deleteAsset } from '../../api/assets';
+import { listAssets, getAssetStats, uploadAsset, replaceAsset, deleteAsset } from '../../api/assets';
 import { resolveAvatarUrl } from '../../api/avatars';
 import ConfirmModal from '../common/ConfirmModal';
 import AdminTabHeader from './AdminTabHeader';
@@ -59,11 +59,14 @@ export default function AssetsTab() {
   const { t } = useI18n();
   const { showToast } = useToast();
   const fileInputRef = useRef(null);
+  const replaceInputRef = useRef(null);
+  const replaceTargetRef = useRef(null);
 
   const [assets, setAssets] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [replacingId, setReplacingId] = useState('');
   const [error, setError] = useState('');
   const [confirmState, setConfirmState] = useState({ show: false, title: '', message: '', onConfirm: null });
 
@@ -122,6 +125,41 @@ export default function AssetsTab() {
       showToast(t('admin.assets.error_upload'), 'danger');
     } finally {
       setUploading(false);
+    }
+  };
+
+  // Replace keeps the same link: the server swaps the bytes under the
+  // same record and stored file name (owner, 2026-12-30).
+  const handleReplacePick = (asset) => {
+    replaceTargetRef.current = asset;
+    replaceInputRef.current?.click();
+  };
+
+  const handleReplaceFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const asset = replaceTargetRef.current;
+    replaceTargetRef.current = null;
+    if (!file || !asset || replacingId) return;
+    if (!isValidAssetFile(file)) {
+      setError(t('admin.assets.error_upload_type'));
+      return;
+    }
+    if (file.size > MAX_ASSET_BYTES) {
+      setError(t('admin.assets.error_upload_size'));
+      return;
+    }
+    setError('');
+    setReplacingId(asset.id);
+    try {
+      await replaceAsset(asset.id, file);
+      showToast(t('admin.assets.toast_replaced'), 'success');
+      await refresh();
+    } catch (err) {
+      console.error(err);
+      showToast(t('admin.assets.error_replace'), 'danger');
+    } finally {
+      setReplacingId('');
     }
   };
 
@@ -218,6 +256,15 @@ export default function AssetsTab() {
         onChange={handleFiles}
       />
 
+      <input
+        id="assets-replace-input"
+        ref={replaceInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        hidden
+        onChange={handleReplaceFile}
+      />
+
       {error && (
         <div className="ui-notice ui-notice--danger">{error}</div>
       )}
@@ -232,7 +279,7 @@ export default function AssetsTab() {
             <article key={asset.id} className="ui-card assets-card">
               {asset.url && (
                 <div className="assets-card__thumb">
-                  <img src={resolveAvatarUrl(asset.url)} alt={asset.name} loading="lazy" />
+                  <img src={`${resolveAvatarUrl(asset.url)}?v=${encodeURIComponent(asset.updated_at || asset.created_at || '')}`} alt={asset.name} loading="lazy" />
                 </div>
               )}
               <div className="assets-card__body">
@@ -259,6 +306,15 @@ export default function AssetsTab() {
                     <ExternalLink size={16} aria-hidden="true" />
                     <span>{t('admin.assets.open')}</span>
                   </a>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
+                    onClick={() => handleReplacePick(asset)}
+                    disabled={replacingId === asset.id}
+                  >
+                    <RefreshCw size={16} aria-hidden="true" />
+                    <span>{replacingId === asset.id ? t('admin.assets.replacing') : t('admin.assets.replace')}</span>
+                  </button>
                   <button
                     type="button"
                     className="ui-btn ui-btn--danger ui-btn--sm"
