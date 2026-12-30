@@ -19,6 +19,6 @@
     "skipLibCheck": false,
     "types": ["vite/client", "react", "react-dom"]
   },
-  "files": ["src/config/adminNavigation.js", "src/config/profileNavigation.js", "src/api/me-projection.js", "src/api/tops.js", "src/pages/TopsPage.jsx", "src/api/design-assignment.js"],
+  "files": ["src/config/adminNavigation.js", "src/config/profileNavigation.js", "src/api/me-projection.js", "src/api/tops.js", "src/pages/TopsPage.jsx", "src/api/design-assignment.js", "src/api/profile-fields.js", "src/components/common/ProfileFieldValue.jsx"],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

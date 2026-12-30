@@ -195,7 +195,7 @@ function check() {
   const current = JSON.parse(read(manifest));
   const config = JSON.parse(read('tsconfig.json'));
   const required = ['strict', 'noEmit', 'isolatedModules', 'verbatimModuleSyntax', 'allowJs', 'resolveJsonModule'];
-  if (current.projections.length) required.push('exactOptionalPropertyTypes', 'noUncheckedIndexedAccess');
+  if (current.projections.length) required.push('exactOptionalPropertyTypes', 'noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature');
   for (const [flag, value] of Object.entries(prior.flags)) {
     if (value === true) required.push(flag);
   }

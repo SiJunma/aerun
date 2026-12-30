@@ -5,11 +5,14 @@
     "src/api/me-projection.js",
     "src/api/tops.js",
     "src/pages/TopsPage.jsx",
-    "src/api/design-assignment.js"
+    "src/api/design-assignment.js",
+    "src/api/profile-fields.js",
+    "src/components/common/ProfileFieldValue.jsx"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
-    "src/contracts/designs.ts", "scripts/contracts/designs.contract.ts"],
+    "src/contracts/designs.ts", "scripts/contracts/designs.contract.ts",
+    "src/contracts/profile-fields.ts", "scripts/contracts/profile-fields.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -70,6 +73,51 @@
       "fn": "assignmentForm",
       "nodeTest": "scripts/test-default-design-background.mjs",
       "fnTest": "projects /designs/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/users/{id}/profile-fields",
+      "variants": ["absent", "staff", "owner", "deleted", "refused"],
+      "adapter": "src/api/profile-fields.js",
+      "contract": "src/contracts/profile-fields.ts",
+      "typeTest": "scripts/contracts/profile-fields.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/profile_fields_contract_test.go",
+      "goTest": "TestProfileFieldContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/profile-fields.json",
+      "consumer": "src/components/profile/hooks/useProfileForm.js",
+      "fn": "fetchEditableProfileFields",
+      "nodeTest": "scripts/test-profile-fields.mjs",
+      "fnTest": "profile fields use the edit projection"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/me/profile-fields",
+      "variants": ["unknown", "clear", "save"],
+      "adapter": "src/api/profile-fields.js",
+      "contract": "src/contracts/profile-fields.ts",
+      "typeTest": "scripts/contracts/profile-fields.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/profile_fields_contract_test.go",
+      "goTest": "TestProfileFieldContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/profile-fields-self.json",
+      "consumer": "src/components/profile/hooks/useProfileForm.js",
+      "fn": "saveMyProfileFieldValues",
+      "nodeTest": "scripts/test-profile-fields.mjs",
+      "fnTest": "profile fields use the edit projection"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/users/{id}/profile-fields",
+      "variants": ["save", "refused"],
+      "adapter": "src/api/profile-fields.js",
+      "contract": "src/contracts/profile-fields.ts",
+      "typeTest": "scripts/contracts/profile-fields.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/profile_fields_contract_test.go",
+      "goTest": "TestProfileFieldContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/profile-fields-staff.json",
+      "consumer": "src/components/profile/hooks/useProfileForm.js",
+      "fn": "saveUserProfileFieldValues",
+      "nodeTest": "scripts/test-profile-fields.mjs",
+      "fnTest": "profile fields use the edit projection"
     }
   ],
   "exceptions": [

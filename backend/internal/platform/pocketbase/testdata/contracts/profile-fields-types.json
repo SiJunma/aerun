@@ -1,0 +1,4 @@
+{
+  "types": ["text","textarea","url","image_url","html"],
+  "visibility": ["all","members","roles"]
+}

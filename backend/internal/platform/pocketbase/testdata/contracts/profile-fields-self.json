@@ -1,0 +1,5 @@
+{
+  "unknown": {"body":{"values":{"no_such":"x"}},"status":400},
+  "clear": {"body":{"values":{"alias":""}},"response":{"values":{"alias":""}}},
+  "save": {"body":{"values":{"alias":" Test "}},"response":{"values":{"alias":"Test"}}}
+}

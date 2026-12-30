@@ -1,3 +1,4 @@
+// @ts-check
 import React from 'react';
 import { sanitizeHtml } from '../../utils/text';
 
@@ -19,6 +20,7 @@ import { sanitizeHtml } from '../../utils/text';
  * `pf-<key>` class + `data-profile-field="<key>"` contract on the row.
  * `label` is the already-resolved reader-language label, used as the image
  * alt text.
+ * @param {import('../../contracts/profile-fields').ProfileFieldValueProps} props
  */
 const ProfileFieldValue = ({ field }) => {
   if (!field || typeof field.value !== 'string' || field.value === '') return null;

@@ -1,0 +1,4 @@
+{
+  "filled": {"custom_fields":[{"key":"alias","label":{"en":"alias","ru":"alias"},"type":"text","value":"Note","sort_order":0,"hide_label_in_posts":false,"css_only_in_posts":false}]},
+  "absent": {"custom_fields":[]}
+}

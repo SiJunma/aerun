@@ -1,0 +1,7 @@
+{
+  "absent": {"editable_fields":[]},
+  "staff": {"editable_fields":[{"key":"alias","label":{"en":"alias","ru":"alias"},"type":"text","max_length":256,"placeholder":null,"value":"Note","can_edit":true,"hidden_reason":"","visibility":"all","visible_roles":[],"owner_can_edit":true}]},
+  "owner": {"editable_fields":[{"key":"alias","label":{"en":"alias","ru":"alias"},"type":"text","max_length":256,"placeholder":null,"value":"","can_edit":true,"hidden_reason":"","visibility":"all","visible_roles":[],"owner_can_edit":true}]},
+  "deleted": {"editable_fields":[{"key":"alias","label":{"en":"alias","ru":"alias"},"type":"text","max_length":256,"placeholder":null,"value":"Test","can_edit":false,"hidden_reason":"deleted","visibility":"all","visible_roles":[],"owner_can_edit":true}]},
+  "refused": {"status":403}
+}

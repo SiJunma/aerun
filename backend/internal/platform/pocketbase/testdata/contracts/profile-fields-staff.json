@@ -1,0 +1,4 @@
+{
+  "save": {"body":{"values":{"alias":"Note"}},"response":{"values":{"alias":"Note"}}},
+  "refused": {"body":{"values":{"alias":"X"}},"status":403}
+}
