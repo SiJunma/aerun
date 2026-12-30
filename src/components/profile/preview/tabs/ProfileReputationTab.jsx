@@ -1,18 +1,18 @@
 import React from 'react';
 import { TooltipTrigger } from '../../../common/Tooltip';
 import { Link } from 'react-router-dom';
-import { Lock, TrendingUp, MessageSquare, User, Settings, Trash2 } from 'lucide-react';
+import { Lock, TrendingUp, Settings, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../../contexts/I18nProvider';
 import { useAuth } from '../../../../contexts/AuthProvider';
 import ForumEmptyState from '../../../common/ForumEmptyState';
 import ForumPagination from '../../../common/ForumPagination';
 import Skeleton from '../../../common/Skeleton';
 import Timestamp from '../../../common/Timestamp';
-import Tooltip from '../../../common/Tooltip';
-import useChartTooltip from '../../../../hooks/useChartTooltip';
 
 /**
- * ProfileReputationTab — CSS Grid reputation history with `?log=` deep-link
+ * ProfileReputationTab — card-list reputation history (labeled rows at
+ * every width; the table layout read badly in the narrow profile column)
+ * with `?log=` deep-link
  * highlight, privacy gating, voter comment edit/delete, and optional moderation controls.
  */
 const ProfileReputationTab = ({
@@ -37,9 +37,6 @@ const ProfileReputationTab = ({
 }) => {
   const { t } = useI18n();
   const { profile, hasPermission, PERMISSIONS } = useAuth();
-  // Shared tooltip for the vote-type icon (hover on desktop, tap on touch).
-  const { tooltip: typeTooltip, show: showTypeTooltip, showHover: showTypeTooltipHover, hide: hideTypeTooltip } = useChartTooltip();
-
   const isGuest = !profile?.uid;
   const canOverride = hasPermission(PERMISSIONS.DELETE_OTHERS_REPUTATION);
 
@@ -149,15 +146,6 @@ const ProfileReputationTab = ({
             </div>
           )}
 
-          <div className={`profile-rep-head ${hasAnyDeleteCol ? 'profile-rep-head--actions' : ''}`}>
-            <span>{t('profile.rep_date')}</span>
-            <TooltipTrigger content={t('profile.vote_type')}><span className="profile-rep-cell--center">
-              {t('profile.reputation_type_col')}
-            </span></TooltipTrigger>
-            <span>{t('profile.rep_from')}</span>
-            <span>{t('profile.rep_comment')}</span>
-            {hasAnyDeleteCol && <span />}
-          </div>
 
           {visibleRepLogs.map((log) => {
             const isAllowed = log.isAllowed !== false;
@@ -182,47 +170,11 @@ const ProfileReputationTab = ({
                   {log.created_at ? <Timestamp date={log.created_at} /> : '...'}
                 </div>
 
-                <div className="profile-rep-cell profile-rep-cell--center">
+                <div className="profile-rep-cell">
                   <span className="profile-rep-mobile-label">{t('profile.reputation_type_col')}:</span>
-                  {/* The post link used to ride on the "+1" value badge;
-                      the vote value now reads off the comment wrapper's
-                      colour, so the link moved onto the type icon it
-                      belongs to. No link when the post is unreachable
-                      (private topic): the icon stays a plain marker. The
-                      shared Tooltip (hover/tap) replaces the old native
-                      `title` on this cell. */}
-                  {isPostVote && log.topic_id && isAllowed ? (
-                    <Link
-                      to={`/topic/${log.topic_id}${log.post_id ? `?post=${log.post_id}` : ''}`}
-                      className="profile-rep-type-link"
-                      aria-label={voteTooltip}
-                      onClick={(e) => showTypeTooltip(e, voteTooltip)}
-                      onMouseEnter={(e) => showTypeTooltipHover(e, voteTooltip)}
-                      onMouseLeave={hideTypeTooltip}
-                    >
-                      <MessageSquare size={16} aria-hidden="true" />
-                    </Link>
-                  ) : (
-                    <span
-                      className="profile-rep-type-icon"
-                      aria-label={voteTooltip}
-                      role="img"
-                      tabIndex={0}
-                      onClick={(e) => showTypeTooltip(e, voteTooltip)}
-                      onMouseEnter={(e) => showTypeTooltipHover(e, voteTooltip)}
-                      onMouseLeave={hideTypeTooltip}
-                      onFocus={(e) => showTypeTooltipHover(e, voteTooltip)}
-                      onBlur={hideTypeTooltip}
-                    >
-                      {isPostVote ? <MessageSquare size={16} aria-hidden="true" /> : <User size={16} aria-hidden="true" />}
-                    </span>
-                  )}
-                  {/* Mobile-only: the icon above is meaningless without its
-                      tooltip, so phones read the same words as text (topic
-                      title + post number, or "Profile"). Hidden on wide
-                      screens by CSS. For a reachable post vote this text
-                      is the link itself; the icon link above is hidden on
-                      phones. */}
+                  {/* Type as words (topic title + post number, or
+                      "Profile"); for a reachable post vote the text
+                      itself is the link. */}
                   {isPostVote && log.topic_id && isAllowed ? (
                     <Link
                       to={`/topic/${log.topic_id}${log.post_id ? `?post=${log.post_id}` : ''}`}
@@ -349,11 +301,6 @@ const ProfileReputationTab = ({
             );
           })}
 
-          {typeTooltip && (
-            <Tooltip anchorEl={typeTooltip.el} onClose={hideTypeTooltip}>
-              {typeTooltip.text}
-            </Tooltip>
-          )}
 
           {totalPagesRep > 1 && (
             <div className="profile-rep-pagination profile-rep-pagination--bottom">

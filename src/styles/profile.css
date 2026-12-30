@@ -1530,7 +1530,7 @@
   padding-top: 0.5rem;
 }
 
-/* ── Reputation History Grid (Step 6: table -> grid) ─────────────────────── */
+/* ── Reputation History (card list at every width) ───────────────────────── */
 
 .profile-rep-pagination {
   display: flex;
@@ -1558,38 +1558,24 @@
   width: 100%;
 }
 
-.profile-rep-head {
-  display: grid;
-  grid-template-columns: 150px 56px 160px minmax(0, 1fr);
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.65rem 1.25rem;
-  background-color: var(--category-subtitle-bg);
-  /* Quieter than the category subtitle strip: sentence case, semibold,
-     muted tone on the dark band (--profile-rep-head-text per theme). */
-  color: var(--profile-rep-head-text);
-  font-size: 0.875rem;
-  font-weight: 600;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.profile-rep-head--actions {
-  grid-template-columns: 150px 56px 160px minmax(0, 1fr) 44px;
-}
-
+/* Labeled card rows at every width (owner, 2026-12-30): the table
+   layout squeezed badly in the narrow profile content column, so the
+   former mobile layout is the only layout. */
 .profile-rep-row {
   position: relative;
   display: grid;
-  grid-template-columns: 150px 56px 160px minmax(0, 1fr);
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.85rem 1.25rem;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
   border-bottom: 1px solid var(--border-color);
   transition: background-color 0.15s ease;
 }
 
-.profile-rep-row--actions {
-  grid-template-columns: 150px 56px 160px minmax(0, 1fr) 44px;
+/* The delete button sits in the card's top-right corner, level with
+   the date row only — reserve space there, not on the whole card
+   (owner, 2026-12-30). */
+.profile-rep-row--actions .profile-rep-cell--date {
+  padding-right: 2.75rem;
 }
 
 .profile-rep-row:last-child {
@@ -1624,14 +1610,6 @@
   color: var(--text-color);
 }
 
-.profile-rep-cell--center {
-  text-align: center;
-}
-
-.profile-rep-cell--end {
-  text-align: right;
-}
-
 .profile-rep-cell--date {
   font-size: 0.875rem;
   color: var(--secondary-color);
@@ -1652,34 +1630,23 @@
   text-decoration: underline;
 }
 
-.profile-rep-type-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary-color);
+/* Type as words: the tooltip text itself ("Topic title #12" for a post
+   vote, "Profile" for a profile vote); for a reachable vote that text
+   carries the post link. */
+.profile-rep-type-text {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
 }
 
-/* The type icon as the post link (it carries the vote's target now that
-   the "+1" badge is gone): primary-coloured like the plain marker, with
-   a hover affordance so it reads as clickable. */
-.profile-rep-type-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary-color);
-  border-radius: 0.375rem;
+.profile-rep-type-text--link {
+  color: var(--content-link-color);
+  font-weight: 600;
   text-decoration: none;
 }
 
-.profile-rep-type-link:hover {
-  color: var(--content-link-color);
+.profile-rep-type-text--link:hover,
+.profile-rep-type-text--link:focus-visible {
   text-decoration: underline;
-}
-
-/* Wide screens show the icon above; the 768px block swaps it for this
-   text (hidden here so the row height never changes). */
-.profile-rep-type-text {
-  display: none;
 }
 
 /* The vote's sign now colours the comment wrapper itself (the old "+1"
@@ -1758,86 +1725,20 @@
 }
 
 .profile-rep-mobile-label {
-  display: none;
+  display: inline-block;
+  margin-right: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--secondary-color);
 }
 
-@media (max-width: 993px) {
-
-  .profile-rep-head,
-  .profile-rep-row {
-    grid-template-columns: 120px 44px 130px minmax(0, 1fr);
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-  }
-
-  .profile-rep-head--actions,
-  .profile-rep-row--actions {
-    grid-template-columns: 120px 44px 130px minmax(0, 1fr) 40px;
-  }
-}
-
-@media (max-width: 768px) {
-  .profile-rep-head {
-    display: none;
-  }
-
-  .profile-rep-row,
-  .profile-rep-row--actions {
-    grid-template-columns: 1fr;
-    gap: 0.5rem;
-    padding: 0.9rem 1rem;
-  }
-
-  .profile-rep-cell--center,
-  .profile-rep-cell--end {
-    text-align: left;
-  }
-
-  .profile-rep-mobile-label {
-    display: inline-block;
-    margin-right: 0.45rem;
-    font-size: 0.875rem;
-    font-weight: 700;
-    color: var(--secondary-color);
-  }
-
-  /* Type cell: words instead of either icon — the tooltip text itself
-     ("Topic title #12" for a post vote, "Profile" for a profile vote);
-     for a reachable vote that text carries the post link. */
-  .profile-rep-type-icon,
-  .profile-rep-type-link {
-    display: none;
-  }
-
-  .profile-rep-type-text {
-    display: inline;
-    font-size: 0.9375rem;
-    overflow-wrap: anywhere;
-  }
-
-  .profile-rep-type-text--link {
-    color: var(--content-link-color);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .profile-rep-type-text--link:hover,
-  .profile-rep-type-text--link:focus-visible {
-    text-decoration: underline;
-  }
-
-  /* Row delete sits in the card's top-right corner instead of trailing
-     the stacked cells at the bottom; the row keeps clear of it. */
-  .profile-rep-row {
-    padding-right: 3.25rem;
-  }
-
-  .profile-rep-cell--delete {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    z-index: 1;
-  }
+/* Row delete sits in the card's top-right corner instead of trailing
+   the stacked cells at the bottom. */
+.profile-rep-cell--delete {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
 }
 
 /* ── Posts History Tab ───────────────────────────────────────────────────── */
@@ -2451,4 +2352,57 @@
 
 .profile-post-item__excerpt .bbcode-content>.bbcode-quote:last-child {
   margin-bottom: 0;
+}
+/* ── Small-mobile horizontal padding standard (owner, 2026-12-30) ──────────
+   One inset everywhere on the profile at phone width: 0.75rem, the same
+   as the outer .ui-container gutter. Card headers/bodies, the profile
+   header, stats, nav toggle/drawer, reputation and post rows all align
+   to it; vertical rhythm stays each surface's own. Container query for
+   the preview (embedded column can be phone-narrow at a desktop
+   viewport), viewport query for the edit dashboard and as fallback. */
+@container profile-preview (max-width: 480px) {
+  .profile-preview-page .ui-card__header,
+  .profile-preview-page .ui-card__body,
+  .profile-characters-card .ui-card__body,
+  .profile-header-card__main,
+  .profile-stats-card__grid,
+  .profile-menu-toggle-btn,
+  .profile-menu__head,
+  .profile-rep-row,
+  .profile-rep-pagination,
+  .profile-rep-admin-note,
+  .profile-post-item,
+  .profile-bio-preview {
+    padding-inline: 0.75rem;
+  }
+
+  /* Drawer items already carry 0.75rem inline padding; the drawer
+     itself adds none, so item text sits on the same inset. */
+  .profile-menu {
+    padding-inline: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .profile-preview-page .ui-card__header,
+  #profile-dashboard .ui-card__header,
+  .profile-preview-page .ui-card__body,
+  #profile-dashboard .ui-card__body,
+  .profile-characters-card .ui-card__body,
+  .profile-header-card__main,
+  .profile-stats-card__grid,
+  .profile-menu-toggle-btn,
+  .profile-menu__head,
+  .profile-rep-row,
+  .profile-rep-pagination,
+  .profile-rep-admin-note,
+  .profile-post-item,
+  .profile-bio-preview,
+  #profile-dashboard .ui-offcanvas__header {
+    padding-inline: 0.75rem;
+  }
+
+  .profile-menu {
+    padding-inline: 0;
+  }
 }
