@@ -313,6 +313,23 @@ func userAwardsHandler(e *core.RequestEvent) error {
 		OrderBy("created ASC", "id ASC").All(&rows); err != nil {
 		return internalError("failed to list awards", err)
 	}
+	// Same award stays together (owner, 2026-12-30): groups keep the
+	// position of their earliest grant, rows inside a group order by
+	// level — a plain date sort interleaves one award's rows with
+	// others granted in between.
+	groupRank := make(map[string]int, len(rows))
+	for i, row := range rows {
+		if _, seen := groupRank[row.GetString("award_def_id")]; !seen {
+			groupRank[row.GetString("award_def_id")] = i
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		ri, rj := groupRank[rows[i].GetString("award_def_id")], groupRank[rows[j].GetString("award_def_id")]
+		if ri != rj {
+			return ri < rj
+		}
+		return rows[i].GetInt("level") < rows[j].GetInt("level")
+	})
 	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.GetString("award_def_id"))
@@ -414,6 +431,9 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 	var form struct {
 		AwardDefID string `json:"award_def_id"`
 		Reason     string `json:"reason"`
+		// Level picks the rung for a leveled award (owner, 2026-12-30),
+		// same as the admin grant: 0 keeps the automatic behaviour.
+		Level int `json:"level"`
 	}
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("invalid JSON body")
@@ -438,7 +458,7 @@ func postAwardGrantHandler(e *core.RequestEvent) error {
 		if recipientID == "" {
 			return 0, nil, validationError("a guest post has no account to award")
 		}
-		awardRowID, err := grantAwardToUser(txApp, recipientID, strings.TrimSpace(form.AwardDefID), economyAwardSourceManual, postID, reason)
+		awardRowID, err := grantAwardToUserAtLevel(txApp, recipientID, strings.TrimSpace(form.AwardDefID), economyAwardSourceManual, postID, reason, form.Level)
 		if err != nil {
 			return 0, nil, err
 		}

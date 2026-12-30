@@ -283,10 +283,10 @@ export const fetchUserAwards = (userId) =>
 export const fetchAwardHoldersPublic = (awardDefId) =>
   sendApi(`/api/aerun/economy/awards/${awardDefId}/holders`);
 
-export const grantPostAward = ({ postId, awardDefId, reason }) =>
+export const grantPostAward = ({ postId, awardDefId, reason, level = 0 }) =>
   sendApi(`/api/aerun/posts/${postId}/economy/grant-award`, {
     method: 'POST',
-    ...withKey({ award_def_id: awardDefId, reason }),
+    ...withKey({ award_def_id: awardDefId, reason, level }),
   });
 
 export const fetchAdminAwardDefs = () => sendApi('/api/aerun/admin/economy/awards');

@@ -178,6 +178,31 @@ func TestEconomyAwardsPostMenuAndShop(t *testing.T) {
 		t.Fatalf("author awards after post-menu grant = %d, want 1", len(got))
 	}
 
+	// Leveled award from the post menu grants the chosen rung, not
+	// always level 1 (owner, 2026-12-30).
+	leveledID := seedAwardDef(t, app, "Long Poster", false, false)
+	leveledDef, err := app.FindRecordById(economyAwardDefsCollection, leveledID)
+	if err != nil || leveledDef == nil {
+		t.Fatalf("leveled def: %v", err)
+	}
+	leveledDef.Set("leveled", true)
+	leveledDef.Set("levels", []map[string]any{
+		{"level": 2, "title": map[string]any{"en": "Longer", "ru": "Длиннее"}},
+		{"level": 3, "title": map[string]any{"en": "Longest", "ru": "Длиннее всех"}},
+	})
+	if err := app.Save(leveledDef); err != nil {
+		t.Fatalf("save leveled def: %v", err)
+	}
+	resLeveled := requestJSON(t, server, http.MethodPost, "/api/aerun/posts/"+topicOut.PostID+"/economy/grant-award",
+		`{"award_def_id":"`+leveledID+`","reason":"30k chars","level":3}`, withIdem(root, "eco6-post-award-level"))
+	if resLeveled.StatusCode != http.StatusOK {
+		t.Fatalf("post menu leveled award = %d, body %s", resLeveled.StatusCode, readBody(t, resLeveled))
+	}
+	resLeveled.Body.Close()
+	if got := activeAwards(t, app, fixPlayerID, leveledID); len(got) != 1 || got[0].GetInt("level") != 3 {
+		t.Fatalf("author leveled award = %+v, want one row at level 3", got)
+	}
+
 	// Revoke: row marked, still in the journal, grid drops it.
 	resRevoke := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/revoke",
 		`{"user_id":"`+fixPlayerID+`","award_def_id":"`+defID+`","reason":"granted by mistake"}`, withIdem(root, "eco6-revoke"))
@@ -585,5 +610,63 @@ func TestAwardHoldersPublic(t *testing.T) {
 	if admin.HoldersCount == nil || *admin.HoldersCount != 3 || len(admin.LevelStats) != 4 ||
 		admin.LevelStats[0].Count != 1 || admin.LevelStats[2].Count != 2 {
 		t.Fatalf("admin level_stats = %+v, want 1/0/2/0", admin)
+	}
+}
+
+// Profile awards grouping (owner, 2026-12-30): rows of one award stay
+// adjacent ordered by level, even when other awards were granted in
+// between — the group keeps its earliest grant's position.
+func TestUserAwardsGroupedByDef(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	server := newTestServer(t, app)
+	defer server.Close()
+	tokens := seedIdentityFixtures(t, app)
+	enableEconomy(t, app, 0)
+
+	defA := seedAwardDef(t, app, "Grouped", false, false)
+	defB := seedAwardDef(t, app, "Other", false, false)
+	col, err := app.FindCollectionByNameOrId(economyAwardsCollection)
+	if err != nil {
+		t.Fatalf("awards collection: %v", err)
+	}
+	// Interleaved by creation: A3, B1, A1, A2.
+	for _, seed := range []struct {
+		def   string
+		level int
+	}{{defA, 3}, {defB, 1}, {defA, 1}, {defA, 2}} {
+		row := core.NewRecord(col)
+		row.Set("user_id", fixPlayerID)
+		row.Set("award_def_id", seed.def)
+		row.Set("level", seed.level)
+		row.Set("source", economyAwardSourceManual)
+		row.Set("revoked", false)
+		if err := app.Save(row); err != nil {
+			t.Fatalf("seed award row: %v", err)
+		}
+	}
+
+	res := requestJSON(t, server, http.MethodGet, "/api/aerun/users/"+fixPlayerID+"/economy/awards", "", authHeaders(tokens["player"]))
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("user awards = %d, body %s", res.StatusCode, readBody(t, res))
+	}
+	var out struct {
+		Items []struct {
+			AwardDefID string `json:"award_def_id"`
+			Level      int    `json:"level"`
+		} `json:"items"`
+	}
+	decodeJSON(t, res, &out)
+	want := []struct {
+		def   string
+		level int
+	}{{defA, 1}, {defA, 2}, {defA, 3}, {defB, 1}}
+	if len(out.Items) != len(want) {
+		t.Fatalf("items = %+v, want %d rows", out.Items, len(want))
+	}
+	for i, w := range want {
+		if out.Items[i].AwardDefID != w.def || out.Items[i].Level != w.level {
+			t.Fatalf("items[%d] = %s level %d, want %s level %d (all: %+v)", i, out.Items[i].AwardDefID, out.Items[i].Level, w.def, w.level, out.Items)
+		}
 	}
 }

@@ -8,7 +8,8 @@ import { resolveField } from '../../utils/text';
 
 /**
  * EconomyAwardModal — manual award (§9): pick a definition, optional
- * reason (owner, 2026-12-29). Two doors: from the post menu (postId, recipient = post author,
+ * reason (owner, 2026-12-29); leveled awards also pick the rung
+ * here, like the admin grant form (owner, 2026-12-30). Two doors: from the post menu (postId, recipient = post author,
  * §15.8 п.5) and from the profile header (userId, §4). Recipient is
  * always the account, never a mask (§1). The server re-validates.
  */
@@ -17,6 +18,7 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
   const { showToast } = useToast();
   const [defs, setDefs] = useState([]);
   const [awardDefId, setAwardDefId] = useState('');
+  const [level, setLevel] = useState(1);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -27,21 +29,26 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
         const items = res?.items || [];
         setDefs(items);
         setAwardDefId(items[0]?.id || '');
+        setLevel(1);
       })
       .catch(() => setDefs([]));
   }, [show]);
 
   if (!show) return null;
+  const selectedDef = defs.find((d) => d.id === awardDefId) || null;
   const canSubmit = Boolean(awardDefId) && !saving;
 
   const submit = async () => {
     if (!canSubmit) return;
     setSaving(true);
     try {
+      // Leveled awards grant the chosen rung (default 1, the root);
+      // anything else keeps level 0 = automatic (+1 on repeat).
+      const grantLevel = selectedDef?.leveled ? level : 0;
       if (postId) {
-        await grantPostAward({ postId, awardDefId, reason: reason.trim() });
+        await grantPostAward({ postId, awardDefId, reason: reason.trim(), level: grantLevel });
       } else {
-        await adminGrantAward({ userId, awardDefId, reason: reason.trim() });
+        await adminGrantAward({ userId, awardDefId, reason: reason.trim(), level: grantLevel });
       }
       showToast(t('economy.award_granted'), 'success');
       onDone?.();
@@ -62,7 +69,7 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
           <CustomSelect
             id="economy-award-def"
             value={awardDefId}
-            onChange={(next) => setAwardDefId(next)}
+            onChange={(next) => { setAwardDefId(next); setLevel(1); }}
             ariaLabel={t('economy.awards_title')}
             disabled={defs.length === 0}
             options={defs.map((d) => ({
@@ -71,6 +78,27 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
             }))}
           />
         </div>
+        {selectedDef?.leveled && (
+          <div className="ui-form__group">
+            <label className="ui-form__label" htmlFor="economy-award-level">{t('admin.economy_settings.award_grant_level')}</label>
+            <CustomSelect
+              id="economy-award-level"
+              value={String(level || 1)}
+              onChange={(next) => setLevel(Number(next) || 1)}
+              ariaLabel={t('admin.economy_settings.award_grant_level')}
+              options={[
+                { value: '1', label: resolveField(selectedDef.title, lang) || t('admin.achievements.level_number', { level: 1 }) },
+                ...[...(selectedDef.levels || [])]
+                  .filter((lv) => (lv.level || 0) >= 2)
+                  .sort((a, b) => (a.level || 0) - (b.level || 0))
+                  .map((lv) => ({
+                    value: String(lv.level),
+                    label: resolveField(lv.title, lang) || t('admin.achievements.level_number', { level: lv.level }),
+                  })),
+              ]}
+            />
+          </div>
+        )}
         <div className="ui-form__group">
           <label className="ui-form__label" htmlFor="economy-award-reason">{t('admin.economy_settings.award_reason')}</label>
           <textarea
