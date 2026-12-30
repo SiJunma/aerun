@@ -289,40 +289,48 @@ export default function AssetsTab() {
                   {formatDate(asset.created_at) ? ` · ${formatDate(asset.created_at)}` : ''}
                 </span>
                 <div className="ui-actions">
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => handleCopy(asset)}
-                  >
-                    <Copy size={16} aria-hidden="true" />
-                    <span>{t('admin.assets.copy_url')}</span>
-                  </button>
-                  <a
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    href={resolveAvatarUrl(asset.url)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ExternalLink size={16} aria-hidden="true" />
-                    <span>{t('admin.assets.open')}</span>
-                  </a>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--secondary ui-btn--sm"
-                    onClick={() => handleReplacePick(asset)}
-                    disabled={replacingId === asset.id}
-                  >
-                    <RefreshCw size={16} aria-hidden="true" />
-                    <span>{replacingId === asset.id ? t('admin.assets.replacing') : t('admin.assets.replace')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--danger ui-btn--sm"
-                    onClick={() => handleDelete(asset)}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                    <span>{t('admin.assets.delete')}</span>
-                  </button>
+                  <TooltipTrigger content={t('admin.assets.copy_url')}>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--icon"
+                      onClick={() => handleCopy(asset)}
+                      aria-label={t('admin.assets.copy_url')}
+                    >
+                      <Copy size={16} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipTrigger content={t('admin.assets.open')}>
+                    <a
+                      className="ui-btn ui-btn--secondary ui-btn--icon"
+                      href={resolveAvatarUrl(asset.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t('admin.assets.open')}
+                    >
+                      <ExternalLink size={16} aria-hidden="true" />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipTrigger content={replacingId === asset.id ? t('admin.assets.replacing') : t('admin.assets.replace')}>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary ui-btn--icon"
+                      onClick={() => handleReplacePick(asset)}
+                      disabled={replacingId === asset.id}
+                      aria-label={replacingId === asset.id ? t('admin.assets.replacing') : t('admin.assets.replace')}
+                    >
+                      <RefreshCw size={16} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipTrigger content={t('admin.assets.delete')}>
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--danger ui-btn--icon"
+                      onClick={() => handleDelete(asset)}
+                      aria-label={t('admin.assets.delete')}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
                 </div>
               </div>
             </article>
