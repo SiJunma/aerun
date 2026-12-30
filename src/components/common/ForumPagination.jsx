@@ -1,14 +1,15 @@
+// @ts-check
 import React from 'react';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 
 /**
- * Shared forum-styled pagination component.
- *
- * Props:
- *   currentPage  {number}   — active page (1-based)
- *   totalPages   {number}   — total number of pages
- *   onPageChange {function} — callback(newPage)
- *   className    {string?}  — extra class for the wrapper
+ * @param {{
+ *   currentPage: number,
+ *   totalPages: number,
+ *   onPageChange: (page: number) => void,
+ *   className?: string,
+ *   centered?: boolean
+ * }} props Page numbers are one-based. The callback receives the number only.
  */
 const ForumPagination = ({ currentPage, totalPages, onPageChange, className = '', centered = false }) => {
   if (totalPages <= 1) return null;

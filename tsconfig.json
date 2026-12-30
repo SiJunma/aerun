@@ -12,6 +12,8 @@
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
     "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true,
@@ -19,6 +21,17 @@
     "skipLibCheck": false,
     "types": ["vite/client", "react", "react-dom"]
   },
-  "files": ["src/config/adminNavigation.js", "src/config/profileNavigation.js", "src/api/me-projection.js", "src/api/tops.js", "src/pages/TopsPage.jsx", "src/api/design-assignment.js", "src/api/profile-fields.js", "src/components/common/ProfileFieldValue.jsx"],
+  "files": [
+    "src/config/adminNavigation.js",
+    "src/config/profileNavigation.js",
+    "src/api/me-projection.js",
+    "src/api/tops.js",
+    "src/pages/TopsPage.jsx",
+    "src/api/design-assignment.js",
+    "src/api/profile-fields.js",
+    "src/components/common/ProfileFieldValue.jsx",
+    "src/components/common/ForumPagination.jsx",
+    "src/components/admin/RecentVisitsTable.jsx"
+  ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

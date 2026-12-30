@@ -1,9 +1,35 @@
+// @ts-check
 import React from 'react';
 import { TooltipTrigger } from '../common/Tooltip';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumPagination from '../common/ForumPagination';
 import { entryDisplayLabel } from '../../utils/visits';
 
+// Only fields read by this table from adminAnalyticsVisitsHandler.
+/**
+ * @typedef {{
+ *   id: string, occurred_at: string, is_bot: boolean,
+ *   user: { nickname: string } | null, guest_id: string,
+ *   ip: string, ip_hash: string, country: string, city: string,
+ *   device: string, browser: string, os: string,
+ *   entry_path: string, entry_title: string, referrer: string
+ * }} VisitRow
+ */
+
+/**
+ * @param {{
+ *   visits?: VisitRow[],
+ *   total?: number,
+ *   page?: number,
+ *   limit?: number,
+ *   filter?: string,
+ *   query?: string,
+ *   onPageChange?: (page: number) => void,
+ *   onFilterChange?: (filter: string) => void,
+ *   onSearchChange?: (query: string) => void,
+ *   onSelectIP?: (ip: string, ipHash: string) => void
+ * }} props
+ */
 export default function RecentVisitsTable({
   visits = [],
   total = 0,

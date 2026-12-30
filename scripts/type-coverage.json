@@ -7,12 +7,15 @@
     "src/pages/TopsPage.jsx",
     "src/api/design-assignment.js",
     "src/api/profile-fields.js",
-    "src/components/common/ProfileFieldValue.jsx"
+    "src/components/common/ProfileFieldValue.jsx",
+    "src/components/common/ForumPagination.jsx",
+    "src/components/admin/RecentVisitsTable.jsx"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
     "src/contracts/designs.ts", "scripts/contracts/designs.contract.ts",
-    "src/contracts/profile-fields.ts", "scripts/contracts/profile-fields.contract.ts"],
+    "src/contracts/profile-fields.ts", "scripts/contracts/profile-fields.contract.ts",
+    "scripts/contracts/forum-pagination.contract.ts"],
   "projections": [
     {
       "method": "GET",

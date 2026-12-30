@@ -76,7 +76,7 @@
     "test:profile-nav-config": "node scripts/check-profile-nav-config.mjs",
     "test:profile-foreign-save-refresh": "node scripts/check-profile-foreign-save-refresh.mjs",
     "test:profile-quick-edit": "node scripts/check-profile-quick-edit.mjs",
-    "test:shared-ui-components": "node scripts/check-shared-ui-components.mjs",
+    "test:shared-ui-components": "node scripts/check-shared-ui-components.mjs && node scripts/test-forum-pagination.mjs",
     "test:label-input-association": "node scripts/check-label-input-association.mjs",
     "test:endpoints": "node scripts/audit-endpoints.mjs",
     "test:mask-avatar-isolation": "node scripts/check-mask-avatar-isolation.mjs",
