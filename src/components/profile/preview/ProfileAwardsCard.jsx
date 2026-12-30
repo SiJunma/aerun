@@ -54,7 +54,11 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0, showEmpty = false })
     // Per-level look: the rung's own title/description/image where
     // defined, the definition's otherwise.
     const look = resolveAwardPresentation(award.def, award.level);
-    const showLevel = (award.def?.leveled || award.def?.repeatable) && award.level > 1;
+    // Leveled awards always name their rung, level 1 included
+    // (owner, 2026-12-30); a repeatable count of one says nothing.
+    const showLevel = award.def?.leveled
+      ? award.level >= 1
+      : (award.def?.repeatable && award.level > 1);
     return {
       defId: award.award_def_id,
       ownerId: viewedProfile.id,

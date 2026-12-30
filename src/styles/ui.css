@@ -2027,9 +2027,12 @@
 }
 
 /* Muted chip (owner, 2026-12-29): calm secondary tint instead of the
-   loud badge colour, for descriptive labels like award mode. */
+   loud badge colour, for descriptive labels like award mode. The
+   border (2026-12-30) keeps it readable on tinted cards whose hover
+   fill nearly matches the chip fill. */
 .ui-badge--muted {
   background-color: color-mix(in srgb, var(--secondary-color) 22%, var(--card-bg));
+  border: 1px solid color-mix(in srgb, var(--secondary-color) 55%, var(--card-bg));
   color: var(--text-color);
   font-weight: 600;
 }

@@ -730,9 +730,11 @@ const RewardsSection = () => {
                   <div className="economy-admin__holder-main">
                     <span className="economy-admin__holder-nick">
                       <Link to={`/profile/${holder.user_id}`}>{holder.nickname || holder.user_id}</Link>
-                      {(awardHolders.def.leveled || awardHolders.def.repeatable) && holder.level > 1
-                        ? ` · ${t('economy.awards_level', { level: holder.level })}`
-                        : ''}
+                      {awardHolders.def.leveled && holder.level >= 1
+                        ? ` · ${t('admin.achievements.level_number', { level: holder.level })}`
+                        : (awardHolders.def.repeatable && holder.level > 1
+                          ? ` · ${t('economy.awards_level', { level: holder.level })}`
+                          : '')}
                     </span>
                     <span className="ui-muted">
                       {holder.created ? new Date(holder.created).toLocaleDateString(lang) : ''}
