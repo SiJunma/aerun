@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Medal, Plus, Trash2 } from 'lucide-react';
+import { Medal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { TooltipTrigger } from '../../common/Tooltip';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { useToast } from '../../../contexts/ToastProvider';
@@ -352,13 +353,11 @@ const AchievementsSection = () => {
                     {d.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}
                   </span>
                   {canManage && (
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary ui-btn--sm"
-                      onClick={() => editDef(d)}
-                    >
-                      {t('common.edit')}
-                    </button>
+                    <TooltipTrigger content={t('common.edit')}>
+                      <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('common.edit')} onClick={() => editDef(d)}>
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
                   )}
                 </li>
               ))}

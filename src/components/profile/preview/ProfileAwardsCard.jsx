@@ -68,6 +68,7 @@ const ProfileAwardsCard = ({ viewedProfile, refreshKey = 0, showEmpty = false })
           : t('economy.awards_level', { level: award.level }))
         : '',
       descriptionHtml: resolveField(look.description, lang),
+      shortText: resolveField(look.shortText, lang),
       reasonHtml: award.reason || '',
       dateLabel: award.created ? new Date(award.created).toLocaleDateString(lang) : '',
     };

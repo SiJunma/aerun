@@ -1,12 +1,13 @@
 import React from 'react';
 import { Award } from 'lucide-react';
-import HtmlContent from '../../common/HtmlContent';
 import { resolveAvatarUrl } from '../../../utils/identity';
 
 /**
  * AwardCard — one award as a compact horizontal card (owner,
- * 2026-12-29, replacing the flip card): round icon left, title +
- * short description + date right. Shared by the profile awards grid
+ * 2026-12-29, replacing the flip card): icon left, title + short
+ * text + date right. The card shows the award's short text, never
+ * a truncated description (owner, 2026-12-29); no short text — no
+ * text line. Shared by the profile awards grid
  * (click opens the details modal) and the admin form preview
  * (not clickable). No rarity — the forum has none.
  */
@@ -27,7 +28,7 @@ const AwardCard = ({
   imageUrl = '',
   icon = '',
   levelLabel = '',
-  descriptionHtml = '',
+  shortText = '',
   dateLabel = '',
   onClick = null,
   detailsLabel = '',
@@ -37,8 +38,8 @@ const AwardCard = ({
       <AwardIcon imageUrl={imageUrl} icon={icon} />
       <span className="profile-award__main">
         <span className="profile-award__title">{title}</span>
-        {descriptionHtml?.trim() && (
-          <HtmlContent className="ui-muted profile-award__desc" html={descriptionHtml} />
+        {shortText?.trim() && (
+          <span className="ui-muted profile-award__desc">{shortText}</span>
         )}
         {(dateLabel || levelLabel) && (
           <span className="profile-award__meta">

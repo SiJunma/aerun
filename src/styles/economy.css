@@ -313,14 +313,14 @@ img.achievements-badge__image {
   outline: 2px solid var(--content-link-color);
   outline-offset: 2px;
 }
+/* No background disc behind the award image (owner, 2026-12-29):
+   the image sits directly, unclipped — compact card and details
+   modal alike. The box only reserves the icon slot. */
 .profile-award__icon-disc {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  background-color: color-mix(in srgb, var(--secondary-color) 24%, var(--card-bg));
-  overflow: hidden;
 }
 .profile-award__icon-disc--md {
   width: 4rem;
@@ -419,6 +419,9 @@ img.achievements-badge__image {
   display: inline;
 }
 /* Award details modal (owner, 2026-12-29). */
+.profile-award-details {
+  gap: 1rem;
+}
 .profile-award-details__head {
   display: flex;
   align-items: center;
@@ -433,23 +436,44 @@ img.achievements-badge__image {
 }
 .profile-award-details__title {
   font-size: 1.35rem;
+  line-height: 1.2;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 .profile-award-details__desc {
+  /* Generous air under the head block (owner, 2026-12-29). */
+  margin-top: 0.75rem;
   color: var(--text-color);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .profile-award-details__desc img {
   max-width: 100%;
   height: auto;
 }
+/* Receipt stats are set apart from the description (owner,
+   2026-12-29): divider + extra space above, muted smaller text —
+   the description stays normal colour and size. */
+.profile-award-details__receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
 .profile-award-details__stats {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   margin: 0;
-  font-weight: 600;
+  color: var(--secondary-color);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.profile-award-details__holders-title {
+  color: var(--secondary-color);
+  font-size: 0.95rem;
 }
 .profile-award-details__holders {
   list-style: none;

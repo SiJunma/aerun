@@ -4,8 +4,10 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { TooltipTrigger } from '../common/Tooltip';
 import { CustomSelect } from '../common/CustomSelect';
 
-// MembersToolbar — search, sort, refresh, view switch and role filter
-// (M1 extraction from MembersPage). Pure presentation: every value and
+// MembersToolbar — search, role chips, sort, refresh and view switch
+// in ONE background card (owner, 2026-12-29: three separate blocks
+// were visual noise; inner blocks carry no frames of their own).
+// Pure presentation: every value and
 // handler comes from the page, which keeps the committed search, sort,
 // role and pagination state.
 const MembersToolbar = ({
@@ -24,13 +26,13 @@ const MembersToolbar = ({
   const { t } = useI18n();
 
   return (
-    <>
+    <div className="ui-card members-toolbar-card">
       <form
         id="members-filters"
         className="members-filters"
         onSubmit={(e) => e.preventDefault()}
       >
-        <div className="ui-card members-search-card">
+        <div className="members-search-card">
           <div className="ui-search-field members-search-field">
             <Search size={18} className="ui-search-field__icon" aria-hidden="true" />
             <label className="ui-sr-only" htmlFor="members-search-input">
@@ -76,7 +78,7 @@ const MembersToolbar = ({
           ))}
         </div>
       )}
-        <div className="ui-card members-controls-card">
+        <div className="members-controls-card">
           <div className="ui-actions members-sort">
             <span className="ui-form__label ui-form__label--inline" id="members-sort-label">{t('forum.sort_by')}</span>
             <CustomSelect
@@ -137,7 +139,7 @@ const MembersToolbar = ({
             </button></TooltipTrigger>
           </div>
         </div>
-    </>
+    </div>
   );
 };
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Zap } from 'lucide-react';
+import { Pencil, Zap } from 'lucide-react';
+import { TooltipTrigger } from '../../common/Tooltip';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
@@ -175,7 +176,7 @@ const RulesSection = () => {
                       <div className="ui-actions economy-admin__row">
                         <span>{localized(r.title) || r.id} · {triggerLabel(t, r.trigger)} · v{r.version}{r.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}</span>
                         <span className="ui-actions">
-                          <button type="button" disabled={unavailable} className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setRuleForm(ruleDraft(r))}>{t('common.edit')}</button>
+                          <TooltipTrigger content={t('common.edit')}><button type="button" disabled={unavailable} className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('common.edit')} onClick={() => setRuleForm(ruleDraft(r))}><Pencil size={16} aria-hidden="true" /></button></TooltipTrigger>
                           <button type="button" disabled={unavailable} className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => previewRetro(r.id)}>{t('economy.rules_retro_preview')}</button>
                           <button type="button" disabled={unavailable} className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => runRetro(r.id)}>{t('economy.rules_retro_run')}</button>
                         </span>

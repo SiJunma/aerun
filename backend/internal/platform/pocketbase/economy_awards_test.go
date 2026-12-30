@@ -241,8 +241,8 @@ func TestAwardLevelsRoundTrip(t *testing.T) {
 		return res.StatusCode, readBody(t, res)
 	}
 
-	code, body := create("award-levels-1", `{"title":{"en":"Debugger","ru":"Дебагер"},"leveled":true,"enabled":true,"levels":[`+
-		`{"level":2,"title":{"en":"Senior Debugger","ru":"Старший дебагер"},"description":{"en":"<b>Level two</b>","ru":"<b>Второй</b>"},"icon":"🐛","image_url":"/files/l2.png"},`+
+	code, body := create("award-levels-1", `{"title":{"en":"Debugger","ru":"Дебагер"},"short_text":{"en":"Finds bugs first","ru":"Находит баги первым"},"leveled":true,"enabled":true,"levels":[`+
+		`{"level":2,"title":{"en":"Senior Debugger","ru":"Старший дебагер"},"description":{"en":"<b>Level two</b>","ru":"<b>Второй</b>"},"short_text":{"en":"Bugs fear him","ru":"Баги его боятся"},"icon":"🐛","image_url":"/files/l2.png"},`+
 		`{"level":1,"title":{"en":"Debugger","ru":"Дебагер"},"description":{"en":"","ru":""},"icon":"","image_url":""}]}`)
 	if code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("create leveled award = %d, body %s", code, body)
@@ -265,6 +265,11 @@ func TestAwardLevelsRoundTrip(t *testing.T) {
 	}
 	if listed := list(); !strings.Contains(listed, "Senior Debugger") || !strings.Contains(listed, "/files/l2.png") {
 		t.Fatalf("admin list must carry stored levels, body %s", listed)
+	}
+	// Short text (owner, 2026-12-29): root and per-level, stored and
+	// re-read for the compact card.
+	if listed := list(); !strings.Contains(listed, "Находит баги первым") || !strings.Contains(listed, "Баги его боятся") {
+		t.Fatalf("admin list must carry short text root and level, body %s", listed)
 	}
 
 	// Update path (the edit save) must keep levels as well.

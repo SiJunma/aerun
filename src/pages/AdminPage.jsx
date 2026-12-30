@@ -22,7 +22,7 @@ import Timestamp from '../components/common/Timestamp';
 import ForumModal from '../components/common/ForumModal';
 import HtmlContent from '../components/common/HtmlContent';
 import {
-  UserCheck, UserMinus, UserX, PlusCircle, Edit2, Trash2,
+  UserCheck, UserMinus, UserX, PlusCircle, Edit2, Pencil, Trash2,
   Search, Award, Pin, Lock, Settings, MessageSquareOff,
   Bell, BellOff, ArrowRightLeft, Send, FilePen, User, Palette, Copy, Eye, EyeOff,
   Layers, FolderTree, ShieldAlert, Menu, RefreshCw, Info, Table2, List,
@@ -3160,8 +3160,16 @@ const AdminPage = () => {
                       <span className="admin-grid__cell admin-grid__cell--end admin-groups__cell-actions">
                         {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
                           <div className="ui-actions">
-                            <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenGroupModal(group)}>{t('common.edit')}</button>
-                            <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={() => handleDeleteGroup(group.id)}>{t('common.delete')}</button>
+                            <TooltipTrigger content={t('common.edit')}>
+                              <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('common.edit')} onClick={() => handleOpenGroupModal(group)}>
+                                <Pencil size={16} aria-hidden="true" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipTrigger content={t('common.delete')}>
+                              <button type="button" className="ui-btn ui-btn--danger ui-btn--icon" aria-label={t('common.delete')} onClick={() => handleDeleteGroup(group.id)}>
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </TooltipTrigger>
                           </div>
                         )}
                       </span>
@@ -3258,8 +3266,16 @@ const AdminPage = () => {
                             <span className="admin-grid__cell admin-grid__cell--end admin-cats__cell-actions">
                               {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
                                 <div className="ui-actions">
-                                  <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</button>
-                                  <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={() => handleDeleteCategory(cat.id)}>{t('common.delete')}</button>
+                                  <TooltipTrigger content={t('common.edit')}>
+                                    <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('common.edit')} onClick={() => handleOpenCatModal(cat)}>
+                                      <Pencil size={16} aria-hidden="true" />
+                                    </button>
+                                  </TooltipTrigger>
+                                  <TooltipTrigger content={t('common.delete')}>
+                                    <button type="button" className="ui-btn ui-btn--danger ui-btn--icon" aria-label={t('common.delete')} onClick={() => handleDeleteCategory(cat.id)}>
+                                      <Trash2 size={16} aria-hidden="true" />
+                                    </button>
+                                  </TooltipTrigger>
                                 </div>
                               )}
                             </span></div>
@@ -3306,8 +3322,16 @@ const AdminPage = () => {
                           <span className="admin-grid__cell admin-grid__cell--end admin-cats__cell-actions">
                             {hasPermission(PERMISSIONS.MANAGE_CATEGORIES) && (
                               <div className="ui-actions">
-                                <button type="button" className="ui-btn ui-btn--outline-secondary ui-btn--sm" onClick={() => handleOpenCatModal(cat)}>{t('common.edit')}</button>
-                                <button type="button" className="ui-btn ui-btn--outline-danger ui-btn--sm" onClick={() => handleDeleteCategory(cat.id)}>{t('common.delete')}</button>
+                                <TooltipTrigger content={t('common.edit')}>
+                                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('common.edit')} onClick={() => handleOpenCatModal(cat)}>
+                                    <Pencil size={16} aria-hidden="true" />
+                                  </button>
+                                </TooltipTrigger>
+                                <TooltipTrigger content={t('common.delete')}>
+                                  <button type="button" className="ui-btn ui-btn--danger ui-btn--icon" aria-label={t('common.delete')} onClick={() => handleDeleteCategory(cat.id)}>
+                                    <Trash2 size={16} aria-hidden="true" />
+                                  </button>
+                                </TooltipTrigger>
                               </div>
                             )}
                           </span></div>

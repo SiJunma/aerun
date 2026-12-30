@@ -42,6 +42,7 @@ type awardLevel struct {
 	Level       int               `json:"level"`
 	Title       map[string]string `json:"title,omitempty"`
 	Description map[string]string `json:"description,omitempty"`
+	ShortText   map[string]string `json:"short_text,omitempty"`
 	Icon        string            `json:"icon,omitempty"`
 	ImageURL    string            `json:"image_url,omitempty"`
 }
@@ -83,6 +84,7 @@ func awardLevelsPayload(row *core.Record) []map[string]any {
 			"level":       lv.Level,
 			"title":       map[string]string{"ru": lv.Title["ru"], "en": lv.Title["en"]},
 			"description": map[string]string{"ru": lv.Description["ru"], "en": lv.Description["en"]},
+			"short_text":  map[string]string{"ru": lv.ShortText["ru"], "en": lv.ShortText["en"]},
 			"icon":        lv.Icon,
 			"image_url":   lv.ImageURL,
 		})
@@ -95,6 +97,7 @@ func awardDefPayload(row *core.Record) map[string]any {
 		"id":          row.Id,
 		"title":       decodeBilingual(row.Get("title")),
 		"description": decodeBilingual(row.Get("description")),
+		"short_text":  decodeBilingual(row.Get("short_text")),
 		"icon":        row.GetString("icon"),
 		"image_url":   row.GetString("image_url"),
 		"color":       row.GetString("color"),
@@ -657,6 +660,7 @@ func adminRevokeAwardHandler(e *core.RequestEvent) error {
 type awardDefForm struct {
 	Title       map[string]any   `json:"title"`
 	Description map[string]any   `json:"description"`
+	ShortText   map[string]any   `json:"short_text"`
 	Icon        string           `json:"icon"`
 	ImageURL    string           `json:"image_url"`
 	Color       string           `json:"color"`
@@ -675,6 +679,7 @@ type awardLevelForm struct {
 	Level       int            `json:"level"`
 	Title       map[string]any `json:"title"`
 	Description map[string]any `json:"description"`
+	ShortText   map[string]any `json:"short_text"`
 	Icon        string         `json:"icon"`
 	ImageURL    string         `json:"image_url"`
 }
@@ -682,6 +687,7 @@ type awardLevelForm struct {
 func applyAwardDefForm(row *core.Record, f *awardDefForm) {
 	row.Set("title", f.Title)
 	row.Set("description", f.Description)
+	row.Set("short_text", f.ShortText)
 	row.Set("icon", strings.TrimSpace(f.Icon))
 	row.Set("image_url", strings.TrimSpace(f.ImageURL))
 	row.Set("color", strings.TrimSpace(f.Color))
@@ -711,6 +717,7 @@ func applyAwardDefForm(row *core.Record, f *awardDefForm) {
 				Level:       lv.Level,
 				Title:       bilingualStrings(lv.Title),
 				Description: bilingualStrings(lv.Description),
+				ShortText:   bilingualStrings(lv.ShortText),
 				Icon:        strings.TrimSpace(lv.Icon),
 				ImageURL:    strings.TrimSpace(lv.ImageURL),
 			})

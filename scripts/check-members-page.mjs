@@ -81,8 +81,7 @@ for (const needle of [
   '<CustomSelect',
   'ui-tabs__tab',
   'ui-tabs__badge',
-  'members-search-card',
-  'members-controls-card',
+  'ui-card members-toolbar-card',
 ]) {
   check(membersToolbar.includes(needle), `MembersToolbar.jsx: missing ${needle}`);
 }
@@ -135,8 +134,7 @@ for (const needle of [
   '.member-date__label',
   '.members-sort-select',
   '.member-dates',
-  '.members-search-card',
-  '.members-controls-card',
+  '.members-toolbar-card',
   '--members-chip-bg',
   'grid-template-columns: minmax(0, 1fr) 170px 170px auto',
   '"user joined lastseen role"',

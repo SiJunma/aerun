@@ -90,6 +90,8 @@ const awardFormFromDef = (d) => {
     titleRu: d.title?.ru || rung1.title?.ru || '',
     descEn: d.description?.en || rung1.description?.en || '',
     descRu: d.description?.ru || rung1.description?.ru || '',
+    shortEn: d.short_text?.en || rung1.short_text?.en || '',
+    shortRu: d.short_text?.ru || rung1.short_text?.ru || '',
     icon: d.icon || '',
     imageUrl: d.image_url || rung1.image_url || '',
     color: d.color || '',
@@ -108,6 +110,8 @@ const awardFormFromDef = (d) => {
         titleRu: lv.title?.ru || '',
         descEn: lv.description?.en || '',
         descRu: lv.description?.ru || '',
+        shortEn: lv.short_text?.en || '',
+        shortRu: lv.short_text?.ru || '',
         icon: lv.icon || '',
         imageUrl: lv.image_url || '',
       })),
@@ -160,6 +164,7 @@ const RewardsSection = () => {
     const payload = {
       title: { en: awardForm.titleEn, ru: awardForm.titleRu },
       description: { en: awardForm.descEn, ru: awardForm.descRu },
+      short_text: { en: awardForm.shortEn || '', ru: awardForm.shortRu || '' },
       icon: awardForm.icon || '',
       image_url: awardForm.imageUrl || '',
       color: awardForm.color || '',
@@ -180,6 +185,7 @@ const RewardsSection = () => {
           level: index + 2,
           title: { en: lv.titleEn || '', ru: lv.titleRu || '' },
           description: { en: lv.descEn || '', ru: lv.descRu || '' },
+          short_text: { en: lv.shortEn || '', ru: lv.shortRu || '' },
           icon: lv.icon || '',
           image_url: lv.imageUrl || '',
         }))
@@ -260,6 +266,7 @@ const RewardsSection = () => {
         id: d.id,
         title: d.title || {},
         description: d.description || {},
+        short_text: d.short_text || {},
         icon: d.icon || '',
         image_url: d.image_url || '',
         color: d.color || '',
@@ -449,15 +456,20 @@ const RewardsSection = () => {
                 {/* Languages as spoilers, Russian first and open — the
                     category-modal pattern (owner, 2026-12-29). */}
                 {[
-                  { code: 'ru', label: t('admin.categories.lang_ru'), open: true, titleKey: 'titleRu', descKey: 'descRu' },
-                  { code: 'en', label: t('admin.categories.lang_en'), open: false, titleKey: 'titleEn', descKey: 'descEn' },
-                ].map(({ code, label, open, titleKey, descKey }) => (
+                  { code: 'ru', label: t('admin.categories.lang_ru'), open: true, titleKey: 'titleRu', descKey: 'descRu', shortKey: 'shortRu' },
+                  { code: 'en', label: t('admin.categories.lang_en'), open: false, titleKey: 'titleEn', descKey: 'descEn', shortKey: 'shortEn' },
+                ].map(({ code, label, open, titleKey, descKey, shortKey }) => (
                   <details key={code} className="admin-lang-spoiler" open={open}>
                     <summary className="admin-lang-spoiler__summary">{label}</summary>
                     <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
                       <div className="ui-form__group">
                         <label className="ui-form__label" htmlFor={`award-title-${code}`}>{t('admin.categories.modal_title')}</label>
                         <input id={`award-title-${code}`} className="ui-form__control" value={f[titleKey] || ''} onChange={set(titleKey)} required={code === 'ru'} />
+                      </div>
+                      <div className="ui-form__group">
+                        <label className="ui-form__label" htmlFor={`award-short-${code}`}>{t('admin.economy_settings.award_short_text')}</label>
+                        <input id={`award-short-${code}`} className="ui-form__control" value={f[shortKey] || ''} onChange={set(shortKey)} />
+                        <p className="ui-form__hint">{t('admin.economy_settings.award_short_text_hint')}</p>
                       </div>
                       <div className="ui-form__group">
                         <label className="ui-form__label" htmlFor={`award-desc-${code}`}>{t('admin.categories.modal_desc')}</label>
@@ -499,7 +511,7 @@ const RewardsSection = () => {
                     <AwardCard
                       title={(lang === 'en' ? f.titleEn : f.titleRu) || f.titleRu || f.titleEn || '—'}
                       imageUrl={f.imageUrl || ''}
-                      descriptionHtml={(lang === 'en' ? f.descEn : f.descRu) || f.descRu || f.descEn || ''}
+                      shortText={(lang === 'en' ? f.shortEn : f.shortRu) || f.shortRu || f.shortEn || ''}
                     />
                   </div>
                 </div>
@@ -525,15 +537,20 @@ const RewardsSection = () => {
                           </button>
                         </div>
                         {[
-                          { code: 'ru', label: t('admin.categories.lang_ru'), open: true, titleKey: 'titleRu', descKey: 'descRu' },
-                          { code: 'en', label: t('admin.categories.lang_en'), open: false, titleKey: 'titleEn', descKey: 'descEn' },
-                        ].map(({ code, label, open, titleKey, descKey }) => (
+                          { code: 'ru', label: t('admin.categories.lang_ru'), open: true, titleKey: 'titleRu', descKey: 'descRu', shortKey: 'shortRu' },
+                          { code: 'en', label: t('admin.categories.lang_en'), open: false, titleKey: 'titleEn', descKey: 'descEn', shortKey: 'shortEn' },
+                        ].map(({ code, label, open, titleKey, descKey, shortKey }) => (
                           <details key={code} className="admin-lang-spoiler" open={open}>
                             <summary className="admin-lang-spoiler__summary">{label}</summary>
                             <div className="admin-lang-spoiler__body ui-stack ui-stack--md">
                               <div className="ui-form__group">
                                 <label className="ui-form__label" htmlFor={`award-level-${index}-title-${code}`}>{t('admin.categories.modal_title')}</label>
                                 <input id={`award-level-${index}-title-${code}`} className="ui-form__control" value={lv[titleKey] || ''} onChange={setLevel(titleKey)} />
+                              </div>
+                              <div className="ui-form__group">
+                                <label className="ui-form__label" htmlFor={`award-level-${index}-short-${code}`}>{t('admin.economy_settings.award_short_text')}</label>
+                                <input id={`award-level-${index}-short-${code}`} className="ui-form__control" value={lv[shortKey] || ''} onChange={setLevel(shortKey)} />
+                                <p className="ui-form__hint">{t('admin.economy_settings.award_short_text_hint')}</p>
                               </div>
                               <div className="ui-form__group">
                                 <label className="ui-form__label" htmlFor={`award-level-${index}-desc-${code}`}>{t('admin.categories.modal_desc')}</label>

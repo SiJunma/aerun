@@ -41,7 +41,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
     : '';
 
   return (
-    <ForumModal show onHide={onClose} title={award.title}>
+    <ForumModal show onHide={onClose} title={t('economy.award_title')}>
       <div className="ui-stack profile-award-details">
         <div className="profile-award-details__head">
           <AwardIcon imageUrl={award.imageUrl} icon={award.icon} size="lg" />
@@ -72,7 +72,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
         )}
 
         {showHolders && (
-          <>
+          <div className="profile-award-details__receipt">
             <p className="profile-award-details__stats">
               <Users size={16} aria-hidden="true" />
               {t('economy.award_holders_stats', {
@@ -81,7 +81,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
               })}
             </p>
             <div className="ui-stack ui-stack--xs">
-              <h3 className="ui-subtitle">{t('economy.award_holders_others')}</h3>
+              <h3 className="ui-subtitle profile-award-details__holders-title">{t('economy.award_holders_others')}</h3>
               {others.length === 0 ? (
                 <p className="ui-muted">{t('economy.award_holders_none_else')}</p>
               ) : (
@@ -118,7 +118,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
                 </ul>
               )}
             </div>
-          </>
+          </div>
         )}
       </div>
     </ForumModal>

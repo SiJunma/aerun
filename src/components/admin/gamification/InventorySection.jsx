@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Package } from 'lucide-react';
+import { Package, Pencil } from 'lucide-react';
+import { TooltipTrigger } from '../../common/Tooltip';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import {
@@ -134,10 +135,8 @@ const InventorySection = () => {
                       {d.stackable ? t('economy.item_stackable') : t('economy.item_unique')}
                       {d.enabled ? '' : ` · ${t('admin.economy_settings.state_disabled')}`}
                     </span>
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary ui-btn--sm"
-                      onClick={() =>
+                    <TooltipTrigger content={t('common.edit')}>
+                      <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('common.edit')} onClick={() =>
                         setItemForm({
                           id: d.id,
                           nameEn: d.name?.en || '',
@@ -156,11 +155,10 @@ const InventorySection = () => {
                           equipSlot: d.equip_slot || '',
                           enabled: Boolean(d.enabled),
                           sortOrder: d.sort_order ?? 0,
-                        })
-                      }
-                    >
-                      {t('common.edit')}
-                    </button>
+                        })}>
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
                   </li>
                 ))}
               </ul>

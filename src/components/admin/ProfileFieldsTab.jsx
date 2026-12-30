@@ -340,14 +340,11 @@ export default function ProfileFieldsTab() {
                     </div>
                   </dl>
                   <div className="ui-actions">
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--secondary ui-btn--sm"
-                      onClick={() => openEdit(def)}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                      <span>{t('admin.profile_fields.edit_btn')}</span>
-                    </button>
+                    <TooltipTrigger content={t('admin.profile_fields.edit_btn')}>
+                      <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" aria-label={t('admin.profile_fields.edit_btn')} onClick={() => openEdit(def)}>
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
                     <TooltipTrigger content={isActive ? t('admin.profile_fields.deactivate_btn') : t('admin.profile_fields.activate_btn')}>
                       <button
                         type="button"
@@ -357,14 +354,11 @@ export default function ProfileFieldsTab() {
                         <span>{isActive ? t('admin.profile_fields.deactivate_btn') : t('admin.profile_fields.activate_btn')}</span>
                       </button>
                     </TooltipTrigger>
-                    <button
-                      type="button"
-                      className="ui-btn ui-btn--danger ui-btn--sm"
-                      onClick={() => handleDelete(def)}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                      <span>{t('admin.profile_fields.delete_btn')}</span>
-                    </button>
+                    <TooltipTrigger content={t('admin.profile_fields.delete_btn')}>
+                      <button type="button" className="ui-btn ui-btn--danger ui-btn--icon" aria-label={t('admin.profile_fields.delete_btn')} onClick={() => handleDelete(def)}>
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
                   </div>
                 </div>
               </article>

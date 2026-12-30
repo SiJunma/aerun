@@ -9,6 +9,7 @@ export const resolveAwardPresentation = (def, level) => {
   const base = {
     title: def?.title,
     description: def?.description,
+    shortText: def?.short_text,
     icon: def?.icon || '',
     imageUrl: def?.image_url || '',
   };
@@ -26,6 +27,7 @@ export const resolveAwardPresentation = (def, level) => {
   return {
     title: hasText(rung.title) ? rung.title : base.title,
     description: hasText(rung.description) ? rung.description : base.description,
+    shortText: hasText(rung.short_text) ? rung.short_text : base.shortText,
     icon: rung.icon || base.icon,
     imageUrl: rung.image_url || base.imageUrl,
   };
