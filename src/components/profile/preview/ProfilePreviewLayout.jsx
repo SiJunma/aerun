@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard, User, Award, Package, Medal, Star, MessageSquare, MessagesSquare,
+  Menu, X,
 } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useAuth } from '../../../contexts/AuthProvider';
@@ -24,7 +25,9 @@ import ProfilePostsTab from './tabs/ProfilePostsTab';
  * Layout (owner, 2026-12-29): hero header card full container width,
  * then a two-column body — a sticky vertical menu card (~1/3 width,
  * stretches with scroll) and the active tab's content on the right.
- * On narrow screens the menu moves on top, like the edit side menu.
+ * On narrow widths the menu folds into its own off-canvas sidebar
+ * behind a hamburger toggle bar, like the edit dashboard nav
+ * (owner, 2026-12-29) — never wrapped horizontal rows.
  * Menu: Дашборд (stats + recent activity), О себе, gamification tabs
  * (Награды / Инвентарь / Достижения, each gated by its own system
  * toggle), Репутация, Сообщения, Темы. Masks are private now — they
@@ -98,6 +101,16 @@ const ProfilePreviewLayout = ({
   const [localPick, setLocalPick] = useState(null);
   const localTab = localPick && localPick.under === requestedTab ? localPick.key : null;
   const [economyRefresh, setEconomyRefresh] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
 
   const handleEconomyGranted = () => {
     profileData.refreshProfile?.();
@@ -114,6 +127,7 @@ const ProfilePreviewLayout = ({
   }, [visibleTabs, isDeletedProfile, localTab, requestedTab, highlightLogId]);
 
   const handleSelectTab = (key) => {
+    setMenuOpen(false);
     setLocalPick({ key, under: requestedTab });
     const dashboardTwin = key === 'inventory' || key === 'achievements';
     if (onSelectPreviewTab && (!embedded || !dashboardTwin)) onSelectPreviewTab(key);
@@ -164,12 +178,45 @@ const ProfilePreviewLayout = ({
             <ProfileSkeleton section="about" />
           ) : (
             <div className="profile-menu-layout">
+              {/* Narrow widths: hamburger toggle bar + off-canvas menu
+                  sidebar, the edit dashboard nav pattern. Both are
+                  display:none while the menu column fits. */}
+              <div className="profile-menu-toggle-bar">
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--secondary ui-btn--sm"
+                  onClick={() => setMenuOpen(true)}
+                  aria-label={t('profile.nav.menuLabel')}
+                  aria-expanded={menuOpen}
+                >
+                  <Menu size={18} className="ui-mobile-toggle-icon" aria-hidden="true" />
+                  <span>{tabMeta[activePreviewTab]?.title || t('nav.profile')}</span>
+                </button>
+              </div>
+              {menuOpen && (
+                <div
+                  className="profile-menu-backdrop"
+                  onClick={() => setMenuOpen(false)}
+                  aria-hidden="true"
+                />
+              )}
               <nav
-                className="ui-card profile-card profile-menu"
+                className={`ui-card profile-card profile-menu ${menuOpen ? 'is-open' : ''}`}
                 role="tablist"
                 aria-orientation="vertical"
                 aria-label={t('nav.profile')}
               >
+                <div className="profile-menu__head">
+                  <span className="profile-menu__head-title">{t('nav.profile')}</span>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--ghost ui-btn--icon"
+                    onClick={() => setMenuOpen(false)}
+                    aria-label={t('common.close')}
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                </div>
                 {visibleTabs.map((key) => {
                   const meta = tabMeta[key];
                   const Icon = meta.icon;

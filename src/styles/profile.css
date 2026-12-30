@@ -25,6 +25,13 @@
   max-width: var(--forum-max-width);
   margin-bottom: 20px;
   margin-inline: auto;
+  /* Adaptivity keys off the PREVIEW width, not the viewport (owner,
+     2026-12-29): embedded in the edit dashboard the preview column is
+     far narrower than the window, and viewport breakpoints never fired
+     there — stats tiles crushed to vertical letters. Same container
+     pattern as .gate-form-shell in auth-pages.css. */
+  container-type: inline-size;
+  container-name: profile-preview;
 }
 
 /* The embedded preview (dashboard "Preview" tab) keeps the SAME width cap
@@ -286,6 +293,31 @@
 
 .profile-header-card__identity {
   min-width: 0;
+  display: grid;
+  grid-template-areas:
+    "name badge"
+    "status status";
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  column-gap: 0.65rem;
+}
+
+.profile-header-card__name-row {
+  grid-area: name;
+}
+
+.profile-header-card__identity > .profile-header-card__nickname {
+  grid-area: name;
+}
+
+.profile-header-card__role-badge {
+  grid-area: badge;
+  justify-self: start;
+}
+
+.profile-header-card__status-row {
+  grid-area: status;
 }
 
 .profile-header-card__name-row {
@@ -407,6 +439,15 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  /* Pinned to the top-right, directly under the cover, at every width
+     (owner, 2026-12-29): the three-dots menu never wraps into an
+     extra row below the nickname. */
+  align-self: start;
+  justify-self: end;
+}
+
+.profile-header-card__side .profile-header-actions {
+  flex-wrap: nowrap;
 }
 
 .profile-header-card__side .profile-header-actions {
@@ -473,15 +514,16 @@
    tidy stack. Phones keep their own layout below the nickname, desktops
    keep the row. */
 @media (min-width: 769px) and (max-width: 991px) {
-  .profile-header-card__side .profile-header-actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.5rem;
+  .profile-header-actions__btn {
+    white-space: nowrap;
   }
 
-  .profile-header-actions__btn {
-    justify-content: center;
-    white-space: nowrap;
+  .profile-header-actions__label--full {
+    display: none;
+  }
+
+  .profile-header-actions__label--short {
+    display: inline;
   }
 }
 
@@ -528,7 +570,7 @@
      The buttons stay in the identity column (left edge aligned with the
      nickname), wrapping only when the two cannot fit side by side. */
   .profile-header-card__main {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.35rem 0.9rem;
     min-height: 92px;
     padding: 0.85rem 1rem 1rem;
@@ -543,6 +585,54 @@
     height: 84px;
   }
 
+  /* Mobile header (owner, 2026-12-29): avatar centred with the same
+     cover overlap, below it name+status on the left and the role
+     badge + action buttons (edit, three-dots) on the right. */
+  .profile-header-card__main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "avatar avatar"
+      "name badge"
+      "status side";
+    gap: 0.35rem 0.9rem;
+    min-height: 0;
+    padding: 0 1rem 1rem;
+  }
+
+  .profile-header-card__avatar-wrap {
+    grid-area: avatar;
+    justify-self: center;
+    margin-top: -42px;
+  }
+
+  .profile-header-card__identity {
+    display: contents;
+  }
+
+  .profile-header-card__name-row,
+  .profile-header-card__identity > .profile-header-card__nickname {
+    grid-area: name;
+    align-self: center;
+  }
+
+  .profile-header-card__role-badge {
+    grid-area: badge;
+    justify-self: end;
+    align-self: center;
+  }
+
+  .profile-header-card__status-row {
+    grid-area: status;
+    align-self: center;
+  }
+
+  .profile-header-card__side {
+    grid-area: side;
+    justify-self: end;
+    align-self: center;
+  }
+
+
   .profile-header-card__nickname {
     font-size: 1.4rem;
   }
@@ -551,14 +641,7 @@
     font-size: 1.4rem;
   }
 
-  .profile-header-card__side {
-    grid-column: 2;
-    grid-row: 2;
-  }
 
-  .profile-header-card__side .profile-header-actions {
-    flex-wrap: wrap;
-  }
 
   /* The button row makes the grid two rows tall, so `align-items: center`
      would centre the nickname inside ROW 1 only. Pin the identity block to
@@ -579,9 +662,11 @@
   padding: 1rem;
 }
 
+/* Stats live in the dashboard column beside the profile menu now
+   (owner, 2026-12-29): always 2 per row, labels stop wrapping
+   mid-word. */
 @media (min-width: 992px) {
   .profile-stats-card__grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.85rem;
     padding: 1.1rem 1.25rem 1.25rem;
   }
@@ -655,15 +740,9 @@
   overflow-wrap: break-word;
 }
 
-/* Narrow screens — three steps:
-     phone (<768px)    — single-column list, one full-width row per counter;
-     tablet (768–991px) — 2×2 grid;
-     desktop (>=992px)  — four across (the min-width: 992px rules above).
-   Four-across needs ~900px of card width before the reputation tile
-   (icon + value + label + vote buttons) stops breaking "Reputation"
-   mid-word. On a phone even two-across is too cramped (~130px tiles), so
-   full-width rows give every label its own line there. Tiles stay compact
-   below desktop; the vote controls keep their fixed size at the row's end. */
+/* Below desktop viewport the tiles compact (icon/padding/value); the
+   grid itself is always 2 per row (above), with container-width steps
+   below for the embedded preview and phones. */
 @media (max-width: 991px) {
   .profile-stats-card__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -692,7 +771,7 @@
   }
 
   .profile-stats-card__label {
-    font-size: 0.85rem;
+    font-size: 0.875rem;
   }
 
   .profile-stats-card__vote-btn {
@@ -701,21 +780,42 @@
   }
 }
 
-/* Phone: one column — a two-across tile (~130px at 360px) cannot hold
-   icon + value + label + vote buttons without breaking words. */
-@media (max-width: 767px) {
+/* Narrow: tiles stay 2 per row down to mobile widths (owner,
+   2026-12-29) — the tile degrades instead of the grid collapsing:
+   smaller icon/padding, and the reputation vote buttons wrap under
+   the texts (flex-wrap + a text floor) rather than crushing the
+   label letter by letter. One column only at very narrow widths. */
+@container profile-preview (max-width: 560px) {
   .profile-stats-card__grid {
-    grid-template-columns: minmax(0, 1fr);
     padding: 0.85rem;
     gap: 0.5rem;
   }
 
   .profile-stats-card__tile {
-    padding: 0.65rem 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.55rem;
+    padding: 0.65rem 0.7rem;
   }
 
-  .profile-stats-card__label {
-    white-space: nowrap;
+  .profile-stats-card__icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .profile-stats-card__texts {
+    flex: 1 1 5.5rem;
+  }
+
+  .profile-stats-card__vote-btn {
+    min-width: 24px;
+    padding: 0.1rem 0.3rem;
+  }
+}
+
+@container profile-preview (max-width: 340px) {
+  .profile-stats-card__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -790,30 +890,268 @@
   min-width: 0;
 }
 
+.profile-menu-toggle-bar,
+.profile-menu-backdrop,
+.profile-menu__head {
+  display: none;
+}
+
 .profile-awards__more {
   justify-content: center;
   margin-top: 1rem;
 }
 
-@media (max-width: 860px) {
+/* Menu collapse keys off the preview container width: side-by-side
+   needs the content column >= ~430px for the 2-across stats, i.e.
+   container >= ~660px at the 1fr/2fr split. Embedded in the edit
+   dashboard that happens at a much wider viewport than standalone.
+   The viewport rule is the no-container-queries fallback. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 860px) {
   .profile-menu-layout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
   }
 
+  .profile-menu-toggle-bar {
+    display: flex;
+    align-items: center;
+  }
+
+  .profile-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: var(--profile-backdrop-bg);
+    z-index: 1040;
+  }
+
+  /* The menu folds into its own off-canvas sidebar (owner,
+     2026-12-29), like the edit dashboard nav — vertical list in a
+     drawer, never wrapped horizontal rows. */
   .profile-menu {
-    position: static;
-    flex-direction: row;
-    flex-wrap: wrap;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1050;
+    width: 17rem;
+    max-width: 85vw;
     max-height: none;
-    overflow: visible;
+    border-radius: 0;
+    transform: translateX(-105%);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.25);
   }
 
-  .profile-menu__item {
-    width: auto;
-    flex: 1 1 auto;
+  .profile-menu.is-open {
+    transform: translateX(0);
+  }
+
+  .profile-menu__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem 0.25rem 0.5rem 0.75rem;
+  }
+
+  .profile-menu__head-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-color);
+  }
+  }
+}
+
+@container profile-preview (max-width: 660px) {
+  .profile-menu-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .profile-menu-toggle-bar {
+    display: flex;
+    align-items: center;
+  }
+
+  .profile-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: var(--profile-backdrop-bg);
+    z-index: 1040;
+  }
+
+  /* The menu folds into its own off-canvas sidebar (owner,
+     2026-12-29), like the edit dashboard nav — vertical list in a
+     drawer, never wrapped horizontal rows. */
+  .profile-menu {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1050;
+    width: 17rem;
+    max-width: 85vw;
+    max-height: none;
+    border-radius: 0;
+    transform: translateX(-105%);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.25);
+  }
+
+  .profile-menu.is-open {
+    transform: translateX(0);
+  }
+
+  .profile-menu__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem 0.25rem 0.5rem 0.75rem;
+  }
+
+  .profile-menu__head-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-color);
+  }
+}
+
+/* Embedded tablet widths: stack header actions like the 769–991px
+   viewport rule, keyed off the preview container instead. */
+@container profile-preview (min-width: 641px) and (max-width: 900px) {
+  .profile-header-actions__btn {
+    white-space: nowrap;
+  }
+
+  .profile-header-actions__label--full {
+    display: none;
+  }
+
+  .profile-header-actions__label--short {
+    display: inline;
+  }
+}
+
+/* Compact header by container width too: embedded at a desktop
+   viewport the header column can be phone-narrow while the viewport
+   media query above stays off. Mirrors the max-width:768px rules. */
+@container profile-preview (max-width: 640px) {
+  .profile-header-card__banner {
+    height: 130px;
+  }
+
+  .profile-header-card__banner-meta {
+    top: 0.6rem;
+    right: 0.6rem;
+    min-width: 0;
+  }
+
+  .profile-header-card__banner-meta-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .profile-header-card__main {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.35rem 0.9rem;
+    min-height: 92px;
+    padding: 0.85rem 1rem 1rem;
+  }
+
+  .profile-header-card__avatar-wrap {
+    margin-top: -42px;
+  }
+
+  .profile-header-card__avatar {
+    width: 84px;
+    height: 84px;
+  }
+
+  /* Mobile header (owner, 2026-12-29): avatar centred with the same
+     cover overlap, below it name+status on the left and the role
+     badge + action buttons (edit, three-dots) on the right. */
+  .profile-header-card__main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "avatar avatar"
+      "name badge"
+      "status side";
+    gap: 0.35rem 0.9rem;
+    min-height: 0;
+    padding: 0 1rem 1rem;
+  }
+
+  .profile-header-card__avatar-wrap {
+    grid-area: avatar;
+    justify-self: center;
+    margin-top: -42px;
+  }
+
+  .profile-header-card__identity {
+    display: contents;
+  }
+
+  .profile-header-card__name-row,
+  .profile-header-card__identity > .profile-header-card__nickname {
+    grid-area: name;
+    align-self: center;
+  }
+
+  .profile-header-card__role-badge {
+    grid-area: badge;
+    justify-self: end;
+    align-self: center;
+  }
+
+  .profile-header-card__status-row {
+    grid-area: status;
+    align-self: center;
+  }
+
+  .profile-header-card__side {
+    grid-area: side;
+    justify-self: end;
+    align-self: center;
+  }
+
+
+  .profile-header-card__nickname {
+    font-size: 1.4rem;
+  }
+
+  .profile-header-card__name-row .profile-header-card__edit-btn--inline {
+    font-size: 1.4rem;
+  }
+
+  .profile-header-card__side .profile-header-actions {
+    gap: 0.4rem;
+  }
+
+  .profile-header-card__identity {
+    align-self: start;
+  }
+
+  .profile-header-actions__label,
+  .profile-header-actions__label--full,
+  .profile-header-actions__label--short {
+    display: none;
+  }
+
+  .profile-header-actions__btn {
+    width: 2.375rem;
+    height: 2.375rem;
+    min-width: 2.375rem;
+    padding: 0;
     justify-content: center;
-    font-size: 0.875rem;
-    padding: 0.55rem 0.5rem;
+  }
+
+  .profile-header-actions__icon {
+    width: 18px;
+    height: 18px;
   }
 }
 

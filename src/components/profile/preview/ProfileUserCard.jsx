@@ -185,14 +185,14 @@ const ProfileUserCard = ({
               <div className="profile-header-card__name-row">
                 <h2 className="profile-header-card__nickname">{viewedProfile?.nickname || 'No Nickname'}</h2>
                 {quickEditButton('nickname', 'profile.nickname')}
-                <ForumRoleBadge
-                  roleId={viewedProfile?.role}
-                  status={viewedProfile?.status}
-                  userEmail={viewedProfile?.email}
-                  isDeleted={isDeletedProfile}
-                  className="profile-header-card__role-badge"
-                />
               </div>
+              <ForumRoleBadge
+                roleId={viewedProfile?.role}
+                status={viewedProfile?.status}
+                userEmail={viewedProfile?.email}
+                isDeleted={isDeletedProfile}
+                className="profile-header-card__role-badge"
+              />
               {(viewedProfile?.status_line
                 || (onQuickEdit && quickEditPermissions?.status_line)) && (
                 <div className="profile-header-card__status-row">
