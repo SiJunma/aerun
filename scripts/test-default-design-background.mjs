@@ -961,6 +961,42 @@ describe('design assignment contract', () => {
   });
 });
 
+it('design serialization keeps every writable field independent of assignments', async () => {
+  const { toDesignPayload, toDefaultDesignPayload } = await import('../src/api/design-write.js');
+  const fields = {
+    name: 'Ink', description: 'Description', css: 'a{}', js: 'void 0', forum_title: 'Forum',
+    favicon_url: '/icon', spinner_url: '/spinner', navbar_logo_url: '/logo',
+    base_theme: 'dark', is_active: false, show_in_list: true,
+    header_html: '<header/>', custom_footer_html: '<footer/>',
+    bg_default_url: '/desktop', bg_tablet_url: '/tablet', bg_mobile_url: '/phone',
+    placeholder_no_avatar_url: '', placeholder_guest_url: '/guest.png',
+    overwrite_header: true, overwrite_footer: false, overwrite_title: true,
+    overwrite_favicon: false, overwrite_spinner: true, overwrite_navbar_logo: false,
+    overwrite_css: true, overwrite_js: false,
+    overwrite_placeholder_no_avatar: true, overwrite_placeholder_guest: false,
+  };
+  const defaults = { ...fields };
+  delete defaults.base_theme;
+  delete defaults.is_active;
+  const camel = Object.fromEntries(Object.entries(fields).map(([key, value]) =>
+    [key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
+  for (const input of [fields, camel]) {
+    assert.deepEqual(toDesignPayload(input), fields);
+    assert.deepEqual(toDefaultDesignPayload(input), defaults);
+    for (const key of ['assignedUserIds', 'assigned_user_ids']) {
+      for (const ids of [[], ['designer']]) {
+        const draft = { ...input, [key]: ids };
+        assert.deepEqual(toDesignPayload(draft), { ...fields, assigned_user_ids: ids });
+        assert.deepEqual(toDefaultDesignPayload(draft), defaults);
+      }
+    }
+  }
+  const mixed = { placeholder_guest_url: '/old', placeholderGuestUrl: '' };
+  assert.deepEqual(toDesignPayload(mixed), { placeholder_guest_url: '' });
+  assert.deepEqual(toDesignPayload({ ...mixed, assignedUserIds: [] }),
+    { placeholder_guest_url: '', assigned_user_ids: [] });
+});
+
 it('design write bodies exclude assignment for designer and default cards', async t => {
   const { createServer } = await import('vite');
   const server = await createServer({
@@ -972,11 +1008,12 @@ it('design write bodies exclude assignment for designer and default cards', asyn
     await server.ssrLoadModule('/src/api/design-write.js');
   const load = name => JSON.parse(read('../backend/internal/platform/pocketbase/testdata/contracts/design-' + name + '.json'));
   const { create, refused } = load('create');
+  const assigned = { body: load('create-assigned'), saved: { name: 'Assigned at creation' } };
   const { manager, designer, forbidden, clear } = load('update');
   const keys = new Set();
   let expected;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    const post = expected === create || expected === refused;
+    const post = expected === create || expected === assigned || expected === refused;
     assert.equal(new URL(url).pathname, '/api/aerun/designs' + (post ? '' : '/card'));
     assert.equal(options.method, post ? 'POST' : 'PATCH');
     assert.deepEqual(JSON.parse(options.body), expected.body);
@@ -1000,6 +1037,10 @@ it('design write bodies exclude assignment for designer and default cards', asyn
   assert.ok(!Object.hasOwn(draft, 'assignedUserIds'));
   for (const [sample, send] of [
     [create, () => postDesign({ name: 'Ink', baseTheme: 'dark', showInList: false })],
+    [assigned, () => postDesign({
+      name: 'Assigned at creation', assignedUserIds: ['fixdesigner0001', 'userplayer00001'],
+      placeholder_guest_url: '/guest.png',
+    })],
     [refused, () => postDesign(refused.body)],
     [manager, () => patchDesign('card', { assignedUserIds: manager.body.assigned_user_ids })],
     [designer, () => patchDesign('card', draft)],
@@ -1010,5 +1051,5 @@ it('design write bodies exclude assignment for designer and default cards', asyn
     if (sample.status) await assert.rejects(send(), { status: sample.status });
     else assert.deepEqual(await send(), { id: 'card', ...sample.saved });
   }
-  assert.equal(keys.size, 6);
+  assert.equal(keys.size, 7);
 });

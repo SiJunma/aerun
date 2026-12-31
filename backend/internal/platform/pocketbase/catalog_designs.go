@@ -383,6 +383,59 @@ func isBuiltinTheme(value string) bool {
 	return value == "light" || value == "dark" || value == "neutral"
 }
 
+// Both commands read the raw key so an omitted PATCH leaves the current list
+// alone, while null and [] explicitly clear it. Even a clear is manager-only.
+func applyDesignAssignments(app core.App, acc AccessContext, rec *core.Record, body map[string]any) error {
+	raw, present := body["assigned_user_ids"]
+	if !present {
+		return nil
+	}
+	if !auth.Has(acc.Permissions, auth.PermManageDesigns) {
+		return router.NewForbiddenError("only manage_designs may change the designer assignment", nil)
+	}
+	list, ok := raw.([]any)
+	if raw != nil && !ok {
+		return validationError("assigned_user_ids must be a list of user ids")
+	}
+	ids := make([]string, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for _, item := range list {
+		id, ok := item.(string)
+		if !ok {
+			return validationError("assigned_user_ids must be a list of user ids")
+		}
+		id = strings.TrimSpace(id)
+		if id == "" && rec.IsNew() {
+			return validationError("assigned_user_ids must not contain blank ids")
+		}
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+
+	// A new card has no historical references. Check all recipients together
+	// in the create transaction, before the first save. Existing cards may
+	// retain missing-account chips until the manager removes them.
+	if rec.IsNew() && len(ids) > 0 {
+		users, err := app.FindRecordsByIds(usersCollectionName, ids)
+		if err != nil {
+			return internalError("failed to verify assigned_user_ids", err)
+		}
+		if len(users) != len(ids) {
+			return validationError("assigned_user_ids contains an unknown user")
+		}
+		for _, user := range users {
+			if isUserDeleted(user) || user.GetString("status") == string(auth.StatusBanned) {
+				return validationError("assigned_user_ids contains a deleted or banned user")
+			}
+		}
+	}
+	rec.Set("assigned_user_ids", ids)
+	return nil
+}
+
 func createDesignHandler(e *core.RequestEvent) error {
 	claim, err := claimFrom(e)
 	if err != nil {
@@ -430,6 +483,9 @@ func createDesignHandler(e *core.RequestEvent) error {
 		}
 
 		rec := core.NewRecord(col)
+		if err := applyDesignAssignments(txApp, AccessFrom(e), rec, rawMap); err != nil {
+			return 0, nil, err
+		}
 		rec.Set("name", form.Name)
 		rec.Set("description", form.Description)
 		rec.Set("css", form.CSS)
@@ -513,37 +569,8 @@ func updateDesignHandler(e *core.RequestEvent) error {
 		if gateErr := requireCanMutateCustomDesign(e, rec); gateErr != nil {
 			return 0, nil, gateErr
 		}
-		acc := AccessFrom(e)
-		canManage := auth.Has(acc.Permissions, auth.PermManageDesigns)
-		// The assignment itself is admin-only (S9): an assigned user's
-		// PATCH that carries assigned_user_ids — even on their own card —
-		// is refused outright rather than silently dropped, so the
-		// editor's intent can never be misread as saved.
-		if assignedRaw, ok := form["assigned_user_ids"]; ok {
-			if !canManage {
-				return 0, nil, router.NewForbiddenError("only manage_designs may change the designer assignment", nil)
-			}
-			if assignedRaw == nil {
-				rec.Set("assigned_user_ids", []string{})
-			} else if list, ok := assignedRaw.([]any); ok {
-				ids := make([]string, 0, len(list))
-				seen := map[string]bool{}
-				for _, item := range list {
-					s, ok := item.(string)
-					if !ok {
-						return 0, nil, validationError("assigned_user_ids must be a list of user ids")
-					}
-					s = strings.TrimSpace(s)
-					if s == "" || seen[s] {
-						continue
-					}
-					seen[s] = true
-					ids = append(ids, s)
-				}
-				rec.Set("assigned_user_ids", ids)
-			} else {
-				return 0, nil, validationError("assigned_user_ids must be a list of user ids")
-			}
+		if err := applyDesignAssignments(txApp, AccessFrom(e), rec, form); err != nil {
+			return 0, nil, err
 		}
 
 		if nameRaw, ok := form["name"]; ok {

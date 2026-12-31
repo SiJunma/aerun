@@ -74,9 +74,9 @@ export function toDesignPayload(data) {
   if (data.placeholderNoAvatarUrl !== undefined) payload.placeholder_no_avatar_url = data.placeholderNoAvatarUrl;
   else if (data.placeholder_no_avatar_url !== undefined) payload.placeholder_no_avatar_url = data.placeholder_no_avatar_url;
   if (data.placeholderGuestUrl !== undefined) payload.placeholder_guest_url = data.placeholderGuestUrl;
+  else if (data.placeholder_guest_url !== undefined) payload.placeholder_guest_url = data.placeholder_guest_url;
   if (data.assignedUserIds !== undefined) payload.assigned_user_ids = data.assignedUserIds;
   else if (data.assigned_user_ids !== undefined) payload.assigned_user_ids = data.assigned_user_ids;
-  else if (data.placeholder_guest_url !== undefined) payload.placeholder_guest_url = data.placeholder_guest_url;
   for (const field of OVERWRITE_FIELDS) {
     const snake = OVERWRITE_SNAKE[field];
     if (data[field] !== undefined) payload[snake] = Boolean(data[field]);
