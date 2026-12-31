@@ -434,13 +434,9 @@ img.achievements-badge__image {
   height: auto;
 }
 
-/* «За пост: <тема> #N» on the compact card (owner, 2026-12-30):
-   plain text — the card itself is the button, the modal carries
-   the actual link. Long topic titles wrap, never truncate. */
-.profile-award__source {
-  overflow-wrap: anywhere;
-}
-
+/* «За пост: <тема> #N» link in the award details modal (the
+   compact card does not name the post — owner, 2026-12-30).
+   Long topic titles wrap, never truncate. */
 .profile-award__source-link {
   overflow-wrap: anywhere;
 }
