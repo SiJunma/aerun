@@ -1,5 +1,11 @@
+// @ts-check
+import { rulePatch } from './rulePatch.js';
+
+/** @import { EditableRule, EditRuleDraft, NewRuleDraft, RuleValues, CreateRuleBody, UpdateRuleArgs } from '../../../contracts/economy-rules' */
+
 // The list response is a read-only baseline. Only controls the administrator
 // actually changed contribute to the PATCH. The server merges nested keys.
+/** @param {EditableRule} original @returns {EditRuleDraft} */
 export const ruleDraft = (original) => ({
   original,
   id: original.id,
@@ -12,7 +18,14 @@ export const ruleDraft = (original) => ({
   enabled: Boolean(original.enabled),
 });
 
+/** @overload @param {EditRuleDraft} form @returns {UpdateRuleArgs} */
+/** @overload @param {NewRuleDraft} form @returns {CreateRuleBody} */
+/**
+ * @param {NewRuleDraft | EditRuleDraft} form
+ * @returns {CreateRuleBody | UpdateRuleArgs}
+ */
 export function ruleRequest(form) {
+  /** @type {RuleValues} */
   const current = {
     title: { en: form.titleEn || '', ru: form.titleRu || '' },
     trigger: form.trigger || 'post_created',
@@ -21,20 +34,8 @@ export function ruleRequest(form) {
     cap_total_per_user: Number(form.cap) || 0,
     enabled: form.enabled !== false,
   };
-  if (!form.original) return { ...current, mode: 'all' };
+  if (!form.original) return /** @satisfies {CreateRuleBody} */ ({ ...current, mode: 'all' });
 
   const original = form.original;
-  const patch = { id: original.id, version: original.version };
-  for (const [key, value] of Object.entries(current)) {
-    if (typeof value === 'object') {
-      for (const [field, next] of Object.entries(value)) {
-        if (next !== (original[key]?.[field] ?? (key === 'title' ? '' : 0))) {
-          patch[key] = { ...patch[key], [field]: next };
-        }
-      }
-    } else if (value !== original[key]) {
-      patch[key] = value;
-    }
-  }
-  return patch;
+  return rulePatch(original, current);
 }

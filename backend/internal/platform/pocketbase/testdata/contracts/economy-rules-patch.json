@@ -1,0 +1,76 @@
+{
+  "patch": {
+    "setup": {
+      "title": { "en": "Old", "ru": "Title" },
+      "trigger": "post_created",
+      "conditions": {
+        "min_signs": 20,
+        "allowed_roles": [
+          "player"
+        ]
+      },
+      "rewards": {
+        "currency_fixed": 5,
+        "item_defs": [
+          "sample"
+        ]
+      },
+      "cap_total_per_user": 4,
+      "enabled": false,
+      "mode": "best"
+    },
+    "original": {
+      "id": "rule",
+      "created": "sample",
+      "version": 1,
+      "moderated": false,
+      "title": { "en": "Old", "ru": "Title" },
+      "trigger": "post_created",
+      "conditions": {
+        "min_signs": 20,
+        "allowed_roles": [
+          "player"
+        ]
+      },
+      "rewards": {
+        "currency_fixed": 5,
+        "item_defs": [
+          "sample"
+        ]
+      },
+      "cap_total_per_user": 4,
+      "enabled": false,
+      "mode": "best"
+    },
+    "body": {
+      "version": 1,
+      "title": { "en": "New" }
+    },
+    "saved": {
+      "id": "rule",
+      "created": "sample",
+      "version": 2,
+      "moderated": false,
+      "title": { "en": "New", "ru": "Title" },
+      "trigger": "post_created",
+      "conditions": {
+        "min_signs": 20,
+        "allowed_roles": [
+          "player"
+        ]
+      },
+      "rewards": {
+        "currency_fixed": 5,
+        "item_defs": [
+          "sample"
+        ]
+      },
+      "cap_total_per_user": 4,
+      "enabled": false,
+      "mode": "best"
+    }
+  },
+  "conflict": {
+    "status": 409
+  }
+}

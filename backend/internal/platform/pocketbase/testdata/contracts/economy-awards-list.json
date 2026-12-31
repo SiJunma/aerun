@@ -1,0 +1,40 @@
+{
+  "empty": {
+    "items": []
+  },
+  "denied": {
+    "status": 403
+  },
+  "saved": {
+    "items": [
+      {
+        "id": "award",
+        "created": "sample",
+        "title": { "en": "Winner" },
+        "description": {},
+        "short_text": { "en": "", "ru": "" },
+        "icon": "",
+        "image_url": "",
+        "color": "",
+        "rarity_tier": "",
+        "category_id": "",
+        "repeatable": false,
+        "secret": true,
+        "leveled": true,
+        "grant_mode": "both",
+        "enabled": false,
+        "sort_order": 0,
+        "levels": [
+          {
+            "level": 2,
+            "title": { "en": "Next", "ru": "" },
+            "description": { "en": "", "ru": "" },
+            "short_text": { "en": "", "ru": "" },
+            "icon": "",
+            "image_url": ""
+          }
+        ]
+      }
+    ]
+  }
+}

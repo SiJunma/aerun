@@ -1,24 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 
-test('buyGood keeps the same key across an uncertain response and resets on a final result', async () => {
-  const source = await readFile(new URL('../src/api/economy.js', import.meta.url), 'utf8');
-  const module = source.replace(
-    "import { sendApi, generateIdempotencyKey } from './pocketbase';",
-    `export const calls = [];
+test('buyGood keeps the same key across an uncertain response and resets on a final result', async t => {
+  const mock = `export const calls = [];
     let sequence = 0;
-    const generateIdempotencyKey = () => String(++sequence);
-    const sendApi = async (path, opts) => {
+    export const generateIdempotencyKey = () => String(++sequence);
+    export const sendApi = async (path, opts) => {
       calls.push([path, opts.headers['Idempotency-Key']]);
       if (calls.length === 1) throw { status: 0 };
       if (calls.length === 2) throw { status: 503 };
       if (calls.length === 4) throw { status: 409 };
       if (calls.length === 5) return null;
       return { order: { id: "order" } };
-    };`,
-  );
-  const { buyGood, calls } = await import('data:text/javascript;base64,' + Buffer.from(module).toString('base64'));
+    };`;
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === './pocketbase') return { shortCircuit: true, url: 'data:text/javascript;base64,' + Buffer.from(mock).toString('base64') };
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { buyGood } = await import('../src/api/economy.js');
+  const { calls } = await import('./pocketbase');
   const buy = () => buyGood({ buyerId: 'one', goodId: 'shield' });
   await assert.rejects(buy());
   await assert.rejects(buy());

@@ -1,0 +1,29 @@
+{
+  "empty": {
+    "items": []
+  },
+  "denied": {
+    "status": 403
+  },
+  "saved": {
+    "items": [
+      {
+        "id": "rule",
+        "created": "sample",
+        "version": 1,
+        "moderated": false,
+        "title": { "en": "Start", "ru": "" },
+        "trigger": "topic_created",
+        "conditions": {
+          "min_signs": 0
+        },
+        "rewards": {
+          "currency_fixed": 5
+        },
+        "cap_total_per_user": 0,
+        "enabled": false,
+        "mode": "all"
+      }
+    ]
+  }
+}

@@ -108,7 +108,7 @@
     "test:economy-inventory": "node scripts/check-economy-inventory.mjs",
     "test:economy-automation": "node scripts/check-economy-automation.mjs",
     "test:economy-awards": "node scripts/check-economy-awards.mjs",
-    "test:economy-admin-ui": "node scripts/check-economy-admin-ui.mjs",
+    "test:economy-admin-ui": "node scripts/check-economy-admin-ui.mjs && node --test scripts/test-economy-forms.mjs",
     "test:gamification-split": "node scripts/check-gamification-split.mjs",
     "test:achievements": "node scripts/check-achievements.mjs",
     "test:mass-mailing": "node scripts/check-mass-mailing.mjs",

@@ -1,0 +1,26 @@
+{
+  "create": {
+    "kinds": [
+      "profile_field",
+      "item",
+      "award",
+      "nickname_color",
+      "mask_slot",
+      "nickname_token",
+      "status_style"
+    ],
+    "body": {
+      "title": { "en": "Frame" },
+      "description": {},
+      "price": 10,
+      "stock": 2,
+      "unlimited_stock": false,
+      "per_user_limit": 0,
+      "kind": "profile_field",
+      "profile_field_key": "frame",
+      "profile_field_value": "blue",
+      "sellback_price": 0,
+      "enabled": false
+    }
+  }
+}

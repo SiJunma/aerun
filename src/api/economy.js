@@ -6,11 +6,7 @@
 // instead of minting or debiting twice.
 
 import { sendApi, generateIdempotencyKey } from './pocketbase';
-
-const withKey = (body) => ({
-  body,
-  headers: { 'Idempotency-Key': generateIdempotencyKey() },
-});
+import { withKey } from './economy-admin.js';
 
 // --- Wallet --------------------------------------------------------------
 
@@ -188,13 +184,7 @@ export const wearProfileField = ({ fieldKey, value }) =>
     ...withKey({ field_key: fieldKey, value }),
   });
 
-export const fetchAdminGoods = () => sendApi('/api/aerun/admin/shop/goods');
-
-export const createAdminGood = (form) =>
-  sendApi('/api/aerun/admin/shop/goods', { method: 'POST', ...withKey(form) });
-
-export const updateAdminGood = ({ id, ...form }) =>
-  sendApi(`/api/aerun/admin/shop/goods/${id}`, { method: 'PATCH', ...withKey(form) });
+export { fetchAdminGoods, createAdminGood, updateAdminGood } from './economy-admin.js';
 
 export const createShopCategory = (form) =>
   sendApi('/api/aerun/admin/shop/categories', { method: 'POST', ...withKey(form) });
@@ -251,13 +241,7 @@ export const createRarityTier = (form) =>
 
 // --- Automation rules (phase 5) --------------------------------------------
 
-export const fetchAdminRules = () => sendApi('/api/aerun/admin/economy/rules');
-
-export const createRule = (form) =>
-  sendApi('/api/aerun/admin/economy/rules', { method: 'POST', ...withKey(form) });
-
-export const updateRule = ({ id, ...form }) =>
-  sendApi(`/api/aerun/admin/economy/rules/${id}`, { method: 'PATCH', ...withKey(form) });
+export { fetchAdminRules, createRule, updateRule } from './economy-admin.js';
 
 export const fetchRetroPreview = (ruleId) =>
   sendApi(`/api/aerun/admin/economy/rules/${ruleId}/retro-preview`);
@@ -289,13 +273,7 @@ export const grantPostAward = ({ postId, awardDefId, reason, level = 0 }) =>
     ...withKey({ award_def_id: awardDefId, reason, level }),
   });
 
-export const fetchAdminAwardDefs = () => sendApi('/api/aerun/admin/economy/awards');
-
-export const createAwardDef = (form) =>
-  sendApi('/api/aerun/admin/economy/awards', { method: 'POST', ...withKey(form) });
-
-export const updateAwardDef = ({ id, ...form }) =>
-  sendApi(`/api/aerun/admin/economy/awards/${id}`, { method: 'PATCH', ...withKey(form) });
+export { fetchAdminAwardDefs, createAwardDef, updateAwardDef } from './economy-admin.js';
 
 export const deleteAwardDef = (id) =>
   sendApi(`/api/aerun/admin/economy/awards/${id}`, { method: 'DELETE', ...withKey({}) });

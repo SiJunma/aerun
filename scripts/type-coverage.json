@@ -23,7 +23,11 @@
     "src/pages/ProfilePage.jsx",
     "src/api/global-settings.js",
     "src/api/top-settings.js",
-    "src/api/gamification-settings.js"
+    "src/api/gamification-settings.js",
+    "src/api/economy-admin.js",
+    "src/components/admin/gamification/goodForm.js",
+    "src/components/admin/gamification/ruleForm.js",
+    "src/components/admin/gamification/awardForm.js"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
@@ -38,7 +42,11 @@
     "scripts/contracts/confirm-modal.contract.ts",
     "src/contracts/global-settings.ts", "scripts/contracts/global-settings.contract.ts",
     "src/contracts/top-settings.ts", "scripts/contracts/top-settings.contract.ts",
-    "src/contracts/gamification-settings.ts", "scripts/contracts/gamification-settings.contract.ts"],
+    "src/contracts/gamification-settings.ts", "scripts/contracts/gamification-settings.contract.ts",
+    "scripts/contracts/economy-assertions.ts",
+    "src/contracts/economy-goods.ts", "scripts/contracts/economy-goods.contract.ts",
+    "src/contracts/economy-rules.ts", "scripts/contracts/economy-rules.contract.ts",
+    "src/contracts/economy-awards.ts", "scripts/contracts/economy-awards.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -305,6 +313,166 @@
       "fn": "economySettingsPayload",
       "nodeTest": "scripts/test-global-settings.mjs",
       "fnTest": "settings form commands"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/admin/shop/goods",
+      "variants": [
+        "empty",
+        "denied",
+        "saved"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-goods.ts",
+      "typeTest": "scripts/contracts/economy-goods.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyGoodsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-goods-list.json",
+      "consumer": "src/components/admin/gamification/ShopSection.jsx",
+      "fn": "fetchAdminGoods",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy goods"
+    },
+    {
+      "method": "POST",
+      "path": "/api/aerun/admin/shop/goods",
+      "variants": [
+        "create"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-goods.ts",
+      "typeTest": "scripts/contracts/economy-goods.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyGoodsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-goods-create.json",
+      "consumer": "src/components/admin/gamification/ShopSection.jsx",
+      "fn": "createAdminGood",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy goods"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/shop/goods/{id}",
+      "variants": [
+        "patch"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-goods.ts",
+      "typeTest": "scripts/contracts/economy-goods.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyGoodsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-goods-patch.json",
+      "consumer": "src/api/economy.js",
+      "fn": "updateAdminGood",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy goods"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/admin/economy/rules",
+      "variants": [
+        "empty",
+        "denied",
+        "saved"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-rules.ts",
+      "typeTest": "scripts/contracts/economy-rules.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyRulesContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-rules-list.json",
+      "consumer": "src/components/admin/gamification/RulesSection.jsx",
+      "fn": "fetchAdminRules",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy rules"
+    },
+    {
+      "method": "POST",
+      "path": "/api/aerun/admin/economy/rules",
+      "variants": [
+        "create"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-rules.ts",
+      "typeTest": "scripts/contracts/economy-rules.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyRulesContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-rules-create.json",
+      "consumer": "src/components/admin/gamification/RulesSection.jsx",
+      "fn": "createRule",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy rules"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/economy/rules/{id}",
+      "variants": [
+        "patch",
+        "conflict"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-rules.ts",
+      "typeTest": "scripts/contracts/economy-rules.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyRulesContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-rules-patch.json",
+      "consumer": "src/components/admin/gamification/RulesSection.jsx",
+      "fn": "updateRule",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy rules"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/admin/economy/awards",
+      "variants": [
+        "empty",
+        "denied",
+        "saved"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-awards.ts",
+      "typeTest": "scripts/contracts/economy-awards.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyAwardsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-awards-list.json",
+      "consumer": "src/components/admin/gamification/RewardsSection.jsx",
+      "fn": "fetchAdminAwardDefs",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy awards"
+    },
+    {
+      "method": "POST",
+      "path": "/api/aerun/admin/economy/awards",
+      "variants": [
+        "create"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-awards.ts",
+      "typeTest": "scripts/contracts/economy-awards.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyAwardsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-awards-create.json",
+      "consumer": "src/components/admin/gamification/RewardsSection.jsx",
+      "fn": "createAwardDef",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy awards"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/economy/awards/{id}",
+      "variants": [
+        "patch"
+      ],
+      "adapter": "src/api/economy-admin.js",
+      "contract": "src/contracts/economy-awards.ts",
+      "typeTest": "scripts/contracts/economy-awards.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/economy_forms_contract_test.go",
+      "goTest": "TestEconomyAwardsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/economy-awards-patch.json",
+      "consumer": "src/components/admin/gamification/RewardsSection.jsx",
+      "fn": "updateAwardDef",
+      "nodeTest": "scripts/test-economy-forms.mjs",
+      "fnTest": "economy awards"
     }
   ],
   "exceptions": [

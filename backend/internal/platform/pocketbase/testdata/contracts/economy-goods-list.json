@@ -1,0 +1,30 @@
+{
+  "empty": {
+    "items": []
+  },
+  "denied": {
+    "status": 403
+  },
+  "saved": {
+    "items": [
+      {
+        "id": "good",
+        "title": { "en": "Frame" },
+        "description": {},
+        "price": 10,
+        "stock": 2,
+        "unlimited_stock": false,
+        "per_user_limit": 0,
+        "kind": "profile_field",
+        "profile_field_key": "frame",
+        "profile_field_value": "blue",
+        "sellback_price": 0,
+        "enabled": false,
+        "style_value": "",
+        "token_key": "",
+        "item_def_id": "",
+        "award_def_id": ""
+      }
+    ]
+  }
+}

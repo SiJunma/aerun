@@ -1,0 +1,17 @@
+{
+  "create": {
+    "body": {
+      "title": { "en": "Start", "ru": "" },
+      "trigger": "topic_created",
+      "conditions": {
+        "min_signs": 0
+      },
+      "rewards": {
+        "currency_fixed": 5
+      },
+      "cap_total_per_user": 0,
+      "enabled": false,
+      "mode": "all"
+    }
+  }
+}
