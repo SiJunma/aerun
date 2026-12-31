@@ -29,7 +29,6 @@ const AwardCard = ({
   icon = '',
   levelLabel = '',
   shortText = '',
-  sourceLabel = '',
   dateLabel = '',
   onClick = null,
   detailsLabel = '',
@@ -41,9 +40,6 @@ const AwardCard = ({
         <span className="profile-award__title">{title}</span>
         {shortText?.trim() && (
           <span className="ui-muted profile-award__desc">{shortText}</span>
-        )}
-        {sourceLabel?.trim() && (
-          <span className="ui-muted profile-award__source">{sourceLabel}</span>
         )}
         {(dateLabel || levelLabel) && (
           <span className="profile-award__meta">
