@@ -20,7 +20,10 @@
     "src/components/common/ForumModal.jsx",
     "src/components/profile/modals/ReputationVoteModal.jsx",
     "src/components/common/ConfirmModal.jsx",
-    "src/pages/ProfilePage.jsx"
+    "src/pages/ProfilePage.jsx",
+    "src/api/global-settings.js",
+    "src/api/top-settings.js",
+    "src/api/gamification-settings.js"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
@@ -32,7 +35,10 @@
     "scripts/contracts/role-multi-select.contract.ts",
     "scripts/contracts/tooltip.contract.ts",
     "scripts/contracts/forum-modal.contract.ts",
-    "scripts/contracts/confirm-modal.contract.ts"],
+    "scripts/contracts/confirm-modal.contract.ts",
+    "src/contracts/global-settings.ts", "scripts/contracts/global-settings.contract.ts",
+    "src/contracts/top-settings.ts", "scripts/contracts/top-settings.contract.ts",
+    "src/contracts/gamification-settings.ts", "scripts/contracts/gamification-settings.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -138,6 +144,131 @@
       "fn": "saveUserProfileFieldValues",
       "nodeTest": "scripts/test-profile-fields.mjs",
       "fnTest": "profile fields use the edit projection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/settings",
+      "variants": [
+        "guest"
+      ],
+      "adapter": "src/api/global-settings.js",
+      "contract": "src/contracts/global-settings.ts",
+      "typeTest": "scripts/contracts/global-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/global_settings_contract_test.go",
+      "goTest": "TestSettingsReadContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-read.json",
+      "consumer": "src/contexts/AuthProvider.jsx",
+      "fn": "getGlobalSettings",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "global settings preserve sparse PATCH"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/admin/settings/llms-txt",
+      "variants": [
+        "empty"
+      ],
+      "adapter": "src/api/global-settings.js",
+      "contract": "src/contracts/global-settings.ts",
+      "typeTest": "scripts/contracts/global-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/global_settings_contract_test.go",
+      "goTest": "TestSettingsReadContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-editor.json",
+      "consumer": "src/components/admin/SeoSettingsTab.jsx",
+      "fn": "fetchAdminLlmsTxt",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "global settings preserve sparse PATCH"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/settings",
+      "variants": [
+        "seed",
+        "allow",
+        "tops",
+        "economy",
+        "clear"
+      ],
+      "adapter": "src/api/global-settings.js",
+      "contract": "src/contracts/global-settings.ts",
+      "typeTest": "scripts/contracts/global-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/global_settings_contract_test.go",
+      "goTest": "TestGlobalSettingsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/global-settings.json",
+      "consumer": "src/components/admin/SeoSettingsTab.jsx",
+      "fn": "updateGlobalSettings",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "global settings preserve sparse PATCH"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/settings",
+      "variants": [
+        "order",
+        "disable"
+      ],
+      "adapter": "src/api/top-settings.js",
+      "contract": "src/contracts/top-settings.ts",
+      "typeTest": "scripts/contracts/top-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/settings_forms_contract_test.go",
+      "goTest": "TestSettingsFormsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-tops.json",
+      "consumer": "src/components/admin/TopPageSettings.jsx",
+      "fn": "saveTopPageSettings",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "settings form commands"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/settings",
+      "variants": [
+        "on",
+        "off"
+      ],
+      "adapter": "src/api/gamification-settings.js",
+      "contract": "src/contracts/gamification-settings.ts",
+      "typeTest": "scripts/contracts/gamification-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/settings_forms_contract_test.go",
+      "goTest": "TestSettingsFormsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-systems.json",
+      "consumer": "src/components/admin/gamification/shared.jsx",
+      "fn": "saveSystemToggle",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "settings form commands"
+    },
+    {
+      "method": "GET",
+      "path": "/api/aerun/admin/economy/settings",
+      "variants": [
+        "automation"
+      ],
+      "adapter": "src/api/gamification-settings.js",
+      "contract": "src/contracts/gamification-settings.ts",
+      "typeTest": "scripts/contracts/gamification-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/settings_forms_contract_test.go",
+      "goTest": "TestSettingsFormsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-currency.json",
+      "consumer": "src/components/admin/gamification/RulesSection.jsx",
+      "fn": "economySettingsFormFrom",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "settings form commands"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/economy/settings",
+      "variants": [
+        "automation"
+      ],
+      "adapter": "src/api/gamification-settings.js",
+      "contract": "src/contracts/gamification-settings.ts",
+      "typeTest": "scripts/contracts/gamification-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/settings_forms_contract_test.go",
+      "goTest": "TestSettingsFormsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-currency.json",
+      "consumer": "src/components/admin/gamification/RulesSection.jsx",
+      "fn": "economySettingsPayload",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "settings form commands"
     }
   ],
   "exceptions": [

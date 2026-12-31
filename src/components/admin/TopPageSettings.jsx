@@ -3,7 +3,7 @@ import { GripVertical, Trophy } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useToast } from '../../contexts/ToastProvider';
-import { updateGlobalSettings } from '../../api/admin';
+import { saveTopPageSettings } from '../../api/top-settings';
 import { TOP_CATALOG, topTitleKey } from '../../api/tops';
 import AdminTabHeader from './AdminTabHeader';
 
@@ -92,10 +92,7 @@ const TopPageSettings = () => {
   const save = async () => {
     setSaving(true);
     try {
-      await updateGlobalSettings(
-        { enableTopPage: enabled, topPageConfig: { order, disabled } },
-        user?.uid,
-      );
+      await saveTopPageSettings({ enabled, order, disabled }, user?.uid);
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       showToast(err?.message || t('admin.settings.error'), 'danger');

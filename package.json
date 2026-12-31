@@ -59,7 +59,7 @@
     "test:notifications-page": "node scripts/check-notifications-page.mjs",
     "test:messages-page": "node scripts/check-messages-page.mjs",
     "test:shared-surfaces": "node scripts/check-shared-surfaces.mjs",
-    "test:drafts-and-settings": "node scripts/check-drafts-and-settings.mjs",
+    "test:drafts-and-settings": "node scripts/check-drafts-and-settings.mjs && node scripts/test-global-settings.mjs",
     "test:identity-refresh": "node scripts/check-identity-refresh.mjs",
     "test:identity-placeholder": "node scripts/check-identity-placeholder.mjs",
     "test:user-profile-normalization": "node scripts/check-user-profile-normalization.mjs",

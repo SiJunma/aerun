@@ -1,0 +1,81 @@
+{
+  "automation": {
+    "before": {
+      "balance_visibility": "members",
+      "daily_transfer_limit": 0,
+      "enable_automation": true,
+      "enable_shop": true,
+      "enable_transfers": true,
+      "enabled": false,
+      "icon_color": "",
+      "icon_emoji": "",
+      "icon_image": "",
+      "icon_mode": "text",
+      "icon_position": "before",
+      "icon_text": "",
+      "icon_url": "",
+      "max_transfer_amount": 0,
+      "names": {
+        "en_one": "coin",
+        "en_other": "coins",
+        "ru_few": "монеты",
+        "ru_many": "монет",
+        "ru_one": "монета"
+      },
+      "show_in_members": false,
+      "show_in_navbar": false,
+      "show_in_posts": true,
+      "starting_balance": 0,
+      "symbol": ""
+    },
+    "body": {
+      "name_ru_one": "монета",
+      "name_ru_few": "монеты",
+      "name_ru_many": "монет",
+      "name_en_one": "coin",
+      "name_en_other": "coins",
+      "icon_mode": "text",
+      "icon_position": "before",
+      "icon_text": "",
+      "icon_image": "",
+      "show_in_posts": true,
+      "show_in_members": false,
+      "show_in_navbar": false,
+      "balance_visibility": "members",
+      "starting_balance": 0,
+      "max_transfer_amount": 0,
+      "daily_transfer_limit": 0,
+      "enable_transfers": true,
+      "enable_shop": true,
+      "enable_automation": false
+    },
+    "settings": {
+      "balance_visibility": "members",
+      "daily_transfer_limit": 0,
+      "enable_automation": false,
+      "enable_shop": true,
+      "enable_transfers": true,
+      "enabled": false,
+      "icon_color": "",
+      "icon_emoji": "",
+      "icon_image": "",
+      "icon_mode": "text",
+      "icon_position": "before",
+      "icon_text": "",
+      "icon_url": "",
+      "max_transfer_amount": 0,
+      "names": {
+        "en_one": "coin",
+        "en_other": "coins",
+        "ru_few": "монеты",
+        "ru_many": "монет",
+        "ru_one": "монета"
+      },
+      "show_in_members": false,
+      "show_in_navbar": false,
+      "show_in_posts": true,
+      "starting_balance": 0,
+      "symbol": ""
+    }
+  }
+}

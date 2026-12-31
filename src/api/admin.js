@@ -1,3 +1,4 @@
+import { createGlobalSettings } from './global-settings';
 import { sendApi } from './pocketbase';
 import { logAdminAction } from './audit';
 import { DEFAULT_ROLES } from '../constants/permissions';
@@ -69,63 +70,9 @@ export const DEFAULT_GLOBAL_SETTINGS = {
   metaOgImageUrl: '',
 };
 
-let _settingsCache = null;
-const _settingsSubscribers = new Set();
-
-export const fetchGlobalSettings = async () => {
-  try {
-    const res = await sendApi('/api/aerun/settings');
-    if (res?.settings) {
-      _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...res.settings };
-    }
-  } catch (err) {
-    console.warn('[fetchGlobalSettings err]', err);
-    if (!_settingsCache) {
-      _settingsCache = DEFAULT_GLOBAL_SETTINGS;
-    }
-  }
-  const snapshot = _settingsCache;
-  _settingsSubscribers.forEach(cb => {
-    try { cb(snapshot); } catch (e) { console.error(e); }
-  });
-  return snapshot;
-};
-
-export const getGlobalSettings = (callback) => {
-  _settingsSubscribers.add(callback);
-  if (_settingsCache) {
-    callback(_settingsCache);
-  } else {
-    fetchGlobalSettings();
-  }
-  return () => {
-    _settingsSubscribers.delete(callback);
-  };
-};
-
-// Stored /llms.txt content for the SEO tab (manage-forum only). Kept
-// out of the public settings snapshot: it can be large, and guests
-// read the file itself at /llms.txt.
-export const fetchAdminLlmsTxt = async () => sendApi('/api/aerun/admin/settings/llms-txt');
-
-export const updateGlobalSettings = async (settings, _performerId) => {
-  try {
-    const res = await sendApi('/api/aerun/admin/settings', {
-      method: 'PATCH',
-      body: settings
-    });
-    if (res?.settings) {
-      _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...res.settings };
-      _settingsSubscribers.forEach(cb => {
-        try { cb(_settingsCache); } catch (e) { console.error(e); }
-      });
-    }
-    return _settingsCache;
-  } catch (err) {
-    console.warn('[updateGlobalSettings err]', err);
-    throw err;
-  }
-};
+const settingsApi = createGlobalSettings(DEFAULT_GLOBAL_SETTINGS);
+export const { fetchGlobalSettings, getGlobalSettings, fetchAdminLlmsTxt, updateGlobalSettings } = settingsApi;
+const _settingsSubscribers = settingsApi.subscribers;
 
 // Force the current default design on everyone (brief §2/§3): enable
 // rewrites every member's saved theme to the default and bumps the force
@@ -169,9 +116,9 @@ export const uploadIdentityPlaceholder = async (kind, blob, filename = `${kind}.
   // Refresh the shared cache so every subscriber (including the forum chrome)
   // sees the new placeholder without a second round trip.
   if (res?.avatar_url) {
-    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: res.avatar_url };
+    settingsApi.cache = { ...DEFAULT_GLOBAL_SETTINGS, ...(settingsApi.cache || {}), [kind === 'guest' ? 'guestAvatar' : 'noAvatarAvatar']: res.avatar_url };
     _settingsSubscribers.forEach(cb => {
-      try { cb(_settingsCache); } catch (e) { console.error(e); }
+      try { cb(settingsApi.cache); } catch (e) { console.error(e); }
     });
   }
   return res?.avatar_url || '';
@@ -211,9 +158,9 @@ export const uploadSettingsFavicon = async (blob, filename = 'favicon.png') => {
     body: form
   });
   if (res?.favicon_url) {
-    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), faviconUrl: res.favicon_url };
+    settingsApi.cache = { ...DEFAULT_GLOBAL_SETTINGS, ...(settingsApi.cache || {}), faviconUrl: res.favicon_url };
     _settingsSubscribers.forEach(cb => {
-      try { cb(_settingsCache); } catch (e) { console.error(e); }
+      try { cb(settingsApi.cache); } catch (e) { console.error(e); }
     });
   }
   return res?.favicon_url || '';
@@ -231,9 +178,9 @@ export const uploadSettingsSpinner = async (blob, filename = 'spinner.png') => {
     body: form
   });
   if (res?.spinner_url) {
-    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), spinnerUrl: res.spinner_url };
+    settingsApi.cache = { ...DEFAULT_GLOBAL_SETTINGS, ...(settingsApi.cache || {}), spinnerUrl: res.spinner_url };
     _settingsSubscribers.forEach(cb => {
-      try { cb(_settingsCache); } catch (e) { console.error(e); }
+      try { cb(settingsApi.cache); } catch (e) { console.error(e); }
     });
   }
   return res?.spinner_url || '';
@@ -253,9 +200,9 @@ export const uploadSettingsNavbarLogo = async (blob, filename = 'logo.png') => {
     body: form
   });
   if (res?.navbar_logo_url) {
-    _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), navbarLogoUrl: res.navbar_logo_url };
+    settingsApi.cache = { ...DEFAULT_GLOBAL_SETTINGS, ...(settingsApi.cache || {}), navbarLogoUrl: res.navbar_logo_url };
     _settingsSubscribers.forEach(cb => {
-      try { cb(_settingsCache); } catch (e) { console.error(e); }
+      try { cb(settingsApi.cache); } catch (e) { console.error(e); }
     });
   }
   return res?.navbar_logo_url || '';
@@ -286,9 +233,9 @@ export const uploadPwaIcon = async (kind, blob, filename = `${kind}.png`) => {
       badge: 'pwaIconBadgeUrl',
     }[kind];
     if (key) {
-      _settingsCache = { ...DEFAULT_GLOBAL_SETTINGS, ...(_settingsCache || {}), [key]: res.icon_url };
+      settingsApi.cache = { ...DEFAULT_GLOBAL_SETTINGS, ...(settingsApi.cache || {}), [key]: res.icon_url };
       _settingsSubscribers.forEach(cb => {
-        try { cb(_settingsCache); } catch (e) { console.error(e); }
+        try { cb(settingsApi.cache); } catch (e) { console.error(e); }
       });
     }
   }

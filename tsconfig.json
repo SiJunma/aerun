@@ -42,7 +42,10 @@
     "src/components/common/ForumModal.jsx",
     "src/components/profile/modals/ReputationVoteModal.jsx",
     "src/components/common/ConfirmModal.jsx",
-    "src/pages/ProfilePage.jsx"
+    "src/pages/ProfilePage.jsx",
+    "src/api/global-settings.js",
+    "src/api/top-settings.js",
+    "src/api/gamification-settings.js"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

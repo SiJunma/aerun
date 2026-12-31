@@ -1,0 +1,27 @@
+{
+  "seed": {
+    "body": { "seoNoindex": true, "metaDescriptionRu": "Тест", "metaDescriptionEn": "Test", "metaOgImageUrl": "/cover.png", "llmsTxt": "# Demo", "enableTopPage": true, "enableEconomy": true },
+    "settings": { "seoNoindex": true, "metaDescriptionRu": "Тест", "metaDescriptionEn": "Test", "metaOgImageUrl": "/cover.png", "enableTopPage": true, "enableEconomy": true, "designForceEnabled": false, "designForceVersion": 0 },
+    "llms": { "content": "# Demo", "isDefault": false }
+  },
+  "allow": {
+    "body": { "seoNoindex": false },
+    "settings": { "seoNoindex": false, "metaDescriptionRu": "Тест", "metaDescriptionEn": "Test", "metaOgImageUrl": "/cover.png", "enableTopPage": true, "enableEconomy": true },
+    "llms": { "content": "# Demo", "isDefault": false }
+  },
+  "tops": {
+    "body": { "enableTopPage": false },
+    "settings": { "seoNoindex": false, "enableTopPage": false, "enableEconomy": true },
+    "llms": { "content": "# Demo", "isDefault": false }
+  },
+  "economy": {
+    "body": { "enableEconomy": false },
+    "settings": { "seoNoindex": false, "enableTopPage": false, "enableEconomy": false },
+    "llms": { "content": "# Demo", "isDefault": false }
+  },
+  "clear": {
+    "body": { "llmsTxt": "" },
+    "settings": { "seoNoindex": false, "metaDescriptionRu": "Тест", "metaDescriptionEn": "Test", "metaOgImageUrl": "/cover.png", "enableTopPage": false, "enableEconomy": false },
+    "llms": { "content": "", "isDefault": true }
+  }
+}

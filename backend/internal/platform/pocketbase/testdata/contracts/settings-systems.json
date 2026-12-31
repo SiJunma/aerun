@@ -1,0 +1,22 @@
+{
+  "on": {
+    "body": {
+      "enableEconomy": true
+    },
+    "settings": {
+      "enableEconomy": true,
+      "enableRewards": false,
+      "enableTopPage": false
+    }
+  },
+  "off": {
+    "body": {
+      "enableEconomy": false
+    },
+    "settings": {
+      "enableEconomy": false,
+      "enableRewards": false,
+      "enableTopPage": false
+    }
+  }
+}
