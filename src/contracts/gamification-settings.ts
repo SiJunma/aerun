@@ -16,6 +16,6 @@ type Fields = {
 }
 type Amounts<T> = { starting_balance: T, max_transfer_amount: T, daily_transfer_limit: T }
 export type CurrencyDraft = Fields & Amounts<string | number>
-// This writer submits all fields. The endpoint also accepts sparse updates.
+// Normalize input values before comparing the draft with the saved snapshot.
 export type CurrencyBody = Fields & Amounts<number>
 export type CurrencyDelta = Partial<CurrencyBody> & { names?: never, enabled?: never }

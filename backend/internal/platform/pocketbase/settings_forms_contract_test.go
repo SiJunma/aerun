@@ -18,10 +18,14 @@ func TestSettingsFormsContract(t *testing.T) {
 	const currency = "/api/aerun/admin/economy/settings"
 	cases := []struct{ file, variant, write, read, actor string }{
 		{"settings-tops", "order", global, "/api/aerun/settings", ""},
+		{"settings-top-edits", "reorder", global, "/api/aerun/settings", ""},
 		{"settings-tops", "disable", global, "/api/aerun/settings", ""},
+		{"settings-top-edits", "off", global, "/api/aerun/settings", ""},
 		{"settings-systems", "on", global, "/api/aerun/settings", ""},
 		{"settings-systems", "off", global, "/api/aerun/settings", ""},
 		{"settings-currency", "automation", currency, currency, "root"},
+		{"settings-currency-edits", "currency", currency, currency, "root"},
+		{"settings-currency-edits", "zero", currency, currency, "root"},
 	}
 	for _, c := range cases {
 		raw, err := os.ReadFile("testdata/contracts/" + c.file + ".json")

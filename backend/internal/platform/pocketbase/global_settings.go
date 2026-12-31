@@ -564,8 +564,17 @@ func updateGlobalSettingsHandler(cfg config.Config) func(e *core.RequestEvent) e
 				v := *body.EnableTopPage
 				set("enableTopPage", func() { record.Set("enable_top_page", v) })
 			}
-			if body.TopPageConfig != nil {
-				raw, _ := json.Marshal(*body.TopPageConfig)
+			if patch := body.TopPageConfig; patch != nil && (patch.Order != nil || patch.Disabled != nil) {
+				// Merge against the current row inside the transaction. An omitted
+				// list keeps its value, whereas [] explicitly resets that list.
+				current := normalizeTopPageConfig(record.GetString("top_page_config"))
+				if patch.Order != nil {
+					current.Order = patch.Order
+				}
+				if patch.Disabled != nil {
+					current.Disabled = patch.Disabled
+				}
+				raw, _ := json.Marshal(current)
 				v := normalizeTopPageConfig(string(raw))
 				set("topPageConfig", func() {
 					record.Set("top_page_config", map[string]any{"order": v.Order, "disabled": v.Disabled})

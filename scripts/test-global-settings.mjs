@@ -65,17 +65,46 @@ test('global settings preserve sparse PATCH bodies and settings form commands an
     check('admin/settings/llms-txt');
     assert.deepEqual(updates, []);
   }
-  const { saveTopPageSettings } = await server.ssrLoadModule('/src/api/top-settings.js');
+  const { seoSettingsPatch } = await server.ssrLoadModule('/src/api/global-settings.js');
+  const seo = samples.seed.settings;
+  const editor = {
+    noindex: true, metaRu: seo.metaDescriptionRu, metaEn: seo.metaDescriptionEn,
+    ogImage: seo.metaOgImageUrl, llmsTxt: samples.seed.llms.content, originalLlms: samples.seed.llms.content,
+  };
+  assert.deepEqual(seoSettingsPatch(seo, editor), {});
+  assert.deepEqual(seoSettingsPatch(seo, { ...editor, noindex: false }), samples.allow.body);
+  assert.deepEqual(seoSettingsPatch(seo, {
+    ...editor, noindex: false, originalLlms: null, llmsTxt: '',
+  }), samples.allow.body);
+  assert.deepEqual(seoSettingsPatch(seo, { ...editor, llmsTxt: '' }), samples.clear.body);
+  assert.deepEqual(seoSettingsPatch(seo, { ...editor, originalLlms: '' }), { llmsTxt: editor.llmsTxt });
+  assert.deepEqual(seoSettingsPatch(seo, { ...editor, metaEn: '' }), { metaDescriptionEn: '' });
+
+  const { saveTopPageSettings, topSettingsPatch } = await server.ssrLoadModule('/src/api/top-settings.js');
   const { TOP_CATALOG } = await server.ssrLoadModule('/src/api/tops.js');
   const ids = TOP_CATALOG.map(row => row.id);
-  for (const { body, settings } of Object.values(fixture('settings-tops'))) {
-    const { order, disabled } = body.topPageConfig;
+  const { order: first, disable } = fixture('settings-tops');
+  const { reorder, off } = fixture('settings-top-edits');
+  let previous = { enabled: initial.enableTopPage, ...initial.topPageConfig };
+  await saveTopPageSettings(topSettingsPatch(previous, previous));
+  assert.deepEqual(calls, []);
+  const hidden = ['week-all', 'staff'];
+  assert.deepEqual(topSettingsPatch(
+    { ...previous, disabled: hidden }, { ...previous, disabled: [...hidden].reverse() },
+  ), {});
+  for (const { body, settings } of [first, reorder, disable, off]) {
+    const { order, disabled } = settings.topPageConfig;
     assert.deepEqual([...order].sort(), [...ids].sort());
     assert.ok(disabled.every(id => ids.includes(id)));
     reply = { settings: { ...samples.clear.settings, ...settings } };
-    await saveTopPageSettings({ enabled: body.enableTopPage, order, disabled });
+    const next = { enabled: settings.enableTopPage, order, disabled };
+    assert.deepEqual(topSettingsPatch(previous, structuredClone(previous)), {});
+    await saveTopPageSettings(topSettingsPatch(previous, next));
+    previous = next;
     check('admin/settings', body);
-    assert.equal(updates.pop().enableTopPage, settings.enableTopPage);
+    const snapshot = updates.pop();
+    assert.equal(snapshot.enableTopPage, settings.enableTopPage);
+    assert.deepEqual(snapshot.topPageConfig, settings.topPageConfig);
   }
   const { saveSystemToggle, economySettingsFormFrom, economySettingsPayload } =
     await server.ssrLoadModule('/src/api/gamification-settings.js');
@@ -93,12 +122,25 @@ test('global settings preserve sparse PATCH bodies and settings form commands an
   check(path);
   assert.equal(draft.enable_automation, true);
   reply = { settings: sample.settings };
-  const patch = economySettingsPayload({ ...draft, starting_balance: '0', enable_automation: false });
+  const patch = economySettingsPayload(draft, { ...draft, starting_balance: '0', enable_automation: false });
   assert.deepEqual(await currency.updateEconomySettings(patch), reply);
   check(path, sample.body);
   const saved = economySettingsFormFrom((await currency.fetchEconomySettings()).settings);
   check(path);
   assert.deepEqual(saved, { ...draft, enable_automation: false });
+  assert.deepEqual(economySettingsPayload(saved, { ...saved, starting_balance: '0' }), {});
+  const edits = fixture('settings-currency-edits');
+  const changed = { ...saved, name_en_one: 'token', starting_balance: '12', enable_shop: false };
+  for (const [expected, before, after] of [
+    [edits.currency, saved, changed],
+    [edits.zero, changed, { ...changed, starting_balance: '0' }],
+  ]) {
+    reply = { settings: { ...sample.settings, ...expected.settings } };
+    assert.deepEqual(await currency.updateEconomySettings(economySettingsPayload(before, after)), reply);
+    check(path, expected.body);
+    assert.deepEqual(await currency.fetchEconomySettings(), reply);
+    check(path);
+  }
   assert.equal(economySettingsFormFrom({ icon_url: '/old.png' }).icon_mode, 'image');
   assert.equal(economySettingsFormFrom({ icon_emoji: 'X' }).icon_text, 'X');
   assert.equal(economySettingsFormFrom().enable_shop, true);

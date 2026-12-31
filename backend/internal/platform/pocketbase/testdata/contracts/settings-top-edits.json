@@ -1,0 +1,30 @@
+{
+  "reorder": {
+    "body": {
+      "topPageConfig": {
+        "order": ["prev-week-game","staff","prev-week-all","week-game","week-all","month-game","month-all","alltime-game","alltime-all","reputation","money-earned","money-balance","money-spent","rewards","achievements","visit-streak"]
+      }
+    },
+    "settings": {
+      "enableTopPage": true,
+      "topPageConfig": {
+        "order": ["prev-week-game","staff","prev-week-all","week-game","week-all","month-game","month-all","alltime-game","alltime-all","reputation","money-earned","money-balance","money-spent","rewards","achievements","visit-streak"],
+        "disabled": ["week-all"]
+      },
+      "enableEconomy": false
+    }
+  },
+  "off": {
+    "body": {
+      "enableTopPage": false
+    },
+    "settings": {
+      "enableTopPage": false,
+      "topPageConfig": {
+        "order": ["prev-week-game","staff","prev-week-all","week-game","week-all","month-game","month-all","alltime-game","alltime-all","reputation","money-earned","money-balance","money-spent","rewards","achievements","visit-streak"],
+        "disabled": []
+      },
+      "enableEconomy": false
+    }
+  }
+}

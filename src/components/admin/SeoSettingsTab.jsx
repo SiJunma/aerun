@@ -4,6 +4,7 @@ import { useI18n } from '../../contexts/I18nProvider';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useToast } from '../../contexts/ToastProvider';
 import { fetchAdminLlmsTxt, updateGlobalSettings } from '../../api/admin';
+import { seoSettingsPatch } from '../../api/global-settings';
 import AdminTabHeader from './AdminTabHeader';
 
 /**
@@ -17,45 +18,58 @@ const SeoSettingsTab = () => {
   const { t } = useI18n();
   const { settings, user } = useAuth();
   const { showToast } = useToast();
-  const [noindex, setNoindex] = useState(true);
-  const [metaRu, setMetaRu] = useState('');
-  const [metaEn, setMetaEn] = useState('');
-  const [ogImage, setOgImage] = useState('');
+  const [edits, setEdits] = useState({});
   const [llmsTxt, setLlmsTxt] = useState('');
-  const [llmsIsDefault, setLlmsIsDefault] = useState(false);
-  const [llmsLoaded, setLlmsLoaded] = useState(false);
+  const [originalLlms, setOriginalLlms] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [readingFile, setReadingFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
 
-  useEffect(() => {
-    setNoindex(settings?.seoNoindex ?? true);
-    setMetaRu(settings?.metaDescriptionRu || '');
-    setMetaEn(settings?.metaDescriptionEn || '');
-    setOgImage(settings?.metaOgImageUrl || '');
-  }, [settings?.seoNoindex, settings?.metaDescriptionRu, settings?.metaDescriptionEn, settings?.metaOgImageUrl]);
+  const initial = {
+    noindex: settings?.seoNoindex ?? true,
+    metaRu: settings?.metaDescriptionRu ?? '',
+    metaEn: settings?.metaDescriptionEn ?? '',
+    ogImage: settings?.metaOgImageUrl ?? '',
+  };
+  const change = (key, value) => {
+    const next = { ...edits, [key]: value };
+    if (value === initial[key]) delete next[key];
+    setEdits(next);
+  };
+  const draft = { ...initial, ...edits, llmsTxt, originalLlms };
+  const patch = seoSettingsPatch(settings ?? {}, draft);
+  const canSave = !saving && !readingFile && Object.keys(patch).length > 0;
+  const editorDisabled = originalLlms === null || saving || readingFile;
 
   useEffect(() => {
     let alive = true;
     fetchAdminLlmsTxt()
       .then((res) => {
         if (!alive) return;
-        setLlmsTxt(res?.content || '');
-        setLlmsIsDefault(Boolean(res?.isDefault));
-        setLlmsLoaded(true);
+        if (typeof res?.content !== 'string') {
+          setLoadFailed(true);
+          return;
+        }
+        setLlmsTxt(res.content);
+        setOriginalLlms(res.content);
       })
-      .catch(() => { if (alive) setLlmsLoaded(true); });
+      .catch(() => { if (alive) setLoadFailed(true); });
     return () => { alive = false; };
-  }, []);
+  }, [attempt]);
 
   const onUploadLlms = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || editorDisabled) return;
+    setReadingFile(true);
     try {
       setLlmsTxt(await file.text());
-      setLlmsIsDefault(false);
     } catch {
       showToast(t('admin.settings.seo_llms_upload_error'), 'danger');
+    } finally {
+      setReadingFile(false);
     }
   };
 
@@ -63,19 +77,16 @@ const SeoSettingsTab = () => {
     && (!/^#\s/m.test(llmsTxt) || !/\[[^\]]+\]\([^)]+\)/.test(llmsTxt));
 
   const save = async () => {
+    if (!canSave) return;
     setSaving(true);
     try {
-      const patch = {
-        seoNoindex: noindex,
-        metaDescriptionRu: metaRu,
-        metaDescriptionEn: metaEn,
-        metaOgImageUrl: ogImage,
-      };
-      // Only send llms.txt once it actually loaded — a failed load must
-      // not wipe the stored file with an empty textarea.
-      if (llmsLoaded) patch.llmsTxt = llmsTxt;
       await updateGlobalSettings(patch, user?.uid);
-      setLlmsIsDefault(llmsTxt.trim() === '');
+      setEdits({});
+      if (patch.llmsTxt !== undefined) {
+        const saved = patch.llmsTxt.trim();
+        setOriginalLlms(saved);
+        setLlmsTxt(saved);
+      }
       showToast(t('admin.settings.success'), 'success');
     } catch (err) {
       showToast(err?.message || t('admin.settings.error'), 'danger');
@@ -101,8 +112,9 @@ const SeoSettingsTab = () => {
                     type="checkbox"
                     id="seo-noindex-switch"
                     className="ui-switch__input"
-                    checked={noindex}
-                    onChange={(e) => setNoindex(e.target.checked)}
+                    disabled={saving}
+                    checked={draft.noindex}
+                    onChange={(e) => change('noindex', e.target.checked)}
                   />
                   {t('admin.settings.seo_noindex')}
                 </label>
@@ -117,8 +129,9 @@ const SeoSettingsTab = () => {
                   className="ui-form__textarea"
                   rows={2}
                   maxLength={512}
-                  value={metaRu}
-                  onChange={(e) => setMetaRu(e.target.value)}
+                  disabled={saving}
+                  value={draft.metaRu}
+                  onChange={(e) => change('metaRu', e.target.value)}
                 />
               </div>
               <div className="ui-form__group">
@@ -130,8 +143,9 @@ const SeoSettingsTab = () => {
                   className="ui-form__textarea"
                   rows={2}
                   maxLength={512}
-                  value={metaEn}
-                  onChange={(e) => setMetaEn(e.target.value)}
+                  disabled={saving}
+                  value={draft.metaEn}
+                  onChange={(e) => change('metaEn', e.target.value)}
                 />
               </div>
               <div className="ui-form__group">
@@ -142,8 +156,9 @@ const SeoSettingsTab = () => {
                   id="seo-meta-og-image"
                   type="text"
                   className="ui-form__control"
-                  value={ogImage}
-                  onChange={(e) => setOgImage(e.target.value)}
+                  disabled={saving}
+                  value={draft.ogImage}
+                  onChange={(e) => change('ogImage', e.target.value)}
                 />
                 <div className="ui-form__hint">{t('admin.settings.seo_meta_help')}</div>
               </div>
@@ -157,14 +172,28 @@ const SeoSettingsTab = () => {
                   rows={12}
                   maxLength={65536}
                   value={llmsTxt}
-                  onChange={(e) => { setLlmsTxt(e.target.value); setLlmsIsDefault(false); }}
+                  disabled={editorDisabled}
+                  onChange={(e) => setLlmsTxt(e.target.value)}
                   placeholder={t('admin.settings.seo_llms_placeholder')}
                 />
-                <div className="ui-form__hint">
-                  {llmsIsDefault
-                    ? t('admin.settings.seo_llms_default_hint')
-                    : t('admin.settings.seo_llms_help')}
-                </div>
+                {loadFailed ? (
+                  <div className="ui-notice ui-notice--warning" role="alert">
+                    {t('admin.settings.seo_llms_load_error')}{' '}
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--secondary"
+                      onClick={() => { setLoadFailed(false); setAttempt((n) => n + 1); }}
+                    >
+                      {t('admin.settings.seo_llms_retry')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="ui-form__hint">
+                    {originalLlms === null ? t('common.loading') : originalLlms === '' && !llmsTxt
+                      ? t('admin.settings.seo_llms_default_hint')
+                      : t('admin.settings.seo_llms_help')}
+                  </div>
+                )}
                 {llmsWarning && (
                   <div className="ui-notice ui-notice--warning">
                     {t('admin.settings.seo_llms_warning')}
@@ -174,6 +203,7 @@ const SeoSettingsTab = () => {
                   <button
                     type="button"
                     className="ui-btn ui-btn--secondary"
+                    disabled={editorDisabled}
                     onClick={() => fileRef.current?.click()}
                   >
                     {t('admin.settings.seo_llms_upload')}
@@ -184,6 +214,7 @@ const SeoSettingsTab = () => {
                     type="file"
                     accept=".txt,.md,text/plain"
                     hidden
+                    disabled={editorDisabled}
                     onChange={onUploadLlms}
                   />
                 </div>
@@ -194,7 +225,7 @@ const SeoSettingsTab = () => {
                 type="button"
                 className="ui-btn ui-btn--primary admin-btn--wide"
                 onClick={save}
-                disabled={saving}
+                disabled={!canSave}
               >
                 {saving ? t('admin.settings.saving') : t('admin.settings.save_btn')}
               </button>

@@ -46,6 +46,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
   const canViewLedger = canManage || canGrant;
   const economyToggle = useSystemToggle('enableEconomy');
 
+  const [initialForm, setInitialForm] = useState(null);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [bulkPreview, setBulkPreview] = useState(null);
@@ -81,7 +82,9 @@ const EconomySection = ({ subTab = 'currency' }) => {
   const loadSettings = useCallback(async () => {
     try {
       const res = await fetchEconomySettings();
-      setForm(economySettingsFormFrom(res?.settings || {}));
+      const initial = economySettingsFormFrom(res?.settings || {});
+      setInitialForm(initial);
+      setForm(initial);
     } catch (err) {
       showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
     }
@@ -135,13 +138,17 @@ const EconomySection = ({ subTab = 'currency' }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subTab, canManage]);
 
+  const patch = initialForm && form ? economySettingsPayload(initialForm, form) : {};
+  const canSave = !saving && !iconUploading && Object.keys(patch).length > 0;
   const saveSettings = async () => {
-    if (!form || saving) return;
+    if (!canSave) return;
     setSaving(true);
     try {
-      await updateEconomySettings(economySettingsPayload(form));
+      const res = await updateEconomySettings(patch);
+      const saved = economySettingsFormFrom(res.settings);
+      setInitialForm(saved);
+      setForm(saved);
       showToast(t('admin.economy_settings.toast_saved'), 'success');
-      loadSettings();
     } catch (err) {
       showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
     } finally {
@@ -265,7 +272,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
         <AdminTabHeader icon={Banknote} title={t('admin.economy.subtab_currency')} titleInfo={offInfo} description={t('admin.gamification.desc_currency')} />
         <div className="ui-card">
           <div className="ui-card__body ui-form">
-            <form className="ui-form" onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
+            <form className="ui-form" inert={saving} onSubmit={(e) => { e.preventDefault(); saveSettings(); }}>
               {/* Language spoilers, Russian first and open (owner, 2026-12-29). */}
               <details className="admin-lang-spoiler" open>
                 <summary className="admin-lang-spoiler__summary">{t('admin.categories.lang_ru')}</summary>
@@ -368,7 +375,7 @@ const EconomySection = ({ subTab = 'currency' }) => {
               {switchRow('eco-sub-transfers', 'admin.economy_settings.sub_transfers', null, form.enable_transfers, bool('enable_transfers'))}
               {switchRow('eco-sub-shop', 'admin.economy_settings.sub_shop', 'admin.gamification.shop_sub_toggle_help', form.enable_shop, bool('enable_shop'))}
               <div className="ui-actions">
-                <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
+                <button type="submit" className="ui-btn ui-btn--primary" disabled={!canSave}>
                   {saving ? t('admin.economy_settings.saving') : t('admin.economy_settings.save_btn')}
                 </button>
               </div>

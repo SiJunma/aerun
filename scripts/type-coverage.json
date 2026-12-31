@@ -269,6 +269,42 @@
       "fn": "economySettingsPayload",
       "nodeTest": "scripts/test-global-settings.mjs",
       "fnTest": "settings form commands"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/settings",
+      "variants": [
+        "reorder",
+        "off"
+      ],
+      "adapter": "src/api/top-settings.js",
+      "contract": "src/contracts/top-settings.ts",
+      "typeTest": "scripts/contracts/top-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/settings_forms_contract_test.go",
+      "goTest": "TestSettingsFormsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-top-edits.json",
+      "consumer": "src/components/admin/TopPageSettings.jsx",
+      "fn": "saveTopPageSettings",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "settings form commands"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/aerun/admin/economy/settings",
+      "variants": [
+        "currency",
+        "zero"
+      ],
+      "adapter": "src/api/gamification-settings.js",
+      "contract": "src/contracts/gamification-settings.ts",
+      "typeTest": "scripts/contracts/gamification-settings.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/settings_forms_contract_test.go",
+      "goTest": "TestSettingsFormsContract",
+      "fixture": "backend/internal/platform/pocketbase/testdata/contracts/settings-currency-edits.json",
+      "consumer": "src/components/admin/gamification/EconomySection.jsx",
+      "fn": "economySettingsPayload",
+      "nodeTest": "scripts/test-global-settings.mjs",
+      "fnTest": "settings form commands"
     }
   ],
   "exceptions": [

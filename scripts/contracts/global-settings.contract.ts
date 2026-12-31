@@ -4,7 +4,7 @@ import commands from '../../backend/internal/platform/pocketbase/testdata/contra
 import {
   DEFAULT_GLOBAL_SETTINGS, fetchGlobalSettings, getGlobalSettings, updateGlobalSettings, fetchAdminLlmsTxt,
 } from '../../src/api/admin.js'
-import { createGlobalSettings } from '../../src/api/global-settings.js'
+import { createGlobalSettings, seoSettingsPatch } from '../../src/api/global-settings.js'
 import type {
   GlobalSettings, SettingsDelta, SettingsSnapshot, SettingsListener, EditorResponse, SeoDraft, SeoDelta,
 } from '../../src/contracts/global-settings'
@@ -22,10 +22,7 @@ createGlobalSettings(DEFAULT_GLOBAL_SETTINGS)
 updateGlobalSettings(commands.allow.body)
 updateGlobalSettings(commands.seed.body)
 declare const draft: SeoDraft
-const seo: SeoDelta = {
-  seoNoindex: draft.noindex, metaDescriptionRu: draft.metaRu, metaDescriptionEn: draft.metaEn,
-  metaOgImageUrl: draft.ogImage, ...(draft.llmsLoaded ? { llmsTxt: draft.llmsTxt } : {}),
-}
+const seo: SeoDelta = seoSettingsPatch(DEFAULT_GLOBAL_SETTINGS, draft)
 updateGlobalSettings(seo)
 
 export type SettingsChecks = [

@@ -29,24 +29,6 @@
       "symbol": ""
     },
     "body": {
-      "name_ru_one": "монета",
-      "name_ru_few": "монеты",
-      "name_ru_many": "монет",
-      "name_en_one": "coin",
-      "name_en_other": "coins",
-      "icon_mode": "text",
-      "icon_position": "before",
-      "icon_text": "",
-      "icon_image": "",
-      "show_in_posts": true,
-      "show_in_members": false,
-      "show_in_navbar": false,
-      "balance_visibility": "members",
-      "starting_balance": 0,
-      "max_transfer_amount": 0,
-      "daily_transfer_limit": 0,
-      "enable_transfers": true,
-      "enable_shop": true,
       "enable_automation": false
     },
     "settings": {

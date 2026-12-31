@@ -18,16 +18,14 @@
   },
   "disable": {
     "body": {
-      "enableTopPage": false,
       "topPageConfig": {
-        "order": ["staff","prev-week-game","prev-week-all","week-game","week-all","month-game","month-all","alltime-game","alltime-all","reputation","money-earned","money-balance","money-spent","rewards","achievements","visit-streak"],
         "disabled": []
       }
     },
     "settings": {
-      "enableTopPage": false,
+      "enableTopPage": true,
       "topPageConfig": {
-        "order": ["staff","prev-week-game","prev-week-all","week-game","week-all","month-game","month-all","alltime-game","alltime-all","reputation","money-earned","money-balance","money-spent","rewards","achievements","visit-streak"],
+        "order": ["prev-week-game","staff","prev-week-all","week-game","week-all","month-game","month-all","alltime-game","alltime-all","reputation","money-earned","money-balance","money-spent","rewards","achievements","visit-streak"],
         "disabled": []
       },
       "enableEconomy": false

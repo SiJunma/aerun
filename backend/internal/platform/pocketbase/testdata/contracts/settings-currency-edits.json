@@ -1,0 +1,38 @@
+{
+  "currency": {
+    "body": {
+      "name_en_one": "token",
+      "starting_balance": 12,
+      "enable_shop": false
+    },
+    "settings": {
+      "names": {
+        "en_one": "token",
+        "en_other": "coins",
+        "ru_few": "монеты",
+        "ru_many": "монет",
+        "ru_one": "монета"
+      },
+      "starting_balance": 12,
+      "enable_shop": false,
+      "enable_automation": false
+    }
+  },
+  "zero": {
+    "body": {
+      "starting_balance": 0
+    },
+    "settings": {
+      "names": {
+        "en_one": "token",
+        "en_other": "coins",
+        "ru_few": "монеты",
+        "ru_many": "монет",
+        "ru_one": "монета"
+      },
+      "starting_balance": 0,
+      "enable_shop": false,
+      "enable_automation": false
+    }
+  }
+}

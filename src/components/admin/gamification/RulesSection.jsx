@@ -31,8 +31,7 @@ import {
  * pays the legs whose system is on (currency with the economy,
  * awards with rewards, items with the inventory) and skips the rest. The automation switch
  * lives here, in the section header; it is stored with the economy
- * settings and saved as the full payload with its one flag flipped,
- * so it never clobbers the currency form's values.
+ * settings. Its PATCH contains only enable_automation.
  */
 const RulesSection = () => {
   const { t, lang } = useI18n();
@@ -115,11 +114,11 @@ const RulesSection = () => {
     : settings?.economyCurrency?.enable_automation !== false;
 
   const toggleAutomation = async (next) => {
-    if (!settingsForm || automationBusy) return;
+    if (!settingsForm || automationBusy || next === automationEnabled) return;
     setAutomationBusy(true);
     try {
       const nextForm = { ...settingsForm, enable_automation: next };
-      await updateEconomySettings(economySettingsPayload(nextForm));
+      await updateEconomySettings(economySettingsPayload(settingsForm, nextForm));
       setSettingsForm(nextForm);
       showToast(t('admin.economy_settings.toast_saved'), 'success');
     } catch (err) {

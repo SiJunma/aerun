@@ -1,6 +1,25 @@
 // @ts-check
-/** @import { SettingsDefaults, SettingsSnapshot, SettingsListener, SettingsResponse, EditorResponse, SettingsDelta } from '../contracts/global-settings' */
+/** @import { SettingsDefaults, SettingsSnapshot, SettingsListener, SettingsResponse, EditorResponse, SettingsDelta, SeoDraft, SeoDelta } from '../contracts/global-settings' */
 import { sendApi } from './pocketbase';
+
+/**
+ * @param {SettingsSnapshot} settings
+ * @param {SeoDraft} draft
+ * @returns {SeoDelta}
+ */
+export function seoSettingsPatch(settings, draft) {
+  /** @type {SeoDelta} */
+  const patch = {};
+  if (draft.noindex !== (settings.seoNoindex ?? true)) patch.seoNoindex = draft.noindex;
+  if (draft.metaRu !== (settings.metaDescriptionRu ?? '')) patch.metaDescriptionRu = draft.metaRu;
+  if (draft.metaEn !== (settings.metaDescriptionEn ?? '')) patch.metaDescriptionEn = draft.metaEn;
+  if (draft.ogImage !== (settings.metaOgImageUrl ?? '')) patch.metaOgImageUrl = draft.ogImage;
+  // null means we have no trustworthy baseline. An empty string is a valid edit.
+  if (draft.originalLlms !== null && draft.llmsTxt !== draft.originalLlms) {
+    patch.llmsTxt = draft.llmsTxt;
+  }
+  return patch;
+}
 
 // The settings API and the five upload paths share one cache and subscriber set.
 /** @param {SettingsDefaults} DEFAULT_GLOBAL_SETTINGS */

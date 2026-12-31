@@ -1,15 +1,8 @@
 // @ts-check
 import { updateGlobalSettings } from './admin';
 
-/** @import { CurrencyInput, CurrencyDraft, CurrencyBody, SystemDraft, SystemDelta } from '../contracts/gamification-settings' */
+/** @import { CurrencyInput, CurrencyDraft, CurrencyBody, CurrencyDelta, SystemDraft, SystemDelta } from '../contracts/gamification-settings' */
 
-// The economy admin settings form, mapped once for both writers: the
-// Currency tab (the whole form) and the Rules section (the automation
-// switch, which saves the full payload with its one flag flipped, so a
-// save from either place preserves the other's values). Inventory and
-// awards/inventory are NOT here any more — they belong to the rewards
-// and inventory systems and their global toggles, not to economy
-// sub-switches.
 /**
  * @param {CurrencyInput} [s]
  * @returns {CurrencyDraft}
@@ -42,7 +35,7 @@ export const economySettingsFormFrom = (s = {}) => ({
  * @param {CurrencyDraft} form
  * @returns {CurrencyBody}
  */
-export const economySettingsPayload = (form) => ({
+const currencyValues = (form) => ({
   name_ru_one: form.name_ru_one,
   name_ru_few: form.name_ru_few,
   name_ru_many: form.name_ru_many,
@@ -63,6 +56,31 @@ export const economySettingsPayload = (form) => ({
   enable_shop: form.enable_shop,
   enable_automation: form.enable_automation,
 });
+
+/**
+ * @template {object} T
+ * @param {T} initial
+ * @param {T} values
+ * @returns {Partial<T>}
+ */
+function changedFields(initial, values) {
+  /** @type {Partial<T>} */
+  const patch = {};
+  for (const key in values) {
+    if (values[key] !== initial[key]) patch[key] = values[key];
+  }
+  return patch;
+}
+
+/**
+ * Compare the serialized values so entering "0" for an existing 0 is a no-op.
+ * @param {CurrencyDraft} initial
+ * @param {CurrencyDraft} form
+ * @returns {CurrencyDelta}
+ */
+export function economySettingsPayload(initial, form) {
+  return changedFields(currencyValues(initial), currencyValues(form));
+}
 
 /**
  * @param {SystemDraft['key']} key

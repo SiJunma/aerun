@@ -44,11 +44,14 @@ type ReadOnlyFields = {
 }
 export type GlobalSettings = Editable & ReadOnlyFields
 export type SettingsResponse = { settings: GlobalSettings, request_id: string }
-export type SettingsDelta = Partial<Editable> & { llmsTxt?: string } & { [K in keyof ReadOnlyFields]?: never }
+export type SettingsDelta = Partial<Omit<Editable, 'topPageConfig'>> & {
+  topPageConfig?: Partial<Editable['topPageConfig']>
+  llmsTxt?: string
+} & { [K in keyof ReadOnlyFields]?: never }
 export type EditorResponse = { content: string, isDefault: boolean, default: string, request_id: string }
 export type SeoDraft = {
   noindex: boolean, metaRu: string, metaEn: string, ogImage: string
-  llmsTxt: string, llmsLoaded: boolean, llmsIsDefault: boolean
+  llmsTxt: string, originalLlms: string | null
 }
 export type SeoDelta = Pick<SettingsDelta,
   'seoNoindex' | 'metaDescriptionRu' | 'metaDescriptionEn' | 'metaOgImageUrl' | 'llmsTxt'>
