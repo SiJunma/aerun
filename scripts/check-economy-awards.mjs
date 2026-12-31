@@ -62,6 +62,9 @@ must(rewardsSection.includes("grantMode === 'list'") &&
 must(adminPage.includes('AdminUsersFilterBar') &&
   adminPage.includes('adminUsersFilterParams(usersFilters)'),
   'the admin users tab must render the shared sort/filter bar');
+const filterBar = read('src/components/admin/AdminUsersFilterBar.jsx');
+must(filterBar.includes('useState(false)') && filterBar.includes('aria-expanded={expanded}'),
+  'the sort/filter bar must start collapsed behind its toggle (owner, 2026-12-31)');
 
 // Manual paths require a reason and notify.
 must(awards.includes('func postAwardGrantHandler'), 'post-menu award handler is missing');

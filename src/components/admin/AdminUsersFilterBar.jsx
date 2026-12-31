@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nProvider';
 import { CustomSelect } from '../common/CustomSelect';
 import { EMPTY_ADMIN_USERS_FILTERS } from './adminUsersFilters';
@@ -47,13 +48,37 @@ const NUMBER_FIELDS = [
 
 const AdminUsersFilterBar = ({ value, onChange, roles = [], idPrefix = 'admin-users-filter' }) => {
   const { t } = useI18n();
+  // Collapsed by default (owner, 2026-12-31): fourteen controls are
+  // a wall over the list; the toggle carries the active count so a
+  // narrowed list never looks like the whole forum.
+  const [expanded, setExpanded] = useState(false);
   const filters = { ...EMPTY_ADMIN_USERS_FILTERS, ...(value || {}) };
   const set = (key) => (next) => onChange({ ...filters, [key]: next });
-  const isFiltered = Object.entries(filters).some(
+  const activeCount = Object.entries(filters).filter(
     ([key, v]) => v !== EMPTY_ADMIN_USERS_FILTERS[key],
-  );
+  ).length;
+  const isFiltered = activeCount > 0;
 
   return (
+    <div className="admin-users-filter-wrap">
+      <button
+        type="button"
+        className="ui-btn ui-btn--secondary ui-btn--sm admin-users-filter__toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <SlidersHorizontal size={16} aria-hidden="true" />
+        {t('admin.users.filter_toggle')}
+        {isFiltered && (
+          <span className="ui-badge ui-badge--inline admin-users-filter__count">{activeCount}</span>
+        )}
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className={`admin-users-filter__chevron${expanded ? ' is-open' : ''}`}
+        />
+      </button>
+      {expanded && (
     <div className="admin-users-filter">
       <div className="ui-form__group admin-users-filter__field">
         <label className="ui-form__label" htmlFor={`${idPrefix}-sort`}>
@@ -159,6 +184,8 @@ const AdminUsersFilterBar = ({ value, onChange, roles = [], idPrefix = 'admin-us
             {t('admin.users.filter_reset')}
           </button>
         </div>
+      )}
+    </div>
       )}
     </div>
   );

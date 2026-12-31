@@ -1303,11 +1303,27 @@
 /* Shared sort/filter controls (admin users tab + award grant picker,
    owner 2026-12-31): a wrapping grid of labelled fields; the parent
    owns the spacing below via margin, fields carry none. */
+.admin-users-filter-wrap {
+  margin-bottom: 1rem;
+}
+
+.admin-users-filter__toggle {
+  gap: 0.5rem;
+}
+
+.admin-users-filter__chevron {
+  transition: transform 0.15s ease;
+}
+
+.admin-users-filter__chevron.is-open {
+  transform: rotate(180deg);
+}
+
 .admin-users-filter {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-top: 0.75rem;
 }
 
 .admin-users-filter__field {
