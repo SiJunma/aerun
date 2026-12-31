@@ -65,6 +65,10 @@ must(adminPage.includes('AdminUsersFilterBar') &&
 const filterBar = read('src/components/admin/AdminUsersFilterBar.jsx');
 must(filterBar.includes('useState(false)') && filterBar.includes('aria-expanded={expanded}'),
   'the sort/filter bar must start collapsed behind its toggle (owner, 2026-12-31)');
+must(rewardsSection.includes('perPage: 10') &&
+  rewardsSection.includes('economy-admin__holder-check-spacer') &&
+  !rewardsSection.includes('disabled={alreadyGranted}'),
+  'grant picker: ten a page with real pagination, no checkbox for existing holders');
 
 // Manual paths require a reason and notify.
 must(awards.includes('func postAwardGrantHandler'), 'post-menu award handler is missing');

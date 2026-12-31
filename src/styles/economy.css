@@ -702,6 +702,13 @@ img.achievements-badge__image {
   background-color: color-mix(in srgb, var(--secondary-color) 24%, var(--card-bg));
 }
 
+/* Holds the checkbox column for a member who already holds the
+   one-time award, so avatars stay in one line. */
+.economy-admin__holder-check-spacer {
+  flex: 0 0 auto;
+  width: 1.15rem;
+}
+
 .economy-admin__holder-main {
   display: flex;
   flex-direction: column;

@@ -213,6 +213,12 @@ const RewardsSection = () => {
       Promise.all([
         fetchAdminUsers({
           page: grantPage,
+          // Ten tall cards a page (owner, 2026-12-31): at the admin
+          // tab's 30 the picker was one endless column and the
+          // pagination never appeared on a small forum. Selection
+          // is a Set outside the page, so checks survive paging
+          // exactly like the users tab.
+          perPage: 10,
           search: grantSearch,
           filters: adminUsersFilterParams(grantFilters),
         }),
@@ -568,25 +574,37 @@ const RewardsSection = () => {
                           const alreadyGranted = oneTime && grantHolderIds.has(row.id);
                           return (
                             <li key={row.id} className="ui-card economy-admin__holder">
-                              <input
-                                id={`award-grant-member-${row.id}`}
-                                type="checkbox"
-                                className="ui-form__check"
-                                checked={grantSelected.has(row.id)}
-                                disabled={alreadyGranted}
-                                onChange={() => toggleGrantSelected(row.id)}
-                                aria-label={row.nickname || row.id}
-                              />
+                              {/* Already holding a one-time award: no
+                                  checkbox at all (owner, 2026-12-31),
+                                  just the alignment spacer. */}
+                              {alreadyGranted ? (
+                                <span className="economy-admin__holder-check-spacer" aria-hidden="true" />
+                              ) : (
+                                <input
+                                  id={`award-grant-member-${row.id}`}
+                                  type="checkbox"
+                                  className="ui-form__check"
+                                  checked={grantSelected.has(row.id)}
+                                  onChange={() => toggleGrantSelected(row.id)}
+                                  aria-label={row.nickname || row.id}
+                                />
+                              )}
                               {row.avatar_url ? (
                                 <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(row.avatar_url)} alt="" />
                               ) : (
                                 <span className="economy-admin__holder-avatar economy-admin__holder-avatar--empty" aria-hidden="true" />
                               )}
                               <div className="economy-admin__holder-main">
-                                <label className="economy-admin__holder-nick" htmlFor={`award-grant-member-${row.id}`}>
-                                  {row.nickname || row.id}
-                                  {alreadyGranted ? ` — ${t('economy.award_already_granted')}` : ''}
-                                </label>
+                                {alreadyGranted ? (
+                                  <span className="economy-admin__holder-nick">
+                                    {row.nickname || row.id}
+                                    {` — ${t('economy.award_already_granted')}`}
+                                  </span>
+                                ) : (
+                                  <label className="economy-admin__holder-nick" htmlFor={`award-grant-member-${row.id}`}>
+                                    {row.nickname || row.id}
+                                  </label>
+                                )}
                                 <span className="admin-users__meta-line">
                                   {t('admin.users.meta_line', {
                                     posts: row.post_count ?? 0,
