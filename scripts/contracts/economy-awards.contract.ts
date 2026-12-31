@@ -4,7 +4,7 @@ import revision from '../../backend/internal/platform/pocketbase/testdata/contra
 import type { Assert, Checked, Equal } from './economy-assertions'
 import { fetchAdminAwardDefs, createAwardDef, updateAwardDef } from '../../src/api/economy.js'
 import { awardBody, awardToggle } from '../../src/components/admin/gamification/awardForm.js'
-import type { AwardRead, AwardDraft, CreateAwardBody, UpdateAwardArgs } from '../../src/contracts/economy-awards'
+import type { AwardRead, AwardDraft, CreateAwardBody, UpdateAwardArgs, AwardToggleArgs } from '../../src/contracts/economy-awards'
 
 const body = awardBody({ mode: 'leveled', levels: [{ titleEn: 'Next' }] })
 const change = awardToggle(revision.patch.saved, false)
@@ -16,7 +16,9 @@ export type AwardsChecks = [
   Assert<Checked<[AwardRead, AwardDraft, typeof body, typeof change]>>,
   Assert<Equal<Parameters<typeof awardBody>, [AwardDraft]>>,
   Assert<Equal<typeof body, CreateAwardBody>>,
-  Assert<Equal<typeof change, UpdateAwardArgs>>,
+  Assert<Equal<typeof change, AwardToggleArgs>>,
+  Assert<typeof change extends UpdateAwardArgs ? true : false>,
+  Assert<{ id: string, enabled: boolean, title: { en: string } } extends AwardToggleArgs ? false : true>,
   Assert<Equal<Parameters<typeof createAwardDef>, [CreateAwardBody]>>,
   Assert<Equal<Parameters<typeof updateAwardDef>, [UpdateAwardArgs]>>,
   Assert<Equal<Awaited<typeof post>['award_def'], AwardRead>>,

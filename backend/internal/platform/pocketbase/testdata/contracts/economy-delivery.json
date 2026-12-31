@@ -1,0 +1,30 @@
+{
+  "item": {
+    "title": {
+      "en": "Shop"
+    },
+    "description": {},
+    "price": 1,
+    "stock": 2,
+    "unlimited_stock": false,
+    "per_user_limit": 0,
+    "kind": "item",
+    "item_def_id": "item-example",
+    "sellback_price": 0,
+    "enabled": true
+  },
+  "award": {
+    "title": {
+      "en": "Shop"
+    },
+    "description": {},
+    "price": 1,
+    "stock": 2,
+    "unlimited_stock": false,
+    "per_user_limit": 0,
+    "kind": "award",
+    "award_def_id": "award-example",
+    "sellback_price": 0,
+    "enabled": true
+  }
+}

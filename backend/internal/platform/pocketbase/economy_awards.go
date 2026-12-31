@@ -969,12 +969,8 @@ func bilingualStrings(raw map[string]any) map[string]string {
 	return out
 }
 
-func readAwardDefForm(e *core.RequestEvent) (awardDefForm, error) {
+func parseAwardDefForm(raw []byte) (awardDefForm, error) {
 	var f awardDefForm
-	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
-	if err != nil {
-		return f, err
-	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return f, validationError("invalid JSON body")
 	}
@@ -1008,7 +1004,11 @@ func createAwardDefHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	f, err := readAwardDefForm(e)
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
+	if err != nil {
+		return err
+	}
+	f, err := parseAwardDefForm(raw)
 	if err != nil {
 		return err
 	}
@@ -1040,9 +1040,27 @@ func updateAwardDefHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	f, err := readAwardDefForm(e)
+	raw, err := readBodyLimited(e, maxPostContentBodyBytes)
 	if err != nil {
 		return err
+	}
+	// Only the single-field toggle is sparse. Full editor submissions still
+	// pass the same title, grant mode and level validation as creation.
+	var patch map[string]json.RawMessage
+	if json.Unmarshal(raw, &patch) != nil {
+		return validationError("invalid JSON body")
+	}
+	var enabled *bool
+	var f awardDefForm
+	if len(patch) == 1 && patch["enabled"] != nil {
+		if json.Unmarshal(patch["enabled"], &enabled) != nil || enabled == nil {
+			return validationError("enabled must be a boolean")
+		}
+	} else {
+		f, err = parseAwardDefForm(raw)
+		if err != nil {
+			return err
+		}
 	}
 	id := e.Request.PathValue("id")
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
@@ -1050,7 +1068,11 @@ func updateAwardDefHandler(e *core.RequestEvent) error {
 		if err != nil || row == nil {
 			return 0, nil, notFoundError("award definition not found")
 		}
-		applyAwardDefForm(row, &f)
+		if enabled != nil {
+			row.Set("enabled", *enabled)
+		} else {
+			applyAwardDefForm(row, &f)
+		}
 		if err := txApp.Save(row); err != nil {
 			return 0, nil, internalError("failed to update award definition", err)
 		}

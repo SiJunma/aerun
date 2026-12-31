@@ -16,7 +16,9 @@ import (
 	"testing"
 
 	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/SiJunma/aerun/backend/internal/auth"
 )
@@ -1289,5 +1291,62 @@ func TestPremoderationPublicationOrderIsApprovalOrder(t *testing.T) {
 	}
 	if _, last := mustTopicProjection(t, app, topicID); last != idD {
 		t.Fatalf("last_post_id = %s, want %s (batch tail)", last, idD)
+	}
+}
+
+// A fixed predecessor ahead of the wall clock forces both decisions down
+// the batch clock path without sleeping or relying on request latency.
+func TestPremoderationEqualStamp(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	server := newTestServer(t, app)
+	defer server.Close()
+	catID := getGeneralCategoryID(t, app)
+	setCategoryApproval(t, app, catID, true)
+	enablePremoderation(t, app)
+	st, payload := doJSON(t, server.URL, http.MethodPost, "/api/aerun/topics", tokens["player"], "equal-topic", fmt.Sprintf(`{"category_id":%q,"title":"Same tick","content":"pending"}`, catID))
+	if st != http.StatusCreated {
+		t.Fatalf("create topic: %d %v", st, payload)
+	}
+	id := firstPostIDOf(t, payload)
+	previous, err := types.ParseDateTime("2099-01-01 00:00:00.000Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := nextModeratedAt(previous)
+	if stamp.String() <= previous.String() {
+		t.Errorf("batch stamps collide at storage precision: %v vs %v", previous, stamp)
+	}
+	err = app.RunInTransaction(func(tx core.App) error {
+		post, err := tx.FindRecordById(postsCollectionName, id)
+		if err != nil {
+			return err
+		}
+		post.Set("edited", stamp)
+		if err := tx.Save(post); err != nil {
+			return err
+		}
+		ok, err := approvePostTx(tx, post, fixModeratorID, previous)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("approval skipped")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := app.FindRecordById(postsCollectionName, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := post.GetDateTime("moderated_at"); got.String() != stamp.String() {
+		t.Fatalf("approval %v, expected %v", got, stamp)
+	}
+	if edited := post.GetDateTime("edited"); !edited.IsZero() {
+		t.Fatalf("queued edit survived same-tick approval: %v", edited)
 	}
 }

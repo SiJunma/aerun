@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createServer } from 'vite';
 import { ruleDraft, ruleRequest } from '../src/components/admin/gamification/ruleForm.js';
 import { awardBody, awardToggle } from '../src/components/admin/gamification/awardForm.js';
-import { goodBody } from '../src/components/admin/gamification/goodForm.js';
+import { goodBody, repairGoodLink } from '../src/components/admin/gamification/goodForm.js';
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const section = name => source('src/components/admin/gamification/' + name + 'Section.jsx');
@@ -55,6 +55,28 @@ async function exercise(t, name, path, field, methods, build) {
   await check(() => create(post), 'POST', fixture('create').create.body, { [field]: row, request_id: 'post' }, 201);
   await check(list, 'GET', undefined, { ...saved, request_id: 'list' }, 200);
   await check(() => update(edit), 'PATCH', patch.body, { [field]: patch.saved, request_id: 'edit' }, 200);
+  if (name === 'goods') {
+    assert.match(section('Shop'), /onChange=\{set\('definitionId'\)\}/);
+    assert.match(section('Shop'), /updateAdminGood\(repairGoodLink\(good, repair.definitionId\)\)/);
+    const examples = JSON.parse(source('backend/internal/platform/pocketbase/testdata/contracts/economy-delivery.json'));
+    for (const kind of ['item', 'award']) {
+      const definitionId = kind + '-example';
+      const body = goodBody({ kind, definitionId, titleEn: 'Shop', price: '1', stock: '2' });
+      await check(() => create(body), 'POST', examples[kind], { good: { ...examples[kind], id: kind } }, 201);
+      const patch = { [kind + '_def_id']: definitionId };
+      await check(() => update(repairGoodLink({ ...row, kind }, definitionId)), 'PATCH', patch, { good: row }, 200);
+    }
+    assert.deepEqual(goodBody({ definitionId: 'stale' }), goodBody({}));
+    assert.throws(() => goodBody({ kind: 'award', definitionId: ' ' }));
+    assert.throws(() => goodBody({ kind: 'item' }));
+  }
+  if (name === 'awards') {
+    const changed = { ...row, title: { en: 'Renamed' }, sort_order: 7 };
+    for (const enabled of [true, false]) {
+      await check(() => update(awardToggle(row, enabled)), 'PATCH', { enabled },
+        { award_def: { ...changed, enabled }, request_id: 'toggle' }, 200);
+    }
+  }
   if (conflict) await check(() => update(edit), 'PATCH', patch.body, {}, conflict.status);
 }
 
@@ -90,5 +112,5 @@ test('economy awards', t => exercise(t, 'awards', 'economy/awards', 'award_def',
     assert.deepEqual(awardBody({ ...base, repeatable: true, leveled: true }), body);
     assert.deepEqual(awardBody({ ...base, mode: 'repeatable' }).levels, []);
     assert.equal(awardBody({ ...base, mode: 'single' }).repeatable, false);
-    return [body, awardToggle(row, true)];
+    return [body, { id: row.id, ...awardBody({ ...base, mode: 'leveled', enabled: true }) }];
   }));

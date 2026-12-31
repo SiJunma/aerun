@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -330,10 +331,11 @@ func postPublishedAtOf(record *core.Record) types.DateTime {
 // and no two rows share a publication instant they picked apart.
 func nextModeratedAt(last types.DateTime) types.DateTime {
 	now := types.NowDateTime()
-	if now.After(last) {
+	// PocketBase persists milliseconds, even when the clock has finer precision.
+	if last.IsZero() || now.String() > last.String() {
 		return now
 	}
-	return last.Add(1)
+	return last.Add(time.Millisecond)
 }
 
 // sortCreatedOf is the recency key a topic sorts by in the lists (§3: «тема
@@ -672,18 +674,10 @@ func approvePostTx(txApp core.App, post *core.Record, moderatorID string, prevSt
 	post.Set("moderated_by", moderatorID)
 	post.Set("moderated_at", now)
 	post.Set("moderation_reason", "")
-	// A draft published back through the queue carries no rejection receipt
-	// into its published life (publishDraft clears it too — belt and braces
-	// if this row arrived here through an older binary).
-	post.Set("moderated_by", moderatorID)
-	// Approval is the publication moment: an edit made while the post was
-	// still waiting (by its author, or a moderator's fix-up in the queue)
-	// must not surface as "(edited <before it existed>)" in the published
-	// header. The stamp is cleared at this first publication; edits AFTER
-	// approval stamp it again through the ordinary edit path.
-	if editedAt := post.GetDateTime("edited"); !editedAt.IsZero() && editedAt.String() < now.String() {
-		post.Set("edited", types.DateTime{})
-	}
+	// Only pending rows reach this first publication. Every existing edit
+	// predates it, even when the two timestamps round to the same millisecond.
+	// The already-approved guard above preserves later edits on replay.
+	post.Set("edited", types.DateTime{})
 	if err := txApp.Save(post); err != nil {
 		return false, internalError("failed to approve post", err)
 	}

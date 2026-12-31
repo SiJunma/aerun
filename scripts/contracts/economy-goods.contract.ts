@@ -7,7 +7,7 @@ import { goodBody } from '../../src/components/admin/gamification/goodForm.js'
 import type { GoodDraft, GoodKind, GoodRead, CreateGoodBody, UpdateGoodArgs } from '../../src/contracts/economy-goods'
 
 type Saved = typeof list.saved.items[number]
-type Wire = Omit<CreateGoodBody, 'kind' | 'title' | 'description' | 'style_value' | 'token_key' | 'id'> & {
+type Wire = Omit<CreateGoodBody, 'item_def_id' | 'award_def_id' | 'kind' | 'title' | 'description' | 'style_value' | 'token_key' | 'id'> & {
   kind: string, title: { en: string }, description: {}
 }
 const body = goodBody({ kind: 'profile_field', price: '10' })
@@ -23,12 +23,16 @@ export type GoodsChecks = [
   Assert<Equal<Awaited<typeof edit>['good'], GoodRead>>,
   Assert<Equal<Awaited<ReturnType<typeof fetchAdminGoods>>['items'][number], GoodRead>>,
   Assert<Saved extends GoodRead ? true : false>,
-  Assert<Equal<keyof Saved, keyof GoodRead | 'description' | 'stock' | 'unlimited_stock' | 'per_user_limit'
+  Assert<Equal<keyof Saved, Exclude<keyof GoodRead, 'definition_unavailable'> | 'description' | 'stock' | 'unlimited_stock' | 'per_user_limit'
     | 'profile_field_key' | 'profile_field_value' | 'sellback_price' | 'style_value' | 'token_key'>>,
   Assert<typeof revision.patch.saved extends GoodRead ? true : false>,
   Assert<GoodRead extends CreateGoodBody ? false : true>,
   Assert<Equal<keyof typeof creation.create.body, keyof Wire>>,
   Assert<{ [K in keyof Wire]: NonNullable<Wire[K]> } extends typeof creation.create.body ? true : false>,
   Assert<typeof revision.patch.body extends Wire ? true : false>,
+  Assert<Equal<Extract<CreateGoodBody, { kind: 'item' }>['item_def_id'], string>>,
+  Assert<Equal<Extract<CreateGoodBody, { kind: 'award' }>['award_def_id'], string>>,
+  Assert<{ id: string, item_def_id: string } extends UpdateGoodArgs ? true : false>,
+  Assert<{ id: string, item_def_id: string, award_def_id: string } extends UpdateGoodArgs ? false : true>,
   Assert<Equal<GoodKind, 'profile_field' | 'item' | 'award' | 'nickname_color' | 'mask_slot' | 'nickname_token' | 'status_style'>>,
 ]

@@ -1,6 +1,6 @@
 // @ts-check
 
-/** @import { AwardRead, AwardDraft, CreateAwardBody, UpdateAwardArgs } from '../../../contracts/economy-awards' */
+/** @import { AwardRead, AwardDraft, CreateAwardBody, AwardToggleArgs } from '../../../contracts/economy-awards' */
 
 // Award mode is ONE choice (owner, 2026-12-29): ordinary one-time,
 // repeatable counter, or leveled rungs — never a combination. Legacy
@@ -44,22 +44,5 @@ export const awardBody = (awardForm) => ({
     : [],
 });
 
-/** @param {AwardRead} d @param {boolean} next @returns {UpdateAwardArgs} */
-export const awardToggle = (d, next) => ({
-  id: d.id,
-  title: d.title || {},
-  description: d.description || {},
-  short_text: d.short_text || {},
-  icon: d.icon || '',
-  image_url: d.image_url || '',
-  color: d.color || '',
-  rarity_tier: d.rarity_tier || '',
-  category_id: d.category_id || '',
-  repeatable: Boolean(d.repeatable && !d.leveled),
-  secret: Boolean(d.secret),
-  leveled: Boolean(d.leveled),
-  grant_mode: d.grant_mode || 'both',
-  enabled: next,
-  sort_order: d.sort_order ?? 0,
-  levels: d.levels || [],
-});
+/** @param {Pick<AwardRead, 'id'>} d @param {boolean} next @returns {AwardToggleArgs} */
+export const awardToggle = (d, next) => ({ id: d.id, enabled: next });

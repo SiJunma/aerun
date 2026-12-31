@@ -294,14 +294,13 @@ const RewardsSection = () => {
     }
   };
 
-  // The enabled switch ON the card saves immediately with the full
-  // definition payload preserved — only `enabled` flips.
+  // Apply the server snapshot so the card also picks up concurrent edits.
   const toggleAwardEnabled = async (d, next) => {
     if (awardToggleBusy) return;
     setAwardToggleBusy(d.id);
     try {
-      await updateAwardDef(awardToggle(d, next));
-      setAwardDefs((prev) => prev.map((row) => (row.id === d.id ? { ...row, enabled: next } : row)));
+      const { award_def: saved } = await updateAwardDef(awardToggle(d, next));
+      setAwardDefs((prev) => prev.map((row) => (row.id === d.id ? saved : row)));
     } catch (err) {
       showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
     } finally {

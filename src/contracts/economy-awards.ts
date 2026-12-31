@@ -29,6 +29,8 @@ export type CreateAwardBody = Fields & {
   id?: never, created?: never
   title: DraftText, description: DraftText, short_text: DraftText
 }
-// The toggle sends a full replacement just like the edit form.
-export type UpdateAwardBody = CreateAwardBody
-export type UpdateAwardArgs = Omit<UpdateAwardBody, 'id'> & { id: string }
+// Full form edits and activity-only PATCH are separate commands.
+type Activity = { enabled: boolean } & { [K in Exclude<keyof CreateAwardBody, 'enabled' | 'id'>]?: never }
+export type AwardToggleArgs = Activity & { id: string }
+export type UpdateAwardBody = CreateAwardBody | (Activity & { id?: never })
+export type UpdateAwardArgs = (Omit<CreateAwardBody, 'id'> & { id: string }) | AwardToggleArgs

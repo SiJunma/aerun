@@ -477,11 +477,15 @@ func listShopGoodsHandler(e *core.RequestEvent) error {
 	if e.Auth != nil {
 		viewerRole = e.Auth.GetString("role")
 	}
+	unavailable, err := unavailableGoodDefinitions(e.App, rows)
+	if err != nil {
+		return err
+	}
 	isStaff := isEconomyAdmin(AccessFrom(e))
 	now := time.Now()
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		if goodSystemOff(settings, row) != nil {
+		if unavailable[row.Id] || goodSystemOff(settings, row) != nil {
 			continue
 		}
 		if !isStaff && !goodVisibleToRole(row, viewerRole) {
@@ -988,6 +992,63 @@ type shopGoodForm struct {
 	RestockAmount        int            `json:"restock_amount"`
 }
 
+// Resolve each catalog once per list. Missing or disabled definitions stay
+// visible to staff for repair, never to buyers. Query failures are errors,
+// not permission to replace an existing reference.
+func unavailableGoodDefinitions(app core.App, rows []*core.Record) (map[string]bool, error) {
+	unavailable := make(map[string]bool)
+	for _, source := range []struct{ kind, collection string }{
+		{economyGoodItem, economyItemDefsCollection},
+		{economyGoodAward, economyAwardDefsCollection},
+	} {
+		var ids []string
+		byDef := make(map[string][]string)
+		for _, row := range rows {
+			if row.GetString("kind") != source.kind {
+				continue
+			}
+			id := row.GetString(source.kind + "_def_id")
+			if id == "" {
+				unavailable[row.Id] = true
+				continue
+			}
+			if _, ok := byDef[id]; !ok {
+				ids = append(ids, id)
+			}
+			byDef[id] = append(byDef[id], row.Id)
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		defs, err := app.FindRecordsByIds(source.collection, ids)
+		if err != nil {
+			return nil, internalError("failed to load shop definitions", err)
+		}
+		for _, def := range defs {
+			if def.GetBool("enabled") {
+				delete(byDef, def.Id)
+			}
+		}
+		for _, goods := range byDef {
+			for _, id := range goods {
+				unavailable[id] = true
+			}
+		}
+	}
+	return unavailable, nil
+}
+
+func validateGoodDefinition(app core.App, row *core.Record) error {
+	unavailable, err := unavailableGoodDefinitions(app, []*core.Record{row})
+	if err != nil {
+		return err
+	}
+	if unavailable[row.Id] {
+		return validationError(row.GetString("kind") + "_def_id must reference an existing enabled definition")
+	}
+	return nil
+}
+
 func applyGoodForm(row *core.Record, f *shopGoodForm) {
 	row.Set("category_id", strings.TrimSpace(f.CategoryID))
 	row.Set("title", f.Title)
@@ -1041,6 +1102,9 @@ func createGoodHandler(e *core.RequestEvent) error {
 		}
 		row := core.NewRecord(col)
 		applyGoodForm(row, &f)
+		if err := validateGoodDefinition(txApp, row); err != nil {
+			return 0, nil, err
+		}
 		if err := txApp.Save(row); err != nil {
 			return 0, nil, internalError("failed to create good", err)
 		}
@@ -1071,12 +1135,45 @@ func updateGoodHandler(e *core.RequestEvent) error {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return validationError("invalid JSON body")
 	}
+	// A repair changes only the missing reference. Never rebuild a legacy
+	// good from the reduced admin list projection (it omits role and visibility filters).
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &patch); err != nil {
+		return validationError("invalid JSON body")
+	}
+	repair := len(patch) == 1 && (patch["item_def_id"] != nil || patch["award_def_id"] != nil)
+	if !repair && strings.TrimSpace(f.Kind) == "" {
+		return validationError("good kind is required")
+	}
 	outcome, err := runCommand(e.App, claim, func(txApp core.App) (int, any, error) {
 		row, err := txApp.FindRecordById(economyGoodsCollection, id)
 		if err != nil || row == nil {
 			return 0, nil, notFoundError("good not found")
 		}
-		applyGoodForm(row, &f)
+		if repair {
+			kind := row.GetString("kind")
+			field := kind + "_def_id"
+			if (kind != economyGoodItem && kind != economyGoodAward) || patch[field] == nil {
+				return 0, nil, validationError("definition does not match good kind")
+			}
+			unavailable, err := unavailableGoodDefinitions(txApp, []*core.Record{row})
+			if err != nil {
+				return 0, nil, err
+			}
+			if !unavailable[row.Id] {
+				return 0, nil, conflictError("good already has an active definition, reload before editing")
+			}
+			if kind == economyGoodItem {
+				row.Set(field, strings.TrimSpace(f.ItemDefID))
+			} else {
+				row.Set(field, strings.TrimSpace(f.AwardDefID))
+			}
+		} else {
+			applyGoodForm(row, &f)
+		}
+		if err := validateGoodDefinition(txApp, row); err != nil {
+			return 0, nil, err
+		}
 		if err := txApp.Save(row); err != nil {
 			return 0, nil, internalError("failed to update good", err)
 		}
@@ -1097,9 +1194,16 @@ func listAdminGoodsHandler(e *core.RequestEvent) error {
 		All(&rows); err != nil {
 		return internalError("failed to list goods", err)
 	}
+	unavailable, err := unavailableGoodDefinitions(e.App, rows)
+	if err != nil {
+		return err
+	}
 	items := make([]map[string]any, len(rows))
 	for i, row := range rows {
 		items[i] = goodsPayload(row)
+		if unavailable[row.Id] {
+			items[i]["definition_unavailable"] = true
+		}
 	}
 	return e.JSON(http.StatusOK, map[string]any{"items": items, "request_id": requestIDFrom(e)})
 }
