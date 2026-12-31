@@ -291,6 +291,15 @@ const normalizeUserProfile = new Function(
   );
 }
 
+// ── Темы tab is title, section, timestamp — no content ────────────────────
+{
+  assert.match(
+    page,
+    /kind !== 'topics' && \(\s*<div className="profile-post-item__excerpt/,
+    'the topics tab must not render the opening-post excerpt — title, section and timestamp only'
+  );
+}
+
 console.log('OK  user profile: role, counters, bio and totals all normalise');
 {
   const p = normalizeUserProfile({ id: 'u3' });

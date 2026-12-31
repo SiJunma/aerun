@@ -172,6 +172,15 @@ func TestUserPosts_TopicsFilter(t *testing.T) {
 	seen := map[string]bool{}
 	for _, item := range body.Items {
 		seen[item["topic_id"].(string)] = true
+		// The Темы card is title, section, timestamp (owner,
+		// 2026-12-31): the section rides on the topic, so the
+		// payload must carry its category_id — a post row has none.
+		if item["category_id"] != catID {
+			t.Fatalf("topics filter item category_id = %v, want %s", item["category_id"], catID)
+		}
+		if item["topic_title"] == "" || item["topic_title"] == nil {
+			t.Fatalf("topics filter item missing topic_title: %v", item)
+		}
 	}
 	if !seen[topicAID] || !seen[topicBID] {
 		t.Fatalf("topics filter topics = %v, want both %s and %s", seen, topicAID, topicBID)

@@ -529,6 +529,8 @@ func memberListOrder(sortRaw, orderRaw string) []string {
 		column = "role"
 	case "post_count":
 		column = "posts_count"
+	case "topics_count":
+		column = "topics_count"
 	case "reputation":
 		column = "reputation"
 	case "created_at":

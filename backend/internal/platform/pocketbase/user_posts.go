@@ -69,6 +69,20 @@ func loadTopicTitles(app core.App, topicIDs []string) map[string]string {
 // right to see the topics; an empty non-nil list matches nothing.
 func loadReadableTopicTitles(app core.App, topicIDs []string, allowedCategoryIDs []string) map[string]string {
 	out := make(map[string]string, len(topicIDs))
+	for id, rec := range loadReadableTopics(app, topicIDs, allowedCategoryIDs) {
+		out[id] = rec.GetString("title")
+	}
+	return out
+}
+
+// loadReadableTopics is the one-query topic lookup behind the title
+// map, restricted to the given categories the same way. The profile
+// post list reads the category off the same rows: a post carries no
+// category_id of its own, so without this the card's section badge
+// could never render (owner, 2026-12-31: the Темы tab is title,
+// section, timestamp).
+func loadReadableTopics(app core.App, topicIDs []string, allowedCategoryIDs []string) map[string]*core.Record {
+	out := make(map[string]*core.Record, len(topicIDs))
 
 	ids := make([]string, 0, len(topicIDs))
 	seen := make(map[string]bool, len(topicIDs))
@@ -109,7 +123,7 @@ func loadReadableTopicTitles(app core.App, topicIDs []string, allowedCategoryIDs
 	}
 
 	for _, rec := range records {
-		out[rec.Id] = rec.GetString("title")
+		out[rec.Id] = rec
 	}
 	return out
 }
@@ -384,10 +398,17 @@ func listUserPostsHandler(e *core.RequestEvent) error {
 	// lookup is scoped to the categories the caller may view, holding the same
 	// line as the post query above: a private topic's title must not reach a
 	// reader the post itself was withheld from.
-	titles := loadReadableTopicTitles(e.App, collectPostTopicIDs(items), allowedCategoryIDs)
+	topics := loadReadableTopics(e.App, collectPostTopicIDs(items), allowedCategoryIDs)
 	for _, item := range items {
-		if title, ok := titles[item["topic_id"].(string)]; ok && title != "" {
-			item["topic_title"] = title
+		if topic, ok := topics[item["topic_id"].(string)]; ok {
+			if title := topic.GetString("title"); title != "" {
+				item["topic_title"] = title
+			}
+			// The section the card names under the title. A post row
+			// has no category of its own — it lives on the topic.
+			if categoryID := topic.GetString("category_id"); categoryID != "" {
+				item["category_id"] = categoryID
+			}
 		}
 	}
 

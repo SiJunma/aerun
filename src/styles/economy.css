@@ -606,17 +606,19 @@ img.achievements-badge__image {
   overflow-y: auto;
 }
 
+/* Each holder is its own card instance (owner, 2026-12-31): the
+   ui-card base carries border/background, this delta only lays the
+   row out. The list gap comes from ui-stack--cards. */
 .profile-award-details__holder {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
 }
 
 /* The profile owner's own row (owner, 2026-12-30): accent tint +
    inset ring, so it catches the eye without shifting the row. */
-.profile-award-details__holder--owner {
+.ui-card.profile-award-details__holder--owner {
   background-color: color-mix(in srgb, var(--content-link-color) 14%, var(--card-bg));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--content-link-color) 45%, var(--card-bg));
 }
@@ -677,18 +679,27 @@ img.achievements-badge__image {
   padding: 0;
 }
 
+/* Each holder is its own card instance (owner, 2026-12-31): the
+   ui-card base carries border/background, this delta only lays the
+   row out. The list gap comes from ui-stack--cards. */
 .economy-admin__holder {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
+  padding: 0.75rem 1rem;
 }
 
 .economy-admin__holder-avatar {
+  display: block;
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
   object-fit: cover;
   flex: none;
+}
+
+.economy-admin__holder-avatar--empty {
+  background-color: color-mix(in srgb, var(--secondary-color) 24%, var(--card-bg));
 }
 
 .economy-admin__holder-main {

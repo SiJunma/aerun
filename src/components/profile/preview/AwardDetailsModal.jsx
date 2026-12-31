@@ -81,7 +81,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
     return (
     <li
       key={holder.user_id}
-      className={`profile-award-details__holder${isOwner ? ' profile-award-details__holder--owner' : ''}`}
+      className={`ui-card profile-award-details__holder${isOwner ? ' profile-award-details__holder--owner' : ''}`}
     >
       <Link
         to={`/profile/${holder.user_id}`}
@@ -181,7 +181,7 @@ const AwardDetailsModal = ({ award, onClose }) => {
                   <AwardLevelGroups groups={levelGroups} renderItem={renderHolder} />
                 </div>
               ) : (
-                <ul className="ui-stack ui-stack--xs profile-award-details__holders">
+                <ul className="ui-stack ui-stack--cards profile-award-details__holders">
                   {allHolders.map(renderHolder)}
                 </ul>
               )}

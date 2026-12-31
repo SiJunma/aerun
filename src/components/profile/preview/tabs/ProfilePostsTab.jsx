@@ -15,6 +15,9 @@ import { CustomSelect } from '../../../../components/common/CustomSelect';
 /**
  * ProfilePostsTab — paginated list of posts authored by the viewed profile,
  * filterable by account, specific character mask, or game topics.
+ * The topics kind is a compact index, not a reading list: title,
+ * section and timestamp only, no opening-post content (owner,
+ * 2026-12-31).
  */
 const ProfilePostsTab = ({
   characters,
@@ -111,7 +114,7 @@ const ProfilePostsTab = ({
                 <div key={i} className="profile-skeleton-row">
                   <Skeleton width="60%" height="1.5rem" />
                   <Skeleton width="40%" height="0.8rem" />
-                  <Skeleton count={2} height="0.8rem" />
+                  {kind !== 'topics' && <Skeleton count={2} height="0.8rem" />}
                 </div>
               ))}
             </div>
@@ -145,7 +148,7 @@ const ProfilePostsTab = ({
                         </span>
                       </div>
                     </div>
-                    {post.author?.is_character && (
+                    {kind !== 'topics' && post.author?.is_character && (
                       <ForumCharacterBadge
                         characterName={post.author?.display_name}
                         ownerName={post.author?.owner_name}
@@ -153,11 +156,13 @@ const ProfilePostsTab = ({
                       />
                     )}
                   </div>
-                  <div className="profile-post-item__excerpt line-clamp-4">
-                    <BBCode rolls={post.rolls} authorId={post.author?.user_id} authorRole={post.author?.role}>
-                      {post.content}
-                    </BBCode>
-                  </div>
+                  {kind !== 'topics' && (
+                    <div className="profile-post-item__excerpt line-clamp-4">
+                      <BBCode rolls={post.rolls} authorId={post.author?.user_id} authorRole={post.author?.role}>
+                        {post.content}
+                      </BBCode>
+                    </div>
+                  )}
                 </article>
               );
             })

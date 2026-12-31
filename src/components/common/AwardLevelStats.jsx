@@ -35,7 +35,7 @@ const AwardLevelGroups = ({ groups, renderItem, listClassName = '' }) => {
               })}
             </span>
           </div>
-          <ul className={`ui-stack ui-stack--xs award-level-groups__list${listClassName ? ` ${listClassName}` : ''}`}>
+          <ul className={`ui-stack ui-stack--cards award-level-groups__list${listClassName ? ` ${listClassName}` : ''}`}>
             {group.items.map((item) => renderItem(item))}
           </ul>
         </section>

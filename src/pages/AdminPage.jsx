@@ -31,6 +31,8 @@ import {
 import AdminSidebar from '../components/admin/AdminSidebar';
 import AdminTabHeader from '../components/admin/AdminTabHeader';
 import AdminListHead from '../components/admin/AdminListHead';
+import AdminUsersFilterBar from '../components/admin/AdminUsersFilterBar';
+import { EMPTY_ADMIN_USERS_FILTERS, adminUsersFilterParams } from '../components/admin/adminUsersFilters';
 import BanFields from '../components/admin/BanFields';
 import {
   ADMIN_NAV_GROUPS,
@@ -359,6 +361,10 @@ const AdminPage = () => {
   // the refetch after a mutation.
   const [usersPage, setUsersPage] = useState(1);
   const [usersSearch, setUsersSearch] = useState('');
+  // Sort/filter axes (owner, 2026-12-31), shared with the award grant
+  // picker through AdminUsersFilterBar; applied server-side before
+  // the page is cut, like the search.
+  const [usersFilters, setUsersFilters] = useState(EMPTY_ADMIN_USERS_FILTERS);
   const [usersTotalItems, setUsersTotalItems] = useState(0);
   const [usersTotalPages, setUsersTotalPages] = useState(1);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -1222,7 +1228,7 @@ const AdminPage = () => {
     if (activeTab !== 'users') return;
     let alive = true;
     setUsersLoading(true);
-    fetchAdminUsers({ page: usersPage, search: usersSearch })
+    fetchAdminUsers({ page: usersPage, search: usersSearch, filters: adminUsersFilterParams(usersFilters) })
       .then(res => {
         if (!alive) return;
         // Both sources spell the role `role` — the `users` column and the staff
@@ -1253,7 +1259,7 @@ const AdminPage = () => {
       })
       .finally(() => { if (alive) setUsersLoading(false); });
     return () => { alive = false; };
-  }, [activeTab, usersPage, usersSearch, usersRefreshNonce]);
+  }, [activeTab, usersPage, usersSearch, usersFilters, usersRefreshNonce]);
 
   // Designs (custom + default cards) render on the three designs pages only.
   // The Settings tab no longer reads the list — the default-design dropdown
@@ -2757,6 +2763,11 @@ const AdminPage = () => {
             onChange={(e) => setUserSearch(e.target.value)}
           />
         </div>
+        <AdminUsersFilterBar
+          value={usersFilters}
+          roles={roles}
+          onChange={(next) => { setUsersFilters(next); setUsersPage(1); }}
+        />
         <div className="admin-grid admin-grid--users" data-view={usersView}>
           <div className="admin-grid__head">
             <span className="admin-grid__cell admin-grid__cell--check">
@@ -2834,7 +2845,18 @@ const AdminPage = () => {
                           built from the name, so every row shows the same
                           avatar-plus-nickname pair as the rest of the app. */}
                       <img src={identityAvatar({ name: u.nickname, avatar: u.avatar_url, customPlaceholder: resolvedDesign?.placeholderNoAvatar, size: 32 })} alt="" className="admin-users__avatar" />
-                      <span className="admin-users__name">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
+                      <span className="admin-users__identity-main">
+                        <span className="admin-users__name">{u.nickname || t('admin.users.unnamed', 'Без имени')}</span>
+                        <span className="admin-users__meta-line">
+                          {t('admin.users.meta_line', {
+                            posts: u.post_count ?? 0,
+                            topics: u.topics_count ?? 0,
+                            reputation: u.reputation ?? 0,
+                            joined: u.created ? new Date(u.created).toLocaleDateString(currentLang) : '—',
+                            lastSeen: u.last_seen ? new Date(u.last_seen).toLocaleDateString(currentLang) : '—',
+                          })}
+                        </span>
+                      </span>
                     </Link>
                 </span>
                 <span className="admin-users__meta">

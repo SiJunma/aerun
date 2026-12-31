@@ -20,6 +20,9 @@ const shop = read('backend/internal/platform/pocketbase/economy_shop.go');
 const rules = read('backend/internal/platform/pocketbase/economy_rules.go');
 const eco = read('backend/internal/platform/pocketbase/economy.go');
 const awardModal = read('src/components/modals/EconomyAwardModal.jsx');
+const rewardsSection = read('src/components/admin/gamification/RewardsSection.jsx');
+const awardDetailsModal = read('src/components/profile/preview/AwardDetailsModal.jsx');
+const adminPage = read('src/pages/AdminPage.jsx');
 
 // Grant engine replaces the phase-3 stub.
 must(awards.includes('func grantAward'), 'grantAward implementation is missing');
@@ -38,6 +41,27 @@ must(awards.includes('"repeatable"'), 'repeatable flag handling is missing');
 must(awards.includes('latest.Set("level"'), 'repeatable grants must bump the level counter');
 must(awards.includes('GetBool("secret")'), 'secret visibility filter is missing');
 must(awards.includes('revoked'), 'revocation must mark, never delete');
+
+// Holders lists read as separate card instances, not one blended
+// column (owner, 2026-12-31): ui-card rows in a ui-stack--cards list,
+// in both the admin holders modal and the profile award modal.
+must(rewardsSection.includes('ui-card economy-admin__holder') &&
+  rewardsSection.includes('ui-stack--cards economy-admin__holders'),
+  'admin holders must render as ui-card instances in a card stack');
+must(awardDetailsModal.includes('ui-card profile-award-details__holder') &&
+  awardDetailsModal.includes('ui-stack--cards profile-award-details__holders'),
+  'profile holders must render as ui-card instances in a card stack');
+
+// Grant picker: single field by default, switchable to the whole
+// member list with checkboxes and the shared sort/filter bar — the
+// same bar the admin users tab renders (owner, 2026-12-31).
+must(rewardsSection.includes("grantMode === 'list'") &&
+  rewardsSection.includes('AdminUsersFilterBar') &&
+  rewardsSection.includes('fetchAdminUsers'),
+  'the grant form must offer the checkbox member list with shared filters');
+must(adminPage.includes('AdminUsersFilterBar') &&
+  adminPage.includes('adminUsersFilterParams(usersFilters)'),
+  'the admin users tab must render the shared sort/filter bar');
 
 // Manual paths require a reason and notify.
 must(awards.includes('func postAwardGrantHandler'), 'post-menu award handler is missing');

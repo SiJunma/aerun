@@ -323,11 +323,20 @@ export const transferRoot = async ({ successorId, password, confirmPhrase }) => 
  * parameter: scripts/audit-endpoints.mjs resolves routes by reading the
  * string literal inside each sendApi call.
  *
- * @param {{page?: number, perPage?: number, search?: string}} [query]
+ * `filters` carries the staff filter/sort axes (owner, 2026-12-31):
+ * sort/order plus role, status, verified, the registration and
+ * last-visit windows and the counter ranges — the same vocabulary
+ * the admin users tab and the award grant picker share. Empty values
+ * stay off the wire.
+ *
+ * @param {{page?: number, perPage?: number, search?: string, filters?: object}} [query]
  */
-export const fetchAdminUsers = async ({ page = 1, perPage = 30, search = '' } = {}) => {
+export const fetchAdminUsers = async ({ page = 1, perPage = 30, search = '', filters = {} } = {}) => {
   const params = new URLSearchParams({ page: String(page), perPage: String(perPage) });
   if (search) params.set('search', search);
+  for (const [key, value] of Object.entries(filters || {})) {
+    if (value !== '' && value !== null && value !== undefined) params.set(key, String(value));
+  }
   try {
     return await sendApi(`/api/aerun/admin/users?${params.toString()}`);
   } catch (err) {

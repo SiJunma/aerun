@@ -3,9 +3,11 @@ package pocketbase
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -103,6 +105,17 @@ func adminListUsersHandler(e *core.RequestEvent) error {
 		where = append(where, dbx.Like("nickname", search))
 	}
 
+	// The staff filters (owner, 2026-12-31): role, verified, the
+	// registration and last-visit windows, and the counter ranges —
+	// the same axes the award grant list picks recipients by, applied
+	// before the page is cut like search. Values are bound or parsed
+	// into numbers/dates here; nothing caller-spelled reaches SQL.
+	filters, err := adminUsersFilters(query)
+	if err != nil {
+		return e.BadRequestError(err.Error(), nil)
+	}
+	where = append(where, filters...)
+
 	total, err := e.App.CountRecords(usersCollectionName, where...)
 	if err != nil {
 		return router.NewInternalServerError("user count failed", err)
@@ -114,7 +127,14 @@ func adminListUsersHandler(e *core.RequestEvent) error {
 	for _, expr := range where {
 		listQuery.AndWhere(expr)
 	}
-	listQuery.OrderBy("created DESC", "id ASC").
+	// Default stays newest registrations first; an explicit sort rides
+	// the member board's allow-list (memberListOrder), so the staff
+	// table and the grant picker order by the same vocabulary.
+	order := []string{"created DESC", "id ASC"}
+	if strings.TrimSpace(query.Get("sort")) != "" {
+		order = memberListOrder(query.Get("sort"), query.Get("order"))
+	}
+	listQuery.OrderBy(order...).
 		Limit(int64(perPage)).
 		Offset(int64((page - 1) * perPage))
 	var records []*core.Record
@@ -137,6 +157,107 @@ func adminListUsersHandler(e *core.RequestEvent) error {
 		"items":      items,
 		"request_id": requestIDFrom(e),
 	})
+}
+
+// adminUsersFilters parses the staff list's filter parameters into
+// bound expressions. Date windows are whole UTC days from the date
+// inputs (from = that day 00:00, to = the day after, exclusive), so
+// "registered on the 31st" includes the whole 31st. An unparsable
+// value is a 400, never a silently ignored filter — a list that
+// quietly drops the filter the admin set is worse than an error.
+func adminUsersFilters(query url.Values) ([]dbx.Expression, error) {
+	var where []dbx.Expression
+
+	if role := strings.TrimSpace(query.Get("role")); role != "" {
+		// Same fold as the member board: the chief admin renders as an
+		// ordinary administrator, so ?role=admin covers both stored ids.
+		if role == string(auth.RoleAdmin) {
+			where = append(where, dbx.In("role", string(auth.RoleAdmin), string(auth.RoleRoot)))
+		} else {
+			where = append(where, dbx.HashExp{"role": role})
+		}
+	}
+	switch verified := strings.TrimSpace(query.Get("verified")); verified {
+	case "":
+	case "true":
+		where = append(where, dbx.HashExp{"verified": true})
+	case "false":
+		where = append(where, dbx.HashExp{"verified": false})
+	default:
+		return nil, errInvalidUsersFilter("verified")
+	}
+
+	day := func(param string) (time.Time, bool, error) {
+		raw := strings.TrimSpace(query.Get(param))
+		if raw == "" {
+			return time.Time{}, false, nil
+		}
+		parsed, err := time.Parse("2006-01-02", raw)
+		if err != nil {
+			return time.Time{}, false, errInvalidUsersFilter(param)
+		}
+		return parsed, true, nil
+	}
+	for _, window := range []struct{ from, to, column string }{
+		{"created_from", "created_to", "created"},
+		{"last_seen_from", "last_seen_to", userLastSeenField},
+	} {
+		from, hasFrom, err := day(window.from)
+		if err != nil {
+			return nil, err
+		}
+		if hasFrom {
+			// Param names must be unique per expression: dbx merges
+			// params by name, so a shared {:v} would bind both window
+			// ends to the same value and match nothing.
+			name := window.from
+			where = append(where, dbx.NewExp(window.column+" >= {:"+name+"}",
+				dbx.Params{name: from.Format("2006-01-02 15:04:05.000Z")}))
+		}
+		to, hasTo, err := day(window.to)
+		if err != nil {
+			return nil, err
+		}
+		if hasTo {
+			name := window.to
+			where = append(where, dbx.NewExp(window.column+" < {:"+name+"}",
+				dbx.Params{name: to.AddDate(0, 0, 1).Format("2006-01-02 15:04:05.000Z")}))
+		}
+	}
+
+	for _, bound := range []struct {
+		param, column, op string
+		allowNegative     bool
+	}{
+		{"min_posts", "posts_count", ">=", false},
+		{"max_posts", "posts_count", "<=", false},
+		{"min_topics", "topics_count", ">=", false},
+		{"max_topics", "topics_count", "<=", false},
+		{"min_reputation", "reputation", ">=", true},
+		{"max_reputation", "reputation", "<=", true},
+	} {
+		raw := strings.TrimSpace(query.Get(bound.param))
+		if raw == "" {
+			continue
+		}
+		value, err := strconv.Atoi(raw)
+		if err != nil || (!bound.allowNegative && value < 0) {
+			return nil, errInvalidUsersFilter(bound.param)
+		}
+		where = append(where, dbx.NewExp(bound.column+" "+bound.op+" {:"+bound.param+"}",
+			dbx.Params{bound.param: value}))
+	}
+	return where, nil
+}
+
+type invalidUsersFilterError string
+
+func (e invalidUsersFilterError) Error() string {
+	return "invalid " + string(e) + " filter"
+}
+
+func errInvalidUsersFilter(param string) error {
+	return invalidUsersFilterError(param)
 }
 
 // staffUserRow builds one whitelisted staff row for the admin read model.

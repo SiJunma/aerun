@@ -19,6 +19,11 @@ import ConfirmModal from '../../common/ConfirmModal';
 import HtmlContent from '../../common/HtmlContent';
 import AwardLevelGroups from '../../common/AwardLevelStats';
 import UserMultiSelect from '../../common/UserMultiSelect';
+import ForumPagination from '../../common/ForumPagination';
+import AdminUsersFilterBar from '../AdminUsersFilterBar';
+import { EMPTY_ADMIN_USERS_FILTERS, adminUsersFilterParams } from '../adminUsersFilters';
+import { fetchAdminUsers } from '../../../api/admin';
+import { useAuth } from '../../../contexts/AuthProvider';
 import { TooltipTrigger } from '../../common/Tooltip';
 import { uploadAsset } from '../../../api/assets';
 import { sendApi } from '../../../api/pocketbase';
@@ -121,6 +126,7 @@ const openAwardForm = (base) => {
 const RewardsSection = () => {
   const { t, lang } = useI18n();
   const { showToast } = useToast();
+  const { roles } = useAuth();
   const localized = makeLocalized(lang);
   const rewardsToggle = useSystemToggle('enableRewards');
 
@@ -130,6 +136,20 @@ const RewardsSection = () => {
   // Grant opens the grant form for that one award. Nothing is stacked.
   const [awardForm, setAwardForm] = useState(null);
   const [awardGrant, setAwardGrant] = useState(null); // { def, users: [], reason: '' }
+  // Grant recipient picker (owner, 2026-12-31): the single field is
+  // the default; the list mode is the whole member list with
+  // checkboxes and the shared sort/filter axes. Selection persists
+  // across pages; one-time awards disable current holders.
+  const [grantMode, setGrantMode] = useState('single');
+  const [grantSelected, setGrantSelected] = useState(() => new Set());
+  const [grantSearch, setGrantSearch] = useState('');
+  const [grantFilters, setGrantFilters] = useState(EMPTY_ADMIN_USERS_FILTERS);
+  const [grantPage, setGrantPage] = useState(1);
+  const [grantRows, setGrantRows] = useState([]);
+  const [grantTotalPages, setGrantTotalPages] = useState(1);
+  const [grantLoading, setGrantLoading] = useState(false);
+  const [grantHolderIds, setGrantHolderIds] = useState(() => new Set());
+  const [grantBusy, setGrantBusy] = useState(false);
   const [awardImageUploading, setAwardImageUploading] = useState(false);
   const [awardToggleBusy, setAwardToggleBusy] = useState(null);
   const [awardHolders, setAwardHolders] = useState(null); // { def, items, levelStats, holdersCount, percent, loading }
@@ -171,17 +191,89 @@ const RewardsSection = () => {
     }
   };
 
+  const openAwardGrant = (def) => {
+    setGrantMode('single');
+    setGrantSelected(new Set());
+    setGrantSearch('');
+    setGrantFilters(EMPTY_ADMIN_USERS_FILTERS);
+    setGrantPage(1);
+    setGrantRows([]);
+    setGrantHolderIds(new Set());
+    setAwardGrant({ def, users: [], reason: '', level: 1 });
+  };
+
+  // List mode reads one server page through the shared staff list;
+  // the holders read marks who already holds a one-time award so
+  // their checkbox starts disabled (the server conflicts regardless).
+  useEffect(() => {
+    if (!awardGrant || grantMode !== 'list') return undefined;
+    let alive = true;
+    setGrantLoading(true);
+    const timer = setTimeout(() => {
+      Promise.all([
+        fetchAdminUsers({
+          page: grantPage,
+          search: grantSearch,
+          filters: adminUsersFilterParams(grantFilters),
+        }),
+        fetchAwardHolders(awardGrant.def.id).catch(() => null),
+      ])
+        .then(([res, holders]) => {
+          if (!alive) return;
+          setGrantRows(res?.items || []);
+          setGrantTotalPages(Math.max(1, res?.totalPages ?? 1));
+          setGrantHolderIds(new Set((holders?.items || []).map((h) => h.user_id).filter(Boolean)));
+        })
+        .catch((err) => {
+          if (alive) showToast(err?.message || t('admin.users.error_load'), 'danger');
+        })
+        .finally(() => { if (alive) setGrantLoading(false); });
+    }, 300);
+    return () => { alive = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awardGrant?.def?.id, grantMode, grantPage, grantSearch, grantFilters]);
+
   const submitAwardGrant = async () => {
     const g = awardGrant;
-    const recipient = g?.users?.[0];
-    if (!recipient?.id || !g.def?.id) return;
-    try {
-      await adminGrantAward({ userId: recipient.id, awardDefId: g.def.id, reason: g.reason.trim(), level: g.level || 0 });
-      showToast(t('economy.award_granted'), 'success');
-      setAwardGrant(null);
-    } catch (err) {
-      showToast(err?.message || t('economy.award_grant_error'), 'danger');
+    if (!g?.def?.id || grantBusy) return;
+    const recipientIds = grantMode === 'list'
+      ? [...grantSelected]
+      : (g.users?.[0]?.id ? [g.users[0].id] : []);
+    if (recipientIds.length === 0) return;
+    setGrantBusy(true);
+    let succeeded = 0;
+    const failedIds = [];
+    for (const userId of recipientIds) {
+      try {
+        // Sequential on purpose: each grant is its own command with
+        // its own notification and journal entry, and a conflict for
+        // one recipient must not roll back the rest.
+        await adminGrantAward({ userId, awardDefId: g.def.id, reason: g.reason.trim(), level: g.level || 0 });
+        succeeded += 1;
+      } catch {
+        failedIds.push(userId);
+      }
     }
+    setGrantBusy(false);
+    if (failedIds.length === 0) {
+      showToast(
+        recipientIds.length > 1
+          ? t('economy.award_granted_many', { count: succeeded })
+          : t('economy.award_granted'),
+        'success',
+      );
+      setAwardGrant(null);
+      return;
+    }
+    showToast(t('economy.award_granted_partial', { succeeded, failed: failedIds.length }), 'danger');
+    // Keep only the failures selected; the refreshed holder set
+    // disables the ones who just received a one-time award.
+    setGrantSelected(new Set(failedIds));
+    fetchAwardHolders(g.def.id)
+      .then((holders) => setGrantHolderIds(
+        new Set((holders?.items || []).map((h) => h.user_id).filter(Boolean)),
+      ))
+      .catch(() => {});
   };
 
 
@@ -243,12 +335,14 @@ const RewardsSection = () => {
   })();
 
   const renderAwardHolder = (holder) => (
-    <li key={holder.id} className="economy-admin__holder">
-      {holder.avatar_url && (
-        <Link to={`/profile/${holder.user_id}`} aria-label={holder.nickname || holder.user_id}>
+    <li key={holder.id} className="ui-card economy-admin__holder">
+      <Link to={`/profile/${holder.user_id}`} aria-label={holder.nickname || holder.user_id}>
+        {holder.avatar_url ? (
           <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(holder.avatar_url)} alt="" />
-        </Link>
-      )}
+        ) : (
+          <span className="economy-admin__holder-avatar economy-admin__holder-avatar--empty" aria-hidden="true" />
+        )}
+      </Link>
       <div className="economy-admin__holder-main">
         <span className="economy-admin__holder-nick">
           <Link to={`/profile/${holder.user_id}`}>{holder.nickname || holder.user_id}</Link>
@@ -372,7 +466,18 @@ const RewardsSection = () => {
     if (awardGrant) {
       const g = awardGrant;
       const recipient = g.users?.[0];
-      const grantReady = Boolean(recipient?.id);
+      const grantReady = !grantBusy && (grantMode === 'list'
+        ? grantSelected.size > 0
+        : Boolean(recipient?.id));
+      const oneTime = !g.def.repeatable && !g.def.leveled;
+      const toggleGrantSelected = (userId) => {
+        setGrantSelected((prev) => {
+          const next = new Set(prev);
+          if (next.has(userId)) next.delete(userId);
+          else next.add(userId);
+          return next;
+        });
+      };
       return (
         <>
           {header(backButton(() => setAwardGrant(null)))}
@@ -382,18 +487,128 @@ const RewardsSection = () => {
                 {t('admin.economy_settings.award_grant_btn')}: {localized(g.def.title) || g.def.id}
               </h4>
               <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitAwardGrant(); }}>
-                <div className="ui-form__group">
-                  <label className="ui-form__label" htmlFor="award-grant-user">{t('economy.inventory_gift_to')}</label>
-                  <UserMultiSelect
-                    selectedUsers={g.users}
-                    onChange={(users) => setAwardGrant({ ...g, users: users.slice(-1) })}
-                    placeholder={t('economy.inventory_gift_to')}
-                    inputId="award-grant-user"
-                    searchUsers={searchGrantUsers}
-                    minLength={1}
-                    t={t}
-                  />
+                <div className="ui-actions">
+                  <button
+                    type="button"
+                    className={`ui-btn ui-btn--sm ${grantMode === 'single' ? 'ui-btn--primary' : 'ui-btn--secondary'}`}
+                    onClick={() => setGrantMode('single')}
+                  >
+                    {t('economy.award_grant_mode_single')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`ui-btn ui-btn--sm ${grantMode === 'list' ? 'ui-btn--primary' : 'ui-btn--secondary'}`}
+                    onClick={() => setGrantMode('list')}
+                  >
+                    {t('economy.award_grant_mode_list')}
+                  </button>
                 </div>
+                {grantMode === 'single' ? (
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="award-grant-user">{t('economy.inventory_gift_to')}</label>
+                    <UserMultiSelect
+                      selectedUsers={g.users}
+                      onChange={(users) => setAwardGrant({ ...g, users: users.slice(-1) })}
+                      placeholder={t('economy.inventory_gift_to')}
+                      inputId="award-grant-user"
+                      searchUsers={searchGrantUsers}
+                      minLength={1}
+                      t={t}
+                    />
+                  </div>
+                ) : (
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="award-grant-search">{t('economy.inventory_gift_to')}</label>
+                    <input
+                      id="award-grant-search"
+                      type="text"
+                      className="ui-form__control"
+                      placeholder={t('common.search_placeholder')}
+                      value={grantSearch}
+                      onChange={(e) => { setGrantSearch(e.target.value); setGrantPage(1); }}
+                    />
+                    <AdminUsersFilterBar
+                      value={grantFilters}
+                      roles={roles}
+                      idPrefix="award-grant-filter"
+                      onChange={(next) => { setGrantFilters(next); setGrantPage(1); }}
+                    />
+                    <div className="ui-actions">
+                      <span className="ui-muted">
+                        {t('economy.award_grant_selected', { count: grantSelected.size })}
+                      </span>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={() => setGrantSelected((prev) => {
+                          const next = new Set(prev);
+                          grantRows.forEach((row) => {
+                            if (!(oneTime && grantHolderIds.has(row.id))) next.add(row.id);
+                          });
+                          return next;
+                        })}
+                      >
+                        {t('economy.award_grant_select_page')}
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--secondary ui-btn--sm"
+                        onClick={() => setGrantSelected(new Set())}
+                      >
+                        {t('economy.award_grant_clear_selection')}
+                      </button>
+                    </div>
+                    {grantLoading && grantRows.length === 0 ? (
+                      <p className="ui-muted">{t('common.loading')}</p>
+                    ) : grantRows.length === 0 ? (
+                      <p className="ui-muted">{t('admin.users.empty')}</p>
+                    ) : (
+                      <ul className="ui-stack ui-stack--cards economy-admin__holders">
+                        {grantRows.map((row) => {
+                          const alreadyGranted = oneTime && grantHolderIds.has(row.id);
+                          return (
+                            <li key={row.id} className="ui-card economy-admin__holder">
+                              <input
+                                id={`award-grant-member-${row.id}`}
+                                type="checkbox"
+                                className="ui-form__check"
+                                checked={grantSelected.has(row.id)}
+                                disabled={alreadyGranted}
+                                onChange={() => toggleGrantSelected(row.id)}
+                                aria-label={row.nickname || row.id}
+                              />
+                              {row.avatar_url ? (
+                                <img className="economy-admin__holder-avatar" src={resolveAvatarUrl(row.avatar_url)} alt="" />
+                              ) : (
+                                <span className="economy-admin__holder-avatar economy-admin__holder-avatar--empty" aria-hidden="true" />
+                              )}
+                              <div className="economy-admin__holder-main">
+                                <label className="economy-admin__holder-nick" htmlFor={`award-grant-member-${row.id}`}>
+                                  {row.nickname || row.id}
+                                  {alreadyGranted ? ` — ${t('economy.award_already_granted')}` : ''}
+                                </label>
+                                <span className="admin-users__meta-line">
+                                  {t('admin.users.meta_line', {
+                                    posts: row.post_count ?? 0,
+                                    topics: row.topics_count ?? 0,
+                                    reputation: row.reputation ?? 0,
+                                    joined: row.created ? new Date(row.created).toLocaleDateString(lang) : '—',
+                                    lastSeen: row.last_seen ? new Date(row.last_seen).toLocaleDateString(lang) : '—',
+                                  })}
+                                </span>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    <ForumPagination
+                      currentPage={grantPage}
+                      totalPages={grantTotalPages}
+                      onPageChange={setGrantPage}
+                    />
+                  </div>
+                )}
                 {g.def.leveled && (
                   <div className="ui-form__group">
                     <label className="ui-form__label" htmlFor="award-grant-level">{t('admin.economy_settings.award_grant_level')}</label>
@@ -422,7 +637,9 @@ const RewardsSection = () => {
                 </div>
                 <div className="ui-actions">
                   <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantReady}>
-                    {t('admin.economy_settings.award_grant_btn')}
+                    {grantMode === 'list'
+                      ? t('economy.award_grant_to_selected', { count: grantSelected.size })
+                      : t('admin.economy_settings.award_grant_btn')}
                   </button>
                 </div>
               </form>
@@ -689,7 +906,7 @@ const RewardsSection = () => {
                         <button
                           type="button"
                           className="ui-btn ui-btn--primary"
-                          onClick={() => setAwardGrant({ def: d, users: [], reason: '', level: 1 })}
+                          onClick={() => openAwardGrant(d)}
                         >
                           {t('economy.awards_grant_btn')}
                         </button>
@@ -751,7 +968,7 @@ const RewardsSection = () => {
                   listClassName="economy-admin__holders"
                 />
               ) : (
-                <ul className="ui-stack economy-admin__holders">
+                <ul className="ui-stack ui-stack--cards economy-admin__holders">
                   {awardHolders.items.map(renderAwardHolder)}
                 </ul>
               )}

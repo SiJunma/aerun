@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -583,7 +584,13 @@ func registerRoutes(se *core.ServeEvent, cfg config.Config) {
 	group.POST("/auth/registration-message", registrationMessageHandler).BindFunc(enforceIdempotency)
 	group.POST("/auth/resend-verification", resendVerificationHandler).BindFunc(enforceIdempotency)
 	userTab := RequireAnyPermission(auth.AdminTabPermissions["users"]...)
-	group.GET("/admin/users", adminListUsersHandler).BindFunc(userTab)
+	// The list READ also serves the award grant picker (owner,
+	// 2026-12-31): staff who may present awards pick recipients from
+	// the same filtered/sorted member list, and the row whitelist
+	// carries nothing the public board does not. Writes stay userTab.
+	group.GET("/admin/users", adminListUsersHandler).BindFunc(RequireAnyPermission(
+		append(slices.Clone(auth.AdminTabPermissions["users"]),
+			auth.PermEconomyGrant, auth.PermManageEconomy)...))
 	group.PATCH("/admin/users/{id}", adminUpdateUserHandler).BindFunc(userTab).BindFunc(enforceIdempotency)
 	group.DELETE("/admin/users/{id}", adminDeleteUserHandler).BindFunc(userTab).BindFunc(enforceIdempotency)
 	// DELETE /admin/users/{id}/posts is the standalone "delete all posts"
