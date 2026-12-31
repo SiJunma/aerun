@@ -46,7 +46,7 @@ func backdateUser(t *testing.T, app core.App, userID string, days int) {
 	}
 }
 
-func seedAchievementDef(t *testing.T, app core.App, title, conditionType string, threshold int, mutate func(*core.Record)) string {
+func seedAchievementDef(t testing.TB, app core.App, title, conditionType string, threshold int, mutate func(*core.Record)) string {
 	t.Helper()
 	col, err := app.FindCollectionByNameOrId(achievementDefsCollection)
 	if err != nil {

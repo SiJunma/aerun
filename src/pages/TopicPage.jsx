@@ -2808,6 +2808,8 @@ export default function TopicPage() {
         show={Boolean(economyAwardPost)}
         onHide={() => setEconomyAwardPost(null)}
         postId={economyAwardPost?.id || ''}
+        userId={economyAwardPost?.author?.user_id || ''}
+        userLabel={economyAwardPost?.author?.display_name || ''}
         onDone={() => scheduleForumStateRefresh?.()}
       />
       <ForumModal

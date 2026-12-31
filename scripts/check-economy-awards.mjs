@@ -19,6 +19,7 @@ const awards = read('backend/internal/platform/pocketbase/economy_awards.go');
 const shop = read('backend/internal/platform/pocketbase/economy_shop.go');
 const rules = read('backend/internal/platform/pocketbase/economy_rules.go');
 const eco = read('backend/internal/platform/pocketbase/economy.go');
+const awardModal = read('src/components/modals/EconomyAwardModal.jsx');
 
 // Grant engine replaces the phase-3 stub.
 must(awards.includes('func grantAward'), 'grantAward implementation is missing');
@@ -27,7 +28,12 @@ must(!awards.includes('not available yet'), 'award stub must be gone');
 must(shop.includes('revokeAwardFromUser'), 'shop refund must revoke award deliveries');
 must(rules.includes('grantAwardToUser'), 'rule engine must grant award rewards');
 
-// Semantics: one-time no-op, repeatable level counter, secret filter.
+// Semantics: one-time manual re-grant conflicts (automatic sources
+// stay a no-op), repeatable level counter, secret filter. The grant
+// modal disables a one-time award the recipient already holds.
+must(awards.includes('conflictError("award already granted")'), 'manual re-grant of a one-time award must conflict server-side');
+must(awardModal.includes('fetchUserAwards') && awardModal.includes('disabled: alreadyGranted'),
+  'the grant modal must disable one-time awards the recipient already holds');
 must(awards.includes('"repeatable"'), 'repeatable flag handling is missing');
 must(awards.includes('latest.Set("level"'), 'repeatable grants must bump the level counter');
 must(awards.includes('GetBool("secret")'), 'secret visibility filter is missing');

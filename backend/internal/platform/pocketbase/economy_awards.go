@@ -92,6 +92,35 @@ func awardLevelsPayload(row *core.Record) []map[string]any {
 	return out
 }
 
+// awardLookForLevel resolves the image and emoji icon an award shows at
+// one level, mirroring the client's resolveAwardPresentation: the
+// highest defined rung at or below the level overrides per field, and
+// anything it leaves empty falls back to the definition's own.
+func awardLookForLevel(def *core.Record, level int) (imageURL, icon string) {
+	imageURL = def.GetString("image_url")
+	icon = def.GetString("icon")
+	if !def.GetBool("leveled") {
+		return imageURL, icon
+	}
+	var rung *awardLevel
+	for _, candidate := range decodeAwardLevels(def.Get("levels")) {
+		if candidate.Level <= level {
+			found := candidate
+			rung = &found
+		}
+	}
+	if rung == nil {
+		return imageURL, icon
+	}
+	if rung.ImageURL != "" {
+		imageURL = rung.ImageURL
+	}
+	if rung.Icon != "" {
+		icon = rung.Icon
+	}
+	return imageURL, icon
+}
+
 func awardDefPayload(row *core.Record) map[string]any {
 	return map[string]any{
 		"id":          row.Id,
@@ -189,9 +218,14 @@ func awardSourcePostPayload(app core.App, acc AccessContext, viewerID string, ro
 // ---- Grant / revoke (the phase-3/5 seam) -------------------------------------
 
 // grantAward mints one award instance. One-time definitions refuse a
-// second active grant (the existing row is returned unchanged);
-// repeatables bump the level counter on the newest active row instead
-// of piling rows (the counter IS the repeatable model, §9).
+// second active grant: a manual door (post menu, admin/profile grant)
+// gets a conflict, so staff see the refusal instead of a silent
+// success with a repeat notification; automatic sources (rules, shop,
+// raffle, achievement payloads) stay an idempotent no-op, because a
+// re-fired rule must not fail its transaction over an award the
+// member already holds. Repeatables bump the level counter on the
+// newest active row instead of piling rows (the counter IS the
+// repeatable model, §9).
 func grantAward(txApp core.App, userID, awardDefID, source, sourceID, reason string) error {
 	_, err := grantAwardToUser(txApp, userID, awardDefID, source, sourceID, reason)
 	return err
@@ -242,11 +276,21 @@ func grantAwardToUserAtLevel(txApp core.App, userID, awardDefID, source, sourceI
 	}
 	if len(existing) > 0 {
 		latest := existing[len(existing)-1]
+		// A one-time award the member already holds cannot be
+		// presented again by hand (owner, 2026-12-31): the grant
+		// modal disables it, and this is the server half of the same
+		// check — refusing here also stops the repeat notification
+		// and journal entry the handlers would otherwise write for
+		// a grant that never happened.
+		if !def.GetBool("repeatable") && !def.GetBool("leveled") &&
+			(source == economyAwardSourceManual || source == economyAwardSourceAdmin) {
+			return "", conflictError("award already granted")
+		}
 		// The newest post grant is the award's current «за что»
-		// (owner, 2026-12-30): a leveled/repeatable bump — or even a
-		// one-time re-grant — from a post moves the source pointer to
-		// that post instead of leaving the first grant's context (or
-		// an admin grant's) on the row forever.
+		// (owner, 2026-12-30): a leveled/repeatable bump from a post
+		// moves the source pointer to that post instead of leaving
+		// the first grant's context (or an admin grant's) on the row
+		// forever.
 		if source == economyAwardSourceManual && sourceID != "" {
 			latest.Set("source", source)
 			latest.Set("source_id", sourceID)

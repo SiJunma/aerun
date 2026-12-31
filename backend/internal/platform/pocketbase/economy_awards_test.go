@@ -19,7 +19,7 @@ import (
 // revocation marks the row (never deletes), the post-menu award lands
 // on the author, and a shop good of kind=award delivers.
 
-func seedAwardDef(t *testing.T, app core.App, title string, repeatable, secret bool) string {
+func seedAwardDef(t testing.TB, app core.App, title string, repeatable, secret bool) string {
 	t.Helper()
 	col, err := app.FindCollectionByNameOrId(economyAwardDefsCollection)
 	if err != nil {
@@ -76,11 +76,29 @@ func TestEconomyAwardsPhase6(t *testing.T) {
 	if grant(oneTime, "eco6-g1", "welcome aboard") != http.StatusOK {
 		t.Fatal("grant one-time must succeed")
 	}
-	if grant(oneTime, "eco6-g2", "again") != http.StatusOK {
-		t.Fatal("re-grant call must succeed (idempotent no-op)")
+	// A one-time award cannot be presented again by hand (owner,
+	// 2026-12-31): the manual door conflicts instead of silently
+	// succeeding with a repeat notification.
+	if grant(oneTime, "eco6-g2", "again") != http.StatusConflict {
+		t.Fatal("manual re-grant of a one-time award must conflict")
 	}
 	if got := activeAwards(t, app, fixPlayerID, oneTime); len(got) != 1 {
 		t.Fatalf("one-time award rows = %d, want 1", len(got))
+	}
+	notices, err := app.FindAllRecords(notificationsCollectionName,
+		dbx.HashExp{"recipient_id": fixPlayerID, "type": "economy_award"})
+	if err != nil || len(notices) != 1 {
+		t.Fatalf("award notifications after refused re-grant = %d (%v), want 1", len(notices), err)
+	}
+	// Automatic sources stay an idempotent no-op: a re-fired rule
+	// must not fail over an award the member already holds.
+	if err := app.RunInTransaction(func(txApp core.App) error {
+		return grantAward(txApp, fixPlayerID, oneTime, economyAwardSourceRule, "rule-again", "")
+	}); err != nil {
+		t.Fatalf("automatic re-grant must stay a no-op: %v", err)
+	}
+	if got := activeAwards(t, app, fixPlayerID, oneTime); len(got) != 1 {
+		t.Fatalf("one-time award rows after automatic re-grant = %d, want 1", len(got))
 	}
 
 	grant(repeater, "eco6-r1", "night one")
@@ -93,7 +111,7 @@ func TestEconomyAwardsPhase6(t *testing.T) {
 
 	// Reason is optional (owner, 2026-12-29).
 	resNoReason := requestJSON(t, server, http.MethodPost, "/api/aerun/admin/economy/awards/grant",
-		`{"user_id":"`+fixPlayerID+`","award_def_id":"`+oneTime+`"}`, withIdem(root, "eco6-noreason"))
+		`{"user_id":"`+fixPlayerID+`","award_def_id":"`+repeater+`"}`, withIdem(root, "eco6-noreason"))
 	if resNoReason.StatusCode != http.StatusOK {
 		t.Fatalf("grant without reason must succeed; body %s", readBody(t, resNoReason))
 	}

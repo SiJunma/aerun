@@ -270,6 +270,49 @@
   align-items: center;
 }
 
+/* Badge picture (award / achievement): the definition's own image
+   replaces the generic medal, in a larger slot than the 40px icon
+   circle because award pictures are detailed. No disc behind it —
+   the same rule as the profile award card. */
+.notification-item__icon--badge {
+  width: 56px;
+  height: 56px;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.notification-item__badge-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.notification-item__badge-emoji {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+/* Several achievements in one notice: every badge in a row. */
+.notification-item__badge-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 0.5rem;
+  align-items: center;
+}
+
+.notification-item__badge-strip-thumb {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.notification-item__badge-strip-emoji {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
 /* Card body: nickname and topic in bold accent colour. */
 .notification-item__body {
   position: relative;

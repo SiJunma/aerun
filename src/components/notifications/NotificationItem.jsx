@@ -6,6 +6,7 @@ import { TooltipTrigger } from '../common/Tooltip';
 import ForumAuthorAvatar from '../common/ForumAuthorAvatar';
 import Timestamp from '../common/Timestamp';
 import { resolveReactionUrl } from '../../api/reactions';
+import { resolveAvatarUrl } from '../../utils/identity';
 import { useI18n } from '../../contexts/I18nProvider';
 import { resolveField } from '../../utils/text';
 
@@ -289,6 +290,22 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
     </>
   ) : null;
 
+  // The badge's own picture replaces the generic medal on award and
+  // achievement cards (owner, 2026-12-31). The server resolves it at
+  // read time from the definition (per level for awards), so rows
+  // written before the picture existed in the payload show it too.
+  // No picture and no emoji icon — the generic type icon stays.
+  const badgeItems = n.type === 'achievement_unlocked' && Array.isArray(payload?.items)
+    ? payload.items
+    : [];
+  const badgeImage = n.type === 'economy_award'
+    ? payload?.award_image_url
+    : badgeItems[0]?.image_url;
+  const badgeIcon = n.type === 'economy_award'
+    ? payload?.award_icon
+    : badgeItems[0]?.icon;
+  const hasBadgeLook = Boolean(badgeImage || badgeIcon);
+
   return (
     <article
       key={n.id}
@@ -316,7 +333,7 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
         </button></TooltipTrigger>
         <div className="notification-item__row">
           <div className="notification-item__icon-col">
-            <div className="notification-item__icon">
+            <div className={`notification-item__icon${hasBadgeLook ? ' notification-item__icon--badge' : ''}`}>
               {n.type === 'reputation_change' ? (
                 payload?.value > 0 ? <TrendingUp size={18} className="notification-item__icon--trend-up" /> : <TrendingDown size={18} className="notification-item__icon--trend-down" />
               ) : n.type === 'post_reaction' ? (
@@ -336,6 +353,16 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
                   <span className="notification-item__reaction-emoji">{payload.reaction_emoji}</span>
                 ) : (
                   <Smile size={18} />
+                )
+              ) : hasBadgeLook ? (
+                badgeImage ? (
+                  <img
+                    src={resolveAvatarUrl(badgeImage)}
+                    alt=""
+                    className="notification-item__badge-thumb"
+                  />
+                ) : (
+                  <span className="notification-item__badge-emoji">{badgeIcon}</span>
                 )
               ) : (
                 meta?.icon ?? <Bell size={18} />
@@ -505,6 +532,27 @@ const NotificationItem = ({ notification: n, index, itemsPerPage, totalCount, de
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {/* Several achievements in one notice: every badge shows,
+                like the grouped-reaction strip. A single one already
+                fills the icon slot. */}
+            {badgeItems.length > 1 && (
+              <div className="notification-item__badge-strip">
+                {badgeItems.map((item, i) => (
+                  item?.image_url ? (
+                    <img
+                      key={item.def_id || i}
+                      src={resolveAvatarUrl(item.image_url)}
+                      alt=""
+                      className="notification-item__badge-strip-thumb"
+                    />
+                  ) : item?.icon ? (
+                    <span key={item.def_id || i} className="notification-item__badge-strip-emoji">
+                      {item.icon}
+                    </span>
+                  ) : null
+                ))}
               </div>
             )}
             <div className="notification-item__meta">

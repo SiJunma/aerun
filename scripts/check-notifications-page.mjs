@@ -260,6 +260,23 @@ for (const cls of used) {
   );
 }
 
+// ── Badge picture: award/achievement cards show the definition's own
+// image (resolved server-side at read time), not the generic medal.
+check(
+  /payload\?\.award_image_url/.test(notificationItem) &&
+    /badgeItems\[0\]\?\.image_url/.test(notificationItem) &&
+    /notification-item__badge-thumb/.test(notificationItem),
+  'award and achievement cards must render the resolved badge picture (award_image_url / items[].image_url), not only the generic type icon'
+);
+check(
+  /\.notification-item__icon--badge\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px;[^}]*background-color:\s*transparent;[^}]*border:\s*none/.test(css) &&
+    /\.notification-item__badge-thumb\s*\{[^}]*object-fit:\s*contain/.test(css),
+  'the badge slot is a 56px disc-less modifier on the icon base, image contained — no background disc behind the award picture'
+);
+
+// The verdict stays at the END of the file: it once sat mid-file and
+// every check after it pushed into `failures` after the verdict was
+// printed, so those checks could never fail the gate.
 if (failures.length > 0) {
   console.error(`notifications page regressions (${failures.length}):\n`);
   for (const f of failures) console.error(`  - ${f}`);
@@ -274,6 +291,7 @@ console.log('OK  notifications: crumbs wrapped in the shared landmark with 1rem 
 console.log('OK  notifications: every button radius is the one universal --btn-radius token');
 console.log('OK  notifications: sender avatar + nickname rendered from the server sender projection');
 console.log('OK  notifications: headline is WHO→WHAT→WHERE at 14px regular, sender pinned to the first line');
+console.log('OK  notifications: award/achievement cards show the resolved badge picture');
 check(
   /\.notification-item__summary\s*\{[^}]*display:\s*flex;[^}]*font-size:\s*14px;[^}]*font-weight:\s*400;[^}]*color:\s*var\(--text-color\)/.test(css),
   'the headline (.notification-item__summary) must lay out in flex at 14px regular text colour — it is a sentence, not a caps label'

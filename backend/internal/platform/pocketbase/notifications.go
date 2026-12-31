@@ -591,6 +591,88 @@ func withNotificationSenders(app core.App, records []*core.Record, items []map[s
 	return items
 }
 
+// withNotificationBadgeImages resolves the badge picture for award and
+// achievement notifications at READ time, like the sender projection:
+// the stored payload carries only the definition id (and level), so
+// rows written before this existed gain their picture too, and an
+// edited definition image is the one the card shows. Award look is
+// per level (awardLookForLevel); achievement levels override the icon
+// only — already in the payload — so their items gain the definition's
+// image_url. A deleted definition leaves the payload untouched and
+// the card falls back to its generic icon.
+func withNotificationBadgeImages(app core.App, records []*core.Record, items []map[string]any) []map[string]any {
+	caches := map[string]map[string]*core.Record{
+		economyAwardDefsCollection: {},
+		achievementDefsCollection:  {},
+	}
+	load := func(collection, id string) *core.Record {
+		if id == "" {
+			return nil
+		}
+		cache := caches[collection]
+		if def, seen := cache[id]; seen {
+			return def
+		}
+		def, err := app.FindRecordById(collection, id)
+		if err != nil {
+			def = nil
+		}
+		cache[id] = def
+		return def
+	}
+
+	for i, rec := range records {
+		if i >= len(items) {
+			break
+		}
+		payload, _ := items[i]["payload"].(map[string]any)
+		if payload == nil {
+			continue
+		}
+		switch rec.GetString("type") {
+		case "economy_award":
+			defID, _ := payload["award_def_id"].(string)
+			def := load(economyAwardDefsCollection, defID)
+			if def == nil {
+				continue
+			}
+			level := 1
+			if raw, ok := payload["level"].(float64); ok && raw > 0 {
+				level = int(raw)
+			}
+			imageURL, icon := awardLookForLevel(def, level)
+			if imageURL != "" {
+				payload["award_image_url"] = imageURL
+			}
+			if icon != "" {
+				payload["award_icon"] = icon
+			}
+		case "achievement_unlocked":
+			rawItems, _ := payload["items"].([]any)
+			for _, raw := range rawItems {
+				item, _ := raw.(map[string]any)
+				if item == nil {
+					continue
+				}
+				defID, _ := item["def_id"].(string)
+				if def := load(achievementDefsCollection, defID); def != nil {
+					if imageURL := def.GetString("image_url"); imageURL != "" {
+						item["image_url"] = imageURL
+					}
+				}
+			}
+		}
+	}
+	return items
+}
+
+// notificationPayloadResolved is notificationPayload with the badge
+// picture resolved, for the single-notification responses.
+func notificationPayloadResolved(app core.App, rec *core.Record) map[string]any {
+	return withNotificationBadgeImages(app, []*core.Record{rec},
+		[]map[string]any{notificationPayload(rec)})[0]
+}
+
 // listUserNotificationsHandler returns keyset-paginated notifications for the caller.
 func listUserNotificationsHandler(e *core.RequestEvent) error {
 	if e.Auth == nil {
@@ -666,6 +748,7 @@ func listUserNotificationsHandler(e *core.RequestEvent) error {
 	// "avatar + nickname" of whoever caused the notification, resolved at
 	// read time like every other author projection (forum_authors.go).
 	items = withNotificationSenders(e.App, records, items)
+	items = withNotificationBadgeImages(e.App, records, items)
 
 	var nextCursor string
 	if hasMore && len(records) > 0 {
@@ -707,7 +790,7 @@ func markNotificationReadHandler(e *core.RequestEvent) error {
 	publishSignal(e.App, realtimeSignalNotificationUpdate, id, e.Auth.Id)
 
 	return e.JSON(http.StatusOK, map[string]any{
-		"notification": notificationPayload(rec),
+		"notification": notificationPayloadResolved(e.App, rec),
 		"request_id":   requestIDFrom(e),
 	})
 }
@@ -760,7 +843,7 @@ func archiveNotificationHandler(e *core.RequestEvent) error {
 	publishSignal(e.App, realtimeSignalNotificationUpdate, id, e.Auth.Id)
 
 	return e.JSON(http.StatusOK, map[string]any{
-		"notification": notificationPayload(rec),
+		"notification": notificationPayloadResolved(e.App, rec),
 		"request_id":   requestIDFrom(e),
 	})
 }

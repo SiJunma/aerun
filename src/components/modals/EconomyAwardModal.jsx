@@ -3,7 +3,7 @@ import ForumModal from '../common/ForumModal';
 import { CustomSelect } from '../common/CustomSelect';
 import { useToast } from '../../contexts/ToastProvider';
 import { useI18n } from '../../contexts/I18nProvider';
-import { adminGrantAward, fetchAwardDefs, grantPostAward } from '../../api/economy';
+import { adminGrantAward, fetchAwardDefs, fetchUserAwards, grantPostAward } from '../../api/economy';
 import { resolveField } from '../../utils/text';
 
 /**
@@ -11,12 +11,17 @@ import { resolveField } from '../../utils/text';
  * reason (owner, 2026-12-29); leveled awards also pick the rung
  * here, like the admin grant form (owner, 2026-12-30). Two doors: from the post menu (postId, recipient = post author,
  * §15.8 п.5) and from the profile header (userId, §4). Recipient is
- * always the account, never a mask (§1). The server re-validates.
+ * always the account, never a mask (§1). A one-time award the
+ * recipient already holds is disabled in the picker (owner,
+ * 2026-12-31) — repeatable and leveled awards stay selectable, their
+ * re-grant is the counter/rung move. The server re-validates and
+ * conflicts on a manual re-grant regardless.
  */
 const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel = '', onDone }) => {
   const { t, lang } = useI18n();
   const { showToast } = useToast();
   const [defs, setDefs] = useState([]);
+  const [heldDefIds, setHeldDefIds] = useState(() => new Set());
   const [awardDefId, setAwardDefId] = useState('');
   const [level, setLevel] = useState(1);
   const [reason, setReason] = useState('');
@@ -24,19 +29,32 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
 
   useEffect(() => {
     if (!show) return;
-    fetchAwardDefs()
-      .then((res) => {
-        const items = res?.items || [];
+    let alive = true;
+    Promise.all([
+      fetchAwardDefs(),
+      // The recipient's current awards decide which one-time
+      // definitions are already presented. A failed read leaves the
+      // picker open — the server conflict is the backstop.
+      userId ? fetchUserAwards(userId).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([defsRes, heldRes]) => {
+        if (!alive) return;
+        const items = defsRes?.items || [];
+        const held = new Set((heldRes?.items || []).map((item) => item.award_def_id).filter(Boolean));
         setDefs(items);
-        setAwardDefId(items[0]?.id || '');
+        setHeldDefIds(held);
+        const firstSelectable = items.find((d) => d.repeatable || d.leveled || !held.has(d.id));
+        setAwardDefId(firstSelectable?.id || '');
         setLevel(1);
       })
-      .catch(() => setDefs([]));
-  }, [show]);
+      .catch(() => { if (alive) setDefs([]); });
+    return () => { alive = false; };
+  }, [show, userId]);
 
   if (!show) return null;
+  const isAlreadyGranted = (d) => Boolean(d) && !d.repeatable && !d.leveled && heldDefIds.has(d.id);
   const selectedDef = defs.find((d) => d.id === awardDefId) || null;
-  const canSubmit = Boolean(awardDefId) && !saving;
+  const canSubmit = Boolean(awardDefId) && !isAlreadyGranted(selectedDef) && !saving;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -72,10 +90,15 @@ const EconomyAwardModal = ({ show, onHide, postId = '', userId = '', userLabel =
             onChange={(next) => { setAwardDefId(next); setLevel(1); }}
             ariaLabel={t('economy.awards_title')}
             disabled={defs.length === 0}
-            options={defs.map((d) => ({
-              value: d.id,
-              label: resolveField(d.title, lang) || d.id,
-            }))}
+            options={defs.map((d) => {
+              const alreadyGranted = isAlreadyGranted(d);
+              const title = resolveField(d.title, lang) || d.id;
+              return {
+                value: d.id,
+                label: alreadyGranted ? `${title} — ${t('economy.award_already_granted')}` : title,
+                disabled: alreadyGranted,
+              };
+            })}
           />
         </div>
         {selectedDef?.leveled && (
