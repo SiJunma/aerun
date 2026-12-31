@@ -300,6 +300,25 @@ const normalizeUserProfile = new Function(
   );
 }
 
+// ── Dashboard numbers re-read instead of replaying the snapshot ────────────
+{
+  assert.match(
+    page,
+    /invalidateUserProfileCache\(targetUid\);\s*setProfileRetryNonce/,
+    'refreshProfile must drop the 30s profile snapshot before re-reading, or the dashboard keeps the pre-vote reputation'
+  );
+  assert.match(
+    page,
+    /visibilitychange/,
+    'returning to the tab must re-read the profile'
+  );
+  assert.match(
+    page,
+    /tabPath === 'dashboard'.*refreshProfile|refreshProfile\(\).*dashboard/s,
+    'landing on the dashboard tab must re-read the profile'
+  );
+}
+
 console.log('OK  user profile: role, counters, bio and totals all normalise');
 {
   const p = normalizeUserProfile({ id: 'u3' });

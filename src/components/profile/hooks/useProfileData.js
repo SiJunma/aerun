@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../../../contexts/AuthProvider';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { usePageTitle } from '../../../contexts/TitleProvider';
-import { subscribeToUser } from '../../../api/auth-resources';
+import { subscribeToUser, invalidateUserProfileCache } from '../../../api/auth-resources';
 import { subscribeToDesigns, subscribeToDefaultDesigns } from '../../../api/designs';
 import { getProfileVote } from '../../../api/reputation';
 import { builtinThemeLabel as cardBuiltinThemeLabel, visibleBuiltinThemeKeys } from '../../../utils/defaultDesignPicker';
@@ -97,10 +97,36 @@ export const useProfileData = (targetUid) => {
   }, [targetUid, profile?.uid, setPageTitle, profileRetryNonce]);
 
   // Silent re-read (no loading flash) after a staff economy grant from
-  // the profile header, so the balance tile catches up.
+  // the profile header, so the balance tile catches up. The cache
+  // invalidation is the point: without it the re-read replays the
+  // 30-second snapshot and the tile keeps the pre-grant number —
+  // the same staleness that showed the old reputation after a vote
+  // landed while the profile was open (owner, 2026-12-31).
   const refreshProfile = useCallback(() => {
+    invalidateUserProfileCache(targetUid);
     setProfileRetryNonce((n) => n + 1);
-  }, []);
+  }, [targetUid]);
+
+  // Numbers on this page move under the viewer (a reputation vote, a
+  // grant, a new post): coming back to the tab re-reads the profile
+  // instead of trusting the mount-time snapshot forever.
+  useEffect(() => {
+    if (!targetUid) return undefined;
+    let lastRefresh = 0;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastRefresh < 5000) return;
+      lastRefresh = now;
+      refreshProfile();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [targetUid, refreshProfile]);
 
   const retryProfile = useCallback(() => {
     setProfileError(null);

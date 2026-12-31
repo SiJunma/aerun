@@ -213,20 +213,26 @@ const ProfilePage = () => {
   }, [setSearchParams]);
 
   const handleSelectDashboardTab = useCallback(/** @param {string} tabPath */ (tabPath) => {
+    // Landing on the dashboard re-reads the profile: its stat tiles
+    // (reputation, balance, counters) move under the viewer, and the
+    // mount-time snapshot showed the pre-vote number (owner,
+    // 2026-12-31).
+    if (tabPath === 'dashboard' || tabPath === 'preview') profileData.refreshProfile();
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', tabPath);
       return next;
     }, { replace: true });
-  }, [setSearchParams]);
+  }, [setSearchParams, profileData]);
 
   const handleSelectPreviewTab = useCallback(/** @param {string} tabKey */ (tabKey) => {
+    if (tabKey === 'dashboard') profileData.refreshProfile();
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', tabKey);
       return next;
     }, { replace: true });
-  }, [setSearchParams]);
+  }, [setSearchParams, profileData]);
 
   if (isGuestOnMe) {
     return (

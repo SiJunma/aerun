@@ -666,11 +666,50 @@ func withNotificationBadgeImages(app core.App, records []*core.Record, items []m
 	return items
 }
 
+// withNotificationRegistrationNames resolves the newcomer's nickname
+// at READ time. A provider registration (Google, Telegram) creates
+// the account under a generated random nickname and only afterwards
+// applies the name chosen on step 1 of the form, so the payload
+// snapshot taken at creation names WiseLlama12 while the member is
+// somebody else entirely (owner, 2026-12-31). The current nickname
+// is the one staff need; a deleted account keeps the snapshot.
+func withNotificationRegistrationNames(app core.App, records []*core.Record, items []map[string]any) []map[string]any {
+	names := map[string]string{}
+	for i, rec := range records {
+		if i >= len(items) {
+			break
+		}
+		if rec.GetString("type") != "new_registration" {
+			continue
+		}
+		payload, _ := items[i]["payload"].(map[string]any)
+		if payload == nil {
+			continue
+		}
+		uid, _ := payload["uid"].(string)
+		if uid == "" {
+			continue
+		}
+		name, seen := names[uid]
+		if !seen {
+			if user, err := app.FindRecordById(usersCollectionName, uid); err == nil && user != nil && !isUserDeleted(user) {
+				name = user.GetString("nickname")
+			}
+			names[uid] = name
+		}
+		if name != "" {
+			payload["nickname"] = name
+		}
+	}
+	return items
+}
+
 // notificationPayloadResolved is notificationPayload with the badge
 // picture resolved, for the single-notification responses.
 func notificationPayloadResolved(app core.App, rec *core.Record) map[string]any {
-	return withNotificationBadgeImages(app, []*core.Record{rec},
-		[]map[string]any{notificationPayload(rec)})[0]
+	items := withNotificationBadgeImages(app, []*core.Record{rec},
+		[]map[string]any{notificationPayload(rec)})
+	return withNotificationRegistrationNames(app, []*core.Record{rec}, items)[0]
 }
 
 // listUserNotificationsHandler returns keyset-paginated notifications for the caller.
@@ -749,6 +788,7 @@ func listUserNotificationsHandler(e *core.RequestEvent) error {
 	// read time like every other author projection (forum_authors.go).
 	items = withNotificationSenders(e.App, records, items)
 	items = withNotificationBadgeImages(e.App, records, items)
+	items = withNotificationRegistrationNames(e.App, records, items)
 
 	var nextCursor string
 	if hasMore && len(records) > 0 {

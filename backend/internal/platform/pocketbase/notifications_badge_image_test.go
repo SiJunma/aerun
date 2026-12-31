@@ -100,3 +100,49 @@ func TestNotificationsListResolvesBadgeImages(t *testing.T) {
 	}
 	scenario.Test(t)
 }
+
+// A provider registration creates the account under a generated
+// nickname and applies the chosen one afterwards, so the stored
+// new_registration payload names the random draw. The list resolves
+// the newcomer's current nickname at read time (owner, 2026-12-31).
+func TestNotificationsListResolvesRegistrationNickname(t *testing.T) {
+	scenario := tests.ApiScenario{
+		Name:           "registration notice names the chosen nickname, not the generated one",
+		Method:         http.MethodGet,
+		URL:            "/api/aerun/me/notifications?limit=100",
+		TestAppFactory: newAerunTestApp,
+		ExpectedStatus: http.StatusOK,
+		ExpectedContent: []string{
+			`"nickname":"PlayerOne"`,
+		},
+		NotExpectedContent: []string{
+			`WiseLlama12`,
+		},
+	}
+	scenario.BeforeTestFunc = func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+		tokens := seedIdentityFixtures(t, app)
+		scenario.Headers = authHeader(tokens["root"])
+
+		col, err := app.FindCollectionByNameOrId(notificationsCollectionName)
+		if err != nil {
+			t.Fatalf("notifications collection missing: %v", err)
+		}
+		notice := core.NewRecord(col)
+		notice.Set("payload", map[string]any{
+			"uid":           fixPlayerID,
+			"nickname":      "WiseLlama12",
+			"email":         "player@example.com",
+			"admin_message": nil,
+		})
+		notice.Set("recipient_id", fixRootID)
+		notice.Set("sender_id", fixPlayerID)
+		notice.Set("type", "new_registration")
+		notice.Set("title", "New registration")
+		notice.Set("read", false)
+		notice.Set("archived", false)
+		if err := app.Save(notice); err != nil {
+			t.Fatalf("seed registration notification: %v", err)
+		}
+	}
+	scenario.Test(t)
+}
