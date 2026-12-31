@@ -1,0 +1,6 @@
+{
+  "manager":{"body":{"assigned_user_ids":["fixdesigner0001"]},"saved":{"assigned_user_ids":["fixdesigner0001"]}},
+  "designer":{"body":{"css":"a{}","overwrite_css":true,"placeholder_no_avatar_url":"","show_in_list":false},"saved":{"assigned_to_me":true,"css":"a{}","overwrite_css":true,"placeholder_no_avatar_url":"","show_in_list":false}},
+  "forbidden":{"body":{"assigned_user_ids":[]},"status":403},
+  "clear":{"body":{"assigned_user_ids":[]},"saved":{"assigned_user_ids":[]}}
+}

@@ -1,0 +1,4 @@
+{
+  "empty": {"body":{"values":{}},"response":{"values":{}}},
+  "clear": {"body":{"values":{"alias":""}},"response":{"values":{"alias":""}}}
+}

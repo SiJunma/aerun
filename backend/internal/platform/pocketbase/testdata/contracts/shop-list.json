@@ -1,0 +1,5 @@
+{
+  "empty":{"items":[]},
+  "guest":{"items":[{"id":"good","title":{"en":"Frame","ru":"Рамка"},"image_url":"","description":{},"price":100,"stock":2,"unlimited_stock":false,"sellback_price":50}]},
+  "player":{"items":[{"id":"good","title":{"en":"Frame","ru":"Рамка"},"image_url":"","description":{},"price":100,"stock":2,"unlimited_stock":false,"sellback_price":50,"owned":false}]}
+}

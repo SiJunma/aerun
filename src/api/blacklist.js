@@ -6,18 +6,10 @@
 
 import { sendApi, generateIdempotencyKey } from './pocketbase';
 
-const withKey = (body) => ({
-  body,
-  headers: { 'Idempotency-Key': generateIdempotencyKey() },
-});
+import { withKey } from './blacklist-add.js';
+export { addToBlacklist } from './blacklist-add.js';
 
 export const fetchMyBlacklist = () => sendApi('/api/aerun/me/blacklist');
-
-export const addToBlacklist = ({ targetType, targetId, reason = '' }) =>
-  sendApi('/api/aerun/me/blacklist', {
-    method: 'POST',
-    ...withKey({ target_type: targetType, target_id: targetId, reason }),
-  });
 
 export const removeFromBlacklist = ({ targetType, targetId }) =>
   sendApi(`/api/aerun/me/blacklist/${targetType}/${targetId}`, {

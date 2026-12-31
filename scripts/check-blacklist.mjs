@@ -128,3 +128,39 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK  blacklist: toggle gating, Display sections, OP badge, menu placement and server contract pinned');
+
+// Execute the real JSON command through sendApi, intercept only the network.
+const { default: assert } = await import('node:assert/strict');
+const { createServer } = await import('vite');
+const server = await createServer({
+  configFile: false, envFile: false, server: { middlewareMode: true, hmr: false, watch: null },
+  optimizeDeps: { noDiscovery: true },
+});
+const original = globalThis.fetch;
+try {
+  const samples = JSON.parse(read('backend/internal/platform/pocketbase/testdata/contracts/blacklist-add.json'));
+  const { addToBlacklist } = await server.ssrLoadModule('/src/api/blacklist.js');
+  const keys = new Set();
+  for (const sample of Object.values(samples)) {
+    const { body, status, item } = sample;
+    assert.equal(body.target_type, 'user');
+    const reply = item ? { item: { ...item, id: 'block', created: 'date' }, request_id: 'add' } : { message: 'denied' };
+    globalThis.fetch = async (url, options) => {
+      assert.equal(new URL(url).pathname, '/api/aerun/me/blacklist');
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(JSON.parse(options.body), body);
+      const key = options.headers['Idempotency-Key'];
+      assert.match(key, /^idem_/);
+      assert.ok(!keys.has(key));
+      keys.add(key);
+      return Response.json(reply, { status: status ?? (sample === samples.add ? 201 : 200) });
+    };
+    const send = () => addToBlacklist({ targetType: 'user', targetId: body.target_id, reason: body.reason || undefined });
+    if (status) await assert.rejects(send(), { status });
+    else assert.deepEqual(await send(), reply);
+  }
+  assert.equal(keys.size, Object.keys(samples).length);
+} finally {
+  globalThis.fetch = original;
+  await server.close();
+}

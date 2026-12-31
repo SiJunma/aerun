@@ -1,3 +1,5 @@
+import { postDesign, patchDesign, OVERWRITE_FIELDS, OVERWRITE_SNAKE, toDesignPayload, toDefaultDesignPayload } from './design-write.js';
+export { toDesignPayload };
 import { projectDesignAssignment, cachedAssignmentStale } from './design-assignment.js';
 import { sendApi, pb, pbUrl, ApiError } from './pocketbase.js';
 import { resolveAvatarUrl } from './avatars.js';
@@ -14,32 +16,6 @@ export function resolveDesignBaseTheme(design, settings) {
   if (settings?.defaultDesignId && BUILTIN_THEMES.includes(settings.defaultDesignId)) return settings.defaultDesignId;
   return 'dark';
 }
-
-const OVERWRITE_FIELDS = [
-  'overwriteHeader',
-  'overwriteFooter',
-  'overwriteTitle',
-  'overwriteFavicon',
-  'overwriteSpinner',
-  'overwriteNavbarLogo',
-  'overwriteCss',
-  'overwriteJs',
-  'overwritePlaceholderNoAvatar',
-  'overwritePlaceholderGuest',
-];
-
-const OVERWRITE_SNAKE = {
-  overwriteHeader: 'overwrite_header',
-  overwriteFooter: 'overwrite_footer',
-  overwriteTitle: 'overwrite_title',
-  overwriteFavicon: 'overwrite_favicon',
-  overwriteSpinner: 'overwrite_spinner',
-  overwriteNavbarLogo: 'overwrite_navbar_logo',
-  overwriteCss: 'overwrite_css',
-  overwriteJs: 'overwrite_js',
-  overwritePlaceholderNoAvatar: 'overwrite_placeholder_no_avatar',
-  overwritePlaceholderGuest: 'overwrite_placeholder_guest',
-};
 
 function readOverwrite(raw, camel, snake) {
   if (raw?.[snake] !== undefined) return Boolean(raw[snake]);
@@ -84,51 +60,6 @@ export function toDesign(raw) {
   return design;
 }
 
-export function toDesignPayload(data) {
-  if (!data) return {};
-  const payload = {};
-  if (data.name !== undefined) payload.name = data.name;
-  if (data.description !== undefined) payload.description = data.description;
-  if (data.css !== undefined) payload.css = data.css;
-  if (data.js !== undefined) payload.js = data.js;
-  if (data.forumTitle !== undefined) payload.forum_title = data.forumTitle;
-  else if (data.forum_title !== undefined) payload.forum_title = data.forum_title;
-  if (data.faviconUrl !== undefined) payload.favicon_url = data.faviconUrl;
-  else if (data.favicon_url !== undefined) payload.favicon_url = data.favicon_url;
-  if (data.spinnerUrl !== undefined) payload.spinner_url = data.spinnerUrl;
-  else if (data.spinner_url !== undefined) payload.spinner_url = data.spinner_url;
-  if (data.navbarLogoUrl !== undefined) payload.navbar_logo_url = data.navbarLogoUrl;
-  else if (data.navbar_logo_url !== undefined) payload.navbar_logo_url = data.navbar_logo_url;
-  if (data.baseTheme !== undefined) payload.base_theme = data.baseTheme;
-  else if (data.base_theme !== undefined) payload.base_theme = data.base_theme;
-  if (data.isActive !== undefined) payload.is_active = Boolean(data.isActive);
-  else if (data.is_active !== undefined) payload.is_active = Boolean(data.is_active);
-  if (data.showInList !== undefined) payload.show_in_list = Boolean(data.showInList);
-  else if (data.show_in_list !== undefined) payload.show_in_list = Boolean(data.show_in_list);
-  if (data.headerHtml !== undefined) payload.header_html = data.headerHtml;
-  else if (data.header_html !== undefined) payload.header_html = data.header_html;
-  if (data.customFooterHtml !== undefined) payload.custom_footer_html = data.customFooterHtml;
-  else if (data.custom_footer_html !== undefined) payload.custom_footer_html = data.custom_footer_html;
-  if (data.bgDefaultUrl !== undefined) payload.bg_default_url = data.bgDefaultUrl;
-  else if (data.bg_default_url !== undefined) payload.bg_default_url = data.bg_default_url;
-  if (data.bgTabletUrl !== undefined) payload.bg_tablet_url = data.bgTabletUrl;
-  else if (data.bg_tablet_url !== undefined) payload.bg_tablet_url = data.bg_tablet_url;
-  if (data.bgMobileUrl !== undefined) payload.bg_mobile_url = data.bgMobileUrl;
-  else if (data.bg_mobile_url !== undefined) payload.bg_mobile_url = data.bg_mobile_url;
-  if (data.placeholderNoAvatarUrl !== undefined) payload.placeholder_no_avatar_url = data.placeholderNoAvatarUrl;
-  else if (data.placeholder_no_avatar_url !== undefined) payload.placeholder_no_avatar_url = data.placeholder_no_avatar_url;
-  if (data.placeholderGuestUrl !== undefined) payload.placeholder_guest_url = data.placeholderGuestUrl;
-  if (data.assignedUserIds !== undefined) payload.assigned_user_ids = data.assignedUserIds;
-  else if (data.assigned_user_ids !== undefined) payload.assigned_user_ids = data.assigned_user_ids;
-  else if (data.placeholder_guest_url !== undefined) payload.placeholder_guest_url = data.placeholder_guest_url;
-  for (const field of OVERWRITE_FIELDS) {
-    const snake = OVERWRITE_SNAKE[field];
-    if (data[field] !== undefined) payload[snake] = Boolean(data[field]);
-    else if (data[snake] !== undefined) payload[snake] = Boolean(data[snake]);
-  }
-  return payload;
-}
-
 // A default-design record mirrors a custom design (same fields + key) but
 // has no base theme and no activation: it IS a base theme.
 export function toDefaultDesign(raw) {
@@ -139,16 +70,6 @@ export function toDefaultDesign(raw) {
   delete design.baseTheme;
   delete design.isActive;
   return design;
-}
-
-function toDefaultDesignPayload(data) {
-  const payload = toDesignPayload(data);
-  delete payload.base_theme;
-  delete payload.is_active;
-  // Default cards are never assigned (S9); drop the field so a stray form
-  // value can never travel to the default endpoints.
-  delete payload.assigned_user_ids;
-  return payload;
 }
 
 // Resolve the effective values of the active card: overwrite toggle ON means
@@ -329,11 +250,7 @@ export const getDesign = async (id) => {
 };
 
 export const createDesign = async (designData) => {
-  const payload = toDesignPayload(designData);
-  const record = await sendApi('/api/aerun/designs', {
-    method: 'POST',
-    body: payload
-  });
+  const record = await postDesign(designData);
   if (record?.id) {
     notifySubscribers();
     return record.id;
@@ -342,11 +259,7 @@ export const createDesign = async (designData) => {
 };
 
 export const updateDesign = async (id, designData) => {
-  const payload = toDesignPayload(designData);
-  const record = await sendApi(`/api/aerun/designs/${id}`, {
-    method: 'PATCH',
-    body: payload
-  });
+  const record = await patchDesign(id, designData);
   notifySubscribers();
   const updated = record ? toDesign(record) : null;
   // A successful save overwrites the modal's session copy, so the next open

@@ -79,7 +79,7 @@ const designsApi = read('api/designs.js');
 if (!/navbarLogoUrl: resolveAvatarUrl\(pick\(activeCard\?\.navbarLogoUrl, activeCard\?\.overwriteNavbarLogo, settings\?\.navbarLogoUrl/.test(designsApi)) {
   failures.push('resolveActiveDesign does not resolve navbarLogoUrl through the overwrite chain (card > settings)');
 }
-if (!designsApi.includes("'overwriteNavbarLogo'")) {
+if (!designsApi.includes('OVERWRITE_FIELDS') || !read('api/design-write.js').includes("'overwriteNavbarLogo'")) {
   failures.push('api/designs.js does not carry the overwriteNavbarLogo toggle');
 }
 const designsTab = read('components/designs/DesignCardEditor.jsx');

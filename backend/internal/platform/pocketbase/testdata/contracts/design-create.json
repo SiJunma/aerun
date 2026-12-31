@@ -1,0 +1,4 @@
+{
+  "create":{"body":{"name":"Ink","base_theme":"dark","show_in_list":false},"saved":{"name":"Ink","base_theme":"dark","show_in_list":false}},
+  "refused":{"body":{"name":"Ink"},"status":403}
+}

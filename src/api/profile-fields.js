@@ -12,6 +12,8 @@ import { sendApi } from './pocketbase';
 // Both forms prefill from GET ... ?mode=edit. The public card is filtered
 // separately and cannot tell the form which fields the actor may edit.
 
+/** @import { ProfileFieldWrite } from '../contracts/profile-fields' */
+
 // sendApi returns unchecked JSON. TestProfileFieldContract checks the wire examples.
 /**
  * @param {import('../contracts/profile-fields').SavedProfileFields | null} res
@@ -39,10 +41,10 @@ const profileFieldBody = (values) => ({ values });
  * @param {import('../contracts/profile-fields').ProfileFieldValues} values
  */
 export const saveMyProfileFieldValues = async (values) => {
-  const res = await sendApi('/api/aerun/me/profile-fields', {
+  const res = await sendApi('/api/aerun/me/profile-fields', /** @satisfies {ProfileFieldWrite} */ ({
     method: 'PATCH',
     body: profileFieldBody(values),
-  });
+  }));
   return projectSavedValues(res);
 };
 
@@ -53,10 +55,10 @@ export const saveMyProfileFieldValues = async (values) => {
  * @param {import('../contracts/profile-fields').ProfileFieldValues} values
  */
 export const saveUserProfileFieldValues = async (userId, values) => {
-  const res = await sendApi(`/api/aerun/users/${userId}/profile-fields`, {
+  const res = await sendApi(`/api/aerun/users/${userId}/profile-fields`, /** @satisfies {ProfileFieldWrite} */ ({
     method: 'PATCH',
     body: profileFieldBody(values),
-  });
+  }));
   return projectSavedValues(res);
 };
 

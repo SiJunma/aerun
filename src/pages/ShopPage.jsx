@@ -3,7 +3,8 @@ import { ShoppingBag } from 'lucide-react';
 import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { useToast } from '../contexts/ToastProvider';
-import { fetchShopGoods, buyGood, fetchMyOrders, sellBackGood } from '../api/economy';
+import { fetchShopGoods, fetchMyOrders, sellBackGood } from '../api/economy';
+import { buyForSelf, buyGift } from './shopPurchase.js';
 import { resolveField } from '../utils/text';
 import CurrencyAmount from '../components/common/CurrencyAmount';
 import ErrorCard from '../components/common/ErrorCard';
@@ -75,7 +76,7 @@ const ShopPage = () => {
     }
     setBusyId(good.id);
     try {
-      await buyGood({ buyerId: user.uid, goodId: good.id });
+      await buyForSelf(user, good);
       showToast(t('economy.purchase_done'), 'success');
       await load();
     } catch (err) {
@@ -92,13 +93,7 @@ const ShopPage = () => {
     if (!user || !gift?.good || !recipient?.id) return;
     setBusyId(gift.good.id);
     try {
-      await buyGood({
-        buyerId: user.uid,
-        goodId: gift.good.id,
-        recipientId: recipient.id,
-        anonymous: Boolean(gift.anonymous),
-        giftMessage: gift.message.trim(),
-      });
+      await buyGift(user, gift, recipient);
       showToast(t('economy.gift_done'), 'success');
       setGift(null);
       await load();

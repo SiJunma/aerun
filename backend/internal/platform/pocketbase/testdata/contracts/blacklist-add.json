@@ -1,0 +1,6 @@
+{
+  "add":{"body":{"target_type":"user","target_id":"userbob00000001","reason":"spoilers"},"item":{"target_type":"user","target_id":"userbob00000001","reason":"spoilers"}},
+  "repeat":{"body":{"target_type":"user","target_id":"userbob00000001","reason":""},"item":{"target_type":"user","target_id":"userbob00000001","reason":"spoilers"}},
+  "self":{"body":{"target_type":"user","target_id":"userplayer00001","reason":""},"status":400},
+  "disabled":{"body":{"target_type":"user","target_id":"userbob00000001","reason":""},"status":403}
+}

@@ -51,7 +51,7 @@ test('profile fields use the edit projection and preserve PATCH values', async t
     await exercise(sample, staff + '?mode=edit', () => fetchEditableProfileFields('member'));
   for (const sample of Object.values(read('-self')))
     await exercise(sample, self, () => saveMyProfileFieldValues(sample.body.values));
-  for (const sample of Object.values(read('-staff')))
+  for (const sample of [...Object.values(read('-staff')), ...Object.values(read('-staff-edits'))])
     await exercise(sample, staff, () => saveUserProfileFieldValues('member', sample.body.values));
 
   const { default: render } = await server.ssrLoadModule('/src/components/common/ProfileFieldValue.jsx');

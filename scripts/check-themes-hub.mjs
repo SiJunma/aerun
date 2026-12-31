@@ -25,6 +25,7 @@ const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.m
 const app = read('../src/App.jsx');
 const authProvider = read('../src/contexts/AuthProvider.jsx');
 const protectedRoute = read('../src/components/common/ProtectedRoute.jsx');
+const designWrite = read('../src/api/design-write.js');
 const designsApi = read('../src/api/designs.js');
 const assignment = read('../src/api/design-assignment.js');
 const themesPage = read('../src/pages/ThemesPage.jsx');
@@ -99,7 +100,9 @@ check(
 // on the stand when the hub save silently failed with the picker
 // hidden but the stale form value still riding the payload.
 check(
-  editor.includes('delete savePayload.assignedUserIds'),
+  editor.includes('prepareDesignEdit(savePayload, isDesignerMode, savedFieldsRef)')
+    && /if \(isDesignerMode\)\s*\{\s*dropDesignerAssignment\(savePayload\)/.test(designWrite)
+    && designWrite.includes('delete savePayload.assignedUserIds'),
   'editor drops assignedUserIds from the save payload in designer mode',
 );
 // Assigned-designer chips render from the card payload's assigned_users

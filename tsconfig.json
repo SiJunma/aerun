@@ -49,7 +49,11 @@
     "src/api/economy-admin.js",
     "src/components/admin/gamification/goodForm.js",
     "src/components/admin/gamification/ruleForm.js",
-    "src/components/admin/gamification/awardForm.js"
+    "src/components/admin/gamification/awardForm.js",
+    "src/api/shop-purchase.js",
+    "src/pages/shopPurchase.js",
+    "src/api/design-write.js",
+    "src/api/blacklist-add.js"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

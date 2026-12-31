@@ -16,6 +16,11 @@ export type ProfileFieldDefinition = {
 // Only this map has open keys. A missing entry differs from a submitted clear ("").
 export type ProfileFieldValues = Record<string, string>
 export type ProfileFieldPatch = { values: ProfileFieldValues }
+// The transport accepts arbitrary JSON. Keep both PATCH calls on the values side.
+export type ProfileFieldWrite = {
+  method: 'PATCH'
+  body: ProfileFieldPatch & { definitions?: never, editable_fields?: never, custom_fields?: never }
+}
 export type SavedProfileFields = { values: ProfileFieldValues }
 
 type FieldValue = { value: string }

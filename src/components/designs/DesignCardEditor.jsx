@@ -1,3 +1,4 @@
+import { prepareDesignEdit } from '../../api/design-write.js';
 import { assignmentForm } from '../../api/design-assignment.js';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Palette, ArrowLeft, Image as ImageIcon, Upload, X } from 'lucide-react';
@@ -611,20 +612,7 @@ const handleSave = async () => {
         isActive: editingIsActive,
         showInList: editingIsActive ? Boolean(form.showInList) : false,
       };
-      // Designer mode (S10): the assignment itself is admin-only on the
-      // server (S9) — a PATCH carrying assigned_user_ids is refused
-      // outright, so the field must not ride the save at all. The
-      // editor never renders the picker in this mode; dropping the
-      // key here keeps the client from offering what the server
-      // forbids even if the form state somehow carries it.
-      if (isDesignerMode) {
-        delete savePayload.assignedUserIds;
-      }
-      // Leave untouched code and switches alone on a PATCH from a long-lived tab.
-      for (const key of ['css', 'js', 'headerHtml', 'customFooterHtml',
-        'overwriteCss', 'overwriteJs', 'overwriteHeader', 'overwriteFooter']) {
-        if (savePayload[key] === savedFieldsRef.current[key]) delete savePayload[key];
-      }
+      prepareDesignEdit(savePayload, isDesignerMode, savedFieldsRef);
       await updateDesign(editingTarget.id, savePayload);
       savedFieldsRef.current = form;
     } else {

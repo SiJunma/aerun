@@ -1,5 +1,6 @@
 import edit from '../../backend/internal/platform/pocketbase/testdata/contracts/profile-fields.json'
 import mine from '../../backend/internal/platform/pocketbase/testdata/contracts/profile-fields-self.json'
+import staffEdits from '../../backend/internal/platform/pocketbase/testdata/contracts/profile-fields-staff-edits.json'
 import staff from '../../backend/internal/platform/pocketbase/testdata/contracts/profile-fields-staff.json'
 import profile from '../../backend/internal/platform/pocketbase/testdata/contracts/profile-fields-public.json'
 import {
@@ -9,7 +10,7 @@ import {
 import ProfileFieldValue from '../../src/components/common/ProfileFieldValue.jsx'
 import type {
   EditableProfileField, EditProfileFieldsResponse, FieldVisibility, ProfileFieldDefinition,
-  ProfileFieldDisplay, ProfileFieldPatch, ProfileFieldType, ProfileFieldValues,
+  ProfileFieldDisplay, ProfileFieldPatch, ProfileFieldWrite, ProfileFieldType, ProfileFieldValues,
   PublicProfileField, SavedProfileFields,
 } from '../../src/contracts/profile-fields'
 
@@ -23,7 +24,7 @@ type Success = Omit<typeof edit, 'refused'>
 type Row = typeof edit.staff.editable_fields[number]
 type View = typeof profile.filled.custom_fields[number]
 type Props = Parameters<typeof ProfileFieldValue>[0]
-type Saved = typeof mine.save | typeof mine.clear | typeof staff.save
+type Saved = typeof staffEdits.clear | typeof staffEdits.empty | typeof mine.save | typeof mine.clear | typeof staff.save
 type Patch = Saved | typeof mine.unknown | typeof staff.refused
 type Values = Record<string, string>
 
@@ -68,6 +69,11 @@ export type ProfileFieldChecks = [
   Assert<Equal<typeof dynamic, string | undefined>>,
   Assert<Equal<ProfileFieldPatch, { values: Values }>>,
   Assert<Equal<SavedProfileFields, { values: Values }>>,
+  Assert<Equal<ProfileFieldWrite['method'], 'PATCH'>>,
+  Assert<Equal<ProfileFieldWrite['body']['values'], Values>>,
+  Assert<Patch['body'] extends ProfileFieldWrite['body'] ? true : false>,
+  Assert<{ values: Values, definitions: ProfileFieldDefinition[] } extends ProfileFieldWrite['body'] ? false : true>,
+  Assert<EditProfileFieldsResponse extends ProfileFieldWrite['body'] ? false : true>,
   Assert<Patch['body'] extends ProfileFieldPatch ? true : false>,
   Assert<Saved['response'] extends SavedProfileFields ? true : false>,
   Assert<Equal<Parameters<typeof projectSavedValues>, [SavedProfileFields | null]>>,

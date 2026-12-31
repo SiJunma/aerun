@@ -1,0 +1,7 @@
+{
+  "self": {"body":{"good_id":"good","recipient_id":"","anonymous":false,"gift_message":""},
+    "order":{"id":"order","good_id":"good","buyer_id":"buyer","recipient_id":"buyer","anonymous":false,"gift_message":"","price":100,"status":"completed","ledger_id":"ledger","created":"date"}},
+  "gift": {"body":{"good_id":"good","recipient_id":"friend","anonymous":true,"gift_message":"Enjoy"},
+    "order":{"id":"order","good_id":"good","buyer_id":"buyer","recipient_id":"friend","anonymous":true,"gift_message":"Enjoy","price":100,"status":"completed","ledger_id":"ledger","created":"date"}},
+  "denied": {"status":403}
+}

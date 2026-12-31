@@ -960,3 +960,55 @@ describe('design assignment contract', () => {
     }
   });
 });
+
+it('design write bodies exclude assignment for designer and default cards', async t => {
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    configFile: false, envFile: false, server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => server.close());
+  const { prepareDesignEdit, toDefaultDesignPayload, postDesign, patchDesign } =
+    await server.ssrLoadModule('/src/api/design-write.js');
+  const load = name => JSON.parse(read('../backend/internal/platform/pocketbase/testdata/contracts/design-' + name + '.json'));
+  const { create, refused } = load('create');
+  const { manager, designer, forbidden, clear } = load('update');
+  const keys = new Set();
+  let expected;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const post = expected === create || expected === refused;
+    assert.equal(new URL(url).pathname, '/api/aerun/designs' + (post ? '' : '/card'));
+    assert.equal(options.method, post ? 'POST' : 'PATCH');
+    assert.deepEqual(JSON.parse(options.body), expected.body);
+    const key = options.headers['Idempotency-Key'];
+    assert.match(key, /^idem_/);
+    assert.ok(!keys.has(key));
+    keys.add(key);
+    return Response.json(expected.saved ? { id: 'card', ...expected.saved } : { message: 'denied' },
+      { status: expected.status ?? (post ? 201 : 200) });
+  });
+  const draft = {
+    assignedUserIds: manager.body.assigned_user_ids, assignedUsers: [{ id: 'preview' }],
+    css: 'a{}', overwriteCss: true, showInList: false, placeholderNoAvatarUrl: '',
+  };
+  assert.deepEqual(toDefaultDesignPayload({ ...draft, isActive: true, baseTheme: 'dark' }), designer.body);
+  const admin = { ...draft };
+  prepareDesignEdit(admin, false, { current: { css: draft.css } });
+  assert.deepEqual(admin.assignedUserIds, manager.body.assigned_user_ids);
+  assert.ok(!Object.hasOwn(admin, 'css'));
+  prepareDesignEdit(draft, true, { current: {} });
+  assert.ok(!Object.hasOwn(draft, 'assignedUserIds'));
+  for (const [sample, send] of [
+    [create, () => postDesign({ name: 'Ink', baseTheme: 'dark', showInList: false })],
+    [refused, () => postDesign(refused.body)],
+    [manager, () => patchDesign('card', { assignedUserIds: manager.body.assigned_user_ids })],
+    [designer, () => patchDesign('card', draft)],
+    [forbidden, () => patchDesign('card', forbidden.body)],
+    [clear, () => patchDesign('card', { assignedUserIds: [] })],
+  ]) {
+    expected = sample;
+    if (sample.status) await assert.rejects(send(), { status: sample.status });
+    else assert.deepEqual(await send(), { id: 'card', ...sample.saved });
+  }
+  assert.equal(keys.size, 6);
+});
