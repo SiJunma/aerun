@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useCallback, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { User } from 'lucide-react';
@@ -25,6 +26,9 @@ import {
   resolveDashboardTab,
 } from '../config/profileNavigation';
 
+/**
+ * @typedef {{title: string, message: string, confirmText?: string | undefined, onConfirm: () => void}} ConfirmRequest
+ */
 const ProfilePage = () => {
   const { uid: rawUid } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,18 +38,22 @@ const ProfilePage = () => {
   const targetUid = rawUid === 'me' ? profile?.uid : rawUid;
   const isGuestOnMe = rawUid === 'me' && !profile?.uid;
 
-  const [confirmState, setConfirmState] = useState({
+  /** @type {ConfirmRequest & {show: boolean}} */
+  const initialConfirm = {
     show: false,
     onConfirm: () => {},
     title: '',
     message: '',
     confirmText: undefined,
-  });
+  };
+  const [confirmState, setConfirmState] = useState(initialConfirm);
 
-  const requestConfirm = useCallback(({ title, message, confirmText, onConfirm }) => {
+  const requestConfirm = useCallback(/** @param {ConfirmRequest} request */ ({ title, message, confirmText, onConfirm }) => {
     setConfirmState({ show: true, title, message, confirmText, onConfirm });
   }, []);
 
+  // The unchecked hook infers only its initial null. This page reads just the nickname.
+  /** @type {import('../components/profile/preview/ProfilePreviewLayout').PreviewData} */
   const profileData = useProfileData(targetUid);
   const {
     viewedProfile,
@@ -196,7 +204,7 @@ const ProfilePage = () => {
     onRequestConfirm: requestConfirm,
   });
 
-  const handleToggleMode = useCallback((nextMode) => {
+  const handleToggleMode = useCallback(/** @param {'edit' | 'preview'} nextMode */ (nextMode) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('mode', nextMode);
@@ -204,7 +212,7 @@ const ProfilePage = () => {
     }, { replace: true });
   }, [setSearchParams]);
 
-  const handleSelectDashboardTab = useCallback((tabPath) => {
+  const handleSelectDashboardTab = useCallback(/** @param {string} tabPath */ (tabPath) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', tabPath);
@@ -212,7 +220,7 @@ const ProfilePage = () => {
     }, { replace: true });
   }, [setSearchParams]);
 
-  const handleSelectPreviewTab = useCallback((tabKey) => {
+  const handleSelectPreviewTab = useCallback(/** @param {string} tabKey */ (tabKey) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', tabKey);

@@ -1,7 +1,19 @@
+// @ts-check
 import React from 'react';
 import { useI18n } from '../../contexts/I18nProvider';
 import ForumModal from './ForumModal';
 
+/**
+ * @param {{
+ *   show: boolean, onHide: () => void, title?: React.ReactNode,
+ *   message?: React.ReactNode, children?: React.ReactNode,
+ *   confirmText?: React.ReactNode, cancelText?: React.ReactNode,
+ *   variant?: 'danger' | 'primary' | 'warning'
+ * } & (
+ *   {hideConfirm?: false, onConfirm: () => void} |
+ *   {hideConfirm: true, onConfirm?: () => void}
+ * )} props
+ */
 const ConfirmModal = ({
   show,
   onHide,
@@ -16,7 +28,7 @@ const ConfirmModal = ({
   // with no destructive button at all — used when the server would refuse the
   // operation anyway, so offering it would only produce a failed request.
   children,
-  hideConfirm = false
+  hideConfirm
 }) => {
   const { t } = useI18n();
 

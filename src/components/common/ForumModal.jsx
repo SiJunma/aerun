@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortalTarget } from '../../contexts/PortalTargetContext';
@@ -12,6 +13,7 @@ import { usePortalTarget } from '../../contexts/PortalTargetContext';
 //     at ITS open time, which for a nested modal is inside its parent —
 //     restoring in LIFO order lands focus back in the parent, not on the page.
 // Focus-trap is enforced by the top instance only (see the effect below).
+/** @type {object[]} */
 const modalStack = [];
 const MODAL_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -61,6 +63,18 @@ function releaseBodyLockIfLast(targetBody = document.body) {
  * While open the body scroll is locked (the old ModalManager job) and
  * the previously focused element is restored on close.
  */
+/**
+ * @param {React.AriaAttributes & {
+ *   show: boolean, onHide: () => void, children: React.ReactNode,
+ *   title?: React.ReactNode, footer?: React.ReactNode,
+ *   size?: 'sm' | 'md' | 'lg' | 'xl' | 'fullscreen',
+ *   backdrop?: boolean | 'static', centered?: boolean, animation?: boolean,
+ *   showCloseButton?: boolean, showHeader?: boolean,
+ *   className?: string, backdropClassName?: string, headerClassName?: string,
+ *   titleClassName?: string, bodyClassName?: string, footerClassName?: string,
+ *   contentClassName?: string, dialogClassName?: string
+ * }} props
+ */
 const ForumModal = ({
   show,
   onHide,
@@ -87,7 +101,9 @@ const ForumModal = ({
   dialogClassName,
   ...props
 }) => {
+  /** @type {React.RefObject<HTMLDivElement | null>} */
   const dialogRef = useRef(null);
+  /** @type {React.RefObject<(Element & {focus?: HTMLElement['focus']}) | null>} */
   const restoreFocusRef = useRef(null);
   const portalTarget = usePortalTarget();
   // Unique identity of THIS instance in the module stack (see top of file);
@@ -124,6 +140,7 @@ const ForumModal = ({
     if (targetBody) targetBody.style.overflow = 'hidden';
     dialogRef.current?.focus({ preventScroll: true });
 
+    /** @param {KeyboardEvent} e */
     const onKey = (e) => {
       // Only the topmost modal reacts: a nested modal above us (or below,
       // for a parent listening earlier) must not close in the same press.
@@ -138,15 +155,17 @@ const ForumModal = ({
       // e.g. a collapsed section) are skipped: focusing one is a no-op
       // and would strand the cycle.
       if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = [...dialogRef.current.querySelectorAll(MODAL_FOCUSABLE)]
+        /** @type {NodeListOf<HTMLElement | SVGElement>} */
+        const candidates = dialogRef.current.querySelectorAll(MODAL_FOCUSABLE);
+        const focusables = [...candidates]
           .filter((el) => el.getClientRects().length > 0
             && getComputedStyle(el).visibility !== 'hidden');
-        if (focusables.length === 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) {
           e.preventDefault();
           return;
         }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
         const active = targetDoc.activeElement;
         if (e.shiftKey && (active === first || active === dialogRef.current)) {
           e.preventDefault();

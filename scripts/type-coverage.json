@@ -15,7 +15,12 @@
     "src/components/common/UserMultiSelect.jsx",
     "src/components/common/RoleMultiSelect.jsx",
     "src/components/common/SpoilerCard.jsx",
-    "src/components/topic/TopicExtendedSettingsSpoilers.jsx"
+    "src/components/topic/TopicExtendedSettingsSpoilers.jsx",
+    "src/components/common/Tooltip.jsx",
+    "src/components/common/ForumModal.jsx",
+    "src/components/profile/modals/ReputationVoteModal.jsx",
+    "src/components/common/ConfirmModal.jsx",
+    "src/pages/ProfilePage.jsx"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
@@ -24,7 +29,10 @@
     "scripts/contracts/forum-pagination.contract.ts",
     "scripts/contracts/custom-select.contract.ts",
     "src/contracts/topic-selects.ts", "scripts/contracts/user-multi-select.contract.ts",
-    "scripts/contracts/role-multi-select.contract.ts"],
+    "scripts/contracts/role-multi-select.contract.ts",
+    "scripts/contracts/tooltip.contract.ts",
+    "scripts/contracts/forum-modal.contract.ts",
+    "scripts/contracts/confirm-modal.contract.ts"],
   "projections": [
     {
       "method": "GET",

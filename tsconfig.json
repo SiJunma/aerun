@@ -37,7 +37,12 @@
     "src/components/common/UserMultiSelect.jsx",
     "src/components/common/RoleMultiSelect.jsx",
     "src/components/common/SpoilerCard.jsx",
-    "src/components/topic/TopicExtendedSettingsSpoilers.jsx"
+    "src/components/topic/TopicExtendedSettingsSpoilers.jsx",
+    "src/components/common/Tooltip.jsx",
+    "src/components/common/ForumModal.jsx",
+    "src/components/profile/modals/ReputationVoteModal.jsx",
+    "src/components/common/ConfirmModal.jsx",
+    "src/pages/ProfilePage.jsx"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

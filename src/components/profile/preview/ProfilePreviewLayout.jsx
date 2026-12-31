@@ -33,6 +33,20 @@ import ProfilePostsTab from './tabs/ProfilePostsTab';
  * toggle), Репутация, Сообщения, Темы. Masks are private now — they
  * live only in the edit dashboard, never here. The menu is a plain
  * list so future sections (wall etc.) slot in as one more entry.
+ *
+ * @typedef {'nickname' | 'status_line' | 'avatar' | 'hero'} QuickEditPiece
+ * @typedef {ReturnType<typeof import('../hooks/useProfileData').useProfileData>} ProfileState
+ * @typedef {Omit<ProfileState, 'viewedProfile'> & {viewedProfile: {nickname?: string} | null}} PreviewData
+ * @param {{
+ *   targetUid: string, profileData: PreviewData, characters: readonly {id: string, name: string}[],
+ *   reputationState: ReturnType<typeof import('../hooks/useProfileReputation').useProfileReputation>,
+ *   postsState: ReturnType<typeof import('../hooks/useProfilePosts').useProfilePosts>,
+ *   requestedTab: string,
+ *   onSelectPreviewTab: (tab: string) => void, highlightLogId: string | null,
+ *   canEnterEditMode: boolean, onEnterEditMode?: () => void, embedded?: boolean,
+ *   quickEditPermissions?: Record<QuickEditPiece, boolean> | null,
+ *   onQuickEdit?: ((piece: QuickEditPiece) => void) | undefined
+ * }} props
  */
 const ProfilePreviewLayout = ({
   targetUid,

@@ -1,3 +1,4 @@
+// @ts-check
 import React from 'react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import ForumModal from '../../common/ForumModal';
@@ -5,6 +6,11 @@ import ForumSpinner from '../../common/ForumSpinner';
 
 /**
  * ReputationVoteModal — modal for casting a reputation vote on a user profile.
+ * @param {{
+ *   show: boolean, onHide: () => void, targetNickname: string | undefined,
+ *   repValue: number, repComment: string, setRepComment: (comment: string) => void,
+ *   submittingRep: boolean, onSubmit: () => void
+ * }} props
  */
 const ReputationVoteModal = ({
   show,

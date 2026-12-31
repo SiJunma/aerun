@@ -1,3 +1,4 @@
+// @ts-check
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { usePortalTarget } from '../../contexts/PortalTargetContext';
@@ -14,14 +15,12 @@ import { usePortalTarget } from '../../contexts/PortalTargetContext';
  * useChartTooltip). Unlike the CSS-only reaction tooltip, this one works
  * on touch devices: it opens on tap, not on hover.
  *
- * Props:
- *  - anchorEl {Element|null} — the element the bubble points at
- *  - onClose  {function}     — called when the bubble should close
- *  - placement {'top'|'bottom'} — preferred side (default 'top'); flips
- *                                 when the bubble would leave the viewport
- *  - children {ReactNode}    — the bubble text/content
+ * @typedef {'top' | 'bottom'} Placement
+ * @param {{anchorEl: Element | null, onClose: () => void,
+ *   placement?: Placement, children: React.ReactNode}} props
  */
 export default function Tooltip({ anchorEl, onClose, children, placement = 'top' }) {
+  /** @type {React.RefObject<HTMLDivElement | null>} */
   const bubbleRef = useRef(null);
   const portalTarget = usePortalTarget();
 
@@ -86,15 +85,14 @@ export default function Tooltip({ anchorEl, onClose, children, placement = 'top'
  * never carries a native `title`; while open it gets `aria-describedby`
  * pointing at the bubble.
  *
- * Props:
- *  - content   {ReactNode}          — hint text (empty/null = plain child)
- *  - placement {'top'|'bottom'}     — default 'top'; flips on overflow
- *  - delay     {number}             — ms before showing (default 300)
- *  - children  {ReactElement}       — single element; its own hover/focus
- *                                     handlers still run
+ * A single child keeps its own handlers and existing description.
+ * @param {{content: React.ReactNode, placement?: Placement, delay?: number,
+ *   children: React.ReactElement<Pick<React.AriaAttributes, 'aria-describedby'>> | string}} props
  */
 export function TooltipTrigger({ content, placement = 'top', delay = 300, children }) {
+  /** @type {React.RefObject<HTMLSpanElement | null>} */
   const hostRef = useRef(null);
+  /** @type {React.RefObject<ReturnType<typeof setTimeout> | null>} */
   const timerRef = useRef(null);
   // After a tap/click the tooltip stays down until the pointer leaves
   // or focus moves on: the tap usually opens a modal or a dropdown,
@@ -102,7 +100,7 @@ export function TooltipTrigger({ content, placement = 'top', delay = 300, childr
   // focus event after pointerdown would otherwise re-open it right
   // over the modal (owner, 2026-12-28).
   const suppressedRef = useRef(false);
-  const [anchorEl, setAnchorEl] = useState(null);
+  const [anchorEl, setAnchorEl] = useState(/** @returns {Element | null} */ () => null);
   const [open, setOpen] = useState(false);
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const tipId = `ui-tooltip-${reactId}`;
