@@ -1173,6 +1173,7 @@ func editPostHandler(e *core.RequestEvent) error {
 
 		if e.Auth != nil {
 			dispatchNewHideNotificationsForEdit(txApp, e.Auth.Id, post, topic.GetString("title"), oldContent)
+			dispatchMentionAllForEdit(txApp, e.Auth.Id, post, topic.GetString("title"), oldContent)
 		}
 
 		if isModerated {

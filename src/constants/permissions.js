@@ -217,7 +217,7 @@ export const PERMISSION_LABELS = {
   [PERMISSIONS.VIEW_MASTER_DICE]: { en: 'View Master Dice', ru: 'Видеть мастерские кубики' },
   [PERMISSIONS.USE_DIRECT_MESSAGES]: { en: 'Use Direct Messages', ru: 'Личные сообщения' },
   [PERMISSIONS.BYPASS_HIDE_TAGS]: { en: 'Bypass [hide] Tags', ru: 'Видеть скрытый контент ([hide])' },
-  [PERMISSIONS.MENTION_ALL]: { en: 'Broadcast @All Mentions', ru: 'Уведомление всех (@All)' },
+  [PERMISSIONS.MENTION_ALL]: { en: 'Broadcast @all Mentions', ru: 'Уведомление всех (@all)' },
 
   // Legacy mappings for backward compatibility with Firestore data
   'manage_settings': { en: 'Forum Settings', ru: 'Настройки форума' },

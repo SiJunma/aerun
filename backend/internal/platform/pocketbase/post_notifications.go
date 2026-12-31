@@ -58,8 +58,10 @@ var quoteRegex = regexp.MustCompile(`\[quote\s*=\s*"?#p([a-zA-Z0-9_-]+)(?:,[^\]]
 // `[^[]+` is the legacy's guard: a bold span wrapping markup is not a name.
 var mentionRegex = regexp.MustCompile(`\[b\]([^[]+)\[\/b\]`)
 
-// mentionAllRegex matches standalone @All token (case-sensitive).
-var mentionAllRegex = regexp.MustCompile(`(?:^|[^a-zA-Z0-9_])@All(?:[^a-zA-Z0-9_]|$)`)
+// mentionAllRegex matches a standalone @all token in any casing. The
+// casing was exact (@All) until 2026-12-31: the token is the word, not
+// its capitalisation, and [b]@all[/b] must fire like @All does.
+var mentionAllRegex = regexp.MustCompile(`(?i)(?:^|[^a-zA-Z0-9_])@all(?:[^a-zA-Z0-9_]|$)`)
 
 // dispatchPostNotifications writes every notification a new post produces.
 //
@@ -137,21 +139,8 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 		deliver(resolveMention(txApp, name), "post_mentioned")
 	}
 
-	// ── 4. Broadcast @All mention (Part 9) ──────────────────────────────────
-	if mentionAllRegex.MatchString(content) && actorID != "" {
-		if actorRecord, err := txApp.FindRecordById(usersCollectionName, actorID); err == nil && actorRecord != nil {
-			if auth.Has(accessForUser(txApp, actorRecord).Permissions, auth.PermMentionAll) {
-				var allUsers []*core.Record
-				if err := txApp.RecordQuery(usersCollectionName).
-					AndWhere(dbx.NewExp("id != {:actor}", dbx.Params{"actor": actorID})).
-					All(&allUsers); err == nil {
-					for _, u := range allUsers {
-						deliver(u.Id, "post_mentioned")
-					}
-				}
-			}
-		}
-	}
+	// ── 4. Broadcast @all mention (Part 9) ──────────────────────────────────
+	broadcastMentionAll(txApp, actorID, post, deliver)
 
 	// ── 5. Addressed [hide=@uid1,@uid2] recipients ───────────────────────────
 	for _, uid := range forum.ExtractHideAddresseeUIDs(content) {
@@ -159,6 +148,87 @@ func dispatchPostNotifications(txApp core.App, actorID string, post *core.Record
 			deliver(uid, "post_hide_addressed")
 		}
 	}
+}
+
+// broadcastMentionAll delivers a post_mentioned notification to every
+// account except the actor when the post carries the @all token and the
+// actor holds PermMentionAll. Without the permission the token is plain
+// text and the post still publishes. Delivery is the caller's closure:
+// creation dedupes against named mentions in the same dispatch, editing
+// dedupes against notifications the post already produced.
+func broadcastMentionAll(txApp core.App, actorID string, post *core.Record, deliver func(recipientID, notifType string)) {
+	if actorID == "" || !mentionAllRegex.MatchString(post.GetString("content")) {
+		return
+	}
+	actorRecord, err := txApp.FindRecordById(usersCollectionName, actorID)
+	if err != nil || actorRecord == nil {
+		return
+	}
+	if !auth.Has(accessForUser(txApp, actorRecord).Permissions, auth.PermMentionAll) {
+		return
+	}
+	var allUsers []*core.Record
+	if err := txApp.RecordQuery(usersCollectionName).
+		AndWhere(dbx.NewExp("id != {:actor}", dbx.Params{"actor": actorID})).
+		All(&allUsers); err != nil {
+		return
+	}
+	for _, u := range allUsers {
+		deliver(u.Id, "post_mentioned")
+	}
+}
+
+// dispatchMentionAllForEdit notifies everyone when an edit ADDS the @all
+// token to a published post. Creation-only was the Part 9 spec; an
+// edit-added token silently notifying nobody overturned it on
+// 2026-12-31, the same exception addressed hides already had. Two
+// guards keep it from becoming a spam lever: the token must be new in
+// this edit, and a recipient who already holds a post_mentioned
+// notification for this post — from creation, a named mention, or an
+// earlier add-remove-add cycle — is never notified twice for one post.
+// The editor's permission is what counts, and neither the editor nor
+// the post's author is notified about the author's own post.
+func dispatchMentionAllForEdit(txApp core.App, actorID string, post *core.Record, topicTitle, oldContent string) {
+	if post == nil {
+		return
+	}
+	// PREMODERATION (§2): an edit of an unapproved post notifies nobody —
+	// approval re-dispatches with the final content, token included.
+	if !isPostApproved(post) {
+		return
+	}
+	if mentionAllRegex.MatchString(oldContent) {
+		return
+	}
+
+	already := map[string]bool{}
+	var rows []*core.Record
+	if err := txApp.RecordQuery(notificationsCollectionName).
+		AndWhere(dbx.HashExp{"type": "post_mentioned"}).
+		AndWhere(dbx.NewExp("json_extract(payload, '$.post_id') = {:post_id}", dbx.Params{"post_id": post.Id})).
+		All(&rows); err == nil {
+		for _, row := range rows {
+			already[row.GetString("recipient_id")] = true
+		}
+	}
+
+	topicID := post.GetString("topic_id")
+	authorID := post.GetString("author_id")
+	broadcastMentionAll(txApp, actorID, post, func(recipientID, notifType string) {
+		if recipientID == authorID || already[recipientID] {
+			return
+		}
+		if notificationMutedByBlacklist(txApp, recipientID, actorID) {
+			return
+		}
+		payload := map[string]any{
+			"topic_id":        topicID,
+			"topic_title":     topicTitle,
+			"post_id":         post.Id,
+			"author_nickname": postAuthorNickname(txApp, actorID, post),
+		}
+		_, _ = createNotification(txApp, recipientID, actorID, notifType, notificationTitle(notifType, topicTitle), payload)
+	})
 }
 
 // dispatchNewHideNotificationsForEdit notifies users newly added to a

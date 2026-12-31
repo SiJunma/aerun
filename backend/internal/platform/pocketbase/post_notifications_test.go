@@ -235,15 +235,15 @@ func TestMentionResolvesThroughAMaskToItsOwner(t *testing.T) {
 }
 
 func TestMentionAllRegexMatchesStandaloneOnly(t *testing.T) {
-	// Standalone matches
-	for _, text := range []string{"@All", "Привет @All!", "@All всем привет", "строка1\n@All\nстрока2"} {
+	// Standalone matches, any casing, BBCode wrapping included
+	for _, text := range []string{"@All", "@all", "@ALL", "Привет @All!", "@All всем привет", "строка1\n@All\nстрока2", "[align=center][b]@all[/b][/align]"} {
 		if !mentionAllRegex.MatchString(text) {
 			t.Errorf("mentionAllRegex expected to match %q", text)
 		}
 	}
 
-	// Non-matching glued cases and lowercase
-	for _, text := range []string{"@all", "@Alliance", "mail@All.com", "not@Allhere", "all"} {
+	// Non-matching glued cases
+	for _, text := range []string{"@Alliance", "@alliance", "mail@All.com", "mail@all.com", "not@Allhere", "all"} {
 		if mentionAllRegex.MatchString(text) {
 			t.Errorf("mentionAllRegex must not match %q", text)
 		}
@@ -320,6 +320,118 @@ func TestMentionAllDeduplicatesWithNamedMention(t *testing.T) {
 	// fixPlayerID must receive exactly ONE post_mentioned notification, not two
 	if n := notificationCount(t, app, fixPlayerID); n != 1 {
 		t.Errorf("named player received %d notifications, want 1 (deduplicated)", n)
+	}
+}
+
+func TestMentionAllForEditNotifiesOnlyWhenTokenIsAdded(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+
+	post, _ := seedNotificationPost(t, app, fixRootID, "обычный пост")
+	edit := func(content, oldContent, moderationState string) {
+		t.Helper()
+		if err := app.RunInTransaction(func(txApp core.App) error {
+			post.Set("content", content)
+			post.Set("moderation_state", moderationState)
+			if err := txApp.Save(post); err != nil {
+				return err
+			}
+			dispatchMentionAllForEdit(txApp, fixRootID, post, "Тема", oldContent)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counts := func(player, moderator, root int, stage string) {
+		t.Helper()
+		if n := notificationCount(t, app, fixPlayerID); n != player {
+			t.Errorf("%s: player received %d notifications, want %d", stage, n, player)
+		}
+		if n := notificationCount(t, app, fixModeratorID); n != moderator {
+			t.Errorf("%s: moderator received %d notifications, want %d", stage, n, moderator)
+		}
+		if n := notificationCount(t, app, fixRootID); n != root {
+			t.Errorf("%s: author received %d notifications, want %d", stage, n, root)
+		}
+	}
+
+	const token = "[align=center][b]@all[/b][/align]"
+	// A pending post notifies nobody on edit; approval dispatch owns it.
+	edit(token, "обычный пост", moderationPending)
+	counts(0, 0, 0, "pending edit")
+	// The token was already there: an unrelated edit must not broadcast.
+	edit(token, token, moderationApproved)
+	counts(0, 0, 0, "token already present")
+	// The token is added by this edit, lowercase and wrapped: broadcast.
+	edit(token, "обычный пост", moderationApproved)
+	counts(1, 1, 0, "token added")
+	// Remove and re-add: nobody is notified twice for the same post.
+	edit("обычный пост", token, moderationApproved)
+	edit(token, "обычный пост", moderationApproved)
+	counts(1, 1, 0, "token re-added")
+}
+
+func TestMentionAllForEditRequiresPermission(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+
+	// fixPlayerID does NOT hold PermMentionAll by default.
+	post, _ := seedNotificationPost(t, app, fixPlayerID, "обычный пост")
+	if err := app.RunInTransaction(func(txApp core.App) error {
+		post.Set("content", "внимание @all")
+		if err := txApp.Save(post); err != nil {
+			return err
+		}
+		dispatchMentionAllForEdit(txApp, fixPlayerID, post, "Тема", "обычный пост")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := notificationCount(t, app, fixRootID); n != 0 {
+		t.Errorf("root received %d notifications from unpermitted edit @all, want 0", n)
+	}
+	if n := notificationCount(t, app, fixModeratorID); n != 0 {
+		t.Errorf("moderator received %d notifications from unpermitted edit @all, want 0", n)
+	}
+}
+
+func TestMentionAllForEditSkipsAlreadyMentioned(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	seedIdentityFixtures(t, app)
+
+	// Creation mentions the player by name; the moderator is not notified.
+	post, _ := seedNotificationPost(t, app, fixRootID, "[b]PlayerOne[/b] привет")
+	if err := app.RunInTransaction(func(txApp core.App) error {
+		dispatchPostNotifications(txApp, fixRootID, post, "Тема")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := notificationCount(t, app, fixPlayerID); n != 1 {
+		t.Fatalf("player received %d notifications at creation, want 1", n)
+	}
+
+	// Adding @all by edit reaches everyone EXCEPT the already-mentioned
+	// player, who keeps exactly one notification for this post.
+	if err := app.RunInTransaction(func(txApp core.App) error {
+		post.Set("content", "[b]PlayerOne[/b] привет @all")
+		if err := txApp.Save(post); err != nil {
+			return err
+		}
+		dispatchMentionAllForEdit(txApp, fixRootID, post, "Тема", "[b]PlayerOne[/b] привет")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := notificationCount(t, app, fixPlayerID); n != 1 {
+		t.Errorf("already-mentioned player received %d notifications, want 1", n)
+	}
+	if n := notificationCount(t, app, fixModeratorID); n != 1 {
+		t.Errorf("moderator received %d notifications from edit @all, want 1", n)
 	}
 }
 
