@@ -1,0 +1,5 @@
+{
+  "guest": {"reply": {"topic_id": "t", "title": "Title", "category_id": "c", "posts_count": 1, "pinned": false, "locked": false, "first_post_pinned": false, "created": "2026-10-10T10:00:00Z", "last_post_at": "2026-10-10T10:00:00Z", "last_post_id": "p", "posts_revision": "2026-10-10T10:00:00Z"}},
+  "deleted": {"reply": {"deleted": true, "topic_id": "t", "request_id": "r"}},
+  "restricted": {"reply": {"deleted": true, "topic_id": "t", "request_id": "r", "restricted": true, "message": "topic is in a restricted category"}}
+}

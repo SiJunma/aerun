@@ -7,7 +7,7 @@ import TopicMiniPagination from './TopicMiniPagination';
 import { useAuth } from '../../contexts/AuthProvider';
 import { useI18n } from '../../contexts/I18nProvider';
 import { toMillis, unreadFloor } from '../../utils/dates';
-import { resolveField } from '../../utils/text';
+import { topicCategoryName } from './topicCategoryName.js';
 import Skeleton from './Skeleton';
 import { TooltipTrigger } from './Tooltip';
 import { useBlacklist } from '../../contexts/BlacklistProvider';
@@ -32,7 +32,7 @@ const TopicRow = ({
   // Callers pass either a plain string or the raw multilingual
   // {en, ru} category_name from the API (profile/search) — rendering
   // the object crashed React. Resolve once here so every caller is safe.
-  const resolvedCategoryName = resolveField(categoryName, lang);
+  const resolvedCategoryName = topicCategoryName(categoryName, lang);
   const { readMap, profile } = useAuth();
   const blacklist = useBlacklist();
   if (skeleton) {

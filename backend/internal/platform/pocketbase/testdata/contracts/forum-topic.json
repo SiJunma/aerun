@@ -1,0 +1,6 @@
+{
+  "guest": {"reply": {"topic": {"id": "t", "category_id": "c", "title": "Title", "description": "", "created": "2026-10-10T10:00:00Z", "last_post_created": "2026-10-10T10:00:00Z", "posts_count": 1, "pinned": false, "locked": false, "show_edited_note": true}}},
+  "pending": {"reply": {"topic": {"id": "t", "category_id": "c", "title": "Title", "description": "", "created": "2026-10-10T10:00:00Z", "last_post_created": "", "posts_count": 0, "pinned": false, "locked": false, "show_edited_note": true, "pending_approval": true}}},
+  "deleted": {"reply": {"deleted": true, "topic_id": "t", "request_id": "r"}},
+  "restricted": {"reply": {"deleted": true, "topic_id": "t", "request_id": "r", "restricted": true, "message": "topic is in a restricted category"}}
+}

@@ -5,10 +5,7 @@
 // import is how that regression comes back, so its absence is asserted by
 // scripts/check-forum-read-contract.mjs.
 import { sendApi, pbUrl } from './pocketbase.js';
-// normalizeTopic is imported, not re-implemented: the topic lists here must
-// render the same rows as the category page, and a second copy of this mapping
-// is exactly how the two drifted apart in the first place.
-import { normalizeTopic } from './forum.js';
+import { topicFeed } from './forum-topics.js';
 import { recordAvatarUrl, recordHeroUrl, resolveAvatarUrl } from './avatars.js';
 import { sharedPoll } from './shared-poll.js';
 import { projectEffectivePermissions } from './me-projection.js';
@@ -279,15 +276,7 @@ export const apiRecordAllTopicVisits = (uid, topicIds) => {
 export const fetchLatestTopics = async (page = 1, pageSize = 20) => {
   try {
     const res = await sendApi(`/api/aerun/topics?page=${page}&limit=${pageSize}`);
-    return {
-      topics: (res?.items || []).map(normalizeTopic),
-      // The server's count over the WHOLE list, not this page — it is what the
-      // pager divides by. Falling back to this page's length would make the pager
-      // claim one page whenever the first page happened to be full, which is how a
-      // truncated list ends up looking complete.
-      total: res?.total ?? 0,
-      perPage: res?.per_page || pageSize,
-    };
+    return topicFeed(res, pageSize);
   } catch (err) {
     console.error('[fetchLatestTopics]', err);
     return { topics: [], total: 0, perPage: pageSize };
@@ -301,11 +290,7 @@ export const fetchLatestTopics = async (page = 1, pageSize = 20) => {
 export const fetchTopDiscussedTopics = async (page = 1, pageSize = 20) => {
   try {
     const res = await sendApi(`/api/aerun/topics?sort_by=replies&page=${page}&limit=${pageSize}`);
-    return {
-      topics: (res?.items || []).map(normalizeTopic),
-      total: res?.total ?? 0,
-      perPage: res?.per_page || pageSize,
-    };
+    return topicFeed(res, pageSize);
   } catch (err) {
     console.error('[fetchTopDiscussedTopics]', err);
     return { topics: [], total: 0, perPage: pageSize };
@@ -322,11 +307,7 @@ export const fetchTopDiscussedTopics = async (page = 1, pageSize = 20) => {
 export const fetchUnreadTopics = async (page = 1, pageSize = 20) => {
   try {
     const res = await sendApi(`/api/aerun/topics?unread=1&page=${page}&limit=${pageSize}`);
-    return {
-      topics: (res?.items || []).map(normalizeTopic),
-      total: res?.total ?? 0,
-      perPage: res?.per_page || pageSize,
-    };
+    return topicFeed(res, pageSize);
   } catch (err) {
     console.error('[fetchUnreadTopics]', err);
     return { topics: [], total: 0, perPage: pageSize };

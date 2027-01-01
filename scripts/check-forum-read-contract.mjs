@@ -28,8 +28,24 @@ import { toMillis } from '../src/utils/dates.js';
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
-const forum = read('../src/api/forum.js');
-const resources = read('../src/api/auth-resources.js');
+const topicLists = read('../src/api/forum-topics.js');
+const forum = [
+  read('../src/api/forum.js'), read('../src/api/forum-topic.js'), read('../src/api/forum-post.js'),
+  topicLists, read('../src/api/forum-posts.js'), read('../src/api/forum-stats.js'), read('../src/api/forum-create.js'),
+].join('\n');
+const topicRowSource = read('../src/components/common/TopicRow.jsx');
+assert.match(topicRowSource, /const resolvedCategoryName = topicCategoryName\(categoryName, lang\)/);
+assert.equal(topicRowSource.match(/\{resolvedCategoryName\}/g)?.length, 2);
+assert.doesNotMatch(topicRowSource, /\{categoryName\}/);
+assert.match(forum, /return topicDetail\(res\)/);
+const resources = read('../src/api/auth-resources.js') + '\n' + topicLists;
+assert.equal(resources.match(/return topicFeed\(res, pageSize\);/g)?.length, 3,
+  'latest, discussed and unread must all use the checked mapping');
+assert.match(forum, /return topicStats\(res, topicId\)/);
+assert.match(forum, /return postPage\(res, page, pageSize\)/);
+assert.match(forum, /return categoryTopics\(res, page, pageSize\)/);
+assert.match(forum, /return topicItems\(res\)/);
+assert.match(forum, /return latestInCategory\(res\)/);
 const categories = read('../src/api/categories.js');
 const authProvider = read('../src/contexts/AuthProvider.jsx');
 const reputation = read('../src/api/reputation.js');
@@ -49,6 +65,10 @@ const stripComments = (src) =>
 const forumCode = stripComments(forum);
 const reputationCode = stripComments(reputation);
 const topicForm = read('../src/pages/TopicFormPage.jsx');
+const createdReader = read('../src/pages/topic-created.js');
+assert.match(topicForm, /const newTopicId = createdTopicId\(newTopic\)/);
+assert.match(topicForm, /if \(pendingOpener\(newTopic\)\)/);
+assert.match(forum, /return createdTopic\(res, topicData\)/);
 const topicPage = read('../src/pages/TopicPage.jsx');
 
 const failures = [];
@@ -146,9 +166,10 @@ forbid(forum, 'forum.js fetchSecuredPosts', /posts:\s*\(res\?\.posts\s*\|\|\s*\[
 // member expression: the explanation of this very bug lives in a comment right
 // above the fixed line, and a gate that failed on its own documentation would
 // be deleted rather than obeyed.
+forbid(createdReader, 'topic-created.js', /=\s*newTopic(\?)?\.topicId/);
 forbid(topicForm, 'TopicFormPage.jsx', /=\s*newTopic(\?)?\.topicId/);
 assert.match(
-  topicForm,
+  createdReader,
   /const newTopicId = newTopic\.id/,
   'TopicFormPage must navigate with the id createTopic actually returns (`id`)'
 );
@@ -488,11 +509,9 @@ assert.match(
 // the fields TopicRow reads, so the mapping is EXECUTED on the keys
 // topicPayload (forum_topics.go) actually emits.
 //
-// The match starts at `const`, never at `export const`: `new Function` compiles
-// a function BODY, not a module, and `export` in one is a SyntaxError pointing
-// at the arrow function inside it. Same reason the toCategoryPayload extraction
-// below starts at `const`.
-const normalizeTopicSource = forum.match(/const normalizeTopic = [\s\S]*?\n};/);
+// Extract the declaration without the module's export keyword.
+assert.match(forum, /import \{ normalizeTopic, topicDetail \} from '\.\/forum-topic\.js'/);
+const normalizeTopicSource = read('../src/api/forum-topic.js').match(/function normalizeTopic\(t\) \{[\s\S]*?\n}/);
 assert.ok(normalizeTopicSource, 'normalizeTopic must be extractable for the behavioural check');
 const normalizeTopic = new Function(`const toMillis = (${String(toMillis)});${normalizeTopicSource[0]}; return normalizeTopic;`)();
 
@@ -1146,3 +1165,5 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL: ${failure}`);
   process.exit(1);
 }
+
+await import('./test-forum-resources.mjs');

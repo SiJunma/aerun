@@ -5,6 +5,7 @@ import { useI18n } from '../contexts/I18nProvider';
 import { useAuth } from '../contexts/AuthProvider';
 import { subscribeToCharacters } from '../api/character';
 import { createTopic } from '../api/forum';
+import { createdTopicId, pendingOpener } from './topic-created.js';
 import RichEditor from '../components/common/RichEditor';
 import ForumBreadcrumbs from '../components/common/ForumBreadcrumbs';
 
@@ -274,10 +275,7 @@ const TopicFormPage = () => {
       };
 
       const newTopic = await createTopic(topicData, firstPostData);
-      const newTopicId = newTopic.id;
-      if (!newTopicId) {
-        throw new Error('The topic was created but the server did not return its id.');
-      }
+      const newTopicId = createdTopicId(newTopic);
       scheduleForumStateRefresh(0);
       localStorage.removeItem(user
         ? makeStorageKey(DRAFT_KEY, categoryId)
@@ -286,7 +284,7 @@ const TopicFormPage = () => {
       // Premoderation: a pending opener hides the whole topic from public
       // lists — say so before the hop, and let the author open it
       // deliberately (they can see it: author arm of the visibility rule).
-      if (newTopic?.post?.moderation_state === 'pending') {
+      if (pendingOpener(newTopic)) {
         setPendingTopicId(newTopicId);
         return;
       }

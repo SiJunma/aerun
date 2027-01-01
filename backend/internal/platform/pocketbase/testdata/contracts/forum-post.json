@@ -1,0 +1,6 @@
+{
+  "guest": {"reply": {"topic_id": "t", "posts_count": 1, "items": [{"id": "p", "topic_id": "t", "content": "First", "created": "2026-10-10T10:00:00Z", "updated": "2026-10-10T10:00:00Z", "published_at": "2026-10-10T10:00:00Z", "moderation_state": "approved"}], "page": 1, "per_page": 20}},
+  "pending": {"reply": {"topic_id": "t", "posts_count": 0, "items": [], "page": 1, "per_page": 20, "queued_posts": [{"id": "p", "topic_id": "t", "content": "First", "created": "2026-10-10T10:00:00Z", "updated": "2026-10-10T10:00:00Z", "published_at": "2026-10-10T10:00:00Z", "moderation_state": "pending"}]}},
+  "rejected": {"reply": {"items": [{"id": "p", "topic_id": "t", "content": "First", "created": "2026-10-10T10:00:00Z", "updated": "2026-10-10T10:00:00Z", "moderation_state": "rejected", "moderation_reason": "revise", "is_draft": true}]}},
+  "hidden": {"reply": {"deleted": true, "topic_id": "t", "request_id": "r", "items": []}}
+}

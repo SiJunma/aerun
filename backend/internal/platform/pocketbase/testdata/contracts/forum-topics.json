@@ -1,0 +1,6 @@
+{
+  "guest": {"reply": {"total": 1, "items": [{"id": "t", "category_id": "c", "title": "Title", "description": "", "created": "2026-10-10T10:00:00Z", "last_post_created": "2026-10-10T10:00:00Z", "posts_count": 1, "pinned": false, "locked": false, "show_edited_note": true}], "page": 1, "per_page": 20}},
+  "empty": {"reply": {"total": 0, "items": [], "page": 1, "per_page": 20}},
+  "restricted": {"reply": {"total": 0, "items": [], "page": 1, "per_page": 20, "restricted": true, "message": "topic is in a restricted category"}},
+  "unread": {"reply": {"total": 1, "items": [{"id": "t", "category_id": "c", "title": "Title", "description": "", "created": "2026-10-10T10:00:00Z", "last_post_created": "2026-10-10T10:00:00Z", "posts_count": 1, "pinned": false, "locked": false, "show_edited_note": true, "unread": true}], "page": 1, "per_page": 20}}
+}

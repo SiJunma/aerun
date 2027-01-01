@@ -157,7 +157,9 @@ const normalizeUserProfile = new Function(
 {
   const forum = fs.readFileSync(new URL('../src/api/forum.js', import.meta.url), 'utf8');
   const rep = fs.readFileSync(new URL('../src/api/reputation.js', import.meta.url), 'utf8');
-  assert.match(forum, /total:\s*res\?\.total/, 'fetchUserPosts must return `total`');
+  assert.match(forum, /return profilePosts\(res, page\)/);
+  const projection = fs.readFileSync(new URL('../src/api/forum-posts.js', import.meta.url), 'utf8');
+  assert.match(projection, /profilePosts = [\s\S]*?total:\s*res\?\.total/, 'fetchUserPosts must return `total`');
   assert.match(rep, /total:\s*res\?\.total/, 'fetchReputationLogs must return `total`');
   assert.ok(
     !/result\.totalCount/.test(page),

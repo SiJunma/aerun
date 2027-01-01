@@ -59,7 +59,15 @@
     "src/api/mailing.js",
     "src/api/backups.js",
     "src/api/assets.js",
-    "src/api/avatars.js"
+    "src/api/avatars.js",
+    "src/api/forum-topic.js",
+    "src/components/common/topicCategoryName.js",
+    "src/api/forum-post.js",
+    "src/api/forum-topics.js",
+    "src/api/forum-posts.js",
+    "src/api/forum-stats.js",
+    "src/api/forum-create.js",
+    "src/pages/topic-created.js"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

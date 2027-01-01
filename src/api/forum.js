@@ -3,58 +3,13 @@ import { getOrCreateSessionId } from '../utils/telemetrySession.js';
 import { createSharedPoll, sharedPoll } from './shared-poll.js';
 import { categoryRefresh, signalRefresh, topicRefresh } from './realtime-signals.js';
 import { broadcastForumMutation } from './cross-tab.js';
-import { toMillis } from '../utils/dates.js';
-
-// normalizeTopic maps a server topic row onto the field names the renderers
-// read. EXPORTED because three different topic lists exist (the category page,
-// /active-topics and the new-replies feed) and each one used to hand its rows to
-// a renderer raw — `res.items.map(...)` in two places and no mapping at all in
-// the third. Any list that skips this renders `—` for its timestamp and loses
-// its pin icon, so the mapping lives here once and every list must go through it.
-export const normalizeTopic = (t) => {
-  if (!t) return null;
-  const createdDate = t.created || t.created_at;
-  const lastPostDate = t.last_post_created || t.last_post_at || createdDate;
-  return {
-    ...t,
-    id: t.id,
-    category_id: t.category_id,
-    title: t.title,
-    posts_count: t.posts_count || 1,
-    is_pinned: !!(t.pinned || t.is_pinned),
-    is_locked: !!(t.locked || t.is_locked),
-    show_edited_note: t.show_edited_note !== false,
-    created_at: createdDate,
-    last_post_at: lastPostDate,
-    created_at_ms: createdDate ? toMillis(createdDate) : 0,
-    last_post_at_ms: lastPostDate ? toMillis(lastPostDate) : 0,
-  };
-};
-
-// No `sequence`: the per-post ordinal the backend used to invent is gone, and
-// the forum orders by `created` then id. Nothing client-side may depend on a
-// number that shifts whenever an earlier post is deleted.
-const normalizePost = (p) => {
-  if (!p) return null;
-  return {
-    ...p,
-    id: p.id,
-    topic_id: p.topic_id,
-    guest_nickname: p.guest_nickname || '',
-    content: p.content || '',
-    created_at: p.created,
-    // Publication moment (premoderation): for a post born approved it
-    // IS `created`; for one approved out of the queue it is the
-    // approval time the moderator picked — the feed sorts and stamps
-    // by it. `created_at` stays the authorship moment.
-    published_at: p.published_at || p.created,
-    updated_at: p.updated,
-    edited_at: p.edited_at || p.edited || null,
-    editor_id: p.editor_id || null,
-    created_at_ms: p.created ? new Date(p.created).getTime() : 0,
-    published_at_ms: (p.published_at || p.created) ? new Date(p.published_at || p.created).getTime() : 0,
-  };
-};
+import { categoryTopics, latestInCategory, topicItems } from './forum-topics.js';
+import { topicStats } from './forum-stats.js';
+import { createdTopic } from './forum-create.js';
+import { normalizeTopic, topicDetail } from './forum-topic.js';
+import { postItems, postPage, profilePosts, moderationQueue, scheduledPosts } from './forum-posts.js';
+import { normalizePost } from './forum-post.js';
+export { normalizeTopic };
 
 // ── Topics ───────────────────────────────────────────────────────────────────
 
@@ -73,7 +28,7 @@ export const subscribeToTopics = (categoryId, callback) => {
       // Reading `topics`/`pinned` — the retired Firestore callable's shape —
       // always yielded undefined, so this subscription reported "no topics"
       // for every category no matter what was stored.
-      return (res?.items || []).map(normalizeTopic);
+      return topicItems(res);
     },
     intervalMs: 15000,
     realtime: categoryRefresh(categoryId),
@@ -124,8 +79,7 @@ export const fetchTopic = async (topicId) => {
   if (!topicId) return null;
   try {
     const res = await sendApi(`/api/aerun/topics/${topicId}`);
-    if (res?.deleted) return null;
-    return normalizeTopic(res?.topic);
+    return topicDetail(res);
   } catch (err) {
     if (err?.status === 404 || err?.status === 403) return null;
     throw err;
@@ -147,32 +101,7 @@ export const fetchTopic = async (topicId) => {
 export const fetchTopicStats = async (topicId) => {
   if (!topicId) return null;
   const res = await sendApi(`/api/aerun/topics/${topicId}/stats`);
-  if (!res) return null;
-  // Deleted / missing topic answers 200 {deleted: true} instead of a cascade
-  // of 404s. Fold into null so the page renders the "Topic Not Found" card
-  // via the existing !stats branch in TopicPage. A restricted topic also
-  // answers 200 {deleted: true, restricted: true} — that is folded into a
-  // stats object carrying the restricted flag so the client can show
-  // "Access denied" instead of "Topic not found".
-  if (res.deleted && !res.restricted) return null;
-  const createdDate = res.created || res.created_at || null;
-  const lastPostDate = res.last_post_at || res.last_post_created || createdDate;
-  return {
-    ...res,
-    id: res.topic_id || topicId,
-    category_id: res.category_id,
-    title: res.title,
-    posts_count: res.posts_count ?? 0,
-    is_pinned: !!(res.pinned || res.is_pinned),
-    is_locked: !!(res.locked || res.is_locked),
-    first_post_pinned: !!res.first_post_pinned,
-    created: createdDate,
-    created_at: createdDate,
-    last_post_id: res.last_post_id || null,
-    last_post_at: lastPostDate,
-    created_at_ms: createdDate ? new Date(createdDate).getTime() : 0,
-    last_post_at_ms: lastPostDate ? new Date(lastPostDate).getTime() : 0,
-  };
+  return topicStats(res, topicId);
 };
 
 // The shared stats poll behind subscribeToTopicStats, keyed by topic id —
@@ -302,16 +231,7 @@ export const fetchSecuredTopics = async (categoryId, page = 1, pageSize = 20) =>
   // from the category_id alone. Here it IS the category page's topic table, so
   // the flag belongs. Paging stays offset-based on the server (page + limit).
   const res = await sendApi(`/api/aerun/topics?category_id=${categoryId}&pinned_first=1&page=${page}&limit=${pageSize}`);
-  const items = (res?.items || []).map(normalizeTopic);
-  return {
-    pinned: items.filter(t => t.is_pinned),
-    topics: items.filter(t => !t.is_pinned),
-    total: res?.total ?? items.length,
-    page: res?.page || page,
-    limit: res?.per_page || pageSize,
-    restricted: res?.restricted || false,
-    message: res?.message || ''
-  };
+  return categoryTopics(res, page, pageSize);
 };
 
 export const categoryPageResource = (categoryId, page, pageSize, uid) =>
@@ -332,7 +252,7 @@ export const subscribeToLastTopicInCategory = (categoryId, callback) => {
   const poll = sharedPoll(`last-topic:${categoryId}`, {
     fetch: async () => {
       const res = await sendApi(`/api/aerun/topics?category_id=${categoryId}&limit=1`);
-      return normalizeTopic(res?.items?.[0] || null);
+      return latestInCategory(res);
     },
     intervalMs: 25000,
     realtime: categoryRefresh(categoryId),
@@ -422,23 +342,7 @@ export const createTopic = async (topicData, firstPostData) => {
     }
   });
 
-  const id = res?.topic?.id || res?.topic_id || '';
-  if (!id) {
-    // The write already happened; only the response was unusable. Saying so
-    // matters: a plain "failed" would send the member off to retry and create
-    // the topic twice.
-    const err = new Error('The topic was created but the server did not return its id.');
-    err.code = 'missing_topic_id';
-    throw err;
-  }
-
-  broadcastForumMutation({ kind: 'topic-created', topicId: id, categoryId: topicData.category_id });
-
-  return {
-    id,
-    topic: normalizeTopic(res?.topic),
-    post: normalizePost(res?.first_post || res?.post)
-  };
+  return createdTopic(res, topicData);
 };
 
 export const subscribeToPosts = (topicId, callback) => {
@@ -454,7 +358,7 @@ export const subscribeToPosts = (topicId, callback) => {
       const res = await sendApi(`/api/aerun/topics/${topicId}/posts?limit=100`);
       // `items`, per forum_posts.go listPostsHandler — the same key the topic
       // list uses. `posts` was the retired callable's name and is always absent.
-      return (res?.items || []).map(normalizePost);
+      return postItems(res);
     },
     intervalMs: 10000,
     realtime: topicRefresh(topicId, () => true),
@@ -505,39 +409,7 @@ export const fetchSecuredPosts = async (topicId, page = 1, pageSize = 20, lastVi
     qs += `&session_id=${encodeURIComponent(sid)}`;
   }
   const res = await sendApi(`/api/aerun/topics/${topicId}/posts?${qs}`);
-  if (res?.deleted) {
-    return {
-      posts: [],
-      total: 0,
-      page: 1,
-      limit: pageSize,
-      deleted: true,
-      readCutoff: null,
-      targetPostId: null,
-      targetFound: null,
-      movedToTopicId: null,
-      pinnedPost: null,
-      queuedPosts: [],
-    };
-  }
-  const items = (res?.items || []).map(normalizePost);
-  return {
-    posts: items,
-    total: res?.posts_count ?? items.length,
-    page: res?.page || page || 1,
-    limit: res?.per_page || pageSize,
-    // Present only in the goLast modes: the read cutoff the SERVER resolved the
-    // page against (its own topic_read_states row, not our localStorage map).
-    readCutoff: res?.read_cutoff || null,
-    targetPostId: res?.target_post_id || null,
-    targetFound: res?.target_found ?? null,
-    movedToTopicId: res?.moved_to_topic_id || null,
-    pinnedPost: res?.pinned_post ? normalizePost(res.pinned_post) : null,
-    // The reader's waiting (unapproved) posts, on the last published page
-    // only: rendered after the feed, before the draft, WITHOUT a post
-    // number. Absent on the wire = nothing waiting for this reader.
-    queuedPosts: (res?.queued_posts || []).map(normalizePost)
-  };
+  return postPage(res, page, pageSize);
 };
 
 // The Posts tab of a profile.
@@ -572,13 +444,7 @@ export const fetchUserPosts = async (targetUid, page = 1, pageSize = 20, postFil
     : '';
   try {
     const res = await sendApi(`/api/aerun/users/${targetUid}/posts?page=${page}&limit=${pageSize}${filter}`);
-    const items = (res?.items || []).map(normalizePost);
-    return {
-      posts: items,
-      total: res?.total ?? items.length,
-      page: res?.page || page,
-      totalPages: res?.total_pages ?? 0
-    };
+    return profilePosts(res, page);
   } catch (err) {
     // The empty shape keeps the page renderable, but the message must survive:
     // a swallowed 403 is exactly what made this look like "no posts" instead of
@@ -709,20 +575,7 @@ export const fetchModerationQueue = async ({ page = 1, limit, countOnly = false 
     if (limit) query.set('limit', String(limit));
   }
   const res = await sendApi(`/api/aerun/admin/premoderation?${query.toString()}`);
-  return {
-    enabled: res?.enabled === true,
-    groups: (res?.groups || []).map((g) => ({
-      category_id: g.category_id,
-      category_name: g.category_name || '',
-      items: (g.items || []).map(normalizePost)
-    })),
-    pendingTopics: res?.pending_topics || [],
-    count: res?.count ?? 0,
-    total: res?.total ?? 0,
-    page: res?.page ?? page,
-    perPage: res?.per_page ?? 0,
-    totalPages: res?.total_pages ?? 0
-  };
+  return moderationQueue(res, page);
 };
 
 // ── Draft Posts ─────────────────────────────────────────────────────────────
@@ -1089,7 +942,7 @@ export const batchUpdateTopics = async (topicIds, data, performerId) => {
 // and the two would disagree the first time either changed.
 export const listMyDrafts = async () => {
   const res = await sendApi('/api/aerun/me/drafts');
-  return (res?.items || []).map(normalizePost);
+  return postItems(res);
 };
 
 // ── Scheduled (delayed) posts ─────────────────────────────────────────────
@@ -1154,10 +1007,7 @@ export const deleteScheduledPost = async (id) => {
 // with at least one scheduled post (revoked-author custody, concept §1).
 export const listMyScheduledPosts = async () => {
   const res = await sendApi('/api/aerun/me/scheduled-posts');
-  return {
-    items: (res?.items || []).map(normalizePost),
-    canSchedule: !!res?.can_schedule,
-  };
+  return scheduledPosts(res);
 };
 
 // AuthProvider owns the first read. Use only the shared 250ms window:
