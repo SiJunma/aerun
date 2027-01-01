@@ -11,6 +11,8 @@ import {
   fetchRarityTiers,
 } from '../../../api/economy';
 import { CustomSelect } from '../../common/CustomSelect';
+import UserMultiSelect from '../../common/UserMultiSelect';
+import { sendApi } from '../../../api/pocketbase';
 import AdminTabHeader from '../AdminTabHeader';
 import {
   CreateActionButton,
@@ -37,7 +39,7 @@ const InventorySection = () => {
   const [itemDefs, setItemDefs] = useState([]);
   const [itemForm, setItemForm] = useState(null);
   const [rarityTiers, setRarityTiers] = useState([]);
-  const [grantItemForm, setGrantItemForm] = useState({ userId: '', itemDefId: '', quantity: 1 });
+  const [grantItemForm, setGrantItemForm] = useState({ users: [], itemDefId: '', quantity: 1 });
 
   const loadItemDefs = useCallback(async () => {
     try {
@@ -85,10 +87,11 @@ const InventorySection = () => {
   };
 
   const submitGrantItem = async () => {
-    if (!grantItemForm.userId.trim() || !grantItemForm.itemDefId) return;
+    const recipient = grantItemForm.users?.[0];
+    if (!recipient?.id || !grantItemForm.itemDefId) return;
     try {
       await adminGrantItem({
-        userId: grantItemForm.userId.trim(),
+        userId: recipient.id,
         itemDefId: grantItemForm.itemDefId,
         quantity: Number(grantItemForm.quantity) || 1,
       });
@@ -212,7 +215,18 @@ const InventorySection = () => {
             <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitGrantItem(); }}>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="grant-item-user">{t('economy.inventory_gift_to')}</label>
-                <input id="grant-item-user" className="ui-form__control" value={grantItemForm.userId} onChange={(e) => setGrantItemForm({ ...grantItemForm, userId: e.target.value })} />
+                <UserMultiSelect
+                  selectedUsers={grantItemForm.users}
+                  onChange={(users) => setGrantItemForm({ ...grantItemForm, users: users.slice(-1) })}
+                  placeholder={t('economy.inventory_gift_to')}
+                  inputId="grant-item-user"
+                  searchUsers={async (query) => {
+                    const res = await sendApi(`/api/aerun/users/search?q=${encodeURIComponent(query)}`);
+                    return res?.items || [];
+                  }}
+                  minLength={1}
+                  t={t}
+                />
               </div>
               <div className="ui-form__group">
                 <label className="ui-form__label" htmlFor="grant-item-def">{t('economy.item_title')}</label>
@@ -233,7 +247,7 @@ const InventorySection = () => {
                 <input id="grant-item-quantity" className="ui-form__control" type="number" min="1" step="1" value={grantItemForm.quantity} onChange={(e) => setGrantItemForm({ ...grantItemForm, quantity: e.target.value })} />
               </div>
               <div className="ui-actions">
-                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantItemForm.userId.trim() || !grantItemForm.itemDefId}>
+                <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={!grantItemForm.users?.[0]?.id || !grantItemForm.itemDefId}>
                   {t('admin.economy_settings.item_grant_title')}
                 </button>
               </div>

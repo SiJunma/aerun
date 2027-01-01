@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Award, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Award, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../../contexts/I18nProvider';
 import { useToast } from '../../../contexts/ToastProvider';
 import {
@@ -29,6 +29,10 @@ import { uploadAsset } from '../../../api/assets';
 import { sendApi } from '../../../api/pocketbase';
 import { resolveAvatarUrl } from '../../../utils/identity';
 import { awardModeOf, awardBody, awardToggle } from './awardForm';
+import { convertAwardToAchievement } from '../../../api/achievements';
+import {
+  ACHIEVEMENT_CONDITIONS, TARGET_CONDITIONS, BOOLEAN_CONDITIONS, RANGE_CONDITIONS,
+} from './achievementForm';
 import AdminTabHeader from '../AdminTabHeader';
 import {
   makeLocalized,
@@ -155,6 +159,7 @@ const RewardsSection = () => {
   const [awardHolders, setAwardHolders] = useState(null); // { def, items, levelStats, holdersCount, percent, loading }
   const [revokeHolder, setRevokeHolder] = useState(null); // holder pending revoke confirm
   const [deleteDef, setDeleteDef] = useState(null); // def pending delete confirm
+  const [convertAward, setConvertAward] = useState(null); // { def, conditionType, from, to, threshold, thresholds }
 
   useEffect(() => {
     if (!awardForm) return;
@@ -467,6 +472,143 @@ const RewardsSection = () => {
         <ArrowLeft size={16} aria-hidden="true" /> {t('admin.economy_settings.awards_back_to_list')}
       </button>
     );
+
+    // ── Convert award to achievement (owner, 2026-12-31) ───────────────
+    // Holders transfer as unlocks and the award is deleted, so an
+    // event badge made automatic never duplicates. Target conditions
+    // (post in topic/category) are set afterwards in the achievements
+    // section; the converted definition starts disabled.
+    if (convertAward) {
+      const c = convertAward;
+      const range = RANGE_CONDITIONS.includes(c.conditionType);
+      const boolean = BOOLEAN_CONDITIONS.includes(c.conditionType);
+      const submitConvert = async () => {
+        try {
+          const res = await convertAwardToAchievement({
+            award_def_id: c.def.id,
+            condition_type: c.conditionType,
+            condition_from: range ? c.from : '',
+            condition_to: range ? c.to : '',
+            threshold: boolean ? 1 : Number(c.threshold) || 0,
+            thresholds: c.def.leveled
+              ? c.thresholds.split(',').map((v) => Number(v.trim()) || 0)
+              : [],
+          });
+          showToast(t('admin.achievements.convert_done', { count: res?.holders_moved ?? 0 }), 'success');
+          setConvertAward(null);
+          loadAwardDefs();
+        } catch (err) {
+          showToast(err?.message || t('admin.economy_settings.toast_error'), 'danger');
+        }
+      };
+      return (
+        <>
+          {header(backButton(() => setConvertAward(null)))}
+          <div className="ui-card">
+            <div className="ui-card__body ui-form">
+              <h4 className="ui-subtitle">
+                {t('admin.achievements.convert_title', { title: localized(c.def.title) || c.def.id })}
+              </h4>
+              <p className="ui-form__hint">{t('admin.achievements.convert_hint')}</p>
+              <form className="ui-form" onSubmit={(e) => { e.preventDefault(); submitConvert(); }}>
+                <div className="ui-form__group">
+                  <label className="ui-form__label" htmlFor="convert-condition">
+                    {t('admin.achievements.condition')}
+                  </label>
+                  <CustomSelect
+                    id="convert-condition"
+                    value={c.conditionType}
+                    onChange={(next) => setConvertAward({ ...c, conditionType: next })}
+                    ariaLabel={t('admin.achievements.condition')}
+                    options={ACHIEVEMENT_CONDITIONS
+                      .filter((type) => !TARGET_CONDITIONS.includes(type))
+                      .map((type) => ({
+                        value: type,
+                        label: t(`admin.achievements.condition_${type}`),
+                      }))}
+                  />
+                </div>
+                {range && (
+                  <>
+                    <div className="ui-form__group">
+                      <label className="ui-form__label" htmlFor="convert-from">
+                        {t('admin.achievements.condition_from')}
+                      </label>
+                      <input
+                        id="convert-from"
+                        type="date"
+                        className="ui-form__control"
+                        value={c.from}
+                        onChange={(e) => setConvertAward({ ...c, from: e.target.value })}
+                      />
+                    </div>
+                    <div className="ui-form__group">
+                      <label className="ui-form__label" htmlFor="convert-to">
+                        {t('admin.achievements.condition_to')}
+                      </label>
+                      <input
+                        id="convert-to"
+                        type="date"
+                        className="ui-form__control"
+                        value={c.to}
+                        onChange={(e) => setConvertAward({ ...c, to: e.target.value })}
+                      />
+                      <div className="ui-form__hint">
+                        {t(c.conditionType === 'visited_between'
+                          ? 'admin.achievements.condition_visited_hint'
+                          : 'admin.achievements.condition_registered_hint')}
+                      </div>
+                    </div>
+                  </>
+                )}
+                {!range && !boolean && !c.def.leveled && (
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="convert-threshold">
+                      {t('admin.achievements.threshold')}
+                    </label>
+                    <input
+                      id="convert-threshold"
+                      type="number"
+                      min="1"
+                      className="ui-form__control"
+                      value={c.threshold}
+                      onChange={(e) => setConvertAward({ ...c, threshold: e.target.value })}
+                    />
+                  </div>
+                )}
+                {c.def.leveled && (
+                  <div className="ui-form__group">
+                    <label className="ui-form__label" htmlFor="convert-thresholds">
+                      {t('admin.achievements.convert_thresholds')}
+                    </label>
+                    <input
+                      id="convert-thresholds"
+                      type="text"
+                      className="ui-form__control"
+                      value={c.thresholds}
+                      onChange={(e) => setConvertAward({ ...c, thresholds: e.target.value })}
+                    />
+                    <div className="ui-form__hint">{t('admin.achievements.convert_thresholds_hint')}</div>
+                  </div>
+                )}
+                <div className="ui-actions">
+                  <button type="submit" className="ui-btn ui-btn--primary">
+                    {t('admin.achievements.convert_from_award')}
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary"
+                    onClick={() => setConvertAward(null)}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </>
+      );
+    }
 
     // ── Grant form for ONE award (opened from its card) ──────────────────
     if (awardGrant) {
@@ -946,6 +1088,18 @@ const RewardsSection = () => {
                             onClick={() => openAwardHolders(d)}
                           >
                             <Eye size={16} aria-hidden="true" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipTrigger content={t('admin.achievements.convert_from_award')}>
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost ui-btn--icon"
+                            aria-label={t('admin.achievements.convert_from_award')}
+                            onClick={() => setConvertAward({
+                              def: d, conditionType: 'visited_between', from: '', to: '', threshold: 1, thresholds: '',
+                            })}
+                          >
+                            <ArrowRightLeft size={16} aria-hidden="true" />
                           </button>
                         </TooltipTrigger>
                         <TooltipTrigger content={t('common.delete')}>

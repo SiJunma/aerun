@@ -737,3 +737,11 @@ img.achievements-badge__image {
   background-color: var(--block-bg);
   font-size: 1rem;
 }
+/* Achievement progress on the compact card (owner catalog / my
+   achievements, 2026-12-31): bar + current/target line under the
+   short text, inside the shared award-card main column. */
+.profile-award__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}

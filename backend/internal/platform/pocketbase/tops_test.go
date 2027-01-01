@@ -309,15 +309,31 @@ func TestTopsPageMatrix(t *testing.T) {
 	check("absent", "", "money-balance")
 
 	now := time.Now()
+	// Seed inside the current forum month: in the first hours of a
+	// month (forum timezone ahead of the test runner) "now minus
+	// hours" falls into the previous month and the month-game
+	// expectation breaks on the calendar, not on the code.
+	forumLoc := loadForumSettings(app).forumLocation()
+	nowLoc := now.In(forumLoc)
+	monthStart := time.Date(nowLoc.Year(), nowLoc.Month(), 1, 0, 0, 0, 0, forumLoc)
+	openerAt, replyAt, excludedAt, moderatorAt, pendingAt :=
+		now.Add(-3*time.Hour), now.Add(-2*time.Hour), now.Add(-time.Hour), now.Add(-30*time.Minute), now
+	if openerAt.Before(monthStart) {
+		openerAt = monthStart
+		replyAt = monthStart.Add(5 * time.Minute)
+		excludedAt = monthStart.Add(10 * time.Minute)
+		moderatorAt = monthStart.Add(15 * time.Minute)
+		pendingAt = monthStart.Add(20 * time.Minute)
+	}
 	// A game topic whose title must never leak; the opening post does
 	// not count as a game post, the excluded reply does not either,
 	// the pending reply does not count until approved.
 	topicID := seedTopTopic(t, app, fixPlayerID, "SECRET HIDDEN TITLE", true)
-	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-3*time.Hour), time.Time{}, false) // opener
-	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-2*time.Hour), time.Time{}, false) // game +1
-	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.Add(-time.Hour), time.Time{}, true)    // excluded
-	seedTopPost(t, app, topicID, fixModeratorID, "approved", now.Add(-30*time.Minute), time.Time{}, false)
-	seedTopPost(t, app, topicID, fixPlayerID, "pending", now, time.Time{}, false)
+	seedTopPost(t, app, topicID, fixPlayerID, "approved", openerAt, time.Time{}, false)  // opener
+	seedTopPost(t, app, topicID, fixPlayerID, "approved", replyAt, time.Time{}, false)   // game +1
+	seedTopPost(t, app, topicID, fixPlayerID, "approved", excludedAt, time.Time{}, true) // excluded
+	seedTopPost(t, app, topicID, fixModeratorID, "approved", moderatorAt, time.Time{}, false)
+	seedTopPost(t, app, topicID, fixPlayerID, "pending", pendingAt, time.Time{}, false)
 	// Written 40 days ago, approved now: counts in the current
 	// week/month by approval date.
 	seedTopPost(t, app, topicID, fixPlayerID, "approved", now.AddDate(0, 0, -40), now, false)

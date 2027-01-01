@@ -5,24 +5,37 @@ import { useAuth } from '../../../../contexts/AuthProvider';
 import { useToast } from '../../../../contexts/ToastProvider';
 import { fetchMyAchievements, checkMyAchievements } from '../../../../api/achievements';
 import { resolveField } from '../../../../utils/text';
+import {
+  resolveAchievementPresentation,
+  achievementConditionSummary,
+} from '../../../../utils/achievementLevels';
+import AwardCard from '../../preview/AwardCard';
+import AchievementDetailsModal from '../../preview/AchievementDetailsModal';
+import ForumTabs from '../../../common/ForumTabs';
 
 /**
- * ProfileAchievementsCard — the owner's achievements surface: earned
- * badges, locked ones with progress to the threshold / next level, and
- * the «Проверить условия» button. There is no automatic retroactive
- * grant when the system or a definition is switched on — the button is
- * how already-earned badges are claimed, and it is idempotent. Secret
- * achievements the account has not unlocked never reach the client.
- * Gates on enableAchievements only: achievements work while the
- * economy and rewards are off.
+ * ProfileAchievementsCard — the owner's achievements surface in the
+ * profile editor (owner, 2026-12-31): two inner tabs. «Мои
+ * достижения» — earned cards, a leveled badge not yet maxed carries
+ * progress to the next rung. «Каталог» — not-yet-earned goals with
+ * condition and progress, and the «Проверить условия» button: there
+ * is no automatic retroactive grant when the system or a definition
+ * is switched on, the button claims what is already earned,
+ * idempotently, and newly unlocked badges move to «Мои». Secret
+ * locked achievements are absent from the catalog entirely, progress
+ * and counts included («каталог без секретных») — the server filters
+ * them; a secret badge appears directly in «Мои» once unlocked.
+ * Gates on enableAchievements only.
  */
 const ProfileAchievementsCard = () => {
   const { t, lang } = useI18n();
-  const { settings } = useAuth();
+  const { settings, user } = useAuth();
   const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [tab, setTab] = useState('mine');
+  const [selected, setSelected] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -54,6 +67,7 @@ const ProfileAchievementsCard = () => {
           t('achievements.check_unlocked', { count: unlocked.length, names }),
           'success',
         );
+        setTab('mine');
       }
       await load();
     } catch (err) {
@@ -65,76 +79,81 @@ const ProfileAchievementsCard = () => {
 
   if (!settings?.enableAchievements) return null;
 
-  const levelDefOf = (item) => (item.def?.levels || [])
-    .find((level) => level.level === item.current_level);
-  const titleOf = (item) => resolveField(levelDefOf(item)?.title, lang)
-    || resolveField(item.def?.title, lang)
-    || item.def?.id
-    || '';
-  const iconOf = (item) => levelDefOf(item)?.icon || item.def?.icon || '';
-
-  const renderItem = (item) => {
+  const present = (item) => {
     const earned = (item.unlocked || []).length > 0;
+    const level = item.current_level || 0;
+    const look = resolveAchievementPresentation(item.def, level);
+    const latest = [...(item.unlocked || [])]
+      .sort((a, b) => (Date.parse(b.unlocked_at || '') || 0)
+        - (Date.parse(a.unlocked_at || '') || 0))[0];
     const showProgress = !item.maxed
       && item.progress_target !== null
       && item.progress_target !== undefined;
-    return (
-      <li key={item.def?.id} data-achievement-badge="" className="ui-stack ui-stack--xs">
-        <span>
-          {item.def?.image_url ? (
-            <img
-              className="achievements-badge__image"
-              src={item.def.image_url}
-              alt=""
-              aria-hidden="true"
-            />
-          ) : (iconOf(item) ? `${iconOf(item)} ` : '')}
-          {titleOf(item)}
-          {item.def?.mode === 'levels' && item.current_level > 0
-            ? ` · ${t('achievements.level', { level: item.current_level })}`
-            : ''}
-          {item.maxed
-            ? ` · ${t('achievements.maxed')}`
-            : earned
-              ? ` · ${t('achievements.earned')}`
-              : ` · ${t('achievements.locked')}`}
-        </span>
-        {resolveField(item.def?.description, lang) && (
-          <span className="ui-muted">{resolveField(item.def.description, lang)}</span>
-        )}
-        {showProgress && (
-          <>
-            <span className="ui-muted">
-              {t('achievements.progress', {
-                current: item.progress_current ?? 0,
-                target: item.progress_target,
-              })}
-            </span>
-            <progress
-              className="achievements-progress"
-              value={Math.min(item.progress_current ?? 0, item.progress_target)}
-              max={item.progress_target}
-              aria-label={t('achievements.progress', {
-                current: item.progress_current ?? 0,
-                target: item.progress_target,
-              })}
-            />
-          </>
-        )}
-      </li>
-    );
+    return {
+      defId: item.def.id,
+      ownerId: user?.uid || '',
+      secret: Boolean(item.def.secret),
+      title: resolveField(look.title, lang) || item.def.id,
+      imageUrl: look.imageUrl,
+      icon: look.icon,
+      levelLabel: item.def.mode === 'levels' && level > 0
+        ? t('admin.achievements.level_number', { level })
+        : '',
+      shortText: resolveField(look.shortText, lang),
+      descriptionHtml: resolveField(look.description, lang),
+      conditionLabel: achievementConditionSummary(item.def, t),
+      dateLabel: earned && latest?.unlocked_at
+        ? new Date(latest.unlocked_at).toLocaleDateString(lang)
+        : '',
+      sourceLabel: earned && latest?.source
+        ? t(`achievements.obtained_${latest.source}`)
+        : '',
+      progress: showProgress
+        ? {
+          current: item.progress_current ?? 0,
+          target: item.progress_target,
+          label: t('achievements.progress', {
+            current: item.progress_current ?? 0,
+            target: item.progress_target,
+          }),
+        }
+        : null,
+      progressCurrent: item.progress_current ?? 0,
+      progressTarget: showProgress ? item.progress_target : null,
+    };
   };
 
   const categories = [...(data?.categories || [])]
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const items = data?.items || [];
+  const mine = items.filter((item) => (item.unlocked || []).length > 0);
+  const catalog = items.filter((item) => (item.unlocked || []).length === 0);
+  const visible = tab === 'mine' ? mine : catalog;
+
+  const renderGrid = (groupItems) => (
+    <ul className="profile-awards__grid">
+      {groupItems.map((item) => {
+        const view = present(item);
+        return (
+          <li key={item.def.id} data-achievement-badge="">
+            <AwardCard
+              {...view}
+              detailsLabel={t('economy.award_details_hint')}
+              onClick={() => setSelected(view)}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   const grouped = categories
     .map((category) => ({
       category,
-      items: items.filter((item) => item.def?.category_id === category.id),
+      items: visible.filter((item) => item.def?.category_id === category.id),
     }))
     .filter((group) => group.items.length > 0);
-  const uncategorized = items.filter(
+  const uncategorized = visible.filter(
     (item) => !categories.some((category) => category.id === item.def?.category_id),
   );
 
@@ -144,17 +163,30 @@ const ProfileAchievementsCard = () => {
         <h3 className="ui-title">
           <Medal size={18} aria-hidden="true" /> {t('achievements.title')}
         </h3>
-        <div className="ui-form__hint">{t('achievements.check_hint')}</div>
-        <div className="ui-actions">
-          <button
-            type="button"
-            className="ui-btn ui-btn--primary ui-btn--sm"
-            disabled={checking}
-            onClick={check}
-          >
-            {t('achievements.check_btn')}
-          </button>
-        </div>
+        <ForumTabs
+          className="ui-tabs-wrap--sm"
+          tabs={[
+            { id: 'mine', label: t('achievements.my_title'), badge: mine.length },
+            { id: 'catalog', label: t('achievements.catalog_title'), badge: catalog.length },
+          ]}
+          activeId={tab}
+          onChange={setTab}
+        />
+        {tab === 'catalog' && (
+          <>
+            <div className="ui-form__hint">{t('achievements.check_hint')}</div>
+            <div className="ui-actions">
+              <button
+                type="button"
+                className="ui-btn ui-btn--primary ui-btn--sm"
+                disabled={checking}
+                onClick={check}
+              >
+                {t('achievements.check_btn')}
+              </button>
+            </div>
+          </>
+        )}
         {loadError ? (
           <>
             <p className="ui-notice ui-notice--warning">{t('achievements.load_error')}</p>
@@ -166,8 +198,10 @@ const ProfileAchievementsCard = () => {
           </>
         ) : !data ? (
           <p className="ui-muted">{t('achievements.loading')}</p>
-        ) : items.length === 0 ? (
-          <p className="ui-muted">{t('achievements.empty')}</p>
+        ) : visible.length === 0 ? (
+          <p className="ui-muted">
+            {t(tab === 'mine' ? 'achievements.my_empty' : 'achievements.catalog_empty')}
+          </p>
         ) : (
           <>
             {grouped.map(({ category, items: groupItems }) => (
@@ -175,19 +209,14 @@ const ProfileAchievementsCard = () => {
                 <h4 className="ui-subtitle">
                   {resolveField(category.title, lang) || category.slug}
                 </h4>
-                <ul className="ui-stack economy-admin__list">
-                  {groupItems.map(renderItem)}
-                </ul>
+                {renderGrid(groupItems)}
               </div>
             ))}
-            {uncategorized.length > 0 && (
-              <ul className="ui-stack economy-admin__list">
-                {uncategorized.map(renderItem)}
-              </ul>
-            )}
+            {uncategorized.length > 0 && renderGrid(uncategorized)}
           </>
         )}
       </div>
+      <AchievementDetailsModal achievement={selected} onClose={() => setSelected(null)} />
     </section>
   );
 };
