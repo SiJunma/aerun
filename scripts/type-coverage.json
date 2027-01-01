@@ -47,7 +47,11 @@
     "src/api/forum-create.js",
     "src/pages/topic-created.js",
     "src/api/shared-poll.js",
-    "src/api/categories.js"
+    "src/api/categories.js",
+    "src/api/realtime-signals.js",
+    "src/api/dms.js",
+    "src/api/rtdb-notifications.js",
+    "src/api/rtdb-presence.js"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
@@ -82,7 +86,11 @@
     "src/contracts/forum-stats.ts", "scripts/contracts/forum-stats.contract.ts",
     "src/contracts/forum-create.ts", "scripts/contracts/forum-create.contract.ts",
     "src/contracts/shared-poll.ts", "scripts/contracts/shared-poll.contract.ts",
-    "src/contracts/categories.ts", "scripts/contracts/categories.contract.ts"],
+    "src/contracts/categories.ts", "scripts/contracts/categories.contract.ts",
+    "src/contracts/realtime-signals.ts", "scripts/contracts/realtime-signals.contract.ts",
+    "src/contracts/dms.ts", "scripts/contracts/dms.contract.ts",
+    "src/contracts/rtdb-notifications.ts", "scripts/contracts/rtdb-notifications.contract.ts",
+    "src/contracts/rtdb-presence.ts", "scripts/contracts/rtdb-presence.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -828,6 +836,69 @@
       "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
       "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/forum-totals.json",
       "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "createForumStateReader"
+    },
+    {
+      "method": "GET", "path": "/api/realtime", "variants": ["keepalive","private"],
+      "adapter": "src/api/realtime-signals.js", "consumer": "src/api/dms.js", "fn": "signalRefresh",
+      "contract": "src/contracts/realtime-signals.ts", "typeTest": "scripts/contracts/realtime-signals.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/realtime_signals_test.go", "goTest": "TestRealtimeTopicSSE", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/realtime-collection.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToRealtimeSignals"
+    },
+    {
+      "method": "GET", "path": "/api/realtime", "variants": ["reader"],
+      "adapter": "src/api/realtime-signals.js", "consumer": "src/api/forum.js", "fn": "topicRefresh",
+      "contract": "src/contracts/realtime-signals.ts", "typeTest": "scripts/contracts/realtime-signals.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/realtime_signals_test.go", "goTest": "TestRealtimeTopicSSE", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/realtime-topic.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToTopicStats"
+    },
+    {
+      "method": "POST", "path": "/api/aerun/dms", "variants": ["member"],
+      "adapter": "src/api/dms.js", "consumer": "src/components/dm/DirectMessages.jsx", "fn": "startConversationWithMessage",
+      "contract": "src/contracts/dms.ts", "typeTest": "scripts/contracts/dms.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/dm_resources_test.go", "goTest": "TestDMResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/dm-start.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "startConversationWithMessage"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/dms", "variants": ["empty","member"],
+      "adapter": "src/api/dms.js", "consumer": "src/components/dm/DirectMessages.jsx", "fn": "subscribeToDmList",
+      "contract": "src/contracts/dms.ts", "typeTest": "scripts/contracts/dms.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/dm_resources_test.go", "goTest": "TestDMResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/dm-inbox.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToDmList"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/me/unread-counts", "variants": ["recipient"],
+      "adapter": "src/api/dms.js", "consumer": "src/contexts/AuthProvider.jsx", "fn": "subscribeToUnreadCounts",
+      "contract": "src/contracts/dms.ts", "typeTest": "scripts/contracts/dms.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/dm_resources_test.go", "goTest": "TestDMResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/dm-counts.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToUnreadCounts"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/dms/{id}/messages", "variants": ["guest","live","deleted"],
+      "adapter": "src/api/dms.js", "consumer": "src/components/dm/DirectMessages.jsx", "fn": "subscribeToDmMessages",
+      "contract": "src/contracts/dms.ts", "typeTest": "scripts/contracts/dms.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/dm_resources_test.go", "goTest": "TestDMResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/dm-thread.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToDmMessages"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/me/notifications", "variants": ["guest","empty","quote","legacy"],
+      "adapter": "src/api/rtdb-notifications.js", "consumer": "src/pages/NotificationsPage.jsx", "fn": "subscribeToUserNotifications",
+      "contract": "src/contracts/rtdb-notifications.ts", "typeTest": "scripts/contracts/rtdb-notifications.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/notification_resources_test.go", "goTest": "TestNotificationResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/notifications.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToUserNotifications"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/status", "variants": ["empty","public","gated"],
+      "adapter": "src/api/rtdb-presence.js", "consumer": "src/components/common/ConnectionStatusBanner.jsx", "fn": "subscribeToStatus",
+      "contract": "src/contracts/rtdb-presence.ts", "typeTest": "scripts/contracts/rtdb-presence.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/presence_resources_test.go", "goTest": "TestPresenceResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/presence-status.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "subscribeToStatus"
+    },
+    {
+      "method": "POST", "path": "/api/aerun/presence/heartbeat", "variants": ["member","guest"],
+      "adapter": "src/api/rtdb-presence.js", "consumer": "src/contexts/AuthProvider.jsx", "fn": "initRtdbPresence",
+      "contract": "src/contracts/rtdb-presence.ts", "typeTest": "scripts/contracts/rtdb-presence.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/presence_resources_test.go", "goTest": "TestPresenceResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/presence-beat.json",
+      "nodeTest": "scripts/test-realtime-hub.mjs", "fnTest": "initRtdbPresence"
     }
   ],
   "exceptions": [

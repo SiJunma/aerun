@@ -1,12 +1,19 @@
+// @ts-check
+/** @import * as P from '../contracts/rtdb-presence' */
+/** @import { Unsubscribe, Subscriber } from '../contracts/shared-poll' */
 import { sendApi } from './pocketbase';
 import { createSharedPoll } from './shared-poll';
 import { signalRefresh } from './realtime-signals';
 import { toMillis } from '../utils/dates';
 
+/** @type {ReturnType<typeof setInterval> | null} */
 let heartbeatTimer = null;
+/** @type {P.Active} */
 let currentActiveCharacter = null;
 let lastActivityAt = 0;
+/** @type {P.Online[]} */
 let cachedOnlineUsers = [];
+/** @type {P.Visitor[]} */
 let cachedGuests = [];
 
 // The client's last-activity clock, shared by the member and guest
@@ -14,13 +21,17 @@ let cachedGuests = [];
 // login/wake/sign-out transitions); this module only reads it. last_active_at
 // is what the server counts 15 minutes from — a heartbeat tick without a
 // newer click must not move it.
+/** @param {number} ts */
 export const setLastActivityAt = (ts) => {
   lastActivityAt = Number(ts) || Date.now();
 };
 
+/** @type {Set<P.UsersListener>} */
 const onlineSubscribers = new Set();
+/** @type {Set<P.GuestsListener>} */
 const guestSubscribers = new Set();
 
+/** @type {P.UsersListener} */
 const notifyOnlineSubscribers = (users) => {
   cachedOnlineUsers = users;
   onlineSubscribers.forEach(cb => {
@@ -28,6 +39,7 @@ const notifyOnlineSubscribers = (users) => {
   });
 };
 
+/** @type {P.GuestsListener} */
 const notifyGuestSubscribers = (guests) => {
   cachedGuests = guests;
   guestSubscribers.forEach(cb => {
@@ -47,8 +59,10 @@ const notifyGuestSubscribers = (guests) => {
 // (~now) lands the value in the FUTURE — the online list claiming somebody was
 // last seen ahead of the clock. V8 happens to honour the Z, so this hides in
 // Chrome and bites elsewhere, which is the worst shape a date bug can have.
+/** @param {string} value @returns {number} */
 const parseLastSeen = (value) => toMillis(value);
 
+/** @param {P.Snapshot} presence */
 const handlePresenceSnapshot = (presence) => {
   if (!presence) return;
   if (Array.isArray(presence.users)) {
@@ -98,6 +112,7 @@ const handlePresenceSnapshot = (presence) => {
 const statusPoll = createSharedPoll({
   name: 'status',
   fetch: async () => {
+    /** @type {P.Status} */
     const res = await sendApi('/api/aerun/status');
     if (res?.presence) handlePresenceSnapshot(res.presence);
     return res;
@@ -124,6 +139,7 @@ const statusPoll = createSharedPoll({
 // called stopIfIdle() while the other still held a statusPoll subscription.
 // That stopped the shared loop under a live subscriber, and the next
 // subscribe started it again — the second /status GET in every screenshot.
+/** @type {Unsubscribe | null} */
 let _statusPollUnsub = null;
 
 const startStatusPolling = () => {
@@ -144,6 +160,7 @@ const stopStatusPollingIfIdle = () => {
 
 // Lets the connection banner ride the presence snapshot instead of polling
 // `/api/aerun/status` a second time. `onStatus` receives (snapshot, error).
+/** @param {Subscriber<P.Status>} onStatus */
 export const subscribeToStatus = (onStatus) => statusPoll.subscribe(onStatus);
 
 // An out-of-band read of the same resource, for the browser's `online` event —
@@ -157,13 +174,16 @@ const MEMBER_HEARTBEAT_MS = 60000;
 // beat + a 60s tick landing on top of a slow response) must not stack two
 // identical POSTs. The flight is cleared on settle, so a later beat always
 // goes out — this is single-flight, not a lock.
+/** @type {Promise<void> | null} */
 let _heartbeatFlight = null;
 
+/** @param {P.Active} [character] */
 const sendHeartbeat = async (character = null) => {
   if (_heartbeatFlight) return _heartbeatFlight;
   const flight = (async () => {
     try {
-      const res = await sendApi('/api/aerun/presence/heartbeat', {
+      /** @type {P.BeatReply} */
+      const res = await sendApi('/api/aerun/presence/heartbeat', /** @satisfies {{method: 'POST', body: P.ClientBeat}} */ ({
         method: 'POST',
         body: {
           active_character: character || currentActiveCharacter || null,
@@ -177,7 +197,7 @@ const sendHeartbeat = async (character = null) => {
           // never refresh it, so focus ages out on its own.
           focused: typeof document !== 'undefined' && document.visibilityState === 'visible'
         }
-      });
+      }));
       if (res?.presence) {
         handlePresenceSnapshot(res.presence);
       }
@@ -218,6 +238,7 @@ const onMemberVisibilityChange = () => {
   sendHeartbeat(currentActiveCharacter);
 };
 
+/** @param {string} uid @param {unknown} profile @param {string | null} [activeCharacter] */
 export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
@@ -252,6 +273,7 @@ export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
 /**
  * Updates the active mask/character in presence tracking.
  */
+/** @param {string} uid @param {P.CharacterInput} character */
 export const updateRtdbActiveCharacter = async (uid, character) => {
   // The SERVER resolves the mask (id -> name/avatar, owner-checked) — the
   // client only needs to name the id. An object is still accepted for
@@ -266,6 +288,7 @@ export const updateRtdbActiveCharacter = async (uid, character) => {
   await sendHeartbeat(currentActiveCharacter);
 };
 
+/** @param {string} uid @param {unknown} profile @param {string | null} [activeCharacter] */
 export const setRtdbOnline = async (uid, profile, activeCharacter = null) => {
   currentActiveCharacter = activeCharacter;
   await sendHeartbeat(activeCharacter);
@@ -304,6 +327,7 @@ export const setRtdbOnline = async (uid, profile, activeCharacter = null) => {
  * would drop a member who is merely thinking out of the online list, and would
  * stamp their durable `last_seen` at a moment they are demonstrably still here.
  */
+/** @param {string} uid */
 export const setRtdbOffline = async (uid, isLogout = false, { skipServerLeave = false } = {}) => {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
@@ -342,6 +366,7 @@ export const setRtdbOffline = async (uid, isLogout = false, { skipServerLeave = 
  * later snapshot — poll tick or heartbeat response — re-delivers through
  * notifyOnlineSubscribers.
  */
+/** @param {P.UsersListener} callback */
 export const subscribeToOnlineUsers = (callback) => {
   onlineSubscribers.add(callback);
   startStatusPolling();
@@ -354,6 +379,7 @@ export const subscribeToOnlineUsers = (callback) => {
   };
 };
 
+/** @param {string} uid @param {(online: boolean) => void} callback */
 export const subscribeToUserOnlineStatus = (uid, callback) => {
   if (!uid) {
     callback(false);
@@ -367,8 +393,10 @@ export const subscribeToUserOnlineStatus = (uid, callback) => {
   });
 };
 
+/** @param {(statuses: P.StatusMap) => void} callback */
 export const subscribeToRtdbStatuses = (callback) =>
   subscribeToOnlineUsers((users) => {
+    /** @type {P.StatusMap} */
     const map = {};
     users.forEach(u => {
       map[u.id] = {
@@ -419,21 +447,26 @@ export const subscribeToRtdbStatuses = (callback) =>
 //     there is no pagehide beacon to send.
 const GUEST_HEARTBEAT_MS = 60 * 1000;
 
+/** @type {ReturnType<typeof setInterval> | null} */
 let guestHeartbeatTimer = null;
+/** @type {Unsubscribe | null} */
 let guestDetachListeners = null;
 
 // Single-flight for the guest beat, symmetric with sendHeartbeat's: an init
 // beat, a visibility-change beat and a 60s tick must not stack POSTs.
+/** @type {Promise<void> | null} */
 let _guestFlight = null;
 
+/** @param {string} guestId */
 const sendGuestHeartbeat = async (guestId) => {
   if (_guestFlight) return _guestFlight;
   const flight = (async () => {
     try {
-      const res = await sendApi('/api/aerun/presence/heartbeat', {
+      /** @type {P.BeatReply} */
+      const res = await sendApi('/api/aerun/presence/heartbeat', /** @satisfies {{method: 'POST', body: P.GuestBeat}} */ ({
         method: 'POST',
         body: { guest_id: guestId, last_active_at: lastActivityAt || Date.now() }
-      });
+      }));
       if (res?.presence) {
         handlePresenceSnapshot(res.presence);
       }
@@ -464,6 +497,7 @@ const stopGuestHeartbeat = () => {
  * milliseconds — the shape the stats panel filters on. Same cache + shared
  * status poll as subscribeToOnlineUsers, through the guest subscriber set.
  */
+/** @param {P.GuestsListener} callback */
 export const subscribeToActiveGuestsRtdb = (callback) => {
   guestSubscribers.add(callback);
   startStatusPolling();
@@ -480,6 +514,7 @@ export const subscribeToActiveGuestsRtdb = (callback) => {
  * Starts presence tracking for an anonymous visitor and returns its unsubscribe.
  * Idempotent: a second call replaces the previous registration.
  */
+/** @param {string} guestId */
 export const initRtdbGuestPresence = (guestId) => {
   stopGuestHeartbeat();
   if (!guestId) return () => {};
@@ -506,6 +541,7 @@ export const initRtdbGuestPresence = (guestId) => {
  * Removes guest presence: called when a visitor logs in (they are a member from
  * then on) and when a tab is closed for good.
  */
+/** @param {string} guestId */
 export const removeRtdbGuestPresence = async (guestId) => {
   stopGuestHeartbeat();
   if (!guestId) return;
@@ -519,6 +555,7 @@ export const removeRtdbGuestPresence = async (guestId) => {
   }
 };
 
+/** @param {string} _uid */
 export const recordActivity = async (_uid) => {
   await sendHeartbeat();
 };

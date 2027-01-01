@@ -1,3 +1,6 @@
+// @ts-check
+/** @import { CollectionFrame, TopicFrame, OnSignal, OnTopic, State, Member, Listener, Reader, Refresh, TopicRefresh, Leave } from '../contracts/realtime-signals' */
+/** @import { Unsubscribe } from '../contracts/shared-poll' */
 import { pb } from './pocketbase.js';
 
 /**
@@ -112,8 +115,11 @@ const RETRY_BASE_MS = 2000;
 // rebinds on a token change with the SAME uid — their effects key on
 // `user?.uid`. The hub watches the auth store and rebuilds the stream when the
 // token actually changes under live membership.
+/** @type {Set<Member>} */
 let hubMembers = new Set();
+/** @type {Leave} */
 let hubUnsubscribe = null;
+/** @type {ReturnType<typeof setInterval> | null} */
 let hubWatcher = null;
 let hubEstablished = false;
 // True while the subscribe promise is still negotiating. The guard in
@@ -122,12 +128,15 @@ let hubEstablished = false;
 // prevent — and the first resolved unsubscribe handle would be overwritten and
 // leaked.
 let hubPending = false;
+/** @type {boolean | null} */
 let hubLastConnected = null;
 let hubGeneration = 0;
+/** @type {string | null} */
 let hubLastToken = null;
 // Circuit-breaker state (see MAX_FAILURES): consecutive failed handshakes
 // since the last success, and the parked-until timer.
 let hubFailures = 0;
+/** @type {ReturnType<typeof setTimeout> | null} */
 let hubRetryTimer = null;
 let hubCircuitOpen = false;
 // Last time ANY bytes arrived on the SSE stream (real signal or keepalive).
@@ -141,8 +150,10 @@ let hubLastBytesAt = 0;
 // generation: during an SDK reconnect it can briefly look false/true while
 // server delivery is irrelevant. A false→true transition therefore starts a
 // fresh observation window.
+/** @type {boolean | null} */
 let hubConnectedAtLastCheck = null;
 
+/** @type {State} */
 const broadcastState = (connected) => {
   if (connected === hubLastConnected) return;
   hubLastConnected = connected;
@@ -193,6 +204,7 @@ const SILENT_RETRY_MS = 30_000;
 // re-establish itself once its delay has expired. It is kept separate from
 // hubCircuitOpen: the breaker parks until a genuine open, whereas the silent
 // guard parks only for a bounded retry cycle.
+/** @type {ReturnType<typeof setTimeout> | null} */
 let hubSilentRecoveryTimer = null;
 
 const closeHub = () => {
@@ -244,7 +256,7 @@ const ensureHub = (force = false) => {
     // The promise resolving IS the connection being up: `subscribe` awaits
     // `connect()`, which resolves its pending connects inside the PB_CONNECT
     // handler, after the client id has been negotiated.
-    const pending = pb.collection('realtime_signals').subscribe('*', ({ record }) => {
+    const pending = pb.collection('realtime_signals').subscribe('*', /** @param {CollectionFrame} frame */ ({ record }) => {
       if (generation !== hubGeneration || !record?.topic) return;
       // ANY bytes prove the stream is carrying. The backend keepalive
       // (presence.heartbeat-keepalive, every 25s) is deliberately NOT forum
@@ -374,13 +386,13 @@ pb.authStore.onChange(() => {
 /**
  * Subscribes to the signal stream.
  *
- * @param {(topic: string, entityId: string) => void} onEvent called for every
+ * @param {OnSignal | null} onEvent called for every
  *   delivered signal. Receives the topic and id ONLY — never the record, because
  *   the record is an id and a timestamp and nothing else, and a caller that
  *   renders from it would be rendering from a nudge.
- * @param {() => void} onDead called when the stream is not carrying, so the
+ * @param {Unsubscribe | null} onDead called when the stream is not carrying, so the
  *   caller can fall back to polling.
- * @param {(connected: boolean) => void} [onStateChange] called on every
+ * @param {State | null} [onStateChange] called on every
  *   connection TRANSITION — `true` when the stream is established, `false` when
  *   it has dropped. This is what marks realtime healthy, and see the note on the
  *   health contract below for why it is not "an event arrived".
@@ -436,13 +448,19 @@ export const canReceiveSignals = () => !!pb.authStore.isValid || !!pb.authStore.
 // The SDK multiplexes custom topics on the existing EventSource. Only the
 // server knows who else has subscribed. Registration does not check or reveal
 // existence. Each event is re-authorized by the publisher before dispatch.
+/** @type {Map<string, Reader>} */
 const readers = new Map();
 
+/** @param {string} id @returns {Reader} */
 const openReader = (id) => {
+  /** @type {Set<Listener>} */
   const listeners = new Set();
   let generation = 0;
+  /** @type {Leave | undefined} */
   let leave;
+  /** @type {boolean | undefined} */
   let state;
+  /** @type {State} */
   const report = (next) => {
     state = next;
     listeners.forEach((listener) => listener.onStateChange?.(next));
@@ -456,11 +474,12 @@ const openReader = (id) => {
     disconnect();
     report(false);
   };
+  /** @param {boolean} connected */
   const connect = async (connected) => {
     if (!connected) return offline();
     const current = ++generation;
     try {
-      const unsubscribe = await pb.realtime.subscribe('aerun.topic.' + id, (event) => {
+      const unsubscribe = await pb.realtime.subscribe('aerun.topic.' + id, /** @param {TopicFrame} event */ (event) => {
         if (generation !== current || event?.entity_id !== id) return;
         hubLastBytesAt = Date.now();
         listeners.forEach((listener) => listener.onEvent(event.topic, id));
@@ -493,22 +512,30 @@ const openReader = (id) => {
   };
 };
 
+/** @param {string} id @param {OnTopic} onEvent @param {State} [onStateChange] */
 export const subscribeToTopicSignals = (id, onEvent, onStateChange) => {
-  if (!readers.has(id)) readers.set(id, openReader(id));
-  return readers.get(id).add({ onEvent, onStateChange });
+  let reader = readers.get(id);
+  if (!reader) {
+    reader = openReader(id);
+    readers.set(id, reader);
+  }
+  return reader.add({ onEvent, onStateChange });
 };
 
 // Evaluate session state at bind time. A cached resource may outlive login
 // and logout. The hub retains listeners while signed out but opens no socket.
+/** @type {Refresh} */
 export const signalRefresh = (matches) => (onDelivered, onDead, onStateChange) =>
   subscribeToRealtimeSignals((topic, id) => {
     if (matches(topic, id)) onDelivered();
   }, onDead, onStateChange);
 
+/** @param {string} [categoryId] */
 export const categoryRefresh = (categoryId) => signalRefresh(
   (topic, id) => topic === 'forum.category' && (!categoryId || categoryId === id)
 );
 
+/** @type {TopicRefresh} */
 export const topicRefresh = (topicId, matches) => (onDelivered, _onDead, onStateChange) =>
   subscribeToTopicSignals(topicId, (kind) => {
     if (matches(kind)) onDelivered();

@@ -1,3 +1,5 @@
+// @ts-check
+/** @import * as N from '../contracts/rtdb-notifications' */
 import { sendApi } from './pocketbase';
 import { sharedPoll } from './shared-poll';
 import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signals';
@@ -12,6 +14,7 @@ import { subscribeToRealtimeSignals, canReceiveSignals } from './realtime-signal
 // ONE resource answers all of them now, and a fourth caller costs zero requests.
 // The realtime channel is a refresh TRIGGER rather than a second reader, so five
 // events arriving together collapse into one debounced read.
+/** @param {N.NotificationRow} n @returns {N.Notification} */
 const toNotification = (n) => ({
   id: n.id,
   recipient_uid: n.recipient_id,
@@ -42,10 +45,12 @@ const toNotification = (n) => ({
  * longer exists. Keying by account also means each account's loop is its own,
  * so a stale one cannot keep running after the switch.
  */
+/** @param {string} uid */
 export const notificationsResource = (uid) =>
   sharedPoll(`notifications:${uid}`, {
     viewerId: uid,
     fetch: async () => {
+      /** @type {N.ListReply} */
       const res = await sendApi('/api/aerun/me/notifications?limit=100');
       return (res?.items || []).map(toNotification);
     },
@@ -76,6 +81,7 @@ export const notificationsResource = (uid) =>
       : null,
   });
 
+/** @param {string | null | undefined} uid @param {N.Receive} callback */
 export const subscribeToUserNotifications = (uid, callback) => {
   if (!uid) {
     callback([]);
@@ -96,10 +102,12 @@ export const subscribeToUserNotifications = (uid, callback) => {
 // mention off page 1, the resource never fetches page 2, and the scroll
 // observer never sees the notification to mark it read. That is exactly the
 // regression from switching this loop to type=topic.
+/** @param {string} uid @param {string} topicId */
 export const topicNotificationsResource = (uid, topicId) =>
   sharedPoll(`notifications:${uid}:topic:${topicId}`, {
     viewerId: uid,
     fetch: async () => {
+      /** @type {N.ListReply} */
       const res = await sendApi(`/api/aerun/me/notifications?unread=true&type=topic&topic_id=${encodeURIComponent(topicId)}&limit=100`);
       return (res?.items || []).map(toNotification);
     },
@@ -116,6 +124,7 @@ export const topicNotificationsResource = (uid, topicId) =>
       : null,
   });
 
+/** @param {string} uid @param {string} topicId @param {N.Receive} callback */
 export const subscribeToTopicNotifications = (uid, topicId, callback) => {
   if (!uid || !topicId) {
     callback([]);
@@ -155,6 +164,7 @@ export const subscribeToTopicNotifications = (uid, topicId, callback) => {
  * notification was read when it was not. Polling would eventually reconcile it,
  * but a lie that self-corrects in 15 seconds is still a lie.
  */
+/** @param {string} notifId */
 export const markNotificationRead = async (notifId) => {
   if (!notifId) return;
   await sendApi(`/api/aerun/me/notifications/${notifId}/read`, {
@@ -165,6 +175,7 @@ export const markNotificationRead = async (notifId) => {
 /**
  * Marks topic-related notifications as read.
  */
+/** @param {string} uid @param {string} topicId @param {N.Notification[]} [notifs] */
 export const markTopicNotificationsRead = async (uid, topicId, notifs = []) => {
   if (!topicId) return;
   const targetNotifs = notifs.filter(n => n.payload?.topic_id === topicId && !n.read);
@@ -185,6 +196,7 @@ export const markTopicNotificationsRead = async (uid, topicId, notifs = []) => {
  * ("notification not found") — the row stayed and the toast said so.
  * One argument means the only thing a caller can pass IS the id.
  */
+/** @param {string} notifId */
 export const deleteNotification = async (notifId) => {
   if (!notifId) return;
   await sendApi(`/api/aerun/me/notifications/${notifId}/archive`, {
@@ -198,6 +210,7 @@ export const deleteNotification = async (notifId) => {
  * Rethrown for the same reason as markNotificationRead: a swallowed rejection
  * here makes "mark all read" report success for a request that never landed.
  */
+/** @param {string} _uid @param {N.Notification[]} [_notifs] */
 export const markAllNotificationsRead = async (_uid, _notifs = []) => {
   await sendApi('/api/aerun/me/notifications/read-all', {
     method: 'POST'
@@ -214,6 +227,7 @@ export const markAllNotificationsRead = async (_uid, _notifs = []) => {
 // There was also an `deleteAllAdminNotifications` beside it issuing the very
 // same POST under an admin name. `/me/...` routes are caller-scoped server-side,
 // so it archived the identical inbox twice.
+/** @param {string} _uid */
 export const deleteAllUserNotifications = async (_uid) => {
   await sendApi('/api/aerun/me/notifications/archive-all', { method: 'POST' });
 };

@@ -1,0 +1,5 @@
+{
+  "empty":{"reply":{"ok":true,"status":"pass","time":"date","presence":{"users":[],"guests":[],"window_seconds":900,"guests_count":0,"total_online":0}}},
+  "public":{"reply":{"ok":true,"status":"pass","time":"date","presence":{"users":[{"id":"me","nickname":"Tester","avatar_url":"a","role":"player","last_seen":"2027-01-15T08:00:00Z"}],"guests":[{"id":"guest1234567890","last_seen":"2027-01-15 08:00:00.000Z"}],"window_seconds":900,"guests_count":1,"total_online":2}}},
+  "gated":{"reply":{"ok":true,"status":"pass","time":"date"}}
+}

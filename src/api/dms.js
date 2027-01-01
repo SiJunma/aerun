@@ -1,3 +1,6 @@
+// @ts-check
+/** @import * as D from '../contracts/dms' */
+/** @import { Poll } from '../contracts/shared-poll' */
 import { sendApi } from './pocketbase.js';
 import { sharedPoll } from './shared-poll.js';
 import { signalRefresh } from './realtime-signals.js';
@@ -34,6 +37,7 @@ import { removeDraft, draftIdFor } from './dm-drafts.js';
  * matters. Callers that still hold a profile object pass `theirProfile` for the
  * draft snapshot.
  */
+/** @param {string} myUid @param {string} theirUid @param {Pick<D.ConversationRow, "participants" | "id">[]} [knownConversations] */
 export const resolveConversation = async (myUid, theirUid, knownConversations = []) => {
   if (!myUid || !theirUid) return null;
 
@@ -47,6 +51,7 @@ export const resolveConversation = async (myUid, theirUid, knownConversations = 
 
   // The authoritative answer, from the server (a read, never a write). An empty
   // conversation_id means "no thread yet" — the caller's cue to open a draft.
+  /** @type {{conversation_id: D.ConversationId | ""}} */
   const res = await sendApi(`/api/aerun/conversations/peer/${encodeURIComponent(theirUid)}`);
   if (res?.conversation_id) {
     removeDraft(myUid, theirUid);
@@ -77,20 +82,22 @@ export const resolveConversation = async (myUid, theirUid, knownConversations = 
  * returns the row it wrote" contract, so the author's own bubble can paint from
  * the response (publishDMSignalToPeers excludes the sender).
  */
+/** @param {string} peerUid @param {string} title @param {string} text @param {string} [idempotencyKey] */
 export const startConversationWithMessage = async (peerUid, title, text, idempotencyKey) => {
   if (!peerUid || !text) return null;
   // SEC-08: raw body only; the server throws [dice=N] with crypto/rand.
+  /** @type {D.StartReply} */
   const res = await sendApi('/api/aerun/dms', {
     method: 'POST',
     // A stable key per logical send: sendApi otherwise mints a fresh random one
     // per call, so a duplicate that escapes the in-flight latch would be a
     // genuinely second message.
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-    body: {
+    body: /** @satisfies {D.StartBody} */ ({
       recipient_ids: [peerUid],
       title: title || 'Direct Message',
       text: text.trim(),
-    }
+    })
   });
 
   const conversationId = res?.conversation_id || res?.conversation?.id || res?.id || null;
@@ -107,6 +114,7 @@ export const startConversationWithMessage = async (peerUid, title, text, idempot
 //
 // Keyed by account: the cached list must never be handed to a different member
 // after a sign-out, and a stale account's loop must not survive the switch.
+/** @type {Map<string, Poll<D.Conversation[]>>} */
 const dmListPolls = new Map();
 
 // ONE list, ONE resource (owner's ruling, 2026-10-19).
@@ -119,13 +127,16 @@ const dmListPolls = new Map();
 // The poll is keyed by account: the cached list must never be handed to a
 // different member after a sign-out, and a stale account's loop must not
 // survive the switch.
+/** @param {string} uid */
 const dmListKey = (uid) => `dm-list:${uid}`;
 
+/** @param {string} uid */
 export const refreshDmList = (uid) => {
   if (!uid) return;
   dmListPolls.get(dmListKey(uid))?.refresh();
 };
 
+/** @param {string} uid @param {D.Receive<D.Conversation[]>} callback @param {D.OnError | null} [errorCallback] */
 export const subscribeToDmList = (uid, callback, errorCallback) => {
   if (!uid) {
     callback([]);
@@ -134,9 +145,11 @@ export const subscribeToDmList = (uid, callback, errorCallback) => {
   const poll = sharedPoll(dmListKey(uid), {
     viewerId: uid,
     fetch: async () => {
+      /** @type {{items: D.ConversationRow[]}} */
       const res = await sendApi('/api/aerun/dms');
       return (res?.items || []).map(conv => ({
-        id: conv.id,
+        // Preserve id-first key order and the original spread precedence.
+        ...{ id: conv.id },
         ...conv,
         lastTimestamp: conv.last_message_at,
         lastMessage: conv.last_message
@@ -179,8 +192,10 @@ export const subscribeToDmList = (uid, callback, errorCallback) => {
 // The shared resource name is unchanged, and it is scoped by account: the counters
 // are caller-scoped, so AuthProvider (dmUnread) and TitleProvider (tab title) are
 // reading the SAME resource and the second subscriber costs nothing.
+/** @type {Map<string, Poll<D.Counts>>} */
 const unreadCountsPolls = new Map();
 
+/** @param {string} uid @param {D.Receive<D.Counts>} callback */
 export const subscribeToUnreadCounts = (uid, callback) => {
   if (!uid) {
     callback({ total: 0, conversations: {}, topics: 0, notifications: 0 });
@@ -189,6 +204,7 @@ export const subscribeToUnreadCounts = (uid, callback) => {
   const poll = sharedPoll(`dm-unread:${uid}`, {
     viewerId: uid,
     fetch: async () => {
+      /** @type {D.CountsReply} */
       const res = await sendApi('/api/aerun/me/unread-counts');
       return {
         total: res?.total_unread_messages || res?.unread_conversations || 0,
@@ -241,6 +257,7 @@ export const subscribeToUnreadCounts = (uid, callback) => {
 // tick. Called after the member marks topic(s) read: the server state already
 // moved, but the badge (navbar + tab title + /new-replies tab) renders the
 // last POLLED value, so without this it stays stale until the next interval.
+/** @param {string} uid */
 export const refreshUnreadCounts = (uid) => {
   try {
     const poll = unreadCountsPolls.get(uid);
@@ -274,8 +291,10 @@ export const subscribeToDmUnread = subscribeToUnreadCounts;
  * the merge has to be a REPLACE of the row, which is only safe because both
  * sides went through this one function.
  */
+/** @param {D.MessageRow} m @returns {D.Message} */
 const normalizeDmMessage = (m) => ({
-  id: m.id,
+  // Same id-first projection as the inbox.
+  ...{ id: m.id },
   ...m,
   sender_uid: m.sender_id,
   timestamp: m.created,
@@ -291,9 +310,11 @@ const normalizeDmMessage = (m) => ({
  * it is dense per conversation and unaffected by two messages sharing a
  * timestamp.
  */
+/** @param {D.ConversationId} conversationId @param {number} beforeSequence */
 export const fetchOlderDmMessages = async (conversationId, beforeSequence, batchSize = 15) => {
   if (!conversationId || !beforeSequence) return [];
   try {
+    /** @type {D.ThreadReply} */
     const res = await sendApi(
       `/api/aerun/dms/${conversationId}/messages?limit=${batchSize}&before_sequence=${encodeURIComponent(beforeSequence)}`
     );
@@ -316,13 +337,22 @@ export const fetchOlderDmMessages = async (conversationId, beforeSequence, batch
 // thread still showing the old words. The mutation response settles the bubble
 // (see editDmMessage/deleteDmMessage) and this makes the list, the counters and
 // anything the response does not carry converge now rather than eventually.
+/** @type {Map<D.ConversationId, Poll<D.Thread>>} */
 const dmMessagePolls = new Map();
 
+/** @param {D.ConversationId} conversationId */
 export const refreshDmMessages = (conversationId) => {
   if (!conversationId) return;
   dmMessagePolls.get(conversationId)?.refresh();
 };
 
+/**
+ * @param {D.ConversationId} conversationId
+ * @param {number} limitCount
+ * @param {(items: D.Message[]) => void} callback
+ * @param {D.OnError | null} [errorCallback]
+ * @param {(more: boolean) => void} [onHasMore]
+ */
 export const subscribeToDmMessages = (conversationId, limitCount, callback, errorCallback, onHasMore) => {
   if (!conversationId) {
     callback([]);
@@ -338,6 +368,7 @@ export const subscribeToDmMessages = (conversationId, limitCount, callback, erro
   // to load.
   const poll = sharedPoll(`dm-messages:${conversationId}:${limitCount}`, {
     fetch: async () => {
+      /** @type {D.ThreadReply} */
       const res = await sendApi(`/api/aerun/dms/${conversationId}/messages?limit=${limitCount}`);
       return {
         items: (res?.items || []).map(normalizeDmMessage),
@@ -380,17 +411,19 @@ export const subscribeToDmMessages = (conversationId, limitCount, callback, erro
  */
 // `senderUid` / `recipientUid` are no longer read: the backend derives both
 // from the auth token and refuses to let a client post as somebody else.
+/** @param {D.ConversationId} conversationId @param {string} _senderUid @param {string} text @param {string} _recipientUid @param {string} [idempotencyKey] */
 export const sendDmMessage = async (conversationId, _senderUid, text, _recipientUid, idempotencyKey) => {
   if (!conversationId || !text) return null;
   // SEC-08: raw body only; the server throws [dice=N] with crypto/rand.
+  /** @type {D.MessageReply} */
   const res = await sendApi(`/api/aerun/dms/${conversationId}/messages`, {
     method: 'POST',
     // A stable key per logical send. sendApi otherwise mints a fresh random one
     // per call, so a double-click that escapes the in-flight latch is two posts.
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
-    body: {
+    body: /** @satisfies {D.TextBody} */ ({
       text: text.trim(),
-    }
+    })
   });
 
   // Return the row, like every other mutation here — the contract is "the
@@ -419,6 +452,7 @@ export const sendDmMessage = async (conversationId, _senderUid, text, _recipient
 //
 // No peer-specific event covers nickname, avatar, status and deletion.
 // Keep the two-minute refresh even when the message stream is healthy.
+/** @param {string} uid @param {D.Receive<D.Peer>} callback @param {D.OnError | null} [errorCallback] */
 export const subscribeToPeerCard = (uid, callback, errorCallback) => {
   if (!uid) {
     callback(null);
@@ -427,6 +461,7 @@ export const subscribeToPeerCard = (uid, callback, errorCallback) => {
 
   const poll = sharedPoll(`dm-peer:${uid}`, {
     fetch: async () => {
+      /** @type {D.PeerReply} */
       const res = await sendApi(`/api/aerun/peers/${encodeURIComponent(uid)}`);
       return {
         uid: res?.id || uid,
@@ -476,13 +511,15 @@ export const subscribeToPeerCard = (uid, callback, errorCallback) => {
  * only), so this response is the ONLY thing that can repaint the bubble — the
  * alternative was a success toast over unchanged text.
  */
+/** @param {D.MessageId} messageId @param {string} text */
 export const editDmMessage = async (messageId, text) => {
   if (!messageId || !text) return null;
   // SEC-08: raw body only; the server freezes existing values and
   // throws fresh [dice=N] tags.
+  /** @type {D.MessageReply} */
   const res = await sendApi(`/api/aerun/dm-messages/${messageId}`, {
     method: 'PATCH',
-    body: { text: text.trim() }
+    body: /** @satisfies {D.TextBody} */ ({ text: text.trim() })
   });
   return res?.message ? normalizeDmMessage(res.message) : null;
 };
@@ -498,8 +535,10 @@ export const editDmMessage = async (messageId, text) => {
  * realtime signal for a change they made themselves, so the response is the
  * only thing that can replace the bubble on screen.
  */
+/** @param {D.MessageId} messageId */
 export const deleteDmMessage = async (messageId) => {
   if (!messageId) return null;
+  /** @type {D.MessageReply} */
   const res = await sendApi(`/api/aerun/dm-messages/${messageId}`, {
     method: 'DELETE'
   });
@@ -515,6 +554,7 @@ export const deleteDmMessage = async (messageId) => {
  * fails the read itself. `uid` scopes the shared resource per account, like
  * refreshDmList does — a bare global refresh would repaint a signed-out member.
  */
+/** @param {D.ConversationId} conversationId @param {string} uid */
 export const markDmRead = async (conversationId, uid) => {
   if (!conversationId) return;
   try {
@@ -539,6 +579,7 @@ export const markDmRead = async (conversationId, uid) => {
  * Throws on failure: the caller decides what the member sees, and a delete
  * that silently did nothing is how a row survives its own confirmation.
  */
+/** @param {D.ConversationId} conversationId @param {string} _uid */
 export const clearConversation = async (conversationId, _uid) => {
   if (!conversationId) return;
   await sendApi(`/api/aerun/dms/${conversationId}/clear`, {
@@ -557,6 +598,7 @@ export const clearConversation = async (conversationId, _uid) => {
  * It ALWAYS succeeds — there is no state in which the server refuses to let a
  * member stop reading a conversation.
  */
+/** @param {D.ConversationId} conversationId @param {string} _uid */
 export const eraseConversation = async (conversationId, _uid) => {
   if (!conversationId) return;
   await sendApi(`/api/aerun/dms/${conversationId}`, {

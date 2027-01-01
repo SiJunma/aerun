@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { describe, it, mock } from 'node:test';
 
 // The realtime hub: ONE SDK subscription for the whole app.
@@ -70,9 +71,9 @@ const makePbStub = () => ({
   })
 });
 
-mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), pbUrl: '', sendApi: async (url) => {
+mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), pbUrl: '', sendApi: async (url, options) => {
   apiCalls.push(url);
-  if (apiResponse) return apiResponse(url);
+  if (apiResponse) return apiResponse(url, options);
   return { items: [], topic_id: 't1' };
 } } });
 
@@ -86,8 +87,22 @@ const { createForumStateReader } = await import('../src/api/categories.js');
 const { subscribeToForumStateUpdates, subscribeToTopicStats, subscribeToTopicPageUpdates, subscribeToTopics } = await import('../src/api/forum.js');
 const { subscribeToRealtimeSignals, canReceiveSignals } = await import('../src/api/realtime-signals.js');
 
-const { subscribeToDmList, subscribeToDmMessages, subscribeToUnreadCounts, subscribeToPeerCard } = await import('../src/api/dms.js');
+const { startConversationWithMessage, subscribeToDmList, subscribeToDmMessages, subscribeToUnreadCounts, subscribeToPeerCard } = await import('../src/api/dms.js');
 const { subscribeToEffectivePermissions } = await import('../src/api/auth-resources.js');
+
+// Resolve the same extensionless imports as Vite, only in these adapters.
+const extensions = registerHooks({
+  resolve(specifier, context, next) {
+    if (/\/api\/rtdb-(notifications|presence)\.js$/.test(context.parentURL) && specifier.startsWith('.') && !specifier.endsWith('.js')) {
+      return next(specifier + '.js', context);
+    }
+    return next(specifier, context);
+  },
+});
+const { subscribeToUserNotifications, subscribeToTopicNotifications } = await import('../src/api/rtdb-notifications.js');
+const { subscribeToOnlineUsers, subscribeToActiveGuestsRtdb, subscribeToStatus,
+  initRtdbPresence, initRtdbGuestPresence, setLastActivityAt } = await import('../src/api/rtdb-presence.js');
+extensions.deregister();
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const reset = () => {
@@ -255,6 +270,10 @@ console.log('OK  realtime hub: one subscription, shared state, token rebuild, pe
 
 // Drive the real forum resources and the actual 5s hub watcher with a virtual
 // clock. A test of the connected flag alone would miss a leftover GET timer.
+const fixture = (name) => JSON.parse(readFileSync(new URL(
+  '../backend/internal/platform/pocketbase/testdata/contracts/' + name + '.json', import.meta.url
+)));
+const frames = fixture('realtime-collection');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 it('runs one reader per topic, filters id/kind and only polls after a real drop', async (t) => {
@@ -277,13 +296,15 @@ it('runs one reader per topic, filters id/kind and only polls after a real drop'
     const emit = (topic, entity_id) => eventCallbacks[0]({ action: 'create', record: { topic, entity_id } });
     for (const kind of ['dm.post', 'dm.read', 'presence.update', 'presence.heartbeat-keepalive']) emit(kind, 't1');
     emit('forum.category', 'other');
+    eventCallbacks[0](frames.private.reply); // right category, wrong account
     room.fire({ topic: 'topic.reaction', entity_id: 'other' });
     await tick(31000);
     assert.deepEqual([stats(), pages, lists()], before, 'healthy stream has no polling or unrelated reads');
-    room.fire({ topic: 'topic.post', entity_id: 't1' });
+    room.fire(fixture('realtime-topic').reader.reply);
     room.fire({ topic: 'topic.reaction', entity_id: 't1' });
     room.fire({ topic: 'topic.reputation', entity_id: 't1' });
-    emit('forum.category', 'c1');
+    const { record } = frames.private.reply;
+    eventCallbacks[0]({ ...frames.private.reply, record: { ...record, audience_id: 'me' } });
     await tick(300);
     assert.deepEqual([stats(), pages, lists()], before.map((x) => x + 1));
     connected = false;
@@ -473,7 +494,7 @@ it('private keepalives keep the idle stream live without any fallback reads', as
     assert.ok(initial > 0);
     for (let i = 0; i < 8; i++) {
       await tick(25000);
-      eventCallbacks[0]({ record: { topic: 'presence.heartbeat-keepalive' } });
+      eventCallbacks[0](frames.keepalive.reply);
     }
     assert.equal(subscribeCalls, 1);
     assert.equal(unsubscribeCalls, 0);
@@ -599,5 +620,161 @@ it('reads /me once for guests and every 30s for members across login and logout'
     assert.deepEqual(apiCalls, []);
   } finally {
     stop?.();
+  }
+});
+
+it('keeps the conversation id, sender and sequence through a DM tombstone', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  const start = fixture('dm-start').member;
+  const thread = fixture('dm-thread');
+  const list = '/api/aerun/dms';
+  const messages = list + '/current/messages?limit=15';
+  let page = thread.live.reply;
+  let command;
+  apiResponse = (url, options) => {
+    if (options) { command = { url, ...options }; return start.reply; }
+    if (url === list) return fixture('dm-inbox').member.reply;
+    if (url === messages) return page;
+    if (url === '/api/aerun/me/unread-counts') return fixture('dm-counts').recipient.reply;
+    throw new Error(url);
+  };
+  const result = await startConversationWithMessage(start.body.recipient_ids[0], 'Title', ' Test ', 'dm-contract-create');
+  assert.deepEqual(command, { url: list, method: 'POST', body: start.body, headers: { 'Idempotency-Key': 'dm-contract-create' } });
+  let inbox, counts, rows, more;
+  const stops = [
+    subscribeToDmList('me', (items) => { inbox = items; }),
+    subscribeToUnreadCounts('me', (value) => { counts = value; }),
+    subscribeToDmMessages(result.conversation_id, 15, (items) => { rows = items; }, null, (v) => { more = v; }),
+  ];
+  try {
+    await settle();
+    t.mock.timers.tick(1000);
+    await settle();
+    assert.equal(inbox[0].lastMessage, 'Test');
+    assert.equal(inbox[0].lastTimestamp, 'date');
+    assert.equal(counts.total, 1);
+    assert.equal(more, false);
+    assert.deepEqual(rows, [result.message]);
+    assert.deepEqual(rows[0], { ...page.items[0], timestamp: 'date', sender_uid: 'me' });
+    page = thread.deleted.reply;
+    apiCalls.length = 0;
+    const emit = (entity_id) => eventCallbacks[0]({ action: 'create', record: { topic: 'dm.post', entity_id, audience_id: 'me' } });
+    emit(result.message.id);
+    t.mock.timers.tick(500);
+    await settle();
+    assert.ok(!apiCalls.includes(messages));
+    emit(result.conversation_id);
+    t.mock.timers.tick(500);
+    await settle();
+    assert.equal(apiCalls.filter((url) => url === messages).length, 1);
+    assert.deepEqual(rows, [{ ...page.items[0], timestamp: 'date', sender_uid: 'me' }]);
+    assert.equal('text' in rows[0], false);
+  } finally {
+    stops.forEach((stop) => stop());
+  }
+});
+
+it('ignores foreign notification signals across inbox and topic, coalesces its own', async (t) => {
+  reset();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1000 });
+  const { quote, legacy, empty } = fixture('notifications');
+  const base = '/api/aerun/me/notifications?';
+  const paths = [base + 'limit=100', base + 'unread=true&type=topic&topic_id=t1&limit=100'];
+  let inbox, topic, updated = false;
+  apiResponse = (url) => updated ? (url === paths[0] ? legacy : empty).reply : quote.reply;
+  const stops = [
+    subscribeToUserNotifications('me', (items) => { inbox = items; }),
+    subscribeToTopicNotifications('me', 't1', (items) => { topic = items; }),
+  ];
+  const emit = (audience_id, kind) => eventCallbacks[0]({
+    action: 'create', record: { topic: kind, entity_id: 'n', audience_id },
+  });
+  const tick = async () => { t.mock.timers.tick(500); await settle(); };
+  try {
+    await settle();
+    await tick();
+    assert.deepEqual(apiCalls.splice(0).sort(), paths);
+    assert.deepEqual(inbox, topic);
+    assert.deepEqual(inbox[0], {
+      id: 'n', recipient_uid: 'me', type: 'post_quoted', title: 'Quote', created_at: 'date',
+      read: false, archived: false, payload: { topic_id: 't1', post_id: 'p1' }, sender: quote.reply.items[0].sender,
+    });
+    updated = true;
+    for (const kind of ['notification.new', 'notification.update']) emit('other', kind);
+    await tick();
+    assert.deepEqual(apiCalls, []);
+    for (const kind of ['notification.new', 'notification.update']) emit('me', kind);
+    await tick();
+    assert.deepEqual(apiCalls.sort(), paths);
+    assert.equal(inbox[0].sender, null);
+    assert.equal(inbox[0].read, true);
+    assert.deepEqual(topic, []);
+  } finally {
+    stops.forEach((stop) => stop());
+  }
+});
+
+it('shares status, ignores foreign signals and retains the last click across heartbeat ticks', async (t) => {
+  reset();
+  const status = fixture('presence-status');
+  const beats = fixture('presence-beat');
+  const click = beats.member.body.last_active_at;
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: click + 5000 });
+  const previous = globalThis.document;
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const writes = [];
+  apiResponse = (url, options) => {
+    if (options) {
+      writes.push({ url, ...options });
+      return options.body.guest_id ? beats.guest.reply : beats.member.reply;
+    }
+    return status.public.reply;
+  };
+  let online, guests, snapshot;
+  const stops = [
+    subscribeToOnlineUsers((rows) => { online = rows; }),
+    subscribeToActiveGuestsRtdb((rows) => { guests = rows; }),
+    subscribeToStatus((value) => { snapshot = value; }),
+  ];
+  const tick = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    await tick(500);
+    assert.deepEqual(snapshot, status.public.reply);
+    assert.equal(online[0].last_seen, click);
+    assert.equal(online[0].avatar_url, 'a');
+    assert.deepEqual(guests, [{ id: 'guest1234567890', last_seen: click }]);
+    const path = '/api/aerun/status';
+    assert.ok(apiCalls.length && apiCalls.every((url) => url === path));
+    apiCalls.length = 0;
+    const emit = (audience_id) => eventCallbacks[0]({ action: 'create', record: {
+      topic: 'presence.update', audience_id, entity_id: '',
+    } });
+    emit('other');
+    await tick(500);
+    assert.deepEqual(apiCalls, []);
+    emit('*');
+    await tick(500);
+    assert.deepEqual(apiCalls.splice(0), [path]);
+    stops.forEach((stop) => stop());
+    stops.length = 0;
+    setLastActivityAt(click);
+    for (const { body } of [beats.member, beats.guest]) {
+      const off = body.guest_id ? initRtdbGuestPresence(body.guest_id) : initRtdbPresence('me', null);
+      stops.push(off);
+      await settle();
+      await tick(59999);
+      assert.equal(writes.length, 1);
+      await tick(1);
+      const expected = { url: '/api/aerun/presence/heartbeat', method: 'POST', body };
+      assert.deepEqual(writes.splice(0), [expected, expected]);
+      stops.pop()();
+    }
+    assert.deepEqual(apiCalls, Array(4).fill('/api/aerun/presence/heartbeat'));
+  } finally {
+    stops.forEach((stop) => stop());
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
   }
 });

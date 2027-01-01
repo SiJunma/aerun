@@ -1,0 +1,3 @@
+{
+  "member":{"body":{"recipient_ids":["usermoder000001"],"title":"Title","text":"Test"},"reply":{"conversation_id":"current","message":{"id":"m","sender_id":"me","conversation_id":"current","sequence":1,"created":"date","edited":"","deleted":false,"text":"Test"}}}
+}

@@ -1,0 +1,4 @@
+{
+  "keepalive": {"reply":{"record":{"topic":"presence.heartbeat-keepalive"}}},
+  "private": {"reply":{"action":"create","record":{"topic":"forum.category","entity_id":"c1","audience_id":"other","at":"2026-12-31 12:00:00.000Z","id":"s","collectionId":"collection","collectionName":"realtime_signals"}}}
+}

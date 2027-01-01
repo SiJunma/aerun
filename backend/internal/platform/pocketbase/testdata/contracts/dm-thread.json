@@ -1,0 +1,5 @@
+{
+  "guest":{"reply":{"data":{"kind":"forbidden"}}},
+  "live":{"reply":{"items":[{"id":"m","sender_id":"me","conversation_id":"current","sequence":1,"created":"date","edited":"","deleted":false,"text":"Test"}],"has_more":false}},
+  "deleted":{"reply":{"items":[{"id":"m","sender_id":"me","conversation_id":"current","sequence":1,"created":"date","edited":"","deleted":true,"deleted_at":"later"}],"has_more":false}}
+}

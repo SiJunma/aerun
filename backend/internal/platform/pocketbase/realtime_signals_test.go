@@ -85,6 +85,10 @@ func TestRealtimeKeepaliveIsLocal(t *testing.T) {
 	for _, scanner := range streams {
 		name, frame := nextSSEFrame(t, scanner)
 		want := map[string]any{"record": map[string]any{"topic": "presence.heartbeat-keepalive"}}
+		sample := commandCases(t, "realtime-collection")["keepalive"]
+		if !reflect.DeepEqual(want, sample.Reply) {
+			t.Fatal("keepalive fixture diverged", sample)
+		}
 		if name != "realtime_signals/*" || !reflect.DeepEqual(frame, want) {
 			t.Fatalf("unexpected heartbeat: %s %v", name, frame)
 		}
@@ -854,6 +858,14 @@ func TestRealtimeTopicSSE(t *testing.T) {
 	for range 2 {
 		name, data := next()
 		if name == signals {
+			sample := commandCases(t, "realtime-collection")["private"].Reply
+			checkCommandShape(t, name, sample, data)
+			record := data["record"].(map[string]any)
+			want := sample["record"].(map[string]any)
+			if len(data) != len(sample) || len(record) != len(want) || record["topic"] != want["topic"] ||
+				record["collectionName"] != want["collectionName"] || data["action"] != sample["action"] {
+				t.Fatal("signal fixture diverged", data)
+			}
 			if data["action"] != "create" {
 				t.Fatalf("bad record event: %v", data)
 			}
@@ -863,6 +875,12 @@ func TestRealtimeTopicSSE(t *testing.T) {
 			}
 		} else if name != channel || len(data) != 2 {
 			t.Fatalf("bad private frame: %s %v", name, data)
+		} else {
+			sample := commandCases(t, "realtime-topic")["reader"].Reply
+			checkCommandShape(t, name, sample, data)
+			if len(sample) != len(data) || data["topic"] != sample["topic"] {
+				t.Fatal("reader fixture diverged", data)
+			}
 		}
 		seen[data["topic"].(string)] = data["entity_id"].(string)
 	}

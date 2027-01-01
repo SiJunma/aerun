@@ -1,0 +1,4 @@
+{
+  "member":{"body":{"active_character":null,"last_active_at":1800000000000,"focused":true},"reply":{"ok":true,"presence":{"users":[{"id":"me","nickname":"Tester","avatar_url":"a","role":"player","last_seen":"2027-01-15T08:00:00Z"}],"guests":[],"window_seconds":900,"guests_count":0,"total_online":1}}},
+  "guest":{"body":{"guest_id":"guest1234567890","last_active_at":1800000000000},"reply":{"ok":true,"presence":{"users":[{"id":"me","nickname":"Tester","avatar_url":"a","role":"player","last_seen":"2027-01-15T08:00:00Z"}],"guests":[{"id":"guest1234567890","last_seen":"2027-01-15 08:00:00.000Z"}],"window_seconds":900,"guests_count":1,"total_online":2}}}
+}

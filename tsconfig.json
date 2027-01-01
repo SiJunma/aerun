@@ -69,7 +69,11 @@
     "src/api/forum-create.js",
     "src/pages/topic-created.js",
     "src/api/shared-poll.js",
-    "src/api/categories.js"
+    "src/api/categories.js",
+    "src/api/realtime-signals.js",
+    "src/api/dms.js",
+    "src/api/rtdb-notifications.js",
+    "src/api/rtdb-presence.js"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }
