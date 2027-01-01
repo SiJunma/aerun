@@ -101,7 +101,7 @@ const extensions = registerHooks({
 });
 const { subscribeToUserNotifications, subscribeToTopicNotifications } = await import('../src/api/rtdb-notifications.js');
 const { subscribeToOnlineUsers, subscribeToActiveGuestsRtdb, subscribeToStatus,
-  initRtdbPresence, initRtdbGuestPresence, setLastActivityAt } = await import('../src/api/rtdb-presence.js');
+  initRtdbPresence, initRtdbGuestPresence, setLastActivityAt, updateRtdbActiveCharacter, setRtdbOnline } = await import('../src/api/rtdb-presence.js');
 extensions.deregister();
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -759,8 +759,9 @@ it('shares status, ignores foreign signals and retains the last click across hea
     assert.deepEqual(apiCalls.splice(0), [path]);
     stops.forEach((stop) => stop());
     stops.length = 0;
-    setLastActivityAt(click);
     for (const { body } of [beats.member, beats.guest]) {
+      if (body.guest_id) stubToken = '';
+      setLastActivityAt(click);
       const off = body.guest_id ? initRtdbGuestPresence(body.guest_id) : initRtdbPresence('me', null);
       stops.push(off);
       await settle();
@@ -776,5 +777,196 @@ it('shares status, ignores foreign signals and retains the last click across hea
     stops.forEach((stop) => stop());
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
+  }
+});
+
+function presenceSession(t, id) {
+  reset();
+  let viewer = { id };
+  setPollViewerSource(() => viewer);
+  const previous = globalThis.document;
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const stops = [];
+  t.after(() => {
+    stops.forEach((stop) => stop());
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+    setPollViewerSource(() => stubToken ? member : guestViewer);
+    reset();
+  });
+  return { stops, switchTo(next) { viewer = { id: next }; } };
+}
+
+const presenceReply = (id) => ({ ok: true, presence: {
+  users: [{ id }], guests: [{ id: 'guest-' + id }],
+} });
+
+for (const [from, to] of [['A', 'B'], ['B', 'A']]) {
+  for (const outcome of ['response', 'error']) {
+    it('discards late status ' + outcome + ' after ' + from + ' -> ' + to, async (t) => {
+      const { stops, switchTo } = presenceSession(t, from);
+      const old = Promise.withResolvers();
+      apiResponse = () => old.promise;
+      const leave = subscribeToOnlineUsers(() => {});
+      await settle();
+      leave();
+      switchTo(to);
+      apiResponse = () => presenceReply(to);
+      const users = [], guests = [], errors = [];
+      stops.push(subscribeToOnlineUsers((rows) => users.push(rows[0]?.id)),
+        subscribeToActiveGuestsRtdb((rows) => guests.push(rows[0]?.id)),
+        subscribeToStatus((_, err) => { if (err) errors.push(err); }));
+      await settle();
+      assert.equal(users.at(-1), to);
+      if (outcome === 'error') old.reject(new Error('obsolete'));
+      else old.resolve(presenceReply(from));
+      await settle();
+      assert.equal(users.at(-1), to);
+      assert.deepEqual(users, [undefined, to]);
+      assert.deepEqual(guests, [undefined, 'guest-' + to]);
+      assert.deepEqual(errors, []);
+      stops.push(subscribeToOnlineUsers((rows) => assertCache.push(rows[0]?.id)));
+      function unused() {}
+    });
+  }
+  it('ignores an outstanding heartbeat after ' + from + ' -> ' + to + ' without cleanup', async (t) => {
+    const { stops, switchTo } = presenceSession(t, from);
+    const old = Promise.withResolvers();
+    apiResponse = (_, options) => options ? old.promise : presenceReply(to);
+    stops.push(initRtdbPresence(from, null));
+    switchTo(to);
+    const users = [], guests = [];
+    stops.push(subscribeToOnlineUsers((rows) => users.push(rows[0]?.id)),
+      subscribeToActiveGuestsRtdb((rows) => guests.push(rows[0]?.id)));
+    await settle();
+    old.resolve(presenceReply(from));
+    await settle();
+    assert.deepEqual(users, [undefined, to]);
+    assert.deepEqual(guests, [undefined, 'guest-' + to]);
+  });
+
+}
+
+it('clears both lists for a new viewer even when only status health is returned', async (t) => {
+  const { stops, switchTo } = presenceSession(t, 'A');
+  apiResponse = () => presenceReply('A');
+  const users = [], guests = [];
+  stops.push(subscribeToOnlineUsers((rows) => users.push(rows[0]?.id)),
+    subscribeToActiveGuestsRtdb((rows) => guests.push(rows[0]?.id)));
+  await settle();
+  switchTo('B');
+  apiResponse = () => ({ ok: true, status: 'pass' });
+  stops.push(initRtdbPresence('B', null));
+  await settle();
+  assert.deepEqual(users, [undefined, 'A', undefined]);
+  assert.deepEqual(guests, [undefined, 'guest-A', undefined]);
+});
+
+it('does not deliver an old beat to a remounted list with the same viewer', async (t) => {
+  const { stops } = presenceSession(t, 'A');
+  const old = Promise.withResolvers();
+  apiResponse = (_, options) => options ? old.promise : presenceReply('current');
+  const detach = subscribeToOnlineUsers(() => {});
+  stops.push(initRtdbPresence('A', null));
+  await settle();
+  detach();
+  const users = [];
+  stops.push(subscribeToOnlineUsers((rows) => users.push(rows[0]?.id)));
+  old.resolve(presenceReply('obsolete'));
+  await settle();
+  assert.deepEqual(users, ['current']);
+});
+
+it('drops detached flights even when the same account mounts again', async (t) => {
+  const { stops } = presenceSession(t, 'A');
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const old = Promise.withResolvers();
+  apiResponse = () => old.promise;
+  const leave = initRtdbPresence('A', null);
+  const wake = setRtdbOnline('A', null);
+  leave();
+  old.resolve(presenceReply('old'));
+  await wake;
+  t.mock.timers.tick(60000);
+  await settle();
+  assert.deepEqual(apiCalls, ['/api/aerun/presence/heartbeat']);
+  apiResponse = () => ({ ok: true });
+  const users = [];
+  stops.push(subscribeToOnlineUsers((rows) => users.push(rows)));
+  await settle();
+  assert.deepEqual(users, [[]]);
+});
+
+it('isolates member and guest heartbeat flights and stale cleanup across sessions', async (t) => {
+  const { stops, switchTo } = presenceSession(t, 'A');
+  const a = Promise.withResolvers(), guest = Promise.withResolvers();
+  const beats = [];
+  apiResponse = (_, options) => {
+    if (!options) return { ok: true };
+    beats.push(options.body);
+    if (options.body.guest_id) return guest.promise;
+    return beats.length === 1 ? a.promise : presenceReply('B');
+  };
+  const rows = [];
+  stops.push(subscribeToOnlineUsers((list) => rows.push(list[0]?.id)));
+  setLastActivityAt(Date.now());
+  const stopA = initRtdbPresence('A', null, 'mask');
+  const wake = setRtdbOnline('A', null);
+  stopA();
+  switchTo('');
+  const stopGuest = initRtdbGuestPresence('guest1234567890');
+  stopGuest();
+  switchTo('B');
+  stops.push(initRtdbPresence('B', null));
+  await settle();
+  assert.equal(rows.at(-1), 'B');
+  assert.equal(beats[2].last_active_at, 0);
+  stopA();
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  assert.equal(beats.length, 4);
+  a.resolve(presenceReply('A'));
+  guest.resolve(presenceReply('anonymous'));
+  await wake;
+  await settle();
+  assert.deepEqual(rows.filter(Boolean), ['B', 'B']);
+  switchTo('A');
+  const replay = [];
+  stops.push(subscribeToOnlineUsers((list) => replay.push(list)));
+  assert.deepEqual(replay, [[]]);
+});
+
+it('sends zero before interaction and a string character id on the wire', async (t) => {
+  const { stops, switchTo } = presenceSession(t, 'me');
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1800000000000 });
+  const bodies = [];
+  apiResponse = (_, options) => { bodies.push(options.body); return { ok: true }; };
+  for (const id of ['me', '']) {
+    switchTo(id);
+    stops.push(id ? initRtdbPresence(id, null) : initRtdbGuestPresence('guest1234567890'));
+    await settle();
+    for (let i = 0; i < 16; i++) {
+      t.mock.timers.tick(60000);
+      await settle();
+    }
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    assert.deepEqual(bodies.splice(0).map((body) => body.last_active_at), Array(18).fill(0));
+    const click = Date.now();
+    setLastActivityAt(click);
+    t.mock.timers.tick(60000);
+    await settle();
+    assert.equal(bodies.pop().last_active_at, click);
+    if (id) {
+      for (const choice of ['mask', { id: 'mask' }, { _id: 'mask' }, null]) {
+        await updateRtdbActiveCharacter(id, choice);
+        assert.deepEqual(bodies.pop(), {
+          active_character: choice ? 'mask' : null, last_active_at: click, focused: true,
+        });
+      }
+      await assert.rejects(updateRtdbActiveCharacter(id, { name: 'missing id' }), TypeError);
+      assert.deepEqual(bodies, []);
+    }
+    stops.pop()();
   }
 });

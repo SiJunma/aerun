@@ -780,7 +780,7 @@ export const AuthProvider = ({ children }) => {
     // `!== false` also holds the null window (bootstrap in flight).
     if (gateMode !== false) return undefined;
     return subscribeToOnlineUsers(setActiveUsers);
-  }, [gateMode]);
+  }, [gateMode, user?.uid]);
 
     // ONE counters subscription feeds four pieces of state: the DM totals, the
     // per-conversation detail TitleProvider also wants, the unread-topic badge, and
@@ -858,7 +858,8 @@ export const AuthProvider = ({ children }) => {
     }, 15000);
 
     let throttleTimer = null;
-    const onUserInteraction = () => {
+    const onUserInteraction = (event) => {
+      if (!event.isTrusted) return;
       if (!throttleTimer) {
         recordActivity();
         throttleTimer = setTimeout(() => { throttleTimer = null; }, 10000);
@@ -1235,14 +1236,8 @@ export const AuthProvider = ({ children }) => {
       } catch {
         // localStorage недоступен — усыновление не должно блокировать разлогин.
       }
-      // The sign-out click is the last activity: stamp last_seen with it
-      // (instant update on logout, §1 п.3), before the leave call goes out.
-      // The leave itself is best-effort inside setRtdbOffline and always
-      // runs before the authStore is cleared below — an emergency eviction
-      // (maintenance) is a presence departure like any sign-out.
-      const now = Date.now();
-      lastActivityRef.current = now;
-      setLastActivityAt(now);
+      // Explicit leave persists departure before auth is cleared. A forced
+      // logout is not input and must not seed a guest click.
       await setRtdbOffline(uid, true, { skipServerLeave: skipPresenceCleanup });
     }
     // Live code previews are an admin tool stored in localStorage: they must

@@ -22,9 +22,8 @@
 //     presence routes are its only ingress, so every write is shape-checked and
 //     rate limited instead of trusted.
 //
-// Guests beat once a minute and drop their row when the tab goes away
-// (`POST /presence/guest/leave`, sent with navigator.sendBeacon) — the modern
-// stand-in for RTDB's `onDisconnect().remove()`.
+// Guests beat once a minute. A closed tab ages out from its last click.
+// The explicit leave endpoint is reserved for identity transitions.
 package pocketbase
 
 import (
@@ -71,7 +70,7 @@ var (
 	presenceMu    sync.RWMutex
 	onlineMembers = make(map[string]userPresence)
 	// presenceTTL is how long a member stays in the "online now" map after
-	// their last heartbeat. 15 minutes is the online window the spec, the
+	// their last click. 15 minutes is the online window the spec, the
 	// stats panel and the guest model all use, so a member who merely goes
 	// idle, switches tabs or closes the tab without a leave beacon remains
 	// present for a full 15 minutes of inactivity — not one heartbeat — before
@@ -260,7 +259,7 @@ const guestPresenceCollectionTable = "guest_presence"
 
 const (
 	// guestPresenceWindow is how long a guest keeps counting as online after
-	// their last heartbeat. 15 minutes is the window the stats panel and the
+	// their last click. 15 minutes is the window the stats panel and the
 	// legacy RTDB subscription used, so a closed tab that never got its leave
 	// beacon out still ages out of the counter instead of sticking forever.
 	guestPresenceWindow = 15 * time.Minute
@@ -438,9 +437,7 @@ type heartbeatForm struct {
 	// characters, so a forged id cannot borrow somebody else's mask.
 	ActiveCharacter string `json:"active_character"`
 	// LastActiveAt is the client's moment of the last active click/keypress
-	// (unix millis, unix seconds, or an RFC3339 string). Absent on old
-	// clients: the heartbeat moment is then used, which is the pre-existing
-	// meaning of the beat.
+	// (unix millis, unix seconds, or an RFC3339 string). Zero or missing means no click.
 	LastActiveAt json.RawMessage `json:"last_active_at"`
 	// Focused reports whether the tab was visible when this beat was sent
 	// (document.visibilityState === 'visible'). A pointer so an absent
@@ -457,9 +454,8 @@ type heartbeatForm struct {
 // (now - presenceTTL) looked honest but resurrected it on every beat: each
 // transport tick rewrote last_seen to the moving edge, so an idle open tab
 // counted as online forever (the stuck guest). Kept stale, it simply ages
-// out of the window. Anything unparseable, and an absent field on an old
-// client, falls back to now: the beat itself is the only trustworthy
-// signal on that path, and that is the pre-existing meaning of a beat.
+// out of the window. Without a valid click there is no activity.
+// Return the zero value so transport alone cannot create presence.
 func parseLastActiveAt(raw json.RawMessage, now time.Time) time.Time {
 	clamp := func(t time.Time) time.Time {
 		if t.After(now) {
@@ -468,14 +464,14 @@ func parseLastActiveAt(raw json.RawMessage, now time.Time) time.Time {
 		return t
 	}
 	if len(raw) == 0 {
-		return now
+		return time.Time{}
 	}
 	var millis int64
-	if err := json.Unmarshal(raw, &millis); err == nil && millis != 0 {
+	if err := json.Unmarshal(raw, &millis); err == nil && millis > 0 {
 		return clamp(time.UnixMilli(millis).UTC())
 	}
 	var seconds float64
-	if err := json.Unmarshal(raw, &seconds); err == nil && seconds != 0 {
+	if err := json.Unmarshal(raw, &seconds); err == nil && seconds > 0 {
 		return clamp(time.Unix(int64(seconds), int64((seconds-float64(int64(seconds)))*float64(time.Second))).UTC())
 	}
 	var text string
@@ -484,7 +480,7 @@ func parseLastActiveAt(raw json.RawMessage, now time.Time) time.Time {
 			return clamp(t.UTC())
 		}
 	}
-	return now
+	return time.Time{}
 }
 
 func presenceActivityTime(member userPresence) time.Time {
@@ -510,12 +506,33 @@ func heartbeatHandler(e *core.RequestEvent) error {
 	}
 	var form heartbeatForm
 	if e.Request.Body != nil {
-		_ = json.NewDecoder(e.Request.Body).Decode(&form)
+		if err := json.NewDecoder(e.Request.Body).Decode(&form); err != nil {
+			var field *json.UnmarshalTypeError
+			if errors.As(err, &field) && field.Field == "active_character" {
+				return validationError("active_character must be a string ID or null")
+			}
+			return validationError("invalid heartbeat body")
+		}
 	}
 
 	now := time.Now()
-
+	lastActiveAt := parseLastActiveAt(form.LastActiveAt, now)
 	if e.Auth != nil {
+		if lastActiveAt.IsZero() {
+			// A visible tab still matters for push. Keep both activity clocks
+			// untouched, including a click or a choice from another tab.
+			if form.Focused == nil || *form.Focused {
+				presenceMu.Lock()
+				member := onlineMembers[e.Auth.Id]
+				member.UserID = e.Auth.Id
+				if now.After(member.LastFocusedAt) {
+					member.LastFocusedAt = now
+					onlineMembers[e.Auth.Id] = member
+				}
+				presenceMu.Unlock()
+			}
+			return heartbeatSnapshot(e, now)
+		}
 		activeCharacter := map[string]any{}
 		if form.ActiveCharacter != "" {
 			if display, err := findCharacter(e.App, form.ActiveCharacter); err == nil && display != nil && display.OwnerID == e.Auth.Id {
@@ -526,7 +543,6 @@ func heartbeatHandler(e *core.RequestEvent) error {
 				}
 			}
 		}
-		lastActiveAt := parseLastActiveAt(form.LastActiveAt, now)
 		presenceMu.Lock()
 		// A delayed or out-of-order beat must not rewind the click clock: a
 		// stale heartbeat arriving after a newer click would otherwise move
@@ -576,20 +592,7 @@ func heartbeatHandler(e *core.RequestEvent) error {
 			publishPresenceSignal(e.App)
 		}
 
-		// VISIT-DAY SEAM: first beat of a new forum day advances the
-		// core visit streak (and visit achievements when enabled) —
-		// day-gated inside, best-effort, never fails the beat.
-		recordVisitDay(e.App, e.Auth.Id)
-
-		snapshot, _ := buildStatusSnapshot(e.App, now)
-		resp := map[string]any{
-			"ok":         true,
-			"request_id": requestIDFrom(e),
-		}
-		if snapshot != nil {
-			resp["presence"] = snapshot["presence"]
-		}
-		return e.JSON(http.StatusOK, resp)
+		return heartbeatSnapshot(e, now)
 	}
 
 	if !validGuestID(form.GuestID) {
@@ -602,10 +605,20 @@ func heartbeatHandler(e *core.RequestEvent) error {
 	// map: a closed tab therefore ages out guestPresenceWindow after its
 	// last click, identically to a tab left open (§1 п.1). The explicit
 	// leave endpoint remains for login/logout transitions only.
-	if err := upsertGuestPresence(e.App, form.GuestID, parseLastActiveAt(form.LastActiveAt, now), now); err != nil {
-		return internalError("guest presence could not be recorded", err)
+	if !lastActiveAt.IsZero() {
+		if err := upsertGuestPresence(e.App, form.GuestID, lastActiveAt, now); err != nil {
+			return internalError("guest presence could not be recorded", err)
+		}
 	}
+	return heartbeatSnapshot(e, now)
+}
 
+func heartbeatSnapshot(e *core.RequestEvent, now time.Time) error {
+	// A visit counts for the daily streak even without a click. It never
+	// advances the presence clock.
+	if e.Auth != nil {
+		recordVisitDay(e.App, e.Auth.Id)
+	}
 	snapshot, _ := buildStatusSnapshot(e.App, now)
 	resp := map[string]any{
 		"ok":         true,
@@ -989,6 +1002,14 @@ func activeMembersAt(now time.Time, app ...core.App) []map[string]any {
 	expired := []expiredMember{}
 	for id, member := range onlineMembers {
 		lastActiveAt := presenceActivityTime(member)
+		if lastActiveAt.IsZero() {
+			// Focus alone never joins or leaves the public list. Discard it
+			// silently when its own push window closes.
+			if member.LastFocusedAt.Before(now.Add(-focusWindow)) {
+				delete(onlineMembers, id)
+			}
+			continue
+		}
 		if lastActiveAt.Before(cutoff) {
 			delete(onlineMembers, id)
 			expired = append(expired, expiredMember{id: id, lastActiveAt: lastActiveAt})

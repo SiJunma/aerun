@@ -81,6 +81,8 @@ export { REFRESH_COALESCE_MS, REPLAY_FRESH_MS };
 let currentViewer = () => null;
 /** @param {() => { id: string }} source */
 export const setPollViewerSource = (source) => { currentViewer = source; };
+// Presence POSTs feed the same snapshot as the poll and need the same owner.
+export const getPollViewer = () => currentViewer();
 
 // A background tab is invisible, not gone: nothing is rendered from these values
 // until the tab comes back, and the read on return is unconditional.

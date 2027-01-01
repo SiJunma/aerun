@@ -18,5 +18,7 @@ export type PresenceChecks = [
   Assert<Equal<Parameters<typeof api.subscribeToOnlineUsers>[0], C.UsersListener>>,
   Assert<Equal<Parameters<typeof api.subscribeToActiveGuestsRtdb>[0], C.GuestsListener>>,
   Assert<Equal<Parameters<typeof api.subscribeToStatus>[0], Subscriber<C.Status>>>,
-  Assert<Checked<[C.Status, C.ClientBeat, C.GuestBeat, C.Online, C.Visitor, C.StatusMap]>>
+  Assert<Equal<C.MemberBeat['active_character'], string | null>>,
+  Assert<Equal<Parameters<typeof api.updateRtdbActiveCharacter>[1], C.CharacterInput>>,
+  Assert<Checked<[C.Status, C.MemberBeat, C.GuestBeat, C.Online, C.Visitor, C.StatusMap]>>
 ]

@@ -2,13 +2,13 @@
 /** @import * as P from '../contracts/rtdb-presence' */
 /** @import { Unsubscribe, Subscriber } from '../contracts/shared-poll' */
 import { sendApi } from './pocketbase';
-import { createSharedPoll } from './shared-poll';
+import { createSharedPoll, getPollViewer } from './shared-poll';
 import { signalRefresh } from './realtime-signals';
 import { toMillis } from '../utils/dates';
 
 /** @type {ReturnType<typeof setInterval> | null} */
 let heartbeatTimer = null;
-/** @type {P.Active} */
+/** @type {P.MemberBeat['active_character']} */
 let currentActiveCharacter = null;
 let lastActivityAt = 0;
 /** @type {P.Online[]} */
@@ -16,14 +16,28 @@ let cachedOnlineUsers = [];
 /** @type {P.Visitor[]} */
 let cachedGuests = [];
 
-// The client's last-activity clock, shared by the member and guest
-// heartbeats. AuthProvider writes it on every click/keypress (and on the
-// login/wake/sign-out transitions); this module only reads it. last_active_at
-// is what the server counts 15 minutes from — a heartbeat tick without a
-// newer click must not move it.
+// The object changes even on A -> B -> A. A viewer owns both snapshots
+// and the click clock. A token refresh for the same account keeps them.
+let owner = getPollViewer();
+const syncViewer = () => {
+  const viewer = getPollViewer();
+  if (viewer !== owner) {
+    owner = viewer;
+    lastActivityAt = 0;
+    currentActiveCharacter = null;
+    appliedStatus = null;
+    // Some consumers (e.g. the stats panel) remain mounted across sign-in.
+    if (cachedOnlineUsers.length) notifyOnlineSubscribers([]);
+    if (cachedGuests.length) notifyGuestSubscribers([]);
+  }
+  return viewer;
+};
+
+// Zero is transport before the first interaction, including visibility changes.
 /** @param {number} ts */
 export const setLastActivityAt = (ts) => {
-  lastActivityAt = Number(ts) || Date.now();
+  syncViewer();
+  lastActivityAt = Number.isFinite(ts) && ts > 0 ? ts : 0;
 };
 
 /** @type {Set<P.UsersListener>} */
@@ -34,17 +48,23 @@ const guestSubscribers = new Set();
 /** @type {P.UsersListener} */
 const notifyOnlineSubscribers = (users) => {
   cachedOnlineUsers = users;
-  onlineSubscribers.forEach(cb => {
+  const viewer = owner;
+  for (const cb of [...onlineSubscribers]) {
+    if (viewer !== getPollViewer()) return;
+    if (!onlineSubscribers.has(cb)) continue;
     try { cb(users); } catch { /* one bad subscriber must not starve the rest */ }
-  });
+  }
 };
 
 /** @type {P.GuestsListener} */
 const notifyGuestSubscribers = (guests) => {
   cachedGuests = guests;
-  guestSubscribers.forEach(cb => {
+  const viewer = owner;
+  for (const cb of [...guestSubscribers]) {
+    if (viewer !== getPollViewer()) return;
+    if (!guestSubscribers.has(cb)) continue;
     try { cb(guests); } catch { /* one bad subscriber must not starve the rest */ }
-  });
+  }
 };
 
 // parseLastSeen normalises the server's date string into milliseconds. The stats
@@ -65,6 +85,7 @@ const parseLastSeen = (value) => toMillis(value);
 /** @param {P.Snapshot} presence */
 const handlePresenceSnapshot = (presence) => {
   if (!presence) return;
+  const viewer = syncViewer();
   if (Array.isArray(presence.users)) {
     const list = presence.users.map(u => ({
       id: u.id,
@@ -75,17 +96,17 @@ const handlePresenceSnapshot = (presence) => {
       status_line: u.status_line || '',
       signature: u.signature || '',
       active_character: u.active_character || null,
-      // The server sends the real time of the member's last heartbeat. It used
+      // The server sends the time of the member's last action. It used
       // to omit the field, and this line then substituted Date.now() — so every
       // connected member was reported as "seen this exact second" regardless of
-      // when they actually last beat, and a value nobody measured was presented
+      // when they actually last acted, and a value nobody measured was presented
       // as a measurement. 0 now means "unknown", which is honest: the members
       // table falls through to the durable users.last_seen for an answer.
       last_seen: parseLastSeen(u.last_seen)
     }));
     notifyOnlineSubscribers(list);
   }
-  if (Array.isArray(presence.guests)) {
+  if (viewer === getPollViewer() && Array.isArray(presence.guests)) {
     const list = presence.guests.map(guest => ({
       id: guest.id,
       last_seen: parseLastSeen(guest.last_seen)
@@ -114,7 +135,6 @@ const statusPoll = createSharedPoll({
   fetch: async () => {
     /** @type {P.Status} */
     const res = await sendApi('/api/aerun/status');
-    if (res?.presence) handlePresenceSnapshot(res.presence);
     return res;
   },
   intervalMs: 20000,
@@ -142,9 +162,19 @@ const statusPoll = createSharedPoll({
 /** @type {Unsubscribe | null} */
 let _statusPollUnsub = null;
 
+// Only accepted reads reach this callback. A fresh replay must not
+// roll back a more recent heartbeat for the same viewer.
+/** @type {P.Status | null} */
+let appliedStatus = null;
 const startStatusPolling = () => {
+  syncViewer();
   if (!_statusPollUnsub) {
-    _statusPollUnsub = statusPoll.subscribe(() => {});
+    _statusPollUnsub = statusPoll.subscribe((status, error) => {
+      if (error || !status || status === appliedStatus) return;
+      syncViewer();
+      appliedStatus = status;
+      if (status.presence) handlePresenceSnapshot(status.presence);
+    });
   }
 };
 
@@ -169,48 +199,47 @@ export const probeStatus = () => statusPoll.refresh();
 
 const MEMBER_HEARTBEAT_MS = 60000;
 
-// Latest heartbeat flight: two beats arriving while one is already in the
-// air (initRtdbPresence's immediate beat + a setRtdbOnline/recordActivity
-// beat + a 60s tick landing on top of a slow response) must not stack two
-// identical POSTs. The flight is cleared on settle, so a later beat always
-// goes out — this is single-flight, not a lock.
-/** @type {Promise<void> | null} */
-let _heartbeatFlight = null;
+// Single-flight belongs to one mount. A new mount can send immediately,
+// even if the previous request has not settled yet.
+/** @returns {{viewer: ReturnType<typeof getPollViewer>, flight: Promise<void> | null, stopped: boolean}} */
+const createBeatSession = () => ({ viewer: syncViewer(), flight: null, stopped: false });
 
-/** @param {P.Active} [character] */
-const sendHeartbeat = async (character = null) => {
-  if (_heartbeatFlight) return _heartbeatFlight;
+/**
+ * @param {ReturnType<typeof createBeatSession>} session
+ * @param {P.MemberBeat | P.GuestBeat} body
+ */
+const postBeat = async (session, body) => {
+  if (session.stopped || session.viewer !== getPollViewer()) return;
+  if (session.flight) return session.flight;
+  // A beat can start before the first list mounts. Once mounted, a
+  // detached list must not seed its replacement from a late response.
+  const subscription = _statusPollUnsub;
   const flight = (async () => {
     try {
       /** @type {P.BeatReply} */
-      const res = await sendApi('/api/aerun/presence/heartbeat', /** @satisfies {{method: 'POST', body: P.ClientBeat}} */ ({
-        method: 'POST',
-        body: {
-          active_character: character || currentActiveCharacter || null,
-          // The moment of the last click, not the moment of this tick: the
-          // server counts the 15-minute online window from here, so a tick
-          // must never refresh it on its own.
-          last_active_at: lastActivityAt || Date.now(),
-          // Whether the tab was visible when this beat was sent. The
-          // server counts the "push when not in focus" setting from the
-          // last beat that reported a visible tab — a hidden tab's beats
-          // never refresh it, so focus ages out on its own.
-          focused: typeof document !== 'undefined' && document.visibilityState === 'visible'
-        }
-      }));
-      if (res?.presence) {
+      const res = await sendApi('/api/aerun/presence/heartbeat', { method: 'POST', body });
+      if (subscription && subscription !== _statusPollUnsub) return;
+      if (!session.stopped && session.viewer === getPollViewer() && res?.presence) {
         handlePresenceSnapshot(res.presence);
       }
     } catch {
-      // Non-fatal presence heartbeat failure: the caller keeps its optimistic
-      // local state and the next 30s tick retries.
+      // Best effort. No errors are published to current or future sessions.
     }
   })();
-  _heartbeatFlight = flight;
-  flight.finally(() => {
-    if (_heartbeatFlight === flight) _heartbeatFlight = null;
+  session.flight = flight;
+  await flight;
+  session.flight = null;
+};
+
+/** @type {ReturnType<typeof createBeatSession> | null} */
+let memberSession = null;
+const sendHeartbeat = async () => {
+  if (!memberSession) return;
+  await postBeat(memberSession, {
+    active_character: currentActiveCharacter || null,
+    last_active_at: lastActivityAt,
+    focused: typeof document !== 'undefined' && document.visibilityState === 'visible'
   });
-  return flight;
 };
 
 /**
@@ -235,38 +264,34 @@ const sendHeartbeat = async (character = null) => {
  * listeners.
  */
 const onMemberVisibilityChange = () => {
-  sendHeartbeat(currentActiveCharacter);
+  sendHeartbeat();
+};
+
+const stopMemberHeartbeat = () => {
+  if (memberSession) memberSession.stopped = true;
+  memberSession = null;
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onMemberVisibilityChange);
+  }
 };
 
 /** @param {string} uid @param {unknown} profile @param {string | null} [activeCharacter] */
 export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
-  if (heartbeatTimer) {
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
-  }
-
+  stopMemberHeartbeat();
   if (!uid) return () => {};
-
+  const session = createBeatSession();
+  if (session.viewer && session.viewer.id !== uid) return () => {};
+  memberSession = session;
   currentActiveCharacter = activeCharacter;
-  sendHeartbeat(activeCharacter);
-
-  heartbeatTimer = setInterval(() => {
-    sendHeartbeat(currentActiveCharacter);
-  }, MEMBER_HEARTBEAT_MS);
-
+  sendHeartbeat();
+  heartbeatTimer = setInterval(sendHeartbeat, MEMBER_HEARTBEAT_MS);
   if (typeof document !== 'undefined') {
-    document.removeEventListener('visibilitychange', onMemberVisibilityChange);
     document.addEventListener('visibilitychange', onMemberVisibilityChange);
   }
-
   return () => {
-    if (heartbeatTimer) {
-      clearInterval(heartbeatTimer);
-      heartbeatTimer = null;
-    }
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onMemberVisibilityChange);
-    }
+    if (memberSession === session) stopMemberHeartbeat();
   };
 };
 
@@ -275,31 +300,31 @@ export const initRtdbPresence = (uid, profile, activeCharacter = null) => {
  */
 /** @param {string} uid @param {P.CharacterInput} character */
 export const updateRtdbActiveCharacter = async (uid, character) => {
-  // The SERVER resolves the mask (id -> name/avatar, owner-checked) — the
-  // client only needs to name the id. An object is still accepted for
-  // compatibility.
-  currentActiveCharacter = typeof character === 'string'
-    ? character
-    : character ? {
-      id: character.id || character._id,
-      name: character.name || '',
-      avatar_url: character.avatar_url || ''
-    } : null;
-  await sendHeartbeat(currentActiveCharacter);
+  const id = character && typeof character === 'object' ? character.id || character._id : character;
+  if (id !== null && (typeof id !== 'string' || !id)) {
+    throw new TypeError('active_character requires a string ID or null');
+  }
+  const viewer = getPollViewer();
+  if (viewer && viewer.id !== uid) return;
+  if (!memberSession) memberSession = createBeatSession();
+  if (memberSession.viewer !== viewer) return;
+  currentActiveCharacter = id;
+  await sendHeartbeat();
 };
 
 /** @param {string} uid @param {unknown} profile @param {string | null} [activeCharacter] */
 export const setRtdbOnline = async (uid, profile, activeCharacter = null) => {
+  const session = memberSession;
+  if (!session || session.viewer !== getPollViewer() || (session.viewer && session.viewer.id !== uid)) return;
   currentActiveCharacter = activeCharacter;
-  await sendHeartbeat(activeCharacter);
+  await sendHeartbeat();
+  if (session.stopped || session.viewer !== getPollViewer()) return;
   // Waking up from idle: the timer may have been stopped by setRtdbOffline,
   // and a member who just clicked again must get a FULL heartbeat cycle.
   // Without this restart the tab would beat no more, and the member would
-  // vanish from the online list 2 minutes after waking (§5.1).
+  // vanish from the online list 15 minutes after waking (§5.1).
   if (!heartbeatTimer) {
-    heartbeatTimer = setInterval(() => {
-      sendHeartbeat(currentActiveCharacter);
-    }, MEMBER_HEARTBEAT_MS);
+    heartbeatTimer = setInterval(sendHeartbeat, MEMBER_HEARTBEAT_MS);
   }
 };
 
@@ -333,6 +358,8 @@ export const setRtdbOffline = async (uid, isLogout = false, { skipServerLeave = 
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
   }
+
+  if (isLogout) stopMemberHeartbeat();
 
   // Deliberately BEFORE the authStore is cleared by the caller: this is the only
   // moment the request is still authenticated, so a leave sent later would 401.
@@ -368,8 +395,8 @@ export const setRtdbOffline = async (uid, isLogout = false, { skipServerLeave = 
  */
 /** @param {P.UsersListener} callback */
 export const subscribeToOnlineUsers = (callback) => {
-  onlineSubscribers.add(callback);
   startStatusPolling();
+  onlineSubscribers.add(callback);
   // Immediate delivery of the last snapshot; a throwing subscriber is isolated.
   try { callback(cachedOnlineUsers); } catch { /* reported, not fatal */ }
 
@@ -430,7 +457,7 @@ export const subscribeToRtdbStatuses = (callback) =>
 // A guest has no account to heartbeat with, so the browser generates an opaque
 // per-browser id (kept in localStorage by AuthProvider) and the backend stores
 // one `guest_presence` row per id. The contract mirrors the legacy RTDB node:
-// a beat refreshes `last_seen`, a leave removes the row, and the counter reads
+// a click refreshes `last_seen`, a leave removes the row, and the counter reads
 // the rows seen inside the last 15 minutes.
 //
 // Two deliberate differences from the RTDB implementation:
@@ -452,36 +479,11 @@ let guestHeartbeatTimer = null;
 /** @type {Unsubscribe | null} */
 let guestDetachListeners = null;
 
-// Single-flight for the guest beat, symmetric with sendHeartbeat's: an init
-// beat, a visibility-change beat and a 60s tick must not stack POSTs.
-/** @type {Promise<void> | null} */
-let _guestFlight = null;
-
-/** @param {string} guestId */
-const sendGuestHeartbeat = async (guestId) => {
-  if (_guestFlight) return _guestFlight;
-  const flight = (async () => {
-    try {
-      /** @type {P.BeatReply} */
-      const res = await sendApi('/api/aerun/presence/heartbeat', /** @satisfies {{method: 'POST', body: P.GuestBeat}} */ ({
-        method: 'POST',
-        body: { guest_id: guestId, last_active_at: lastActivityAt || Date.now() }
-      }));
-      if (res?.presence) {
-        handlePresenceSnapshot(res.presence);
-      }
-    } catch {
-      // Non-fatal: presence is best effort and the next beat retries.
-    }
-  })();
-  _guestFlight = flight;
-  flight.finally(() => {
-    if (_guestFlight === flight) _guestFlight = null;
-  });
-  return flight;
-};
-
+/** @type {ReturnType<typeof createBeatSession> | null} */
+let guestSession = null;
 const stopGuestHeartbeat = () => {
+  if (guestSession) guestSession.stopped = true;
+  guestSession = null;
   if (guestHeartbeatTimer) {
     clearInterval(guestHeartbeatTimer);
     guestHeartbeatTimer = null;
@@ -499,8 +501,8 @@ const stopGuestHeartbeat = () => {
  */
 /** @param {P.GuestsListener} callback */
 export const subscribeToActiveGuestsRtdb = (callback) => {
-  guestSubscribers.add(callback);
   startStatusPolling();
+  guestSubscribers.add(callback);
   // Immediate delivery of the last snapshot; a throwing subscriber is isolated.
   try { callback(cachedGuests); } catch { /* reported, not fatal */ }
 
@@ -519,7 +521,12 @@ export const initRtdbGuestPresence = (guestId) => {
   stopGuestHeartbeat();
   if (!guestId) return () => {};
 
-  const beat = () => { sendGuestHeartbeat(guestId); };
+  const session = createBeatSession();
+  if (session.viewer?.id) return () => {};
+  guestSession = session;
+  const beat = () => {
+    postBeat(session, { guest_id: guestId, last_active_at: lastActivityAt });
+  };
   const onVisibilityChange = () => {
     // Coming back to a tab is the most likely moment for the row to be stale.
     if (document.visibilityState === 'visible') beat();
@@ -533,7 +540,7 @@ export const initRtdbGuestPresence = (guestId) => {
   };
 
   return () => {
-    stopGuestHeartbeat();
+    if (guestSession === session) stopGuestHeartbeat();
   };
 };
 

@@ -129,7 +129,7 @@
 - Маски: `GET /characters/{id}`, `POST /me/characters`, `POST /users/{id}/characters` (create_others_mask), `PATCH|DELETE /characters/{id}`, `PUT /characters/{id}/avatar` (multipart).
 
 ### 3.7 Presence и гости
-- `POST /presence/heartbeat` (принимает `last_active_at` — момент последнего клика; см. `API.md` §3.5), `POST /presence/leave`, `POST /presence/guest/leave` (явный leave при логине/разлогине; закрытие вкладки не удаляет гостя — строка живёт 15 минут от последнего клика), `GET /presence/guests`, `GET /presence/online-users`, `GET /status` (консолидированный снапшот присутствия; перечитывается по SSE `presence.update`).
+- `POST /presence/heartbeat` (передаёт `last_active_at` последнего действия или `0` до первого ввода, `active_character` — строковый ID или `null`, см. `API.md` §3.5), `POST /presence/leave`, `POST /presence/guest/leave` (явный leave при логине/разлогине; закрытие вкладки не удаляет гостя — строка живёт 15 минут от последнего клика), `GET /presence/guests`, `GET /presence/online-users`, `GET /status` (консолидированный снапшот присутствия; перечитывается по SSE `presence.update`).
 - `POST /guest/principal` — выдача/подтверждение гостевой cookie-идентичности (`aerun_guest_cap`, с флагом `Secure` при HTTPS).
 
 ### 3.8 Темы и посты

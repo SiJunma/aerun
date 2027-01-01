@@ -45,13 +45,12 @@ import RealtimeStatusBanner from './components/common/RealtimeStatusBanner';
 import { sendTelemetryVisit, redactTelemetryEntryPath } from './utils/telemetrySession';
 
 /**
- * ActivityTracker — records every route change as user activity and sends visit telemetry.
+ * ActivityTracker — sends visit telemetry. A route or auth change can be automatic.
  * Mounted once inside the Router so it has access to useLocation.
  */
 const ActivityTracker = () => {
   const location = useLocation();
-  const { user, recordActivity, gateMode } = useAuth();
-  const mountedRef = React.useRef(false);
+  const { user, gateMode } = useAuth();
 
   useEffect(() => {
     // No wall visits (plan, decision 3): behind the gate this tracker
@@ -63,12 +62,7 @@ const ActivityTracker = () => {
       entryPath: redactTelemetryEntryPath(location.pathname + location.search),
       userId: user?.uid || '',
     });
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      return;
-    }
-    if (recordActivity) recordActivity();
-  }, [location.pathname, location.search, user?.uid, recordActivity, gateMode]);
+  }, [location.pathname, location.search, user?.uid, gateMode]);
 
   return null;
 };

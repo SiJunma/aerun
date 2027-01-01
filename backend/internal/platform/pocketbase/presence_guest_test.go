@@ -122,11 +122,7 @@ type onlineUsersResponse struct {
 // a 200, so the tests below read as a sequence of beats.
 func guestBeat(t testing.TB, baseURL, guestID string) {
 	t.Helper()
-
-	status, payload := postAerun(t, baseURL+"/api/aerun/presence/heartbeat", fmt.Sprintf(`{"guest_id":%q}`, guestID), "")
-	if status != http.StatusOK {
-		t.Fatalf("heartbeat for %q: expected 200, got %d: %s", guestID, status, payload)
-	}
+	guestBeatAt(t, baseURL, guestID, time.Now())
 }
 
 // guestBeatAt posts one anonymous heartbeat carrying last_active_at (unix
@@ -384,7 +380,7 @@ func TestGuestHeartbeatFromAMemberWritesNoGuestRow(t *testing.T) {
 
 	// A signed-in browser still carrying a stale guest id must be counted as a
 	// member only: the heartbeat switches on the resolved auth record.
-	status, payload := postAerun(t, ts.URL+"/api/aerun/presence/heartbeat", `{"guest_id":"guestloggedin01"}`, tokens["player"])
+	status, payload := postAerun(t, ts.URL+"/api/aerun/presence/heartbeat", `{"guest_id":"guestloggedin01","last_active_at":`+itoa(time.Now().UnixMilli())+`}`, tokens["player"])
 	if status != http.StatusOK {
 		t.Fatalf("member heartbeat: expected 200, got %d: %s", status, payload)
 	}

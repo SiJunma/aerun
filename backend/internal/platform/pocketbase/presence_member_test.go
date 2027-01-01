@@ -49,11 +49,7 @@ func getAerunAuthed(t testing.TB, path, token string) (int, []byte) {
 // memberBeat posts one authenticated heartbeat.
 func memberBeat(t testing.TB, baseURL, token string) {
 	t.Helper()
-
-	status, payload := postAerun(t, baseURL+"/api/aerun/presence/heartbeat", `{}`, token)
-	if status != http.StatusOK {
-		t.Fatalf("member heartbeat: expected 200, got %d: %s", status, payload)
-	}
+	memberBeatAt(t, baseURL, token, time.Now())
 }
 
 // memberBeatAt posts one authenticated heartbeat carrying last_active_at (unix
@@ -109,7 +105,7 @@ func fetchStaffUser(t testing.TB, baseURL, token, userID string) staffUserItem {
 	return staffUserItem{}
 }
 
-// TestMemberHeartbeatPersistsLastSeen is the core regression: a beat must leave
+// TestMemberHeartbeatPersistsLastSeen is the core regression: a click must leave
 // a durable trace, not only an in-memory one.
 func TestMemberHeartbeatPersistsLastSeen(t *testing.T) {
 	app := newAerunTestApp(t)
@@ -125,7 +121,7 @@ func TestMemberHeartbeatPersistsLastSeen(t *testing.T) {
 		t.Fatal("a heartbeat must persist users.last_seen; it stayed empty")
 	}
 	if delta := time.Since(seen); delta > time.Minute || delta < -time.Minute {
-		t.Fatalf("last_seen must be stamped at beat time, got %s", seen)
+		t.Fatalf("last_seen must be stamped at click time, got %s", seen)
 	}
 }
 

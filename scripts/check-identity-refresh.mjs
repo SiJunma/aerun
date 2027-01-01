@@ -71,7 +71,7 @@ check(
   /initRtdbPresence\(user\.uid, profileRef\.current/.test(authProvider),
   'the presence effect must read the current profile via profileRef, not via the effect deps'
 );
-// recordActivity (App.jsx ActivityTracker -> POST heartbeat) must not change
+// recordActivity (click/keydown -> POST heartbeat) must not change
 // identity on every profile write either — it is a plain function now keyed
 // only by uid, reading profile from the ref.
 check(
@@ -87,7 +87,8 @@ check(
   'click tracking must not gate on identity — guests must be tracked too'
 );
 check(
-  /useEffect\(\(\) => \{[\s\S]*?window\.addEventListener\('click'/.test(authProvider),
+  /useEffect\(\(\) => \{[\s\S]*?if \(!event\.isTrusted\) return;[\s\S]*?window\.addEventListener\('click', onUserInteraction/.test(authProvider) &&
+    /window\.addEventListener\('keydown', onUserInteraction/.test(authProvider),
   'click/keypress listeners must be registered'
 );
 // The presence effect must not fall through to the guest branch while the
@@ -102,11 +103,11 @@ check(
   /window\.addEventListener\('storage', onStorage\)/.test(authProvider),
   'AuthProvider must listen for pocketbase_auth storage changes to sync identity across tabs'
 );
-// ActivityTracker must skip its mount beat: presence already beats on cold
-// start, so a mount recordActivity is a guaranteed duplicate.
+// Mount, auth bootstrap and route changes may all run without user input.
 check(
-  /mountedRef\.current = true;\s+return;/.test(app),
-  'ActivityTracker must skip the mount render — the presence loop already beats on cold start'
+  /const ActivityTracker = /.test(app) && /sendTelemetryVisit\(/.test(app) &&
+    !/recordActivity|setLastActivityAt|setRtdbOnline/.test(stripComments(app)),
+  'ActivityTracker must never mark a mount, auth transition or navigation as a click'
 );
 
 // ── The forum re-reads when the identity changes ────────────────────────────
@@ -266,7 +267,7 @@ check(
   'eviction must write the exact click moment to users.last_seen, not the eviction moment'
 );
 check(
-  /upsertGuestPresence\(e\.App, form\.GuestID, parseLastActiveAt\(form\.LastActiveAt, now\), now\)/.test(presenceGo),
+  /if !lastActiveAt\.IsZero\(\) \{\s+if err := upsertGuestPresence\(e\.App, form\.GuestID, lastActiveAt, now\)/.test(presenceGo),
   'the guest heartbeat must store the click moment in guest_presence.last_seen'
 );
 check(
@@ -278,13 +279,16 @@ check(
 );
 // The client half of the same contract.
 check(
-  /last_active_at: lastActivityAt \|\| Date\.now\(\)/.test(presence) &&
-    /body: \{ guest_id: guestId, last_active_at:/.test(presence),
-  'both heartbeats must send last_active_at with the last click'
+  /postBeat\(memberSession, \{[^}]*last_active_at: lastActivityAt,/.test(presence) &&
+    /postBeat\(session, \{ guest_id: guestId, last_active_at: lastActivityAt \}\)/.test(presence) &&
+    !/Date\.now\(/.test(stripComments(presence)) &&
+    /if lastActiveAt\.IsZero\(\) \{(?:(?!touchMemberLastSeen|LastActiveAt:|LastSeen:)[\s\S])*?return heartbeatSnapshot\(e, now\)\s+\}\s+activeCharacter :=/.test(presenceGo) &&
+    /if lastActiveAt\.IsZero\(\) \{[\s\S]*?member\.LastFocusedAt\.Before\(now\.Add\(-focusWindow\)\)[\s\S]*?continue\s+\}\s+if lastActiveAt\.Before\(cutoff\)/.test(presenceGo),
+  'both heartbeats must send the interaction clock unchanged, including zero before the first action'
 );
 check(
-  /if \(!heartbeatTimer\) \{[\s\S]*?heartbeatTimer = setInterval\(\(\) => \{\s+sendHeartbeat\(currentActiveCharacter\);/.test(presence),
-  'setRtdbOnline must restart the heartbeat timer on wake — otherwise the member vanishes 2 minutes after waking'
+  /export const setRtdbOnline = [\s\S]*?if \(!heartbeatTimer\) \{\s+heartbeatTimer = setInterval\(sendHeartbeat, MEMBER_HEARTBEAT_MS\);/.test(presence),
+  'setRtdbOnline must restart the heartbeat timer on wake — otherwise the member vanishes 15 minutes after waking'
 );
 check(
   !/sendGuestLeaveBeacon/.test(stripComments(presence)) && !/pagehide/.test(stripComments(presence)),
