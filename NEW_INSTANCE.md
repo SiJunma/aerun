@@ -97,14 +97,14 @@ Topology and exact paths are in `backend/deploy/README.md` (Caddy, `aerun.servic
 
 1. VPS: user `deploy`, repository `~/project`, Caddy terminates TLS, backend on `127.0.0.1:8090` under systemd.
 2. Prepare `.env` per §2 (production minimum), `systemctl daemon-reload` when the unit changes.
-3. First start: `sudo systemctl start aerun.service` — migrations apply automatically; open the installer URL via a tunnel/logs and create the superuser.
+3. First start: `sudo systemctl start aerun.service` — migrations apply automatically; the installer URL is printed into `journalctl -u aerun.service`, and the PocketBase panel is not public in production, so open it through an SSH tunnel (`http://127.0.0.1:8091/_/#/pbinstall/<token>`) and create the superuser — see "Direct database access" in `DEPLOY.md`. The same tunnel is how any later direct database work on the VPS is done.
 4. Check health: locally `curl http://127.0.0.1:8090/api/aerun/health`, publicly `https://<domain>/api/aerun/health`.
 5. Later updates — only via `deploy.py` (`python deploy.py deploy --yes`), see `DEPLOY.md`; keep the Caddy/systemd configs in the repository (`backend/deploy/`).
 
 ## 4. Google OAuth (optional)
 
 - Google Cloud Console → allowed redirect URIs: `<AERUN_PUBLIC_URL origin>/api/oauth2-redirect` (locally `http://127.0.0.1:8090/api/oauth2-redirect`) + frontend origins `http://localhost:5173`, `http://127.0.0.1:5173`.
-- **No-code path (default):** enable the `google` provider in the PocketBase admin UI (users → OAuth2) — restarts do not wipe it.
+- **No-code path (default):** enable the `google` provider in the PocketBase admin UI (users → OAuth2) — restarts do not wipe it. In production the panel is reachable only through the SSH tunnel (see §3 / `DEPLOY.md`).
 - **Environment path:** set the `AERUN_GOOGLE_CLIENT_ID/SECRET` pair — the provider is then force-enabled with these credentials on every start.
 - Limits: the email of a Google account that is not in `users` does not self-register (profile fields cannot be derived from the provider); imported/registered accounts link by email on first login. Password login is unaffected.
 
