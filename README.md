@@ -173,6 +173,11 @@ Creating the PocketBase superuser (step 2) does **not** by itself give you a for
 3. Go to the `users` collection, open the account you just registered, and set **Verified** on, **Status** to `active`, and **Role** to `root`. Save.
 4. That account can now log in to the forum, post, and open the forum admin panel.
 
+> The steps above are for a local launch. On the production server the
+> PocketBase panel is not public (Caddy answers `403` from outside), so
+> direct database work there goes through an SSH tunnel — see
+> "Direct database access" in [DEPLOY.md](DEPLOY.md).
+
 Without a browser you can do the same with `curl` (advanced): create the superuser with the installer token (`POST /api/collections/_superusers/records` with header `Authorization: Bearer <token from the installer URL>`, body `{"email":"...","password":"...","passwordConfirm":"..."}`), then register via `POST /api/aerun/auth/register`, then — authenticated as the superuser — `PATCH /api/collections/users/records/<user-id>` with `{"verified":true,"status":"active","role":"root"}`.
 
 ### Stopping the servers

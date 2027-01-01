@@ -88,7 +88,8 @@ every startup. Precedence:
    variable always wins.
 3. Neither set — the reconcile touches nothing, and the PocketBase admin UI
    (users collection → OAuth2) is the owner, so the operator enables Google
-   there and no restart undoes it.
+   there and no restart undoes it. (In production the panel is reached
+   only through the SSH tunnel — see `../DEPLOY.md`.)
 
 Password login is unaffected either way; `GET /api/collections/users/auth-methods`
 reports the result.
@@ -767,6 +768,9 @@ any bulk content import.
   against v0.40.4 source and live probes; `RunAllMigrations()` runs inside
   `apis.Serve` itself). Consequence: the built-in `superuser upsert`
   subcommand is unreachable — create the first superuser via the installer URL
-  printed on first run with a fresh `pb_data/`.
+  printed on first run with a fresh `pb_data/`. In production the panel
+  (`/_/`) is server-local only (Caddy answers `403` from outside); reach
+  it, and do any direct database work, through an SSH tunnel — see
+  "Direct database access" in `../DEPLOY.md`.
 - Production mode requires `AERUN_ENCRYPTION_KEY`, absolute `AERUN_DATA_DIR`
   and explicit `AERUN_ALLOWED_ORIGINS`; missing values abort startup.

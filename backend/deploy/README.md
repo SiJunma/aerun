@@ -17,9 +17,12 @@ backend on `127.0.0.1:8090`, systemd unit, env-only configuration.
   clone; `restore-helper status|run` inspect or trigger it manually.
   Without the path unit installed, a restore queued from the admin
   panel never executes.
-- `Caddyfile` — the site `aerun-world.com`: `/api/*` and `/_/*` are proxied to
-  the backend, everything else is served statically from
-  `/home/deploy/project/dist` with an SPA fallback (`try_files … /index.html`).
+- `Caddyfile` — the site `aerun-world.com`: `/api/*` is proxied to the
+  backend, `/_/*` (the PocketBase superuser panel) is restricted to
+  server-local requests and answers `403` to everyone else, everything
+  else is served statically from `/home/deploy/project/dist` with an
+  SPA fallback. Direct database work goes through an SSH tunnel —
+  see "Direct database access" in `../../DEPLOY.md`.
 
 ## Caddy management
 
@@ -73,7 +76,10 @@ sudo systemctl restart aerun.service
 
 Migrations apply automatically on start. The first start on a fresh `pb_data`
 prints a superuser installer URL (valid for a limited time) into
-`journalctl -u aerun.service`; open it through `https://aerun-world.com/_/…`.
+`journalctl -u aerun.service`. The panel is not reachable through the
+public domain — open the installer through an SSH tunnel instead
+(`http://127.0.0.1:8091/_/#/pbinstall/<token>`), see "Direct database
+access" in `../../DEPLOY.md`.
 
 The old stock-PocketBase service (`pocketbase.service`, `/opt/pocketbase`) is
 stopped and disabled; its `pb_data` is left untouched as an archive.

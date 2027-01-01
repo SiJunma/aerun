@@ -67,6 +67,34 @@ Downloaded archives go to `.deploy/backups/` (gitignored, like `.deploy/`),
 and are verified by sha256 against the server file. A download without
 `--overwrite` will not overwrite a file that already sits locally.
 
+## Direct database access (PocketBase panel) via SSH tunnel
+
+The PocketBase superuser panel (`/_/`) is **not public**: Caddy answers
+`403 Access denied` to everyone outside the server itself, so
+`https://<domain>/_/` never opens from a browser — that is expected, do
+not "fix" it by opening the panel up. Whenever direct database work is
+needed on the VPS (inspecting or editing records, fixing an account by
+hand, the first-start installer), reach the panel through an SSH tunnel
+with the same deploy key `deploy.py` uses (host, user and key path are
+the `HOST`, `DEPLOY_USER` and `KEY` constants at the top of `deploy.py`):
+
+```bash
+ssh -i <path-to-deploy-key> -L 8091:127.0.0.1:8090 deploy@<vps-host>
+```
+
+Keep that terminal open and open `http://127.0.0.1:8091/_/` in the
+browser; log in as the superuser. The tunnel forwards your local port
+`8091` to the backend's `127.0.0.1:8090` on the server, so the panel
+sees a local connection. `Ctrl+C` in the terminal closes the tunnel.
+If local port `8091` is busy, pick any other free local port and use it
+in both places.
+
+On a fresh production database the one-time installer URL is printed
+into `journalctl -u aerun.service`; through the tunnel it becomes
+`http://127.0.0.1:8091/_/#/pbinstall/<token>` (same token, local host
+and port). Locally no tunnel is needed: the panel is simply
+`http://127.0.0.1:8090/_/`.
+
 ## Backups: panel, catalog and cloud
 
 Day to day, backups live in the forum admin panel (**Admin → Backups**):
@@ -127,6 +155,7 @@ suffix in the cloud file name (`.k<...>`) says which key made them.
 | `203/EXEC` in the service journal | a Windows binary got onto the VPS — run `deploy --only backend` again, the ELF check will reject a bad file |
 | Port `8090` busy locally | `npm run dev:backend:stop`, then `npm run dev:backend` |
 | Upload broke halfway | run the same command again — chunks resume instead of re-uploading |
+| `https://<domain>/_/` says `403 Access denied` | expected — the PocketBase panel is server-local only; use the SSH tunnel (see "Direct database access" above) |
 
 ## GeoIP for the visits dashboard
 

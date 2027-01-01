@@ -90,7 +90,7 @@ HTTP-запрос → assignRequestID (X-Request-ID)
 
 ## 6. Топология прод-деплоя
 
-- Caddy: TLS `aerun-world.com`, `/api/*` + `/_/*` → `127.0.0.1:8090`, остальное — `dist/` с SPA-fallback (`try_files … /index.html`).
+- Caddy: TLS `aerun-world.com`, `/api/*` → `127.0.0.1:8090`, остальное — `dist/` с SPA-fallback; панель PocketBase `/_/*` снаружи закрыта (403), прямая работа с БД — только через SSH-туннель (см. `DEPLOY.md`, «Direct database access»).
 - systemd `aerun.service`, конфиг через `EnvironmentFile=/home/deploy/project/.env` (mode 600, gitignored).
 - Конфиги держатся в репозитории: `backend/deploy/aerun.service`, `backend/deploy/Caddyfile` (IaC-правило из `AGENTS.md`).
 - Деплой: `deploy.py` (см. `DEPLOY.md`), миграции применяются при старте автоматически.
