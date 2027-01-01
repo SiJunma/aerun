@@ -618,6 +618,7 @@ export const subscribeToUser = (uid, callback, errorCallback) => {
 export const subscribeToEffectivePermissions = (uid, callback) => {
   const key = uid || 'guest';
   const poll = sharedPoll(`me-projection:${key}`, {
+    viewerId: uid || '',
     fetch: async () => {
       const me = await sendApi('/api/aerun/me');
       return projectEffectivePermissions(me);

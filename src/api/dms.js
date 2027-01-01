@@ -132,6 +132,7 @@ export const subscribeToDmList = (uid, callback, errorCallback) => {
     return () => {};
   }
   const poll = sharedPoll(dmListKey(uid), {
+    viewerId: uid,
     fetch: async () => {
       const res = await sendApi('/api/aerun/dms');
       return (res?.items || []).map(conv => ({
@@ -186,6 +187,7 @@ export const subscribeToUnreadCounts = (uid, callback) => {
     return () => {};
   }
   const poll = sharedPoll(`dm-unread:${uid}`, {
+    viewerId: uid,
     fetch: async () => {
       const res = await sendApi('/api/aerun/me/unread-counts');
       return {

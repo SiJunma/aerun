@@ -236,6 +236,7 @@ export const fetchSecuredTopics = async (categoryId, page = 1, pageSize = 20) =>
 
 export const categoryPageResource = (categoryId, page, pageSize, uid) =>
   sharedPoll(['category-page', uid || 'guest', categoryId, page, pageSize].join(':'), {
+    viewerId: uid || '',
     fetch: () => fetchSecuredTopics(categoryId, page, pageSize),
     intervalMs: 15000,
     realtime: categoryRefresh(categoryId),
@@ -1026,6 +1027,7 @@ export const subscribeToForumStateUpdates = (refresh) => {
 
 export const moderationCountResource = (uid) =>
   sharedPoll('moderation-count:' + uid, {
+    viewerId: uid,
     fetch: async () => (await fetchModerationQueue({ countOnly: true })).count,
     initialValue: 0,
     intervalMs: 20 * 60 * 1000,

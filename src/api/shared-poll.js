@@ -75,6 +75,13 @@ const REPLAY_FRESH_MS = 1000;
 // behaves; asserting on the shipped value proves the shipped value.
 export { REFRESH_COALESCE_MS, REPLAY_FRESH_MS };
 
+// PocketBase supplies a stable object per uninterrupted viewer session.
+// Standalone polls also work without the application auth adapter.
+/** @type {() => { id: string } | null} */
+let currentViewer = () => null;
+/** @param {() => { id: string }} source */
+export const setPollViewerSource = (source) => { currentViewer = source; };
+
 // A background tab is invisible, not gone: nothing is rendered from these values
 // until the tab comes back, and the read on return is unconditional.
 const tabIsHidden = () =>
@@ -156,6 +163,7 @@ const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
  * @param {((err: unknown) => void) | null} [options.onError] diagnostics hook
  * @param {Hook | null} [options.realtime] realtime hook
  * @param {boolean} [options.skipInitialRead] the page owns its first read
+ * @param {string} [options.viewerId] signed-in viewer in the cache key, empty string for guest
  * @param {string} [options.name] label for diagnostics
  * @param {number} [options.skipConnectReplayMs] opt-in freshness window for the
  *   connect-replay: when > 0, onConnected skips its catch-up refresh if the
@@ -174,6 +182,7 @@ const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
  */
 export const createSharedPoll = ({
   fetch,
+  viewerId,
   intervalMs = 0,
   initialValue = null,
   onError = null,
@@ -192,6 +201,9 @@ export const createSharedPoll = ({
   /** @type {T | null} */
   let value = initialValue;
   let loaded = false;
+  // A rejection is a result for replay, even when its reason is falsy.
+  // Loading and freshness still depend on a successful read.
+  let settled = false;
   /** @type {unknown} */
   let error = null;
   // Timestamp of the last successful read. Used only for the opt-in connect-
@@ -201,8 +213,10 @@ export const createSharedPoll = ({
 
   /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null;
-  let inFlight = false;
-  let queued = false;
+  // Only the current read owns its result and follow-up. Stopping detaches
+  // both, even if the same resource is started again before fetch settles.
+  /** @type {{ queued: boolean } | null} */
+  let inFlight = null;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let coalesceTimer = null;
   let running = false;
@@ -220,53 +234,81 @@ export const createSharedPoll = ({
   /** @type {Set<(state: Transport) => void>} */
   const transportListeners = new Set();
 
-  const deliver = () => {
-    // The resource is stopped while its last read is still in the air — every
-    // caller has already rendered its unmount. Delivering now would set state on
-    // a component that no longer exists.
-    if (subscribers.size === 0) return;
-    subscribers.forEach((cb) => {
-      try { cb(value, error); }
-      catch (err) { console.warn(`[shared-poll:${name}] subscriber threw`, err); }
-    });
+  let owner = currentViewer();
+  /** @param {ReturnType<typeof currentViewer>} viewer */
+  const matchesViewer = (viewer) => viewerId === undefined || viewer?.id === viewerId;
+  const resetSnapshot = () => {
+    owner = currentViewer();
+    inFlight = null;
+    if (coalesceTimer) { clearTimeout(coalesceTimer); coalesceTimer = null; }
+    value = initialValue;
+    error = null;
+    loaded = false;
+    settled = false;
+    lastReadOkAt = 0;
+  };
+
+  /** @param {Subscriber<T>} cb */
+  const notify = (cb) => {
+    try { cb(value, error); }
+    catch (err) { console.warn(`[shared-poll:${name}] subscriber threw`, err); }
   };
 
   const read = async () => {
+    const requestedBy = currentViewer();
+    if (!running || !matchesViewer(requestedBy)) return;
+    if (owner !== requestedBy) resetSnapshot();
     if (inFlight) {
-      // A trigger arrived mid-read. Remember it rather than starting a second
-      // identical GET: the answer we are waiting on is already the newest one.
-      queued = true;
+      inFlight.queued = true;
       return;
     }
-    inFlight = true;
+    const request = { queued: false };
+    inFlight = request;
+    const ownsRead = () => inFlight === request && requestedBy === currentViewer();
     try {
-      const next = await fetch();
-      value = next;
-      loaded = true;
-      error = null;
-      lastReadOkAt = Date.now();
-      deliver();
-    } catch (err) {
-      // The previous value is deliberately KEPT, and the error travels WITH it.
-      // Clearing here is what made a single slow response blank a page that was
-      // rendering perfectly well a moment earlier.
-      error = err;
-      if (onError) onError(err);
-      deliver();
+      try {
+        const next = await fetch();
+        if (!ownsRead()) return;
+        value = next;
+        loaded = true;
+        settled = true;
+        error = null;
+        lastReadOkAt = Date.now();
+      } catch (err) {
+        if (!ownsRead()) return;
+        // Keep the last successful value from this subscription lifetime.
+        error = err;
+        settled = true;
+        if (onError) onError(err);
+      }
+      // A callback may unsubscribe and mount another viewer synchronously.
+      // New subscribers receive their own replay, never the rest of this pass.
+      for (const cb of [...subscribers]) {
+        if (!ownsRead()) return;
+        if (subscribers.has(cb)) notify(cb);
+      }
     } finally {
-      inFlight = false;
-      if (queued) {
-        queued = false;
-        if (background || !tabIsHidden()) read();
+      if (inFlight === request) {
+        inFlight = null;
+        if (request.queued && requestedBy === currentViewer() && (background || !tabIsHidden())) read();
       }
     }
   };
 
   const requestRefresh = () => {
+    const requestedBy = currentViewer();
+    if (!matchesViewer(requestedBy)) return;
+    if (!running) {
+      // Mutation helpers can retain a stopped resource. Invalidate freshness
+      // for the next mount instead of reading under whoever is signed in now.
+      lastReadOkAt = 0;
+      return;
+    }
+    if (owner !== requestedBy) resetSnapshot();
     if (coalesceTimer) return;
     coalesceTimer = setTimeout(() => {
       coalesceTimer = null;
-      if (background || !tabIsHidden()) read();
+      if (requestedBy === currentViewer() && (background || !tabIsHidden())) read();
     }, REFRESH_COALESCE_MS);
   };
 
@@ -306,6 +348,9 @@ export const createSharedPoll = ({
   const start = (reuseCache = false) => {
     if (running) return;
     running = true;
+    // Keep the last good rows while revalidating only within a known,
+    // uninterrupted session. A name alone does not identify its viewer.
+    if (!reuseCache && (!loaded || !owner || owner !== currentViewer())) resetSnapshot();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibilityChange);
     }
@@ -322,7 +367,7 @@ export const createSharedPoll = ({
     // resource whose hub was already up (every topic page paid it for the
     // topic-notifications loop). skipConnectReplayMs cannot help there,
     // because the replay decision happens BEFORE the primary read it is
-    // meant to respect. Starting the read first puts `inFlight = true` under
+    // meant to respect. Starting the read first puts a pending request under
     // the connect callback's feet, and the existing `!inFlight` guard does
     // exactly what it was written to do.
     if (!reuseCache && !skipInitialRead) read();
@@ -413,6 +458,7 @@ export const createSharedPoll = ({
   const stop = () => {
     if (!running) return;
     running = false;
+    inFlight = null;
     stopTimer();
     if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; }
     if (coalesceTimer) { clearTimeout(coalesceTimer); coalesceTimer = null; }
@@ -430,29 +476,21 @@ export const createSharedPoll = ({
   const subscribe = (cb) => {
     const wasIdle = subscribers.size === 0;
     subscribers.add(cb);
-    if (subscribers.size === 1) {
-      if (wasIdle && restartFreshMs > 0 && loaded && Date.now() - lastReadOkAt < restartFreshMs) {
-        // Restart within the fresh window: hand over the cached value and do
-        // NOT pay for another read. The caller is re-subscribing for its own
-        // reasons (its effect cleaned up), not because the data is stale.
-        start(true);
-        try { cb(value, error); } catch (err) {
-          console.warn(`[shared-poll:${name}] subscriber threw`, err);
-        }
-        return () => {
-          subscribers.delete(cb);
-          if (subscribers.size === 0) stop();
-        };
-      }
-      start();
-    } else if (loaded) {
-      // Already running: hand over what this resource knows. A second component
-      // wanting the same value must NOT cost a second request.
-      try { cb(value, error); } catch (err) {
-        console.warn(`[shared-poll:${name}] subscriber threw`, err);
-      }
+    if (wasIdle) {
+      const reuse = restartFreshMs > 0 && loaded && lastReadOkAt > 0
+        && owner === currentViewer() && matchesViewer(owner)
+        && Date.now() - lastReadOkAt < restartFreshMs;
+      start(reuse);
+      if (reuse && owner === currentViewer()) notify(cb);
+    } else if (owner !== currentViewer()) {
+      if (!skipInitialRead) read();
+    } else if (settled) {
+      notify(cb);
     }
+    let active = true;
     return () => {
+      if (!active) return;
+      active = false;
       subscribers.delete(cb);
       if (subscribers.size === 0) stop();
     };
@@ -462,8 +500,8 @@ export const createSharedPoll = ({
     subscribe,
     // For callers that mutate and need the read back without waiting for a tick.
     refresh: requestRefresh,
-    getValue: () => value,
-    isLoading: () => !loaded,
+    getValue: () => owner === currentViewer() ? value : initialValue,
+    isLoading: () => owner !== currentViewer() || !loaded,
     // Which transport is actually carrying this resource right now:
     // 'idle' | 'connecting' | 'realtime' | 'polling'.
     //
@@ -481,8 +519,8 @@ export const createSharedPoll = ({
       try { cb(transport); } catch { /* a bad listener must not break subscribe */ }
       return () => transportListeners.delete(cb);
     },
-    // Releases the loop without touching the cached value, so a later subscriber
-    // gets the last known answer immediately instead of an empty frame. Used by
+    // Releases the loop without touching the cached value, so a fresh restart
+    // for this viewer can reuse the last known answer. Used by
     // resources whose subscribers are themselves reference-counted elsewhere (the
     // presence snapshot is started by the online/guest sets and watched by the
     // banner), where the resource cannot infer that nothing is left watching.

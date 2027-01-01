@@ -77,6 +77,11 @@ mock.module('../src/api/pocketbase.js', { namedExports: { pb: makePbStub(), pbUr
 } } });
 
 mock.module('../src/utils/telemetrySession.js', { namedExports: { getOrCreateSessionId: () => null } });
+// The mocked PocketBase module also supplies the viewer for account-scoped polls.
+const { setPollViewerSource } = await import('../src/api/shared-poll.js');
+const member = { id: 'me' };
+const guestViewer = { id: '' };
+setPollViewerSource(() => stubToken ? member : guestViewer);
 const { createForumStateReader } = await import('../src/api/categories.js');
 const { subscribeToForumStateUpdates, subscribeToTopicStats, subscribeToTopicPageUpdates, subscribeToTopics } = await import('../src/api/forum.js');
 const { subscribeToRealtimeSignals, canReceiveSignals } = await import('../src/api/realtime-signals.js');

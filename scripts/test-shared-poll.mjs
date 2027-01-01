@@ -824,3 +824,184 @@ test('mask subscribers isolate UIDs and clear cached rows only for missing owner
   leave();
   __resetSharedPolls();
 });
+
+test('a queued category read cannot cross accounts after the last unsubscribe', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  for (const [from, to] of [['A', 'B'], ['B', 'A']]) {
+    __resetSharedPolls();
+    const pending = Promise.withResolvers();
+    const calls = [];
+    const seen = [];
+    let viewer = from;
+    const page = () => sharedPoll(`category-page:${viewer}:c:1:20`, {
+      intervalMs: 15000,
+      realtime: () => () => {},
+      fetch: async () => {
+        calls.push(viewer);
+        return calls.length === 1 ? pending.promise : [viewer];
+      },
+    });
+    const old = page();
+    const leave = old.subscribe(rows => seen.push(rows));
+    t.mock.timers.tick(REALTIME_GRACE_MS);
+    t.mock.timers.tick(15000); // fallback tick queues a read behind the first
+    assert.deepEqual(calls, [from]);
+    leave();
+    viewer = to;
+    const current = page();
+    const stop = current.subscribe(rows => seen.push(rows));
+    await tick();
+    pending.resolve([from]);
+    await tick();
+    assert.deepEqual(calls, [from, to]);
+    assert.equal(old.getTransport(), 'idle');
+    assert.equal(old.getValue(), null);
+    assert.equal(old.isLoading(), true);
+    assert.deepEqual(current.getValue(), [to]);
+    assert.deepEqual(seen, [[to]]);
+    stop();
+  }
+});
+
+test('a stopped read cannot overwrite a good snapshot or report a stale error', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const outcome of ['resolve', 'reject']) {
+    const late = Promise.withResolvers();
+    const events = [];
+    let calls = 0;
+    const poll = createSharedPoll({
+      fetch: async () => ++calls === 1 ? 'cached' : late.promise,
+      onError: err => events.push(err),
+    });
+    const first = poll.subscribe(value => events.push(value));
+    await tick();
+    poll.refresh();
+    t.mock.timers.tick(REFRESH_COALESCE_MS);
+    first();
+    late[outcome]('stale');
+    await tick();
+    assert.equal(poll.getValue(), 'cached');
+    assert.deepEqual(events, ['cached']);
+  }
+});
+
+test('an old completion cannot deliver to a remount or drain its queue', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const old = Promise.withResolvers();
+  const active = Promise.withResolvers();
+  const pending = [old.promise, active.promise, Promise.resolve('follow-up')];
+  const seen = [];
+  const poll = createSharedPoll({
+    fetch: () => pending.shift(),
+    onError: err => seen.push(err),
+  });
+  const leave = poll.subscribe(() => {});
+  leave();
+  const stop = poll.subscribe(value => seen.push(value));
+  poll.refresh();
+  t.mock.timers.tick(REFRESH_COALESCE_MS);
+  old.reject(new Error('gone'));
+  await tick();
+  assert.deepEqual(seen, []);
+  assert.equal(pending.length, 1);
+  active.resolve('current');
+  await tick();
+  assert.deepEqual(seen, ['current', 'follow-up']);
+  stop();
+});
+
+test('late subscribers immediately receive a first failure, even a falsy rejection', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const reason of [new Error('offline'), undefined]) {
+    let calls = 0;
+    const seen = [];
+    const initial = [];
+    const poll = createSharedPoll({
+      initialValue: initial,
+      fetch: async () => {
+        if (++calls === 1) throw reason;
+        return ['ok'];
+      },
+    });
+    const first = poll.subscribe(() => {});
+    await tick();
+    const second = poll.subscribe((rows, error) => seen.push([rows, error]));
+    assert.deepEqual(seen, [[initial, reason]]);
+    assert.equal(calls, 1);
+    poll.refresh();
+    t.mock.timers.tick(REFRESH_COALESCE_MS);
+    await tick();
+    assert.deepEqual(seen, [[initial, reason], [['ok'], null]]);
+    second();
+    first();
+  }
+});
+
+test('a cold restart under the same resource name cannot replay the prior viewer', async () => {
+  const pending = Promise.withResolvers();
+  let calls = 0;
+  const poll = createSharedPoll({
+    initialValue: [],
+    fetch: async () => ++calls === 1 ? ['A'] : pending.promise,
+  });
+  const leave = poll.subscribe(() => {});
+  await tick();
+  leave();
+  const seen = [];
+  const listen = (rows, err) => seen.push([rows, err]);
+  const first = poll.subscribe(listen);
+  const second = poll.subscribe((rows, err) => listen(rows, err));
+  assert.deepEqual(seen, []);
+  const failure = new Error('B offline');
+  pending.reject(failure);
+  await tick();
+  assert.deepEqual(seen, [[[], failure], [[], failure]]);
+  first();
+  second();
+});
+
+test('an idle refresh cannot read with another viewer or reuse invalidated fresh data', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let viewer = 'A';
+  const calls = [];
+  const poll = createSharedPoll({
+    restartFreshMs: 30000,
+    fetch: async () => { calls.push(viewer); return viewer; },
+  });
+  const leave = poll.subscribe(() => {});
+  await tick();
+  leave();
+  viewer = 'B';
+  poll.refresh();
+  t.mock.timers.tick(REFRESH_COALESCE_MS);
+  await tick();
+  assert.deepEqual(calls, ['A']);
+  assert.equal(poll.getValue(), 'A');
+  viewer = 'A';
+  const stop = poll.subscribe(() => {});
+  await tick();
+  assert.deepEqual(calls, ['A', 'A']);
+  stop();
+});
+
+test('a retired subscriber cannot cancel or deliver into a new subscription', async () => {
+  const pending = Promise.withResolvers();
+  const seen = [];
+  let calls = 0;
+  const poll = createSharedPoll({ fetch: async () => ++calls === 1 ? 'A' : pending.promise });
+  let stop;
+  const cb = row => {
+    seen.push(row);
+    if (row === 'A' && !stop) {
+      leave();
+      stop = poll.subscribe(cb);
+    }
+  };
+  const leave = poll.subscribe(cb);
+  await tick();
+  leave(); // stale cleanup with the same callback reference
+  pending.resolve('B');
+  await tick();
+  assert.deepEqual(seen, ['A', 'B']);
+  stop();
+});

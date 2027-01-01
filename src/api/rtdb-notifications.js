@@ -44,6 +44,7 @@ const toNotification = (n) => ({
  */
 export const notificationsResource = (uid) =>
   sharedPoll(`notifications:${uid}`, {
+    viewerId: uid,
     fetch: async () => {
       const res = await sendApi('/api/aerun/me/notifications?limit=100');
       return (res?.items || []).map(toNotification);
@@ -97,6 +98,7 @@ export const subscribeToUserNotifications = (uid, callback) => {
 // regression from switching this loop to type=topic.
 export const topicNotificationsResource = (uid, topicId) =>
   sharedPoll(`notifications:${uid}:topic:${topicId}`, {
+    viewerId: uid,
     fetch: async () => {
       const res = await sendApi(`/api/aerun/me/notifications?unread=true&type=topic&topic_id=${encodeURIComponent(topicId)}&limit=100`);
       return (res?.items || []).map(toNotification);

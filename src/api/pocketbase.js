@@ -1,8 +1,21 @@
 import PocketBase from 'pocketbase';
+import { setPollViewerSource } from './shared-poll.js';
 import { makeStorageKey } from '../utils/storageScope';
 
 export const pbUrl = import.meta.env.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090';
 export const pb = new PocketBase(pbUrl);
+
+// Observe transitions even between reads (A → B → A). Also sample the store
+// at the request boundary, since another tab can change it before its event
+// arrives. Renewing a token for the same account keeps the same identity.
+let pollViewer;
+function currentPollViewer() {
+  const id = pb.authStore.isValid ? pb.authStore.record?.id || '' : '';
+  if (pollViewer?.id !== id) pollViewer = { id };
+  return pollViewer;
+}
+pb.authStore.onChange(currentPollViewer, true);
+setPollViewerSource(currentPollViewer);
 
 // Generates a cryptographically secure idempotency key (RES-05).
 //
@@ -133,7 +146,10 @@ export async function sendApi(path, options = {}) {
       // different reason from an ordinary forbidden and the member deserves
       // to be told which one it is.
       const accountDeleted = errData.account_deleted === true;
-      if (accountDeleted || DEAD_SESSION_STATUSES.includes(res.status)) {
+      // A stopped poll may finish after another account signed in. Only the
+      // credentials sent on this request can be invalidated by its response.
+      if ((accountDeleted || DEAD_SESSION_STATUSES.includes(res.status))
+        && (headers.Authorization || '') === pb.authStore.token) {
         endDeadSession();
       }
       throw new ApiError(message, {

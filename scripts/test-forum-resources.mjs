@@ -171,8 +171,98 @@ try {
   assert.equal(form.createdTopicId(fallback), 't');
   assert.deepEqual(fallback.post, published);
   assert.equal(fallback.topic, null);
+
+  await checkViewerChange();
 } finally {
   globalThis.BroadcastChannel = channel;
   globalThis.fetch = original;
   await server.close();
+}
+
+async function checkViewerChange() {
+  // Auth can switch before React runs the previous effect's cleanup.
+  // Use the real auth store with local viewer labels and HTTP responses.
+  const { pb, sendApi } = await api('pocketbase');
+  const { categoryPageResource } = await api('forum');
+  const { sharedPoll, REFRESH_COALESCE_MS } = await api('shared-poll');
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const pending = Promise.withResolvers();
+  const calls = [], delivered = [];
+  Object.defineProperty(pb.authStore, 'isValid', { configurable: true, get: () => !!pb.authStore.token });
+  pb.authStore.save('one', { id: 'A' });
+  // Exercise the actual resource and headers without opening an SSE connection.
+  pb.collection = () => ({ subscribe: async () => () => {} });
+  globalThis.fetch = async (_url, options) => {
+    calls.push(options.headers.Authorization);
+    if (calls.length === 1) await pending.promise;
+    return Response.json(samples('topics').guest.reply);
+  };
+  const page = categoryPageResource('c', 1, 20, 'A');
+  const leave = page.subscribe(row => delivered.push(row));
+  try {
+    page.refresh();
+    pb.authStore.save('two', { id: 'B' });
+    pending.resolve();
+    await flush();
+    page.refresh(); // even an explicit refresh of A's handle under B is stale
+    await new Promise(resolve => setTimeout(resolve, REFRESH_COALESCE_MS + 50));
+  } finally {
+    leave();
+    delete pb.collection;
+  }
+  assert.deepEqual(calls, ['one']);
+  assert.deepEqual(delivered, []);
+  assert.equal(page.getValue(), null);
+
+  const fresh = sharedPoll('characters:public', {
+    restartFreshMs: 30000, fetch: async () => pb.authStore.record.id,
+  });
+  const watch = () => fresh.subscribe(value => delivered.push(value));
+  const first = watch();
+  pb.authStore.save('renewed', { id: 'B' });
+  await flush();
+  first();
+  assert.deepEqual(delivered, ['B']);
+  pb.authStore.save('back', { id: 'A' });
+  const second = watch();
+  assert.deepEqual(delivered, ['B']);
+  await flush();
+  second();
+  assert.deepEqual(delivered, ['B', 'A']);
+
+  // Returning to the same UID does not make a previous session's response valid.
+  const oldSession = Promise.withResolvers();
+  const stale = sharedPoll('test:roundtrip:A', { viewerId: 'A', fetch: () => oldSession.promise });
+  const seen = [];
+  const off = stale.subscribe(value => seen.push(value));
+  pb.authStore.save('two', { id: 'B' });
+  pb.authStore.save('again', { id: 'A' });
+  oldSession.resolve('old A');
+  await flush();
+  off();
+  assert.deepEqual(seen, []);
+  assert.equal(stale.getValue(), null);
+
+  // sendApi handles session-ending errors before the poll can discard them.
+  for (const status of [401, 403]) {
+    const reply = () => Response.json({ data: { account_deleted: status === 403 } }, { status });
+    const response = Promise.withResolvers();
+    globalThis.fetch = () => response.promise;
+    pb.authStore.save('one', { id: 'A' });
+    const poll = sharedPoll('test:session:' + status, {
+      viewerId: 'A', fetch: () => sendApi('/api/aerun/me'),
+    });
+    const errors = [];
+    const stop = poll.subscribe((_value, err) => errors.push(err));
+    stop();
+    pb.authStore.save('two', { id: 'B' });
+    response.resolve(reply());
+    await flush();
+    assert.deepEqual(errors, []);
+    assert.equal(pb.authStore.record?.id, 'B');
+    globalThis.fetch = async () => reply();
+    await assert.rejects(sendApi('/api/aerun/me'), { status });
+    assert.equal(pb.authStore.record, null);
+  }
+  delete pb.authStore.isValid;
 }
