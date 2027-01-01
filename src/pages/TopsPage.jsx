@@ -125,13 +125,11 @@ const TopsPage = () => {
   /** @param {RankingBlock} block */
   const mineLine = (block) => {
     if (!user || !block.mine) return null;
-    const { rank, value, to_next: toNext } = block.mine;
+    const { rank, value } = block.mine;
     if (!rank) return <p className="ui-muted tops-card__mine">{t('tops.mine_none')}</p>;
     return (
       <p className="ui-muted tops-card__mine">
-        {toNext
-          ? t('tops.mine_to_next', { rank, value, count: toNext })
-          : t('tops.mine', { rank, value })}
+        {t('tops.mine', { rank, value })}
       </p>
     );
   };
