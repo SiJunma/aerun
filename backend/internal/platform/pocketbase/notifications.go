@@ -1093,10 +1093,12 @@ func unreadTopicIDs(e *core.RequestEvent) ([]string, error) {
 
 // unreadTopicsPredicate builds the shared WHERE fragment and its parameters.
 //
-// An empty fragment means "the caller can read nothing", which callers treat as
-// zero rather than as an error: no readable categories is a real state for a
-// brand-new member with no categories granted, not a failure.
+// An empty fragment means no unread topics. Guests have no account read
+// state, and a member may have no readable categories.
 func unreadTopicsPredicate(e *core.RequestEvent) (string, dbx.Params, error) {
+	if e.Auth == nil {
+		return "", nil, nil
+	}
 	acc := AccessFrom(e)
 
 	cats, err := e.App.FindAllRecords(categoriesCollectionName, nil)
@@ -1117,21 +1119,19 @@ func unreadTopicsPredicate(e *core.RequestEvent) (string, dbx.Params, error) {
 	// Blacklist content filters: hidden categories/topics do not feed
 	// the unread counter or the new-replies list (shared predicate, so
 	// badge and feed agree). Toggle off = loadUserFilters is empty.
-	var hiddenTopicIDs []string
-	if e.Auth != nil {
-		filters := loadUserFilters(e.App, e.Auth.Id)
-		if len(filters.HiddenCategories) > 0 {
-			kept := readable[:0]
-			for _, id := range readable {
-				if !filters.HiddenCategories[id] {
-					kept = append(kept, id)
-				}
+	filters := loadUserFilters(e.App, e.Auth.Id)
+	if len(filters.HiddenCategories) > 0 {
+		kept := readable[:0]
+		for _, id := range readable {
+			if !filters.HiddenCategories[id] {
+				kept = append(kept, id)
 			}
-			readable = kept
 		}
-		for id := range filters.HiddenTopics {
-			hiddenTopicIDs = append(hiddenTopicIDs, id)
-		}
+		readable = kept
+	}
+	var hiddenTopicIDs []string
+	for id := range filters.HiddenTopics {
+		hiddenTopicIDs = append(hiddenTopicIDs, id)
 	}
 	if len(readable) == 0 {
 		return "", nil, nil

@@ -542,7 +542,10 @@ test('a failed read keeps the last good value and reports the error', async () =
   }
 });
 
-test('the loop stops when the last subscriber leaves', async () => {
+test('the loop stops when the last subscriber leaves', async (t) => {
+  // A real interval can fire before the first setImmediate under load.
+  // Advance only the polling clock, leaving async reads and delivery intact.
+  t.mock.timers.enable({ apis: ['setInterval'] });
   let calls = 0;
   const doc = fakeDocument('visible');
   const poll = createSharedPoll({
@@ -560,14 +563,14 @@ test('the loop stops when the last subscriber leaves', async () => {
       assert.equal(doc.listenerCount, 1, 'one visibility listener, not one per subscriber');
 
       stopA();
-      await new Promise((r) => setTimeout(r, 25));
-      // The interval is 5ms, so the only thing being asserted is that reads
-      // still happen at all while anyone is watching — not how many.
-      assert.ok(calls > 1, 'the loop still runs while anyone is watching');
+      t.mock.timers.tick(5);
+      await tick();
+      assert.equal(calls, 2, 'one interval read while the second subscriber remains');
 
       stopB();
       const settled = calls;
-      await new Promise((r) => setTimeout(r, 30));
+      t.mock.timers.tick(30);
+      await tick();
       assert.equal(calls, settled, 'the last subscriber leaving must stop the timer');
       assert.equal(doc.listenerCount, 0, 'and release the visibility listener');
     } finally {

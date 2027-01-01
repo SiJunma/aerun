@@ -39,8 +39,11 @@ try {
   const waiting = await readTopic(topic.pending);
   assert.equal(waiting.last_post_at, waiting.created_at);
   assert.equal(waiting.pending_approval, true);
-  // A queued opener has zero published posts. Preserve the existing topic fallback.
-  assert.equal(waiting.posts_count, 1);
+  // A queued opener is not published yet. Only missing counts use the legacy fallback.
+  assert.equal(forum.normalizeTopic(topic.pending.reply.topic).posts_count, 0);
+  assert.equal(waiting.posts_count, 0);
+  assert.equal(forum.normalizeTopic({ id: 'legacy' }).posts_count, 1);
+  assert.equal(forum.normalizeTopic({ id: 'legacy', posts_count: null }).posts_count, 1);
   for (const sample of [topic.deleted, topic.restricted]) assert.equal(await readTopic(sample), null);
   const { topicCategoryName } = await server.ssrLoadModule('/src/components/common/topicCategoryName.js');
   assert.equal(topicCategoryName({ en: 'Name', ru: 'Имя' }, 'ru'), 'Имя');
@@ -70,6 +73,8 @@ try {
   const category = sample => get('topics?category_id=c&pinned_first=1&page=1&limit=20',
     sample, () => forum.fetchSecuredTopics('c'));
   assert.deepEqual((await category(topics.guest)).topics, [row]);
+  const withPending = await category({ reply: { ...topics.guest.reply, items: [topic.pending.reply.topic] } });
+  assert.deepEqual(withPending.topics, [waiting]);
   assert.deepEqual((await category(topics.empty)).topics, []);
   assert.equal((await category(topics.restricted)).restricted, true);
   for (const [query, load, sample] of [
@@ -155,6 +160,7 @@ try {
   assert.deepEqual(created.topic, row);
   assert.deepEqual(created.post, published);
   const queued = await submit(create.pending);
+  assert.equal(queued.topic.posts_count, 0);
   assert.equal(form.pendingOpener(queued), true);
   assert.equal(form.createdTopicId(queued), 't');
   await assert.rejects(submit(create.refused, 403), { status: 403 });

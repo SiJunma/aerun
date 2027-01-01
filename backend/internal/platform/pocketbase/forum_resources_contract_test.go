@@ -158,9 +158,23 @@ func TestForumResourceTopics(t *testing.T) {
 		t.Fatal(err)
 	}
 	feed := f.read(c["unread"], "player", "topics?unread=1&page=1&limit=20")
-	if feed["items"].([]any)[0].(map[string]any)["unread"] != true {
+	item := feed["items"].([]any)[0].(map[string]any)
+	if item["unread"] != true || item["id"] != id {
 		t.Fatal(feed)
 	}
+
+	// The same visible topic is unread for the member. A guest has no read state.
+	for _, query := range []string{"topics?unread=1&page=1&limit=20", path + "&unread=1"} {
+		guest := f.read(c["empty"], "", query)
+		if guest["next_cursor"] != "" {
+			t.Fatal(query, guest)
+		}
+	}
+	page := c["empty"]
+	page.Reply = maps.Clone(page.Reply)
+	page.Reply["page"], page.Reply["per_page"] = float64(2), float64(7)
+	f.read(page, "", "topics?unread=1&page=2&limit=7")
+	f.read(c["restricted"], "spectator", path+"&unread=1")
 }
 
 func TestForumResourcePosts(t *testing.T) {

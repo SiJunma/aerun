@@ -24,7 +24,7 @@ export function normalizeTopic(t) {
     id: t.id,
     category_id: t.category_id,
     title: t.title,
-    posts_count: t.posts_count || 1,
+    posts_count: t.posts_count ?? 1,
     is_pinned: !!(t.pinned || t.is_pinned),
     is_locked: !!(t.locked || t.is_locked),
     show_edited_note: t.show_edited_note !== false,
