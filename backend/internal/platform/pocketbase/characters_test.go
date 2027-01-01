@@ -44,6 +44,54 @@ func seedRuntimeCharacter(t testing.TB, app *tests.TestApp, id, owner, name stri
 	return rec
 }
 
+func TestCharacterPatchDistinguishesClearedAndOmittedFields(t *testing.T) {
+	app := newAerunTestApp(t)
+	defer app.Cleanup()
+	tokens := seedIdentityFixtures(t, app)
+	seedRuntimeCharacter(t, app, "charplayer00001", fixPlayerID, "Mask")
+	ts := newTestServer(t, app)
+	defer ts.Close()
+
+	const path = "/api/aerun/characters/charplayer00001"
+	// Each PATCH builds on the previous one. Check both the response and
+	// the persisted values, including the field omitted from each edit.
+	for _, step := range []struct {
+		key, actor, body, name, statusLine, signature string
+	}{
+		{"set-status", "player", `{"status_line":" Busy "}`, "Mask", "Busy", ""},
+		{"set-signature", "player", `{"signature":" Signed "}`, "Mask", "Busy", "Signed"},
+		{"rename", "player", `{"name":"Renamed"}`, "Renamed", "Busy", "Signed"},
+		{"clear-status", "player", `{"status_line":""}`, "Renamed", "", "Signed"},
+		{"restore-status", "player", `{"status_line":"Back"}`, "Renamed", "Back", "Signed"},
+		{"clear-signature", "moderator", `{"signature":""}`, "Renamed", "Back", ""},
+	} {
+		code, reply := doJSON(t, ts.URL, "PATCH", path, tokens[step.actor], "mask-"+step.key, step.body)
+		if code != http.StatusOK {
+			t.Fatalf("%s: PATCH %d: %v", step.key, code, reply)
+		}
+		code, stored := doJSON(t, ts.URL, "GET", path, tokens["player"], "", "")
+		if code != http.StatusOK {
+			t.Fatalf("%s: GET %d: %v", step.key, code, stored)
+		}
+		for key, want := range map[string]string{"name": step.name, "status_line": step.statusLine, "signature": step.signature} {
+			if reply[key] != want || stored[key] != want {
+				t.Errorf("%s: %s in PATCH = %v, GET = %v, want %q", step.key, key, reply[key], stored[key], want)
+			}
+		}
+	}
+
+	logs := auditLogsFor(t, app, "character_updated")
+	if len(logs) != 1 {
+		t.Fatalf("expected one staff edit, got %d", len(logs))
+	}
+	details, _ := logs[0]["details"].(map[string]any)
+	changes, _ := details["changes"].(map[string]any)
+	signature, _ := changes["signature"].(map[string]any)
+	if len(changes) != 1 || signature["from"] != "Signed" || signature["to"] != "" {
+		t.Errorf("expected only the signature to be cleared, got %v", changes)
+	}
+}
+
 func TestCharacterReadsFollowProfileVisibility(t *testing.T) {
 	app := newAerunTestApp(t)
 	defer app.Cleanup()

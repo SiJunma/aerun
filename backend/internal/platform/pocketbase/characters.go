@@ -478,7 +478,13 @@ func updateCharacterHandler(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	var form characterForm
+	// The name is required and cannot be cleared. For optional text, only
+	// an explicit string replaces the stored value, including "" to clear.
+	var form struct {
+		Name       string  `json:"name"`
+		StatusLine *string `json:"status_line"`
+		Signature  *string `json:"signature"`
+	}
 	if err := json.Unmarshal(raw, &form); err != nil {
 		return validationError("malformed character payload")
 	}
@@ -518,16 +524,16 @@ func updateCharacterHandler(e *core.RequestEvent) error {
 			rec.Set("name", name)
 			newName = name
 		}
-		if form.StatusLine != "" {
-			statusLine := strings.TrimSpace(form.StatusLine)
+		if form.StatusLine != nil {
+			statusLine := strings.TrimSpace(*form.StatusLine)
 			if len(statusLine) > characterStatusMaxLen {
 				return 0, nil, validationError("status_line must not exceed 256 characters")
 			}
 			rec.Set("status_line", statusLine)
 			newStatusLine = statusLine
 		}
-		if form.Signature != "" {
-			signature := strings.TrimSpace(form.Signature)
+		if form.Signature != nil {
+			signature := strings.TrimSpace(*form.Signature)
 			if len(signature) > characterSignMaxLen {
 				return 0, nil, validationError("signature must not exceed 1024 characters")
 			}
@@ -546,10 +552,10 @@ func updateCharacterHandler(e *core.RequestEvent) error {
 			if form.Name != "" && newName != oldName {
 				changes["name"] = map[string]any{"from": oldName, "to": newName}
 			}
-			if form.StatusLine != "" && newStatusLine != oldStatusLine {
+			if form.StatusLine != nil && newStatusLine != oldStatusLine {
 				changes["status_line"] = map[string]any{"from": oldStatusLine, "to": newStatusLine}
 			}
-			if form.Signature != "" && newSignature != oldSignature {
+			if form.Signature != nil && newSignature != oldSignature {
 				changes["signature"] = map[string]any{"from": oldSignature, "to": newSignature}
 			}
 

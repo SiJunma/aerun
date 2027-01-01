@@ -98,15 +98,11 @@ export const refreshCharacters = (uid) => {
 };
 
 /** @param {string} uid @param {string} charId @param {(row: Mask | null) => void} callback */
-export const subscribeToCharacter = (uid, charId, callback) => {
-  let isSubscribed = true;
+export const subscribeToCharacter = (uid, charId, callback) =>
   subscribeToCharacters(uid, (chars) => {
-    if (!isSubscribed) return;
     const found = chars.find(c => c.id === charId || c._id === charId);
     callback(found || null);
   });
-  return () => { isSubscribed = false; };
-};
 
 /** @param {string} charId @returns {Promise<Mask>} */
 export const fetchCharacter = async (charId) => {
@@ -162,10 +158,18 @@ export const addCharacter = async (uid, characterData, { asStaff = false } = {})
 
 /** @param {string} uid @param {string} charId @param {Draft} characterData */
 export const updateCharacter = async (uid, charId, characterData) => {
+  // Unlike creation, PATCH must preserve omissions. An empty string clears
+  // optional text, so never fill in a missing field from the draft.
+  /** @type {Partial<MaskBody>} */
+  const body = {};
+  if (characterData?.name != null) body.name = characterData.name.trim();
+  if (characterData?.status_line != null) body.status_line = characterData.status_line.trim();
+  if (characterData?.signature != null) body.signature = characterData.signature.trim();
+
   /** @type {Promise<Mask>} */
   const request = sendApi(`/api/aerun/characters/${charId}`, {
     method: 'PATCH',
-    body: toCharacterPayload(characterData)
+    body
   });
   await request;
   refreshCharacters(uid);

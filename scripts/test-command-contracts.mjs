@@ -46,8 +46,30 @@ async function check(sample, method, path, invoke, expected = sample.reply) {
 }
 const voidResult = Symbol('void');
 
+async function checkMaskUnsubscribe(masks) {
+  const { sharedPoll } = await api('shared-poll');
+  const pending = Promise.withResolvers();
+  globalThis.fetch = () => pending.promise;
+  const released = [];
+  const active = [];
+  const stopFirst = masks.subscribeToCharacter('reader', 'mask', row => released.push(row));
+  const stopSecond = masks.subscribeToCharacter('reader', 'mask', row => active.push(row));
+  const poll = sharedPoll('characters:reader');
+  stopFirst();
+  stopFirst();
+  const mask = { id: 'mask', name: 'Updated' };
+  pending.resolve(Response.json({ items: [mask] }));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(released, []);
+  assert.deepEqual(active, [mask]);
+  stopSecond();
+  // Silencing a callback alone would still keep this resource running.
+  assert.equal(poll.getTransport(), 'idle');
+}
+
 try {
   const masks = await api('character');
+  await checkMaskUnsubscribe(masks);
   const c = samples('character');
   const draft = { ...c.create.body, name: ' Mask ', avatar_url: '/ignored' };
   for (const asStaff of [false, true]) {
@@ -56,6 +78,10 @@ try {
   }
   await check(c.clear, 'PATCH', 'characters/mask',
     () => masks.updateCharacter('player', 'mask', c.clear.body), voidResult);
+  for (const body of [{ name: 'Renamed' }, { status_line: '' }, { signature: '' }]) {
+    await check({ ...c.clear, body }, 'PATCH', 'characters/mask',
+      () => masks.updateCharacter('player', 'mask', { ...body, avatar_url: '/ignored' }), voidResult);
+  }
   await check(c.upload, 'PUT', 'characters/mask/avatar',
     () => masks.uploadCharacterAvatar('mask', file('mask.png')), '/mask');
   await check(c.remove, 'DELETE', 'characters/mask',

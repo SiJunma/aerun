@@ -128,6 +128,9 @@ func TestCommandCharacter(t *testing.T) {
 		id := row["id"].(string)
 		path := "characters/" + id
 		patch := c["clear"].send(t, ts.URL, player, "PATCH", path, "clear-"+id, 200)
+		if patch["status_line"] != c["clear"].Reply["status_line"] || patch["signature"] != c["clear"].Reply["signature"] {
+			t.Fatalf("PATCH did not clear the mask text: %v", patch)
+		}
 		avatar := c["upload"].image(t, ts.URL, player, "PUT", path+"/avatar")
 		status, read := doJSON(t, ts.URL, "GET", "/api/aerun/"+path, player, "", "")
 		if status != 200 || read["signature"] != patch["signature"] || read["status_line"] != patch["status_line"] || read["avatar_url"] == "" || read["avatar_url"] != avatar["avatar_url"] {

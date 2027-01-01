@@ -1,6 +1,6 @@
 {
   "create": {"body":{"name":"Mask","status_line":"status","signature":"text"},"reply":{"id":"mask","owner_id":"player","name":"Mask","status_line":"status","signature":"text","avatar_url":"","created":"","updated":""}},
-  "clear": {"body":{"name":"Mask","status_line":"","signature":""},"reply":{"id":"mask","owner_id":"player","name":"Mask","status_line":"status","signature":"text","avatar_url":"","created":"","updated":""}},
+  "clear": {"body":{"name":"Mask","status_line":"","signature":""},"reply":{"id":"mask","owner_id":"player","name":"Mask","status_line":"","signature":"","avatar_url":"","created":"","updated":""}},
   "upload": {"form":{"file":"mask.png"},"reply":{"avatar_url":"/mask","request_id":"r"}},
   "remove": {"reply":{"ok":true,"target_id":"mask"}}
 }
