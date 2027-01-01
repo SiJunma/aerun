@@ -30,6 +30,7 @@ const AwardCard = ({
   levelLabel = '',
   shortText = '',
   dateLabel = '',
+  progress = null,
   onClick = null,
   detailsLabel = '',
 }) => {
@@ -40,6 +41,17 @@ const AwardCard = ({
         <span className="profile-award__title">{title}</span>
         {shortText?.trim() && (
           <span className="ui-muted profile-award__desc">{shortText}</span>
+        )}
+        {progress && (
+          <span className="profile-award__progress">
+            <progress
+              className="achievements-progress"
+              value={Math.min(progress.current ?? 0, progress.target)}
+              max={progress.target}
+              aria-label={progress.label || ''}
+            />
+            {progress.label && <span className="ui-muted">{progress.label}</span>}
+          </span>
         )}
         {(dateLabel || levelLabel) && (
           <span className="profile-award__meta">

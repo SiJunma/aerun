@@ -71,3 +71,58 @@ export const adminRevokeAchievement = ({ userId, defId, level = 0 }) =>
     method: 'POST',
     ...withKey({ user_id: userId, def_id: defId, level: Number(level) || 0 }),
   });
+
+/** Sparse enabled toggle: {enabled} only, so a card toggle can never
+ *  overwrite another admin's concurrent edit (awards pattern). */
+export const toggleAchievementDef = ({ id, enabled }) =>
+  sendApi(`/api/aerun/admin/achievements/defs/${id}`, {
+    method: 'PATCH',
+    ...withKey({ enabled: Boolean(enabled) }),
+  });
+
+/** Delete cascades unlock rows (owner, 2026-12-31: like awards). */
+export const deleteAchievementDef = (id) =>
+  sendApi(`/api/aerun/admin/achievements/defs/${id}`, {
+    method: 'DELETE',
+    ...withKey({}),
+  });
+
+/** Admin holders: per-unlock rows with source, level stats, count.
+ *  Either gamification key may read; revoke stays grant-only. */
+export const fetchAchievementHolders = (id) =>
+  sendApi(`/api/aerun/admin/achievements/defs/${id}/holders`);
+
+/** Public holders for the profile modal. A secret achievement
+ *  answers secret:true with no items/count to non-holders. */
+export const fetchPublicAchievementHolders = (id) =>
+  sendApi(`/api/aerun/achievements/${id}/holders`);
+
+export const updateAchievementCategory = ({ id, ...form }) =>
+  sendApi(`/api/aerun/admin/achievements/categories/${id}`, {
+    method: 'PATCH',
+    ...withKey(form),
+  });
+
+/** Deleting a category unassigns its definitions, never deletes them. */
+export const deleteAchievementCategory = (id) =>
+  sendApi(`/api/aerun/admin/achievements/categories/${id}`, {
+    method: 'DELETE',
+    ...withKey({}),
+  });
+
+/** Convert an award into an achievement (owner, 2026-12-31): holders
+ *  transfer as unlocks, the award is deleted — no duplicate badge.
+ *  Needs both gamification keys server-side. */
+export const convertAwardToAchievement = (body) =>
+  sendApi('/api/aerun/admin/achievements/convert-from-award', {
+    method: 'POST',
+    ...withKey(body),
+  });
+
+/** Convert an achievement into an award: holders transfer as grants,
+ *  the achievement is deleted. */
+export const convertAchievementToAward = (defId) =>
+  sendApi('/api/aerun/admin/achievements/convert-to-award', {
+    method: 'POST',
+    ...withKey({ def_id: defId }),
+  });

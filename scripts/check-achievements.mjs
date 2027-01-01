@@ -79,45 +79,62 @@ for (const endpoint of [
   '/api/aerun/admin/achievements/defs',
   '/api/aerun/admin/achievements/defs/${id}',
   '/api/aerun/admin/achievements/categories',
+  '/api/aerun/admin/achievements/categories/${id}',
+  '/api/aerun/admin/achievements/defs/${id}/holders',
+  '/api/aerun/achievements/${id}/holders',
   '/api/aerun/admin/achievements/grant',
   '/api/aerun/admin/achievements/revoke',
 ]) {
   must(api.includes(endpoint), `achievements api must call ${endpoint}`);
 }
-must((api.match(/withKey\(/g) || []).length >= 6,
+must((api.match(/withKey\(/g) || []).length >= 10,
   'every achievements mutation must carry an idempotency key (withKey)');
 
 // --- Admin section: toggle home, conditions, modes, grant gating -----
 must(existsSync(join(root, 'src/components/admin/gamification/AchievementsSection.jsx')),
   'gamification/AchievementsSection.jsx must exist');
 const adminSection = read('src/components/admin/gamification/AchievementsSection.jsx');
+const achievementForm = read('src/components/admin/gamification/achievementForm.js');
 must(adminSection.includes("useSystemToggle('enableAchievements')"),
   'achievements toggle must live in the Achievements section header');
 const CONDITIONS = [
   'registered', 'posts', 'game_posts', 'topics', 'account_age_days',
   'streak_days', 'post_in_topic', 'post_in_category', 'reputation',
-  'currency_earned', 'first_purchase',
+  'currency_earned', 'first_purchase', 'registered_between', 'visited_between',
 ];
 for (const type of CONDITIONS) {
-  must(adminSection.includes(`'${type}'`),
+  must(achievementForm.includes(`'${type}'`),
     `admin section must offer the ${type} condition`);
   must(Boolean(translations.en.admin.achievements[`condition_${type}`])
     && Boolean(translations.ru.admin.achievements[`condition_${type}`]),
     `condition_${type} label must exist in EN and RU`);
 }
-must(adminSection.includes("TARGET_CONDITIONS = ['post_in_topic', 'post_in_category']"),
+must(achievementForm.includes("TARGET_CONDITIONS = ['post_in_topic', 'post_in_category']"),
   'target field must exist exactly for post_in_topic/post_in_category');
-must(adminSection.includes("mode: 'single'") || adminSection.includes("'single'"),
+must(achievementForm.includes("mode: 'single'"),
   'admin form must carry the single mode');
-must(adminSection.includes("form.mode === 'levels'") && adminSection.includes('level_add'),
+must(adminSection.includes("f.mode === 'levels'") && adminSection.includes('level_add'),
   'admin form must switch to dynamic level rows in levels mode');
 for (const field of [
   'payload_item_def_id', 'payload_award_def_id', 'payload_currency',
   'condition_type', 'condition_target', 'category_id', 'secret',
-  'enabled', 'sort_order', 'levels',
+  'enabled', 'sort_order', 'levels', 'short_text',
 ]) {
-  must(adminSection.includes(field), `def payload must carry ${field}`);
+  must(achievementForm.includes(field), `def payload must carry ${field}`);
 }
+// Admin parity with awards (owner, 2026-12-31): card toggle, holders,
+// delete, no mass grant, no dead color field, draft autosave.
+must(adminSection.includes('toggleAchievementDef'),
+  'admin list must toggle enabled sparsely from the card');
+must(adminSection.includes('fetchAchievementHolders')
+  && adminSection.includes('deleteAchievementDef'),
+  'admin list must carry holders and delete');
+must(adminSection.includes('TopicMultiSelect'),
+  'post_in_topic target must be picked by title search, not a raw id');
+must(!achievementForm.includes('color:'),
+  'dead color field must not be sent by the form');
+must(adminSection.includes('aerun.achievementDraft.'),
+  'admin form must autosave drafts like awards');
 must(adminSection.includes('canManage') && adminSection.includes('canGrant'),
   'admin section must split configuration (manage) from grant/revoke (grant)');
 must(!adminSection.includes('react-bootstrap') && !adminSection.includes('style={{'),
@@ -148,6 +165,13 @@ must(ownCard.includes('checkMyAchievements') && ownCard.includes('achievements.c
   'own profile card must carry the check-conditions button');
 must(ownCard.includes('progress_target') && ownCard.includes('current_level'),
   'own profile card must show progress to the next threshold and the level');
+// Owner inner tabs (2026-12-31): «Мои достижения» earned, «Каталог»
+// not-yet-earned goals with the check button; secret locked badges
+// never reach the client, so the catalog cannot leak them.
+must(ownCard.includes("id: 'mine'") && ownCard.includes("id: 'catalog'"),
+  'owner surface must carry mine/catalog inner tabs');
+must(ownCard.includes('achievements.my_title') && ownCard.includes('achievements.catalog_title'),
+  'owner inner tabs must be labelled mine/catalog');
 const publicCard = read('src/components/profile/preview/ProfileAchievementBadgesCard.jsx');
 must(publicCard.includes('fetchUserAchievements'),
   'public showcase must read the earned-badges endpoint');

@@ -596,9 +596,8 @@ func withNotificationSenders(app core.App, records []*core.Record, items []map[s
 // the stored payload carries only the definition id (and level), so
 // rows written before this existed gain their picture too, and an
 // edited definition image is the one the card shows. Award look is
-// per level (awardLookForLevel); achievement levels override the icon
-// only — already in the payload — so their items gain the definition's
-// image_url. A deleted definition leaves the payload untouched and
+// per level (awardLookForLevel, achievementLookForLevel). A deleted
+// definition leaves the payload untouched and
 // the card falls back to its generic icon.
 func withNotificationBadgeImages(app core.App, records []*core.Record, items []map[string]any) []map[string]any {
 	caches := map[string]map[string]*core.Record{
@@ -656,7 +655,11 @@ func withNotificationBadgeImages(app core.App, records []*core.Record, items []m
 				}
 				defID, _ := item["def_id"].(string)
 				if def := load(achievementDefsCollection, defID); def != nil {
-					if imageURL := def.GetString("image_url"); imageURL != "" {
+					level := 0
+					if raw, ok := item["level"].(float64); ok && raw > 0 {
+						level = int(raw)
+					}
+					if imageURL, _ := achievementLookForLevel(def, level); imageURL != "" {
 						item["image_url"] = imageURL
 					}
 				}
