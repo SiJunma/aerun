@@ -1,0 +1,10 @@
+{
+  "uploadMyAvatar": {"form":{"file":"avatar.png"},"reply":{"avatar_url":"/image","request_id":"r"}},
+  "deleteMyAvatar": {"reply":{"avatar_url":"","request_id":"r"}},
+  "uploadMyHero": {"form":{"file":"hero.png"},"reply":{"hero_url":"/image","request_id":"r"}},
+  "deleteMyHero": {"reply":{"hero_url":"","request_id":"r"}},
+  "uploadUserAvatar": {"form":{"file":"avatar.png"},"reply":{"id":"player","avatar_url":"/image","request_id":"r"}},
+  "deleteUserAvatar": {"reply":{"id":"player","avatar_url":"","request_id":"r"}},
+  "uploadUserHero": {"form":{"file":"hero.png"},"reply":{"id":"player","hero_url":"/image","request_id":"r"}},
+  "deleteUserHero": {"reply":{"id":"player","hero_url":"","request_id":"r"}}
+}

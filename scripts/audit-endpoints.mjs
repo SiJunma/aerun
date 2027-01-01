@@ -92,3 +92,6 @@ console.log(`frontend call shapes: ${calls.size}`);
 console.log(`backend routes registered: ${routes.size}`);
 console.log(`\nFRONTEND CALLS WITH NO MATCHING BACKEND ROUTE (${missing.length}):`);
 for (const m of missing) console.log(`  ${m.key}\n      ${m.where}`);
+
+// Exercise the write adapters through sendApi in addition to scanning routes.
+await import('./test-command-contracts.mjs');

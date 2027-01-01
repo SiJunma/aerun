@@ -1596,3 +1596,157 @@ TS2561: Object literal may only specify known properties, but 'targte_id' does n
 **Выпуск.** Сначала обновить все экземпляры backend, затем frontend. Старый сервер отвечает 201 и теряет назначение даже при корректном запросе. Миграция не требуется. У ранее созданных карточек невозможно отличить потерянное назначение от намеренно пустого списка по самой записи. Если известны нужные дизайнеры, администратор может назначить их обычным редактированием.
 
 **Границы проверки.** Удалённый CI, интерфейс в браузере, боевую базу и развёртывание не проверяли. Обычный редактор передаёт гостевой URL в camelCase. Потеря поля подтверждена для snake_case в экспортированном сериализаторе.
+
+## Фаза 4. Завершение · маски, рассылки, бэкапы, ресурсы и аватары · 31.12.2026
+
+**Дополнительная польза есть.** Все десять подмен полей, которые пропускал исходный набор, отклонены отдельным `npm run typecheck`. Ещё четыре проверки отклонили отсутствие файла. Реальную потерю очистки у масок выявил HTTP-тест. Компилятор не различает сохранённое и проигнорированное пустое значение. Правок поведения в этой поставке нет.
+
+Исходное дерево чистое, `main` и локальный `origin/main` на `a0966f6b0bb19bfdcab26b6944addde6f8d233f2`. Срез снят в начале работы. Windows, PowerShell, Node 24.14.0, npm 10.2.4, TypeScript 7.1.2, Go 1.27.5 windows/amd64. Зеркала из Git bundle с тем же node_modules, без реальных данных и ключей. Изменения перенесены после сверки HEAD и чистоты рабочего дерева. База бюджета типов — HEAD. Удалённый fetch не выполнялся.
+
+### Реальные находки и границы
+
+1. **PATCH маски не очищает статус и подпись.** В `useProfileCharacters.js` редактор допускает пустые строки. `toCharacterPayload` передаёт оба ключа, в том числе после trim. На исходном сервере создал маску со значениями `status` и `text`, отправил PATCH с прежним именем и двумя пустыми строками. PATCH 200 и GET 200 вернули прежние строки. Временное требование очистки в `TestCommandCharacter` на исходнике дало exit 1. В `characters.go` в updateCharacterHandler условия `form.StatusLine != ""` и `form.Signature != ""` не отличают пропуск от очистки. Постоянные тесты требуют точное тело клиента и совпадение PATCH с GET, не закрепляют потерю очистки как норму. Исправление требует отдельного решения о семантике отсутствующих полей.
+2. **Подписка на одну маску остаётся активной.** Вне пути записи, на исходнике. `subscribeToCharacter` отбрасывает функцию отписки `subscribeToCharacters`, а возвращённая функция только устанавливает `isSubscribed = false`. Временная проверка через Vite с подменой fetch после отписки показала у ресурса списка `idle`, у одной маски `polling`. Функция пользователя повторно не вызывается, но подписчик остаётся в Set. Внутренних потребителей одиночной функции в src не нашёл. У масок intervalMs равен нулю, периодический трафик из этого не следует.
+
+**Наблюдения, не включённые в счёт дефектов.** После создания и обновления новой маски поля `created` и `updated` пришли как пустые строки. Для импортированных масок даты заполняет импортёр. Обязательность непустых дат не установлена. В `BackupCloudTab.jsx` пустой OAuth client_id превращается в undefined. Прямой PATCH с пустым client_id вернул 200 и прежнее значение. Комментарий к buildPayload указывает на намеренное сохранение, validateCloudDestination требует непустой ID. Наличие текстового поля без пояснения может сбивать с толку. У label и prefix, почтовых from_address и reply_to пустые строки проходят. У multipart sendApi фактически добавляет Idempotency-Key и не задаёт Content-Type вручную. Уточнён комментарий в character.js.
+
+### Границы пакетов и проверки HTTP
+
+До разметки проверены обработчики, сценарии Go и реальные JS-команды с подменой только fetch. Профильные клиентские проверки исходника включали test:mass-mailing, test:mask-avatar-isolation, test:profile-quick-edit, test:blacklist и test:endpoints. Общая тестовая часть вынесена отдельно от конкретных проверок. В бэкапах отдельно рассмотрены перенос уведомлений, локальные команды и облачные назначения. Функции уведомлений дословно перенесены в `backup-toast.js` и реэкспортированы, их код не входит в покрытие. На 503 временный тест подтвердил одно предупреждение и отклонённый Promise. Уведомления отключаются, 400 не совпадает с блокировкой.
+
+| Проверка в backend/internal/platform/pocketbase | Что прошли на тестовом HTTP-сервере |
+| --- | --- |
+| TestCommandCharacter | POST владельца и сотрудника 201, owner_id и id, поля маски, PATCH 200, PUT file 200, avatar_url при чтении, DELETE 200 с ok и target_id |
+| TestCommandMailing | 403 игроку, preview 200 с counts, roles и items, hard_exclusions допускает null. POST 201, PATCH 200, launch, pause, resume, cancel и список 200. При чтении queued с ожидающими письмами переходит в sending. Проверены counters, subject/html/text, queued, очистка адресов с GET |
+| TestCommandBackups, локальные | 403 игроку, root 200. Создание, run-now, настройки, чтение каталога, summary, загрузка архива без overwrite и с ним, retention_pruned, удаление, очистка статуса, постановка восстановления в очередь. Настоящее восстановление не запускалось |
+| TestCommandBackups, облако | 200 для установки и сброса шифрования, CRUD назначения, test, upload-latest, OAuth start и exchange. В ответе проверены маски вместо исходных секретов. Локальные fake S3 и тестовая точка выдачи OAuth-токена |
+| TestCommandAssets | 200, пустой и заполненный список, file + name при создании, только file при замене. Сохраняются id и url, размер согласован со статистикой, DELETE возвращает deleted |
+| TestCommandAvatars | PUT и DELETE 200 для me и users/{id}, avatar и hero. Проверены id только у staff, avatar_url или hero_url, сохранённая запись и очистка при удалении |
+
+У JSON есть отдельные модели тела и результата. Совпадающие формы переиспользуются. Пустой объект действий не допускает ключей, DELETE не допускает body. В `file-form.js` типизированы обязательные кортежи file и допустимые дополнительные части. В адаптер возвращается настоящий FormData с доступной для TypeScript поверхностью чтения без открытых append/set. Для маски сохранён вызов без третьего аргумента, для остальных загрузок — с именем. Новые типы и тесты входят через include и реестр types, все шесть исполняемых файлов совпадают в files и checked.
+
+Примеры в testdata/contracts — синтетические срезы. В Go проверяются типы полей и элементы списков, значимые значения и недоступные сценарии. Существующие проверки прав оставлены. Node дополнительно сравнивает метод, путь, фактическое тело, порядок и содержимое частей, наличие и уникальность ключей, результат адаптера. Подключён через test:endpoints. Этот же набор прошёл с исходным JS за 0,638 с и с итоговым за 0,618 с. Не проверяется каждый возможный ответ сервера. В частности, отдельные примеры не покрывают все опциональные ветви каталога и варианты внешних провайдеров. Сетевой JSON не получил runtime-валидатора.
+
+### Отрицательные пробы
+
+На зеркале по одной с восстановлением файла после каждой. Все строки ниже — отдельный `npm run typecheck`, exit 2. Пути относительно src/api. В столбце старого набора — exit и секунды для полного `npm test` на a0966f6b с одной подменой. Первые два групповых прогона старой версии с пятью лишними полями и с пятью опечатками также дали 0. Новые диагностические мутации в рабочее дерево не переносились.
+
+| Подмена | Диагностика tsc в адаптере | Старый npm test, exit / с |
+| --- | --- | --- |
+| + avatar_url | character.js(126,3): TS2353: Object literal may only specify known properties, and 'avatar_url' does not exist in type 'MaskBody'. | 0 / 137,235 |
+| avatar_url → avatar_ur | character.js(198,15): TS2551: Property 'avatar_ur' does not exist on type 'Uploaded'. Did you mean 'avatar_url'? | 0 / 134,881 |
+| file без Blob | character.js(188,9): TS2322: Type '["file"]' is not assignable to type 'Avatar'. | не запускался |
+| + recipients | mailing.js(15,46): TS2353: Object literal may only specify known properties, and 'recipients' does not exist in type 'PreviewBody'. | 0 / 115,228 |
+| per_page → per_pag | mailing.js(15,62): TS2561: Object literal may only specify known properties, but 'per_pag' does not exist in type 'PreviewBody'. Did you mean to write 'per_page'? | 0 / 114,973 |
+| + owner_id | backups.js(92,46): TS2353: Object literal may only specify known properties, and 'owner_id' does not exist in type 'Restore'. | 0 / 115,143 |
+| confirm_foreign → confirm_foreig | backups.js(92,86): TS2561: Object literal may only specify known properties, but 'confirm_foreig' does not exist in type 'Restore'. Did you mean to write 'confirm_foreign'? | 0 / 115,099 |
+| file без File и имени | backups.js(226,28): TS2345: Argument of type '["file"]' is not assignable to parameter of type 'ArchivePart'. | не запускался |
+| append owner_id | assets.js(29,80): TS2339: Property 'append' does not exist on type 'Pick&lt;FormData, "entries" &#124; "get">'. | 0 / 115,862 |
+| asset → asse | assets.js(35,15): TS2551: Property 'asse' does not exist on type 'Saved'. Did you mean 'asset'? | 0 / 116,013 |
+| file без File и имени | assets.js(29,26): TS2345: Argument of type '["file"]' is not assignable to parameter of type 'FilePart'. | не запускался |
+| append avatar_url | avatars.js(50,57): TS2339: Property 'append' does not exist on type 'Pick&lt;FormData, "entries" &#124; "get">'. | 0 / 114,255 |
+| hero_url → hero_ur | avatars.js(123,15): TS2551: Property 'hero_ur' does not exist on type 'Hero'. Did you mean 'hero_url'? | 0 / 114,165 |
+| file без Blob и имени | avatars.js(50,25): TS2345: Argument of type '["file"]' is not assignable to parameter of type 'Picture'. | не запускался |
+
+При опечатках avatar_ur, asse и hero_ur также сработал TS2344 в scripts/contracts/{character,assets,avatars}.contract.ts на строках 16, 15 и 20 соответственно. Отдельная сверка расхождения HTTP и типов на зеркале — подмена size_bytes числом в кавычках в обоих примерах assets.json. Получены TS2344 на строках 8 и 9 (exit 2) и отказ TestCommandAssets, assets_contract_test.go:27, «forum-assets.asset.size_bytes: want string, got float64» (exit 1). После возврата фикстуры typecheck и тесты зелёные.
+
+Дополнительные одиночные проверки конструктора и пустых тел также дали exit 2. Для них старый набор отдельно не запускался. Ниже первые строки диагностик в порядке проб — имя файла у маски, recipients в действии кампании, тело DELETE бэкапа, overwrite=false, name у замены ресурса, отсутствие name у создания, name у аватара и тело DELETE аватара.
+
+~~~text
+src/api/character.js(188,9): error TS2322: Type '["file", Blob, string]' is not assignable to type 'Avatar'.
+src/api/mailing.js(37,116): error TS2322: Type 'never[]' is not assignable to type 'never'.
+src/api/backups.js(57,114): error TS2322: Type '{}' is not assignable to type 'never'.
+src/api/backups.js(226,55): error TS2345: Argument of type '["overwrite", "false"] | undefined' is not assignable to parameter of type 'Consent | undefined'.
+src/api/assets.js(42,59): error TS2554: Expected 1 arguments, but got 2.
+src/api/assets.js(29,16): error TS2554: Expected 2 arguments, but got 1.
+src/api/avatars.js(50,51): error TS2554: Expected 1 arguments, but got 2.
+src/api/avatars.js(71,103): error TS2322: Type '{}' is not assignable to type 'never'.
+~~~
+
+### Приёмка и время
+
+Секунды процесса, кеши не очищались. В каждой серии прогоны последовательны, на этой же машине параллельно шли проверки на отдельных копиях и Go. Время отражает нагрузку машины. Серии до и после выполнены в одном каталоге проекта с неизменными зависимостями. Начальный прямой npm run typecheck прошёл за 0,822 с, итоговый за 0,709 с. Оба вывели только заголовок npm и команду tsc --noEmit --pretty false -p tsconfig.json, без диагностик, exit 0.
+
+| Команда | До | После | Медиана до → после | Максимум до → после |
+| --- | --- | --- | --- | --- |
+| npm test | 172,729 / 130,333 / 112,070 / 113,129 / 114,006 | 125,337 / 118,022 / 115,496 / 114,798 / 115,006 | 114,006 → 115,496 | 172,729 → 125,337 |
+| npm run typecheck -- --extendedDiagnostics | 0,804 / 0,913 / 1,270 / 1,183 / 1,195 | 0,828 / 0,874 / 0,830 / 0,839 / 0,870 | 1,183 → 0,839 | 1,270 → 0,874 |
+| npm run test:type-budget | 2,259 / 1,474 / 1,499 / 1,432 / 1,316 | 1,354 / 1,327 / 1,416 / 1,568 / 1,330 | 1,474 → 1,354 | 2,259 → 1,568 |
+
+**Изменение медианы npm test 1,490 с (1,31%). При лимите 15% порог 131,107 с. Бюджет соблюдён.** Все пять запусков каждой команды с обеих сторон завершились с кодом 0.
+Граф tsc 655 → 675 файлов, 175946 → 176753 строк. Память в K, медиана 140331 → 138101, максимум 140359 → 138147. Внутреннее Total time по медиане 0,246 → 0,223 с.
+
+Медиана extendedDiagnostics изменилась на −0,344 с (−29,07%), test:type-budget на −0,120 с (−8,13%). Это сравнение под нагрузкой, ускорение не было целью. Сверка --showConfig и --listFilesOnly подтвердила состав графа. Из 20 добавленных файлов 15 относятся к контрактам, типовым проверкам и JSON. Пять остальных — mailing.js, backups.js, assets.js, file-form.js и backup-toast.js. Модули character.js и avatars.js уже входили в граф транзитивно. В npm test остался один запуск typecheck.
+
+| Проверка | До | После |
+| --- | --- | --- |
+| npm run build | 10,263 с | 14,884 с |
+| Профильный go test, пакет pocketbase | 32,392 с | 30,863 с, вместе с вызовом 32,407 с |
+| go test ./... -count=1 -timeout 50m в backend | pocketbase 181,026 с | 196,275 с всего, pocketbase 187,457 с |
+| gofmt -l backend/ | отдельно не измерялся | 0,471 с, вывод пуст |
+
+Все указанные команды прошли. Фильтр Go `^Test(Character|StaffCreate|Mail|MassMail|Backup|Cloud|ForumAsset|Avatar|Hero|Upload|Delete.*Avatar)`, одинаковый для обоих замеров. При добавлении Command результат также зелёный, 34,480 с для пакета и 48,539 с для процесса. GOMAXPROCS=6, доступный GOCACHE в Temp. Для полного исходного Go-прогона сохранено только время пакета. До и после ESLint дал 9 предупреждений, 0 ошибок. У сборки остаются Unexpected @media и крупные чанки. Статический аудит маршрутов в обоих наборах печатает 312 форм вызова, 289 зарегистрированных маршрутов и 61 несовпадение. Их причины здесь не проверялись.
+
+Промежуточные слепки также прошли npm test и сборку. Пары секунд соответственно — маски 136,001 / 11,908, рассылка 126,891 / 11,583, бэкапы 128,057 / 10,989, ресурсы 130,036 / 11,164. Для пятой группы использована итоговая серия. Обычная сборка в Temp не могла прочитать родительский каталог при обработке vite.config.js через esbuild (exit 1). Для промежуточных копий использован `npm run build -- --configLoader native`. До и после в самом проекте запущен обычный npm run build. На промежуточных копиях тест транспорта подключался рядом с проверкой blacklist. В результате он подключён к аудиту endpoint, без изменений в blacklist, package.json и workflows.
+
+### Покрытие, циклы и diff
+
+| По test:type-budget | До | После | Прирост проверяемой части |
+| --- | --- | --- | --- |
+| src, файлы | 32/373 | 38/375 | +6 |
+| src, строки | 4651/97059 | 5458/97181 | +807 |
+| Без словаря | 32/372, 4651/88477 | 38/374, 5458/88599 | +6, +807 |
+| Проекции / варианты | 32 / 82 | 37 / 119 | +5 / +37 |
+| Исключения | 7 | 7 | 0 |
+
+Серверный ориентир реестра 339 маршрутов, полностью проверенных пар метод/путь по счётчику 0. Одна запись реестра объединяет варианты группы. Вспомогательные mjs остались 0/2, 0/90 строк.
+
+**Циклы.** У общего конструктора два исправления типов. Вначале TS2322 на file-form.js(15,9), перегрузки FormData.append не принимали объединённый rest-параметр. Затем TS2556 на (18,26) для spread объединения дополнительных частей. У ресурсов один цикл TS2344 в assets.contract.ts(15,10) и (16,10), изначально потерял возможность null на сетевой границе. У масок, рассылок, бэкапов и аватаров после подключения готового конструктора не потребовалось других исправлений типов. Две правки регистрации — размещение типов в массиве types и явная проверка нестандартного имени у uploadMyHero для связи с Node. В HTTP-тестах один пересмотр ожидания очистки маски после воспроизведения, два уточнения про пересчёт статуса после запуска и возобновления, одно исправление локального транспорта OAuth, к которому поначалу применялось правило адресации fake S3. Подсказок владельца по типам не было.
+
+`git diff --stat` до добавления этой секции — 8 отслеживаемых файлов, +232/−98. Ниже полный вывод для кода и тестов с 23 новыми файлами, полученный на сверенном зеркале с отдельным временным индексом. Обе проверки `git diff --check` прошли. В индексе проекта изменений нет.
+
+~~~text
+ .../platform/pocketbase/assets_contract_test.go    |  41 ++++++
+ .../platform/pocketbase/avatars_contract_test.go   |  42 ++++++
+ .../platform/pocketbase/backups_contract_test.go   | 101 +++++++++++++++
+ .../platform/pocketbase/command_contract_test.go   | 141 +++++++++++++++++++++
+ .../platform/pocketbase/mailing_contract_test.go   |  70 ++++++++++
+ .../pocketbase/testdata/contracts/assets.json      |   5 +
+ .../pocketbase/testdata/contracts/avatars.json     |  10 ++
+ .../pocketbase/testdata/contracts/backups.json     |  18 +++
+ .../pocketbase/testdata/contracts/character.json   |   6 +
+ .../pocketbase/testdata/contracts/mailing.json     |   8 ++
+ scripts/audit-endpoints.mjs                        |   5 +-
+ scripts/contracts/assets.contract.ts               |  18 +++
+ scripts/contracts/avatars.contract.ts              |  23 ++++
+ scripts/contracts/backups.contract.ts              |  30 +++++
+ scripts/contracts/character.contract.ts            |  20 +++
+ scripts/contracts/mailing.contract.ts              |  26 ++++
+ scripts/test-command-contracts.mjs                 | 136 ++++++++++++++++++++
+ scripts/type-coverage.json                         |  90 ++++++++++++-
+ src/api/assets.js                                  |  23 +++-
+ src/api/avatars.js                                 |  40 ++++--
+ src/api/backup-toast.js                            |  40 ++++++
+ src/api/backups.js                                 |  96 ++++++--------
+ src/api/character.js                               |  34 ++++-
+ src/api/file-form.js                               |  43 +++++++
+ src/api/mailing.js                                 |  34 +++--
+ src/contracts/assets.ts                            |   9 ++
+ src/contracts/avatars.ts                           |   9 ++
+ src/contracts/backups.ts                           |  72 +++++++++++
+ src/contracts/character.ts                         |   9 ++
+ src/contracts/mailing.ts                           |  41 ++++++
+ tsconfig.json                                      |   8 +-
+ 31 files changed, 1150 insertions(+), 98 deletions(-)
+~~~
+
+### Итог фазы 4
+
+С начала фазы число проверяемых исполняемых модулей выросло с 21 до 38 (+17), проекций с 7 до 37, вариантов с 28 до 119. Семь исходных исключений не расширены. Подтверждённые находки фазы по участкам приведены ниже.
+
+- Настройки. Риск стирания llms.txt после ошибки загрузки, повторная отправка нетронутых значений и сброс соседнего списка топов при частичном PATCH. Исправлены отдельно.
+- Экономика. Товары item и award без ссылки на определение и перезапись чужого изменения переключателем награды. Отдельно обнаружены совпадение времён при премодерации и потеря порядка при пакетном одобрении. Исправлены отдельно.
+- Покупки и команды записи. Потеря назначения дизайнера при создании и потеря placeholder_guest_url в snake_case рядом с назначениями. Исправлены отдельно.
+- Завершающая группа. Не работает очистка статуса и подписи маски. Отдельная находка в соседнем чтении — незавершённая подписка на одну маску. Обе оставлены владельцу.
+
+**Границы проверки.** Локальный отчёт origin/ci-report № 318 успешен для 07a896be, это другой SHA. CI не измерен. Трёх сопоставимых запусков frontend job для текущей работы нет. Для перехода к следующей фазе остаётся сверить их по §6.1. Время ревью владельцем и независимого исправления вслепую неизвестно. Не проводились браузерные сценарии, отправка реальной почты, обращения к внешним облакам, развёртывание или работа с боевой БД. Затраты агента с ожиданием прогонов — около 25 мин (18:26–18:51 по Торонто). Коммита и push нет.

@@ -1,3 +1,6 @@
+// @ts-check
+import { maskForm } from './file-form.js';
+/** @import { Mask, MaskBody, Draft, Avatar, Uploaded, Remove, Removed } from '../contracts/character' */
 import { sendApi } from './pocketbase';
 import { sharedPoll } from './shared-poll';
 
@@ -18,12 +21,14 @@ import { sharedPoll } from './shared-poll';
 // only ever needs one endpoint. Own characters are included in that same call —
 // no auth branch in the client, which is where the previous "am I looking at
 // myself?" check used to diverge from what the server would actually return.
+/** @param {string} uid @returns {Promise<Mask[]>} */
 export const fetchCharacters = async (uid) => {
   if (!uid) return [];
   const res = await sendApi(`/api/aerun/users/${uid}/characters`);
   return res?.items || [];
 };
 
+/** @param {string} uid @param {(rows: (Mask & {_id?: string})[]) => void} callback */
 export const subscribeToCharacters = (uid, callback) => {
   if (!uid) {
     callback([]);
@@ -54,7 +59,7 @@ export const subscribeToCharacters = (uid, callback) => {
     // the same page view and — without this — costs a second identical
     // GET /users/{uid}/characters each time.
     restartFreshMs: 30_000,
-    onError: (err) => console.warn('[subscribeToCharacters err]', err),
+    onError: /** @param {unknown} err */ (err) => console.warn('[subscribeToCharacters err]', err),
   });
 
   // A 404 means the owner is pending or banned. That is an expected answer,
@@ -62,7 +67,7 @@ export const subscribeToCharacters = (uid, callback) => {
   // banner, which is what the legacy page did too. shared-poll delivers the
   // error WITH the last good value rather than replacing it, so the mapping
   // below keeps rendering masks through one slow response.
-  return poll.subscribe((chars, err) => {
+  return poll.subscribe(/** @param {(Mask & {_id?: string})[]} chars @param {{status?: number, code?: string} | null} err */ (chars, err) => {
     if (!err) {
       callback(chars || []);
     } else if (err?.status === 404 || err?.code === 'not-found') {
@@ -77,6 +82,7 @@ export const subscribeToCharacters = (uid, callback) => {
 // remount. Called after the member's own mask writes below: the server state
 // already moved, but every subscriber renders the last read value, so without
 // this the editor shows stale masks until the page is left and reopened.
+/** @param {string} uid */
 export const refreshCharacters = (uid) => {
   if (!uid) return;
   try {
@@ -91,6 +97,7 @@ export const refreshCharacters = (uid) => {
   }
 };
 
+/** @param {string} uid @param {string} charId @param {(row: Mask | null) => void} callback */
 export const subscribeToCharacter = (uid, charId, callback) => {
   let isSubscribed = true;
   subscribeToCharacters(uid, (chars) => {
@@ -101,6 +108,7 @@ export const subscribeToCharacter = (uid, charId, callback) => {
   return () => { isSubscribed = false; };
 };
 
+/** @param {string} charId @returns {Promise<Mask>} */
 export const fetchCharacter = async (charId) => {
   const res = await sendApi(`/api/aerun/characters/${charId}`);
   return res;
@@ -111,6 +119,7 @@ export const fetchCharacter = async (charId) => {
 // it from the client is exactly the data-URL path the FileField migration
 // removed. An avatar changes through uploadCharacterAvatar, never through a
 // text field.
+/** @param {Draft} characterData @returns {MaskBody} */
 const toCharacterPayload = (characterData) => ({
   name: (characterData?.name || '').trim(),
   status_line: (characterData?.status_line || '').trim(),
@@ -133,10 +142,12 @@ const toCharacterPayload = (characterData) => ({
 // mask is for, and the server decides whether the caller may write there. The
 // self-service route keeps deriving the owner from the auth token, so a client
 // cannot turn it into a write into somebody else's rows.
+/** @param {string} uid @param {Draft} characterData */
 export const addCharacter = async (uid, characterData, { asStaff = false } = {}) => {
   const path = asStaff
     ? `/api/aerun/users/${uid}/characters`
     : '/api/aerun/me/characters';
+  /** @type {Mask} */
   const res = await sendApi(path, {
     method: 'POST',
     body: toCharacterPayload(characterData)
@@ -149,25 +160,34 @@ export const addCharacter = async (uid, characterData, { asStaff = false } = {})
   return res?.id;
 };
 
+/** @param {string} uid @param {string} charId @param {Draft} characterData */
 export const updateCharacter = async (uid, charId, characterData) => {
-  await sendApi(`/api/aerun/characters/${charId}`, {
+  /** @type {Promise<Mask>} */
+  const request = sendApi(`/api/aerun/characters/${charId}`, {
     method: 'PATCH',
     body: toCharacterPayload(characterData)
   });
+  await request;
   refreshCharacters(uid);
 };
 
+/** @param {string} uid @param {string} charId */
 export const deleteCharacter = async (uid, charId) => {
-  await sendApi(`/api/aerun/characters/${charId}`, { method: 'DELETE' });
+  /** @type {Promise<Removed>} */
+  const request = sendApi(`/api/aerun/characters/${charId}`, /** @satisfies {Remove} */ ({ method: 'DELETE' }));
+  await request;
   refreshCharacters(uid);
 };
 
 // uploadCharacterAvatar sends the multipart body. sendApi attaches the auth
-// token but skips the JSON content type and the Idempotency-Key for FormData —
+// token and Idempotency-Key but skips the JSON content type for FormData —
 // the upload command is a replace, so a retry converges (ADR-4).
+/** @param {string} charId @param {Blob} file */
 export const uploadCharacterAvatar = async (charId, file, uid = '') => {
-  const form = new FormData();
-  form.append('file', file);
+  /** @type {Avatar} */
+  const part = ['file', file];
+  const form = maskForm(part);
+  /** @type {Uploaded} */
   const res = await sendApi(`/api/aerun/characters/${charId}/avatar`, {
     method: 'PUT',
     body: form

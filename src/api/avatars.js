@@ -1,3 +1,6 @@
+// @ts-check
+/** @import * as A from '../contracts/avatars' */
+import { fileForm } from './file-form.js';
 import { pb, pbUrl, sendApi } from './pocketbase.js';
 
 /**
@@ -19,6 +22,7 @@ import { pb, pbUrl, sendApi } from './pocketbase.js';
  * through for the other two shapes is what keeps the migration invisible — no
  * render site has to know which kind of avatar it is showing.
  */
+/** @param {unknown} value */
 export function resolveAvatarUrl(value) {
   if (!value || typeof value !== 'string') return '';
   const trimmed = value.trim();
@@ -41,10 +45,11 @@ export function resolveAvatarUrl(value) {
  * A Blob is accepted directly (the uploader resizes to a Blob); a File is a
  * Blob, so both work.
  */
+/** @param {Blob} blob */
 export async function uploadMyAvatar(blob, filename = 'avatar.png') {
-  const form = new FormData();
-  form.append('file', blob, filename);
+  const form = fileForm(['file', blob, filename]);
 
+  /** @type {A.Avatar} */
   const res = await sendApi('/api/aerun/me/avatar', {
     method: 'PUT',
     body: form
@@ -62,7 +67,8 @@ export async function uploadMyAvatar(blob, filename = 'avatar.png') {
  * avatar_url, exactly as it does for the upload.
  */
 export async function deleteMyAvatar() {
-  const res = await sendApi('/api/aerun/me/avatar', { method: 'DELETE' });
+  /** @type {A.Avatar} */
+  const res = await sendApi('/api/aerun/me/avatar', /** @satisfies {A.Delete} */ ({ method: 'DELETE' }));
   return res?.avatar_url ?? '';
 }
 
@@ -71,8 +77,10 @@ export async function deleteMyAvatar() {
  * `edit_others_avatars`. Same contract as deleteMyAvatar, against the
  * per-user route (DELETE /api/aerun/users/:id/avatar, run.go).
  */
+/** @param {string} userId */
 export async function deleteUserAvatar(userId) {
-  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, { method: 'DELETE' });
+  /** @type {A.StaffAvatar} */
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, /** @satisfies {A.Delete} */ ({ method: 'DELETE' }));
   return res?.avatar_url ?? '';
 }
 
@@ -82,10 +90,11 @@ export async function deleteUserAvatar(userId) {
  * per-user route (PUT /api/aerun/users/:id/avatar, run.go). Wired to the
  * uploader on foreign profiles (see ProfilePage).
  */
+/** @param {string} userId @param {Blob} blob */
 export async function uploadUserAvatar(userId, blob, filename = 'avatar.png') {
-  const form = new FormData();
-  form.append('file', blob, filename);
+  const form = fileForm(['file', blob, filename]);
 
+  /** @type {A.StaffAvatar} */
   const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/avatar`, {
     method: 'PUT',
     body: form
@@ -100,10 +109,11 @@ export async function uploadUserAvatar(userId, blob, filename = 'avatar.png') {
  * new host-agnostic hero_url. Same multipart contract as uploadMyAvatar, with
  * the same 2 MB ceiling.
  */
+/** @param {Blob} blob */
 export async function uploadMyHero(blob, filename = 'hero.png') {
-  const form = new FormData();
-  form.append('file', blob, filename);
+  const form = fileForm(['file', blob, filename]);
 
+  /** @type {A.Hero} */
   const res = await sendApi('/api/aerun/me/hero', {
     method: 'PUT',
     body: form
@@ -118,7 +128,8 @@ export async function uploadMyHero(blob, filename = 'hero.png') {
  * deleteMyAvatar: DELETE answers 200 with `{ hero_url: "" }`, idempotently.
  */
 export async function deleteMyHero() {
-  const res = await sendApi('/api/aerun/me/hero', { method: 'DELETE' });
+  /** @type {A.Hero} */
+  const res = await sendApi('/api/aerun/me/hero', /** @satisfies {A.Delete} */ ({ method: 'DELETE' }));
   return res?.hero_url ?? '';
 }
 
@@ -127,8 +138,10 @@ export async function deleteMyHero() {
  * `edit_others_avatars`. Same contract as deleteMyHero, against the per-user
  * route.
  */
+/** @param {string} userId */
 export async function deleteUserHero(userId) {
-  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/hero`, { method: 'DELETE' });
+  /** @type {A.StaffHero} */
+  const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/hero`, /** @satisfies {A.Delete} */ ({ method: 'DELETE' }));
   return res?.hero_url ?? '';
 }
 
@@ -137,10 +150,11 @@ export async function deleteUserHero(userId) {
  * `edit_others_avatars`. Same contract as uploadMyHero, against the per-user
  * route.
  */
+/** @param {string} userId @param {Blob} blob */
 export async function uploadUserHero(userId, blob, filename = 'hero.png') {
-  const form = new FormData();
-  form.append('file', blob, filename);
+  const form = fileForm(['file', blob, filename]);
 
+  /** @type {A.StaffHero} */
   const res = await sendApi(`/api/aerun/users/${encodeURIComponent(userId)}/hero`, {
     method: 'PUT',
     body: form
@@ -157,6 +171,7 @@ export async function uploadUserHero(userId, blob, filename = 'hero.png') {
  * up without a stale copy being cached anywhere. Used for the caller's own
  * profile, where the full record is at hand.
  */
+/** @param {A.ProfilePicture | null | undefined} record @param {'avatar' | 'hero'} [field] */
 export function recordAvatarUrl(record, field = 'avatar') {
   if (!record) return '';
   const filename = record[field];
@@ -171,6 +186,7 @@ export function recordAvatarUrl(record, field = 'avatar') {
  * written by the upload). One helper, so the header never re-derives which
  * shape it is holding.
  */
+/** @param {A.ProfilePicture | null | undefined} record */
 export function recordHeroUrl(record) {
   if (!record) return '';
   const filename = record.hero;

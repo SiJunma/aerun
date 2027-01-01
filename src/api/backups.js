@@ -1,3 +1,8 @@
+// @ts-check
+/** @import * as B from '../contracts/backups' */
+import { archiveForm } from './file-form.js';
+import { showWriteLockToastIfNeeded } from './backup-toast.js';
+export { registerBackupToast, isBackupInProgressError, showWriteLockToastIfNeeded } from './backup-toast.js';
 import { sendApi, pbUrl } from './pocketbase';
 
 // Admin backups API (PLAN_Admin_Backups.md phases 1-3).
@@ -10,49 +15,9 @@ import { sendApi, pbUrl } from './pocketbase';
 // shows the same "backup in progress, retry in a moment" wording
 // instead of a raw server error (plan §3.4).
 
-const WRITE_LOCK_TOAST = {
-  en: 'A backup is being created right now. Please wait a moment and try again.',
-  ru: 'Сейчас создаётся бэкап. Подождите немного и повторите действие.',
-};
-
-let toastShower = null;
-
-// registerBackupToast lets the app wire the real toast implementation
-// in without creating a circular import (ToastProvider is mounted in
-// main.jsx above every API consumer). Called once from AdminPage / the
-// backups tab on mount; until then the refusal still rejects normally
-// and the caller surfaces it.
-export const registerBackupToast = (showToast) => {
-  toastShower = typeof showToast === 'function' ? showToast : null;
-};
-
-const currentLang = () => {
-  try {
-    return localStorage.getItem('aerun-lang') || 'en';
-  } catch {
-    return 'en';
-  }
-};
-
-// isBackupInProgressError recognises the write-lock refusal on the
-// ApiError shape sendApi produces (data.kind / data flags).
-export const isBackupInProgressError = (err) =>
-  !!err && (err.data?.backup_in_progress === true || err.status === 503);
-
-// showWriteLockToastIfNeeded shows the plan's write-lock toast for a
-// refusal and reports whether it matched, so callers can skip their
-// own error surface for that case. Returns true when the error was a
-// write-lock refusal.
-export const showWriteLockToastIfNeeded = (err) => {
-  if (!isBackupInProgressError(err)) return false;
-  if (toastShower) {
-    toastShower(WRITE_LOCK_TOAST[currentLang()] || WRITE_LOCK_TOAST.en, 'warning');
-  }
-  return true;
-};
-
 // fetchBackups reads the whole section state in one round trip:
 // { backups, summary, settings }.
+/** @returns {Promise<B.List>} */
 export const fetchBackups = async () => {
   try {
     return await sendApi('/api/aerun/admin/backups');
@@ -64,9 +29,10 @@ export const fetchBackups = async () => {
 
 // createBackup starts one manual backup and resolves with the new
 // catalog row plus the refreshed lists.
+/** @returns {Promise<B.Created>} */
 export const createBackup = async () => {
   try {
-    return await sendApi('/api/aerun/admin/backups', { method: 'POST', body: {} });
+    return await sendApi('/api/aerun/admin/backups', { method: 'POST', body: /** @satisfies {B.Empty} */ ({}) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
@@ -74,9 +40,10 @@ export const createBackup = async () => {
 };
 
 // runBackupNow is the retry/manual trigger (POST /admin/backups/run-now).
+/** @returns {Promise<B.Run>} */
 export const runBackupNow = async () => {
   try {
-    return await sendApi('/api/aerun/admin/backups/run-now', { method: 'POST', body: {} });
+    return await sendApi('/api/aerun/admin/backups/run-now', { method: 'POST', body: /** @satisfies {B.Empty} */ ({}) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
@@ -84,9 +51,10 @@ export const runBackupNow = async () => {
 };
 
 // deleteBackup removes one catalog file.
+/** @param {string} name @returns {Promise<B.Removed>} */
 export const deleteBackup = async (name) => {
   try {
-    return await sendApi(`/api/aerun/admin/backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    return await sendApi(`/api/aerun/admin/backups/${encodeURIComponent(name)}`, /** @satisfies {B.Delete} */ ({ method: 'DELETE' }));
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
@@ -94,11 +62,12 @@ export const deleteBackup = async (name) => {
 };
 
 // updateBackupSettings saves retention + the auto-backup schedule.
+/** @param {B.Schedule} settings @returns {Promise<B.Catalog>} */
 export const updateBackupSettings = async (settings) => {
   try {
     return await sendApi('/api/aerun/admin/backups/settings', {
       method: 'PATCH',
-      body: settings,
+      body: /** @satisfies {B.Schedule} */ (settings),
     });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
@@ -115,11 +84,12 @@ export const updateBackupSettings = async (settings) => {
 // 409 with restore_needs_foreign_confirm until the caller re-asks
 // with confirmForeign. The actual swap is performed by the external
 // helper while the service is stopped.
+/** @param {string} name @returns {Promise<B.Queued>} */
 export const requestRestore = async (name, { confirmNoManifest = false, confirmForeign = false } = {}) => {
   try {
     return await sendApi(`/api/aerun/admin/backups/${encodeURIComponent(name)}/restore`, {
       method: 'POST',
-      body: { confirm_no_manifest: confirmNoManifest, confirm_foreign: confirmForeign },
+      body: /** @satisfies {B.Restore} */ ({ confirm_no_manifest: confirmNoManifest, confirm_foreign: confirmForeign }),
     });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
@@ -128,11 +98,12 @@ export const requestRestore = async (name, { confirmNoManifest = false, confirmF
 };
 
 // clearRestoreStatus dismisses a finished outcome banner.
+/** @returns {Promise<B.Cleared>} */
 export const clearRestoreStatus = async () => {
   try {
     return await sendApi('/api/aerun/admin/backups/restore-status/clear', {
       method: 'POST',
-      body: {},
+      body: /** @satisfies {B.Empty} */ ({}),
     });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
@@ -143,6 +114,7 @@ export const clearRestoreStatus = async () => {
 // ── Offsite cloud destinations (phase 6) ──────────────────────────────
 // Root-only on the server; payloads carry masked secrets only.
 
+/** @returns {Promise<B.CloudList>} */
 export const fetchCloudDestinations = async () => {
   try {
     return await sendApi('/api/aerun/admin/backups/cloud');
@@ -152,54 +124,60 @@ export const fetchCloudDestinations = async () => {
   }
 };
 
+/** @param {B.CloudCreate} payload @returns {Promise<B.Saved>} */
 export const createCloudDestination = async (payload) => {
   try {
-    return await sendApi('/api/aerun/admin/backups/cloud', { method: 'POST', body: payload });
+    return await sendApi('/api/aerun/admin/backups/cloud', { method: 'POST', body: /** @satisfies {B.CloudCreate} */ (payload) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
   }
 };
 
+/** @param {string} id @param {B.CloudPatch} payload @returns {Promise<B.Saved>} */
 export const updateCloudDestination = async (id, payload) => {
   try {
-    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload });
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}`, { method: 'PATCH', body: /** @satisfies {B.CloudPatch} */ (payload) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
   }
 };
 
+/** @param {string} id @returns {Promise<B.Dropped>} */
 export const deleteCloudDestination = async (id) => {
   try {
-    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}`, /** @satisfies {B.Delete} */ ({ method: 'DELETE' }));
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
   }
 };
 
+/** @param {string} id @returns {Promise<B.Tested>} */
 export const testCloudDestination = async (id) => {
   try {
-    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/test`, { method: 'POST', body: /** @satisfies {B.Empty} */ ({}) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
   }
 };
 
+/** @param {string} id @returns {Promise<B.Sent>} */
 export const uploadLatestToCloud = async (id) => {
   try {
-    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/upload-latest`, { method: 'POST', body: {} });
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/upload-latest`, { method: 'POST', body: /** @satisfies {B.Empty} */ ({}) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
   }
 };
 
+/** @param {string} id @returns {Promise<B.Started>} */
 export const startCloudOAuth = async (id) => {
   try {
-    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/oauth/start`, { method: 'POST', body: {} });
+    return await sendApi(`/api/aerun/admin/backups/cloud/${encodeURIComponent(id)}/oauth/start`, { method: 'POST', body: /** @satisfies {B.Empty} */ ({}) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
@@ -209,11 +187,12 @@ export const startCloudOAuth = async (id) => {
 // exchangeCloudOAuth completes the provider OAuth flow: the frontend
 // callback page (/auth/backup-cloud-oauth) forwards the provider's
 // code+state here with the root session attached by sendApi.
+/** @param {B.Exchange} fields @returns {Promise<B.Connected>} */
 export const exchangeCloudOAuth = async ({ provider, code, state }) => {
   try {
     return await sendApi('/api/aerun/admin/backups/cloud/oauth/exchange', {
       method: 'POST',
-      body: { provider, code, state },
+      body: /** @satisfies {B.Exchange} */ ({ provider, code, state }),
     });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
@@ -221,9 +200,10 @@ export const exchangeCloudOAuth = async ({ provider, code, state }) => {
   }
 };
 
+/** @param {B.EncryptionBody} payload @returns {Promise<B.Encryption>} */
 export const updateCloudEncryption = async (payload) => {
   try {
-    return await sendApi('/api/aerun/admin/backups/cloud/encryption', { method: 'PATCH', body: payload });
+    return await sendApi('/api/aerun/admin/backups/cloud/encryption', { method: 'PATCH', body: /** @satisfies {B.EncryptionBody} */ (payload) });
   } catch (err) {
     showWriteLockToastIfNeeded(err);
     throw err;
@@ -233,6 +213,7 @@ export const updateCloudEncryption = async (payload) => {
 // downloadBackupUrl is the direct stream URL for a catalog file. The
 // caller opens it in a new tab / via an anchor download; the server
 // streams the canonical name.
+/** @param {string} name */
 export const downloadBackupUrl = (name) =>
   `${pbUrl}/api/aerun/admin/backups/${encodeURIComponent(name)}/download`;
 
@@ -240,10 +221,9 @@ export const downloadBackupUrl = (name) =>
 // XHR-free progress callback (fetch has no upload progress; the caller
 // shows an indeterminate state -- the archive is small and the server
 // stages it before verifying).
+/** @param {File} file @returns {Promise<B.Uploaded>} */
 export const uploadBackup = async (file, { overwrite = false } = {}) => {
-  const form = new FormData();
-  form.append('file', file, file.name);
-  if (overwrite) form.append('overwrite', 'true');
+  const form = archiveForm(['file', file, file.name], overwrite ? ['overwrite', 'true'] : undefined);
   try {
     return await sendApi('/api/aerun/admin/backups/upload', {
       method: 'POST',

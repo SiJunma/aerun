@@ -1,0 +1,5 @@
+{
+  "upload": {"form":{"file":"image.png","name":"image.png"},"reply":{"asset":{"id":"a","name":"image.png","url":"/image","size_bytes":5,"created_at":"","updated_at":""},"request_id":"r"}},
+  "replace": {"form":{"file":"new.png"},"reply":{"asset":{"id":"a","name":"image.png","url":"/image","size_bytes":5,"created_at":"","updated_at":""},"request_id":"r"}},
+  "remove": {"reply":{"deleted":true,"request_id":"r"}}
+}

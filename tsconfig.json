@@ -53,7 +53,13 @@
     "src/api/shop-purchase.js",
     "src/pages/shopPurchase.js",
     "src/api/design-write.js",
-    "src/api/blacklist-add.js"
+    "src/api/blacklist-add.js",
+    "src/api/file-form.js",
+    "src/api/character.js",
+    "src/api/mailing.js",
+    "src/api/backups.js",
+    "src/api/assets.js",
+    "src/api/avatars.js"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }
