@@ -1,3 +1,5 @@
+// @ts-check
+/** @import { Poll, Subscriber, Hook, Transport, Unsubscribe } from "../contracts/shared-poll" */
 /**
  * ONE polling loop per shared resource, shared by every subscriber.
  *
@@ -109,6 +111,8 @@ export { REALTIME_GRACE_MS };
  *
  * `onDead` is called at most once per established stream, so a reconnect storm
  * cannot turn into a storm of interval restarts.
+ * @param {Hook} hook
+ * @param {{ name: string, onDelivered: () => void, onConnected: () => void, onDead: () => void }} handlers
  */
 const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
   let closed = false;
@@ -144,12 +148,14 @@ const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
 /**
  * Builds a shared, visibility-aware, single-flight polling resource.
  *
+ * @template T
  * @param {object} options
- * @param {() => Promise<any>} options.fetch the one read this resource makes
+ * @param {() => Promise<T>} options.fetch the one read this resource makes
  * @param {number} [options.intervalMs] poll period; 0 disables the timer
- * @param {any} [options.initialValue] value delivered if the read never lands
- * @param {(err: any) => void} [options.onError] diagnostics hook
- * @param {(reload: () => void) => (() => void)} [options.realtime] realtime hook
+ * @param {NoInfer<T> | null} [options.initialValue] value delivered if the read never lands
+ * @param {((err: unknown) => void) | null} [options.onError] diagnostics hook
+ * @param {Hook | null} [options.realtime] realtime hook
+ * @param {boolean} [options.skipInitialRead] the page owns its first read
  * @param {string} [options.name] label for diagnostics
  * @param {number} [options.skipConnectReplayMs] opt-in freshness window for the
  *   connect-replay: when > 0, onConnected skips its catch-up refresh if the
@@ -164,6 +170,7 @@ const bindRealtimeHook = (hook, { onDelivered, onConnected, onDead }) => {
  *   when > 0, a stop→start cycle (subscriber count 0→1) whose last successful
  *   read is younger than this delivers the cached value and skips the read.
  *   0 = always re-read, the previous behaviour.
+ * @returns {Poll<T>}
  */
 export const createSharedPoll = ({
   fetch,
@@ -179,19 +186,24 @@ export const createSharedPoll = ({
   // ask for revalidation on events, fallback ticks, return or reconnect.
   skipInitialRead = false,
 }) => {
+  /** @type {Set<Subscriber<T>>} */
   const subscribers = new Set();
 
+  /** @type {T | null} */
   let value = initialValue;
   let loaded = false;
+  /** @type {unknown} */
   let error = null;
   // Timestamp of the last successful read. Used only for the opt-in connect-
   // replay freshness check below; it does not gate the interval, the
   // visibility catch-up, or explicit refresh() calls.
   let lastReadOkAt = 0;
 
+  /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null;
   let inFlight = false;
   let queued = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let coalesceTimer = null;
   let running = false;
   // `transport` is the observable answer to "is this resource actually live, or
@@ -199,9 +211,13 @@ export const createSharedPoll = ({
   // rather than 'realtime' on purpose: a resource that has not started yet has
   // proved nothing, and defaulting to the optimistic value is how a broken
   // stream gets reported as working.
+  /** @type {Transport} */
   let transport = 'idle';
+  /** @type {{ unsubscribe: Unsubscribe } | null} */
   let realtimeBinding = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let graceTimer = null;
+  /** @type {Set<(state: Transport) => void>} */
   const transportListeners = new Set();
 
   const deliver = () => {
@@ -276,6 +292,7 @@ export const createSharedPoll = ({
   // exists to avoid is a stream that looks configured and delivers nothing, so
   // "realtime is enabled" and "realtime is carrying" must never be the same
   // sentence in the code — or in the UI.
+  /** @param {Transport} next */
   const setTransport = (next) => {
     if (transport === next) return;
     transport = next;
@@ -409,6 +426,7 @@ export const createSharedPoll = ({
     setTransport('idle');
   };
 
+  /** @param {Subscriber<T>} cb */
   const subscribe = (cb) => {
     const wasIdle = subscribers.size === 0;
     subscribers.add(cb);
@@ -485,15 +503,30 @@ export const createSharedPoll = ({
 // for the same thing by construction, so there is nothing to negotiate; and a
 // later caller must not be able to silently swap the interval under a running
 // resource that other components are already rendering from.
+/** @type {Map<string, Poll<unknown>>} */
 const byName = new Map();
 
-export const sharedPoll = (name, options) => {
+// A name must always identify the same value type. The heterogeneous cache
+// cannot check this invariant across independent calls.
+/**
+ * @template T
+ * @overload
+ * @param {string} name
+ * @param {Parameters<typeof createSharedPoll<T>>[0]} options
+ * @returns {Poll<T>}
+ */
+/**
+ * @param {string} name
+ * @param {Parameters<typeof createSharedPoll<unknown>>[0]} options
+ * @returns {Poll<unknown>}
+ */
+export function sharedPoll(name, options) {
   const existing = byName.get(name);
   if (existing) return existing;
   const created = createSharedPoll({ ...options, name });
   byName.set(name, created);
   return created;
-};
+}
 
 // Exposed for tests and for the rare case that must prove a resource is idle.
 // Not used by app code.

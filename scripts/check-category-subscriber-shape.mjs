@@ -104,3 +104,69 @@ assert.ok(
 );
 
 console.log('category subscriber shape OK — callbacks receive arrays, not promises');
+// Exercise the actual normalizers, cache and command builders in the same VM.
+for (const key of ['CREATE_TOPIC', 'POST_REPLY', 'USE_MASKS', 'USE_DICE']) assert.equal(PERMISSIONS[key], key.toLowerCase());
+const samples = name => JSON.parse(fs.readFileSync(new URL(
+  '../backend/internal/platform/pocketbase/testdata/contracts/' + name + '.json', import.meta.url)));
+const plain = value => JSON.parse(JSON.stringify(value));
+const calls = [];
+const restores = new Set();
+const flush = () => new Promise(resolve => setImmediate(resolve));
+let variant = 'guest';
+sandbox.subscribeToRefetch = fn => { restores.add(fn); return () => restores.delete(fn); };
+sandbox.sendApi = async (url, { method = 'GET', body } = {}) => {
+  calls.push([method, url, plain(body ?? null)]);
+  const name = url.slice('/api/aerun/'.length).replace('/', '-').replace('forum-stats', 'forum-totals');
+  if (method === 'POST') return samples(name === 'categories' ? 'category-create' : 'group-create').root.reply;
+  if (method === 'PATCH') return { id: 'g' };
+  if (name === 'admin-categories' && variant === 'guest') throw samples(name).guest.reply;
+  return (samples(name)[variant] ?? samples(name).guest).reply;
+};
+store.clear();
+const api = vm.runInContext('({ subscribeToCategories, subscribeToForumIndex, createForumStateReader, addCategory, addCategoryGroup, updateCategoryGroup })', ctx);
+const state = [];
+const stopPublic = api.subscribeToCategories(rows => state.push(rows));
+const stopGroups = ctx.__subscribeCategoryGroups(rows => state.push(rows));
+const stopIndex = api.subscribeToForumIndex(data => state.push(data));
+await flush();
+assert.deepEqual(calls.map(c => c[1]), ['/api/aerun/categories', '/api/aerun/category-groups', '/api/aerun/forum-index']);
+const [category] = state[0];
+assert.deepEqual(plain(category.title), { en: 'Guest', ru: 'Гости' });
+assert.equal(category.description.ru, 'Текст');
+assert.equal(category.show_special_settings, true);
+assert.equal(category.posts_count, 0);
+assert.ok(!('last_post_topic_id' in category));
+assert.equal(state[1][0].title.ru, 'Раздел');
+assert.ok(!('unread' in state[2].categories[0]));
+assert.equal(state[2].categories[0].last_post_author_ref.display_name, 'Visitor');
+variant = 'member';
+await Promise.all([...restores].map(fn => fn()));
+assert.equal(calls.length, 4); // groups cached, public read is one-shot
+assert.equal(state.at(-1).categories[0].unread, true);
+stopIndex(); stopGroups(); stopPublic();
+assert.equal(restores.size, 0);
+sandbox.console = { error() {} };
+const admin = [];
+const stopAdmin = ctx.__subscribeAllCategories(rows => admin.push(...rows));
+await flush();
+assert.equal(admin.length, 0);
+variant = 'root';
+await Promise.all([...restores].map(fn => fn()));
+assert.deepEqual(plain(admin[0].permissions.view_forum), ['guest', 'player']);
+assert.equal(admin[0].permissions.use_masks, undefined);
+assert.deepEqual(plain(admin[0].permissions.use_dice), []);
+assert.equal(await api.addCategory(admin[0]), 'c');
+assert.equal(await api.addCategoryGroup(state[1][0]), 'g');
+assert.deepEqual(calls.slice(-2).map(c => c.slice(0, 3)), [
+  ['POST', '/api/aerun/categories', samples('category-create').root.body],
+  ['POST', '/api/aerun/category-groups', samples('group-create').root.body],
+]);
+stopAdmin();
+for (const [order, expected] of [[0, 0], [-3, -3], [3.7, 3], ['12x', 12], ['', null], [null, null]]) {
+  await api.updateCategoryGroup('g', { order });
+  assert.deepEqual(calls.at(-1).slice(0, 3), ['PATCH', '/api/aerun/category-groups/g', { sort_order: expected }]);
+}
+const updates = [];
+await api.createForumStateReader(part => updates.push(part))();
+await flush();
+assert.deepEqual(plain(updates.find(part => part.stats).stats), samples('forum-totals').guest.reply.stats);

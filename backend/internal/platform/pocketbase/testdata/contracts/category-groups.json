@@ -1,0 +1,4 @@
+{
+  "empty": {"reply":{"items":[],"available":true}},
+  "guest": {"reply":{"items":[{"id":"g","title":{"en":"Group","ru":"Раздел"},"sort_order":2}],"available":true}}
+}

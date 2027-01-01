@@ -758,3 +758,69 @@ test('a cached restart rebinds the live transport without polling alongside it',
   assert.equal(calls, 1);
   stop();
 });
+
+test('before settlement there is no delivery, a first failure carries its cause, then recovery loads rows', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cause = new Error('offline');
+  const seen = [];
+  let calls = 0;
+  const resource = createSharedPoll({
+    fetch: async () => {
+      if (++calls === 1) throw cause;
+      return [];
+    },
+  });
+  const stop = resource.subscribe((value, error) => seen.push([value, error]));
+  assert.equal(resource.isLoading(), true);
+  assert.equal(resource.getValue(), null);
+  assert.deepEqual(seen, []);
+  await tick();
+  assert.deepEqual(seen, [[null, cause]]);
+  assert.equal(resource.isLoading(), true); // No successful read yet.
+  resource.refresh();
+  t.mock.timers.tick(REFRESH_COALESCE_MS);
+  await tick();
+  assert.deepEqual(seen, [[null, cause], [[], null]]);
+  assert.equal(resource.isLoading(), false);
+  stop();
+});
+
+test('mask subscribers isolate UIDs and clear cached rows only for missing owners', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const code = readFileSync(new URL('../src/api/character.js', import.meta.url), 'utf8')
+    .replace(/^import[^;]+;$/gm, '').replace(/^export /gm, '');
+  const calls = [];
+  let failure;
+  const { subscribeToCharacters, refreshCharacters } = runInNewContext(
+    code + '\n({ subscribeToCharacters, refreshCharacters })', {
+      sharedPoll, console: { warn() {} },
+      sendApi: async path => {
+        calls.push(path);
+        if (failure) throw failure;
+        return { items: [path.split('/')[4]] };
+      },
+    });
+  const seen = [];
+  const subscribe = uid => subscribeToCharacters(uid, rows => seen.push([...rows]));
+  const first = subscribe('a');
+  const second = subscribe('a');
+  await tick();
+  first();
+  second();
+  const leave = subscribe('b');
+  await tick();
+  assert.deepEqual(calls, ['/api/aerun/users/a/characters', '/api/aerun/users/b/characters']);
+  assert.deepEqual(seen, [['a'], ['a'], ['b']]);
+  for (const err of [{ status: 404 }, { code: 'not-found' }, { status: 500 }, 'offline', new Error('timeout')]) {
+    failure = err;
+    refreshCharacters('b');
+    t.mock.timers.tick(REFRESH_COALESCE_MS);
+    await tick();
+  }
+  assert.equal(calls.length, 7);
+  assert.deepEqual(seen.slice(3), [[], [], ['b'], ['b'], ['b']]);
+  leave();
+  __resetSharedPolls();
+});

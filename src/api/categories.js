@@ -1,3 +1,6 @@
+// @ts-check
+/** @import * as C from "../contracts/categories" */
+/** @import { Subscription } from "../contracts/shared-poll" */
 import { sendApi } from './pocketbase.js';
 import { subscribeToRefetch } from './connection.js';
 import { PERMISSIONS } from '../constants/permissions.js';
@@ -25,6 +28,7 @@ const CAT_GROUPS_TTL_MS = 60 * 60 * 1000; // 1 час
 // contract now serves {en, ru} objects (the admin board edits two languages per
 // label), so the map passes through as-is and only a plain string — a legacy
 // row, or an older backend — is duplicated into both languages.
+/** @param {C.LabelInput} title @returns {C.Label} */
 const toTitleMap = (title) => (typeof title === 'object' && title !== null
   ? { en: title.en || '', ru: title.ru || '' }
   : { en: title || '', ru: title || '' });
@@ -34,17 +38,20 @@ const toTitleMap = (title) => (typeof title === 'object' && title !== null
 // a mutation: the mutation helpers already clear the cache key, but a page that
 // only fetched on mount would keep rendering the pre-mutation list until the
 // next full reload.
+/** @returns {Promise<C.Group[]>} */
 export const fetchSecuredCategoryGroups = async ({ useCache = true } = {}) => {
   if (useCache) {
     try {
       const raw = localStorage.getItem(CAT_GROUPS_CACHE_KEY);
       if (raw) {
+        /** @type {{ data: C.Group[], ts: number }} */
         const { data, ts } = JSON.parse(raw);
         if (Date.now() - ts < CAT_GROUPS_TTL_MS) return data;
       }
     } catch { /* Cache corrupted */ }
   }
 
+  /** @type {C.GroupsResponse} */
   const res = await sendApi('/api/aerun/category-groups');
   const data = (res?.items || []).map(g => ({
     id: g.id,
@@ -55,6 +62,7 @@ export const fetchSecuredCategoryGroups = async ({ useCache = true } = {}) => {
   return data;
 };
 
+/** @type {Subscription<C.Group[]>} */
 export const subscribeToCategoryGroups = (callback) => {
   let isSubscribed = true;
 
@@ -75,7 +83,9 @@ export const subscribeToCategoryGroups = (callback) => {
   };
 };
 
+/** @param {C.GroupForm} groupData */
 export const addCategoryGroup = async (groupData) => {
+  /** @type {{ id: string }} */
   const res = await sendApi('/api/aerun/category-groups', {
     method: 'POST',
     body: { title: pickLabel(groupData?.title), sort_order: normalizeOrder(groupData?.order) }
@@ -84,7 +94,9 @@ export const addCategoryGroup = async (groupData) => {
   return res?.id;
 };
 
+/** @param {string} id @param {C.GroupForm} groupData */
 export const updateCategoryGroup = async (id, groupData) => {
+  /** @type {Partial<C.GroupBody>} */
   const body = {};
   // Only send what the caller actually supplied: the PATCH handler treats an
   // absent field as "leave alone", and a blanket send would blank a title the
@@ -96,6 +108,7 @@ export const updateCategoryGroup = async (id, groupData) => {
   localStorage.removeItem(CAT_GROUPS_CACHE_KEY);
 };
 
+/** @param {string} id */
 export const deleteCategoryGroup = async (id) => {
   await sendApi(`/api/aerun/category-groups/${id}`, { method: 'DELETE' });
   localStorage.removeItem(CAT_GROUPS_CACHE_KEY);
@@ -110,6 +123,7 @@ export const deleteCategoryGroup = async (id) => {
 // edit to the EN field was accepted by the form, dropped on the way to the
 // server, and served back as the RU text in both columns: the toast said
 // "saved" while English reverted to Russian.
+/** @param {C.LabelInput} label @returns {C.Label} */
 const pickLabel = (label) => {
   if (typeof label === 'string') {
     const value = label.trim();
@@ -123,8 +137,9 @@ const pickLabel = (label) => {
 
 // normalizeOrder maps the UI's `order` onto the API's `sort_order`. null means
 // "let the server append", which is what an unset field should mean.
+/** @param {C.Order} order */
 const normalizeOrder = (order) => {
-  const value = Number.parseInt(order, 10);
+  const value = Number.parseInt(String(order), 10);
   return Number.isFinite(value) ? value : null;
 };
 
@@ -151,6 +166,7 @@ const normalizeOrder = (order) => {
 // override configured", so rendering it as a role would put a non-role in the
 // role picker and invite an admin to delete it by hand. An absent list (an older
 // backend) stays an empty array, which is ADR-1's root-only.
+/** @param {string[] | undefined} allowedRoles */
 const toViewOverride = (allowedRoles) => {
   if (!Array.isArray(allowedRoles)) return [];
   return allowedRoles.includes(INHERIT_ROLES) ? null : allowedRoles;
@@ -161,12 +177,14 @@ const toViewOverride = (allowedRoles) => {
 // means "inherit from the global role setting". The server stores the inherit
 // marker ([INHERIT_ROLES]) for a switched-off override, so it decodes to
 // undefined rather than an array that would look like root-only.
+/** @param {string[] | undefined} roles */
 const toPermissionOverride = (roles) => {
   if (!Array.isArray(roles)) return undefined;
   if (roles.includes(INHERIT_ROLES)) return undefined;
   return roles;
 };
 
+/** @param {C.Row} d @returns {C.Category} */
 const toCategory = (d) => ({
   id: d.id,
   slug: d.slug,
@@ -226,6 +244,7 @@ export const INHERIT_ROLES = '__aerun_inherit_roles__';
 
 export const fetchSecuredCategories = async () => {
   try {
+    /** @type {{ items: C.PublicRow[] }} */
     const data = await sendApi('/api/aerun/categories');
     const cats = (data.items || []).map(toCategory);
     return cats.sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -253,7 +272,9 @@ export const fetchSecuredCategories = async () => {
 // a category whose `group_id` named a group the second call had not returned yet
 // rendered in the wrong section, or in none at all, until something else forced a
 // re-read.
+/** @returns {Promise<C.ForumIndex>} */
 export const fetchForumIndex = async () => {
+  /** @type {C.IndexResponse} */
   const res = await sendApi('/api/aerun/forum-index');
   const cats = (res?.items || []).map(toCategory).sort((a, b) => (a.order || 0) - (b.order || 0));
   return {
@@ -271,6 +292,7 @@ export const fetchForumIndex = async () => {
 
 export const fetchAdminCategories = async () => {
   try {
+    /** @type {{ items: C.AdminRow[] }} */
     const data = await sendApi('/api/aerun/admin/categories');
     const cats = (data.items || []).map(toCategory);
     return cats.sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -282,7 +304,9 @@ export const fetchAdminCategories = async () => {
 
 // Serialize each endpoint independently. An event arriving during a read
 // needs a new snapshot after it, even if the first request failed.
+/** @param {() => Promise<void>} read */
 const queuedReader = (read) => {
+  /** @type {Promise<void> | null} */
   let flight = null;
   let queued = false;
   const run = async () => {
@@ -307,6 +331,7 @@ const queuedReader = (read) => {
 
 // The index is ready as soon as the categories and groups arrive. A slow
 // global count must not hold up this last-post row or the next one.
+/** @param {(update: C.Update) => void} apply */
 export const createForumStateReader = (apply) => {
   const readIndex = queuedReader(async () => {
     const index = await fetchForumIndex();
@@ -329,8 +354,10 @@ export const createForumStateReader = (apply) => {
 //
 // Keep the last global snapshot on failure. Summing categories visible
 // to this viewer would give guests and members different totals.
+/** @returns {Promise<C.Stats | null>} */
 const fetchForumStats = async () => {
   try {
+    /** @type {{ stats: C.Stats }} */
     const res = await sendApi('/api/aerun/forum-stats');
     return res?.stats || null;
   } catch (err) {
@@ -339,6 +366,7 @@ const fetchForumStats = async () => {
   }
 };
 
+/** @type {Subscription<C.Category[]>} */
 export const subscribeToCategories = (callback) => {
   let isSubscribed = true;
 
@@ -351,6 +379,7 @@ export const subscribeToCategories = (callback) => {
   };
 };
 
+/** @type {Subscription<C.Category[]>} */
 export const subscribeToAllCategories = (callback) => {
   let isSubscribed = true;
 
@@ -376,6 +405,7 @@ export const subscribeToAllCategories = (callback) => {
   };
 };
 
+/** @type {Subscription<C.ForumIndex>} */
 export const subscribeToForumIndex = (callback) => {
   let isSubscribed = true;
 
@@ -429,7 +459,9 @@ export const subscribeToForumIndex = (callback) => {
 //     OFF kept the restriction it was supposed to remove, without a word.
 //   - group_id goes even when empty, because that is how a category leaves a
 //     group. The server maps "" and the "unassigned" sentinel to "no group".
+/** @param {C.CategoryForm} catData @returns {C.CategoryBody} */
 const toCategoryPayload = (catData) => {
+  /** @type {C.CategoryBody} */
   const body = {
     name: pickLabel(catData?.title),
     description: pickLabel(catData?.description),
@@ -456,6 +488,7 @@ const toCategoryPayload = (catData) => {
   // is not duplicated here. A switched-off override stores the inherit marker,
   // so it is read back as "inherit" rather than being dropped silently.
   const perms = catData?.permissions || {};
+  /** @type {Partial<Record<C.Override, string[]>>} */
   const permissions = {};
   [PERMISSIONS.CREATE_TOPIC, PERMISSIONS.POST_REPLY, PERMISSIONS.USE_MASKS, PERMISSIONS.USE_DICE].forEach((permKey) => {
     const val = perms[permKey];
@@ -470,7 +503,9 @@ const toCategoryPayload = (catData) => {
   return body;
 };
 
+/** @param {C.CategoryForm} catData */
 export const addCategory = async (catData) => {
+  /** @type {{ id: string }} */
   const res = await sendApi('/api/aerun/categories', {
     method: 'POST',
     body: toCategoryPayload(catData)
@@ -478,6 +513,7 @@ export const addCategory = async (catData) => {
   return res?.id;
 };
 
+/** @param {string} id @param {C.CategoryForm} catData */
 export const updateCategory = async (id, catData) => {
   await sendApi(`/api/aerun/categories/${id}`, {
     method: 'PATCH',
@@ -485,10 +521,12 @@ export const updateCategory = async (id, catData) => {
   });
 };
 
+/** @param {string} id */
 export const deleteCategory = async (id) => {
   await sendApi(`/api/aerun/categories/${id}`, { method: 'DELETE' });
 };
 
+/** @param {string} id @returns {Promise<{ category_id: string, updated_count: number }>} */
 export const makeCategoryTopicsGame = async (id) => {
   return await sendApi(`/api/aerun/categories/${id}/make-game-topics`, { method: 'POST' });
 };

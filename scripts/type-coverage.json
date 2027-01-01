@@ -45,7 +45,9 @@
     "src/api/forum-posts.js",
     "src/api/forum-stats.js",
     "src/api/forum-create.js",
-    "src/pages/topic-created.js"
+    "src/pages/topic-created.js",
+    "src/api/shared-poll.js",
+    "src/api/categories.js"
   ],
   "types": ["src/contracts/me.ts", "scripts/contracts/me.contract.ts",
     "src/contracts/tops.ts", "scripts/contracts/tops.contract.ts",
@@ -78,7 +80,9 @@
     "src/contracts/forum-topics.ts", "scripts/contracts/forum-topics.contract.ts",
     "src/contracts/forum-posts.ts", "scripts/contracts/forum-posts.contract.ts",
     "src/contracts/forum-stats.ts", "scripts/contracts/forum-stats.contract.ts",
-    "src/contracts/forum-create.ts", "scripts/contracts/forum-create.contract.ts"],
+    "src/contracts/forum-create.ts", "scripts/contracts/forum-create.contract.ts",
+    "src/contracts/shared-poll.ts", "scripts/contracts/shared-poll.contract.ts",
+    "src/contracts/categories.ts", "scripts/contracts/categories.contract.ts"],
   "projections": [
     {
       "method": "GET",
@@ -775,12 +779,58 @@
       "fn": "createdTopic",
       "nodeTest": "scripts/test-forum-resources.mjs",
       "fnTest": "createTopic"
+    },
+    {
+      "method": "POST", "path": "/api/aerun/categories", "variants": ["root"],
+      "adapter": "src/api/categories.js", "consumer": "src/pages/AdminPage.jsx", "fn": "addCategory",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/category-create.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "addCategory"
+    },
+    {
+      "method": "POST", "path": "/api/aerun/category-groups", "variants": ["root"],
+      "adapter": "src/api/categories.js", "consumer": "src/pages/AdminPage.jsx", "fn": "addCategoryGroup",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/group-create.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "addCategoryGroup"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/categories", "variants": ["guest"],
+      "adapter": "src/api/categories.js", "consumer": "src/components/admin/gamification/AchievementsSection.jsx", "fn": "fetchSecuredCategories",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/categories.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "subscribeToCategories"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/admin/categories", "variants": ["root","guest"],
+      "adapter": "src/api/categories.js", "consumer": "src/pages/AdminPage.jsx", "fn": "subscribeToAllCategories",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/admin-categories.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "subscribeToAllCategories"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/forum-index", "variants": ["guest","member"],
+      "adapter": "src/api/categories.js", "consumer": "src/contexts/AuthProvider.jsx", "fn": "createForumStateReader",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/forum-index.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "createForumStateReader"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/category-groups", "variants": ["empty","guest"],
+      "adapter": "src/api/categories.js", "consumer": "src/pages/AdminPage.jsx", "fn": "subscribeToCategoryGroups",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/category-groups.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "subscribeToCategoryGroups"
+    },
+    {
+      "method": "GET", "path": "/api/aerun/forum-stats", "variants": ["guest"],
+      "adapter": "src/api/categories.js", "consumer": "src/contexts/AuthProvider.jsx", "fn": "createForumStateReader",
+      "contract": "src/contracts/categories.ts", "typeTest": "scripts/contracts/categories.contract.ts",
+      "goFile": "backend/internal/platform/pocketbase/category_resources_test.go", "goTest": "TestCategoryResources", "fixture": "backend/internal/platform/pocketbase/testdata/contracts/forum-totals.json",
+      "nodeTest": "scripts/check-category-subscriber-shape.mjs", "fnTest": "createForumStateReader"
     }
   ],
   "exceptions": [
-    ["src/api/shared-poll.js", "createSharedPoll", "options.fetch", "any", "()=>Promise<any>"],
-    ["src/api/shared-poll.js", "createSharedPoll", "options.initialValue", "any", "any"],
-    ["src/api/shared-poll.js", "createSharedPoll", "options.onError", "any", "(err:any)=>void"],
     ["src/api/unsent-replies.js", "isTopicUnavailableError", "err", "any", "any"],
     ["src/utils/dates.js", "toMillis", "value", "*", "*"],
     ["src/utils/dates.js", "unreadFloor", "lastVisitMs", "*", "*"],

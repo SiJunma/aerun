@@ -67,7 +67,9 @@
     "src/api/forum-posts.js",
     "src/api/forum-stats.js",
     "src/api/forum-create.js",
-    "src/pages/topic-created.js"
+    "src/pages/topic-created.js",
+    "src/api/shared-poll.js",
+    "src/api/categories.js"
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/contracts/**/*.ts"]
 }

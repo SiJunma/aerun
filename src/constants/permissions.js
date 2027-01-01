@@ -69,7 +69,9 @@ export const PERMISSIONS = {
 
   // General Usage
   VIEW_FORUM: 'view_forum',
+  /** @type {'post_reply'} */
   POST_REPLY: 'post_reply',
+  /** @type {'create_topic'} */
   CREATE_TOPIC: 'create_topic',
   // Delayed publication (scheduled posts). Player and above by default;
   // the server worker re-checks it at publication time.
@@ -86,12 +88,14 @@ export const PERMISSIONS = {
   DELETE_SELF_REPUTATION: 'delete_self_reputation',
   EDIT_OTHERS_REPUTATION: 'edit_others_reputation',
   DELETE_OTHERS_REPUTATION: 'delete_others_reputation',
+  /** @type {'use_masks'} */
   USE_MASKS: 'use_masks',
   CREATE_SELF_MASK: 'create_self_mask',
   DELETE_SELF_MASK: 'delete_self_mask',
   CREATE_OTHERS_MASK: 'create_others_mask',
   EDIT_OTHERS_MASK: 'edit_others_mask',
   DELETE_OTHERS_MASK: 'delete_others_mask',
+  /** @type {'use_dice'} */
   USE_DICE: 'use_dice',
   VIEW_MASTER_DICE: 'view_master_dice',
   USE_DIRECT_MESSAGES: 'use_direct_messages',

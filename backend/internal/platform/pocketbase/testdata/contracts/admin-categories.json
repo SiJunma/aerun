@@ -1,0 +1,4 @@
+{
+  "root": {"reply":{"items":[{"id":"c","slug":"gosti","name":{"en":"Guest","ru":"Гости"},"description":{"en":"Text","ru":"Текст"},"sort_order":3,"group_id":"g","default_game_topic":false,"require_post_approval":false,"show_special_settings":true,"allowed_roles":["guest","player"],"permissions":{"create_topic":["guest","player"],"post_reply":["guest","player"],"use_masks":["__aerun_inherit_roles__"],"use_dice":[]}}]}},
+  "guest": {"reply":{"status":401,"data":{"kind":"unauthorized"}}}
+}

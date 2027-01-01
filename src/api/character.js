@@ -67,10 +67,11 @@ export const subscribeToCharacters = (uid, callback) => {
   // banner, which is what the legacy page did too. shared-poll delivers the
   // error WITH the last good value rather than replacing it, so the mapping
   // below keeps rendering masks through one slow response.
-  return poll.subscribe(/** @param {(Mask & {_id?: string})[]} chars @param {{status?: number, code?: string} | null} err */ (chars, err) => {
+  return poll.subscribe((chars, err) => {
     if (!err) {
       callback(chars || []);
-    } else if (err?.status === 404 || err?.code === 'not-found') {
+    } else if ((typeof err === 'object' || typeof err === 'function')
+      && (('status' in err && err.status === 404) || ('code' in err && err.code === 'not-found'))) {
       callback([]);
     } else {
       callback(chars || []);
